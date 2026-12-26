@@ -4,9 +4,51 @@
 @import '@fontsource-variable/manrope';
 @import './theme.generated.css';
 
+/* The switches on the root element, as variants. They also work on a part of the page. */
+@custom-variant controller (&:where([data-input='controller'], [data-input='controller'] *));
+@custom-variant light (&:where([data-theme='light'], [data-theme='light'] *));
+
+@theme {
+  --animate-shimmer: shimmer var(--duration-shimmer) linear infinite;
+
+  @keyframes shimmer {
+    from {
+      translate: -100% 0;
+    }
+    to {
+      translate: 100% 0;
+    }
+  }
+}
+
 @layer base {
   body {
     @apply bg-canvas font-sans text-body text-text;
+  }
+
+  /* Its own stacking context, so that portalled layers always lie above the app. */
+  #root {
+    isolation: isolate;
+  }
+
+  /* Shapes in DESIGN.md: 20 px in controls, 1.75 px stroke. A `size-*` class wins over this. */
+  .lucide {
+    @apply size-5 shrink-0;
+    stroke-width: 1.75;
+  }
+
+  /* How much a focused poster grows: in controller mode only, and never with reduced motion. */
+  :root {
+    --focus-scale: 1;
+  }
+
+  [data-input='controller'] {
+    --focus-scale: 1.04;
+  }
+
+  [data-motion='reduced'] {
+    --focus-scale: 1;
+    --animate-shimmer: none;
   }
 
   /* The focus ring of DESIGN.md (Shapes), for everything that can be focused. */

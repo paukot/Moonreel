@@ -1,0 +1,255 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Every primitive and composed component in its states, for review against DESIGN.md.
+// Development builds only. Hover, press and focus are seen by using them.
+import i18next from 'i18next';
+import { Info, Play, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { EpisodeRow } from '../../components/EpisodeRow';
+import { PosterCard, PosterCardSkeleton } from '../../components/PosterCard';
+import { ScreenHeading } from '../../components/ScreenHeading';
+import { Badge } from '../../components/ui/Badge';
+import { Banner } from '../../components/ui/Banner';
+import { Button } from '../../components/ui/Button';
+import { Dialog, DialogClose } from '../../components/ui/Dialog';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { IconButton } from '../../components/ui/IconButton';
+import { Input } from '../../components/ui/Input';
+import { Menu, MenuItem, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
+import { ProgressBar } from '../../components/ui/ProgressBar';
+import { Skeleton } from '../../components/ui/Skeleton';
+import { Spinner } from '../../components/ui/Spinner';
+import { showToast } from '../../components/ui/toasts';
+import { Tooltip } from '../../components/ui/Tooltip';
+import art from './art.svg';
+import { DATA } from './data';
+import { useRootAttribute } from './useRootAttribute';
+
+const GALLERY = 'Gallery';
+const VARIANTS = ['primary', 'secondary', 'ghost', 'danger'] as const;
+const LEVELS = ['info', 'success', 'warning', 'danger'] as const;
+
+function Section({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-title">{name}</h2>
+      <div className="flex flex-wrap items-start gap-4">{children}</div>
+    </section>
+  );
+}
+
+function Choice<T extends string>({
+  name,
+  values,
+  value,
+  onChange,
+}: {
+  name: string;
+  values: readonly T[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div role="group" aria-label={name} className="flex gap-1">
+      {values.map((option) => (
+        <Button
+          key={option}
+          variant={option === value ? 'secondary' : 'ghost'}
+          aria-pressed={option === value}
+          onClick={() => onChange(option)}
+        >
+          {option}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+export function Gallery() {
+  // Nothing until one is chosen here: the app's own theme stands.
+  const [theme, setTheme] = useState<'dark' | 'light'>();
+  const [size, setSize] = useState<'pointer' | 'controller'>('pointer');
+  // en-XA shows text only after `npm run i18n:pseudo`.
+  const [language, setLanguage] = useState<'en' | 'en-XA'>('en');
+  const [set, setSet] = useState<keyof typeof DATA>('demo');
+  const [quality, setQuality] = useState('1080p');
+  const data = DATA[set];
+
+  useRootAttribute('theme', theme);
+  useRootAttribute('input', size === 'controller' ? 'controller' : undefined);
+  useEffect(() => {
+    const before = i18next.language;
+    void i18next.changeLanguage(language);
+    return () => void i18next.changeLanguage(before);
+  }, [language]);
+
+  return (
+    <div className="flex flex-col gap-8">
+      <ScreenHeading>{GALLERY}</ScreenHeading>
+      <div className="flex flex-wrap gap-4">
+        <Choice
+          name="Theme"
+          values={['dark', 'light']}
+          value={theme ?? (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark')}
+          onChange={setTheme}
+        />
+        <Choice name="Size" values={['pointer', 'controller']} value={size} onChange={setSize} />
+        <Choice name="Language" values={['en', 'en-XA']} value={language} onChange={setLanguage} />
+        <Choice name="Data" values={['demo', 'worst']} value={set} onChange={setSet} />
+      </div>
+
+      {(['md', 'lg'] as const).map((buttonSize) => (
+        <Section key={buttonSize} name={`Button ${buttonSize}`}>
+          {VARIANTS.map((variant) => (
+            <Button key={variant} variant={variant} size={buttonSize} icon={<Play />}>
+              {data.short}
+            </Button>
+          ))}
+          {VARIANTS.map((variant) => (
+            <Button key={variant} variant={variant} size={buttonSize} disabled>
+              {data.short}
+            </Button>
+          ))}
+          {VARIANTS.map((variant) => (
+            <Button key={variant} variant={variant} size={buttonSize} loading>
+              {data.short}
+            </Button>
+          ))}
+          <Button variant="primary" size={buttonSize}>
+            {data.label}
+          </Button>
+        </Section>
+      ))}
+
+      <Section name="Icon button">
+        <IconButton label={data.short} icon={<Plus />} />
+        <IconButton label={data.short} icon={<Plus />} disabled />
+        <IconButton label={data.short} icon={<Plus />} loading />
+        <div className="flex gap-2 rounded-md bg-video p-3">
+          <IconButton label={data.short} icon={<Play />} variant="on-video" />
+          <IconButton label={data.short} icon={<Play />} variant="on-video" loading />
+        </div>
+      </Section>
+
+      <Section name="Input">
+        <Input label={data.short} placeholder={data.title} className="w-64" />
+        <Input label={data.short} defaultValue={data.title} icon={<Info />} className="w-64" />
+        <Input label={data.short} defaultValue={data.title} error={data.sentence} className="w-64" />
+        <Input label={data.short} defaultValue={data.title} disabled className="w-64" />
+      </Section>
+
+      <Section name="Dialog">
+        <Dialog
+          title={data.title}
+          trigger={<Button>{data.short}</Button>}
+          actions={
+            <>
+              <DialogClose render={<Button variant="ghost">{data.short}</Button>} />
+              <DialogClose render={<Button variant="primary">{data.label}</Button>} />
+            </>
+          }
+        >
+          {data.sentence}
+        </Dialog>
+        <Dialog
+          title={data.title}
+          trigger={<Button variant="danger">{data.short}</Button>}
+          actions={<DialogClose render={<Button variant="danger">{data.label}</Button>} />}
+        >
+          {Array.from({ length: 30 }, (_, line) => (
+            <p key={line}>{data.sentence}</p>
+          ))}
+        </Dialog>
+      </Section>
+
+      <Section name="Menu">
+        <Menu trigger={<Button>{data.short}</Button>}>
+          <MenuItem icon={<Play />}>{data.label}</MenuItem>
+          <MenuItem icon={<Trash2 />} disabled>
+            {data.short}
+          </MenuItem>
+          <MenuRadioGroup value={quality} onValueChange={setQuality}>
+            <MenuRadioItem value="1080p">{data.title}</MenuRadioItem>
+            <MenuRadioItem value="720p">{data.short}</MenuRadioItem>
+          </MenuRadioGroup>
+        </Menu>
+      </Section>
+
+      <Section name="Toast">
+        {LEVELS.map((level) => (
+          <Button key={level} onClick={() => showToast({ level, message: data.sentence })}>
+            {level}
+          </Button>
+        ))}
+        <Button
+          onClick={() =>
+            showToast({
+              level: 'info',
+              title: data.title,
+              message: data.sentence,
+              action: { label: data.short, onClick: () => {} },
+            })
+          }
+        >
+          {data.label}
+        </Button>
+      </Section>
+
+      <Section name="Banner">
+        <div className="flex w-full flex-col gap-2">
+          <Banner level="info" action={<Button variant="primary">{data.short}</Button>} onDismiss={() => {}}>
+            {data.sentence}
+          </Banner>
+          <Banner level="warning" action={<Button variant="primary">{data.short}</Button>}>
+            {data.sentence}
+          </Banner>
+          <Banner level="blocking">{data.sentence}</Banner>
+        </div>
+      </Section>
+
+      <Section name="Tooltip, badge, progress, spinner, skeleton">
+        <Tooltip label={data.sentence}>
+          <Button>{data.short}</Button>
+        </Tooltip>
+        <Badge icon={<Info className="size-4" />}>{data.badge}</Badge>
+        <ProgressBar value={0.4} label={data.short} className="w-40" />
+        <Spinner />
+        <Skeleton className="h-9 w-40" />
+      </Section>
+
+      <Section name="Empty state">
+        <div className="w-80">
+          <EmptyState size="sm" message={data.sentence} action={<Button variant="primary">{data.label}</Button>} />
+        </div>
+        <div className="w-80">
+          <EmptyState message={data.sentence} action={<Button variant="primary">{data.short}</Button>} />
+        </div>
+      </Section>
+
+      {(['default', 'large'] as const).map((cardSize) => (
+        <Section key={cardSize} name={`Poster card ${cardSize}`}>
+          <PosterCard size={cardSize} title={data.title} facts={data.facts} image={art} />
+          <PosterCard size={cardSize} title={data.title} facts={data.facts} image={art} progress={0.6} />
+          <PosterCard
+            size={cardSize}
+            title={data.title}
+            image={art}
+            badge={{ icon: <Info className="size-4" />, label: data.badge }}
+          />
+          <PosterCard size={cardSize} title={data.title} facts={data.facts} />
+          <PosterCardSkeleton size={cardSize} />
+        </Section>
+      ))}
+
+      <Section name="Episode row">
+        <div className="w-full max-w-3xl">
+          <EpisodeRow number={data.number} title={data.episodeTitle} />
+          <EpisodeRow number={data.number} title={data.episodeTitle} watched />
+          <EpisodeRow number={data.number} title={data.episodeTitle} facts={data.episodeFacts} progress={0.5} />
+          <EpisodeRow number={data.number} title={data.episodeTitle} download="downloading" />
+          <EpisodeRow number={data.number} title={data.episodeTitle} watched download="downloaded" />
+          <EpisodeRow number={data.number} />
+        </div>
+      </Section>
+    </div>
+  );
+}

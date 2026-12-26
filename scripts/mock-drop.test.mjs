@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // @vitest-environment node
-// The mock host is for `npm run dev:mock` and tests. No build may carry it (docs/19-stack.md).
+// The mock host is for `npm run dev:mock` and tests, the gallery for development. No build may
+// carry either (docs/19-stack.md, docs/15-testing.md).
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -36,4 +37,12 @@ it('leaves the fixtures out of a build', () => {
   expect(built).toContain('Moonreel');
 
   expect(built).not.toContain(MARKER);
+});
+
+it('leaves the gallery out of a build', () => {
+  const marker = 'The Lighthouse at Low Tide';
+  expect(fs.readFileSync(path.join(root, 'src/screens/gallery/data.ts'), 'utf8')).toContain(marker);
+
+  expect(built).not.toContain(marker);
+  expect(built).not.toContain('dev/gallery');
 });

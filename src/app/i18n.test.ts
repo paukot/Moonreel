@@ -35,5 +35,5 @@ it('gives the host its texts, falling back to English key by key', async () => {
 it('loads a namespace when it is first asked for', async () => {
   await i18next.loadNamespaces('settings');
 
-  expect(i18next.t('settings:playback.auto_next')).toBe('Play the next episode automatically');
+  expect(i18next.t('settings:empty')).toBe('Settings appear here.');
 });

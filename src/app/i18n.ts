@@ -1,17 +1,39 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Translations (docs/14-i18n-and-accessibility.md). One namespace per file of src/locales/,
-// loaded when first asked for; `common` and `errors` before anything is drawn.
+// loaded when first asked for; those of the shell before anything is drawn.
 import i18next, { type BackendModule, type ResourceKey } from 'i18next';
 import { initReactI18next } from 'react-i18next';
+import type a11y from '../locales/en/a11y.json';
 import type common from '../locales/en/common.json';
+import type downloads from '../locales/en/downloads.json';
 import type errors from '../locales/en/errors.json';
+import type history from '../locales/en/history.json';
+import type library from '../locales/en/library.json';
+import type nav from '../locales/en/nav.json';
+import type player from '../locales/en/player.json';
+import type search from '../locales/en/search.json';
 import type settings from '../locales/en/settings.json';
+import type setup from '../locales/en/setup.json';
+import type show from '../locales/en/show.json';
 import languages from '../locales/languages.json';
 
 declare module 'i18next' {
   interface CustomTypeOptions {
     defaultNS: 'common';
-    resources: { common: typeof common; errors: typeof errors; settings: typeof settings };
+    resources: {
+      a11y: typeof a11y;
+      common: typeof common;
+      downloads: typeof downloads;
+      errors: typeof errors;
+      history: typeof history;
+      library: typeof library;
+      nav: typeof nav;
+      player: typeof player;
+      search: typeof search;
+      settings: typeof settings;
+      setup: typeof setup;
+      show: typeof show;
+    };
   }
 }
 
@@ -26,7 +48,9 @@ const files: Files = {
   ...pseudo,
 };
 
-const LISTED = [...languages.map((language) => language.tag), ...(Object.keys(pseudo).length > 0 ? ['en-XA'] : [])];
+// A development build always offers the pseudo-locale. Until its files are written, it is
+// English, key by key.
+const LISTED = [...languages.map((language) => language.tag), ...(import.meta.env.DEV ? ['en-XA'] : [])];
 
 const backend: BackendModule = {
   type: 'backend',
@@ -59,7 +83,8 @@ export async function startI18n(language: string): Promise<void> {
     .init({
       lng: language,
       fallbackLng: 'en',
-      ns: ['common', 'errors'],
+      // Those of the shell, so that nothing has to wait for them.
+      ns: ['common', 'errors', 'nav', 'a11y'],
       defaultNS: 'common',
       // React escapes what it draws.
       interpolation: { escapeValue: false },

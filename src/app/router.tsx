@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The routes of docs/02-screens-and-flows.md. `/` leads to search until there is a Home.
+import { Navigate, type RouteObject } from 'react-router';
+import {
+  DownloadLibraryScreen,
+  DownloadQueueScreen,
+  HistoryScreen,
+  PlayerScreen,
+  SearchScreen,
+  SettingsScreen,
+  SetupScreen,
+  ShowScreen,
+  WatchlistScreen,
+} from '../screens/placeholders';
+import { Root } from './Root';
+import { ScreenError } from './ScreenError';
+import { Shell } from './Shell';
+
+const screen = (path: string, Component: RouteObject['Component']): RouteObject => ({
+  path,
+  Component,
+  ErrorBoundary: ScreenError,
+});
+
+// Development builds only: a build drops the branch, and with it the gallery's code.
+const gallery: RouteObject[] = import.meta.env.DEV
+  ? [
+      {
+        path: 'dev/gallery',
+        lazy: async () => ({ Component: (await import('../screens/gallery/Gallery')).Gallery }),
+        ErrorBoundary: ScreenError,
+      },
+    ]
+  : [];
+
+export const routes: RouteObject[] = [
+  {
+    path: '/',
+    Component: Root,
+    ErrorBoundary: ScreenError,
+    children: [
+      {
+        Component: Shell,
+        children: [
+          { index: true, element: <Navigate to="/search" replace /> },
+          screen('search', SearchScreen),
+          screen('show/:anilistId', ShowScreen),
+          screen('show/local/:localId', ShowScreen),
+          screen('watchlist', WatchlistScreen),
+          screen('downloads/queue', DownloadQueueScreen),
+          screen('downloads/library', DownloadLibraryScreen),
+          screen('history', HistoryScreen),
+          screen('settings/:page', SettingsScreen),
+          ...gallery,
+          { path: '*', element: <Navigate to="/" replace /> },
+        ],
+      },
+      screen('setup', SetupScreen),
+      screen('watch', PlayerScreen),
+    ],
+  },
+];

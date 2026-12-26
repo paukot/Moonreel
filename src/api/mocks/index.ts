@@ -6,8 +6,13 @@ import type { Bootstrap } from '../bindings/Bootstrap';
 import type { CommandName } from '../commands.generated';
 import { settingsFixture } from './settings';
 
-/** Puts a host in place that keeps its settings until the page is reloaded. */
-export function installMocks(): void {
+type Answers = Record<string, (args: Record<string, unknown>) => unknown>;
+
+/**
+ * Puts a host in place that keeps its settings until the page is reloaded. A test replaces
+ * single answers with `answers`.
+ */
+export function installMocks(answers: Answers = {}): void {
   let settings = settingsFixture;
   const host = {
     app_bootstrap: (): Bootstrap => ({ version: '0.0.0-mock', settings }),
@@ -26,10 +31,11 @@ export function installMocks(): void {
       settings = { ...settings, [String(key)]: value };
       return null;
     },
-  } satisfies Record<CommandName, (args: Record<string, unknown>) => unknown>;
+    // A browser has no window of its own to show.
+    'plugin:window|show': () => null,
+  } satisfies Record<CommandName | 'plugin:window|show', (args: Record<string, unknown>) => unknown>;
 
   mockWindows('main');
-  mockIPC((command, args) => host[command as CommandName]((args ?? {}) as Record<string, unknown>), {
-    shouldMockEvents: true,
-  });
+  const all: Answers = { ...host, ...answers };
+  mockIPC((command, args) => all[command]((args ?? {}) as Record<string, unknown>), { shouldMockEvents: true });
 }

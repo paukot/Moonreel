@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { render } from '@testing-library/react';
+import { createMemoryRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
+import { Providers } from '../app/providers';
+import { createQueryClient } from '../app/queryClient';
+import { routes } from '../app/router';
+
+/** The whole app at `path`, as `main.tsx` puts it together. */
+export function openApp(path = '/search') {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <Providers client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </Providers>,
+  );
+  return router;
+}

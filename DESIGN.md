@@ -32,6 +32,7 @@ colors:
   focus: "#E9D8A6"
   scrim: "#05070CB8"
   video: "#000000"
+  on-video: "#FFFFFF"
   light:
     canvas: "#F5F6F9"
     surface-1: "#EEF0F5"
@@ -132,6 +133,7 @@ motion:
   duration-fast: 120ms
   duration-base: 180ms
   duration-slow: 260ms
+  duration-shimmer: 1600ms
   easing-standard: cubic-bezier(0.2, 0, 0, 1)
   easing-exit: cubic-bezier(0.4, 0, 1, 1)
   reduced:
@@ -270,7 +272,8 @@ components:
     textColor: "{colors.text-muted}"
     typography: "{typography.caption}"
     rounded: "{rounded.md}"
-    size: 56px
+    height: 56px
+    width: 64px
   nav-rail-item-current:
     backgroundColor: "{colors.accent-subtle}"
     textColor: "{colors.accent}"
@@ -342,7 +345,8 @@ no copied layouts.
 | `on-danger` | Text on a danger fill |
 | `focus` | The focus ring |
 | `scrim` | Dims the page behind a dialog; the gradient behind text on images |
-| `video` | Letterbox bars and the player backdrop |
+| `video` | Letterbox bars and the player backdrop; the disc behind a control that lies on art or video, at 40 % |
+| `on-video` | Icons on that disc, at 90 %. White in both themes, because what lies under it is never themed |
 
 ### Measured contrast
 
@@ -487,6 +491,7 @@ break the transparent player region
 | `duration-fast` (120 ms) | Hover, press, focus ring, toggles |
 | `duration-base` (180 ms) | Menus, tooltips, toasts, tab changes, card scale on focus |
 | `duration-slow` (260 ms) | Dialogs, drawers, the mini player shrinking, route cross-fades |
+| `duration-shimmer` (1600 ms) | One pass of the loading shimmer |
 | `easing-standard` | Things entering or moving |
 | `easing-exit` | Things leaving |
 
@@ -539,7 +544,7 @@ keyboard and controller, the states listed, and a controller size.
 | Banner | info, warning, blocking | | One line, one primary action, at most one secondary text link, optional dismiss |
 | Tooltip | | | 500 ms delay for pointer; shown immediately on keyboard focus |
 | Progress bar, spinner, skeleton | | | Skeletons use `surface-3` on `surface-2` |
-| Nav rail item | | rest, hover, current, focus | Icon over a caption label |
+| Nav rail item | | rest, hover, current, focus | Icon over a caption label; at least 56 px tall, 64 px wide so that the longest label fits |
 | Now-playing bar, mini player | | | Level 3 elevation |
 | Player controls | | visible, hidden | White on a bottom `scrim` gradient; the only place text sits directly on video |
 | Hint bar | | | Button glyph plus verb, `caption` style, on `surface-1` |

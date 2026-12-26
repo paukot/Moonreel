@@ -7,14 +7,19 @@ pub mod events;
 mod logging;
 mod state;
 
+use std::time::Duration;
+
 use moonreel_common::paths::AppPaths;
 use moonreel_storage::settings::SettingsDefaults;
 use tauri::webview::PageLoadEvent;
-use tauri::{App, Manager, RunEvent, WebviewWindowBuilder};
+use tauri::{App, Manager, RunEvent, WebviewWindowBuilder, Window};
 use tauri_plugin_window_state::StateFlags;
 
 use crate::logging::Logging;
 use crate::state::AppState;
+
+/// Longer than a slow machine needs to draw the first screen.
+const SHOW_ANYWAY_AFTER: Duration = Duration::from_secs(5);
 
 pub fn run() -> tauri::Result<()> {
     tauri::Builder::default()
@@ -40,12 +45,11 @@ pub fn run() -> tauri::Result<()> {
             commands::settings::settings_reset,
             commands::settings::settings_set,
         ])
-        // The window starts hidden so no blank frame is seen. The host shows it, not the
-        // page, so that a script that fails still leaves a window to look at.
+        // The window starts hidden so no blank frame is seen, and the page shows it once it
+        // has drawn itself.
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Finished {
-                // Fails only if the window is already gone.
-                let _ = webview.window().show();
+                show_if_the_page_does_not(webview.window());
             }
         })
         .setup(|app| Ok(start(app)?))
@@ -57,6 +61,18 @@ pub fn run() -> tauri::Result<()> {
             }
         });
     Ok(())
+}
+
+/// A page whose script failed never shows its window. It still has to be seen, and closed.
+fn show_if_the_page_does_not(window: Window) {
+    std::thread::spawn(move || {
+        std::thread::sleep(SHOW_ANYWAY_AFTER);
+        if matches!(window.is_visible(), Ok(false)) {
+            tracing::warn!("the page did not show the window");
+            // Fails only if the window is already gone.
+            let _ = window.show();
+        }
+    });
 }
 
 /// The start-up order of docs/03-architecture.md: storage, settings, then the window. An

@@ -186,7 +186,5 @@ Not designed in these documents:
 | Asset | Notes |
 |---|---|
 | App icon | A crescent moon whose inner edge reads as a film reel. Needs all platform sizes, a monochrome tray version and a maskable macOS version. Must not resemble any streaming service's mark. |
-| Empty-state crescent | One simple vector, used at 64 px and 96 px |
 | Controller button glyphs | Four sets (`ui.gamepad_glyphs`). Use an openly licensed set and record its licence in the third-party list ([13](13-legal-and-distribution.md#third-party-components)) |
 | README screenshots | Taken with placeholder posters ([13](13-legal-and-distribution.md#the-projects-public-face)) |
-| Placeholder poster | Shown for unmatched shows and failed images: the show's title on `surface-3` |

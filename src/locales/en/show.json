@@ -1,0 +1,9 @@
+{
+  "empty": "A show’s details and episodes appear here.",
+  "episode": {
+    "number": "Episode {{number}}",
+    "watched": "Watched",
+    "downloading": "Downloading",
+    "downloaded": "Downloaded"
+  }
+}

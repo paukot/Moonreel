@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// What holds for the whole app, whatever the screen.
+import { Outlet } from 'react-router';
+import { Toaster } from '../components/ui/Toast';
+import { useSettings } from './queries';
+import { useAppearance } from './useAppearance';
+import { useHeadingFocus } from './useHeadingFocus';
+import { useHostToasts } from './useHostToasts';
+import { useLanguage } from './useLanguage';
+import { useShortcuts } from './useShortcuts';
+import { useShowWindow } from './useShowWindow';
+
+export function Root() {
+  const settings = useSettings();
+  useLanguage(settings.data?.['ui.language']);
+  useAppearance(settings.data?.['ui.theme'], settings.data?.['ui.reduce_motion']);
+  // After the appearance, so that the first frame seen has it.
+  useShowWindow(!settings.isPending);
+  useHostToasts();
+  useShortcuts();
+  useHeadingFocus();
+
+  return (
+    <>
+      <Outlet />
+      <Toaster />
+    </>
+  );
+}

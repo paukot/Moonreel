@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { useTranslation } from 'react-i18next';
+import { NavLink } from 'react-router';
+import { cn } from '../components/ui/cn';
+import { RAIL } from './rail';
+
+export function Rail() {
+  const { t } = useTranslation(['nav', 'a11y']);
+  return (
+    <nav aria-label={t('a11y:main_navigation')} className="flex w-18 shrink-0 flex-col bg-surface-1 py-2">
+      <ul className="flex flex-col items-center gap-2">
+        {RAIL.map(({ path, label, Icon }) => (
+          <li key={path}>
+            <NavLink
+              to={path}
+              className={({ isActive }) =>
+                cn(
+                  'flex min-h-14 w-16 flex-col items-center justify-center gap-1 rounded-md py-1 text-center text-caption wrap-anywhere',
+                  isActive ? 'bg-accent-subtle text-accent' : 'text-text-muted hover:bg-surface-3 hover:text-text',
+                )
+              }
+            >
+              <Icon className="size-6" />
+              {t(label)}
+            </NavLink>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}

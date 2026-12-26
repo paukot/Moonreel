@@ -1,6 +1,8 @@
 {
-  "common.app_name": "The name of the app. Never translated.",
-  "common.version": "The version of the app, such as 1.2.0.",
+  "a11y.main_navigation": "Name of the rail of screens, read by screen readers.",
+  "a11y.watch_progress": "Name of the bar that shows how much of an episode was watched.",
+  "common.search_placeholder": "Inside the empty search field.",
+  "show.episode.number": "{{number}} can have a decimal point, such as 12.5.",
   "errors.engine.no_sources.body": "{{mode}} is \"sub\" or \"dub\".",
   "errors.downloads.disk_full.body": "{{free}} and {{needed}} are sizes that already carry their unit."
 }

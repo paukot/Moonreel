@@ -1,4 +1,5 @@
 {
-  "app_name": "Moonreel",
-  "version": "Version {{version}}"
+  "search_for_show": "Search for a show",
+  "search_placeholder": "Search anime…",
+  "reload": "Reload"
 }
