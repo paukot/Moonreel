@@ -102,7 +102,7 @@ CREATE TABLE shows (
   cover_color     TEXT, banner_url TEXT,
   next_airing_episode INTEGER, next_airing_at INTEGER,
   relations       TEXT NOT NULL DEFAULT '[]',      -- JSON: [{anilist_id, relation, title_romaji, title_english, format}], anime only
-  is_adult        INTEGER NOT NULL DEFAULT 0,
+  is_adult        INTEGER NOT NULL DEFAULT 0,      -- flagged: in no list, and only its name is kept (08)
   fetched_at      INTEGER NOT NULL DEFAULT 0,      -- for cache TTL; 0 = never fetched (a stub)
   seen_at         INTEGER NOT NULL DEFAULT 0,      -- AniList's last answer about the show, a list included
   detail_level    INTEGER NOT NULL DEFAULT 0       -- 0 = list fields only, 1 = full

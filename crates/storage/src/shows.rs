@@ -83,6 +83,15 @@ pub enum Picture {
     Banner,
 }
 
+/// The condition that leaves a flagged show out of a list, for the column that names the
+/// show. A macro, since sqlx takes only text that is constant.
+macro_rules! not_flagged {
+    ($id:literal) => {
+        concat!($id, " NOT IN (SELECT anilist_id FROM shows WHERE is_adult)")
+    };
+}
+pub(crate) use not_flagged;
+
 /// The fields a list carries. A row that has the fields of the show page keeps its age:
 /// a fresh list must not make an old synopsis look new.
 const PUT_LIST_FIELDS: &str = "INSERT INTO shows
@@ -111,7 +120,8 @@ const PUT_LIST_FIELDS: &str = "INSERT INTO shows
       next_airing_at = excluded.next_airing_at,
       fetched_at = CASE WHEN shows.detail_level = 1 THEN shows.fetched_at
                         ELSE excluded.fetched_at END,
-      seen_at = excluded.seen_at";
+      seen_at = excluded.seen_at,
+      is_adult = 0";
 
 const PUT_DETAIL_FIELDS: &str = "UPDATE shows SET
     synopsis = ?, banner_url = ?, start_date = ?, end_date = ?, relations = ?,
@@ -156,12 +166,55 @@ impl Database {
         Ok(row.map(|row| stored_show(id, &row)).transpose()?)
     }
 
-    pub async fn remove_show(&self, id: AnilistId) -> Result<(), StorageError> {
+    /// Keeps nothing that AniList said of a show it flags as adult. Where the library names the
+    /// show, its name stays in a marked row: every list leaves it out, and nothing of the
+    /// user's is lost. Whether the show has left the lists by this.
+    pub async fn forget_flagged(&self, id: AnilistId) -> Result<bool, StorageError> {
+        let mut transaction = self.writer()?.begin().await?;
+        let old: Option<(Option<u32>, Option<String>, bool)> = sqlx::query_as(
+            "SELECT mal_id, coalesce(nullif(title_romaji, ''), nullif(title_english, ''),
+                                     nullif(title_native, '')), is_adult
+             FROM shows WHERE anilist_id = ?",
+        )
+        .bind(id.0)
+        .fetch_optional(&mut *transaction)
+        .await?;
+        let named: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM library_entries WHERE anilist_id = ?1)
+                 OR EXISTS (SELECT 1 FROM watch_progress WHERE anilist_id = ?1)
+                 OR EXISTS (SELECT 1 FROM history_events WHERE anilist_id = ?1)",
+        )
+        .bind(id.0)
+        .fetch_one(&mut *transaction)
+        .await?;
+        let (mal_id, title, was_flagged) = old.unwrap_or_default();
         sqlx::query("DELETE FROM shows WHERE anilist_id = ?")
             .bind(id.0)
-            .execute(self.writer()?)
+            .execute(&mut *transaction)
             .await?;
-        Ok(())
+        if named {
+            sqlx::query(
+                "INSERT INTO shows (anilist_id, mal_id, title_romaji, is_adult) VALUES (?, ?, ?, 1)",
+            )
+            .bind(id.0)
+            .bind(mal_id)
+            .bind(title)
+            .execute(&mut *transaction)
+            .await?;
+        }
+        transaction.commit().await?;
+        Ok(named && !was_flagged)
+    }
+
+    /// Whether the show is one that is in no list.
+    pub async fn is_flagged(&self, id: AnilistId) -> Result<bool, StorageError> {
+        let flagged = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM shows WHERE anilist_id = ? AND is_adult)",
+        )
+        .bind(id.0)
+        .fetch_one(self.reader())
+        .await?;
+        Ok(flagged)
     }
 
     /// The address of a picture. None for a show that AniList has not filled.

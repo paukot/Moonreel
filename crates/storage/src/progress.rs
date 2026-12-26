@@ -9,6 +9,7 @@ use sqlx::{FromRow, Row, SqliteConnection};
 use ts_rs::TS;
 
 use crate::export::FileProgress;
+use crate::shows::not_flagged;
 use crate::sources::{mode_name, mode_named};
 use crate::{Database, StorageError};
 
@@ -186,15 +187,16 @@ impl Database {
             started_at: i64::MAX,
             id: i64::MAX,
         });
-        let rows = sqlx::query(
+        let rows = sqlx::query(concat!(
             "SELECT h.id, h.anilist_id, h.episode, h.started_at, h.seconds_watched, h.backend,
                     coalesce(h.mode, p.mode) AS mode
              FROM history_events AS h
              LEFT JOIN watch_progress AS p
                ON p.anilist_id = h.anilist_id AND p.episode = h.episode
-             WHERE (h.started_at, h.id) < (?, ?)
-             ORDER BY h.started_at DESC, h.id DESC LIMIT ?",
-        )
+             WHERE (h.started_at, h.id) < (?, ?) AND ",
+            not_flagged!("h.anilist_id"),
+            " ORDER BY h.started_at DESC, h.id DESC LIMIT ?"
+        ))
         .bind(before.started_at)
         .bind(before.id)
         .bind(limit)

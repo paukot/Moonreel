@@ -39,11 +39,15 @@ Moonreel's limiter (one for all AniList traffic, catalog and tracker):
 
 Every listing and title search includes `isAdult: false` in its filter
 ([G9](17-decisions.md)). Lookups by ID cannot be filtered that way without losing the
-answer, so they read the `isAdult` flag instead: an adult-flagged entry is not stored,
-and a search result or watchlist import that points at one is dropped from what is shown. For
-a search result the answer is `hidden`. IDs that are flagged, or that AniList does not know, are
-remembered for 24 h in memory and not asked about again.
-A row that was stored before AniList flagged its show is removed, and its pictures with it. Of a show's relations,
+answer, so they read the `isAdult` flag instead: nothing AniList says of an adult-flagged
+entry is stored, and a search result or watchlist import that points at one is dropped from what
+is shown. For a search result the answer is `hidden`. IDs that are flagged, or that AniList does
+not know, are remembered for 24 h in memory and not asked about again.
+A row that was stored before AniList flagged its show is removed, and its pictures with it.
+Where the library names the show (an entry, a mark or a sitting), a row with its name and the
+flag takes that row's place: Watchlist and its counts, Home and History leave the show out, and
+nothing of the user's is deleted. An export still holds it, with the name. The show comes back
+when AniList answers about it without the flag. Of a show's relations,
 only anime that are not flagged are kept. One `Page` holds at most 50 entries, so a
 longer list of IDs is split over several requests.
 List-level fields: `id idMal title{romaji english native} synonyms format status episodes

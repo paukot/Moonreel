@@ -137,23 +137,25 @@ impl Catalog {
         }
         match anilist.detail(id, Priority::Visible).await? {
             Some(show) => self.database.put_show(&show, unix_now()).await?,
-            None => self.forget_adult(id).await?,
+            None => {
+                self.forget_adult(id).await?;
+            }
         }
         Ok(())
     }
 
     /// Asks AniList, in the background, for the shows the library names that it has not
-    /// described: an import brings them in with a title at most. Whether any came. What
-    /// cannot be asked now is asked at the next start.
+    /// described: an import brings them in with a title at most. Whether the lists show
+    /// something else by this. What cannot be asked now stays to be asked.
     pub async fn fetch_missing(&self) -> bool {
-        let mut came = false;
-        if let Err(error) = self.ask_for_missing(&mut came).await {
+        let mut changed = false;
+        if let Err(error) = self.ask_for_missing(&mut changed).await {
             tracing::info!(%error, "shows of the library are not described yet");
         }
-        came
+        changed
     }
 
-    async fn ask_for_missing(&self, came: &mut bool) -> Result<(), CatalogError> {
+    async fn ask_for_missing(&self, changed: &mut bool) -> Result<(), CatalogError> {
         let ids = self.database.shows_to_fetch().await?;
         // A page at a time, so that what has come stays when a later request fails.
         for ids in ids.chunks(PAGE) {
@@ -161,19 +163,20 @@ impl Catalog {
             self.database
                 .put_listed_shows(&found.shows, unix_now())
                 .await?;
-            *came |= !found.shows.is_empty();
+            *changed |= !found.shows.is_empty();
             for id in found.adult {
-                self.forget_adult(id).await?;
+                *changed |= self.forget_adult(id).await?;
             }
         }
         Ok(())
     }
 
-    /// Of a show that is flagged as adult nothing is kept, also not what was there before.
-    pub(crate) async fn forget_adult(&self, id: AnilistId) -> Result<(), CatalogError> {
-        self.database.remove_show(id).await?;
+    /// What is done wherever AniList is found to flag a show as adult. Whether the lists have
+    /// lost a show by it.
+    pub(crate) async fn forget_adult(&self, id: AnilistId) -> Result<bool, CatalogError> {
+        let left = self.database.forget_flagged(id).await?;
         self.images.forget(id).await?;
-        Ok(())
+        Ok(left)
     }
 
     /// What is done at start: rows and files that nothing uses are removed.

@@ -9,6 +9,7 @@ use sqlx::{FromRow, SqliteConnection};
 use ts_rs::TS;
 
 use crate::library::entry;
+use crate::shows::not_flagged;
 use crate::sources::mode_named;
 use crate::{Database, StorageError};
 
@@ -89,7 +90,7 @@ impl Database {
     ) -> Result<Vec<ContinueShow>, StorageError> {
         // One state of the database for all queries.
         let mut reader = self.reader().begin().await?;
-        let shows: Vec<Show> = sqlx::query_as(
+        let shows: Vec<Show> = sqlx::query_as(concat!(
             "SELECT p.anilist_id, coalesce(s.status = 'FINISHED', 0) AS is_finished,
                     s.episodes_total, s.next_airing_episode, s.next_airing_at
              FROM (SELECT anilist_id, max(updated_at) AS last_at FROM watch_progress
@@ -100,8 +101,10 @@ impl Database {
              WHERE p.last_at >= ?
                AND coalesce(l.status, '') NOT IN ('completed', 'dropped')
                AND (h.hidden_at IS NULL OR h.hidden_at < p.last_at)
-             ORDER BY p.last_at DESC, p.anilist_id",
-        )
+               AND ",
+            not_flagged!("p.anilist_id"),
+            " ORDER BY p.last_at DESC, p.anilist_id"
+        ))
         .bind(now - i64::from(days) * SECONDS_A_DAY)
         .fetch_all(&mut *reader)
         .await?;
