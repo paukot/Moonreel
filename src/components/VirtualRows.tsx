@@ -4,6 +4,9 @@
 import { defaultRangeExtractor, useVirtualizer, type Range, type Rect } from '@tanstack/react-virtual';
 import { useContext, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ListSize } from './listSize';
+import { useHeldFocus } from './useHeldFocus';
+import { bringIntoView, CARD_MARGIN } from './intoView';
+import { cn } from './ui/cn';
 
 /** Rows drawn beyond the view in each direction, so that focus always has where to go. */
 const OVERSCAN = 3;
@@ -44,8 +47,7 @@ export function VirtualRows<T>({
   const focusedAt = focused === undefined ? -1 : items.findIndex((item) => keyOf(item) === focused);
 
   // A card that moves to another row, because the columns or the items changed, is drawn anew.
-  // Whether the focus is in the list, or was when its element was taken away.
-  const held = useRef(false);
+  const [held, holding] = useHeldFocus();
   // Where the focused item stood when it was last there.
   const stood = useRef(-1);
   const giveBack = useEffectEvent(() => {
@@ -123,14 +125,7 @@ export function VirtualRows<T>({
       aria-label={label}
       className="relative w-full"
       style={{ height: virtualizer.getTotalSize() }}
-      onFocus={() => (held.current = true)}
-      onBlur={({ target }) => {
-        // A removal may blur too. A moment later what was removed is gone, and what was
-        // left by choice is still there.
-        queueMicrotask(() => {
-          if (target.isConnected && !list.current?.contains(document.activeElement)) held.current = false;
-        });
-      }}
+      {...holding}
     >
       {virtualizer.getVirtualItems().map((row) => (
         <div
@@ -152,7 +147,11 @@ export function VirtualRows<T>({
               role="listitem"
               aria-setsize={items.length}
               aria-posinset={row.index * columns + column + 1}
-              onFocus={() => setFocused(keyOf(item))}
+              className={cn(cardWidth && CARD_MARGIN)}
+              onFocus={(event) => {
+                setFocused(keyOf(item));
+                if (cardWidth) bringIntoView(event);
+              }}
             >
               {children(item)}
             </div>

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { expectAccessible } from '../test/axe';
 import { ListSize } from './listSize';
 import { VirtualRows } from './VirtualRows';
@@ -34,6 +34,21 @@ it('puts as many cards in a row as fit', () => {
   // Four of 148 with gaps of 16 fit in 640, and the rows are counted by cards.
   expect((drawn()[0].parentElement as HTMLElement).children).toHaveLength(4);
   expect(drawn()[4].getAttribute('aria-posinset')).toBe('5');
+});
+
+it('brings a card of a grid that takes the focus into view, and leaves a row of a list to the browser', () => {
+  const scrolled = vi.fn();
+  Element.prototype.scrollIntoView = scrolled;
+  const { unmount } = draw(148);
+  act(() => screen.getByRole('button', { name: 'Item 1' }).focus());
+  expect(scrolled).toHaveBeenLastCalledWith({ block: 'nearest', inline: 'nearest' });
+  expect(scrolled.mock.contexts.at(-1)).toBe(drawn()[0]);
+  unmount();
+
+  scrolled.mockClear();
+  draw();
+  act(() => screen.getByRole('button', { name: 'Item 1' }).focus());
+  expect(scrolled).not.toHaveBeenCalled();
 });
 
 it('keeps the focused row while it is scrolled out of view', () => {

@@ -15,6 +15,8 @@ import { errorText } from '../../app/errorText';
 import { useEngineStatus, useSettings } from '../../app/queries';
 import { focusSearch } from '../../app/search';
 import { LoadError } from '../../components/LoadError';
+import { CARD } from '../../components/card';
+import { Listing } from './Listing';
 import { PosterCard, PosterCardSkeleton } from '../../components/PosterCard';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Banner } from '../../components/ui/Banner';
@@ -30,12 +32,9 @@ import { cardFacts, showTitle, titleLang } from '../../features/show/facts';
 import { showPath, wantedShow } from '../../features/show/show';
 import { exactMatches } from './exactMatches';
 import { RecentSearches } from './RecentSearches';
-import { useMatches } from './useMatches';
+import { useMatches } from '../../features/search/useMatches';
 
 /** A card and its two lines of title (DESIGN.md, Layout). */
-const CARD_WIDTH = 148;
-const CARD_HEIGHT = 278;
-const CARD_GAP = 16;
 
 interface Choices {
   exact: boolean;
@@ -63,8 +62,11 @@ export function SearchScreen() {
       { replace: true },
     );
 
+  const list = params.get('list');
+  // What was typed goes before a list the address still names.
+  if (!query) return list === 'season' || list === 'trending' ? <Listing list={list} /> : <Prompt />;
   // Whether the version is known, told by the same draw that names it.
-  return query ? <Results query={query} {...choices} settled={!settingsPending} onChange={choose} /> : <Prompt />;
+  return <Results query={query} {...choices} settled={!settingsPending} onChange={choose} />;
 }
 
 function Prompt() {
@@ -209,7 +211,7 @@ function Grid({ shows }: { shows: Found[] }) {
 
   // A guess is confirmed by the host before its page is shown: the source or the user may
   // have said what the result is since it was made.
-  async function open({ show, match }: Found) {
+  async function open({ show, match }: Found, checking = false) {
     const anilist = match?.anilist_id ?? show.anilist_id;
     const local = match?.local_id ?? show.local_id;
     if (opening.current) return;
@@ -224,7 +226,9 @@ function Grid({ shows }: { shows: Found[] }) {
               tentative: match.outcome === 'tentative',
             })
           : wantedShow(anilist, local);
-      if (wanted && standing.current === from) await navigate(showPath(wanted));
+      // The mark leads to the page with "Wrong show?" already open.
+      const state = checking ? { checkMatch: true } : undefined;
+      if (wanted && standing.current === from) await navigate(showPath(wanted), { state });
     } catch (error) {
       const { title, body } = errorText(toIpcError(error));
       showToast({ level: 'danger', title, message: body });
@@ -238,9 +242,9 @@ function Grid({ shows }: { shows: Found[] }) {
       label={t('results')}
       items={shows}
       keyOf={keyOf}
-      rowHeight={CARD_HEIGHT}
-      gap={CARD_GAP}
-      cardWidth={CARD_WIDTH}
+      rowHeight={CARD.height}
+      gap={CARD.gap}
+      cardWidth={CARD.width}
     >
       {(found) => {
         const info = found.match?.show;
@@ -254,7 +258,14 @@ function Grid({ shows }: { shows: Found[] }) {
             image={info?.poster ? coverUrl(info.anilist_id, 'large') : undefined}
             badge={
               found.match?.outcome === 'tentative'
-                ? { icon: <CircleHelp />, label: t('common:check_match') }
+                ? {
+                    icon: <CircleHelp />,
+                    label: t('common:check_match'),
+                    action: {
+                      name: t('common:check_match_of', { title }),
+                      onClick: () => void open(found, true),
+                    },
+                  }
                 : undefined
             }
             onClick={() => void open(found)}

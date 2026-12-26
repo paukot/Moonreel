@@ -42,7 +42,7 @@ it('marks a guess, leaves out what is hidden, and confirms a guess before it is 
   const router = openApp('/search?q=harbour');
 
   const guess = await screen.findByRole('button', { name: 'Harbour Lights' });
-  expect(within(guess).getByText('Check match')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Check match: Harbour Lights' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: /After Dark/ })).toBeNull();
   expect(screen.getByText('4 results')).toBeTruthy();
   await user.click(guess);

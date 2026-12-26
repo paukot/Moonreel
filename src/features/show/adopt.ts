@@ -3,11 +3,28 @@
 // name, so that the page goes on as it was.
 import type { QueryClient } from '@tanstack/react-query';
 import type { AnilistId } from '../../api/bindings/AnilistId';
+import type { WantedShow } from '../../api/bindings/WantedShow';
 import type { EngineStatus } from '../../api/bindings/EngineStatus';
 import type { LocalId } from '../../api/bindings/LocalId';
 import { usePlayerStore } from '../player/store';
 import { catalogQuery, episodesKey, showKey } from './show';
 import { useShowStore } from './store';
+
+/**
+ * A show that was given another AniList ID: the player and the page's choices follow it, and
+ * what is held of the new one is from before its rows moved there.
+ */
+export function moveShow(client: QueryClient, from: WantedShow, to: WantedShow): void {
+  // Reset and not removed: the player may have led to the new page before the answer came,
+  // and a query that is removed under a page leaves it waiting for ever.
+  void client.resetQueries({ queryKey: ['engine_episodes', showKey(to)] });
+  void client.resetQueries({ queryKey: ['catalog_show', showKey(to)] });
+  useShowStore.getState().rename(showKey(from), showKey(to));
+  usePlayerStore.setState(({ asked }) => ({
+    asked:
+      asked && showKey(asked.wish.show) === showKey(from) ? { ...asked, wish: { ...asked.wish, show: to } } : asked,
+  }));
+}
 
 export function adoptShow(client: QueryClient, localId: LocalId, anilistId: AnilistId): void {
   const from = { local: localId };

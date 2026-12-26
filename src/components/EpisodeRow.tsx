@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Check, Download, HardDrive } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from './ui/cn';
 import { ProgressBar } from './ui/ProgressBar';
@@ -27,6 +27,8 @@ export interface EpisodeRowProps {
   selected?: boolean;
   /** Beside the row, such as its menu. */
   actions?: ReactNode;
+  /** Puts something around the row without what is beside it, such as a context menu. */
+  wrap?: (row: ReactElement) => ReactNode;
 }
 
 export function EpisodeRow({
@@ -39,6 +41,7 @@ export function EpisodeRow({
   onClick,
   selected,
   actions,
+  wrap,
 }: EpisodeRowProps) {
   const { t } = useTranslation(['show', 'a11y']);
   const status = download && downloads[download];
@@ -91,9 +94,10 @@ export function EpisodeRow({
     </button>
   );
 
+  const main = title ? <Tooltip label={title}>{row}</Tooltip> : row;
   return (
     <div className="flex w-full items-start gap-1">
-      {title ? <Tooltip label={title}>{row}</Tooltip> : row}
+      {wrap ? wrap(main) : main}
       {actions && <span className="flex h-11 items-center controller:h-14">{actions}</span>}
     </div>
   );

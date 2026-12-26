@@ -320,3 +320,48 @@ async fn without_a_connection_nothing_is_asked() {
     assert!(matches!(error, Err(CatalogError::Network(_))));
     assert!(world.queries().await.is_empty());
 }
+
+#[tokio::test]
+async fn each_request_reports_whether_it_got_there() {
+    let world = World::new().await;
+    world.answers(json!({ "Media": media(7) })).await;
+    let there = client(&world);
+    let mut reports = there.reach();
+
+    there.detail(AnilistId(7), Priority::Visible).await.unwrap();
+
+    assert!(reports.has_changed().unwrap());
+    assert!(*reports.borrow_and_update());
+
+    // Bound and let go of, so nothing listens there.
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = free.local_addr().unwrap();
+    drop(free);
+    let http = HttpClient::for_tests(&address.to_string()).unwrap();
+    let endpoint = format!("http://{address}/graphql");
+    let gone = AnilistClient::new(Connection::new(Some(http)), endpoint, Limiter::default());
+    let reports = gone.reach();
+
+    let error = gone.detail(AnilistId(7), Priority::Visible).await;
+
+    assert!(matches!(error, Err(CatalogError::Network(_))));
+    assert!(!*reports.borrow());
+}
+
+#[tokio::test]
+async fn a_check_sends_one_small_request_that_says_whether_anilist_is_reached() {
+    let world = World::new().await;
+    Mock::given(method("POST"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({ "data": { "GenreCollection": [] } })),
+        )
+        .expect(1)
+        .mount(&world.server)
+        .await;
+    let client = client(&world);
+    let mut reach = client.reach();
+
+    client.check().await.unwrap();
+
+    assert!(reach.has_changed().unwrap() && *reach.borrow_and_update());
+}

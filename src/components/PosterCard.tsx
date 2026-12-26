@@ -21,7 +21,12 @@ export interface PosterCardProps {
   size?: keyof typeof widths;
   /** How far the episode was watched, from 0 to 1. */
   progress?: number;
-  badge?: { icon: ReactNode; label: string };
+  badge?: {
+    icon: ReactNode;
+    label: string;
+    /** Makes it a control of its own, beside the card. `name` says which show's it is. */
+    action?: { name: string; onClick: () => void };
+  };
   onClick?: () => void;
 }
 
@@ -34,7 +39,9 @@ export function PosterCard({ title, lang, facts, image, size = 'default', progre
   const [failed, setFailed] = useState<string>();
   const described = [badge && `${id}-badge`, facts && `${id}-facts`].filter(Boolean).join(' ');
 
-  return (
+  const action = badge?.action;
+  const mark = badge && <Badge icon={badge.icon}>{badge.label}</Badge>;
+  const card = (
     <Tooltip label={title}>
       <button
         type="button"
@@ -60,9 +67,9 @@ export function PosterCard({ title, lang, facts, image, size = 'default', progre
           <span className="absolute inset-0 m-auto flex size-12 items-center justify-center rounded-full bg-video/40 text-on-video/90 opacity-0 transition-opacity duration-(--duration-fast) group-hover:opacity-100 group-focus-visible:opacity-100">
             <Play />
           </span>
-          {badge && (
+          {badge && !action && (
             <span id={`${id}-badge`} lang={own} className="absolute inset-x-2 top-2 flex">
-              <Badge icon={badge.icon}>{badge.label}</Badge>
+              {mark}
             </span>
           )}
           {progress !== undefined && (
@@ -84,6 +91,23 @@ export function PosterCard({ title, lang, facts, image, size = 'default', progre
         </span>
       </button>
     </Tooltip>
+  );
+  if (!action) return card;
+  return (
+    <div className={cn('relative', widths[size])}>
+      {card}
+      {/* After the card, so that the card is what the list gives the focus to. */}
+      <button
+        type="button"
+        onClick={action.onClick}
+        aria-label={action.name}
+        className="absolute inset-x-2 top-2 flex min-h-9 items-start rounded-full controller:min-h-12"
+      >
+        <span id={`${id}-badge`} lang={own} className="flex max-w-full">
+          {mark}
+        </span>
+      </button>
+    </div>
   );
 }
 

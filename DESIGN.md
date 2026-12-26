@@ -538,7 +538,7 @@ keyboard and controller, the states listed, and a controller size.
 | Poster card | default, large; with progress bar; with corner badge | rest, hover, focus, loading, missing art | Hover raises to `surface-3` and shows a play affordance; missing art shows the title on `surface-3` |
 | Episode row | | rest, hover, focus, watched (60 % opacity on the number, tick icon), in progress (thin bar under the row), downloading, downloaded, selected (a tick box leads the row) | Whole row is the hit target; its menu button stands beside it |
 | List row | one line, two lines | rest, hover, focus, selected | |
-| Rail | | loading (skeleton cards), scrolled | Arrow buttons appear on pointer hover only |
+| Rail | | loading (skeleton cards), scrolled | No scrollbar; arrow buttons appear on pointer hover only, and the edge with more beyond it fades |
 | Dialog | | open | Title, body, actions right-aligned with the primary last; Escape closes unless destructive work is in flight |
 | Toast | info, success, warning, danger | | Icon, text, optional single action |
 | Banner | info, warning, blocking | | One line, one primary action, at most one secondary text link, optional dismiss |

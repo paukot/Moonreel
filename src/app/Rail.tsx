@@ -13,6 +13,8 @@ export function Rail() {
           <li key={path}>
             <NavLink
               to={path}
+              // Every address begins with that of Home.
+              end={path === '/'}
               className={({ isActive }) =>
                 cn(
                   'flex min-h-14 w-16 flex-col items-center justify-center gap-1 rounded-md py-1 text-center text-caption wrap-anywhere',

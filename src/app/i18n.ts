@@ -8,6 +8,7 @@ import type common from '../locales/en/common.json';
 import type downloads from '../locales/en/downloads.json';
 import type errors from '../locales/en/errors.json';
 import type history from '../locales/en/history.json';
+import type home from '../locales/en/home.json';
 import type library from '../locales/en/library.json';
 import type nav from '../locales/en/nav.json';
 import type notices from '../locales/en/notices.json';
@@ -27,6 +28,7 @@ declare module 'i18next' {
       downloads: typeof downloads;
       errors: typeof errors;
       history: typeof history;
+      home: typeof home;
       library: typeof library;
       nav: typeof nav;
       notices: typeof notices;

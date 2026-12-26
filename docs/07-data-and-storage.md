@@ -358,6 +358,16 @@ CREATE TABLE settings (
   one are listed after the others with their next airing time, and shows with status
   `completed` or `dropped` are left out. So is a `FINISHED` show whose last episode was
   watched, and a show in `continue_hidden` until it has progress newer than `hidden_at`.
+  The target is **new** when it aired after the last watched episode was finished: its air
+  time is worked out from `next_airing_at` and `next_airing_episode`, one episode a week,
+  for whole numbers only.
+  A source list can be older than what has aired. When it has nothing after the last watched
+  episode, and the stored airing data (or a `FINISHED` show's episode count) shows that the
+  next whole-numbered one is out, that episode is the target, marked as not listed: its card
+  opens the show page, which asks the source. Otherwise the show waits, and names a coming
+  airing only when it is that very episode.
+  The card plays a started episode in its own mode, whatever the show page's switch says. Else
+  it plays in the switched mode, else in the one that was watched.
 - **Changing a show's ID** (a corrected match, [08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist))
   moves its rows in one transaction ([G56](17-decisions.md)), but only if they came with the
   guess ([G57](17-decisions.md)). A row came with it when it is not older than

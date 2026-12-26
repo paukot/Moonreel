@@ -14,7 +14,11 @@ local_id: LocalId | null,
 /**
  * Empty when no search has named the show.
  */
-title: string, source_ref: SourceRef | null, 
+title: string, 
+/**
+ * What the source calls the show, for "Wrong show?".
+ */
+source_title: string | null, source_ref: SourceRef | null, 
 /**
  * Those that were played, the last one first.
  */
@@ -27,6 +31,10 @@ info: ShowInfo | null,
  * None for a show that is on no list.
  */
 library: LibraryState | null, 
+/**
+ * Whether what was recorded here goes along to another entry, or stays (G57).
+ */
+moves_along: boolean, 
 /**
  * The AniList entry was guessed and should be looked at.
  */

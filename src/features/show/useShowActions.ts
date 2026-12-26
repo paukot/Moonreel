@@ -4,6 +4,8 @@
 // yet).
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
 import type { AnilistId } from '../../api/bindings/AnilistId';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
 import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
@@ -11,13 +13,15 @@ import type { WantedShow } from '../../api/bindings/WantedShow';
 import { commands } from '../../api/commands';
 import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
-import { showToast } from '../../components/ui/toasts';
+import { showToast, toastManager } from '../../components/ui/toasts';
 import { adoptShow } from './adopt';
-import { showKey } from './show';
+import { showKey, showPath } from './show';
 import { useShowStore } from './store';
 
 export function useShowActions(show: WantedShow) {
+  const { t } = useTranslation('show');
   const client = useQueryClient();
+  const navigate = useNavigate();
   const [identifying, setIdentifying] = useState(false);
   // One answer for all that is asked while it is under way.
   const pending = useRef<Promise<AnilistId>>(undefined);
@@ -41,12 +45,31 @@ export function useShowActions(show: WantedShow) {
     return pending.current;
   }
 
+  /** Opens "Wrong show?", where a show that cannot be identified is named by hand. */
+  function match() {
+    const { page } = useShowStore.getState();
+    if (page?.show === showKey(show)) page.askMatch();
+    else void navigate(showPath(show), { state: { checkMatch: true } });
+  }
+
   async function keep(change: (id: AnilistId) => Promise<unknown>): Promise<void> {
     try {
       await change(await identified());
     } catch (error) {
-      const { title, body } = errorText(toIpcError(error));
-      showToast({ level: 'danger', title, message: body });
+      const failed = toIpcError(error);
+      const { title, body } = errorText(failed);
+      // The toast stays until it is dismissed, so its button works from wherever it is pressed.
+      const action =
+        failed.code === 'catalog.not_identified'
+          ? {
+              label: t('match_to_anilist'),
+              onClick: () => {
+                toastManager.close(toast);
+                match();
+              },
+            }
+          : undefined;
+      const toast: string = showToast({ level: 'danger', title, message: body, action });
     }
   }
 

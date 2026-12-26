@@ -3,6 +3,7 @@
 import { Outlet } from 'react-router';
 import { Toaster } from '../components/ui/Toast';
 import { useSessionMirror } from '../features/player/useSessionMirror';
+import { useHostConnection } from './connection';
 import { useSettings } from './queries';
 import { useAppearance } from './useAppearance';
 import { useHeadingFocus } from './useHeadingFocus';
@@ -17,6 +18,7 @@ export function Root() {
   useAppearance(settings.data?.['ui.theme'], settings.data?.['ui.reduce_motion']);
   // After the appearance, so that the first frame seen has it.
   useShowWindow(!settings.isPending);
+  useHostConnection();
   useHostToasts();
   useSessionMirror();
   useShortcuts();

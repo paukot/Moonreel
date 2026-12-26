@@ -14,6 +14,7 @@ const COMMANDS: &[&str] = &[
     "catalog_open_result",
     "catalog_rematch",
     "catalog_search_metadata",
+    "catalog_check_connection",
     "catalog_show",
     "engine_episodes",
     "engine_search",

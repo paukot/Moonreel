@@ -13,6 +13,8 @@ interface ShowState {
   ranges: Partial<Record<string, number>>;
   /** The episodes that are not asked about: left as they are, or marked unwatched. By show. */
   declined: Partial<Record<string, ReadonlySet<EpisodeNumber>>>;
+  /** The show page on screen, and how its "Wrong show?" is opened from outside it. */
+  page: { show: string; askMatch: () => void } | null;
   setMode: (show: string, mode: Mode) => void;
   setDubMissing: (show: string, missing: boolean) => void;
   setRange: (show: string, range: number) => void;
@@ -32,6 +34,7 @@ export const useShowStore = create<ShowState>()((set) => ({
   dubMissing: {},
   ranges: {},
   declined: {},
+  page: null,
   setMode: (show, mode) => set(({ modes }) => ({ modes: { ...modes, [show]: mode } })),
   setDubMissing: (show, missing) => set(({ dubMissing }) => ({ dubMissing: { ...dubMissing, [show]: missing } })),
   setRange: (show, range) => set(({ ranges }) => ({ ranges: { ...ranges, [show]: range } })),

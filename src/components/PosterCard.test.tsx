@@ -61,3 +61,27 @@ it('marks the title’s language, and not the interface text around it', () => {
   for (const text of ['Ep 7', 'Airing'])
     expect(screen.getByText(text).closest('[lang]')?.getAttribute('lang')).toBe('en');
 });
+
+it('makes a mark that does something a button of its own, after the card', async () => {
+  const open = vi.fn();
+  const check = vi.fn();
+  const user = userEvent.setup();
+  render(
+    <PosterCard
+      title={TITLE}
+      onClick={open}
+      badge={{ icon: <Info />, label: 'Check match', action: { name: `Check match: ${TITLE}`, onClick: check } }}
+    />,
+  );
+
+  await user.tab();
+  expect(document.activeElement).toBe(card());
+  await user.tab();
+  await user.keyboard('{Enter}');
+
+  expect(check).toHaveBeenCalledOnce();
+  expect(open).not.toHaveBeenCalled();
+  // The card still says what the mark says.
+  expect(document.getElementById(card().getAttribute('aria-describedby')!)?.textContent).toBe('Check match');
+  await expectAccessible();
+});

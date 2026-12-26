@@ -347,12 +347,13 @@ types.
 | `engine_self_test()` | Run the health check: each step with its duration and, if it failed, its `CommandError` | 04 |
 | `engine_check_updates()` / `engine_install_pack(id)` / `engine_use_pack(id \| null)` / `engine_remove_pack(id)` | Pack management; `null` unpins | 12 |
 | `engine_fetch_untested()` / `engine_accept_untested(sha256)` / `engine_discard_untested()` | The escape hatch: fetch and check, then activate or drop | 12 |
-| `catalog_home(refresh?)` | Rails for Home. Today: the trending and season lists as cached, each with `fetched_at` and `stale`; `refresh` asks AniList for the stale ones first | 08 |
-| `catalog_show(show, refresh?)` | Show page data of a show named by `{ anilist }` or `{ local }`, merged with local state. Today: the title, the source reference and, per episode, the saved position, the watched mark and `resume_at`, where playing would go on; and what AniList said of the show (`info`), from the cache, with `fetched_at` and `stale`; the list entry (`library`: status and progress) and `needs_check`, for an entry that was guessed. It never asks the source, and asks AniList only with `refresh`, for a show that is stale | 08 |
+| `catalog_home(part, refresh?)` | Rails for Home, in two parts that fail apart. `local`: Continue watching and the planned shows, from the database alone. `listings`: the trending and season lists as cached, each with `fetched_at` and `stale`; `refresh` asks AniList for the stale ones first | 08 |
+| `catalog_show(show, refresh?)` | Show page data of a show named by `{ anilist }` or `{ local }`, merged with local state. Today: the title, the source reference and, per episode, the saved position, the watched mark and `resume_at`, where playing would go on; and what AniList said of the show (`info`), from the cache, with `fetched_at` and `stale`; the list entry (`library`: status and progress), `needs_check`, for an entry that was guessed, `source_title`, what the source calls the show, and `moves_along`, whether what was recorded here goes along when the show is given another entry. It never asks the source, and asks AniList only with `refresh`, for a show that is stale | 08 |
 | `catalog_match_results(results)` | Which AniList show each result of a search is: `matched`, `tentative` or `unmatched`, with the AniList ID or the local ID, the confidence and list-level show data; or `hidden`, for one that is not to be shown. Answers without AniList too, with `complete: false`, and with `retry_after_s` when a pause AniList asks for is in the way; a newer call ends the wait of an older one | 08 |
 | `catalog_open_result(result, guess)` | Keeps the guess for a result that is opened or played, unless the source or the user has said already which show it is. Answers with the `{ anilist }` or `{ local }` to go on with | 08 |
 | `catalog_identify(local_id)` | Learns the AniList ID of a show that has none, by one resolve | 08 |
 | `catalog_search_metadata(title)` | AniList lookup for re-matching | 08 |
+| `catalog_check_connection()` | Retry of the offline banner: one small request to AniList, never to the source, and the page asks for no search or episode list after it. The connection event tells what it found | 02 |
 | `catalog_rematch(show, to)` | Fix a wrong match. `show` is `{ anilist }` or `{ local }`, `to` is another `{ anilist }` or a result, `{ source }`. Answers with the show to go on with; `engine.result_shifted` for another `{ anilist }` when no address leads to the show any more | 08 |
 | `player_play(request)` | Start a playback session. Answers with its ID at once; how it goes is told by `player/state` | 05 |
 | `player_command(cmd)` | pause, seek, volume, speed, subtitle, quality, next, previous, stop | 05 |
@@ -386,6 +387,7 @@ types.
 | `moonreel://downloads/changed` | `{ id, patch }` | Job state or progress (throttled to 2 per second per job) |
 | `moonreel://downloads/queue` | `QueueSummary` | Counts or order change |
 | `moonreel://library/changed` | `{ anilist_id }` | Entry or progress changed (local or from a tracker) |
+| `moonreel://app/connection` | `{ service, online }`, with `service` `source` or `anilist` | A request to that service got there, or did not. An answer from a cache says nothing |
 | `moonreel://trackers/status` | `{ tracker, state, pending, last_error? }` | Sync starts, ends, fails |
 | `moonreel://trackers/conflict` | `Conflict` | A conflict needs the user |
 | `moonreel://setup/progress` | `{ tool, phase, received, total }` | Tool download progress |

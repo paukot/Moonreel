@@ -583,3 +583,93 @@ it('leaves the focus where it is when it is no longer on Retry', async () => {
   await waitFor(() => expect(retry.isConnected).toBe(false));
   expect(document.activeElement).toBe(search);
 });
+
+/** Fails to identify a show, which leaves the toast that offers the match. */
+async function unidentified() {
+  installMocks(scenario(['identify-fails']).answers);
+  const user = userEvent.setup();
+  const router = openApp('/show/local/9');
+  await user.click(await screen.findByRole('button', { name: 'Add to watchlist' }));
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Planning' }));
+  await screen.findAllByText('Show not identified');
+  return { user, router };
+}
+
+/**
+ * The toast's button, which comes after the header's where the page has one. An error's toast is
+ * read out from a region of its own, and the one on screen is hidden from readers until then.
+ */
+const offeredMatch = (buttons: number) =>
+  waitFor(() => {
+    const found = screen.getAllByRole('button', { name: 'Match to AniList', hidden: true });
+    expect(found).toHaveLength(buttons);
+    return found[buttons - 1];
+  });
+
+const question = () => screen.findByRole('dialog', { name: 'Is this the right show?' });
+const toastGone = () => waitFor(() => expect(screen.queryByText('Show not identified')).toBeNull());
+
+it('offers the match with the toast of a show that cannot be identified', async () => {
+  const { user, router } = await unidentified();
+  const visit = router.state.location.key;
+
+  await user.click(await offeredMatch(2));
+
+  expect(await question()).toBeTruthy();
+  expect(router.state.location.key).toBe(visit);
+  await toastGone();
+});
+
+it('leads from that toast to the show with the question open, when its page has been left', async () => {
+  const { user, router } = await unidentified();
+  await act(() => router.navigate('/search'));
+
+  await user.click(await offeredMatch(1));
+
+  expect(await question()).toBeTruthy();
+  expect(router.state.location.pathname).toBe('/show/local/9');
+  await toastGone();
+});
+
+it('opens the question from that toast on the page the show has again', async () => {
+  const { user, router } = await unidentified();
+  await act(() => router.navigate('/search'));
+  await act(() => router.navigate('/show/local/9'));
+  await screen.findByRole('button', { name: 'Add to watchlist' });
+  const visit = router.state.location.key;
+
+  await user.click(await offeredMatch(2));
+
+  expect(await question()).toBeTruthy();
+  expect(router.state.location.key).toBe(visit);
+});
+
+it('keeps the menu of a row apart from its context menu, so that one is open at a time', async () => {
+  installMocks();
+  const user = userEvent.setup();
+  openApp('/show/1');
+  const [first] = await rows();
+  await user.click(within(first).getByRole('button', { name: 'Options for episode 1' }));
+  const inside = await screen.findByRole('menu');
+
+  await waitFor(() => expect(inside.contains(document.activeElement)).toBe(true));
+  await user.keyboard('{ArrowDown}{Shift>}{F10}{/Shift}');
+
+  // Not a second menu at the item, with the same entries.
+  expect(screen.getByRole('menu')).toBe(inside);
+});
+
+it('keeps the menu of the web view away from an open menu', async () => {
+  installMocks();
+  const user = userEvent.setup();
+  openApp('/show/1');
+  const [first] = await rows();
+
+  await user.click(within(first).getByRole('button', { name: 'Options for episode 1' }));
+  expect(fireEvent.contextMenu(await screen.findByRole('menu'))).toBe(false);
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+
+  fireEvent.contextMenu(playButton(first));
+  expect(fireEvent.contextMenu(await screen.findByRole('menu'))).toBe(false);
+});

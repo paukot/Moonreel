@@ -6,19 +6,12 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LibraryState } from '../api/bindings/LibraryState';
 import type { LibraryStatus } from '../api/bindings/LibraryStatus';
+import { LIST_STATUSES } from '../features/show/facts';
 import { Button } from './ui/Button';
 import { Checkbox } from './ui/Checkbox';
 import { Dialog, DialogClose } from './ui/Dialog';
 import { Menu, MenuItem, MenuRadioGroup, MenuRadioItem } from './ui/Menu';
 import { Spinner } from './ui/Spinner';
-
-const STATUSES = {
-  watching: 'common:list_status.watching',
-  planning: 'common:list_status.planning',
-  completed: 'common:list_status.completed',
-  paused: 'common:list_status.paused',
-  dropped: 'common:list_status.dropped',
-} as const satisfies Record<LibraryStatus, string>;
 
 export function WatchlistButton({
   title,
@@ -46,7 +39,7 @@ export function WatchlistButton({
         trigger={
           // Not `loading`, which would hide what is being waited for.
           <Button aria-busy={busy || undefined} icon={busy ? <Spinner /> : entry ? <Bookmark /> : <Plus />}>
-            {busy ? t('watchlist.identifying') : entry ? t(STATUSES[entry.status]) : t('watchlist.add')}
+            {busy ? t('watchlist.identifying') : entry ? t(LIST_STATUSES[entry.status]) : t('watchlist.add')}
             <ChevronDown />
           </Button>
         }
@@ -56,9 +49,9 @@ export function WatchlistButton({
           value={entry?.status ?? null}
           onValueChange={(next) => onStatus(next as LibraryStatus)}
         >
-          {(Object.keys(STATUSES) as LibraryStatus[]).map((status) => (
+          {(Object.keys(LIST_STATUSES) as LibraryStatus[]).map((status) => (
             <MenuRadioItem key={status} value={status}>
-              {t(STATUSES[status])}
+              {t(LIST_STATUSES[status])}
             </MenuRadioItem>
           ))}
         </MenuRadioGroup>

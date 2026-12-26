@@ -6,7 +6,10 @@
 use moonreel_common::ids::AnilistId;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
+use tokio::sync::watch;
 use ts_rs::TS;
+
+use crate::engine::forward;
 
 /// Carries a `Toast`. `npm run gen:commands` hands the name to the page.
 pub const TOAST_EVENT: &str = "moonreel://notify/toast";
@@ -25,6 +28,44 @@ pub const NEXT_OFFER_EVENT: &str = "moonreel://player/next-offer";
 
 /// Carries a [`LibraryChanged`].
 pub const LIBRARY_CHANGED_EVENT: &str = "moonreel://library/changed";
+
+/// Carries a [`ConnectionState`], after each request that says whether there is a connection.
+pub const CONNECTION_EVENT: &str = "moonreel://app/connection";
+
+/// Whom requests are made to. Each is reached, or not, on its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum Service {
+    Source,
+    Anilist,
+}
+
+/// Whether the last request to a service got there. The page shows the offline banner from it:
+/// real requests, not a flag of the operating system.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct ConnectionState {
+    pub service: Service,
+    pub online: bool,
+}
+
+/// Hands every report of a module to the page.
+pub(crate) fn forward_connection(
+    app: &AppHandle,
+    service: Service,
+    reports: watch::Receiver<bool>,
+) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(forward(reports, move |online| {
+        let state = ConnectionState {
+            service,
+            online: *online,
+        };
+        // An event that cannot be sent has no page to reach.
+        let _ = app.emit(CONNECTION_EVENT, state);
+    }));
+}
 
 /// What is stored about a show has changed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]

@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The two lists of Home that come from AniList (docs/08-metadata-and-trackers.md). Which
-//! shows are on them is kept under `catalog.home_cache`, what they are in `shows`.
+//! What Home lists. Continue watching and the planned shows come from this computer alone, so
+//! that AniList being away takes nothing from them. The two lists that come from AniList
+//! (docs/08-metadata-and-trackers.md) keep which shows are on them under
+//! `catalog.home_cache`, and what those are in `shows`.
 
 use std::time::Duration;
 
 use jiff::ZonedDateTime;
-use moonreel_common::ids::AnilistId;
+use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use moonreel_common::time::unix_now;
-use moonreel_storage::ShowData;
+use moonreel_storage::{Airing, ShowData};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -35,6 +37,42 @@ pub struct HomeList {
     pub fetched_at: Option<i64>,
     /// Whether asking AniList again is due.
     pub stale: bool,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct HomeLocal {
+    /// Those watched last first, and those that wait for an episode after all others.
+    pub continue_watching: Vec<ContinueCard>,
+    /// Planned shows of which nothing was watched.
+    pub planned: Vec<HomeShow>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct HomeShow {
+    pub anilist_id: AnilistId,
+    /// Empty when nothing has named the show.
+    pub title: String,
+    /// What AniList says. None until it has been asked.
+    pub info: Option<ShowInfo>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct ContinueCard {
+    pub show: HomeShow,
+    /// The episode to go on with. None while the show waits for one.
+    pub episode: Option<EpisodeNumber>,
+    /// Whether the source has been seen to have that episode. A card of one it has not been
+    /// seen to have opens the show's page, which asks.
+    pub listed: bool,
+    pub position: f64,
+    pub duration: Option<f64>,
+    pub mode: Option<Mode>,
+    pub new: bool,
+    /// The airing the show waits for, when it has no episode to go on with.
+    pub awaited: Option<Airing>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -94,6 +132,44 @@ fn season_is_stale(cache: &HomeCache, season: &Season, now: i64) -> bool {
 }
 
 impl Catalog {
+    /// Asks nobody.
+    pub async fn local_home(&self) -> Result<HomeLocal, CatalogError> {
+        let days = self.settings.current().library_continue_days;
+        let mut continue_watching = Vec::new();
+        for show in self.database.continue_watching(days, unix_now()).await? {
+            let next = show.next;
+            continue_watching.push(ContinueCard {
+                show: self.home_show(show.anilist_id).await?,
+                position: next.as_ref().map_or(0.0, |next| next.seconds),
+                duration: next.as_ref().and_then(|next| next.duration),
+                listed: next.as_ref().is_some_and(|next| next.listed),
+                episode: next.map(|next| next.episode),
+                mode: show.mode,
+                new: show.new,
+                awaited: show.awaited,
+            });
+        }
+        let mut planned = Vec::new();
+        for id in self.database.planned_shows().await? {
+            planned.push(self.home_show(id).await?);
+        }
+        Ok(HomeLocal {
+            continue_watching,
+            planned,
+        })
+    }
+
+    async fn home_show(&self, id: AnilistId) -> Result<HomeShow, CatalogError> {
+        let info = self.show(id).await?.info;
+        let source = self.database.latest_source(id).await?;
+        let title = self.title(id, info.as_ref(), source.as_ref()).await?;
+        Ok(HomeShow {
+            anilist_id: id,
+            title,
+            info,
+        })
+    }
+
     /// Asks nobody.
     pub async fn home(&self) -> Result<CatalogHome, CatalogError> {
         let cache = self.home_cache();

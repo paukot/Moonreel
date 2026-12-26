@@ -61,6 +61,7 @@ node{id type format isAdult title{romaji english}}}}`.
 | Bridge-mode search results | `Page(perPage: 50) { media(id_in: $ids, type: ANIME) {…} }` |
 | Title lookups (fallback mode, re-match) | `Page(perPage: 8) { media(search: $title, type: ANIME, isAdult: false) {…} }`, up to 10 aliased per request |
 | Airing day filter | Derived from `nextAiringEpisode.airingAt` of the season list; no extra request |
+| Retry of the offline banner | `GenreCollection`: only whether an answer comes is used |
 
 Season: winter is January–March, spring April–June, summer July–September, fall
 October–December, from the user's local date.
@@ -89,8 +90,8 @@ GIF, WebP or AVIF.
 - Cached shows render from the database.
 - Search results render as text rows with a neutral placeholder poster and remain
   playable.
-- Home shows the Continue watching rail (local) and an inline note in place of the other
-  rails, with Retry.
+- Home keeps its local rails, and those from AniList as they are cached, with an inline
+  note and Retry.
 - Nothing blocks playback.
 
 ## Matching a source result to AniList
@@ -237,7 +238,7 @@ A fallback-mode result that title matching left unmatched lives only in
 | See the episode list | Works. The list is held in memory for the session, keyed by the local ID; it is not stored |
 | Play an episode | Works. The resolve reveals the AniList ID (step 5 above); from then on the show is an ordinary one |
 | Download, add to the watchlist, mark watched | Moonreel **identifies the show first**: `catalog_identify` resolves the first listed episode (links discarded) to learn the AniList ID, then carries on with the action. The button shows "Identifying…" meanwhile |
-| Any of these when no ID can be learned | The action is refused (`catalog.not_identified`) with "This show could not be identified, so it can be played but not tracked or downloaded", and [Match to AniList] opens the re-match dialog |
+| Any of these when no ID can be learned | The action is refused (`catalog.not_identified`) with "This show could not be identified, so it can be played but not tracked or downloaded", and [Match to AniList] opens the re-match dialog on the show's page, also when the page was left meanwhile |
 
 `catalog_identify` asks for the preferred version, and once more for the other one when the source
 has no link for the first: sub and dub of a show have the same ID. With neither, the ID cannot be

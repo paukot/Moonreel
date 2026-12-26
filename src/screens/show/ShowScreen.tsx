@@ -2,9 +2,9 @@
 // A show and its episodes (docs/02, Show page).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, CircleHelp, Copy, Ellipsis, ExternalLink, Play, RefreshCw, RotateCcw } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
+import { Navigate, useLocation, useNavigate, useNavigationType, useParams } from 'react-router';
 import type { CatalogShow } from '../../api/bindings/CatalogShow';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
 import type { Mode } from '../../api/bindings/Mode';
@@ -26,6 +26,8 @@ import { Skeleton } from '../../components/ui/Skeleton';
 import { showToast } from '../../components/ui/toasts';
 import { Waiting } from '../../components/Waiting';
 import { WatchlistButton } from '../../components/WatchlistButton';
+import { WrongShowDialog } from '../../components/WrongShowDialog';
+import { useCatalogRefresh } from '../../features/catalog/useCatalogRefresh';
 import { play, type Intent } from '../../features/player/play';
 import { usePlayerStore } from '../../features/player/store';
 import { nextAiring, pageFacts, showTitle, startsOn, titleLang } from '../../features/show/facts';
@@ -77,25 +79,12 @@ function Show({ show }: { show: WantedShow }) {
   const id = showKey(show);
   const mode = useShowStore((state) => state.modes[id]) ?? settings.data?.['playback.mode'] ?? 'sub';
   const dubMissing = useShowStore((state) => state.dubMissing[id]);
-  const actions = useShowActions(show);
   const catalog = useQuery(catalogQuery(show));
-  // AniList is asked beside the cached answer, which is on screen meanwhile. A failure is the
-  // answer here and is not thrown: a query that never had data forgets its error as soon as it
-  // asks again, and the message would leave the page, with the focus that was on it.
-  const listing = useQuery({
-    queryKey: ['catalog_refresh', id],
-    queryFn: async () => {
-      try {
-        await commands.catalog_show(show, true);
-      } catch (error) {
-        return toIpcError(error);
-      }
-      await client.invalidateQueries({ queryKey: catalogQuery(show).queryKey });
-      return null;
-    },
-    enabled: catalog.data?.stale === true,
-    // AniList asked to slow down, and the message says when it is asked again.
-    refetchInterval: ({ state }) => waitAsked(state.data),
+  const listing = useCatalogRefresh({
+    id,
+    due: catalog.data?.stale === true,
+    ask: () => commands.catalog_show(show, true),
+    cached: catalogQuery(show).queryKey,
   });
   const key = episodesKey(show, mode, scope);
   const episodes = useQuery({
@@ -114,8 +103,35 @@ function Show({ show }: { show: WantedShow }) {
   });
   const list = useRef<HTMLElement>(null);
   const { state: arrival, key: visit } = useLocation();
-  const toEpisodes = (arrival as { toEpisodes?: boolean } | null)?.toEpisodes;
+  const { toEpisodes, checkMatch } = (arrival as { toEpisodes?: boolean; checkMatch?: boolean } | null) ?? {};
+  const navigation = useNavigationType();
+  // A "Check match" mark of a card leads here with the question already asked. Back does not.
+  const [matching, setMatching] = useState(() => navigation === 'PUSH' && checkMatch === true);
+  // Each opening starts with nothing chosen.
+  const [openings, setOpenings] = useState(0);
+  const opener = useRef<HTMLElement | null>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const wrongShow = useCallback((from: HTMLElement | null) => {
+    opener.current = from;
+    setOpenings((made) => made + 1);
+    setMatching(true);
+  }, []);
+  // What is said of the show may outlive this page, and asks whichever page of it is on screen.
+  useEffect(() => {
+    useShowStore.setState({ page: { show: id, askMatch: () => wrongShow(more.current) } });
+    return () => useShowStore.setState({ page: null });
+  }, [id, wrongShow]);
+  const actions = useShowActions(show);
   const loaded = episodes.data !== undefined;
+  // Listing them may have needed a search for the show's address, which nothing tells of. The
+  // show is read again for it once, as one may have none.
+  const unaddressed = loaded && catalog.data?.source_ref === null;
+  const reread = useRef(false);
+  useEffect(() => {
+    if (!unaddressed || reread.current) return;
+    reread.current = true;
+    void client.invalidateQueries({ queryKey: ['catalog_show', id] });
+  }, [unaddressed, client, id]);
   // "Episodes" of the player's menu leads here, and each press is a visit of its own.
   useEffect(() => {
     if (toEpisodes && loaded) list.current?.scrollIntoView?.({ block: 'start' });
@@ -125,10 +141,7 @@ function Show({ show }: { show: WantedShow }) {
   const language = settings.data?.['ui.title_language'] ?? 'english';
   const title = (info && showTitle(info, language)) || catalog.data?.title || t('untitled');
   // What is cached is shown where there is any, and then only its age is told.
-  // The answer of an earlier visit is still held until this one has its own, and says nothing
-  // about now.
-  const answer = listing.isFetchedAfterMount ? (listing.data ?? null) : null;
-  const unrefreshed = catalog.data?.stale ? answer : null;
+  const unrefreshed = catalog.data?.stale ? listing.failed : null;
   const unlisted = info ? null : unrefreshed;
   const updated = info && unrefreshed ? catalog.data?.fetched_at : null;
   // AniList no longer has the show, or is asked again without anyone having to.
@@ -196,7 +209,7 @@ function Show({ show }: { show: WantedShow }) {
   return (
     <div className="flex flex-col gap-6">
       {catalog.isPending || unnamed ? (
-        <Waiting>
+        <Waiting on="anilist">
           <Header title={<Skeleton className="h-10 w-64" />}>
             <Skeleton className="h-12 w-40" />
           </Header>
@@ -230,7 +243,16 @@ function Show({ show }: { show: WantedShow }) {
               ))}
             </ul>
           )}
-          {catalog.data?.needs_check && <Badge icon={<CircleHelp />}>{t('common:check_match')}</Badge>}
+          {catalog.data?.needs_check && (
+            <button
+              type="button"
+              ref={handOnFocus}
+              onClick={(event) => wrongShow(event.currentTarget)}
+              className="flex min-h-9 w-fit items-center rounded-full controller:min-h-12"
+            >
+              <Badge icon={<CircleHelp />}>{t('common:check_match')}</Badge>
+            </button>
+          )}
           {catalog.error && <LoadError error={catalog.error} onAction={() => void catalog.refetch()} />}
           {unlisted && (
             <LoadError
@@ -250,7 +272,14 @@ function Show({ show }: { show: WantedShow }) {
               onStatus={actions.setStatus}
               onRemove={actions.remove}
             />
+            {'local' in show && (
+              <Button ref={handOnFocus} onClick={(event) => wrongShow(event.currentTarget)}>
+                {t('match_to_anilist')}
+              </Button>
+            )}
             <ShowMenu
+              trigger={more}
+              onWrongShow={catalog.data ? () => wrongShow(more.current) : undefined}
               title={title}
               anilist={catalog.data?.anilist_id ?? null}
               onRefresh={() => {
@@ -304,17 +333,24 @@ function Show({ show }: { show: WantedShow }) {
       />
 
       {info && info.relations.length > 0 && <Related relations={info.relations} language={language} />}
+
+      {catalog.data && (
+        <WrongShowDialog
+          key={openings}
+          open={matching}
+          onClose={() => setMatching(false)}
+          show={show}
+          catalog={catalog.data}
+          onNewAddress={refresh.reset}
+          // What opened it may be gone by now, and then the heading has the focus.
+          returnFocus={() => (opener.current?.isConnected ? opener.current : document.querySelector('h1'))}
+        />
+      )}
     </div>
   );
 }
 
 /** The wait AniList asked for, in milliseconds. False for any other outcome. */
-function waitAsked(error: unknown): number | false {
-  if (!error) return false;
-  const { code, params } = toIpcError(error);
-  return code === 'catalog.rate_limited' ? Math.max(Number(params?.seconds), 1) * 1000 : false;
-}
-
 /**
  * For a button that an answer can take away: the focus it has then goes to the heading. It is
  * one function for all renders, so that it lets go only when the button does.
@@ -362,7 +398,19 @@ function Primary({
   );
 }
 
-function ShowMenu({ title, anilist, onRefresh }: { title: string; anilist: number | null; onRefresh: () => void }) {
+function ShowMenu({
+  trigger,
+  title,
+  anilist,
+  onRefresh,
+  onWrongShow,
+}: {
+  trigger: Ref<HTMLButtonElement>;
+  title: string;
+  anilist: number | null;
+  onRefresh: () => void;
+  onWrongShow?: () => void;
+}) {
   const { t } = useTranslation('show');
   const open = () =>
     commands.app_open_external(`https://anilist.co/anime/${anilist}`).catch((error: unknown) => {
@@ -376,7 +424,7 @@ function ShowMenu({ title, anilist, onRefresh }: { title: string; anilist: numbe
     );
 
   return (
-    <Menu trigger={<IconButton label={t('more')} icon={<Ellipsis />} />}>
+    <Menu trigger={<IconButton ref={trigger} label={t('more')} icon={<Ellipsis />} />}>
       {anilist !== null && (
         <MenuItem icon={<ExternalLink />} onClick={() => void open()}>
           {t('open_anilist')}
@@ -385,6 +433,11 @@ function ShowMenu({ title, anilist, onRefresh }: { title: string; anilist: numbe
       <MenuItem icon={<RefreshCw />} onClick={onRefresh}>
         {t('refresh_show')}
       </MenuItem>
+      {onWrongShow && (
+        <MenuItem icon={<CircleHelp />} onClick={onWrongShow}>
+          {t('wrong_show.menu')}
+        </MenuItem>
+      )}
       <MenuItem icon={<Copy />} onClick={() => void copy()}>
         {t('copy_title')}
       </MenuItem>

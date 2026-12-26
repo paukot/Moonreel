@@ -5,6 +5,7 @@
 import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { commands } from '../api/commands';
+import { toggleFullscreen } from '../api/window';
 import { RAIL } from './rail';
 import { focusSearch } from './search';
 
@@ -27,6 +28,19 @@ const HISTORY_KEYS = new Map([
   ['ArrowRight', 1],
 ]);
 
+/**
+ * The number of the key pressed, by where it is: many layouts write something else there. The
+ * keypad counts while it writes numbers, and moves the caret otherwise.
+ */
+const digit = ({ code, key }: KeyboardEvent) =>
+  /^Digit[1-9]$/.test(code) || code === `Numpad${key}` ? code.slice(-1) : undefined;
+
+/** The screens of Ctrl and a number: those of the rail in docs/02. */
+const NUMBERED = new Map([
+  ['1', '/'],
+  ['2', '/search'],
+]);
+
 // Toasts are dialogs too, but they are never marked open and block nothing.
 const layerIsOpen = () =>
   document.querySelector(':is([role="dialog"], [role="alertdialog"], [role="menu"])[data-open]') !== null;
@@ -39,7 +53,7 @@ const dismissTopLayer = () =>
 
 export function useShortcuts(): void {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -54,12 +68,21 @@ export function useShortcuts(): void {
         void commands.app_quit().catch(() => undefined);
         return;
       }
+      if (event.key === 'F11' && !command && !event.altKey && !event.shiftKey) {
+        event.preventDefault();
+        void toggleFullscreen().catch((error: unknown) =>
+          commands.app_log('warn', `full screen: ${String(error)}`).catch(() => undefined),
+        );
+        return;
+      }
       // In a text field, Alt (Option) and the arrows move the caret.
       const step = event.altKey && !typing ? HISTORY_KEYS.get(event.key) : undefined;
       // Caps Lock makes the key a capital.
       const searchKey =
         !event.altKey &&
         ((command && !event.shiftKey && event.key.toLowerCase() === 'k') || (!command && !typing && event.key === '/'));
+
+      const screen = command && !event.altKey && !event.shiftKey ? NUMBERED.get(digit(event) ?? '') : undefined;
 
       if (step !== undefined) {
         // A browser would move through its history a second time.
@@ -70,9 +93,10 @@ export function useShortcuts(): void {
         return;
       } else if (searchKey) {
         if (focusSearch()) event.preventDefault();
-      } else if (command && !event.altKey && !event.shiftKey && event.key === '2') {
+      } else if (screen !== undefined) {
         event.preventDefault();
-        void navigate('/search');
+        // The screen that is open already takes its own place, or Back would seem dead.
+        void navigate(screen, { replace: pathname === screen && !search });
       } else if (event.key === 'Escape') {
         event.preventDefault();
         if (typing) event.target.blur();
@@ -101,5 +125,5 @@ export function useShortcuts(): void {
     window.addEventListener('mousedown', onMouse, { ...options, capture: true });
     window.addEventListener('mouseup', onMouse, { ...options, capture: true });
     return () => events.abort();
-  }, [navigate, pathname]);
+  }, [navigate, pathname, search]);
 }

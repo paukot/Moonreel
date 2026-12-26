@@ -3,17 +3,21 @@
 // Development builds only. Hover, press and focus are seen by using them.
 import i18next from 'i18next';
 import { EllipsisVertical, Info, Play, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
+import { catalogFixture } from '../../api/mocks/catalog';
 import { EpisodeRow } from '../../components/EpisodeRow';
 import { LoadError } from '../../components/LoadError';
 import { ResumePrompt } from '../../components/ResumePrompt';
 import { PosterCard, PosterCardSkeleton } from '../../components/PosterCard';
+import { Rail } from '../../components/Rail';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Badge } from '../../components/ui/Badge';
 import { Banner } from '../../components/ui/Banner';
 import { Button } from '../../components/ui/Button';
 import { Checkbox } from '../../components/ui/Checkbox';
+import { ContextMenu } from '../../components/ui/ContextMenu';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { IconButton } from '../../components/ui/IconButton';
@@ -30,14 +34,49 @@ import { Tabs } from '../../components/ui/Tabs';
 import { showToast } from '../../components/ui/toasts';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { WatchlistButton } from '../../components/WatchlistButton';
+import { WrongShowDialog } from '../../components/WrongShowDialog';
 import art from './art.svg';
 import { DATA } from './data';
 import { PlayerBars } from './PlayerBars';
 import { useRootAttribute } from './useRootAttribute';
 
+/** A show that no data is kept of, so that saving in the real app changes nothing. */
+const NOBODY = { anilist: 0 };
+
+/** "Wrong show?" on a fixture: its searches ask what answers the app. */
+function WrongShow() {
+  const { t } = useTranslation('show');
+  const [open, setOpen] = useState(false);
+  const [openings, setOpenings] = useState(0);
+  const opener = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <Button
+        ref={opener}
+        onClick={() => {
+          setOpenings((made) => made + 1);
+          setOpen(true);
+        }}
+      >
+        {t('wrong_show.menu')}
+      </Button>
+      <WrongShowDialog
+        key={openings}
+        open={open}
+        onClose={() => setOpen(false)}
+        show={NOBODY}
+        catalog={{ ...catalogFixture({ anilist: 1 }), anilist_id: NOBODY.anilist }}
+        onNewAddress={() => {}}
+        returnFocus={() => opener.current}
+      />
+    </>
+  );
+}
+
 const GALLERY = 'Gallery';
 const VARIANTS = ['primary', 'secondary', 'ghost', 'danger'] as const;
 const LEVELS = ['info', 'success', 'warning', 'danger'] as const;
+const RAIL = Array.from({ length: 12 }, (_, at) => at);
 
 function Section({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -191,6 +230,21 @@ export function Gallery() {
         </Menu>
       </Section>
 
+      <Section name="Context menu">
+        <ContextMenu
+          menu={
+            <>
+              <MenuItem icon={<Play />}>{data.label}</MenuItem>
+              <MenuItem icon={<Trash2 />} disabled>
+                {data.short}
+              </MenuItem>
+            </>
+          }
+        >
+          <Button>{data.title}</Button>
+        </ContextMenu>
+      </Section>
+
       <Section name="Checkbox, radio, slider, popover">
         <Checkbox label={data.short} checked={ticked} onChange={setTicked} />
         <Checkbox label={data.label} checked={false} onChange={() => {}} disabled />
@@ -202,6 +256,16 @@ export function Gallery() {
           ]}
           value={quality as '1080p' | '720p'}
           onChange={setQuality}
+        />
+        <RadioGroup
+          stacked
+          label={data.short}
+          options={[
+            { value: 'one', label: data.title },
+            { value: 'two', label: data.sentence, disabled: true },
+          ]}
+          value={tab === 'one' ? 'one' : null}
+          onChange={setTab}
         />
         <Slider label={data.short} value={volume} max={100} buffered={70} onCommit={setVolume} className="w-60" />
         <Popover label={data.short} trigger={<Button>{data.short}</Button>}>
@@ -291,10 +355,35 @@ export function Gallery() {
             image={art}
             badge={{ icon: <Info className="size-4" />, label: data.badge }}
           />
+          <PosterCard
+            size={cardSize}
+            title={data.title}
+            image={art}
+            badge={{
+              icon: <Info className="size-4" />,
+              label: data.badge,
+              action: { name: data.label, onClick: () => {} },
+            }}
+          />
           <PosterCard size={cardSize} title={data.title} facts={data.facts} />
           <PosterCardSkeleton size={cardSize} />
         </Section>
       ))}
+
+      <Section name="Rail">
+        <div className="flex w-full min-w-0 flex-col gap-6">
+          <Rail id="gallery" title={data.title} to="/dev/gallery" items={RAIL} keyOf={String}>
+            {() => <PosterCard title={data.title} facts={data.facts} image={art} />}
+          </Rail>
+          <Rail id="gallery-empty" title={data.short} items={[]} keyOf={String} empty={data.sentence}>
+            {() => null}
+          </Rail>
+        </div>
+      </Section>
+
+      <Section name="Wrong show dialog">
+        <WrongShow />
+      </Section>
 
       <Section name="Episode row">
         <div className="w-full max-w-3xl">

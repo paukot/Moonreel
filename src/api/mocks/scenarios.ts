@@ -1,14 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The states the screens have to show, chosen by `?mock=` in `npm run dev:mock` and by name
 // in the screen tests (docs/19, Running the interface without the host).
+import { emit } from '@tauri-apps/api/event';
 import type { CatalogShow } from '../bindings/CatalogShow';
 import type { CommandError } from '../bindings/CommandError';
 import type { EngineStatus } from '../bindings/EngineStatus';
+import type { HomeLocal } from '../bindings/HomeLocal';
 import type { MatchedResults } from '../bindings/MatchedResults';
+import type { ShowInfo } from '../bindings/ShowInfo';
 import type { SourceShow } from '../bindings/SourceShow';
 import type { WantedShow } from '../bindings/WantedShow';
 import type { Answers } from '.';
-import { catalogFixture, matchFixture, showInfoFixture } from './catalog';
+import {
+  catalogFixture,
+  continueFixture,
+  homeShowFixture,
+  listingsFixture,
+  matchFixture,
+  showInfoFixture,
+  unmatchedFixture,
+} from './catalog';
 import { engineStatusFixture, searchFixture } from './engine';
 import type { PlayerScene } from './player';
 import { settingsFixture } from './settings';
@@ -90,7 +101,54 @@ function crowded(show: WantedShow): CatalogShow {
   };
 }
 
+const local = (): HomeLocal => ({ continue_watching: continueFixture(), planned: [homeShowFixture(5)] });
+
+/** Home with its two halves answered apart. What is on this computer then no longer changes. */
+const home = (listings: (refresh: boolean) => unknown, kept: () => unknown = local): Answers => ({
+  catalog_home: ({ part, refresh }) => (part === 'local' ? kept() : listings(refresh === true)),
+});
+
+const titled = (anilist: number, title: string): ShowInfo => ({
+  ...showInfoFixture(anilist, title),
+  title_english: title,
+  title_romaji: title,
+});
+
+const longHome = home(
+  () => {
+    const list = {
+      shows: TITLES.map((title, at) => ({
+        ...titled(at + 1, title),
+        status: 'RELEASING',
+        next_airing_episode: 100_001,
+        next_airing_at: Math.floor(Date.now() / 1000) + 3 * 365 * 24 * 60 * 60,
+      })),
+      fetched_at: Math.floor(Date.now() / 1000),
+      stale: false,
+    };
+    return { season: list, trending: list };
+  },
+  (): HomeLocal => {
+    const shows = TITLES.map((title, at) => ({ anilist_id: at + 1, title, info: titled(at + 1, title) }));
+    return {
+      continue_watching: shows.map((show, at) => ({
+        show,
+        episode: at % 2 ? '1089.5' : '100000',
+        position: at % 2 ? 0 : 4324,
+        duration: at % 2 ? null : 86_200,
+        mode: 'sub',
+        new: at % 2 === 1,
+        listed: true,
+        awaited: null,
+      })),
+      planned: shows,
+    };
+  },
+);
+
 const worst: Answers = {
+  ...longHome,
+  catalog_search_metadata: () => TITLES.map((title, at) => titled(at + 1, title)),
   history_recent_searches: () => TITLES.filter(Boolean),
   engine_search: () =>
     TITLES.map((title, at) => ({
@@ -109,17 +167,9 @@ const worst: Answers = {
   engine_episodes: () => ['1088', '1089.5', '100000'],
 };
 
-const fallback = (title: string, local_id: number): SourceShow => ({
-  source_ref: { provider: 'fixture', kind: { type: 'fallback', query: 'harbour', index: local_id, title } },
-  title,
-  anilist_id: null,
-  local_id,
-  mal_id: null,
-});
-
 /** Results that the source named without an ID: one is guessed, one is of a kind not shown. */
 const guessed: Answers = {
-  engine_search: () => [...searchFixture, fallback('Harbor Lights', 8), fallback('Harbour After Dark', 9)],
+  engine_search: () => [...searchFixture, ...unmatchedFixture],
   catalog_match_results: ({ results }): MatchedResults => ({
     complete: true,
     retry_after_s: null,
@@ -137,6 +187,34 @@ const guessed: Answers = {
   }),
 };
 
+const nothing = () => ({ shows: [], fetched_at: Math.floor(Date.now() / 1000), stale: false });
+
+const empty: Answers = {
+  engine_search: () => [],
+  catalog_search_metadata: () => [],
+  ...home(
+    () => ({ season: nothing(), trending: nothing() }),
+    (): HomeLocal => ({ continue_watching: [], planned: [] }),
+  ),
+};
+
+/**
+ * As the host does after a request that did not get there. The report waits for the page's
+ * effects, one of which starts to listen.
+ */
+const unreached = (service: 'source' | 'anilist', code: string) => () => {
+  queueMicrotask(() => void emit('moonreel://app/connection', { service, online: false }));
+  return Promise.reject(error(code, undefined, true));
+};
+
+const offline: Answers = {
+  engine_search: unreached('source', 'engine.network'),
+  engine_episodes: unreached('source', 'engine.network'),
+  catalog_search_metadata: unreached('anilist', 'catalog.network'),
+  catalog_check_connection: unreached('anilist', 'catalog.network'),
+  ...home(unreached('anilist', 'catalog.network')),
+};
+
 const THREE_DAYS_S = 3 * 24 * 60 * 60;
 
 /** A show without an ID has nothing of AniList's to be old. */
@@ -152,6 +230,11 @@ const stale: Answers = {
   }),
   catalog_show: ({ show, refresh }) =>
     refresh ? Promise.reject(error('catalog.network', undefined, true)) : aged(catalogFixture(show as WantedShow)),
+  ...home((refresh) => {
+    if (refresh) return Promise.reject(error('catalog.network', undefined, true));
+    const { season, trending } = listingsFixture();
+    return { season: { ...season, stale: true }, trending: { ...trending, stale: true } };
+  }),
 };
 
 export const scenarios = {
@@ -164,17 +247,23 @@ export const scenarios = {
         mode === 'dub' ? Promise.reject(error('engine.no_episodes')) : Promise.resolve(['1', '2']),
     },
   },
-  empty: { answers: { engine_search: () => [] } },
+  empty: { answers: empty },
   guessed: { answers: guessed },
   stale: { answers: stale },
   'identify-fails': { answers: { catalog_identify: fails(error('catalog.not_identified')) } },
-  offline: {
+  offline: { answers: offline },
+  slow: {
     answers: {
-      engine_search: fails(error('engine.network', undefined, true)),
-      engine_episodes: fails(error('engine.network', undefined, true)),
+      engine_search: never,
+      engine_episodes: never,
+      catalog_home: never,
+      catalog_search_metadata: never,
+      catalog_rematch: never,
     },
   },
-  slow: { answers: { engine_search: never, engine_episodes: never } },
+  'listings-fail': { answers: home(fails(error('catalog.network', undefined, true))) },
+  'home-fails': { answers: home(listingsFixture, fails(error('storage.io', undefined, true))) },
+  'rematch-fails': { answers: { catalog_rematch: fails(error('storage.io', undefined, true)) } },
   unavailable: { answers: { engine_episodes: fails(error('engine.result_shifted')) } },
   unreleased: { answers: { engine_episodes: fails(error('engine.no_episodes')) } },
   long: { answers: { engine_episodes: () => Array.from({ length: 1100 }, (_, at) => String(at + 1)) } },

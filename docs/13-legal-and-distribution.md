@@ -230,7 +230,7 @@ same table is shown in Settings → Privacy. Nothing else is ever contacted
 | Host | Contacted by | When | Learns |
 |---|---|---|---|
 | The source site and its video hosts (set by ani-cli; they change when upstream changes) | The engine (curl, run by ani-cli), the player, the download tools | Search, episode list, play, download | Search text, what is watched or downloaded |
-| `graphql.anilist.co` | Moonreel | Home, show pages, matching, tracker sync | Titles and IDs looked up; with sign-in, list changes |
+| `graphql.anilist.co` | Moonreel | Home, show pages, matching, tracker sync, Retry of the offline banner | Titles and IDs looked up; with sign-in, list changes |
 | `s4.anilist.co` (AniList's image host) | Moonreel | Posters and banners, cached afterwards | Which images |
 | `api.aniskip.com` | Moonreel | At the start of a play, unless `playback.skip_times` is off | MAL ID, episode number and the length of the file |
 | `myanimelist.net`, `api.myanimelist.net` | Moonreel | Only when connected | List changes |

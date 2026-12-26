@@ -153,22 +153,32 @@ Finish sets `setup.completed` and goes to Home.
 
 | Rail | Source | Card shows | Primary action |
 |---|---|---|---|
-| Continue watching (F-HOME-1) | Local progress ([07](07-data-and-storage.md#rules-the-schema-cannot-express)) | Poster, progress bar, "Ep N · M min left" or "Ep N" or "Ep N · new" | Play that episode, resuming |
+| Continue watching (F-HOME-1) | Local progress ([07](07-data-and-storage.md#rules-the-schema-cannot-express)) | Poster, progress bar, "Ep N · M min left" or "Ep N" or "Ep N · new"; for a show that waits for its next episode, "Ep N in 2 days", or "No date yet" when AniList names no date for it | Play that episode, resuming; a show that waits, and an episode the source was not seen to have, open the show page |
 | Airing this season (F-HOME-2) | AniList | Poster, title, "Ep N in 2 d" or "Ep N aired" | Open show page |
 | Trending now (F-HOME-3) | AniList | Poster, title, score | Open show page |
-| From your watchlist (F-HOME-4) | Local entries with status Planning | Poster, title | Open show page |
+| From your watchlist (F-HOME-4) | Local entries with status Planning of which nothing was watched | Poster, title | Open show page |
 
 - A rail with no items is not shown. If all rails are empty (fresh install, offline):
-  an empty state with the search field and "Search for a show to start".
-- Each rail scrolls horizontally; the rail title is a link to the full grid for the three
-  catalog rails (`/search?list=season` and so on reuse the Search grid).
-- Poster card secondary menu (right click, long press, controller X): Play next episode,
-  Open show, Add to / move in watchlist, Download…, Mark as watched, Remove from Continue
-  watching.
+  an empty state, "Search for a show to start", with a button that puts the focus in the
+  search field.
+- Each rail scrolls horizontally. The titles of the two rails from AniList link to the
+  full grid, which reuses the Search grid and shows what is cached: 50 shows of the season
+  (`/search?list=season`), 20 that are trending (`?list=trending`).
+- "Ep N · new": the episode aired after the last watched one was finished. It is judged
+  from AniList's stored airing time of the next episode, taking one episode a week, so a
+  show that has finished airing never says it. The source is not asked.
+- When an airing that a card waits for is reached while Home is open, Home reads what is on
+  this computer again, and the card names the episode and moves up.
+- Poster card secondary menu (right click, long press, `Shift+F10` or the Menu key,
+  controller X): every card has Open show and the watchlist statuses. A card of Continue
+  watching adds Remove from Continue watching and, if it names an episode, Mark episode N as
+  watched; if the source was seen to have that episode, also Play episode N and, with
+  downloads, Download….
 - Day filter on the season rail filters by the weekday of the next airing time in the
   user's time zone.
-- AniList unreachable: catalog rails are replaced by one line "Could not load listings"
-  with Retry. Continue watching still works.
+- AniList unreachable: one line "Could not load listings" with Retry. A rail shows what
+  is cached of it and is left out when there is nothing cached. Continue watching still
+  works.
 
 ## Search
 
@@ -598,8 +608,14 @@ Opened from the show page menu or a "Check match" mark.
                                               [ Cancel ]   [ Save ]
 ```
 
-Saving re-keys progress to the chosen entry (after a confirmation when progress exists)
-and marks the match as manual ([08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist)).
+Saving re-keys progress to the chosen entry and marks the match as manual
+([08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist)). When progress or a
+list entry exists, a confirmation comes first, and says whether they move along or, not having
+come with this match, stay with the present show. Back from it returns to the dialog with its
+search and choice. Save is available only while the chosen result is listed and marked: a new
+search unmarks it. Either field searches only on Enter or its button, and what is typed here
+does not join the recent searches. The first choice is unavailable for a show that no address
+leads to.
 
 ## Controller mode
 
@@ -622,7 +638,7 @@ Navigation rules and the full mapping: [14](14-i18n-and-accessibility.md#spatial
 
 | Situation | Behaviour everywhere |
 |---|---|
-| Offline | Banner "You are offline". Home shows Continue watching only; downloaded episodes play; Search explains that it needs a connection. Checked by failure of real requests, not by an OS "online" flag. |
+| Offline | Banner "You are offline". Home keeps Continue watching, the watchlist rail and what is cached from AniList; downloaded episodes play; Search explains that it needs a connection. Checked by failure of real requests, not by an OS "online" flag. Each service (the source, AniList) is judged by its own last request: the banner shows when none that has been asked was reached, and a dismissal lasts until one is reached and all are lost again. One service being away shows its own message where it matters. Retry asks AniList once, never the source, and loads what is on screen again when it gets through, except search results and episode lists from the source, which have a Retry of their own. |
 | Engine not working | Engine banner; search and streaming show the mapped error; downloaded episodes still play; library, history and settings work. |
 | No player found | Play buttons open the tools page with the player row highlighted. |
 | Data from a newer version | Blocking banner; the app is read-only ([07](07-data-and-storage.md#migrations)). |

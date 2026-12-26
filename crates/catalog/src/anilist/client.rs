@@ -11,6 +11,7 @@ use moonreel_storage::ShowData;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
+use tokio::sync::watch;
 use tokio::time::Instant;
 
 use super::limiter::{Limiter, Priority};
@@ -35,6 +36,8 @@ pub struct AnilistClient {
     limiter: Limiter,
     /// When nobody waits for the answers any more.
     deadline: Option<Instant>,
+    /// Shared by every copy of the client.
+    reach: watch::Sender<bool>,
 }
 
 /// What AniList said about some IDs. It has none of those that are missing here.
@@ -86,7 +89,14 @@ impl AnilistClient {
             endpoint,
             limiter,
             deadline: None,
+            reach: watch::Sender::new(true),
         }
+    }
+
+    /// Every report of whether a request got to AniList, also one that says what the last one
+    /// said.
+    pub fn reach(&self) -> watch::Receiver<bool> {
+        self.reach.subscribe()
     }
 
     /// The same client for answers that are of no use after `deadline`. While AniList has asked
@@ -199,6 +209,13 @@ impl AnilistClient {
         Ok(shows)
     }
 
+    /// One small request, for the report of whether AniList is reached. It waits its turn like
+    /// any other.
+    pub async fn check(&self) -> Result<(), CatalogError> {
+        let asked = self.ask::<Value>(queries::CHECK, json!({}), Priority::Visible);
+        asked.await.map(drop)
+    }
+
     /// How long no request goes out, as the limiter has it.
     pub fn held_for(&self) -> Duration {
         self.limiter.held_for()
@@ -251,7 +268,10 @@ impl AnilistClient {
             .header(header::ACCEPT, "application/json")
             .timeout(REQUEST_TIMEOUT)
             .json(body);
-        request.send().await.map_err(|error| network(error.into()))
+        let sent = request.send().await;
+        // Any answer says that AniList was reached, also one that is an error.
+        self.reach.send_replace(sent.is_ok());
+        sent.map_err(|error| network(error.into()))
     }
 }
 

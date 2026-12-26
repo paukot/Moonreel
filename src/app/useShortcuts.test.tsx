@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks } from '../api/mocks';
 import { Button } from '../components/ui/Button';
 import { Dialog } from '../components/ui/Dialog';
@@ -129,4 +129,61 @@ it('leaves Escape to an input method that is composing, which cancels its own te
 
   expect(fireEvent.keyDown(search(), { key: 'Escape', isComposing: true })).toBe(true);
   expect(document.activeElement).toBe(search());
+});
+
+it('goes to Home on Ctrl+1 and to Search on Ctrl+2', async () => {
+  const user = userEvent.setup();
+  const router = await openOver('/history', 'History');
+
+  await user.keyboard('{Control>}1{/Control}');
+  await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+  await user.keyboard('{Control>}2{/Control}');
+  await waitFor(() => expect(router.state.location.pathname).toBe('/search'));
+});
+
+it('fills the screen on F11 and gives it back, from a text field too', async () => {
+  const set = vi.fn();
+  let full = false;
+  installMocks({
+    'plugin:window|is_fullscreen': () => full,
+    'plugin:window|set_fullscreen': ({ value }) => {
+      full = value === true;
+      set(full);
+      return null;
+    },
+  });
+  const user = userEvent.setup();
+  openApp();
+  await heading('Search');
+  await user.click(search());
+
+  await user.keyboard('{F11}');
+  await waitFor(() => expect(set).toHaveBeenLastCalledWith(true));
+  await user.keyboard('{F11}');
+  await waitFor(() => expect(set).toHaveBeenLastCalledWith(false));
+});
+
+it('takes the digits by where the key is, on a layout that writes something else there', async () => {
+  const router = await openOver('/history', 'History');
+
+  fireEvent.keyDown(document.body, { key: '&', code: 'Digit1', ctrlKey: true });
+  await heading('Home');
+  fireEvent.keyDown(document.body, { key: 'é', code: 'Digit2', ctrlKey: true });
+  await heading('Search');
+  fireEvent.keyDown(document.body, { key: '1', code: 'Numpad1', ctrlKey: true });
+  await heading('Home');
+  // Without Num Lock the keypad's 2 is an arrow.
+  fireEvent.keyDown(document.body, { key: 'ArrowDown', code: 'Numpad2', ctrlKey: true });
+  expect(router.state.location.pathname).toBe('/');
+});
+
+it('adds nothing to the history for the screen it already is on', async () => {
+  const user = userEvent.setup();
+  const router = await openOver('/', 'Home');
+
+  await user.keyboard('{Control>}1{/Control}');
+
+  expect(router.state.historyAction).toBe('REPLACE');
+  await act(() => router.navigate(-1));
+  expect(router.state.location.pathname).toBe('/search');
 });

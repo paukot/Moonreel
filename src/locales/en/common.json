@@ -10,6 +10,8 @@
   "retry": "Retry",
   "cancel": "Cancel",
   "asking_source": "Asking the source…",
+  "asking_anilist": "Asking AniList…",
+  "loading": "Loading…",
   "check_match": "Check match",
   "list_status": {
     "watching": "Watching",
@@ -17,5 +19,7 @@
     "completed": "Completed",
     "paused": "Paused",
     "dropped": "Dropped"
-  }
+  },
+  "check_match_of": "Check match: {{title}}",
+  "offline": "You are offline"
 }

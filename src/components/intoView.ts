@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import type { FocusEvent } from 'react';
+
+/** The room kept around a card that a key brought the focus to: one card (docs/14). */
+export const CARD_MARGIN = 'scroll-m-41 controller:scroll-m-50';
+
+/**
+ * A key brought the focus here: the card is brought into view, whole and clear of a row's faded
+ * edge. A press of the pointer moves nothing, or the card would slide from under it.
+ */
+export function bringIntoView({ currentTarget, target }: FocusEvent<HTMLElement>) {
+  // A menu of the card is drawn elsewhere, and is no part of it on the page.
+  if (!currentTarget.contains(target) || !target.matches(':focus-visible')) return;
+  currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}

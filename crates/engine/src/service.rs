@@ -66,6 +66,8 @@ pub struct EngineService {
     proxy: RwLock<String>,
     active: RwLock<Result<Arc<Active>, EngineError>>,
     status: watch::Sender<EngineStatus>,
+    /// Whether the last run that says got to the source.
+    reach: watch::Sender<bool>,
 }
 
 /// Where a show is asked for.
@@ -129,6 +131,7 @@ impl EngineService {
             proxy: RwLock::new(parts.env.proxy.clone()),
             active: RwLock::new(Err(EngineError::NoPack)),
             status: watch::Sender::new(EngineStatus::default()),
+            reach: watch::Sender::new(true),
             parts,
         };
         service.activate().await;
@@ -167,6 +170,12 @@ impl EngineService {
     /// The status now, and every change of it.
     pub fn status_changes(&self) -> watch::Receiver<EngineStatus> {
         self.status.subscribe()
+    }
+
+    /// Every report of whether a request got to the source, also one that says what the last
+    /// one said. What is answered from the cache reports nothing.
+    pub fn reach(&self) -> watch::Receiver<bool> {
+        self.reach.subscribe()
     }
 
     /// Whether the banner "the source may have changed" is due, and every change of that.
@@ -278,6 +287,12 @@ impl EngineService {
         repeats: bool,
     ) -> Result<T, EngineError> {
         let result = result.map_err(EngineError::from);
+        // Other failures do not say whether the source was reached.
+        match &result {
+            Ok(_) => self.reach.send_replace(true),
+            Err(EngineError::Network { .. }) => self.reach.send_replace(false),
+            Err(_) => true,
+        };
         self.health
             .record(Entry {
                 operation,

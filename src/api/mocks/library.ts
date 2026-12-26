@@ -6,13 +6,24 @@ import { emit } from '@tauri-apps/api/event';
 import type { AnilistId } from '../bindings/AnilistId';
 import type { CatalogEpisode } from '../bindings/CatalogEpisode';
 import type { CatalogShow } from '../bindings/CatalogShow';
+import type { ContinueCard } from '../bindings/ContinueCard';
 import type { EpisodeNumber } from '../bindings/EpisodeNumber';
+import type { HomeLocal } from '../bindings/HomeLocal';
 import type { LibraryPatch } from '../bindings/LibraryPatch';
 import type { LibraryState } from '../bindings/LibraryState';
+import type { Rematch } from '../bindings/Rematch';
 import type { RemoveOptions } from '../bindings/RemoveOptions';
 import type { Settings } from '../bindings/Settings';
 import type { WantedShow } from '../bindings/WantedShow';
-import { catalogFixture, progressFixture } from './catalog';
+import {
+  catalogFixture,
+  continueFixture,
+  homeShowFixture,
+  listingsFixture,
+  progressFixture,
+  rematchFixture,
+} from './catalog';
+import { episodesFixture } from './engine';
 
 export const recentSearchesFixture = ['lantern', 'paper harbour'];
 
@@ -24,14 +35,58 @@ function counted(marks: readonly CatalogEpisode[]) {
   return progress;
 }
 
+/** The card as the marks leave it: on the next episode once its own is watched, gone after the last one. */
+function movedOn(card: ContinueCard, marks: readonly CatalogEpisode[]): ContinueCard[] {
+  const watched = new Set(marks.filter((mark) => mark.watched).map((mark) => mark.episode));
+  if (card.episode === null || !watched.has(card.episode)) return [card];
+  const after = episodesFixture.slice(episodesFixture.indexOf(card.episode) + 1);
+  const next = after.find((episode) => !watched.has(episode));
+  return next === undefined ? [] : [{ ...card, episode: next, position: 0, duration: null, new: false }];
+}
+
 const changed = (anilist_id: AnilistId) => void emit('moonreel://library/changed', { anilist_id });
 
 export function libraryMock(settings: () => Settings) {
-  const entries = new Map<AnilistId, LibraryState>();
+  const entries = new Map<AnilistId, LibraryState>([[5, { status: 'planning', progress: 0 }]]);
   const marks = new Map<AnilistId, CatalogEpisode[]>([[1, progressFixture]]);
+  const hidden = new Set<AnilistId>();
   let searches = recentSearchesFixture;
 
+  const home = (): HomeLocal => ({
+    continue_watching: continueFixture()
+      .filter(({ show: { anilist_id } }) => {
+        const status = entries.get(anilist_id)?.status;
+        return !hidden.has(anilist_id) && status !== 'completed' && status !== 'dropped';
+      })
+      .flatMap((card) => movedOn(card, marks.get(card.show.anilist_id) ?? [])),
+    planned: [...entries]
+      .filter(([id, entry]) => entry.status === 'planning' && !marks.get(id)?.some((mark) => mark.watched))
+      .map(([id]) => homeShowFixture(id)),
+  });
+
+  /** What the user did with a show goes to the entry it was given. */
+  const move = (from: AnilistId, to: AnilistId) => {
+    const watched = marks.get(from);
+    if (watched) marks.set(to, watched);
+    const entry = entries.get(from);
+    if (entry) entries.set(to, entry);
+    marks.set(from, []);
+    entries.delete(from);
+    hidden.add(from);
+    changed(from);
+    changed(to);
+  };
+
   return {
+    catalog_rematch: ({ show, to }: Record<string, unknown>) => {
+      const from = show as WantedShow;
+      const answer = rematchFixture(from, to as Rematch);
+      if ('anilist' in from && 'anilist' in answer && from.anilist !== answer.anilist) {
+        if (catalogFixture(from).moves_along) move(from.anilist, answer.anilist);
+      }
+      return answer;
+    },
+    catalog_home: ({ part }: Record<string, unknown>) => (part === 'local' ? home() : listingsFixture()),
     catalog_show: ({ show }: Record<string, unknown>): CatalogShow => {
       const known = catalogFixture(show as WantedShow);
       const id = known.anilist_id;
@@ -82,6 +137,7 @@ export function libraryMock(settings: () => Settings) {
       return null;
     },
     history_hide_continue: ({ anilistId }: Record<string, unknown>) => {
+      hidden.add(anilistId as AnilistId);
       changed(anilistId as AnilistId);
       return null;
     },
