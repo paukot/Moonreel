@@ -103,7 +103,7 @@ pub struct Discovery {
     search_path: OsString,
     /// What a version check runs with.
     env: Vec<(OsString, OsString)>,
-    /// Exists and is not the user's: a version check has no business in their folders.
+    /// Not the user's: a version check has no business in their folders. Made when missing.
     folder: PathBuf,
     state: Mutex<State>,
 }
@@ -137,9 +137,16 @@ impl Discovery {
         if let Some(known) = state.known.get(&tool) {
             return known.clone();
         }
+        let folder = tokio::fs::create_dir_all(&self.folder).await;
         let found = self.look_for(tool, state.user_paths.get(&tool)).await;
         tracing::info!(?tool, state = ?found, "looked for a tool");
-        state.known.insert(tool, found.clone());
+        match folder {
+            Ok(()) => {
+                state.known.insert(tool, found.clone());
+            }
+            // Then no version check could run, which says nothing about the tool.
+            Err(error) => tracing::warn!(%error, "the folder for version checks is missing"),
+        }
         found
     }
 

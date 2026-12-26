@@ -74,7 +74,7 @@ impl Fixture {
                 args: vec!["--posix".into()],
             },
             env: EngineEnv {
-                scratch: "/scratch".into(),
+                scratch: folder.path().join("cache/scratch"),
                 ..EngineEnv::default()
             },
             pack: Pack::load(folder.path().to_owned()).await.unwrap(),
@@ -150,7 +150,9 @@ async fn a_search_starts_the_bridge_with_separate_arguments() {
             Arg::plain("sub"),
         ]
     );
-    assert_eq!(process.folder, PathBuf::from("/scratch"));
+    // Made by the run: the user may empty the cache at any time.
+    assert_eq!(process.folder, fixture.folder.path().join("cache/scratch"));
+    assert!(process.folder.is_dir());
     assert_eq!(process.timeout, Duration::from_secs(20));
     assert_eq!(process.output_limit, 2 * 1024 * 1024);
 }
@@ -194,6 +196,13 @@ async fn the_exit_code_decides_before_the_output() {
                 source: io::ErrorKind::NotFound.into(),
             }),
             "engine.runtime_missing",
+        ),
+        (
+            Err(ProcessError::Folder {
+                folder: "/scratch".into(),
+                source: io::ErrorKind::NotFound.into(),
+            }),
+            "engine.internal",
         ),
         (
             Err(ProcessError::Io(io::ErrorKind::BrokenPipe.into())),

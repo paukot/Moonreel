@@ -152,3 +152,17 @@ async fn a_missing_program_is_a_start_error() {
 
     assert!(matches!(result, Err(ProcessError::Start { .. })));
 }
+
+#[tokio::test]
+async fn a_missing_folder_is_not_taken_for_a_missing_program() {
+    let folder = TempDir::new().unwrap();
+    let mut process = shell(&folder, "true");
+    process.folder = folder.path().join("gone");
+
+    let result = run(process, &CancellationToken::new()).await;
+
+    assert!(
+        matches!(&result, Err(ProcessError::Folder { folder, .. }) if folder.ends_with("gone")),
+        "{result:?}"
+    );
+}

@@ -143,3 +143,23 @@ async fn answers_are_kept_until_a_refresh() {
     discovery.find(Tool::Mpv).await;
     assert_eq!(calls(&mpv), 1);
 }
+
+#[tokio::test]
+async fn a_missing_folder_is_not_taken_for_a_missing_tool() {
+    let root = TempDir::new().unwrap();
+    let mpv = program(&root.path().join("bin"), "mpv", "echo mpv 0.41.0");
+    let parent = root.path().join("cache");
+    let discovery = Discovery::new(
+        root.path().join("bin").into(),
+        Vec::new(),
+        parent.join("scratch"),
+        HashMap::new(),
+    );
+
+    // While a file is in the way the folder cannot be made. That answer is not kept.
+    fs::write(&parent, "").unwrap();
+    discovery.find(Tool::Mpv).await;
+
+    fs::remove_file(&parent).unwrap();
+    assert_eq!(path_of(&discovery.find(Tool::Mpv).await), mpv);
+}

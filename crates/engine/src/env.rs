@@ -43,6 +43,17 @@ pub struct Capture<'a> {
 }
 
 impl EngineEnv {
+    /// Windows usually calls it `Path`. The proxy variables are left alone: elsewhere
+    /// `http_proxy` and `HTTP_PROXY` are two variables, and curl ignores the second.
+    fn users_path(&self) -> Option<&OsString> {
+        self.inherited.get("PATH").or_else(|| {
+            self.inherited
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case("PATH"))
+                .map(|(_, value)| value)
+        })
+    }
+
     /// `capture` is None in bridge mode. Fails when a folder cannot be part of a `PATH`.
     pub fn build(
         &self,
@@ -53,7 +64,7 @@ impl EngineEnv {
             self.curl_impersonate.clone(),
             self.runtime.clone(),
         ];
-        let users = self.inherited.get("PATH").cloned().unwrap_or_default();
+        let users = self.users_path().cloned().unwrap_or_default();
         // An empty entry would mean the working directory.
         let users = split_paths(&users).filter(|folder| !folder.as_os_str().is_empty());
         let path = join_paths(own.into_iter().flatten().chain(users))?;

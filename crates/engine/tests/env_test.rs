@@ -99,6 +99,12 @@ fn an_empty_path_entry_does_not_become_the_working_directory() {
 }
 
 #[test]
+fn the_windows_spelling_of_path_is_understood() {
+    let env = engine_env(&[("Path", joined(&["/usr/bin"]))]);
+    assert_eq!(build(&env, None)["PATH"], "/usr/bin");
+}
+
+#[test]
 fn the_proxy_setting_replaces_the_inherited_proxies() {
     let mut env = engine_env(&[
         ("https_proxy", "http://env:1".into()),

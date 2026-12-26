@@ -176,6 +176,10 @@ impl Bridge {
             .await
             .map_err(|_| BridgeFailure::Cancelled)?;
         self.pack.verify(&self.trusted).await?;
+        // Each time, because the user may empty the cache while Moonreel runs.
+        tokio::fs::create_dir_all(&self.env.scratch)
+            .await
+            .map_err(|error| internal(&format!("scratch folder: {error}")))?;
         match self.runner.run(process, &permit.cancel).await {
             Ok(output) => read_exit(operation, mode, &output),
             Err(error) => Err(not_finished(error)),
@@ -240,6 +244,8 @@ fn not_finished(error: ProcessError) -> BridgeFailure {
         ProcessError::Start { source, .. } if source.kind() == io::ErrorKind::NotFound => {
             EngineError::RuntimeMissing { detail }
         }
-        ProcessError::Start { .. } | ProcessError::Io(_) => EngineError::Internal { detail },
+        ProcessError::Start { .. } | ProcessError::Folder { .. } | ProcessError::Io(_) => {
+            EngineError::Internal { detail }
+        }
     })
 }

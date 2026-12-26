@@ -6,7 +6,7 @@
 
 use std::ffi::OsString;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
 
@@ -73,6 +73,8 @@ pub struct Output {
 pub enum ProcessError {
     #[error("could not start {}: {source}", .program.display())]
     Start { program: PathBuf, source: io::Error },
+    #[error("could not use the folder {}: {source}", .folder.display())]
+    Folder { folder: PathBuf, source: io::Error },
     #[error("still running after {} s", .0.as_secs())]
     Timeout(Duration),
     #[error("cancelled")]
@@ -116,7 +118,7 @@ async fn own(process: Process, cancel: CancellationToken) -> Result<Output, Proc
             .args(args.into_iter().map(Arg::into_value))
             .env_clear()
             .envs(env)
-            .current_dir(folder)
+            .current_dir(&folder)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -131,9 +133,10 @@ async fn own(process: Process, cancel: CancellationToken) -> Result<Output, Proc
         command.wrap(CreationFlags(CREATE_NO_WINDOW));
         command.wrap(JobObject);
     }
-    let mut child = command
-        .spawn()
-        .map_err(|source| ProcessError::Start { program, source })?;
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(error) => return Err(not_started(program, folder, error).await),
+    };
 
     let stopped = tokio::select! {
         result = follow(child.as_mut(), output_limit) => match result {
@@ -150,7 +153,22 @@ async fn own(process: Process, cancel: CancellationToken) -> Result<Output, Proc
     Err(stopped)
 }
 
-fn log_start(program: &std::path::Path, args: &[Arg]) {
+/// The system reports a missing working folder in the same way as a missing program.
+async fn not_started(program: PathBuf, folder: PathBuf, error: io::Error) -> ProcessError {
+    match tokio::fs::metadata(&folder).await {
+        Ok(found) if found.is_dir() => ProcessError::Start {
+            program,
+            source: error,
+        },
+        Ok(_) => ProcessError::Folder {
+            folder,
+            source: io::ErrorKind::NotADirectory.into(),
+        },
+        Err(source) => ProcessError::Folder { folder, source },
+    }
+}
+
+fn log_start(program: &Path, args: &[Arg]) {
     let show_all = tracing::enabled!(tracing::Level::DEBUG);
     let args: Vec<_> = args.iter().map(|arg| arg.for_log(show_all)).collect();
     let program = program.display();
