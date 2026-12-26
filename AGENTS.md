@@ -158,8 +158,9 @@ npm run skills:check                           # `skills:install` after cloning
 - Files are written impersonally: they do not name or describe a person.
 - Code, comments, documents and commit messages are in English. Conventional Commits
   with a scope: `feat(engine): …`, `docs(player): …`.
-- Work on `dev`; `main` only receives releases. Never push, tag or publish without an
-  explicit request.
+- Work on `dev`. `main` is the default branch and takes `dev` as one merge commit each time a
+  version is finished, never single changes. Never merge into it, push, tag or publish
+  without an explicit request.
 - Stage files by path, never `git add .` or `-A`. One commit does one thing and leaves the
   project working. No agent credit lines in commits or pull requests.
 

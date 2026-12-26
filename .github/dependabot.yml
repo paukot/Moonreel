@@ -1,5 +1,5 @@
 # Grouped weekly updates (docs/19-stack.md). Each one is reviewed with the dependency-change skill.
-# Updates go to `dev`: `main` only receives releases.
+# Updates go to `dev`: `main` takes it as a whole when a version is finished.
 version: 2
 updates:
   - package-ecosystem: cargo

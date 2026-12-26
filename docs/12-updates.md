@@ -313,7 +313,8 @@ user's machine. Signing it is a deliberate act after the maintainer's own live c
 
 ### Releasing the app
 
-1. Version bump and changelog on `dev`, then merge into `main`.
+1. Version bump and changelog on `dev`, then merge into `main` (`git merge --no-ff dev`), so
+   that `main` has one commit for each version.
 2. Tag. CI builds every package, the updater artifacts and `latest.json`, and creates a
    **draft** release with SHA-256 sums.
 3. Run the release checklist ([15](15-testing.md#release-checklist)) on the draft's
