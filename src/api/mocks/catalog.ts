@@ -114,6 +114,7 @@ export function matchFixture(results: SourceShow[]): MatchedResults {
       show: anilist_id === null ? null : showInfoFixture(anilist_id, title),
     })),
     complete: true,
+    retry_after_s: null,
   };
 }
 

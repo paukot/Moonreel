@@ -59,6 +59,9 @@ pub struct MatchedResults {
     pub results: Vec<MatchedResult>,
     /// False when AniList did not answer about all of them, so asking again can give more.
     pub complete: bool,
+    /// The seconds for which AniList holds all requests, when such a pause stands in the way of
+    /// a complete answer.
+    pub retry_after_s: Option<u32>,
 }
 
 /// The show a result was matched to, as the page got it.
@@ -290,9 +293,13 @@ impl Catalog {
             })
             .collect();
         or_default(self.database.put_listed_shows(&shown, unix_now()).await);
+        let complete = asked.is_ok() && now.len() == titles.len();
+        let held = self.anilist.held_for();
+        let held = u32::try_from(held.as_millis().div_ceil(1000)).unwrap_or(u32::MAX);
         MatchedResults {
             results,
-            complete: asked.is_ok() && now.len() == titles.len(),
+            complete,
+            retry_after_s: (!complete && held > 0).then_some(held),
         }
     }
 

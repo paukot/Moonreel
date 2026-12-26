@@ -4,6 +4,8 @@ import { clearMocks } from '@tauri-apps/api/mocks';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
+import type { MatchedResults } from '../../api/bindings/MatchedResults';
+import type { SourceShow } from '../../api/bindings/SourceShow';
 import { installMocks } from '../../api/mocks';
 import { matchFixture } from '../../api/mocks/catalog';
 import { scenario } from '../../api/mocks/scenarios';
@@ -67,6 +69,78 @@ it('asks again until every result has been looked up, and no more often than tha
   // One call for the three titles, and one more.
   expect(asked).toHaveBeenCalledTimes(2);
   expect(await cards()).toHaveLength(3);
+});
+
+/** AniList gets to the first of the three results only. */
+const partly = (results: SourceShow[]): MatchedResults => ({
+  complete: false,
+  retry_after_s: null,
+  results: matchFixture(results).results.map((matched, at) =>
+    at === 0 ? matched : { ...matched, outcome: 'unmatched' as const, anilist_id: null, show: null },
+  ),
+});
+
+it('asks as often on each visit, and keeps what an earlier answer said', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  let calls = 0;
+  const asked = vi.fn(({ results }: Record<string, unknown>) =>
+    ++calls === 1 ? matchFixture(results as SourceShow[]) : partly(results as SourceShow[]),
+  );
+  installMocks({ catalog_match_results: asked });
+  const router = openApp('/search?q=lantern');
+  expect(await screen.findAllByText('TV · 2026 · 4 ep')).toHaveLength(2);
+
+  await act(() => router.navigate('/history'));
+  await screen.findByRole('heading', { level: 1, name: 'History' });
+  await act(() => router.navigate(-1));
+  await cards();
+  await act(() => vi.advanceTimersByTimeAsync(10_000));
+
+  // Once on the first visit, and on the second once and once more.
+  expect(asked).toHaveBeenCalledTimes(3);
+  expect(screen.getAllByText('TV · 2026 · 4 ep')).toHaveLength(2);
+});
+
+it('asks about a result anew when the source has learnt which show it is', async () => {
+  const { answers } = scenario(['guessed']);
+  let searches = 0;
+  installMocks({
+    ...answers,
+    engine_search: () => {
+      const found = answers.engine_search({}) as SourceShow[];
+      // The second time the source knows the show that was guessed.
+      return ++searches === 1
+        ? found
+        : found.map((show) => (show.local_id === 8 ? { ...show, anilist_id: 99, local_id: null } : show));
+    },
+  });
+  const router = openApp('/search?q=harbour');
+  await screen.findByRole('button', { name: 'Harbour Lights' });
+
+  await act(() => router.navigate('/history'));
+  await screen.findByRole('heading', { level: 1, name: 'History' });
+  await act(() => router.navigate(-1));
+
+  expect(await screen.findByRole('button', { name: 'Harbor Lights' })).toBeTruthy();
+  expect(screen.queryByText('Check match')).toBeNull();
+});
+
+it('waits out a pause of AniList before it asks again, a few times at most', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const asked = vi.fn(({ results }: Record<string, unknown>) => ({
+    ...partly(results as SourceShow[]),
+    retry_after_s: 60,
+  }));
+  installMocks({ catalog_match_results: asked });
+  openApp('/search?q=lantern');
+  await cards();
+
+  await act(() => vi.advanceTimersByTimeAsync(50_000));
+  expect(asked).toHaveBeenCalledTimes(1);
+  await act(() => vi.advanceTimersByTimeAsync(20_000));
+  expect(asked).toHaveBeenCalledTimes(2);
+  await act(() => vi.advanceTimersByTimeAsync(600_000));
+  expect(asked).toHaveBeenCalledTimes(4);
 });
 
 it('lists what was searched before, and forgets one or all of it', async () => {

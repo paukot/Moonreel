@@ -30,15 +30,12 @@ import { cardFacts, showTitle, titleLang } from '../../features/show/facts';
 import { showPath, wantedShow } from '../../features/show/show';
 import { exactMatches } from './exactMatches';
 import { RecentSearches } from './RecentSearches';
+import { useMatches } from './useMatches';
 
 /** A card and its two lines of title (DESIGN.md, Layout). */
 const CARD_WIDTH = 148;
 const CARD_HEIGHT = 278;
 const CARD_GAP = 16;
-/** `catalog_match_results` asks AniList for this many titles a call. */
-const TITLES_A_CALL = 20;
-/** Between two calls of it, while it is not complete. */
-const MATCH_AGAIN_MS = 1000;
 
 interface Choices {
   exact: boolean;
@@ -178,29 +175,13 @@ function Results({
 
 interface Found {
   show: SourceShow;
-  match?: MatchedResult;
+  match: MatchedResult | undefined;
 }
 
 /** Exact match compares the source's own titles. */
 const named = (found: Found) => ({ title: found.show.title, found });
 
 const keyOf = ({ show }: Found) => JSON.stringify(show.source_ref);
-
-/**
- * What AniList has for each result, in the order of `results`. It is asked for after the
- * results are on screen, and again while it has not got through all of them.
- */
-function useMatches(results: SourceShow[] | undefined): MatchedResult[] | undefined {
-  const calls = Math.ceil((results?.length ?? 0) / TITLES_A_CALL) + 1;
-  return useQuery({
-    queryKey: ['catalog_match_results', results?.map((show) => JSON.stringify(show.source_ref))],
-    queryFn: () => commands.catalog_match_results(results!),
-    enabled: !!results?.length,
-    refetchInterval: ({ state }) =>
-      // No more than the list takes: AniList may be out of reach, and then it stays so.
-      state.data?.complete === false && state.dataUpdateCount < calls ? MATCH_AGAIN_MS : false,
-  }).data?.results;
-}
 
 function Grid({ shows }: { shows: Found[] }) {
   const { t } = useTranslation(['search', 'show', 'common']);

@@ -121,6 +121,7 @@ const guessed: Answers = {
   engine_search: () => [...searchFixture, fallback('Harbor Lights', 8), fallback('Harbour After Dark', 9)],
   catalog_match_results: ({ results }): MatchedResults => ({
     complete: true,
+    retry_after_s: null,
     results: matchFixture(results as SourceShow[]).results.map((matched) => {
       if (matched.local_id === 9) return { ...matched, outcome: 'hidden' };
       if (matched.local_id !== 8) return matched;
@@ -145,6 +146,7 @@ const aged = (show: CatalogShow): CatalogShow =>
 const stale: Answers = {
   catalog_match_results: ({ results }): MatchedResults => ({
     complete: false,
+    retry_after_s: null,
     results: matchFixture(results as SourceShow[]).results.map((matched) => ({ ...matched, show: null })),
   }),
   catalog_show: ({ show, refresh }) =>

@@ -102,7 +102,10 @@ arrives behind them, with `catalog_match_results`. That call always answers: aft
 without AniList, at once when AniList asks for a pause that lasts longer, also in the middle of
 the call, and at once when a newer search takes over. It then gives the IDs and whatever the cache holds, and says that it is not
 `complete`. Asking again goes on from there. One call asks about at most 20 titles, because
-AniList may count each title as a request.
+AniList may count each title as a request. The page asks again as often on each visit of a list
+as its titles take, waits out a pause for as long as the answer names (`retry_after_s`), at
+most three times a visit, and keeps what an earlier answer said of a result where a later one
+says nothing.
 
 **Bridge mode:** search results carry the AniList ID. No matching. The show data is
 fetched by ID.
