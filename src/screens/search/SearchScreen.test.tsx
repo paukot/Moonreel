@@ -105,6 +105,28 @@ it('keeps Retry while the search is asked for again', async () => {
   await pressAndFail(user, read);
 });
 
+it('draws nothing of an earlier failure when that search is asked for again', async () => {
+  let asked = 0;
+  installMocks({
+    engine_search: ({ query }) => {
+      if (query === 'second') return searchFixture;
+      asked += 1;
+      return asked === 1 ? Promise.reject({ code: 'engine.network', retryable: true }) : new Promise(() => {});
+    },
+  });
+  const router = open('first');
+  await screen.findByRole('alert');
+  await act(() => router.navigate('/search?q=second'));
+  await cards();
+
+  await act(() => router.navigate(-1));
+
+  await screen.findByRole('heading', { level: 1, name: 'Results for “first”' });
+  await waitFor(() => expect(asked).toBe(2));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('main').querySelector('[aria-busy="true"]')).not.toBeNull();
+});
+
 it('says that matching is limited in fallback mode', async () => {
   const { answers, player } = scenario(['limited']);
   installMocks(answers, player);
