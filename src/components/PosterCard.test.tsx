@@ -53,3 +53,11 @@ it('has a skeleton of its own shape while loading', async () => {
   expect(container.querySelectorAll('[aria-hidden="true"]')).toHaveLength(3);
   await expectAccessible();
 });
+
+it('marks the title’s language, and not the interface text around it', () => {
+  render(<PosterCard title={TITLE} lang="ja" facts="Ep 7" badge={{ icon: <Info />, label: 'Airing' }} />);
+
+  expect(card().getAttribute('lang')).toBe('ja');
+  for (const text of ['Ep 7', 'Airing'])
+    expect(screen.getByText(text).closest('[lang]')?.getAttribute('lang')).toBe('en');
+});

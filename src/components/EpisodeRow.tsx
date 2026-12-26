@@ -72,7 +72,12 @@ export function EpisodeRow({
           <span className="sr-only">{t('episode.number', { number })}</span>
         </span>
         <span className="min-w-0 flex-1 truncate">{title}</span>
-        {facts && <span className="shrink-0 text-numeric text-text-muted">{facts}</span>}
+        {facts && (
+          // Muted text is too faint on the ticked row's fill.
+          <span className={cn('shrink-0 text-numeric', selected ? 'text-text-secondary' : 'text-text-muted')}>
+            {facts}
+          </span>
+        )}
         <span className="flex w-5 shrink-0">
           {status && (
             <>

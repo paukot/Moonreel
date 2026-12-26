@@ -26,8 +26,10 @@ export interface PosterCardProps {
 }
 
 export function PosterCard({ title, lang, facts, image, size = 'default', progress, badge, onClick }: PosterCardProps) {
-  const { t } = useTranslation('a11y');
+  const { t, i18n } = useTranslation('a11y');
   const id = useId();
+  // The card is in the title's language; what the interface says on it is not.
+  const own = lang && i18n.language;
   // Which address failed, so that a new one is tried again.
   const [failed, setFailed] = useState<string>();
   const described = [badge && `${id}-badge`, facts && `${id}-facts`].filter(Boolean).join(' ');
@@ -59,7 +61,7 @@ export function PosterCard({ title, lang, facts, image, size = 'default', progre
             <Play />
           </span>
           {badge && (
-            <span id={`${id}-badge`} className="absolute inset-x-2 top-2 flex">
+            <span id={`${id}-badge`} lang={own} className="absolute inset-x-2 top-2 flex">
               <Badge icon={badge.icon}>{badge.label}</Badge>
             </span>
           )}
@@ -75,7 +77,7 @@ export function PosterCard({ title, lang, facts, image, size = 'default', progre
             {title}
           </span>
           {facts && (
-            <span id={`${id}-facts`} className="truncate text-caption text-text-muted">
+            <span id={`${id}-facts`} lang={own} className="truncate text-caption text-text-muted">
               {facts}
             </span>
           )}

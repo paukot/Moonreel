@@ -25,7 +25,7 @@ export function Synopsis({ text }: { text: string }) {
         ref={watch}
         // AniList writes it in English.
         lang="en"
-        className={cn('max-w-prose wrap-anywhere whitespace-pre-line', !open && 'line-clamp-3')}
+        className={cn('max-w-prose text-body-lg wrap-anywhere whitespace-pre-line', !open && 'line-clamp-3')}
       >
         {text}
       </p>

@@ -56,7 +56,8 @@ export function Dialog({ open, onOpenChange, trigger, title, children, actions, 
             ref={watchOverflow}
             render={<div />}
             tabIndex={scrolls ? 0 : undefined}
-            className="min-h-0 max-w-prose overflow-y-auto"
+            // The margin is the room a focus ring needs, which a scrolling box would cut.
+            className="-mx-1 min-h-0 max-w-prose overflow-y-auto px-1"
           >
             {children}
           </BaseDialog.Description>

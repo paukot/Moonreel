@@ -197,14 +197,14 @@ function Show({ show }: { show: WantedShow }) {
     <div className="flex flex-col gap-6">
       {catalog.isPending || unnamed ? (
         <Waiting>
-          <Header title={<Skeleton className="h-7 w-64" />}>
+          <Header title={<Skeleton className="h-10 w-64" />}>
             <Skeleton className="h-12 w-40" />
           </Header>
         </Waiting>
       ) : (
         <Header
           title={
-            <ScreenHeading>
+            <ScreenHeading display>
               <span lang={titleLang(title)}>{title}</span>
             </ScreenHeading>
           }
@@ -218,7 +218,7 @@ function Show({ show }: { show: WantedShow }) {
               {native}
             </p>
           )}
-          {info && <p className="text-text-secondary">{pageFacts(info)}</p>}
+          {info && <p className="text-caption text-text-secondary">{pageFacts(info)}</p>}
           {airing && <p>{airing}</p>}
           {info && info.genres.length > 0 && (
             <ul aria-label={t('genres')} className="flex flex-wrap gap-2">
