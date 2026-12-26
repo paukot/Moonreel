@@ -27,7 +27,7 @@ file, not memory and not a skill's examples.
 
 | Tool | Pin | Where it is pinned | Note |
 |---|---|---|---|
-| Rust | 1.100.1 | `rust-toolchain.toml`, with `rustfmt` and `clippy`, `profile = "minimal"` | The highest declared minimum among the crates below is 1.94; `cargo-deny` 0.22 needs 1.95 when built from source. Bumped by hand in its own commit, never as a side effect |
+| Rust | 1.101.0 | `rust-toolchain.toml`, with `rustfmt` and `clippy`, `profile = "minimal"` | The highest declared minimum among the crates below is 1.94; `cargo-deny` 0.22 needs 1.95 when built from source. Bumped by hand in its own commit, never as a side effect |
 | Rust edition | 2024, resolver 3 | Workspace `Cargo.toml` | |
 | Node.js | 26 | `.nvmrc`; `engines.node >= 26` | The newest long-term line ([G54](17-decisions.md)). The file stops a version manager from guessing |
 | npm | The one shipped with Node 26 | `package-lock.json` committed | npm only: no pnpm, yarn or bun |
