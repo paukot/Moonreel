@@ -123,13 +123,24 @@ it('shows a toast that the host raises', async () => {
   expect(await screen.findAllByText('Something went wrong inside Moonreel.')).not.toEqual([]);
 });
 
+it('has words for a toast that is not an error', async () => {
+  installMocks();
+  openApp();
+  await heading('Search');
+
+  await act(() => emit('moonreel://notify/toast', { code: 'player.progress_not_saved', level: 'warning' }));
+
+  expect(await screen.findAllByText('Progress not saved')).not.toEqual([]);
+});
+
 it('gives the host its texts once the language is known', async () => {
   const sent = vi.fn(() => null);
   installMocks({ app_set_host_strings: sent });
   openApp();
 
-  // English has no host texts yet, so the map is empty.
-  await waitFor(() => expect(sent).toHaveBeenCalledWith({ map: {} }));
+  // As they are written: the host fills the placeholders.
+  const map = { 'host.mpv.next_countdown': expect.stringContaining('{{seconds}}') as string };
+  await waitFor(() => expect(sent).toHaveBeenCalledWith({ map }));
 });
 
 it('shows the window once, with the theme and motion of the settings in place', async () => {

@@ -15,7 +15,9 @@ use moonreel_engine::pack::Bundled;
 use moonreel_engine::runner::ProcessRunner;
 use moonreel_engine::service::{EngineParts, EngineService};
 use moonreel_storage::Database;
-use moonreel_tools::discovery::Discovery;
+use moonreel_storage::settings::Settings;
+use moonreel_tools::discovery::{Discovery, Tool};
+use moonreel_tools::process::Processes;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::watch;
 
@@ -26,6 +28,8 @@ use crate::overrides::Overrides;
 pub struct Places {
     pub paths: AppPaths,
     pub home: PathBuf,
+    /// The user's own runtime folder, on a system that has one.
+    pub runtime: Option<PathBuf>,
     /// The app's resource folder `engine/bundled`.
     pub resources: PathBuf,
 }
@@ -35,9 +39,10 @@ pub struct Places {
 pub async fn start(
     database: Database,
     places: Places,
-    proxy: String,
+    settings: &Settings,
+    processes: Processes,
     overrides: &Overrides,
-) -> Result<Arc<EngineService>, EngineError> {
+) -> Result<(Arc<EngineService>, Arc<Discovery>), EngineError> {
     let (bundled, resources) = pack_of_this_run(places.resources, overrides).await?;
     let paths = places.paths;
     let inherited: BTreeMap<String, OsString> = std::env::vars_os()
@@ -47,23 +52,24 @@ pub async fn start(
         inherited,
         home: places.home,
         scratch: paths.scratch(),
-        proxy,
+        proxy: settings.proxy.clone(),
         ..EngineEnv::default()
     };
     // Fails only for a folder that cannot be part of a PATH, and none is added here.
     let checks = env.build(None).map_err(|error| EngineError::Internal {
         detail: error.to_string(),
     })?;
-    let discovery = Discovery::new(
+    let discovery = Arc::new(Discovery::new(
+        processes.clone(),
         std::env::var_os("PATH").unwrap_or_default(),
         checks,
         paths.scratch(),
-        HashMap::new(),
-    );
+        user_paths(settings),
+    ));
     let engine = EngineService::start(EngineParts {
-        runner: Arc::new(ProcessRunner),
+        runner: Arc::new(ProcessRunner(processes)),
         database,
-        discovery: Arc::new(discovery),
+        discovery: discovery.clone(),
         env,
         folders: PackFolders {
             resources,
@@ -72,7 +78,13 @@ pub async fn start(
         bundled,
     })
     .await;
-    Ok(Arc::new(engine))
+    Ok((Arc::new(engine), discovery))
+}
+
+/// The programs the user has chosen by hand.
+pub fn user_paths(settings: &Settings) -> HashMap<Tool, PathBuf> {
+    let mpv = &settings.mpv_path;
+    HashMap::from_iter((!mpv.is_empty()).then(|| (Tool::Mpv, mpv.into())))
 }
 
 /// The list of the pack this build brings, and the folder it is copied from.

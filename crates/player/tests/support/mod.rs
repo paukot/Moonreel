@@ -19,8 +19,8 @@ use moonreel_engine::{
 };
 use moonreel_player::port::{Media, PlayerPort, PortCommand, PortError, PortEvent, PortEvents};
 use moonreel_player::{
-    Capabilities, PlaybackRequest, Player, PlayerCommand, PlayerEvent, PlayerParts, PlayerSnapshot,
-    PlayerState, SessionStore, Sitting, StartAt, backend_name,
+    BackendInfo, Capabilities, PlaybackRequest, Player, PlayerCommand, PlayerEvent, PlayerParts,
+    PlayerSnapshot, PlayerState, SessionStore, Sitting, StartAt, backend_name,
 };
 use moonreel_storage::settings::{Backend, Settings, SettingsDefaults};
 use moonreel_storage::{EpisodeProgress, Position};
@@ -198,6 +198,16 @@ impl PlayerPort for FakePort {
         }
     }
 
+    async fn info(&self) -> BackendInfo {
+        BackendInfo {
+            backend: self.backend,
+            available: true,
+            path: None,
+            version: None,
+            reason: None,
+        }
+    }
+
     async fn load(&self, media: Media) -> Result<PortEvents, PortError> {
         let (sender, events) = mpsc::unbounded_channel();
         let start_hangs = {
@@ -236,6 +246,10 @@ impl PlayerPort for FakePort {
         if hangs {
             std::future::pending::<()>().await;
         }
+    }
+
+    async fn quit(&self) {
+        self.state.lock().unwrap().asked.push("quit".into());
     }
 }
 
@@ -417,6 +431,12 @@ impl Stage {
         // Refused when the session does not listen to this load any more.
         drop(sender.send(event));
         self.settle().await;
+    }
+
+    /// The file comes to its end.
+    pub async fn ends(&self) {
+        self.event(PortEvent::Position(99.9)).await;
+        self.event(PortEvent::EndOfFile).await;
     }
 
     /// Starts `request` and lets its file play, a hundred seconds long.

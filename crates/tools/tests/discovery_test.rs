@@ -8,6 +8,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use moonreel_tools::discovery::{Discovery, Origin, Tool, ToolState};
+use moonreel_tools::process::Processes;
 use moonreel_tools::version::Version;
 use tempfile::TempDir;
 
@@ -32,6 +33,7 @@ fn calls(program: &Path) -> usize {
 fn discovery(root: &TempDir, folders: &[&str], user: &[(Tool, &Path)]) -> Discovery {
     let search_path = std::env::join_paths(folders.iter().map(|name| root.path().join(name)));
     Discovery::new(
+        Processes::default(),
         search_path.unwrap(),
         Vec::new(),
         root.path().to_owned(),
@@ -150,6 +152,7 @@ async fn a_missing_folder_is_not_taken_for_a_missing_tool() {
     let mpv = program(&root.path().join("bin"), "mpv", "echo mpv 0.41.0");
     let parent = root.path().join("cache");
     let discovery = Discovery::new(
+        Processes::default(),
         root.path().join("bin").into(),
         Vec::new(),
         parent.join("scratch"),

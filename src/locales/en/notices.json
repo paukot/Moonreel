@@ -1,0 +1,10 @@
+{
+  "toast": {
+    "player": {
+      "progress_not_saved": {
+        "title": "Progress not saved",
+        "body": "Progress cannot be saved for this show."
+      }
+    }
+  }
+}

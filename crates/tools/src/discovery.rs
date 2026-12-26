@@ -11,7 +11,7 @@ use std::time::Duration;
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
-use crate::process::{self, Arg, Process};
+use crate::process::{Arg, Process, Processes};
 use crate::version::Version;
 
 const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
@@ -100,6 +100,7 @@ impl ToolState {
 
 /// Finds tools and remembers the answers until [`Discovery::refresh`].
 pub struct Discovery {
+    processes: Processes,
     search_path: OsString,
     /// What a version check runs with.
     env: Vec<(OsString, OsString)>,
@@ -115,12 +116,14 @@ struct State {
 
 impl Discovery {
     pub fn new(
+        processes: Processes,
         search_path: OsString,
         env: Vec<(OsString, OsString)>,
         folder: PathBuf,
         user_paths: HashMap<Tool, PathBuf>,
     ) -> Self {
         Self {
+            processes,
             search_path,
             env,
             folder,
@@ -148,6 +151,18 @@ impl Discovery {
             Err(error) => tracing::warn!(%error, "the folder for version checks is missing"),
         }
         found
+    }
+
+    /// Takes the paths from the settings. A new one makes every answer an old one.
+    pub async fn set_user_paths(&self, user_paths: HashMap<Tool, PathBuf>) {
+        if self.state.lock().await.user_paths != user_paths {
+            self.refresh(user_paths).await;
+        }
+    }
+
+    /// Forgets one answer, for a tool that may have been installed or replaced since.
+    pub async fn forget(&self, tool: Tool) {
+        self.state.lock().await.known.remove(&tool);
     }
 
     /// Forgets every answer. For the Tools page, a changed path and a tool that did not start.
@@ -210,7 +225,7 @@ impl Discovery {
             timeout: VERSION_TIMEOUT,
             output_limit: VERSION_OUTPUT_LIMIT,
         };
-        match process::run(process, &CancellationToken::new()).await {
+        match self.processes.run(process, &CancellationToken::new()).await {
             Ok(output) if output.code == Some(0) => {
                 Some(Version::find(&String::from_utf8_lossy(&output.stdout)))
             }

@@ -27,7 +27,7 @@ it('gives the host its texts, falling back to English key by key', async () => {
 
   await i18next.changeLanguage('pl');
 
-  expect(hostStrings()).toEqual({ 'host.tray.quit': 'Zakończ', 'host.tray.open': 'Open {{name}}' });
+  expect(hostStrings()).toMatchObject({ 'host.tray.quit': 'Zakończ', 'host.tray.open': 'Open {{name}}' });
   expect(document.documentElement.lang).toBe('pl');
   i18next.removeResourceBundle('pl', 'common');
 });

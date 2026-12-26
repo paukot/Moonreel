@@ -17,7 +17,7 @@ use moonreel_engine::launcher::{Launcher, OUTPUT_LIMIT, Shell};
 use moonreel_engine::limits::Limits;
 use moonreel_engine::pack::{Pack, Trust, TrustedPack};
 use moonreel_engine::runner::ProcessRunner;
-use moonreel_tools::process::{Arg, Process, run};
+use moonreel_tools::process::{Arg, Process, Processes};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
@@ -49,7 +49,10 @@ async fn answer(shell: &Shell, script: PathBuf, args: &[&str]) -> String {
         timeout: Duration::from_secs(20),
         output_limit: OUTPUT_LIMIT,
     };
-    let output = run(process, &CancellationToken::new()).await.unwrap();
+    let output = Processes::default()
+        .run(process, &CancellationToken::new())
+        .await
+        .unwrap();
     assert_eq!(fs::read_dir(scratch.path()).unwrap().count(), 0);
 
     let mut text = format!("exit {}\n", output.code.unwrap());
@@ -128,7 +131,7 @@ impl Fixture {
         let scratch = TempDir::new().unwrap();
         let bridge = Bridge {
             launcher: Launcher {
-                runner: Arc::new(ProcessRunner),
+                runner: Arc::new(ProcessRunner::default()),
                 limits: Arc::new(Limits::default()),
                 env: environment(&shell, &scratch),
                 shell,

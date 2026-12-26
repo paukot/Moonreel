@@ -5,4 +5,5 @@
 
 pub mod discovery;
 pub mod process;
+pub mod users_env;
 pub mod version;

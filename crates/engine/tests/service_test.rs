@@ -22,7 +22,7 @@ use moonreel_engine::{
 };
 use moonreel_storage::{Database, PackRow};
 use moonreel_tools::discovery::{Discovery, Tool};
-use moonreel_tools::process::{Arg, Output, Process, ProcessError};
+use moonreel_tools::process::{Arg, Output, Process, ProcessError, Processes};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
@@ -235,7 +235,7 @@ fn assert_only_stand_ins(process: &Process) {
 fn text(arg: &Arg) -> String {
     match arg {
         Arg::Plain(value) => value.to_string_lossy().into_owned(),
-        Arg::Query(value) | Arg::Title(value) => value.clone(),
+        Arg::Query(value) | Arg::Title(value) | Arg::User(value) => value.clone(),
     }
 }
 
@@ -325,6 +325,7 @@ impl Fixture {
             runner: self.source.clone(),
             database: self.database.clone(),
             discovery: Arc::new(Discovery::new(
+                Processes::default(),
                 OsString::new(),
                 Vec::new(),
                 self.path("checks"),

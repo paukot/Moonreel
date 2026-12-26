@@ -5,6 +5,7 @@
 
 pub mod args;
 mod error;
+pub mod mpv;
 pub mod port;
 mod progress;
 pub mod rules;
@@ -15,6 +16,6 @@ pub use error::PlayerError;
 pub use progress::{Progress, SessionStore, Sitting};
 pub use session::{Player, PlayerParts};
 pub use types::{
-    Capabilities, NextOffer, PlaybackRequest, PlayerCommand, PlayerEvent, PlayerSnapshot,
-    PlayerState, StartAt, backend_name,
+    BackendInfo, Capabilities, NextOffer, PlaybackRequest, PlayerCommand, PlayerEvent,
+    PlayerSnapshot, PlayerState, StartAt, Unavailable, backend_name,
 };

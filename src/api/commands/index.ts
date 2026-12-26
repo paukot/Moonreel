@@ -3,11 +3,12 @@
 import type { CommandName } from '../commands.generated';
 import { appCommands } from './app';
 import { engineCommands } from './engine';
+import { playerCommands } from './player';
 import { settingsCommands } from './settings';
 
 // Fails the type check when a command has no wrapper. A wrapper without a command fails in
 // its own file, which may hold command names only.
-export const commands = { ...appCommands, ...engineCommands, ...settingsCommands } satisfies Record<
+export const commands = { ...appCommands, ...engineCommands, ...playerCommands, ...settingsCommands } satisfies Record<
   CommandName,
   unknown
 >;

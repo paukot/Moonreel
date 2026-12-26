@@ -5,8 +5,10 @@ mod engine;
 mod error;
 // Public: its names are the contract with the page, whether or not anything raises them yet.
 pub mod events;
+mod lifecycle;
 mod logging;
 mod overrides;
+mod player;
 mod state;
 
 use std::time::Duration;
@@ -29,11 +31,7 @@ pub fn run() -> tauri::Result<()> {
     tauri::Builder::default()
         // First, so that a second start ends before it opens the database or a log file.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _folder| {
-            if let Some(window) = app.get_webview_window("main") {
-                // Each fails only if the window is already gone.
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+            lifecycle::show_window(app);
         }))
         .plugin(
             tauri_plugin_window_state::Builder::new()
@@ -44,11 +42,16 @@ pub fn run() -> tauri::Result<()> {
         .invoke_handler(tauri::generate_handler![
             commands::app::app_bootstrap,
             commands::app::app_log,
+            commands::app::app_quit,
             commands::app::app_set_host_strings,
             commands::engine::engine_episodes,
             commands::engine::engine_search,
             commands::engine::engine_self_test,
             commands::engine::engine_status,
+            commands::player::player_command,
+            commands::player::player_list_backends,
+            commands::player::player_play,
+            commands::player::player_state,
             commands::settings::settings_get_all,
             commands::settings::settings_reset,
             commands::settings::settings_set,
@@ -60,6 +63,7 @@ pub fn run() -> tauri::Result<()> {
                 show_if_the_page_does_not(webview.window());
             }
         })
+        .on_window_event(lifecycle::on_window_event)
         .setup(|app| Ok(start(app)?))
         .build(tauri::generate_context!())?
         .run(|app, event| {
@@ -83,8 +87,8 @@ fn show_if_the_page_does_not(window: Window) {
     });
 }
 
-/// The start-up order of docs/03-architecture.md: storage, settings, the engine, then the
-/// window. An error returned here ends the app without a window, so a storage failure is kept in the
+/// The start-up order of docs/03-architecture.md: storage, settings, the engine and
+/// the player, then the window. An error returned here ends the app without a window, so a storage failure is kept in the
 /// state for the page to show.
 fn start(app: &mut App) -> tauri::Result<()> {
     let overrides = overrides::read(|name| std::env::var_os(name));
@@ -109,6 +113,8 @@ fn start(app: &mut App) -> tauri::Result<()> {
     };
     let places = Places {
         home: app.path().home_dir()?,
+        // Fails on a system without one.
+        runtime: app.path().runtime_dir().ok(),
         resources: app.path().resource_dir()?.join("engine/bundled"),
         paths: paths.clone(),
     };
@@ -118,11 +124,14 @@ fn start(app: &mut App) -> tauri::Result<()> {
         version,
         logging,
     ));
-    tauri::async_runtime::block_on(state.start_engine(places, &overrides));
-    if let Ok(engine) = state.engine() {
-        engine::forward_events(app.handle(), engine);
-    }
+    let told = tauri::async_runtime::block_on(state.start_services(places, &overrides));
     app.manage(state);
+    let state = app.state::<AppState>();
+    if let (Ok(engine), Ok(player), Some(told)) = (state.engine(), state.player(), told) {
+        engine::forward_events(app.handle(), engine);
+        player::forward_events(app.handle(), player, told);
+        lifecycle::end_with_the_session(app.handle(), player);
+    }
 
     // `create` is false in the configuration, because Tauri makes such windows before this
     // function runs, and a page must not call a command before the state is there.

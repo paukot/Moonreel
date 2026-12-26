@@ -1,0 +1,473 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! External mpv, driven over its control socket (docs/05-player.md, External mpv and IINA).
+//! One mpv serves a session and the ones after it, until it has been idle for a while.
+
+mod client;
+mod follower;
+mod keys;
+mod transport;
+
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use moonreel_common::host_text;
+use moonreel_storage::settings::{Backend, SettingsStore};
+use moonreel_tools::discovery::{Discovery, Tool, ToolState};
+use moonreel_tools::process::{Processes, Program, Running};
+use serde_json::{Map, Value, json};
+use tokio::sync::Mutex;
+use tokio::time::{Instant, interval, sleep, timeout};
+use tokio_util::task::AbortOnDropHandle;
+
+use self::client::{AskError, Client};
+use self::follower::{CANCEL_NEXT, NEXT, OBSERVED};
+use self::keys::Binding;
+use crate::args::{mpv_command_line, mpv_options};
+use crate::port::{Media, PlayerPort, PortCommand, PortError, PortEvents};
+use crate::types::{BackendInfo, Capabilities, NextOffer, Unavailable};
+
+const SOCKET_APPEARS: Duration = Duration::from_secs(5);
+const LOOK_AGAIN: Duration = Duration::from_millis(25);
+const WINDOW_CLOSES: Duration = Duration::from_millis(500);
+const ENDS: Duration = Duration::from_secs(1);
+const IDLE: Duration = Duration::from_secs(10 * 60);
+/// The key of the countdown's text (docs/14-i18n-and-accessibility.md, Strings used outside
+/// the page).
+const COUNTDOWN_TEXT: &str = "host.mpv.next_countdown";
+
+pub struct MpvParts {
+    pub discovery: Arc<Discovery>,
+    pub processes: Processes,
+    /// The whole environment of mpv.
+    pub env: Vec<(OsString, OsString)>,
+    pub home: PathBuf,
+    /// For the control sockets. Made when missing, and closed to other users.
+    pub sockets: PathBuf,
+    /// Asked before every episode.
+    pub settings: Box<dyn Fn() -> MpvSettings + Send + Sync>,
+}
+
+/// What the user has set, for external mpv alone.
+#[derive(Debug, Clone)]
+pub struct MpvSettings {
+    pub extra_args: Vec<String>,
+    pub key_next: String,
+    pub key_cancel_next: String,
+    /// The translated countdown. None until a page has sent its texts, and then none is shown.
+    pub countdown: Option<String>,
+}
+
+impl MpvSettings {
+    pub fn of(store: &SettingsStore) -> Self {
+        let settings = store.current();
+        Self {
+            extra_args: settings.mpv_extra_args.clone(),
+            key_next: settings.mpv_key_next.clone(),
+            key_cancel_next: settings.mpv_key_cancel_next.clone(),
+            countdown: store.internal().host_strings.get(COUNTDOWN_TEXT).cloned(),
+        }
+    }
+}
+
+pub struct Mpv {
+    parts: MpvParts,
+    sockets_made: AtomicU32,
+    /// Held while it starts, so that there is never a second one.
+    instance: Mutex<Option<Instance>>,
+}
+
+/// What an mpv was started with. Another one is needed when it changes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Launch {
+    program: PathBuf,
+    extra_args: Vec<String>,
+}
+
+/// A socket file is left behind by an mpv that was killed.
+struct Socket(PathBuf);
+
+impl Drop for Socket {
+    fn drop(&mut self) {
+        // Usually mpv has removed it.
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// A running mpv. Dropping it kills the process.
+struct Instance {
+    launch: Launch,
+    client: Arc<Client>,
+    process: Running,
+    _socket: Socket,
+    /// The values mpv had at its start, which are the user's own.
+    users_own: HashMap<&'static str, Value>,
+    next_key: Option<Binding>,
+    countdown: Option<Countdown>,
+    /// Quits mpv when nothing has played for a while.
+    idle: Option<AbortOnDropHandle<()>>,
+}
+
+struct Countdown {
+    ticks: Option<AbortOnDropHandle<()>>,
+    cancel_key: Option<Binding>,
+}
+
+impl Mpv {
+    pub fn new(parts: MpvParts) -> Self {
+        Self {
+            parts,
+            sockets_made: AtomicU32::new(0),
+            instance: Mutex::new(None),
+        }
+    }
+
+    async fn find(&self) -> ToolState {
+        let discovery = &self.parts.discovery;
+        let state = discovery.find(Tool::Mpv).await;
+        if state.path().is_some() {
+            return state;
+        }
+        // It may have been installed since.
+        discovery.forget(Tool::Mpv).await;
+        discovery.find(Tool::Mpv).await
+    }
+
+    async fn start(&self, launch: Launch) -> Result<Instance, PortError> {
+        let folder = &self.parts.sockets;
+        let not_private = |error| PortError(format!("no folder for the control socket: {error}"));
+        transport::private_folder(folder)
+            .await
+            .map_err(not_private)?;
+        // A name of its own for each: an mpv that ends slowly removes its socket late.
+        let number = self.sockets_made.fetch_add(1, Ordering::Relaxed);
+        let socket = Socket(folder.join(format!("mpv-{}-{number}.sock", std::process::id())));
+        // Left by an earlier Moonreel that had the same process number.
+        let _ = tokio::fs::remove_file(&socket.0).await;
+
+        let program = Program {
+            program: launch.program.clone(),
+            args: mpv_command_line(&launch.extra_args, &socket.0),
+            env: self.parts.env.clone(),
+            folder: self.parts.home.clone(),
+        };
+        let started = self.parts.processes.start(program).await;
+        let process = started.map_err(|error| PortError(error.to_string()))?;
+        let stream = connect(&socket.0, &process).await?;
+        let client = Arc::new(Client::new(stream, process.ended().clone()));
+        for (number, name) in OBSERVED.iter().enumerate() {
+            client
+                .ask(json!(["observe_property", number + 1, name]))
+                .await?;
+        }
+        Ok(Instance {
+            launch,
+            client,
+            process,
+            _socket: socket,
+            users_own: HashMap::new(),
+            next_key: None,
+            countdown: None,
+            idle: None,
+        })
+    }
+}
+
+/// Waits until mpv has made its socket.
+async fn connect(
+    socket: &Path,
+    process: &Running,
+) -> Result<Box<dyn transport::Stream>, PortError> {
+    let give_up = Instant::now() + SOCKET_APPEARS;
+    loop {
+        let error = match transport::connect(socket).await {
+            Ok(stream) => return Ok(stream),
+            Err(error) => error,
+        };
+        if process.ended().is_cancelled() {
+            return Err(PortError("mpv ended at once".into()));
+        }
+        if Instant::now() >= give_up {
+            return Err(PortError(format!("no control socket: {error}")));
+        }
+        sleep(LOOK_AGAIN).await;
+    }
+}
+
+impl Instance {
+    async fn load(
+        &mut self,
+        media: &Media,
+        settings: &MpvSettings,
+    ) -> Result<PortEvents, AskError> {
+        self.idle = None;
+        self.end_countdown().await;
+        self.client.unload();
+
+        let options = mpv_options(media);
+        if self.users_own.is_empty() {
+            let mut users_own = HashMap::new();
+            for (name, _) in &options.properties {
+                users_own.insert(*name, self.client.get(name).await?);
+            }
+            self.users_own = users_own;
+        }
+        for (name, value) in &options.properties {
+            let Some(value) = value.as_ref().or_else(|| self.users_own.get(name)) else {
+                continue;
+            };
+            match self.client.set(name, value).await {
+                Err(AskError::Refused(reason)) => {
+                    tracing::warn!(name, reason, "mpv did not take a property");
+                }
+                result => result?,
+            }
+        }
+        // It was closed when the last session ended.
+        self.client.set("force-window", &json!("immediate")).await?;
+        if self.next_key.is_none() {
+            self.next_key = Binding::new(&self.client, &settings.key_next, NEXT).await;
+        }
+
+        // Named, because the places of the arguments differ between versions of mpv.
+        let load: Map<String, Value> = options
+            .load
+            .iter()
+            .map(|(name, value)| ((*name).into(), json!(value)))
+            .collect();
+        self.client
+            .load(json!({
+                "name": "loadfile", "url": media.url, "flags": "replace", "options": load,
+            }))
+            .await
+    }
+
+    async fn start_countdown(&mut self, offer: &NextOffer, settings: &MpvSettings) {
+        self.end_countdown().await;
+        let cancel_key = Binding::new(&self.client, &settings.key_cancel_next, CANCEL_NEXT).await;
+        let ticks = settings.countdown.clone().map(|text| {
+            let ticks = count_down(
+                self.client.clone(),
+                text,
+                offer.clone(),
+                settings.key_cancel_next.clone(),
+            );
+            AbortOnDropHandle::new(tokio::spawn(ticks))
+        });
+        self.countdown = Some(Countdown { ticks, cancel_key });
+    }
+
+    async fn end_countdown(&mut self) {
+        let Some(countdown) = self.countdown.take() else {
+            return;
+        };
+        drop(countdown.ticks);
+        if let Some(key) = countdown.cancel_key {
+            key.give_back(&self.client).await;
+        }
+        // Fails only without mpv, and then there is no text either.
+        drop(self.client.ask(json!(["show-text", "", 1])).await);
+    }
+
+    /// Takes the file and the window away. False when mpv itself has to go.
+    async fn put_away(&mut self) -> bool {
+        self.client.forget();
+        self.end_countdown().await;
+        if let Some(key) = self.next_key.take() {
+            key.give_back(&self.client).await;
+        }
+        let closed = async {
+            self.client.set("force-window", &json!(false)).await?;
+            self.client.ask(json!(["stop"])).await?;
+            while self.client.get("vo-configured").await? == json!(true) {
+                sleep(LOOK_AGAIN).await;
+            }
+            Ok::<_, AskError>(())
+        };
+        // mpv 0.35 keeps the window when nothing played any more.
+        if !matches!(timeout(WINDOW_CLOSES, closed).await, Ok(Ok(()))) {
+            return false;
+        }
+        let client = self.client.clone();
+        self.idle = Some(AbortOnDropHandle::new(tokio::spawn(async move {
+            sleep(IDLE).await;
+            tracing::info!("mpv was idle for long enough");
+            drop(client.ask(json!(["quit"])).await);
+        })));
+        true
+    }
+
+    /// Lets mpv end by itself, and kills it when it does not.
+    async fn quit(self) {
+        let ended = async {
+            // The answer may get lost in the end of mpv.
+            drop(self.client.ask(json!(["quit"])).await);
+            self.process.ended().cancelled().await;
+        };
+        if timeout(ENDS, ended).await.is_err() {
+            tracing::warn!("mpv did not quit");
+        }
+    }
+}
+
+/// Shows the text once a second, with what is left.
+async fn count_down(client: Arc<Client>, text: String, offer: NextOffer, cancel_key: String) {
+    let mut seconds = interval(Duration::from_secs(1));
+    for left in (1..=offer.seconds).rev() {
+        seconds.tick().await;
+        let values = [
+            ("episode", offer.episode.0.as_str()),
+            ("seconds", &left.to_string()),
+            ("key", &cancel_key),
+        ];
+        // Longer than a second, so that it does not flicker.
+        let show = json!(["show-text", host_text::fill(&text, &values), 1500]);
+        if client.ask(show).await == Err(AskError::Lost) {
+            return;
+        }
+    }
+}
+
+#[async_trait]
+impl PlayerPort for Mpv {
+    fn backend(&self) -> Backend {
+        Backend::Mpv
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            control: true,
+            position: true,
+            seek: true,
+            volume: true,
+            speed: true,
+            subtitles: true,
+            quality_switch: true,
+            overlay_ui: false,
+            mini_player: false,
+        }
+    }
+
+    async fn info(&self) -> BackendInfo {
+        let state = self.find().await;
+        let reason = match &state {
+            _ if !transport::IS_SUPPORTED => Some(Unavailable::NotSupportedOnOs),
+            ToolState::Found(_) => None,
+            ToolState::TooOld { .. } => Some(Unavailable::TooOld),
+            ToolState::Missing => Some(Unavailable::NotInstalled),
+        };
+        let found = match state {
+            ToolState::Found(found) | ToolState::TooOld { found, .. } => Some(found),
+            ToolState::Missing => None,
+        };
+        BackendInfo {
+            backend: Backend::Mpv,
+            available: reason.is_none(),
+            path: found
+                .as_ref()
+                .map(|found| found.path.to_string_lossy().into_owned()),
+            version: found
+                .and_then(|found| found.version)
+                .map(|version| version.to_string()),
+            reason,
+        }
+    }
+
+    async fn load(&self, media: Media) -> Result<PortEvents, PortError> {
+        if !transport::IS_SUPPORTED {
+            return Err(PortError("not supported on this system".into()));
+        }
+        let settings = (self.parts.settings)();
+        let mut instance = self.instance.lock().await;
+        let program = match self.find().await {
+            ToolState::Found(found) => found.path,
+            ToolState::TooOld { .. } => return Err(PortError("mpv is too old".into())),
+            ToolState::Missing => return Err(PortError("mpv is not installed".into())),
+        };
+        let launch = Launch {
+            program,
+            extra_args: settings.extra_args.clone(),
+        };
+        let usable = |mpv: &&mut Instance| mpv.launch == launch && mpv.client.is_open();
+        if let Some(mpv) = instance.as_mut().filter(usable) {
+            match mpv.load(&media, &settings).await {
+                Ok(events) => return Ok(events),
+                // The user may have closed it just now.
+                Err(error) => tracing::info!(%error, "starting another mpv"),
+            }
+        }
+        *instance = None;
+        let loaded = async {
+            let mut mpv = self.start(launch).await?;
+            let events = mpv.load(&media, &settings).await?;
+            Ok::<_, PortError>((mpv, events))
+        };
+        match loaded.await {
+            Ok((mpv, events)) => {
+                *instance = Some(mpv);
+                Ok(events)
+            }
+            Err(error) => {
+                // Another copy may do better the next time.
+                self.parts.discovery.forget(Tool::Mpv).await;
+                Err(error)
+            }
+        }
+    }
+
+    async fn command(&self, command: PortCommand) -> Result<(), PortError> {
+        let mut instance = self.instance.lock().await;
+        let Some(mpv) = instance.as_mut() else {
+            return Err(PortError("mpv does not run".into()));
+        };
+        let set = |name: &str, value: Value| json!(["set_property", name, value]);
+        let command = match command {
+            PortCommand::Pause(paused) => set("pause", json!(paused)),
+            PortCommand::SeekTo(to) => json!(["seek", to, "absolute"]),
+            PortCommand::SeekBy(by) => json!(["seek", by, "relative"]),
+            PortCommand::Volume(volume) => set("volume", json!(volume)),
+            PortCommand::Muted(muted) => set("mute", json!(muted)),
+            PortCommand::Speed(speed) => set("speed", json!(speed)),
+            PortCommand::SubtitlesVisible(visible) => set("sub-visibility", json!(visible)),
+            PortCommand::SubtitleDelay(delay) => set("sub-delay", json!(delay)),
+            PortCommand::SubtitleScale(scale) => set("sub-scale", json!(scale)),
+            PortCommand::AudioDelay(delay) => set("audio-delay", json!(delay)),
+            PortCommand::Countdown(Some(offer)) => {
+                let settings = (self.parts.settings)();
+                mpv.start_countdown(&offer, &settings).await;
+                return Ok(());
+            }
+            PortCommand::Countdown(None) => {
+                mpv.end_countdown().await;
+                return Ok(());
+            }
+            PortCommand::Unload => {
+                mpv.client.unload();
+                json!(["stop"])
+            }
+        };
+        mpv.client.ask(command).await?;
+        Ok(())
+    }
+
+    async fn stop(&self) {
+        let mut instance = self.instance.lock().await;
+        if let Some(mpv) = instance.as_mut()
+            && !mpv.put_away().await
+            && let Some(mpv) = instance.take()
+        {
+            mpv.quit().await;
+        }
+    }
+
+    async fn quit(&self) {
+        if let Some(mpv) = self.instance.lock().await.take() {
+            mpv.quit().await;
+        }
+    }
+}

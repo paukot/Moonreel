@@ -3,7 +3,10 @@
 export const EVENT_NAMES = [
   'moonreel://engine/health-banner',
   'moonreel://engine/status',
+  'moonreel://library/changed',
   'moonreel://notify/toast',
+  'moonreel://player/next-offer',
+  'moonreel://player/state',
 ] as const;
 
 export type EventName = (typeof EVENT_NAMES)[number];

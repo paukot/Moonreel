@@ -63,6 +63,11 @@ change the page sends the host a small map of those strings
 `ui.host_strings`, so it is available before the page loads next time. The keys are the
 `host.*` entries in `common.json`.
 
+Their placeholders have the plain form `{{name}}` and nothing else: no format, no plural
+forms, no nesting. Rust replaces them in one pass, so a value that looks like a placeholder
+stays as it is, and a name the host does not know stays visible. Until a page has sent its
+strings once, the host shows no text of this kind.
+
 ### Choosing the language
 
 1. `ui.language` if set to a tag.

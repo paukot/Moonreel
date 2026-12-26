@@ -7,7 +7,7 @@ complete on its own.
 
 Facts about mpv, IINA and libmpv in this document come from general knowledge of those
 programs and from recent projects' write-ups, not from tests on Moonreel. The exception
-is external mpv's control socket on Linux, which spike S4 tested on mpv 0.34.1 to 0.42.
+is external mpv on Linux, which spike S4 tested on mpv 0.34.1 to 0.42.
 The points that still need an experiment before code depends on them are listed in
 [appendix B](appendix-b-open-spikes.md).
 
@@ -23,8 +23,9 @@ The points that still need an experiment before code depends on them are listed 
 | `custom` | A user-defined command, launch-only | Start; nothing is reported back |
 
 `player_list_backends()` returns each back end with `available`, `path`, `version` and,
-when unavailable, a reason code (`not_installed`, `not_supported_on_os`,
-`init_failed`).
+when unavailable, a reason code (`not_installed`, `too_old`, `not_supported_on_os`,
+`init_failed`). It lists only the back ends this build has. For `too_old`, `path` and
+`version` name the copy that was found.
 
 ### Which back end a play uses
 
@@ -143,7 +144,7 @@ not arrived.
 |---|---|---|
 | Position is saved | Every 5 s while playing, and on pause, seek, stop, error | fixed |
 | Resume is offered | When a saved position is over 30 s and under the watched threshold. The page decides (asking the user when the setting is `ask`) **before** it calls `player_play`, for every back end, and passes the answer as `start` ([02](02-screens-and-flows.md#resume-prompt)). The player module never prompts | `playback.resume` = `ask` (default), `always`, `never` |
-| An episode becomes **watched** | At the first of: position ≥ 85 % of duration; position reaches the start of an outro segment that begins after 70 % of duration; the user presses Next after 50 % of duration; end of file | `playback.watched_threshold` (50–95 %, default 85) |
+| An episode becomes **watched** | At the first of: position ≥ 85 % of duration; position reaches the start of an outro segment that begins after 70 % of duration; the user presses Next after 50 % of duration; end of file, if it is [the real one](#when-a-stream-dies-mid-play) | `playback.watched_threshold` (50–95 %, default 85) |
 | On watched | `watch_progress.watched = true`; the library entry's progress rises to this episode if it is the next one in order; a tracker update is queued ([08](08-metadata-and-trackers.md)) | |
 | **Auto-next** | At end of file (or when the outro is skipped to the end) a 10-second countdown card offers the next episode; it starts unless cancelled | `playback.auto_next` (default on), `playback.auto_next_seconds` (0–30) |
 | Next episode is | The next number in the engine's episode list for the same mode, not `n + 1` | fixed |
@@ -168,6 +169,15 @@ started, Moonreel resolves again once and reloads at the same position. A second
 two minutes ends the session with `player.stream_failed`. A stream that never loads is treated
 the same way and ends with `player.load_failed`. A failure also counts as the second one when
 nothing has played since the first, however long the load took.
+
+**A broken-off stream looks like a normal end.** mpv 0.35.1 and 0.42 report `end-file` with
+reason `eof` and no error when a server answers 403 or 404 or drops the connection halfway,
+for a plain file and for HLS alike ([S4](appendix-b-open-spikes.md#s4-mpv-control-socket)). So an
+end of file counts as the end only when the last position is at most 5 % of the duration, and
+never more than 10 seconds, short of it. Anything else, and any end of a file whose duration is
+unknown, is a stream that died: it is resolved again and is not marked watched. Taking a real
+end for a broken stream costs one more load; the other mistake would mark an episode watched
+that was not. A stream that hangs without ending is shown as `Buffering` until mpv gives up.
 
 ## Arguments Moonreel passes
 
@@ -211,14 +221,22 @@ sidecar `.vtt` exists.
 ### Starting
 
 ```
-mpv --idle=yes --force-window=immediate --keep-open=no --no-terminal
+mpv <user's extra flags from settings>
+    --idle=yes --force-window=immediate --keep-open=no --no-terminal
     --input-ipc-server=<socket>
     [--config-dir is left alone: the user's mpv.conf and scripts apply]
-    <user's extra flags from settings>
 ```
 
-- Socket path: `$XDG_RUNTIME_DIR/moonreel/mpv-<pid>.sock` on Linux and BSD;
-  `<cache>/moonreel/mpv-<pid>.sock` on macOS; `\\.\pipe\moonreel-mpv-<pid>` on Windows.
+- The user's flags come first, because mpv takes the last value of an option: none of them can
+  take away what Moonreel needs. An entry that is not an option (a file name, `--`, `--{`,
+  `--}`) is left out with a warning in the log. A changed path or flag starts another mpv for
+  the next episode.
+- Socket path: `$XDG_RUNTIME_DIR/moonreel/mpv-<pid>-<n>.sock` on Linux and BSD, or
+  `<cache>/sockets/` without a runtime folder, as on macOS; `<pid>` is Moonreel's own and `<n>`
+  counts the players it started. On Windows `\\.\pipe\moonreel-mpv-<pid>-<n>`; until that is
+  built, the back end is `not_supported_on_os` there.
+- Whoever can open the socket can make mpv run programs. So the folder has mode 0700, and mpv
+  is not started when the folder is a link, not a folder, or another user's.
 - IINA: `iina-cli --no-stdin --keep-running --mpv-input-ipc-server=<socket>`
   plus the same options with the `--mpv-` prefix. IINA is started fresh for each session
   because options are only accepted at launch.
@@ -228,6 +246,10 @@ mpv --idle=yes --force-window=immediate --keep-open=no --no-terminal
   degrades to launch-only for that session.
 - Moonreel waits up to 5 s for the socket, then connects. The mpv process is reused
   between episodes of one sitting and quits when Moonreel quits or after 10 minutes idle.
+- After `Stop` or the last episode the window goes and the process stays:
+  `force-window` is set to `no`, then `stop` is sent. mpv 0.35 keeps the window when nothing
+  was playing any more, so an mpv that still has one after 500 ms is told to quit.
+- A crash of Moonreel, or killing it, leaves mpv running: nothing is there to stop it.
 - Closing Moonreel's window during a session does not quit Moonreel: the window hides and
   the process stays until the session ends, so tracking continues
   ([02](02-screens-and-flows.md#window-and-os-behaviour)).
@@ -241,8 +263,7 @@ mpv's JSON IPC: one JSON object per line in each direction.
 - Requests carry a `request_id`; replies echo it with `error: "success"` or an error
   string.
 - At connect: `observe_property` for `time-pos`, `duration`, `pause`, `volume`, `mute`,
-  `speed`, `eof-reached`, `paused-for-cache`, `demuxer-cache-time`, `sub-visibility`,
-  `idle-active`. `time-pos` updates are throttled to one per second before they reach the
+  `speed`, `paused-for-cache`, `demuxer-cache-time`, `sub-visibility`. `time-pos` updates are throttled to one per second before they reach the
   frontend.
 - Loading an episode: set the per-file options as properties, send `loadfile`, then wait
   for the `file-loaded` event. Resuming uses `start`, not a seek after loading.
@@ -262,8 +283,12 @@ mpv's JSON IPC: one JSON object per line in each direction.
 - Events used: `file-loaded`, `end-file` (with `reason`: `eof`, `stop`, `quit`, `error`
   and, for errors, `file_error`), `seek`, `playback-restart`, `client-message`. A
   `loadfile` over a playing file first sends `end-file` with reason `stop` for the old one,
-  which is not the user stopping.
-- The user closing mpv's window ends the session normally (position is already saved).
+  which is not the user stopping. Events of the old file can still arrive after the answer to
+  `loadfile`, so they are told apart by the `playlist_entry_id` in that answer.
+- The user closing mpv's window ends the session normally (position is already saved). The
+  socket closes with it: `player.ipc_lost` is reported only when mpv still runs a second later.
+- A title, address or header from the source is always one JSON value, of a property or of
+  `loadfile`. Over the socket mpv expands no `${…}` in it and never reads it as a command.
 
 ### Skipping and next inside mpv's own window
 
@@ -271,24 +296,24 @@ Moonreel owns no pixels in mpv's window, so it uses mpv's own facilities, with n
 script installed:
 
 - On entering a skippable segment: `["show-text", "<translated: Press Tab to skip intro>", 5000]`.
-- At session start, an input section of Moonreel's own:
-  `["define-section", "moonreel", "TAB script-message moonreel skip\nShift+n script-message moonreel next\n", "force"]`,
-  then `["enable-section", "moonreel"]`. mpv delivers the keys to Moonreel as
-  `client-message` events with `args` `["moonreel", "skip"]`.
+- At session start, `["keybind", "Shift+n", "script-message moonreel next"]`, and the same for
+  `skip`. mpv delivers the keys to Moonreel as `client-message` events with `args`
+  `["moonreel", "next"]`.
 - Automatic skipping: when `time-pos` enters a segment and the matching auto-skip setting
   is on, `["seek", <segment end>, "absolute"]`.
-- Auto-next countdown: `show-text` with the remaining seconds. For the length of the
-  countdown only, `players.mpv_key_cancel_next` (default `ESC`) is bound to
-  `script-message moonreel cancel-next` in a second section, `moonreel-countdown`.
+- Auto-next countdown: `show-text` every second with the translated
+  `host.mpv.next_countdown` ([14](14-i18n-and-accessibility.md#strings-used-outside-the-page)).
+  For the length of the countdown only, `players.mpv_key_cancel_next` (default `ESC`) is bound
+  to `script-message moonreel cancel-next`.
 - Segments are also written as chapters (`chapter-list` property) so they show on mpv's
   seek bar.
 
-The three key bindings are configurable in settings ([09](09-settings.md#players)). A
-section is removed by defining it again with empty contents, which gives the user's own
-binding back: the countdown's when the countdown ends, the other when the session ends.
-`keybind` is not used because nothing removes what it binds. mpv's manual calls
-`define-section` deprecated outside mpv itself; it works up to 0.42, and a newer mpv is
-where to look first if the keys stop working.
+The three key bindings are configurable in settings ([09](09-settings.md#players)). Nothing
+removes what `keybind` binds. So the command the key had before is read from the property
+`input-bindings` and bound to it again: for the countdown's key when the countdown ends, for
+the others when the session ends. A key that did nothing gets `ignore`. Input sections
+(`define-section`) would undo themselves, but mpv's manual calls them deprecated outside mpv
+itself.
 
 ## In-window back end (`embedded`)
 

@@ -3,13 +3,19 @@
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { EngineStatus } from './bindings/EngineStatus';
 import type { HealthBanner } from './bindings/HealthBanner';
+import type { LibraryChanged } from './bindings/LibraryChanged';
+import type { NextOffer } from './bindings/NextOffer';
+import type { PlayerSnapshot } from './bindings/PlayerSnapshot';
 import type { Toast } from './bindings/Toast';
 import type { EventName } from './events.generated';
 
 interface Payloads {
   'moonreel://engine/health-banner': HealthBanner | null;
   'moonreel://engine/status': EngineStatus;
+  'moonreel://library/changed': LibraryChanged;
   'moonreel://notify/toast': Toast;
+  'moonreel://player/next-offer': NextOffer;
+  'moonreel://player/state': PlayerSnapshot;
 }
 
 // Fails the type check when an event of the host has no payload here, or the other way round.

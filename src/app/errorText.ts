@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The words for an error code of the host (docs/10-errors-and-recovery.md, Principles).
+// The words for a code of the host (docs/10-errors-and-recovery.md, Principles).
 import i18next from 'i18next';
 import type { CommandError } from '../api/bindings/CommandError';
 
@@ -18,4 +18,13 @@ export function errorText({ code, params }: Pick<CommandError, 'code' | 'params'
   const text = (part: 'title' | 'body') =>
     i18next.t(`errors:${key}.${part}` as 'errors:app.generic.title', params ?? {});
   return { title: text('title'), body: text('body'), ...(key === code ? {} : { code }) };
+}
+
+/** The words of a toast: a notice of its own, or those of an error (docs/14, Toast texts). */
+export function noticeText(notice: Pick<CommandError, 'code' | 'params'>): ErrorText {
+  const key = `notices:toast.${notice.code}`;
+  if (!i18next.exists(`${key}.title`)) return errorText(notice);
+  const text = (part: 'title' | 'body') =>
+    i18next.t(`${key}.${part}` as 'notices:toast.player.progress_not_saved.title', notice.params ?? {});
+  return { title: text('title'), body: text('body') };
 }

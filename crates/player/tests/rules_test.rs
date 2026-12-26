@@ -2,7 +2,7 @@
 
 use moonreel_common::ids::EpisodeNumber;
 use moonreel_player::rules::{
-    backends_to_try, next, next_means_watched, previous, reaches_threshold, resume_at,
+    backends_to_try, is_the_end, next, next_means_watched, previous, reaches_threshold, resume_at,
 };
 use moonreel_storage::settings::Backend;
 
@@ -73,4 +73,27 @@ fn the_wanted_back_end_comes_first_and_the_others_in_a_fixed_order() {
     assert_eq!(order(Mpv), [Mpv, Embedded, Iina, Vlc]);
     assert_eq!(order(Embedded), [Embedded, Mpv, Iina, Vlc]);
     assert_eq!(order(Custom), [Custom, Embedded, Mpv, Iina, Vlc]);
+}
+
+#[test]
+fn an_end_counts_only_near_the_end() {
+    for (position, duration, expected) in [
+        (1440.0, Some(1440.0), true),
+        (1430.0, Some(1440.0), true),
+        (1429.0, Some(1440.0), false),
+        (700.0, Some(1440.0), false),
+        // A clip: ten seconds would be too much of it.
+        (57.0, Some(60.0), true),
+        (56.0, Some(60.0), false),
+        // Past the length the source promised.
+        (61.0, Some(60.0), true),
+        (1440.0, None, false),
+        (0.0, Some(0.0), false),
+    ] {
+        assert_eq!(
+            is_the_end(position, duration),
+            expected,
+            "{position} of {duration:?}"
+        );
+    }
 }

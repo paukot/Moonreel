@@ -35,7 +35,7 @@
 |---|---|
 | Bridge reports a mismatch (exit 70) | Marks the pack fallback-only, repeats the operation once in fallback mode |
 | A show is no longer where its search result was (fallback mode) | Searches for it once more by its title and repeats the operation once at the new address ([04](04-engine-ani-cli.md#an-address-of-the-other-mode)) |
-| Stream fails to load or dies mid-play | Resolves again once, reloads, seeks back |
+| Stream fails to load, dies mid-play or ends [too early](05-player.md#when-a-stream-dies-mid-play) | Resolves again once and reloads at the same position |
 | Preferred back end will not start | Falls back embedded → mpv → IINA → VLC, with a toast |
 | In-window player crashed at start last time | Uses an external back end and explains once |
 | Download job fails | Retries per `downloads.retries` with growing waits, except for the codes marked "no" below |

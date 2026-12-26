@@ -3,6 +3,7 @@
 //! What every Moonreel crate shares. Nothing here depends on `tauri`.
 
 pub mod error;
+pub mod host_text;
 pub mod http;
 pub mod ids;
 pub mod paths;

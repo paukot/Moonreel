@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![allow(clippy::unwrap_used)]
 
+use std::path::Path;
+
 use moonreel_common::ids::StreamLink;
-use moonreel_player::args::{MpvOptions, mpv_options};
+use moonreel_player::args::{MpvOptions, mpv_command_line, mpv_options};
 use moonreel_player::port::Media;
+use moonreel_tools::process::Arg;
 use serde_json::{Value, json};
 
 fn link() -> StreamLink {
@@ -136,4 +139,41 @@ fn the_state_of_the_session_goes_with_the_file() {
     for (name, expected) in expected {
         assert_eq!(value(&options, name), Some(expected), "{name}");
     }
+}
+
+#[test]
+fn the_users_arguments_cannot_take_away_the_control() {
+    let users = [
+        "--fs",
+        "a film.mkv",
+        "--input-ipc-server=/tmp/mine",
+        "--idle=no",
+        "--",
+        "-",
+        "--{",
+        "--}",
+        "",
+        "--script=/home/someone/a b.lua",
+        "-v",
+    ]
+    .map(String::from);
+
+    let line = mpv_command_line(&users, Path::new("/run/a b.sock"));
+
+    let user = |text: &str| Arg::User(text.into());
+    assert_eq!(
+        line,
+        [
+            user("--fs"),
+            user("--input-ipc-server=/tmp/mine"),
+            user("--idle=no"),
+            user("--script=/home/someone/a b.lua"),
+            user("-v"),
+            Arg::plain("--idle=yes"),
+            Arg::plain("--force-window=immediate"),
+            Arg::plain("--keep-open=no"),
+            Arg::plain("--no-terminal"),
+            Arg::plain("--input-ipc-server=/run/a b.sock"),
+        ]
+    );
 }

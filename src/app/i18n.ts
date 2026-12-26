@@ -10,6 +10,7 @@ import type errors from '../locales/en/errors.json';
 import type history from '../locales/en/history.json';
 import type library from '../locales/en/library.json';
 import type nav from '../locales/en/nav.json';
+import type notices from '../locales/en/notices.json';
 import type player from '../locales/en/player.json';
 import type search from '../locales/en/search.json';
 import type settings from '../locales/en/settings.json';
@@ -28,6 +29,7 @@ declare module 'i18next' {
       history: typeof history;
       library: typeof library;
       nav: typeof nav;
+      notices: typeof notices;
       player: typeof player;
       search: typeof search;
       settings: typeof settings;
@@ -84,7 +86,7 @@ export async function startI18n(language: string): Promise<void> {
       lng: language,
       fallbackLng: 'en',
       // Those of the shell, so that nothing has to wait for them.
-      ns: ['common', 'errors', 'nav', 'a11y'],
+      ns: ['common', 'errors', 'notices', 'nav', 'a11y'],
       defaultNS: 'common',
       // React escapes what it draws.
       interpolation: { escapeValue: false },

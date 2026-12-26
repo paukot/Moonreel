@@ -205,14 +205,25 @@ video, separate audio, a WebVTT subtitle) from a local server that logged reques
 | Forced `hls` with a separate file | An HLS audio playlist loads; a plain audio file or a subtitle file is dropped silently |
 | `start` or a seek after loading | Both land. `start` skips the segments in between, which the seek had already requested |
 | A position saved by watch later | Beats `start` (resumed at 15 s when 5 s was asked); `resume-playback=no` stops that |
-| Removing a `keybind` | No way: binding `ignore` or `""` over it silences the key and hides the user's binding. An input section (`define-section`, `enable-section`, then empty contents) restores it, and two sections come and go independently |
+| Removing a `keybind` | No way: binding `ignore` or `""` over it silences the key and hides the user's binding. An input section (`define-section`, `enable-section`, then empty contents) restores it, and two sections come and go independently. Later: binding the command that `input-bindings` gave before works as well, without the deprecated sections, for a user's, a built-in and an unbound key (0.35.1, 0.42.0) |
 | `keypress` | Delivers `client-message` with `args` `["moonreel", "skip"]`; `N` also triggers a `Shift+n` binding |
 | `show-text`, `chapter-list`, `observe_property` for the 11 names | All accepted. The next file starts with no chapters |
 | Errors | A missing file gives `end-file` with reason `error`, `file_error` `loading failed` |
 | Minimum version | 0.35 stays. 0.34.1 passed too, except that `start` put the HLS clip at 25 s when 10 s or 20 s was asked (also without the socket); nothing older was tried |
 
+Added when the back end was built, with 0.35.1 and 0.42.0:
+
+| Point | Answer |
+|---|---|
+| A server that answers 404 or 403 or drops the connection halfway, plain file and HLS | `end-file` with reason `eof` and no error, 18 to 20 s before the end of a 40-second clip. A real end comes 0.02 to 0.08 s before it. The rule is in [05](05-player.md#when-a-stream-dies-mid-play) |
+| A server that stops sending without closing | `paused-for-cache` stays true; no end within 45 s, longer was not tried |
+| The answer to `loadfile` | Carries `playlist_entry_id`, as do `start-file` and `end-file` |
+| `force-window=no`, then `stop` | Closes the window and keeps the process. On 0.35.1 not when nothing was playing any more |
+| `${…}` in an array or named command | Not expanded |
+| A real window (0.42.0, Wayland) | Opens, shows the title and the countdown, and goes after `stop` |
+
 Not tested: Windows named pipes, macOS, Flatpak mpv and IINA (S5), real streams from the
-source, hardware decoding and a real video or audio output.
+source and hardware decoding.
 
 ## S5. Flatpak mpv and IINA
 

@@ -7,7 +7,7 @@ use moonreel_engine::EngineStatus;
 use moonreel_storage::settings::{LogLevel, Settings};
 use serde::Serialize;
 use serde_json::json;
-use tauri::State;
+use tauri::{AppHandle, State};
 use ts_rs::TS;
 
 use crate::error::guarded;
@@ -73,6 +73,16 @@ pub async fn app_set_host_strings(
     guarded(async {
         let store = state.settings_store()?;
         Ok(store.set("ui.host_strings", &json!(map)).await?)
+    })
+    .await
+}
+
+/// Ends the app, and with it a session that would outlive the window.
+#[tauri::command]
+pub async fn app_quit(app: AppHandle) -> Result<(), CommandError> {
+    guarded(async {
+        app.exit(0);
+        Ok(())
     })
     .await
 }

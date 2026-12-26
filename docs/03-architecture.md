@@ -147,7 +147,7 @@ One interface, `PlayerPort`, with three kinds of back end: in-window libmpv, ext
 mpv/IINA over the control socket, and launch-only players. Owns the playback session
 state machine and the rules for resume, watched and auto-next. One task owns the session;
 the rest of the app sends it commands and watches its snapshots. Depends on: `engine`,
-`storage`. Detail: [05-player.md](05-player.md).
+`storage`, `tools`. Detail: [05-player.md](05-player.md).
 
 ### downloads (`crates/downloads`)
 
@@ -170,8 +170,9 @@ type, default, limits and allowed writer of every key in [09](09-settings.md). D
 Finds or installs the external programs Moonreel needs: a POSIX shell with sed and grep,
 curl and curl-impersonate, mpv, yt-dlp, ffmpeg, and optionally VLC, IINA and Syncplay.
 Owns discovery, version checks and the managed-install folders; the downloading itself
-goes through `updates`' verified download. It also holds the one function that runs a
-program to its end with a time and an output limit, which `engine` uses too. Depends on: `updates`, `storage`. Detail: [11-platforms-and-packaging.md](11-platforms-and-packaging.md#tools).
+goes through `updates`' verified download. It also holds the one owner of every program
+Moonreel starts, `Processes`: `engine` runs one to its end with a time and an output limit,
+`player` starts one that stays, and the host ends them all when the app ends. Depends on: `updates`, `storage`. Detail: [11-platforms-and-packaging.md](11-platforms-and-packaging.md#tools).
 
 ### updates (`crates/updates`)
 
@@ -243,13 +244,17 @@ and stored as text.
   ([04](04-engine-ani-cli.md#environment)), their own process group (Unix) or job object
   (Windows) so a timeout or app exit kills the whole tree, piped stdio, and no console
   window on Windows (`CREATE_NO_WINDOW`).
+- **The environment of a player** is the user's own: it needs their display, sound and theme
+  settings. When Moonreel runs from an AppImage, what the image added goes first: `APPDIR`,
+  `APPIMAGE`, `ARGV0`, `OWD`, and every path into the image in any other variable, so that the
+  player does not load the image's libraries.
 - **Engine calls** are serialised per kind: at most one `search`, two `episodes` and two
   `resolve` calls run at once, with a 1-second minimum gap between process starts. This
   protects the source site and avoids tripping its rate limits.
 - **libmpv** runs its own threads. Its event loop is drained on a dedicated thread that
   forwards events into a Tokio channel. Render callbacks are marshalled to the UI thread
   of the platform toolkit ([05](05-player.md#in-window-back-end-embedded)).
-- **Startup order:** logging → storage → settings → tools discovery → engine status → host window
+- **Startup order:** logging → storage → settings → tools discovery → engine status → player → host window
   shown → (background) manifest check, catalog warm-up, tracker sync, download queue
   resume. The window must be interactive before any network call returns. The host creates
   the window itself (`"create": false` in `tauri.conf.json`), because Tauri makes the
@@ -258,6 +263,8 @@ and stored as text.
 - **Shutdown order:** stop accepting commands → pause downloads (or hand over to tray
   mode) → persist the playback position and stop the in-window player or tell a
   controlled external player to quit → flush storage → kill remaining subprocess groups.
+  Each step has at most 10 seconds. From the last one on no program can be started, so
+  nothing outlives the app. A crash or a kill of Moonreel skips all of it.
   Launch-only players (VLC, Syncplay, custom command) are started detached and are not
   killed. Closing the window is not always a shutdown: with a controlled external player
   running the process stays alive without a window until the session ends
@@ -318,6 +325,7 @@ types.
 | `app_log(level, message)` | Forward a frontend error to the log file | 10 |
 | `app_open_logs_folder()` | Open the logs folder in the OS file manager | 10 |
 | `app_set_host_strings(map)` | Hand the host the translated strings it needs for the tray, notifications and mpv hints | 14 |
+| `app_quit()` | End the app, and with it a session that would outlive the window | 02 |
 | `app_reset(scope)` | Clear caches, reset settings or delete all data | 07 |
 | `settings_get_all()` / `settings_set(key, value)` / `settings_reset(page?)` | Read, write and reset settings | 09 |
 | `settings_choose_path(key)` | Opens the OS folder or file dialog in Rust for a path setting (download folder, temp folder, player paths) and stores the result; returns the new value or `null` if cancelled | 09 |
@@ -332,10 +340,10 @@ types.
 | `catalog_show(anilist_id)` | Show page data, merged with local state | 08 |
 | `catalog_search_metadata(title)` | AniList lookup for re-matching | 08 |
 | `catalog_rematch(anilist_id, source_ref \| new_anilist_id)` | Fix a wrong match | 08 |
-| `player_play(request)` | Start a playback session | 05 |
+| `player_play(request)` | Start a playback session. Answers with its ID at once; how it goes is told by `player/state` | 05 |
 | `player_command(cmd)` | pause, seek, volume, speed, subtitle, quality, next, previous, stop | 05 |
-| `player_state()` | Current session snapshot | 05 |
-| `player_list_backends()` | Which back ends are available on this machine | 05 |
+| `player_state()` | Current session snapshot, or `null` before the first session | 05 |
+| `player_list_backends()` | The back ends of this build, and which are available on this machine | 05 |
 | `library_list(filter)` / `library_set_entry(anilist_id, patch)` / `library_remove(anilist_id)` | Watchlist | 07 |
 | `history_list(range)` / `history_clear(scope)` / `progress_set(anilist_id, ep, patch)` | History and watched marks | 07 |
 | `library_export()` / `library_import()` / `history_import_anicli()` | Backup and import. Export and import open the OS save or open dialog in Rust | 07 |
@@ -414,6 +422,8 @@ images from `src/api/mocks/`.
   settings are text the user types and are the exception: `players.custom_command` and
   `players.mpv_extra_args` ([09](09-settings.md)). Rust passes them to the player as
   separate arguments and never opens what they name itself.
+- **Control sockets** of players lie in a folder that only the user can enter, because
+  whoever reaches one can run programs through the player ([05](05-player.md#starting)).
 - **Subprocess arguments** are always passed as an argument vector, never through a shell
   string. The only shell Moonreel starts is `sh <bridge> <args…>` in bridge mode or
   `sh <ani-cli> <args…>` in fallback mode, with fixed script paths inside Moonreel's data

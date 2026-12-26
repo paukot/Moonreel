@@ -100,9 +100,10 @@ impl Host {
         let places = Places {
             paths,
             home: self.path("home"),
+            runtime: Some(self.path("run")),
             resources: self.path("resources"),
         };
-        block_on(state.start_engine(places, overrides));
+        block_on(state.start_services(places, overrides));
         state
     }
 
@@ -191,6 +192,50 @@ mod e2e {
     use super::*;
     use crate::commands::engine::{episodes, self_test};
     use crate::engine::is_a_test_pack;
+
+    #[test]
+    fn without_a_test_pack_there_is_no_player() {
+        let host = Host::new();
+
+        let state = host.start(&Overrides::default());
+
+        assert_eq!(state.player().err().unwrap().code, "engine.no_pack");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_chosen_mpv_is_used_at_once() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let host = Host::new();
+        let pack = fake_pack(&host.path("fake"), |_| {});
+        let state = host.start(&host.overrides(Some(pack)));
+        let mpv = host.path("my mpv");
+        fs::write(&mpv, "#!/bin/sh\necho 'mpv 0.99.0'\n").unwrap();
+        fs::set_permissions(&mpv, fs::Permissions::from_mode(0o700)).unwrap();
+        // Whatever is installed here is known by now.
+        block_on(state.player().unwrap().backends());
+
+        let store = state.settings_store().unwrap();
+        block_on(store.set("players.mpv_path", &json!(mpv))).unwrap();
+        block_on(state.apply_settings());
+
+        let backends = block_on(state.player().unwrap().backends());
+        assert_eq!(backends[0].version.as_deref(), Some("0.99.0"));
+        assert_eq!(backends[0].path.as_deref(), mpv.to_str());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nothing_starts_once_the_app_has_ended() {
+        let host = Host::new();
+        let pack = fake_pack(&host.path("fake"), |_| {});
+        let state = host.start(&host.overrides(Some(pack)));
+
+        block_on(state.close());
+
+        assert_eq!(code_of_a_search(&state), "engine.cancelled");
+    }
 
     /// The script runs need a POSIX shell, which not every Windows machine has on its path.
     #[cfg(unix)]

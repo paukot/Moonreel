@@ -28,6 +28,7 @@ use moonreel_engine::service::{EngineParts, EngineService};
 use moonreel_engine::{Engine, EngineError, EngineMode, Operation, SearchOpts, StepOutcome};
 use moonreel_storage::{Database, PackRow};
 use moonreel_tools::discovery::Discovery;
+use moonreel_tools::process::Processes;
 
 /// The pack to check: its list, and the folder that holds the pack's folder.
 async fn pack(argument: Option<OsString>) -> Result<(Bundled, PathBuf), Box<dyn Error>> {
@@ -81,13 +82,14 @@ async fn engine(
         ..EngineEnv::default()
     };
     let discovery = Discovery::new(
+        Processes::default(),
         std::env::var_os("PATH").unwrap_or_default(),
         env.build(None)?,
         work.join("scratch"),
         HashMap::new(),
     );
     Ok(EngineService::start(EngineParts {
-        runner: Arc::new(ProcessRunner),
+        runner: Arc::new(ProcessRunner::default()),
         database,
         discovery: Arc::new(discovery),
         env,

@@ -8,6 +8,8 @@ use moonreel_storage::settings::Backend;
 
 /// Up to here an episode was only looked into.
 const WORTH_RESUMING: f64 = 30.0;
+/// The sound and the picture of a file, and the length its list promises, differ by less.
+const MISSING_AT_THE_END: f64 = 10.0;
 const FALLBACK_ORDER: [Backend; 4] = [Backend::Embedded, Backend::Mpv, Backend::Iina, Backend::Vlc];
 
 /// Where to go on. None is the beginning. `threshold` is the setting, in percent.
@@ -23,6 +25,14 @@ pub fn reaches_threshold(position: f64, duration: Option<f64>, threshold: u8) ->
 /// Whether going on to the next episode at this point means that this one was watched.
 pub fn next_means_watched(position: f64, duration: Option<f64>) -> bool {
     known(duration).is_some_and(|duration| position > duration * 0.5)
+}
+
+/// Whether a file that ended here has come to its end. Players report a stream that broke off
+/// in the same way, so what counts is how much of it is missing. Without a length nobody can
+/// tell, and then it broke off: an episode that was not seen must not become watched.
+pub fn is_the_end(position: f64, duration: Option<f64>) -> bool {
+    known(duration)
+        .is_some_and(|duration| duration - position <= (duration * 0.05).min(MISSING_AT_THE_END))
 }
 
 /// A live or broken stream reports a length of zero.

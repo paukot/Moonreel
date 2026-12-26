@@ -102,7 +102,8 @@ including the subtitle preference and the fallback flag.
   thresholds, each of the four ways an episode becomes watched, never un-watching through playback,
   auto-next and its cancellation, range play, quality change inside and outside the
   10-minute window, re-resolve once on stream death, back-end fallback order.
-- **mpv IPC client** against a **fake mpv**: a test helper binary that opens the socket
+- **mpv IPC client** against a **fake mpv** (`crates/player/src/bin/fake-mpv.rs`, built only
+  with the feature `fake-mpv`, which `--all-features` turns on): a test helper binary that opens the socket
   (Unix socket and Windows named pipe), follows a script of expected commands and
   replies, and can misbehave (never create the socket, close mid-session, send malformed
   JSON, reply out of order). Covers property observation, the load sequence, list-valued
@@ -116,7 +117,9 @@ including the subtitle preference and the fallback flag.
   loads a generated two-second test clip and observes position and end of file. Drawing,
   transparency, resize and fullscreen are manual (release checklist), per OS.
 - **Real mpv** (optional job, where mpv is installed on the runner): start external mpv
-  with `--vo=null --ao=null`, play the generated clip over the real socket.
+  with `--vo=null --ao=null`, play the generated clip over the real socket, then a stream that
+  breaks off halfway. Until there is such a job, by hand:
+  `cargo nextest run -p moonreel-player --all-features --run-ignored only`.
 
 ## Downloads
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Runs a program to its end: no standard input, an explicit environment, its own process
-//! group (a job object on Windows), a time limit and an output limit
+//! Runs other programs: no standard input, an explicit environment, and a process group of
+//! their own (a job object on Windows), so that nothing of them outlives Moonreel
 //! (docs/03-architecture.md, Process and threading model).
 
 use std::ffi::OsString;
@@ -16,7 +16,9 @@ use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
 #[cfg(windows)]
 use process_wrap::tokio::{CreationFlags, JobObject};
 use tokio::io::{AsyncRead, AsyncReadExt};
-use tokio_util::sync::CancellationToken;
+use tokio::sync::oneshot;
+use tokio_util::sync::{CancellationToken, DropGuard};
+use tokio_util::task::TaskTracker;
 
 /// One argument. What the user typed and what a show is called stay out of the log below
 /// the debug level.
@@ -25,6 +27,8 @@ pub enum Arg {
     Plain(OsString),
     Query(String),
     Title(String),
+    /// From a setting. It may hold a password, such as that of a proxy.
+    User(String),
 }
 
 impl Arg {
@@ -35,7 +39,7 @@ impl Arg {
     fn into_value(self) -> OsString {
         match self {
             Self::Plain(value) => value,
-            Self::Query(value) | Self::Title(value) => value.into(),
+            Self::Query(value) | Self::Title(value) | Self::User(value) => value.into(),
         }
     }
 
@@ -43,12 +47,14 @@ impl Arg {
         match self {
             Self::Query(_) if !show_all => "<query>".into(),
             Self::Title(_) if !show_all => "<title>".into(),
+            Self::User(_) => "<setting>".into(),
             Self::Query(value) | Self::Title(value) => value.clone(),
             Self::Plain(value) => value.to_string_lossy().into_owned(),
         }
     }
 }
 
+/// Runs to its end, within limits.
 #[derive(Debug, Clone)]
 pub struct Process {
     pub program: PathBuf,
@@ -59,6 +65,16 @@ pub struct Process {
     pub timeout: Duration,
     /// For standard output and standard error together, in bytes.
     pub output_limit: usize,
+}
+
+/// Runs for as long as it wants to. What it prints is dropped.
+#[derive(Debug, Clone)]
+pub struct Program {
+    pub program: PathBuf,
+    pub args: Vec<Arg>,
+    /// The whole environment. Nothing is inherited.
+    pub env: Vec<(OsString, OsString)>,
+    pub folder: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,22 +101,83 @@ pub enum ProcessError {
     Io(#[source] io::Error),
 }
 
-/// Runs `process` until it ends, `cancel` fires or a limit is reached. In the last two cases
-/// everything it started is dead when this returns.
-///
-/// Dropping the future cancels as well: the program is owned by a task of its own, because
-/// dropping the child would reach only the leader of the group on Unix.
-pub async fn run(process: Process, cancel: &CancellationToken) -> Result<Output, ProcessError> {
-    let cancel = cancel.child_token();
-    let _cancel_when_dropped = cancel.clone().drop_guard();
-    match tokio::spawn(own(process, cancel)).await {
-        Ok(result) => result,
-        Err(error) => Err(ProcessError::Io(io::Error::other(error))),
+/// Every program that Moonreel runs. A clone is the same list, so the part of the app that
+/// ends it can stop what all the others have started.
+#[derive(Debug, Clone, Default)]
+pub struct Processes {
+    owners: TaskTracker,
+    stop: CancellationToken,
+}
+
+impl Processes {
+    /// Runs `process` until it ends, `cancel` fires or a limit is reached. In the last two
+    /// cases everything it started is dead when this returns.
+    ///
+    /// Dropping the future cancels as well: the program is owned by a task of its own, because
+    /// dropping the child would reach only the leader of the group on Unix.
+    pub async fn run(
+        &self,
+        process: Process,
+        cancel: &CancellationToken,
+    ) -> Result<Output, ProcessError> {
+        let cancel = cancel.child_token();
+        let _cancel_when_dropped = cancel.clone().drop_guard();
+        let owner = own(process, cancel, self.stop.clone());
+        match self.owners.spawn(owner).await {
+            Ok(result) => result,
+            Err(error) => Err(ProcessError::Io(io::Error::other(error))),
+        }
+    }
+
+    /// Starts a program that has no end of its own.
+    pub async fn start(&self, program: Program) -> Result<Running, ProcessError> {
+        let (told, started) = oneshot::channel();
+        let ended = CancellationToken::new();
+        let kill = CancellationToken::new();
+        let owner = own_running(program, told, kill.clone(), self.stop.clone());
+        let end = ended.clone().drop_guard();
+        // Before the first await: dropping this future kills the program too.
+        let running = Running {
+            ended,
+            _kill: kill.drop_guard(),
+        };
+        self.owners.spawn(async move {
+            let _end = end;
+            owner.await;
+        });
+        let gone = |_| Err(ProcessError::Io(io::Error::other("its owner is gone")));
+        started.await.unwrap_or_else(gone).map(|()| running)
+    }
+
+    /// Kills whatever still runs, with everything it started, and waits until it is dead.
+    /// Nothing can be started afterwards.
+    pub async fn shutdown(&self) {
+        self.stop.cancel();
+        self.owners.close();
+        self.owners.wait().await;
     }
 }
 
-async fn own(process: Process, cancel: CancellationToken) -> Result<Output, ProcessError> {
-    if cancel.is_cancelled() {
+/// A program from [`Processes::start`]. Dropping this kills it, with everything it started.
+#[derive(Debug)]
+pub struct Running {
+    ended: CancellationToken,
+    _kill: DropGuard,
+}
+
+impl Running {
+    /// Fires when the program has ended, for whatever reason.
+    pub fn ended(&self) -> &CancellationToken {
+        &self.ended
+    }
+}
+
+async fn own(
+    process: Process,
+    cancel: CancellationToken,
+    stop: CancellationToken,
+) -> Result<Output, ProcessError> {
+    if cancel.is_cancelled() || stop.is_cancelled() {
         return Err(ProcessError::Cancelled);
     }
     let Process {
@@ -111,6 +188,65 @@ async fn own(process: Process, cancel: CancellationToken) -> Result<Output, Proc
         timeout,
         output_limit,
     } = process;
+    let program = Program {
+        program,
+        args,
+        env,
+        folder,
+    };
+    let mut child = spawn(program, Stdio::piped).await?;
+
+    let stopped = tokio::select! {
+        result = follow(child.as_mut(), output_limit) => match result {
+            Ok(output) => return Ok(output),
+            Err(error) => error,
+        },
+        () = tokio::time::sleep(timeout) => ProcessError::Timeout(timeout),
+        () = cancel.cancelled() => ProcessError::Cancelled,
+        () = stop.cancelled() => ProcessError::Cancelled,
+    };
+    kill(child).await;
+    Err(stopped)
+}
+
+async fn own_running(
+    program: Program,
+    told: oneshot::Sender<Result<(), ProcessError>>,
+    cancel: CancellationToken,
+    stop: CancellationToken,
+) {
+    let started = if stop.is_cancelled() {
+        Err(ProcessError::Cancelled)
+    } else {
+        spawn(program, Stdio::null).await
+    };
+    let mut child = match started {
+        Ok(child) => child,
+        Err(error) => return drop(told.send(Err(error))),
+    };
+    // Refused when nobody waits any more. Then `cancel` has fired.
+    drop(told.send(Ok(())));
+    tokio::select! {
+        result = child.wait() => {
+            tracing::debug!(?result, "a program has ended");
+            return;
+        }
+        () = cancel.cancelled() => {}
+        () = stop.cancelled() => {}
+    }
+    kill(child).await;
+}
+
+async fn spawn(
+    program: Program,
+    output: fn() -> Stdio,
+) -> Result<Box<dyn ChildWrapper>, ProcessError> {
+    let Program {
+        program,
+        args,
+        env,
+        folder,
+    } = program;
     log_start(&program, &args);
 
     let mut command = CommandWrap::with_new(&program, |command| {
@@ -120,8 +256,8 @@ async fn own(process: Process, cancel: CancellationToken) -> Result<Output, Proc
             .envs(env)
             .current_dir(&folder)
             .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+            .stdout(output())
+            .stderr(output());
     });
     command.wrap(KillOnDrop);
     #[cfg(unix)]
@@ -133,24 +269,17 @@ async fn own(process: Process, cancel: CancellationToken) -> Result<Output, Proc
         command.wrap(CreationFlags(CREATE_NO_WINDOW));
         command.wrap(JobObject);
     }
-    let mut child = match command.spawn() {
-        Ok(child) => child,
-        Err(error) => return Err(not_started(program, folder, error).await),
-    };
+    match command.spawn() {
+        Ok(child) => Ok(child),
+        Err(error) => Err(not_started(program, folder, error).await),
+    }
+}
 
-    let stopped = tokio::select! {
-        result = follow(child.as_mut(), output_limit) => match result {
-            Ok(output) => return Ok(output),
-            Err(error) => error,
-        },
-        () = tokio::time::sleep(timeout) => ProcessError::Timeout(timeout),
-        () = cancel.cancelled() => ProcessError::Cancelled,
-    };
+async fn kill(mut child: Box<dyn ChildWrapper>) {
     if let Err(error) = Box::into_pin(child.kill()).await {
         // Usually it ended by itself in the meantime.
         tracing::debug!(%error, "stopping a program failed");
     }
-    Err(stopped)
 }
 
 /// The system reports a missing working folder in the same way as a missing program.

@@ -7,7 +7,7 @@ use moonreel_common::ids::StreamLink;
 use moonreel_storage::settings::Backend;
 use tokio::sync::mpsc;
 
-use crate::types::{Capabilities, NextOffer};
+use crate::types::{BackendInfo, Capabilities, NextOffer};
 
 /// Why a back end did not start or did not do what it was asked. English, for the log.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -24,6 +24,9 @@ pub trait PlayerPort: Send + Sync {
 
     fn capabilities(&self) -> Capabilities;
 
+    /// Whether it could play here. Starts nothing but a version check.
+    async fn info(&self) -> BackendInfo;
+
     /// Starts the player, or takes the one that runs, and hands it the file, which replaces the
     /// one that plays. Whether the file can be played is told by the events. An error means
     /// that the player is not there or does not start, and that nothing of it is left running.
@@ -37,6 +40,9 @@ pub trait PlayerPort: Send + Sync {
     /// No other file follows: the player goes away, or out of sight. No event follows either.
     /// Does nothing when the player does not run.
     async fn stop(&self);
+
+    /// The app ends, and with it a player that Moonreel controls.
+    async fn quit(&self);
 }
 
 /// A file and how to play it.

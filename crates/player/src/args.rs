@@ -3,6 +3,9 @@
 //! What the players of the mpv family are told for a file (docs/05-player.md, Arguments
 //! Moonreel passes): the same as ani-cli tells them.
 
+use std::path::Path;
+
+use moonreel_tools::process::Arg;
 use serde_json::{Value, json};
 
 use crate::port::Media;
@@ -15,6 +18,37 @@ pub struct MpvOptions {
     /// Given with the `loadfile` command, and never written as properties: older versions
     /// cannot take `demuxer-lavf-format` back.
     pub load: Vec<(&'static str, &'static str)>,
+}
+
+/// The arguments that start mpv. The user's own come first: of two that set the same option
+/// mpv takes the last, so none of them can take away what Moonreel needs to control it.
+pub fn mpv_command_line(users: &[String], socket: &Path) -> Vec<Arg> {
+    let (options, others): (Vec<_>, Vec<_>) = users.iter().partition(|entry| is_option(entry));
+    if !others.is_empty() {
+        tracing::warn!(
+            count = others.len(),
+            "extra mpv arguments that are no options are left out"
+        );
+    }
+    let mut control = std::ffi::OsString::from("--input-ipc-server=");
+    control.push(socket);
+    let own = [
+        "--idle=yes",
+        "--force-window=immediate",
+        "--keep-open=no",
+        "--no-terminal",
+    ];
+    options
+        .into_iter()
+        .map(|entry| Arg::User(entry.clone()))
+        .chain(own.map(Arg::plain))
+        .chain([Arg::Plain(control)])
+        .collect()
+}
+
+/// Anything else is a file to play, or changes how mpv reads the arguments after it.
+fn is_option(entry: &str) -> bool {
+    entry.starts_with('-') && !matches!(entry, "-" | "--" | "--{" | "--}")
 }
 
 pub fn mpv_options(media: &Media) -> MpvOptions {

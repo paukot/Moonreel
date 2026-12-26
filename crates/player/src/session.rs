@@ -18,7 +18,7 @@ use moonreel_common::toast::{Toast, ToastLevel};
 use moonreel_engine::{Engine, EngineError, Resolved, WantedShow, link_choice};
 use moonreel_storage::Position;
 use moonreel_storage::settings::{Backend, Settings};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{Instant, sleep_until, timeout};
 use tokio_util::task::AbortOnDropHandle;
 
@@ -27,8 +27,8 @@ use crate::port::{Media, PlayerPort, PortCommand, PortEvent, PortEvents};
 use crate::progress::{SessionStore, Sitting};
 use crate::rules;
 use crate::types::{
-    Capabilities, NextOffer, PlaybackRequest, PlayerCommand, PlayerEvent, PlayerSnapshot,
-    PlayerState, StartAt, backend_name,
+    BackendInfo, Capabilities, NextOffer, PlaybackRequest, PlayerCommand, PlayerEvent,
+    PlayerSnapshot, PlayerState, StartAt, backend_name,
 };
 
 const SAVE_EVERY: Duration = Duration::from_secs(5);
@@ -51,12 +51,14 @@ pub struct PlayerParts {
 pub struct Player {
     messages: mpsc::UnboundedSender<Message>,
     snapshots: watch::Receiver<Option<PlayerSnapshot>>,
+    ports: Vec<Arc<dyn PlayerPort>>,
     last_id: AtomicU64,
 }
 
 enum Message {
     Play(u64, PlaybackRequest),
     Command(PlayerCommand),
+    Close(oneshot::Sender<()>),
 }
 
 impl Player {
@@ -65,6 +67,7 @@ impl Player {
         let (messages, inbox) = mpsc::unbounded_channel();
         let (events, told) = mpsc::unbounded_channel();
         let (sender, snapshots) = watch::channel(None);
+        let ports = parts.ports.clone();
         let stage = Stage {
             parts,
             inbox,
@@ -76,6 +79,7 @@ impl Player {
         let player = Self {
             messages,
             snapshots,
+            ports,
             last_id: AtomicU64::new(0),
         };
         (player, told)
@@ -99,9 +103,27 @@ impl Player {
         self.snapshots.clone()
     }
 
+    /// The back ends of this build.
+    pub async fn backends(&self) -> Vec<BackendInfo> {
+        let mut backends = Vec::new();
+        for port in &self.ports {
+            backends.push(port.info().await);
+        }
+        backends
+    }
+
+    /// Ends the session as `Stop` does, then every player that Moonreel controls. Returns when
+    /// both are done. Nothing can be played afterwards.
+    pub async fn close(&self) {
+        let (done, closed) = oneshot::channel();
+        self.send(Message::Close(done));
+        // An error means that the task has ended already.
+        drop(closed.await);
+    }
+
     fn send(&self, message: Message) {
         if self.messages.send(message).is_err() {
-            tracing::error!("the playback task has ended");
+            tracing::warn!("nothing is played any more");
         }
     }
 }
@@ -412,6 +434,17 @@ impl Stage {
                     self.finish(None).await;
                     return;
                 }
+                Input::Message(Some(Message::Close(done))) => {
+                    self.finish(None).await;
+                    for port in &self.parts.ports {
+                        if timeout(PORT_ANSWERS, port.quit()).await.is_err() {
+                            tracing::warn!("the player did not quit in time");
+                        }
+                    }
+                    // Refused when nobody waits.
+                    let _ = done.send(());
+                    return;
+                }
                 Input::Message(Some(Message::Play(id, request))) => self.play(id, request).await,
                 Input::Message(Some(Message::Command(command))) => self.command(command).await,
                 Input::Resolved(Ok(resolved)) => self.on_resolved(resolved).await,
@@ -639,7 +672,13 @@ impl Stage {
         let file = &mut session.file;
         match event {
             PortEvent::Loaded => return self.on_loaded(),
-            PortEvent::EndOfFile if is_playing => return self.on_end_of_file().await,
+            PortEvent::EndOfFile if is_playing => {
+                return if rules::is_the_end(file.position, file.duration) {
+                    self.on_end_of_file().await
+                } else {
+                    self.on_failure("over before its end".into()).await
+                };
+            }
             PortEvent::EndOfFile if is_loaded => {
                 return self.on_failure("over before it began".into()).await;
             }

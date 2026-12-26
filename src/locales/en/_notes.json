@@ -2,6 +2,7 @@
   "a11y.main_navigation": "Name of the rail of screens, read by screen readers.",
   "a11y.watch_progress": "Name of the bar that shows how much of an episode was watched.",
   "common.search_placeholder": "Inside the empty search field.",
+  "common.host.mpv.next_countdown": "Drawn over the video by the player. {{seconds}} counts down to 1, and {{key}} is the name of a key, such as ESC.",
   "show.episode.number": "{{number}} can have a decimal point, such as 12.5.",
   "errors.engine.no_sources.body": "{{mode}} is \"sub\" or \"dub\".",
   "errors.downloads.disk_full.body": "{{free}} and {{needed}} are sizes that already carry their unit."

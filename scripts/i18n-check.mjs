@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Keys put together at run time, which no source file names. */
-const RUNTIME_KEYS = [/^errors:/, /^common:host\./];
+const RUNTIME_KEYS = [/^errors:/, /^notices:/, /^common:host\./];
 
 const PLURAL = /_(zero|one|two|few|many|other)$/;
 

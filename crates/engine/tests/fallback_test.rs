@@ -61,7 +61,7 @@ impl Fixture {
     async fn fallback(&self) -> Fallback {
         Fallback {
             launcher: Launcher {
-                runner: Arc::new(ProcessRunner),
+                runner: Arc::new(ProcessRunner::default()),
                 limits: Arc::new(Limits::default()),
                 shell: self.shell.clone(),
                 env: environment(&self.shell, &self.scratch),

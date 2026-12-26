@@ -217,6 +217,62 @@ async fn a_new_session_ends_the_old_one_first() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn closing_saves_and_ends_the_player() {
+    let stage = Stage::new();
+    stage.play(request("1")).await;
+    stage.event(PortEvent::Position(40.0)).await;
+
+    stage.player.close().await;
+
+    assert_eq!(stage.written(), ["7 ep 1 at 40", "7 ep 1 sat 0 s in mpv"]);
+    assert_eq!(stage.asked(), ["stop", "quit"]);
+    assert_eq!(stage.state(), PlayerState::Idle);
+    // Too late, and nothing waits for ever.
+    stage.player.play(request("2"));
+    stage.player.close().await;
+    assert_eq!(stage.port().loads.len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_ends_a_run_of_the_engine() {
+    let stage = Stage::new();
+    stage.engine().hangs.send_replace(true);
+    stage.player.play(request("1"));
+    stage.settle().await;
+
+    stage.player.close().await;
+
+    assert_eq!(stage.engine().cancelled, 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_session_outlives_the_window_with_a_player_of_its_own() {
+    let stage = Stage::new();
+    stage.engine().hangs.send_replace(true);
+    stage.player.play(request("1"));
+    stage.settle().await;
+    assert!(!stage.now().outlives_the_window());
+
+    stage.engine().hangs.send_replace(false);
+    stage.settle().await;
+    stage.loaded().await;
+    assert!(stage.now().outlives_the_window());
+
+    // Between two episodes too.
+    stage.engine().hangs.send_replace(true);
+    stage.command(PlayerCommand::Next).await;
+    assert_eq!(stage.state(), PlayerState::Resolving);
+    assert!(stage.now().outlives_the_window());
+    stage.engine().hangs.send_replace(false);
+    stage.settle().await;
+
+    stage.event(PortEvent::ControlLost).await;
+    assert!(stage.now().outlives_the_window());
+    stage.command(PlayerCommand::Stop).await;
+    assert!(!stage.now().outlives_the_window());
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_dropped_player_saves_and_stops() {
     let Stage {
         player,
@@ -398,21 +454,48 @@ async fn next_marks_an_episode_after_its_middle() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_end_of_the_file_marks_an_episode_of_any_length() {
+async fn the_end_of_the_file_ends_the_episode_where_it_ends() {
     let stage = Stage::new();
     stage.settings().auto_next = false;
-    stage.player.play(request("1"));
-    stage.settle().await;
-    stage.event(PortEvent::Loaded).await;
+    stage.play(request("1")).await;
+    // The last position a player tells is a little older than the end.
     stage.event(PortEvent::Position(98.0)).await;
     stage.event(PortEvent::EndOfFile).await;
 
     assert_eq!(
         stage.written(),
-        ["7 ep 1 watched", "7 ep 1 at 98", "7 ep 1 sat 0 s in mpv"]
+        ["7 ep 1 watched", "7 ep 1 at 100", "7 ep 1 sat 0 s in mpv"]
     );
     let now = stage.now();
-    assert_eq!((now.state, now.duration), (PlayerState::Idle, Some(98.0)));
+    assert_eq!((now.state, now.duration), (PlayerState::Idle, Some(100.0)));
+}
+
+/// Players report a stream that broke off as the end of the file.
+#[tokio::test(start_paused = true)]
+async fn an_end_in_the_middle_is_a_stream_that_broke_off() {
+    for knows_the_length in [true, false] {
+        let stage = Stage::new();
+        stage.player.play(request("1"));
+        stage.settle().await;
+        if knows_the_length {
+            stage.event(PortEvent::Duration(100.0)).await;
+        }
+        stage.event(PortEvent::Loaded).await;
+        stage.event(PortEvent::Position(60.0)).await;
+        stage.event(PortEvent::EndOfFile).await;
+
+        assert_eq!(stage.state(), PlayerState::Loading);
+        assert_eq!(stage.port().loads.len(), 2);
+        assert_eq!(stage.port().loads[1].start, 60.0);
+        stage.loaded().await;
+        stage.event(PortEvent::EndOfFile).await;
+
+        assert_eq!(stage.error().as_deref(), Some("player.stream_failed"));
+        assert_eq!(stage.now().episode, episode("1"));
+        let written = stage.written();
+        assert!(!written.iter().any(|line| line.contains("watched")));
+        assert!(written.contains(&"7 ep 1 at 60".into()));
+    }
 }
 
 // The next episode
@@ -424,7 +507,7 @@ async fn the_next_episode_starts_when_the_countdown_ends() {
     stage.play(request("2")).await;
     let id = stage.now().session_id;
     stage.told();
-    stage.event(PortEvent::EndOfFile).await;
+    stage.ends().await;
 
     assert_eq!(stage.state(), PlayerState::Ended);
     let offer = NextOffer {
@@ -480,7 +563,7 @@ async fn a_countdown_can_be_cancelled_or_cut_short() {
     for ((command, event), (state, number)) in rows.into_iter().zip(expected) {
         let stage = Stage::new();
         stage.play(request("2")).await;
-        stage.event(PortEvent::EndOfFile).await;
+        stage.ends().await;
         assert_eq!(stage.state(), PlayerState::Ended);
         if let Some(command) = command.clone() {
             stage.command(command).await;
@@ -501,7 +584,7 @@ async fn without_a_countdown_the_next_episode_starts_at_once() {
     stage.settings().auto_next_seconds = 0;
     stage.play(request("1")).await;
     stage.told();
-    stage.event(PortEvent::EndOfFile).await;
+    stage.ends().await;
     let now = stage.now();
     assert_eq!(
         (now.state, now.episode),
@@ -529,7 +612,7 @@ async fn the_session_ends_where_nothing_follows() {
         let stage = Stage::new();
         prepare(&stage);
         stage.play(request(number)).await;
-        stage.event(PortEvent::EndOfFile).await;
+        stage.ends().await;
         assert_eq!(stage.state(), PlayerState::Idle, "{name}");
         assert_eq!(stage.asked(), ["stop"], "{name}");
         assert_eq!(stage.error(), None, "{name}");
@@ -544,7 +627,7 @@ async fn a_late_list_is_waited_for() {
     stage.command(PlayerCommand::Next).await;
     assert_eq!(stage.now().episode, episode("1"));
 
-    stage.event(PortEvent::EndOfFile).await;
+    stage.ends().await;
     stage.pass(30.0).await;
     assert_eq!(stage.state(), PlayerState::Ended);
 
@@ -827,7 +910,7 @@ async fn a_show_that_stays_unknown_plays_and_leaves_no_trace() {
     stage.play(unmatched()).await;
     stage.event(PortEvent::Position(90.0)).await;
     stage.pass(6.0).await;
-    stage.event(PortEvent::EndOfFile).await;
+    stage.ends().await;
     stage.pass(11.0).await;
     stage.loaded().await;
     stage.command(PlayerCommand::Stop).await;

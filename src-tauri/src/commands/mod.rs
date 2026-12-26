@@ -5,4 +5,5 @@
 
 pub mod app;
 pub mod engine;
+pub mod player;
 pub mod settings;
