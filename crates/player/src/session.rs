@@ -337,7 +337,6 @@ impl Skips {
     /// The player has been given another file, or this one once more.
     fn reload(&mut self) {
         self.marked.clear();
-        self.offer = None;
         self.skipping = None;
         self.jumping = false;
     }
@@ -921,6 +920,7 @@ impl Stage {
 
     /// Hands the chosen link to a player, at the position of the session.
     async fn load(&mut self) {
+        self.drop_offer().await;
         let Some(session) = &mut self.session else {
             return;
         };
@@ -1180,17 +1180,23 @@ impl Stage {
         true
     }
 
+    /// Takes the offer back, and with it what the player says of it. Before the file that it
+    /// was made in is left: nothing after that knows of it.
+    async fn drop_offer(&mut self) {
+        let session = self.session.as_mut();
+        if session.is_some_and(|session| session.file.skips.offer.take().is_some()) {
+            self.ask_port(PortCommand::SkipOffer(None)).await;
+        }
+    }
+
     /// To the end of `segment`, or of the episode where that is all that is left.
     async fn skip(&mut self, segment: SkipSegment) {
         let Some(session) = &mut self.session else {
             return;
         };
         let duration = session.file.duration;
-        let skips = &mut session.file.skips;
-        skips.spend(segment.kind);
-        if skips.offer.take().is_some() {
-            self.ask_port(PortCommand::SkipOffer(None)).await;
-        }
+        session.file.skips.spend(segment.kind);
+        self.drop_offer().await;
         if segments::ends_the_file(segment, duration) {
             // The player drops the file, and the rule for its end does the rest.
             self.ask_port(PortCommand::Unload).await;
@@ -1236,6 +1242,7 @@ impl Stage {
     }
 
     async fn on_end_of_file(&mut self) {
+        self.drop_offer().await;
         let Some(session) = &mut self.session else {
             return;
         };
@@ -1256,6 +1263,7 @@ impl Stage {
     /// The stream could not be loaded or broke off: its links may have expired.
     async fn on_failure(&mut self, detail: String) {
         self.save_visibly().await;
+        self.drop_offer().await;
         let Some(session) = &mut self.session else {
             return;
         };
@@ -1338,6 +1346,7 @@ impl Stage {
     /// Goes on to another episode in the same session.
     async fn change_episode(&mut self, episode: EpisodeNumber, start: StartAt) {
         self.end_sitting().await;
+        self.drop_offer().await;
         let Some(session) = &mut self.session else {
             return;
         };
@@ -1610,6 +1619,7 @@ impl Stage {
     /// Ends the session, for a reason or because it is over.
     async fn finish(&mut self, error: Option<CommandError>) {
         self.end_sitting().await;
+        self.drop_offer().await;
         self.publish();
         let Some(session) = self.session.take() else {
             return;

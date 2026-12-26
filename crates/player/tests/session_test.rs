@@ -1901,6 +1901,37 @@ async fn with_skip_times_off_there_is_no_offer() {
     assert_eq!(stage.now().skip_offer, None);
 }
 
+#[tokio::test(start_paused = true)]
+async fn an_offer_is_taken_back_before_its_file_is_left() {
+    enum Left {
+        By(PlayerCommand),
+        Told(PortEvent),
+    }
+    let ways = [
+        Left::By(PlayerCommand::Next),
+        Left::By(PlayerCommand::Previous),
+        Left::By(PlayerCommand::SetQuality(QualityPref::Height(720))),
+        Left::By(PlayerCommand::Stop),
+        Left::Told(PortEvent::Failed("network".into())),
+        Left::Told(PortEvent::EndOfFile),
+    ];
+    for (nth, way) in ways.into_iter().enumerate() {
+        let stage = playing_with(&[segment(SegmentKind::Op, 10.0, 30.0)]).await;
+        stage.event(PortEvent::Position(12.0)).await;
+        stage.asked();
+
+        match way {
+            Left::By(command) => stage.command(command).await,
+            Left::Told(event) => stage.event(event).await,
+        }
+
+        let asked = stage.asked();
+        let taken = asked.iter().position(|line| line == "SkipOffer(None)");
+        // Before whatever follows, which may have words of its own on the screen.
+        assert_eq!(taken, Some(0), "way {nth}: {asked:?}");
+    }
+}
+
 // Media controls
 
 #[tokio::test(start_paused = true)]

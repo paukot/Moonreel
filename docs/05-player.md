@@ -334,7 +334,8 @@ Moonreel owns no pixels in mpv's window, so it uses mpv's own facilities, with n
 script installed:
 
 - On entering a skippable segment: `["show-text", "<translated: Press Tab to skip intro>", 5000]`.
-  When the offer ends before the text does, the text is taken away.
+  When the offer ends before the text does, the text is taken away, also when that is
+  because the episode, the quality or the stream changes.
 - At session start, `["keybind", "Shift+n", "script-message moonreel next"]`, and the same for
   `skip`. mpv delivers the keys to Moonreel as `client-message` events with `args`
   `["moonreel", "next"]`.
