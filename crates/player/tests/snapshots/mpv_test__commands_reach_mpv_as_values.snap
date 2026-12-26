@@ -1,0 +1,12 @@
+---
+source: crates/player/tests/mpv_test.rs
+expression: setup.told()
+---
+["set_property","pause",true]
+["seek",-5.0,"relative"]
+["set_property","volume",30]
+["set_property","mute",true]
+["set_property","speed",1.5]
+["set_property","sub-visibility",false]
+["set_property","sub-delay",0.5]
+["set_property","audio-delay",-0.5]

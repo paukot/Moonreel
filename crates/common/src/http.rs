@@ -42,8 +42,6 @@ pub enum HttpError {
     NotAllowed(String),
     #[error("the proxy address is not valid")]
     InvalidProxy,
-    #[error("no TLS provider is installed")]
-    NoTlsProvider,
     #[error("the request timed out")]
     Timeout,
     #[error("the request failed: {0}")]
@@ -71,18 +69,6 @@ impl From<reqwest::Error> for HttpError {
 #[derive(Debug, thiserror::Error)]
 #[error("redirected to {0}, which is not on the list of allowed hosts")]
 struct RefusedRedirect(String);
-
-/// Makes ring the crypto provider of the process. `main` calls this before anything else:
-/// building a client without a provider panics.
-///
-/// rustls marks its ring provider as deprecated because it has no post-quantum key exchange.
-/// The updater plugin uses it all the same, so aws-lc would mean two crypto libraries
-/// (docs/19-stack.md, reqwest).
-#[expect(deprecated, reason = "the one provider shared with the updater plugin")]
-pub fn install_tls_provider() {
-    // Fails only when a provider is installed already, which is what is wanted.
-    let _ = rustls::crypto::ring::default_provider().install_default();
-}
 
 #[derive(Debug, Clone, Default)]
 struct AllowList {
@@ -124,7 +110,6 @@ impl HttpClient {
     /// A client that may also reach one local mock server, given as `host:port`.
     #[cfg(feature = "test-support")]
     pub fn for_tests(test_server: &str) -> Result<Self, HttpError> {
-        install_tls_provider();
         let allowed = AllowList {
             test_server: Some(test_server.into()),
         };
@@ -132,9 +117,6 @@ impl HttpClient {
     }
 
     fn build(app_version: &str, proxy: &str, allowed: AllowList) -> Result<Self, HttpError> {
-        if rustls::crypto::CryptoProvider::get_default().is_none() {
-            return Err(HttpError::NoTlsProvider);
-        }
         let on_redirect = allowed.clone();
         let mut builder = reqwest::Client::builder()
             .user_agent(format!("Moonreel/{app_version}"))

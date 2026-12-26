@@ -3,33 +3,49 @@
 //! What the host tells the page without being asked (docs/03-architecture.md, Events). A
 //! module raises an event and the host forwards it.
 
-use std::collections::BTreeMap;
-
-use moonreel_common::error::ErrorParam;
+use moonreel_common::ids::AnilistId;
 use serde::Serialize;
 use ts_rs::TS;
 
-/// Carries a [`Toast`]. `npm run gen:commands` hands the name to the page.
+/// Carries a `Toast`. `npm run gen:commands` hands the name to the page.
 pub const TOAST_EVENT: &str = "moonreel://notify/toast";
 
-/// A message for the user from the host: a code the page translates, never text.
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+/// Carries an `EngineStatus`, whenever the pack or its mode changes.
+pub const ENGINE_STATUS_EVENT: &str = "moonreel://engine/status";
+
+/// Carries a [`HealthBanner`], and null when the banner is no longer due.
+pub const HEALTH_BANNER_EVENT: &str = "moonreel://engine/health-banner";
+
+/// Carries a `PlayerSnapshot`, at any change and at most once a second for a new position.
+pub const PLAYER_STATE_EVENT: &str = "moonreel://player/state";
+
+/// Carries a `NextOffer`, when the countdown to the next episode starts.
+pub const NEXT_OFFER_EVENT: &str = "moonreel://player/next-offer";
+
+/// Carries a [`LibraryChanged`].
+pub const LIBRARY_CHANGED_EVENT: &str = "moonreel://library/changed";
+
+/// What is stored about a show has changed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
-pub struct Toast {
-    pub code: String,
-    /// Values for the translated message.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub params: BTreeMap<String, ErrorParam>,
-    pub level: ToastLevel,
+pub struct LibraryChanged {
+    pub anilist_id: AnilistId,
 }
 
-/// The toast variants of DESIGN.md.
+/// A banner about the engine: a code the page translates, never text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct HealthBanner {
+    pub level: BannerLevel,
+    pub code: String,
+}
+
+/// The banner variants of DESIGN.md.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "snake_case")]
-pub enum ToastLevel {
+pub enum BannerLevel {
     Info,
-    Success,
     Warning,
-    Danger,
+    Blocking,
 }

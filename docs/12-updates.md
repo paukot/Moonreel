@@ -11,7 +11,7 @@ an app release ([D11](17-decisions.md)).
 
 Plus one unsigned path the user must choose: [the escape hatch](#the-escape-hatch).
 
-`<owner>` below stands for the GitHub account that will host the project.
+The repository is <https://github.com/paukot/Moonreel>.
 
 ## The app
 
@@ -25,7 +25,7 @@ Tauri's updater plugin (facts from Tauri 2's documentation, read 2026-12-25).
   "plugins": {
     "updater": {
       "pubkey": "<contents of the updater public key>",
-      "endpoints": ["https://github.com/<owner>/moonreel/releases/latest/download/latest.json"]
+      "endpoints": ["https://github.com/paukot/Moonreel/releases/latest/download/latest.json"]
     }
   }
 }
@@ -39,7 +39,7 @@ The endpoint serves a static JSON file produced by the release build:
   "notes": "…",
   "pub_date": "2027-03-01T12:00:00Z",
   "platforms": {
-    "linux-x86_64":   { "signature": "<.sig contents>", "url": "https://github.com/<owner>/moonreel/releases/download/v1.2.0/Moonreel_1.2.0_amd64.AppImage" },
+    "linux-x86_64":   { "signature": "<.sig contents>", "url": "https://github.com/paukot/Moonreel/releases/download/v1.2.0/Moonreel_1.2.0_amd64.AppImage" },
     "windows-x86_64": { "signature": "…", "url": "…/Moonreel_1.2.0_x64-setup.exe" },
     "darwin-aarch64": { "signature": "…", "url": "…/Moonreel.app.tar.gz" },
     "darwin-x86_64":  { "signature": "…", "url": "…/Moonreel.app.tar.gz" }
@@ -52,7 +52,7 @@ The endpoint serves a static JSON file produced by the release build:
 | Channel | Endpoint | Used by |
 |---|---|---|
 | `stable` | `…/releases/latest/download/latest.json` | 1.0 and later, by default |
-| `beta` | `https://raw.githubusercontent.com/<owner>/moonreel/release-channels/beta.json` (a file on a branch, rewritten by the release job for every pre-release and release) | All builds before 1.0; opt-in afterwards (`updates.channel`) |
+| `beta` | `https://raw.githubusercontent.com/paukot/Moonreel/release-channels/beta.json` (a file on a branch, rewritten by the release job for every pre-release and release) | All builds before 1.0; opt-in afterwards (`updates.channel`) |
 
 The channel endpoint is chosen at run time through the updater's builder; the config file
 holds the stable one.
@@ -77,7 +77,25 @@ holds the stable one.
    ([07](07-data-and-storage.md#migrations)); a backup is taken first.
 
 **Release notes** shown in the app come from the `notes` field, written in plain
-language for users, in English. Translated notes are out of scope for 1.0.
+language for users, in English. Translated notes are out of scope for 1.0. The release script
+fills the field, and the text of the GitHub release, with the version's entry in the changelog.
+
+### Changelog
+
+[CHANGELOG.md](../CHANGELOG.md) is the one place where changes are written down for users
+([G53](17-decisions.md)). It is built into the app and shown under Settings → About →
+"What's new", so it works offline and never names a version that is not installed.
+
+- Every merge into `main` has an entry, newest first. Its heading is the date until the first
+  tagged release, and the version with its date from then on: `## 0.1.0 (2027-03-01)`.
+- An entry is an optional sentence or two, then short points under `### New`, `### Improved` and
+  `### Fixed`, about ten in all. Only what a user notices is listed. Headings, paragraphs and
+  points are all the file uses, so no Markdown renderer is needed: a script turns it into data
+  at build time and fails on anything else.
+- The page shows the newest entry open and the older ones folded.
+- At about 1 KB for each version the file stays small. If it ever reaches 200 KB, the entries
+  of old major versions move to a file of their own that is not built in.
+- The rules of [13](13-legal-and-distribution.md#the-projects-public-face) hold for it.
 
 ## Engine packs
 
@@ -87,7 +105,7 @@ One JSON file plus a detached minisign signature, served as static files.
 
 Locations, tried in order until one verifies (the list is compiled into the app):
 
-1. `https://raw.githubusercontent.com/<owner>/moonreel/engine/manifest.json` (branch
+1. `https://raw.githubusercontent.com/paukot/Moonreel/engine/manifest.json` (branch
    `engine` of the main repository) and `manifest.json.minisig` beside it.
 2. A mirror on a second host (optional; see the takedown plan in
    [13](13-legal-and-distribution.md#if-the-repository-is-taken-down)).
@@ -112,7 +130,7 @@ Because the file is signed, a mirror does not need to be trusted.
       },
       "bridge": {
         "protocol": 1,
-        "urls": ["https://raw.githubusercontent.com/<owner>/moonreel/<commit>/engine/bridges/miruro-1/moonreel-bridge.sh"],
+        "urls": ["https://raw.githubusercontent.com/paukot/Moonreel/<commit>/engine/bridges/miruro-1/moonreel-bridge.sh"],
         "sha256": "<hex>", "size": 2710
       },
       "min_app_version": "0.1.0",
@@ -199,6 +217,44 @@ and checksums in `engine/manifest/bundled.json` ([G12](17-decisions.md)). On fir
 it is copied to `<data>/engine/packs/`. The app therefore works without reaching the
 manifest, as long as the bundled script still matches the source site.
 
+The installed copy has to be the one of the running build. Before it is used at a start:
+
+1. Its `pack.json` is compared with the build-time list, field by field, and both files with
+   the list's checksums. If all of it fits, the copy is used as it is.
+2. Otherwise the pack in the app's resources gets the same check. If it fails, nothing is
+   copied and the engine reports `engine.pack_invalid` (`engine.no_pack` when this build carries
+   no pack).
+3. It is copied to a folder beside the others, checked there, moved into the place of the old
+   copy and checked again. An update, a damaged file and a changed file are all repaired this
+   way, and at no point is a file run or kept because of its name alone.
+4. Folders of bundled packs of other builds are deleted with their rows in `engine_packs`:
+   their checksums left with those builds, so nothing can vouch for them any more. Packs of
+   other origins stay.
+
+`bundled.json` is one pack in the shape of a [manifest](#the-manifest) entry, without the
+fields that only a choice between packs needs (`max_app_version`, `released_at`, `state`,
+`notes`). Its bridge comes from the repository, so `bridge` has a `path` from the root
+instead of `urls`:
+
+```json
+{
+  "id": "5.2.4-miruro-1",
+  "ani_cli_version": "5.2.4",
+  "ani_cli_commit": "<40 hex>",
+  "provider": "miruro",
+  "mode_scope": "links",
+  "ani_cli": { "urls": ["<as in the manifest>"], "sha256": "<hex>", "size": 34145 },
+  "bridge": { "protocol": 1, "path": "engine/bridges/miruro-1/moonreel-bridge.sh",
+              "sha256": "<hex>", "size": 3965 },
+  "min_app_version": "0.1.0",
+  "selftest_title": "one piece"
+}
+```
+
+`npm run engine:fetch` downloads the script, compares size and SHA-256 of both files and
+writes the pack folder to `engine/bundled/<id>/`, which Git ignores. `crates/engine` compiles
+the same file in as the build-time list that a `bundled` pack is checked against.
+
 ## The escape hatch
 
 For when playback is broken, no signed pack fixes it, and nothing new has been published
@@ -229,7 +285,10 @@ than the active pack.
 5. Show what was fetched: version, SHA-256, size, a link to upstream's commit history,
    and [Use this version] / [Discard].
 6. On confirmation: write a pack with id `untested-<first 12 hex>`, origin `untested`, no
-   bridge. Run the self-test in fallback mode.
+   bridge, and its row in `engine_packs`. That row, with the SHA-256 shown in step 5, is the
+   record of the user's acceptance: the engine runs an untested script only when its checksum
+   is in such a row, whatever the `pack.json` beside it says. Nothing but this confirmation
+   writes it. Run the self-test in fallback mode.
 7. Passes → the pack becomes active. Fails → it stays installed but inactive, and the
    dialog says the newest script did not work either.
 
@@ -272,7 +331,8 @@ user's machine. Signing it is a deliberate act after the maintainer's own live c
 
 ### Releasing the app
 
-1. Version bump and changelog on `dev`, then merge into `main`.
+1. Version bump and [changelog](#changelog) on `dev`, then merge into `main` (`git merge --no-ff dev`), so
+   that `main` has one commit for each version.
 2. Tag. CI builds every package, the updater artifacts and `latest.json`, and creates a
    **draft** release with SHA-256 sums.
 3. Run the release checklist ([15](15-testing.md#release-checklist)) on the draft's

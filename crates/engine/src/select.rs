@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Which pack runs, and in which mode (docs/04-engine-ani-cli.md, Which pack and mode is
+//! used).
+
+use std::path::{Component, Path};
+
+use moonreel_common::time::unix_now;
+use moonreel_storage::{Database, PackRow};
+use tokio_util::sync::CancellationToken;
+
+use crate::bridge::{Bridge, BridgeFailure};
+use crate::bundled::{self, PackFolders};
+use crate::error::EngineError;
+use crate::fallback_parser;
+use crate::launcher::Launcher;
+use crate::pack::{Bundled, Pack, PackOrigin, Trust, blocking};
+use crate::service::or_default;
+use crate::types::{EngineMode, ModeScope};
+
+/// The pack in use.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Active {
+    pub pack: Pack,
+    pub trust: Trust,
+    pub mode: EngineMode,
+    pub mode_scope: ModeScope,
+    pub user_agent: Option<String>,
+}
+
+/// The pack marked active, if it may still run; otherwise the bundled one.
+pub(crate) async fn choose_pack(
+    database: &Database,
+    folders: &PackFolders,
+    bundled: &Bundled,
+) -> Result<(Pack, Trust), EngineError> {
+    let trust = Trust {
+        packs: vec![bundled.trusted()],
+        accepted: or_default(database.accepted_scripts().await),
+    };
+    if let Err(error) = bundled::remove_others(folders, bundled).await {
+        tracing::warn!(%error, "an old bundled pack could not be removed");
+    }
+    or_default(database.delete_bundled_packs_except(&bundled.id).await);
+
+    if let Some(row) = or_default(database.active_pack().await)
+        && row.id != bundled.id
+    {
+        match load(&folders.installed, &row.id, &trust).await {
+            Ok(pack) => return Ok((pack, trust)),
+            Err(error) => tracing::warn!(%error, "the active pack cannot be used"),
+        }
+    }
+    let pack = bundled::install(folders, bundled).await?;
+    Ok((pack, trust))
+}
+
+async fn load(packs: &Path, id: &str, trust: &Trust) -> Result<Pack, EngineError> {
+    let invalid = |reason: &str| EngineError::PackInvalid {
+        pack: id.into(),
+        reason: reason.into(),
+    };
+    let mut parts = Path::new(id).components();
+    if !matches!(
+        (parts.next(), parts.next()),
+        (Some(Component::Normal(_)), None)
+    ) {
+        return Err(invalid("not the name of a folder"));
+    }
+    let pack = Pack::load(packs.join(id)).await?;
+    if pack.info.id != id {
+        return Err(invalid("pack.json belongs to another pack"));
+    }
+    pack.verify(trust).await?;
+    Ok(pack)
+}
+
+/// Finds out how the pack runs, by its bridge's offline self-test, and marks it active.
+/// `launcher` is None when there is no shell, which says nothing about the pack.
+pub(crate) async fn activate(
+    database: &Database,
+    pack: Pack,
+    trust: Trust,
+    launcher: Option<Launcher>,
+) -> Active {
+    let marked = or_default(database.pack(&pack.info.id).await)
+        // The mark belongs to these two files. With others the test runs again.
+        .is_some_and(|row| {
+            row.fallback_only
+                && row.ani_cli_sha256 == pack.info.ani_cli_sha256
+                && row.bridge_sha256 == pack.info.bridge_sha256
+        });
+    let mut active = Active {
+        mode: if marked || pack.bridge().is_none() {
+            EngineMode::Fallback
+        } else {
+            EngineMode::Bridge
+        },
+        mode_scope: pack.info.mode_scope,
+        user_agent: user_agent(&pack).await,
+        pack,
+        trust,
+    };
+    if active.mode == EngineMode::Bridge
+        && let Some(launcher) = launcher
+    {
+        let bridge = Bridge {
+            launcher,
+            pack: active.pack.clone(),
+        };
+        match bridge.selftest(&CancellationToken::new()).await {
+            Ok(test) => {
+                active.user_agent = Some(test.user_agent);
+                if test.mode_scope != active.mode_scope {
+                    // The one that is always right.
+                    active.mode_scope = ModeScope::All;
+                }
+            }
+            Err(BridgeFailure::Mismatch) => {
+                let pack = &active.pack.info.id;
+                tracing::warn!(%pack, "the bridge does not fit the script, switching to fallback mode");
+                active.mode = EngineMode::Fallback;
+            }
+            // A missing program or a slow machine. The next operation tells the user.
+            Err(BridgeFailure::Error(error)) => {
+                tracing::warn!(%error, "the bridge's self-test did not finish");
+            }
+        }
+    }
+    if or_default(database.activate_pack(&row(&active)).await) {
+        // An operation may have found the mismatch while the self-test ran.
+        active.mode = EngineMode::Fallback;
+    }
+    tracing::info!(pack = %active.pack.info.id, mode = ?active.mode, "engine ready");
+    active
+}
+
+async fn user_agent(pack: &Pack) -> Option<String> {
+    let script = pack.script();
+    let text =
+        blocking(move || std::fs::read(script).map_err(|error| EngineError::internal(&error)))
+            .await
+            .ok()?;
+    fallback_parser::user_agent(&String::from_utf8_lossy(&text))
+}
+
+fn row(active: &Active) -> PackRow {
+    let info = &active.pack.info;
+    PackRow {
+        id: info.id.clone(),
+        ani_cli_version: info.ani_cli_version.clone(),
+        ani_cli_sha256: info.ani_cli_sha256.clone(),
+        provider: info.provider.clone(),
+        bridge_protocol: info.bridge_protocol,
+        bridge_sha256: info.bridge_sha256.clone(),
+        origin: match info.origin {
+            PackOrigin::Bundled => "bundled",
+            PackOrigin::Signed => "signed",
+            PackOrigin::Untested => "untested",
+        }
+        .into(),
+        fallback_only: active.mode == EngineMode::Fallback,
+        mode_scope: info.bridge_sha256.as_ref().map(|_| {
+            match active.mode_scope {
+                ModeScope::Links => "links",
+                ModeScope::All => "all",
+            }
+            .into()
+        }),
+        installed_at: unix_now(),
+    }
+}

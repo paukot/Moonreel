@@ -1,0 +1,150 @@
+/* Generated from DESIGN.md by scripts/design-export.mjs. Do not edit: npm run design:export. */
+@theme {
+  /* Tailwind's own palette, sizes and curves are dropped: these are the only ones. */
+  --color-*: initial;
+  --radius-*: initial;
+  --text-*: initial;
+  --shadow-*: initial;
+  --ease-*: initial;
+
+  --color-canvas: #0C1018;
+  --color-surface-1: #121722;
+  --color-surface-2: #151B26;
+  --color-surface-3: #182030;
+  --color-surface-4: #1F2A3D;
+  --color-selected: #24304A;
+  --color-border: #263247;
+  --color-border-strong: #3A4A66;
+  --color-control-border: #5B6B88;
+  --color-text: #E6EAF2;
+  --color-text-secondary: #A7B1C4;
+  --color-text-muted: #8B98AE;
+  --color-text-disabled: #5E6A80;
+  --color-accent: #E9D8A6;
+  --color-accent-hover: #F3E6BF;
+  --color-accent-pressed: #D9C68F;
+  --color-accent-subtle: #E9D8A61F;
+  --color-on-accent: #231D0B;
+  --color-info: #8FB4FF;
+  --color-success: #7BD8A8;
+  --color-warning: #F2C063;
+  --color-danger: #FF8A8A;
+  --color-on-danger: #2B0B0B;
+  --color-focus: #E9D8A6;
+  --color-scrim: #05070CB8;
+  --color-video: #000000;
+  --color-on-video: #FFFFFF;
+
+  --font-sans: "Manrope Variable", "Manrope", "Noto Sans", "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK JP", "Noto Sans CJK SC", system-ui, sans-serif;
+
+  --text-display: 2rem;
+  --text-display--line-height: 2.5rem;
+  --text-display--font-weight: 700;
+  --text-display--letter-spacing: -0.01em;
+  --text-title-lg: 1.5rem;
+  --text-title-lg--line-height: 2rem;
+  --text-title-lg--font-weight: 700;
+  --text-title-lg--letter-spacing: -0.01em;
+  --text-title: 1.25rem;
+  --text-title--line-height: 1.75rem;
+  --text-title--font-weight: 600;
+  --text-heading: 1rem;
+  --text-heading--line-height: 1.5rem;
+  --text-heading--font-weight: 600;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.25rem;
+  --text-body--font-weight: 500;
+  --text-body-lg: 1rem;
+  --text-body-lg--line-height: 1.5rem;
+  --text-body-lg--font-weight: 500;
+  --text-label: 0.875rem;
+  --text-label--line-height: 1.25rem;
+  --text-label--font-weight: 600;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+  --text-caption--font-weight: 500;
+  --text-numeric: 0.875rem;
+  --text-numeric--line-height: 1.25rem;
+  --text-numeric--font-weight: 600;
+
+  --radius-none: 0px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-full: 9999px;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --shadow-raised: 0 8px 24px rgb(0 0 0 / 0.45);
+  --shadow-dialog: 0 16px 48px rgb(0 0 0 / 0.55);
+}
+
+:root {
+  color-scheme: dark;
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --duration-slow: 260ms;
+  --duration-shimmer: 1600ms;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --color-canvas: #F5F6F9;
+  --color-surface-1: #EEF0F5;
+  --color-surface-2: #FFFFFF;
+  --color-surface-3: #E9ECF2;
+  --color-surface-4: #FFFFFF;
+  --color-selected: #E3E7F0;
+  --color-border: #D5DAE3;
+  --color-border-strong: #B8C0CE;
+  --color-control-border: #7C8799;
+  --color-text: #151A24;
+  --color-text-secondary: #4A5568;
+  --color-text-muted: #5E6A7E;
+  --color-text-disabled: #9AA3B2;
+  --color-accent: #7A5F12;
+  --color-accent-hover: #6A520E;
+  --color-accent-pressed: #5A450B;
+  --color-accent-subtle: #7A5F121E;
+  --color-on-accent: #FFFFFF;
+  --color-info: #1F5FD1;
+  --color-success: #17794A;
+  --color-warning: #8A5A00;
+  --color-danger: #B3261E;
+  --color-on-danger: #FFFFFF;
+  --color-focus: #7A5F12;
+  --color-scrim: #151A2466;
+  --shadow-raised: 0 8px 24px rgb(21 26 36 / 0.12);
+  --shadow-dialog: 0 16px 48px rgb(21 26 36 / 0.18);
+}
+
+[data-input='controller'] {
+  --text-display: 2.5rem;
+  --text-display--line-height: 3rem;
+  --text-title-lg: 2rem;
+  --text-title-lg--line-height: 2.5rem;
+  --text-title: 1.5rem;
+  --text-title--line-height: 2rem;
+  --text-heading: 1.25rem;
+  --text-heading--line-height: 1.75rem;
+  --text-body-lg: 1.125rem;
+  --text-body-lg--line-height: 1.75rem;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5rem;
+  --text-label: 1rem;
+  --text-label--line-height: 1.5rem;
+  --text-numeric: 1rem;
+  --text-numeric--line-height: 1.5rem;
+  --text-caption: 0.875rem;
+  --text-caption--line-height: 1.25rem;
+}
+
+[data-motion='reduced'] {
+  --duration-fast: 0ms;
+  --duration-base: 0ms;
+  --duration-slow: 100ms;
+}
+
+@utility text-numeric {
+  font-feature-settings: 'tnum';
+}

@@ -69,7 +69,12 @@ Known places:
 A macOS app started from Finder does not inherit the shell's `PATH`, so the known places
 matter there.
 
-Version checks: run `<tool> --version` (5-second limit) and parse the first line.
+Version checks: run `<tool> --version` (5-second limit) and parse the first line. The
+environment holds only `PATH` and `HOME`, and `SystemRoot` on Windows. A copy that fails to
+run is passed over. One that runs but names no version number, such as a development build
+of mpv, is accepted with an unknown version. `sh`, `sed` and `grep` are not asked: dash has
+no `--version`, and nothing depends on their version. When only copies below the minimum
+exist, the first of them is reported as too old.
 
 | Tool | Minimum | Why |
 |---|---|---|
@@ -117,18 +122,22 @@ with its documented silent flags; spike S3 decides).
 ### Linux package commands
 
 Shown on the setup and Tools pages instead of an Install button when the system package
-manager is the right source. Detection reads `/etc/os-release` (`ID`, `ID_LIKE`).
+manager is the right source. Detection reads `/etc/os-release` (`ID`, `ID_LIKE`)
+and leaves out the systems with a read-only root named below.
 
 | Family | Command shown |
 |---|---|
-| Arch, CachyOS, Manjaro, SteamOS desktop | `sudo pacman -S --needed mpv yt-dlp ffmpeg` |
+| Arch, CachyOS, Manjaro | `sudo pacman -S --needed mpv yt-dlp ffmpeg` |
 | Debian, Ubuntu, Mint | `sudo apt install mpv yt-dlp ffmpeg` |
 | Fedora | `sudo dnf install mpv yt-dlp ffmpeg` (ffmpeg may need RPM Fusion; the page says so) |
 | openSUSE | `sudo zypper install mpv yt-dlp ffmpeg` |
 | Other | The three program names and a link to each project's install page |
 
 On SteamOS the root file system is read-only by default, so the AppImage and managed
-downloads are the supported path there; the pacman line is not shown.
+downloads are the supported path there; the pacman line is not shown. The same holds for every
+system that runs from an image: OSTree ones such as Fedora Silverblue and Bazzite
+(`/run/ostree-booted` exists, or `OSTREE_VERSION` is set) and transactional openSUSE
+(`opensuse-microos` in `ID` or `ID_LIKE`, or `VARIANT_ID=transactional`).
 
 ## Packages
 
@@ -219,7 +228,21 @@ builds cleanly on FreeBSD is spike S14.
 | Linux build packages | Debian family: `libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libayatana-appindicator3-dev librsvg2-dev libudev-dev pkg-config`, plus `libmpv-dev`. `libssl-dev` from Tauri's usual list is left out: no crate links OpenSSL ([19](19-stack.md#dependencies-and-the-supply-chain)) |
 | Windows build needs | MSVC build tools, WebView2 (present on CI runners), the libmpv development files fetched by a build script by checksum |
 | macOS build needs | Xcode command-line tools, both Rust targets, libmpv for both architectures |
-| Commands | `npm ci`, `npm run tauri dev`, `npm run tauri build`. Cargo runs with `--locked` |
+| C code for TLS | `aws-lc-sys` compiles AWS-LC ([19](19-stack.md#rust)); see the next table |
+| Commands | `npm ci`, `npm run engine:fetch` (downloads the engine pack of the build; without it the app has no engine), `npm run tauri dev`, `npm run tauri build`. Cargo runs with `--locked` |
+
+What `aws-lc-sys` needs, read from the documentation and the build script of 0.48.0. Only
+the first target has been built so far:
+
+| Target | Needs |
+|---|---|
+| `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` | A C compiler (`build-essential`); a cross compiler when not built on the same architecture |
+| `x86_64-pc-windows-msvc` | The MSVC build tools. NASM is used if it is installed; otherwise the crate's prebuilt objects are, because `rustls` switches on `prebuilt-nasm` |
+| `x86_64-apple-darwin`, `aarch64-apple-darwin` | Xcode command-line tools |
+
+No target needs CMake, Go or bindgen: the bindings are included. If `pkg-config` or the
+`OPENSSL_*` variables point at an installed AWS-LC, the build links that one instead;
+`AWS_LC_SYS_USE_SYSTEM=0` prevents it.
 
 Identifiers read at build time ([08](08-metadata-and-trackers.md#client-identifiers)):
 
@@ -235,7 +258,11 @@ Cargo features of `moonreel-desktop`:
 |---|---|---|
 | `embedded-player` | on from the phase that ships it per OS | Links libmpv and builds the in-window back end |
 | `managed-downloads` | on | Compiles in the app updater and managed tool installs. Off for BSD builds, and available to any packager who wants a build that downloads no programs. What the updater actually does is decided at run time by the install kind (below), because the `.deb`, `.rpm` and AppImage carry the same binary. |
-| `bundled-engine` | on | Includes one engine pack in the app resources, fetched at build time by commit and checksum ([G12](17-decisions.md)) |
+| `e2e` | off | For trying and testing the app: a made-up engine pack and a data folder of its own ([15](15-testing.md#end-to-end)). Never in a release |
+
+Only `e2e` exists so far; the other two arrive with what they switch. The engine pack has no
+feature of its own: every build takes what `engine/bundled/` holds
+([G12](17-decisions.md)).
 
 CI (public GitHub Actions) builds every package on tags and runs the checks in
 [15](15-testing.md#ci). The app updater's signing key is a CI secret; the engine

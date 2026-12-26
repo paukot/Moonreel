@@ -191,6 +191,8 @@ Finish sets `setup.completed` and goes to Home.
 - A **Sub / Dub** toggle appears beside it only when the active engine pack's source
   lists different shows per version (`mode_scope` is `all`). With ani-cli 5.2.4 results
   are the same for both, so the toggle is absent and the choice is made on the show page.
+- What is switched on the screen is part of its address, so Back from a show finds the
+  list as it was left. A new search starts from the settings again.
 - States: skeleton grid while searching (with "Asking the source…" after 8 s); results;
   "No results for …" with the suggestions "check spelling", "try the Japanese title",
   "turn off Exact match"; engine error with the mapped message and Retry.
@@ -244,7 +246,8 @@ Finish sets `setup.completed` and goes to Home.
   thumbnails (ani-cli provides none, and Moonreel does not add another source for them).
 - Row marks: ✓ watched, ◐ in progress with position, ↓ downloaded, a spinner while that
   episode is downloading.
-- Click, Enter or A plays the episode. Row menu: Play, Play with…, Play from the
+- Click, Enter or A plays the episode. A row shows that it can be clicked only under the
+  pointer or with focus; whether it needs a cue at rest is not settled. Row menu: Play, Play with…, Play from the
   beginning, Download, Mark watched / unwatched, Mark all up to here as watched.
 - Lists over 100 episodes show range tabs (1–100, 101–200, …) and a "Jump to episode"
   field. The list is virtualised.
@@ -338,7 +341,8 @@ Play was pressed:
 The dialog is skipped when the action already says which is wanted: a Continue watching
 card and "Continue Ep N" resume; "Play from the beginning" starts over; auto-next and
 range play start at the beginning. The page then calls `player_play` with
-`start = Resume` or `Beginning`; Rust never asks.
+`start = Resume` or `Beginning`; Rust never asks. A change of episode within a session follows
+[05](05-player.md#resume-watched-and-next-the-rules).
 
 ### External playback
 
@@ -355,7 +359,7 @@ bar at the bottom of the shell is the whole interface, and it has four states:
 | State | When | Controls |
 |---|---|---|
 | Starting | Session is Resolving or Loading | The step in words ("Finding the episode…", "Loading the stream…", "Starting mpv…") and Cancel |
-| Playing (mpv, IINA) | Session has the `control` capability | Title (opens the show page), previous, play/pause, next, seek bar with segment marks, time, `⋯` More, `⤢` Bring player to front, `■` Stop |
+| Playing (mpv, IINA) | Session has the `control` capability | Title (opens the show page), previous, play/pause, next, seek bar with segment marks, time, `⋯` More, `⤢` Bring player to front (not built yet: no command raises the player's window), `■` Stop |
 | Launched (VLC, Syncplay, custom) | Launch-only back end | Title, "Playing in <player>", Stop |
 | Error | The session failed | The mapped message and its actions; dismiss returns the bar to hidden. This is the one surface for playback errors of external sessions |
 
@@ -501,7 +505,7 @@ setting that needs a restart says so beside it.
 | Tools | Same rows as setup step 2, with versions, paths, Update and Remove |
 | Privacy | The list of hosts Moonreel contacts and why; clear history |
 | Advanced | Proxy, image cache size, log level, log viewer, open logs folder, export diagnostics, clear image cache, clear metadata cache, reset settings, delete all data |
-| About | Version, check for updates with channel and auto-check ([09](09-settings.md#updates)), licences, source link, the notices from [13](13-legal-and-distribution.md) |
+| About | Version, "What's new" ([12](12-updates.md#changelog)), check for updates with channel and auto-check ([09](09-settings.md#updates)), licences, source link, the notices from [13](13-legal-and-distribution.md) |
 
 ### Engine page
 

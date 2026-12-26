@@ -19,7 +19,6 @@ Paths come from Tauri's path API with the bundle identifier `dev.moonreel.app`
     manifest.json             last verified engine manifest
     manifest.json.minisig
     packs/<pack_id>/          ani-cli, moonreel-bridge.sh, pack.json
-    shims/                    rofi, dmenu stand-ins (copied from app resources)
   tools/<tool>/<version>/     managed tools (see 11)
   secrets.json                only when no OS keychain exists (0600)
   logs/moonreel.log.<date>    one file per day, the newest seven kept
@@ -70,7 +69,7 @@ JSON columns hold UTF-8 JSON text.
   the transaction, runs `PRAGMA foreign_key_check` before the commit, and switches it on
   again.
 - A database with a version **higher** than the app knows is opened read-only and the app
-  shows "This data was written by a newer Moonreel" with a link to the releases page; it
+  shows "This data was written by a newer Moonreel" with a link to the [releases page](https://github.com/paukot/Moonreel/releases) (the link is not built yet); it
   never downgrades data.
 - Every migration has a test that starts from the previous schema with sample rows.
 
@@ -107,14 +106,16 @@ CREATE TABLE shows (
 );
 CREATE INDEX shows_mal ON shows(mal_id);
 
--- How the engine addresses a show, per provider.
+-- How the engine addresses a show, per provider. One row can hold an address for each engine
+-- mode; the other one stays when an address is written.
 CREATE TABLE source_refs (
   anilist_id   INTEGER NOT NULL,
   provider     TEXT    NOT NULL,
-  kind         TEXT    NOT NULL,                   -- 'bridge' | 'fallback'
+  kind         TEXT    NOT NULL,                   -- 'bridge' | 'fallback': the one written last
   token        TEXT,                               -- bridge
-  query        TEXT, result_index INTEGER, source_title TEXT,   -- fallback
-  verified     INTEGER NOT NULL DEFAULT 0,         -- 1 once a resolve confirmed the AniList id
+  query        TEXT, result_index INTEGER,         -- fallback
+  source_title TEXT,                               -- the source's own title, in both modes
+  verified     INTEGER NOT NULL DEFAULT 0,         -- 1 when the source gave the AniList id: with a bridge result or a resolve
   confidence   REAL,                               -- title-match score when not verified
   manual       INTEGER NOT NULL DEFAULT 0,         -- set by "Wrong show?"
   updated_at   INTEGER NOT NULL,
@@ -127,17 +128,19 @@ CREATE TABLE source_episodes (
   provider     TEXT    NOT NULL,
   mode         TEXT    NOT NULL,                   -- 'any' when the pack's mode_scope is 'links' (ani-cli 5.2.4); else 'sub' | 'dub'
   episodes     TEXT    NOT NULL,                   -- JSON array of episode-number strings, in order
-  fetched_at   INTEGER NOT NULL,
+  fetched_at   INTEGER NOT NULL,                   -- 0 = from another pack, counts as old
   PRIMARY KEY (anilist_id, provider, mode)
 );
 
--- Search results that have no AniList match yet (fallback mode) get a local id.
+-- Search results that have no AniList match yet (fallback mode) get a local id. The same
+-- provider, query, index and title keep their row. A show found again at another place takes
+-- its row there, so two ids can lead to one address.
 CREATE TABLE unmatched_shows (
   local_id     INTEGER PRIMARY KEY AUTOINCREMENT,
   provider     TEXT NOT NULL, query TEXT NOT NULL, result_index INTEGER NOT NULL,
   source_title TEXT NOT NULL,
-  created_at   INTEGER NOT NULL
-);
+  created_at   INTEGER NOT NULL                    -- when a search last gave this result
+);                                                 -- rows older than 30 days are deleted at start
 
 -- Per-episode progress. The source of truth for resume and watched marks.
 CREATE TABLE watch_progress (
@@ -284,7 +287,7 @@ CREATE TABLE engine_health (
   at           INTEGER NOT NULL,
   op           TEXT NOT NULL, pack_id TEXT NOT NULL, mode TEXT NOT NULL,
   outcome      TEXT NOT NULL,                      -- 'ok' or an error code
-  show_key     TEXT,                               -- hashed show identity, for the "different shows" rule
+  show_key     TEXT,                               -- hashed show identity, or a search's query: tells shows apart without naming them
   duration_ms  INTEGER NOT NULL
 );                                                 -- trimmed to the newest 500 rows
 

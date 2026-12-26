@@ -4,4 +4,7 @@
 //! `capabilities/main.json`.
 
 pub mod app;
+pub mod catalog;
+pub mod engine;
+pub mod player;
 pub mod settings;

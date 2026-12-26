@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// @vitest-environment node
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { serveClip, writePack } from './e2e-pack.mjs';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'moonreel-e2e-pack-'));
+afterAll(() => fs.rmSync(folder, { recursive: true, force: true }));
+
+const CLIP = 'http://127.0.0.1:4321/clip.mp4';
+const sha256 = (file) => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const read = (file) => fs.readFileSync(file, 'utf8');
+
+const bridge = (pack, ...args) =>
+  spawnSync('sh', [path.join(pack, 'moonreel-bridge.sh'), path.join(pack, 'ani-cli'), ...args], { encoding: 'utf8' });
+
+describe('a test pack', () => {
+  it('describes its two files, under a provider no real pack has', () => {
+    const pack = writePack(root, 'ok', path.join(folder, 'described'), CLIP);
+    const description = JSON.parse(read(path.join(pack, 'pack.json')));
+
+    expect(path.basename(pack)).toBe(description.id);
+    expect(description).toMatchObject({
+      provider: 'e2e',
+      origin: 'bundled',
+      ani_cli_sha256: sha256(path.join(pack, 'ani-cli')),
+      bridge_sha256: sha256(path.join(pack, 'moonreel-bridge.sh')),
+    });
+  });
+
+  // The frontend job runs on Linux; a Windows checkout may have no `sh` on its path.
+  it.skipIf(process.platform === 'win32')('of `ok` finds a show with three episodes of the clip', () => {
+    const pack = writePack(root, 'ok', path.join(folder, 'ok'), CLIP);
+
+    expect(bridge(pack, 'selftest').status).toBe(0);
+    expect(bridge(pack, 'search', 'one piece', 'sub').stdout).toContain('\tone piece\n');
+    expect(bridge(pack, 'episodes', '1:e2e:1', 'sub').stdout).toContain('E\t1\nE\t2\nE\t3\nEND\t3');
+    expect(bridge(pack, 'links', '1:e2e:1', '2', 'sub').stdout).toContain(CLIP);
+  });
+
+  it.skipIf(process.platform === 'win32')('of `renamed-function` does not fit the bridge', () => {
+    const pack = writePack(root, 'renamed-function', path.join(folder, 'renamed'), CLIP);
+
+    expect(bridge(pack, 'selftest').status).toBe(70);
+    // The rest of the script is the one that can run in fallback mode.
+    expect(read(path.join(pack, 'ani-cli'))).toContain('a real player would start');
+  });
+
+  it('of any other scenario holds that fake script as it is', () => {
+    const pack = writePack(root, 'no-results', path.join(folder, 'other'), CLIP);
+
+    expect(read(path.join(pack, 'ani-cli'))).toBe(
+      read(path.join(root, 'engine/fixtures/fake-ani-cli/no-results/ani-cli')),
+    );
+  });
+
+  it('is not written for a scenario that does not exist', () => {
+    expect(() => writePack(root, 'nothing', path.join(folder, 'none'), CLIP)).toThrow(/renamed-function/);
+  });
+});
+
+describe('the clip server', () => {
+  const bytes = Buffer.from('0123456789');
+  let server;
+  beforeAll(async () => {
+    const file = path.join(folder, 'clip');
+    fs.writeFileSync(file, bytes);
+    server = await serveClip(file);
+  });
+  afterAll(() => server.close());
+
+  const get = async (range) => {
+    const response = await fetch(server.url, range ? { headers: { range } } : {});
+    return [response.status, response.headers.get('content-range'), await response.text()];
+  };
+
+  it('listens on this machine only', () => {
+    expect(new URL(server.url).hostname).toBe('127.0.0.1');
+  });
+
+  it('gives the whole clip, or the part a player seeks to', async () => {
+    expect(await get()).toEqual([200, null, '0123456789']);
+    expect(await get('bytes=2-5')).toEqual([206, 'bytes 2-5/10', '2345']);
+    expect(await get('bytes=7-')).toEqual([206, 'bytes 7-9/10', '789']);
+    expect(await get('bytes=-3')).toEqual([206, 'bytes 7-9/10', '789']);
+    expect(await get('bytes=20-')).toEqual([416, 'bytes */10', '']);
+  });
+});

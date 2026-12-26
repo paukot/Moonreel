@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(unix)]
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use std::fs::File;
+use std::io::{BufRead, BufReader, Read};
+use std::path::PathBuf;
+use std::time::Duration;
+
+use moonreel_tools::process::{Arg, Output, Process, ProcessError, Processes, Program};
+use tempfile::TempDir;
+use tokio_util::sync::CancellationToken;
+
+const TIMEOUT: Duration = Duration::from_secs(20);
+
+async fn run(process: Process, cancel: &CancellationToken) -> Result<Output, ProcessError> {
+    Processes::default().run(process, cancel).await
+}
+
+fn shell(folder: &TempDir, script: &str) -> Process {
+    Process {
+        program: PathBuf::from("/bin/sh"),
+        args: vec![Arg::plain("-c"), Arg::plain(script)],
+        env: vec![("PATH".into(), std::env::var_os("PATH").unwrap())],
+        folder: folder.path().to_owned(),
+        timeout: TIMEOUT,
+        output_limit: 1000,
+    }
+}
+
+/// A script that never ends and starts a process that never ends. Both hold the named pipe
+/// `alive`: its reader sees one line at the start, and the end of the pipe when the last of
+/// them is dead.
+fn endless(folder: &TempDir) -> Process {
+    let made = std::process::Command::new("mkfifo")
+        .arg(folder.path().join("alive"))
+        .status()
+        .unwrap();
+    assert!(made.success());
+    shell(folder, "exec 3>alive; sleep 1000 & echo started >&3; wait")
+}
+
+/// Waits for the start of an [`endless`] script.
+async fn started(folder: &TempDir) -> BufReader<File> {
+    let path = folder.path().join("alive");
+    tokio::task::spawn_blocking(move || {
+        let mut pipe = BufReader::new(File::open(path).unwrap());
+        let mut line = String::new();
+        pipe.read_line(&mut line).unwrap();
+        assert_eq!(line, "started\n");
+        pipe
+    })
+    .await
+    .unwrap()
+}
+
+/// Returns when every process of the script is dead. A survivor fails the test.
+async fn all_dead(mut pipe: BufReader<File>) {
+    let (done, ended) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        let mut rest = Vec::new();
+        let _ = done.send(pipe.read_to_end(&mut rest).is_ok());
+    });
+    let ended = tokio::time::timeout(Duration::from_secs(10), ended).await;
+    assert_eq!(ended, Ok(Ok(true)), "a process survived");
+}
+
+#[tokio::test]
+async fn gives_both_streams_and_the_exit_code() {
+    let folder = TempDir::new().unwrap();
+    let process = shell(&folder, "echo out; echo err >&2; exit 3");
+
+    let output = run(process, &CancellationToken::new()).await.unwrap();
+
+    assert_eq!(output.code, Some(3));
+    assert_eq!(output.stdout, b"out\n");
+    assert_eq!(output.stderr, b"err\n");
+}
+
+#[tokio::test]
+async fn the_environment_is_only_what_was_given_and_input_is_empty() {
+    let folder = TempDir::new().unwrap();
+    // `env` itself is found through the PATH that was given.
+    let process = shell(&folder, "cat; env | grep -Ev '^(PWD|SHLVL|_|OLDPWD)='");
+
+    let output = run(process, &CancellationToken::new()).await.unwrap();
+
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(text.lines().count(), 1, "{text}");
+    assert!(text.starts_with("PATH="));
+}
+
+#[tokio::test]
+async fn too_much_output_stops_the_program() {
+    let folder = TempDir::new().unwrap();
+    let process = shell(&folder, "while :; do echo 0123456789; done");
+
+    let result = run(process, &CancellationToken::new()).await;
+
+    assert!(matches!(result, Err(ProcessError::OutputTooLarge(1000))));
+}
+
+#[tokio::test]
+async fn a_timeout_kills_everything_the_program_started() {
+    let folder = TempDir::new().unwrap();
+    let process = endless(&folder);
+    let running = tokio::spawn(async move { run(process, &CancellationToken::new()).await });
+    let pipe = started(&folder).await;
+
+    tokio::time::pause();
+    tokio::time::advance(TIMEOUT).await;
+    let result = running.await.unwrap();
+    tokio::time::resume();
+
+    assert!(matches!(result, Err(ProcessError::Timeout(TIMEOUT))));
+    all_dead(pipe).await;
+}
+
+#[tokio::test]
+async fn cancelling_kills_everything_the_program_started() {
+    let folder = TempDir::new().unwrap();
+    let process = endless(&folder);
+    let cancel = CancellationToken::new();
+    let token = cancel.clone();
+    let running = tokio::spawn(async move { run(process, &token).await });
+    let pipe = started(&folder).await;
+
+    cancel.cancel();
+
+    assert!(matches!(
+        running.await.unwrap(),
+        Err(ProcessError::Cancelled)
+    ));
+    all_dead(pipe).await;
+}
+
+#[tokio::test]
+async fn a_dropped_run_kills_everything_the_program_started() {
+    let folder = TempDir::new().unwrap();
+    let process = endless(&folder);
+    let running = tokio::spawn(async move { run(process, &CancellationToken::new()).await });
+    let pipe = started(&folder).await;
+
+    running.abort();
+
+    all_dead(pipe).await;
+}
+
+#[tokio::test]
+async fn a_missing_program_is_a_start_error() {
+    let folder = TempDir::new().unwrap();
+    let mut process = shell(&folder, "");
+    process.program = folder.path().join("nothing");
+
+    let result = run(process, &CancellationToken::new()).await;
+
+    assert!(matches!(result, Err(ProcessError::Start { .. })));
+}
+
+#[tokio::test]
+async fn a_missing_folder_is_not_taken_for_a_missing_program() {
+    let folder = TempDir::new().unwrap();
+    let mut process = shell(&folder, "true");
+    process.folder = folder.path().join("gone");
+
+    let result = run(process, &CancellationToken::new()).await;
+
+    assert!(
+        matches!(&result, Err(ProcessError::Folder { folder, .. }) if folder.ends_with("gone")),
+        "{result:?}"
+    );
+}
+
+fn endless_program(folder: &TempDir) -> Program {
+    let Process {
+        program,
+        args,
+        env,
+        folder,
+        ..
+    } = endless(folder);
+    Program {
+        program,
+        args,
+        env,
+        folder,
+    }
+}
+
+#[tokio::test]
+async fn a_started_program_dies_with_its_handle() {
+    let folder = TempDir::new().unwrap();
+    let running = Processes::default()
+        .start(endless_program(&folder))
+        .await
+        .unwrap();
+    let pipe = started(&folder).await;
+    assert!(!running.ended().is_cancelled());
+
+    let ended = running.ended().clone();
+    drop(running);
+
+    all_dead(pipe).await;
+    ended.cancelled().await;
+}
+
+#[tokio::test]
+async fn the_end_of_a_started_program_is_told() {
+    let folder = TempDir::new().unwrap();
+    let Program { env, .. } = endless_program(&folder);
+    let program = Program {
+        program: "/bin/sh".into(),
+        args: vec![Arg::plain("-c"), Arg::plain("exit 3")],
+        env,
+        folder: folder.path().to_owned(),
+    };
+
+    let running = Processes::default().start(program.clone()).await.unwrap();
+    running.ended().cancelled().await;
+
+    let missing = Program {
+        program: "/nowhere/player".into(),
+        ..program
+    };
+    let error = Processes::default().start(missing).await.unwrap_err();
+    assert!(matches!(error, ProcessError::Start { .. }), "{error}");
+}
+
+#[tokio::test]
+async fn a_shutdown_leaves_nothing_running_and_starts_nothing_more() {
+    let (first, second) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let processes = Processes::default();
+    let clone = processes.clone();
+    let process = endless(&first);
+    let run = tokio::spawn(async move { clone.run(process, &CancellationToken::new()).await });
+    let running = processes.start(endless_program(&second)).await.unwrap();
+    let pipes = [started(&first).await, started(&second).await];
+
+    processes.shutdown().await;
+
+    assert!(running.ended().is_cancelled());
+    for pipe in pipes {
+        all_dead(pipe).await;
+    }
+    assert!(matches!(run.await.unwrap(), Err(ProcessError::Cancelled)));
+    let late = processes
+        .run(shell(&first, "true"), &CancellationToken::new())
+        .await;
+    assert!(matches!(late, Err(ProcessError::Cancelled)));
+    let late = processes.start(endless_program(&TempDir::new().unwrap()));
+    assert!(matches!(late.await, Err(ProcessError::Cancelled)));
+}

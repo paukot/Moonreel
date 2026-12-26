@@ -1,0 +1,14 @@
+{
+  "toast": {
+    "player": {
+      "progress_not_saved": {
+        "title": "Progress not saved",
+        "body": "Progress cannot be saved for this show."
+      },
+      "quality_fallback": {
+        "title": "Another quality",
+        "body": "{{wanted}}p is not available. Playing {{playing}}."
+      }
+    }
+  }
+}

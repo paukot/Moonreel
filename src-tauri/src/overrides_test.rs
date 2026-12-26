@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::ffi::OsString;
+
+use super::{Overrides, read};
+
+/// Runs only without the `e2e` feature, so `--all-features` leaves it out: CI and the checks
+/// of docs/19-stack.md run the host's tests once without features.
+#[cfg(not(feature = "e2e"))]
+#[test]
+fn a_normal_build_does_not_even_read_the_test_variables() {
+    let overrides = read(|name| -> Option<OsString> { panic!("{name} was read") });
+
+    assert_eq!(overrides, Overrides::default());
+}
+
+#[cfg(feature = "e2e")]
+#[test]
+fn an_e2e_build_takes_the_two_folders_from_its_variables() {
+    let overrides = read(|name| match name {
+        "MOONREEL_E2E_DATA_DIR" => Some("/tmp/data".into()),
+        "MOONREEL_E2E_PACK" => Some("/tmp/pack".into()),
+        _ => None,
+    });
+
+    assert_eq!(overrides.data, Some("/tmp/data".into()));
+    assert_eq!(overrides.pack, Some("/tmp/pack".into()));
+}
+
+#[cfg(feature = "e2e")]
+#[test]
+fn an_empty_variable_is_not_a_folder() {
+    let overrides = read(|_| Some(OsString::new()));
+
+    assert_eq!(overrides, Overrides::default());
+}

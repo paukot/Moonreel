@@ -59,6 +59,7 @@ async fn a_new_database_has_the_first_tables() {
             "shows",
             "source_episodes",
             "source_refs",
+            "unmatched_shows",
             "watch_progress"
         ]
     );

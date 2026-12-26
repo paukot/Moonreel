@@ -38,11 +38,12 @@ All in `engine/fixtures/`. Three kinds, from cheapest to most faithful.
 
 ```
 engine/fixtures/outputs/5.2.4/
-  bridge-search-ok.tsv          what the bridge prints
-  bridge-links-ok.tsv
+  bridge-search-ok.tsv          what the bridge prints, one file per operation
+  bridge-links-ok.tsv  bridge-links-dub.tsv  bridge-links-absent.tsv  …
   fallback-search-capture.txt   what the menu stand-in captures
   fallback-debug-links.txt      the "All links:" block from the debug player
-  stderr-cloudflare.txt  stderr-no-results.txt  stderr-not-released.txt  …
+  fallback-history.txt          the history line
+  stderr-fallback-search.txt    what a run printed on standard error  …
 ```
 
 Parsers are tested against every file, including cut-off output, wrong record counts,
@@ -59,9 +60,11 @@ the provider's names and a `dep_ch_failover` above the `# MAIN` marker; the
 `miruro_base`, `agent` and `curl_exe` lines below it) that print
 canned data and never use the network. Scenarios: `ok`, `no-results`, `cloudflare`,
 `renamed-function` (must produce exit 70), `no-marker` (70), `missing-curl` (69),
-`slow` (sleeps, for timeouts), `huge-output`, `dub-missing` (exit 3), and a
-`fallback` family that imitates the real script's command-line behaviour: `-S`, `-e`,
-`--dub`, the non-TTY menu rule, the debug player output and the history line.
+`slow` (sleeps, for timeouts), `huge-output`, `dub-missing` (exit 3), and `fallback`, which
+imitates the real script's command-line behaviour instead: `-S`, `-e`,
+`--dub`, the non-TTY menu rule, the debug player output and the history line. Its query
+decides what it finds: several shows, a single one, a single one with one episode, one
+without episodes, none, or a blocked request. It has no functions for the bridge (70).
 
 With these, the **real bridge file** and the **real stand-in scripts** are executed in
 CI by:
@@ -74,6 +77,9 @@ CI by:
 
 Each run asserts the exact protocol output and exit code. This is the test that catches
 a bridge that works only in bash.
+
+A shell that is not installed is skipped with a printed note. With the variable
+`MOONREEL_REQUIRE_SHELLS` set, as in CI, it fails the test instead.
 
 **3. The real script with a fake network** (maintainer only, not in the public
 repository). The pinned upstream script runs unmodified with a fake `curl` first on
@@ -96,7 +102,8 @@ including the subtitle preference and the fallback flag.
   thresholds, each of the four ways an episode becomes watched, never un-watching through playback,
   auto-next and its cancellation, range play, quality change inside and outside the
   10-minute window, re-resolve once on stream death, back-end fallback order.
-- **mpv IPC client** against a **fake mpv**: a test helper binary that opens the socket
+- **mpv IPC client** against a **fake mpv** (`crates/player/src/bin/fake-mpv.rs`, built only
+  with the feature `fake-mpv`, which `--all-features` turns on): a test helper binary that opens the socket
   (Unix socket and Windows named pipe), follows a script of expected commands and
   replies, and can misbehave (never create the socket, close mid-session, send malformed
   JSON, reply out of order). Covers property observation, the load sequence, list-valued
@@ -110,7 +117,9 @@ including the subtitle preference and the fallback flag.
   loads a generated two-second test clip and observes position and end of file. Drawing,
   transparency, resize and fullscreen are manual (release checklist), per OS.
 - **Real mpv** (optional job, where mpv is installed on the runner): start external mpv
-  with `--vo=null --ao=null`, play the generated clip over the real socket.
+  with `--vo=null --ao=null`, play the generated clip over the real socket, then a stream that
+  breaks off halfway. Until there is such a job, by hand:
+  `cargo nextest run -p moonreel-player --all-features --run-ignored only`.
 
 ## Downloads
 
@@ -201,6 +210,25 @@ A built app started with test overrides (environment variables read only in buil
 the `e2e` feature): data folder in a temp directory, a fake engine pack, fake mpv, fake
 download tools, catalog and trackers pointed at a local mock server.
 
+| Variable | Holds |
+|---|---|
+| `MOONREEL_E2E_DATA_DIR` | Everything the app would otherwise keep in the user's folders: data, cache, logs, videos |
+| `MOONREEL_E2E_PACK` | The folder of a made-up engine pack |
+
+An `e2e` build never installs or runs the pack of the app. It runs the pack of
+`MOONREEL_E2E_PACK` only when both variables are set, the pack names the provider `e2e` and
+its files pass their checksums; otherwise every engine operation is `engine.no_pack`. The
+test that a build without the feature ignores both variables is compiled without the
+feature, so CI and the checks of [19](19-stack.md#checks-before-a-change-is-done) run the
+host's tests once without `--all-features`.
+
+`node scripts/e2e-pack.mjs <scenario> [folder]` writes such a pack and prints how to start
+the app with it. `ok` runs in bridge mode: every query finds one show with three episodes,
+and it makes a 90-second clip with ffmpeg and serves it on 127.0.0.1 until stopped.
+`renamed-function` fails the bridge's self-test and can search in fallback mode. Any other
+folder of `engine/fixtures/fake-ani-cli/` gives a pack with that script.
+
+
 | Flow | Asserts |
 |---|---|
 | First run | Setup completes with fakes; Home renders |
@@ -227,11 +255,13 @@ check by nature; they go where the script and the stream point.
 
 ## Live check (run by hand)
 
-`npm run canary` runs the engine self-test and one resolve per mode against the real
-source with the active pack, in both bridge and fallback modes, and prints a table. It
-makes fewer than ten page loads. It is run by hand before a pack release and when a
-problem is reported. It is never scheduled on shared infrastructure
-([G13](17-decisions.md)).
+`npm run canary [-- <pack folder>]` runs, against the real source, the engine self-test and
+a second resolve for dub, in bridge mode and in fallback mode, and prints a table of mode,
+step, outcome and duration. Without a folder it takes the pack of this build from
+`engine/bundled/`. That is eight engine operations. A resolve alone asks the source 8 to 11
+times ([04](04-engine-ani-cli.md#timeouts-and-limits)), so a run makes about 40 requests.
+It is run by hand before a pack release and when a problem is reported. It is never
+scheduled on shared infrastructure ([G13](17-decisions.md)).
 
 ## CI
 
@@ -242,7 +272,7 @@ Public GitHub Actions, on every push to `dev` or `main` and on pull requests:
 | `lint` | Linux | fmt, clippy, lint, typecheck, format check, i18n check, DESIGN.md lint, `design:check` and `design:contrast`, skills check, ShellCheck |
 | `generated` | Linux | `npm run gen:types` and `npm run gen:commands`, then fail if a committed file differs ([19](19-stack.md#typed-ipc)) |
 | `supply-chain` | Linux | `cargo deny check`, `npm run licenses:check`, `npm audit --omit=dev` ([19](19-stack.md#dependencies-and-the-supply-chain)) |
-| `rust` | Linux, Windows, macOS | `cargo nextest run --workspace --all-features --locked` including the shell-fixture runs |
+| `rust` | Linux, Windows, macOS | `cargo nextest run --workspace --all-features --locked` including the shell-fixture runs; `cargo nextest run -p moonreel-desktop --locked` without features |
 | `frontend` | Linux | Vitest |
 | `e2e` | Linux, Windows | Build with fakes, run the flows |
 | `bundle` (tags only) | Linux, Windows, macOS | Packages, updater artifacts, checksums, draft release |

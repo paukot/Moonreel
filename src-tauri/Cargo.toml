@@ -12,14 +12,23 @@ name = "moonreel_desktop"
 name = "moonreel"
 path = "src/main.rs"
 
+[features]
+# A build for trying and testing the app: it runs a made-up engine pack and nothing else
+# (docs/15-testing.md, End-to-end). Never in a release.
+e2e = []
+
 [dependencies]
 moonreel-common = { path = "../crates/common" }
+moonreel-engine = { path = "../crates/engine" }
+moonreel-player = { path = "../crates/player" }
 moonreel-storage = { path = "../crates/storage" }
+moonreel-tools = { path = "../crates/tools" }
 serde.workspace = true
 serde_json.workspace = true
 tauri.workspace = true
 tauri-plugin-single-instance.workspace = true
 tauri-plugin-window-state.workspace = true
+tokio = { workspace = true, features = ["macros", "sync", "time"] }
 tracing.workspace = true
 tracing-appender.workspace = true
 tracing-subscriber.workspace = true
@@ -29,6 +38,8 @@ ts-rs.workspace = true
 tauri-build.workspace = true
 
 [dev-dependencies]
+hex.workspace = true
+sha2.workspace = true
 tempfile.workspace = true
 
 [lints]

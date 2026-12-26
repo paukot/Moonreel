@@ -2,24 +2,50 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use moonreel_common::error::CommandError;
+use moonreel_engine::service::EngineService;
+use moonreel_engine::{Engine, EngineError, EngineStatus};
+use moonreel_player::Player;
 use moonreel_storage::settings::{Settings, SettingsDefaults, SettingsStore};
 use moonreel_storage::{Database, StorageError};
+use moonreel_tools::discovery::Discovery;
+use moonreel_tools::process::Processes;
+use tokio::time::timeout;
 
+use crate::engine::{self, Places};
+use crate::lifecycle::Background;
 use crate::logging::Logging;
+use crate::overrides::Overrides;
+use crate::player::{self, Told};
+
+/// A database or a player that hangs must not keep the app, and the programs it started, alive.
+const LONGEST_STEP_OF_THE_END: Duration = Duration::from_secs(10);
 
 /// Everything the commands work on. Made once at start and never replaced.
 pub struct AppState {
     version: String,
     storage: Storage,
     logging: Logging,
+    /// Every program that Moonreel started.
+    processes: Processes,
+    /// Or why they do not run.
+    services: Result<Services, CommandError>,
+    pub background: Background,
+}
+
+/// What needs the database.
+struct Services {
+    engine: Arc<EngineService>,
+    discovery: Arc<Discovery>,
+    player: Player,
 }
 
 enum Storage {
     Open {
         database: Database,
-        settings: SettingsStore,
+        settings: Arc<SettingsStore>,
     },
     /// The app still opens its window, to say what is wrong.
     Failed {
@@ -49,9 +75,83 @@ impl AppState {
             version,
             storage,
             logging,
+            processes: Processes::default(),
+            services: Err(EngineError::NoPack.into()),
+            background: Background::default(),
         };
-        state.apply_settings();
+        state.apply_settings().await;
         state
+    }
+
+    /// The place of the engine and the player in the start-up order: after the settings,
+    /// before the window. Gives what the player tells, if there is one.
+    pub async fn start_services(&mut self, places: Places, overrides: &Overrides) -> Option<Told> {
+        let (services, told) = match self.services(places, overrides).await {
+            Ok((services, told)) => (Ok(services), Some(told)),
+            Err(error) => (Err(error), None),
+        };
+        self.services = services;
+        told
+    }
+
+    async fn services(
+        &self,
+        places: Places,
+        overrides: &Overrides,
+    ) -> Result<(Services, Told), CommandError> {
+        let (database, settings) = match &self.storage {
+            Storage::Open { database, settings } => (database.clone(), settings.clone()),
+            Storage::Failed { error, .. } => return Err(error.clone()),
+        };
+        let for_player = player::Places {
+            home: places.home.clone(),
+            sockets: match &places.runtime {
+                Some(folder) => folder.join("moonreel"),
+                None => places.paths.sockets(),
+            },
+        };
+        let processes = self.processes.clone();
+        let (engine, discovery) = engine::start(
+            database.clone(),
+            places,
+            &settings.current(),
+            processes.clone(),
+            overrides,
+        )
+        .await?;
+        let (player, told) = player::start(
+            engine.clone(),
+            discovery.clone(),
+            processes,
+            database,
+            settings,
+            for_player,
+        );
+        let services = Services {
+            engine,
+            discovery,
+            player,
+        };
+        Ok((services, told))
+    }
+
+    fn running(&self) -> Result<&Services, CommandError> {
+        self.services.as_ref().map_err(Clone::clone)
+    }
+
+    pub fn engine(&self) -> Result<&EngineService, CommandError> {
+        Ok(&self.running()?.engine)
+    }
+
+    pub fn player(&self) -> Result<&Player, CommandError> {
+        Ok(&self.running()?.player)
+    }
+
+    /// Empty without an engine.
+    pub fn engine_status(&self) -> EngineStatus {
+        self.engine()
+            .map(|engine| engine.status())
+            .unwrap_or_default()
     }
 
     pub fn version(&self) -> &str {
@@ -74,6 +174,13 @@ impl AppState {
         }
     }
 
+    pub fn database(&self) -> Result<&Database, CommandError> {
+        match &self.storage {
+            Storage::Open { database, .. } => Ok(database),
+            Storage::Failed { error, .. } => Err(error.clone()),
+        }
+    }
+
     pub fn settings_store(&self) -> Result<&SettingsStore, CommandError> {
         match &self.storage {
             Storage::Open { settings, .. } => Ok(settings),
@@ -82,17 +189,33 @@ impl AppState {
     }
 
     /// Hands changed settings to the parts of the host that keep a copy.
-    pub fn apply_settings(&self) {
-        self.logging.set_level(self.settings().log_level);
+    pub async fn apply_settings(&self) {
+        let settings = self.settings();
+        self.logging.set_level(settings.log_level);
+        if let Ok(services) = self.running() {
+            services.engine.set_proxy(settings.proxy.clone());
+            let paths = engine::user_paths(&settings);
+            services.discovery.set_user_paths(paths).await;
+        }
     }
 
-    /// The end of the shutdown order in docs/03-architecture.md.
+    /// The shutdown order of docs/03-architecture.md.
     pub async fn close(&self) {
-        if let Storage::Open { database, .. } = &self.storage {
-            database.close().await;
+        if let Ok(services) = self.running() {
+            in_time("the player", services.player.close()).await;
         }
+        if let Storage::Open { database, .. } = &self.storage {
+            in_time("the database", database.close()).await;
+        }
+        in_time("the programs", self.processes.shutdown()).await;
         tracing::info!("Moonreel stopped");
         self.logging.stop();
+    }
+}
+
+async fn in_time(what: &str, step: impl Future<Output = ()>) {
+    if timeout(LONGEST_STEP_OF_THE_END, step).await.is_err() {
+        tracing::warn!("{what} did not end in time");
     }
 }
 
@@ -102,7 +225,7 @@ impl Storage {
         if let Some(error) = database.write_error() {
             tracing::warn!(%error, "the database is open for reading only");
         }
-        let settings = SettingsStore::load(database.clone(), defaults).await?;
+        let settings = Arc::new(SettingsStore::load(database.clone(), defaults).await?);
         Ok(Self::Open { database, settings })
     }
 }

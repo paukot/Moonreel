@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What a session reads from the database and the settings, and what it writes there.
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
+use moonreel_common::time::unix_now;
+use moonreel_storage::settings::{Backend, Settings, SettingsStore};
+use moonreel_storage::{Database, EpisodeProgress, HistoryEvent, Position, StorageError};
+use serde_json::{Value, json};
+
+use crate::types::backend_name;
+
+/// The time in front of one episode, from its first picture to its end.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sitting {
+    pub anilist_id: AnilistId,
+    pub episode: EpisodeNumber,
+    /// As `unix_now` gave it.
+    pub started_at: i64,
+    /// Without the pauses.
+    pub seconds_watched: f64,
+    pub backend: Backend,
+}
+
+/// None of it can fail for the session: an episode plays on when the disk is full.
+#[async_trait]
+pub trait SessionStore: Send + Sync {
+    fn settings(&self) -> Arc<Settings>;
+    async fn progress(&self, id: AnilistId, episode: &EpisodeNumber) -> Option<EpisodeProgress>;
+    /// Whether it was stored.
+    async fn save_position(
+        &self,
+        id: AnilistId,
+        episode: &EpisodeNumber,
+        position: Position,
+    ) -> bool;
+    /// False for an episode that was marked before, None when it could not be stored.
+    async fn mark_watched(
+        &self,
+        id: AnilistId,
+        episode: &EpisodeNumber,
+        mode: Mode,
+    ) -> Option<bool>;
+    /// Whether it was stored.
+    async fn end_sitting(&self, sitting: Sitting) -> bool;
+    async fn remember_volume(&self, volume: u8);
+    async fn remember_speed(&self, speed: f64);
+}
+
+/// The real one.
+pub struct Progress {
+    pub database: Database,
+    pub settings: Arc<SettingsStore>,
+}
+
+fn stored<T>(result: Result<T, StorageError>) -> Option<T> {
+    result
+        .inspect_err(|error| tracing::warn!(%error, "the player could not use the database"))
+        .ok()
+}
+
+impl Progress {
+    async fn set(&self, key: &str, value: Value) {
+        stored(self.settings.set(key, &value).await);
+    }
+}
+
+#[async_trait]
+impl SessionStore for Progress {
+    fn settings(&self) -> Arc<Settings> {
+        self.settings.current()
+    }
+
+    async fn progress(&self, id: AnilistId, episode: &EpisodeNumber) -> Option<EpisodeProgress> {
+        stored(self.database.episode_progress(id, episode).await).flatten()
+    }
+
+    async fn save_position(
+        &self,
+        id: AnilistId,
+        episode: &EpisodeNumber,
+        position: Position,
+    ) -> bool {
+        let saved = self
+            .database
+            .put_position(id, episode, position, unix_now())
+            .await;
+        stored(saved).is_some()
+    }
+
+    async fn mark_watched(
+        &self,
+        id: AnilistId,
+        episode: &EpisodeNumber,
+        mode: Mode,
+    ) -> Option<bool> {
+        let marked = self
+            .database
+            .mark_watched(id, episode, mode, unix_now())
+            .await;
+        stored(marked)
+    }
+
+    async fn end_sitting(&self, sitting: Sitting) -> bool {
+        let event = HistoryEvent {
+            anilist_id: sitting.anilist_id,
+            episode: sitting.episode,
+            started_at: sitting.started_at,
+            ended_at: unix_now(),
+            seconds_watched: sitting.seconds_watched,
+            backend: backend_name(sitting.backend).into(),
+            was_local: false,
+        };
+        stored(self.database.add_history_event(&event).await).is_some()
+    }
+
+    async fn remember_volume(&self, volume: u8) {
+        self.set("playback.volume", json!(volume)).await;
+    }
+
+    async fn remember_speed(&self, speed: f64) {
+        self.set("playback.speed", json!(speed)).await;
+    }
+}

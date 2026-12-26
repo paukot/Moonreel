@@ -62,9 +62,11 @@ contract. Each rule names the document or decision behind it.
    arguments ([03, Security model](../../../docs/03-architecture.md#security-model)).
 2. Clear the environment and build it explicitly (03). Engine children get exactly the
    variables in [04, Environment](../../../docs/04-engine-ani-cli.md#environment), the
-   scratch folder as working directory and a closed standard input. No document lists
-   the variables of players and download tools: settle them in 03 before writing code.
-3. Spawn with `process-wrap` ([19, Rust](../../../docs/19-stack.md#rust)): own process
+   scratch folder as working directory and a closed standard input. Players get
+   `users_env` of `crates/tools` (03). No document lists the variables of download tools:
+   settle them in 03 before writing code.
+3. Start it through the app's one `Processes` of `crates/tools`, which ends everything at
+   exit. It spawns with `process-wrap` ([19, Rust](../../../docs/19-stack.md#rust)): own process
    group (Unix) or job object (Windows), piped stdio, no console window on Windows. A
    timeout or app exit kills the whole tree. Enforce the limit below.
 

@@ -1,0 +1,28 @@
+---
+source: crates/engine/tests/recorded_test.rs
+expression: "lines.join(\"\\n\")"
+---
+(Some(21), Some(21)) ONE PIECE
+(Some(141902), Some(50410)) One Piece Film: Red
+(Some(12859), Some(12859)) One Piece Film: Z
+(Some(105143), Some(38234)) One Piece: Stampede
+(Some(182469), Some(60022)) ONE PIECE FAN LETTER
+(Some(21335), Some(31490)) One Piece Film: Gold
+(Some(4155), Some(4155)) One Piece Film: Strong World
+(Some(459), Some(459)) ONE PIECE: The Movie
+(Some(464), Some(464)) One Piece: Baron Omatsuri and the Secret Island
+(Some(171630), Some(57557)) THE ONE PIECE
+(Some(10033), Some(10033)) Toriko
+(Some(460), Some(460)) One Piece: Clockwork Island Adventure
+(Some(462), Some(462)) One Piece The Movie: The Dead End Adventure
+(Some(20835), Some(25161)) One Piece 3D2Y: Overcome Ace’s Death! Luffy’s Vow to his Friends
+(Some(21831), Some(33338)) One Piece: Heart of Gold
+(Some(461), Some(461)) One Piece: Chopper’s Kingdom on the Island of Strange Animals
+(Some(463), Some(463)) One Piece: The Curse of the Sacred Sword
+(Some(465), Some(465)) One Piece: Mega Mecha Soldier of Karakuri Castle
+(Some(8740), Some(8740)) ONE PIECE FILM: STRONG WORLD - EPISODE:0
+(Some(2107), Some(2107)) One Piece: The Desert Princess and the Pirates, Adventures in Alabasta
+(Some(15323), Some(15323)) ONE PIECE: Episode of Nami - Koukaishi no Namida to Nakama no Kizuna
+(Some(3848), Some(3848)) One Piece: Episode Of Chopper +: The Miracle Winter Cherry Blossom
+(Some(197178), Some(62233)) ONE PIECE HEROINES
+(Some(19123), Some(19123)) One Piece: Episode of Merry - The Tale of One More Friend

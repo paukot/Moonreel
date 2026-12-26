@@ -1,0 +1,13 @@
+{
+  "search_for_show": "Search for a show",
+  "search_placeholder": "Search anime…",
+  "reload": "Reload",
+  "host": {
+    "mpv": {
+      "next_countdown": "Episode {{episode}} in {{seconds}} s · {{key}} to cancel"
+    }
+  },
+  "retry": "Retry",
+  "cancel": "Cancel",
+  "asking_source": "Asking the source…"
+}

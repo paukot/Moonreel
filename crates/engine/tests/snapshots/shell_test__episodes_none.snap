@@ -1,0 +1,7 @@
+---
+source: crates/engine/tests/shell_test.rs
+expression: "answer(&shell, fake(scenario), args).await"
+---
+exit 0
+out "MRB\t1\tepisodes\t5.2.4\n"
+out "END\t0\n"

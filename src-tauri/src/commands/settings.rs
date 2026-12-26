@@ -21,7 +21,7 @@ pub async fn settings_set(
 ) -> Result<(), CommandError> {
     guarded(async {
         state.settings_store()?.set_from_page(&key, &value).await?;
-        state.apply_settings();
+        state.apply_settings().await;
         Ok(())
     })
     .await
@@ -35,7 +35,7 @@ pub async fn settings_reset(
 ) -> Result<(), CommandError> {
     guarded(async {
         state.settings_store()?.reset(page).await?;
-        state.apply_settings();
+        state.apply_settings().await;
         Ok(())
     })
     .await

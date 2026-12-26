@@ -1,0 +1,986 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The engine of the running app: the active pack and its mode, the caches, the stored
+//! addresses of shows and the health log around the two ways to run ani-cli
+//! (docs/04-engine-ani-cli.md).
+
+use std::path::Path;
+use std::sync::{Arc, PoisonError, RwLock};
+
+use async_trait::async_trait;
+use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, SourceRef, SourceRefKind, SourceShow};
+use moonreel_common::time::unix_now;
+use moonreel_storage::{Database, StorageError, StoredSource};
+use moonreel_tools::discovery::{Discovery, Tool};
+use tokio::sync::watch;
+use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
+
+use crate::bridge::{Bridge, BridgeFailure};
+use crate::bundled::PackFolders;
+use crate::cache::{Cache, EPISODES_KEPT, SearchKey, ShowKey};
+use crate::env::EngineEnv;
+use crate::error::EngineError;
+use crate::exact_match::exact_matches;
+use crate::fallback::{self, Fallback, bare_query};
+use crate::fallback_parser::is_episode;
+use crate::health::{Entry, Health};
+use crate::launcher::{Launcher, Shell};
+use crate::limits::Limits;
+use crate::link_choice;
+use crate::pack::{Bundled, Trust, blocking};
+use crate::runner::Runner;
+use crate::select::{self, Active};
+use crate::source_ref::{self, Lookups};
+use crate::types::{
+    Engine, EngineHealth, EngineMode, EngineStatus, HealthStep, ModeScope, Operation, Resolved,
+    SearchOpts, StepOutcome, WantedShow,
+};
+
+/// How long an unmatched show keeps its local ID after the last search that gave it.
+const UNMATCHED_KEPT_S: i64 = 30 * 24 * 60 * 60;
+
+/// What the host gives the engine.
+pub struct EngineParts {
+    pub runner: Arc<dyn Runner>,
+    pub database: Database,
+    pub discovery: Arc<Discovery>,
+    pub env: EngineEnv,
+    pub folders: PackFolders,
+    /// The pack of this build, from [`Bundled::read`].
+    pub bundled: Bundled,
+}
+
+pub struct EngineService {
+    parts: EngineParts,
+    limits: Arc<Limits>,
+    cache: Cache,
+    lookups: Lookups,
+    health: Health,
+    /// The setting `network.proxy`, which can change while the app runs.
+    proxy: RwLock<String>,
+    active: RwLock<Result<Arc<Active>, EngineError>>,
+    status: watch::Sender<EngineStatus>,
+}
+
+/// Where a show is asked for.
+struct Place {
+    active: Arc<Active>,
+    address: SourceRef,
+    id: Option<AnilistId>,
+    /// The user chose this address for the show.
+    manual: bool,
+}
+
+impl Place {
+    fn key(&self) -> ShowKey {
+        match self.id {
+            Some(id) => ShowKey::Anilist(id, self.address.provider.clone()),
+            None => ShowKey::Unmatched(self.address.clone()),
+        }
+    }
+
+    /// None where sub and dub have the same list.
+    fn list_mode(&self, mode: Mode) -> Option<Mode> {
+        self.active.request_mode(mode)
+    }
+}
+
+impl Active {
+    fn request_mode(&self, mode: Mode) -> Option<Mode> {
+        (self.mode_scope == ModeScope::All).then_some(mode)
+    }
+
+    fn provider(&self) -> &str {
+        &self.pack.info.provider
+    }
+}
+
+/// What the engine keeps in the database makes it better, not possible. A failure there is
+/// logged and must not cost the user an answer.
+pub(crate) fn or_default<T: Default>(result: Result<T, StorageError>) -> T {
+    result.unwrap_or_else(|error| {
+        tracing::warn!(%error, "the engine could not use the database");
+        T::default()
+    })
+}
+
+impl EngineService {
+    /// Never fails: without a usable pack each operation says why. Contacts nothing.
+    pub async fn start(parts: EngineParts) -> Self {
+        if let Err(error) = empty(&parts.env.scratch).await {
+            tracing::warn!(%error, "the scratch folder could not be emptied");
+        }
+        let old = unix_now() - UNMATCHED_KEPT_S;
+        or_default(parts.database.delete_unmatched_before(old).await);
+        let service = Self {
+            limits: Arc::default(),
+            cache: Cache::default(),
+            lookups: Lookups::default(),
+            health: Health::new(parts.database.clone()),
+            proxy: RwLock::new(parts.env.proxy.clone()),
+            active: RwLock::new(Err(EngineError::NoPack)),
+            status: watch::Sender::new(EngineStatus::default()),
+            parts,
+        };
+        service.activate().await;
+        service
+    }
+
+    /// Chooses the pack and its mode again. For the start, and after the packs have changed.
+    pub async fn activate(&self) {
+        let chosen = {
+            let parts = &self.parts;
+            select::choose_pack(&parts.database, &parts.folders, &parts.bundled).await
+        };
+        let active = match chosen {
+            Ok((pack, trust)) => {
+                let launcher = self.launcher(&trust, true).await.ok();
+                let database = &self.parts.database;
+                Ok(Arc::new(
+                    select::activate(database, pack, trust, launcher).await,
+                ))
+            }
+            Err(error) => {
+                tracing::error!(%error, "there is no usable engine pack");
+                Err(error)
+            }
+        };
+        self.cache.clear();
+        *self.active.write().unwrap_or_else(PoisonError::into_inner) = active;
+        self.publish_status().await;
+    }
+
+    /// Takes the setting `network.proxy` from the next run on.
+    pub fn set_proxy(&self, proxy: String) {
+        *self.proxy.write().unwrap_or_else(PoisonError::into_inner) = proxy;
+    }
+
+    /// The status now, and every change of it.
+    pub fn status_changes(&self) -> watch::Receiver<EngineStatus> {
+        self.status.subscribe()
+    }
+
+    /// Whether the banner "the source may have changed" is due, and every change of that.
+    pub fn banner(&self) -> watch::Receiver<bool> {
+        self.health.banner()
+    }
+
+    fn active(&self) -> Result<Arc<Active>, EngineError> {
+        self.active
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    async fn publish_status(&self) {
+        let discovery = &self.parts.discovery;
+        // The script prefers these too.
+        let curl = match discovery.find(Tool::CurlImpersonate).await.path() {
+            Some(path) => Some(path.clone()),
+            None => discovery.find(Tool::Curl).await.path().cloned(),
+        };
+        let active = self.active().ok();
+        let status = EngineStatus {
+            pack: active.as_ref().map(|active| active.pack.info.id.clone()),
+            mode: active.as_ref().map(|active| active.mode),
+            mode_scope: active
+                .as_ref()
+                .map_or(ModeScope::default(), |active| active.mode_scope),
+            shell: discovery.find(Tool::Sh).await.path().cloned(),
+            curl,
+            user_agent: active.and_then(|active| active.user_agent.clone()),
+        };
+        self.status.send_if_modified(|current| {
+            let changed = *current != status;
+            *current = status;
+            changed
+        });
+    }
+
+    async fn launcher(&self, trust: &Trust, typed: bool) -> Result<Launcher, EngineError> {
+        let shell = self.parts.discovery.find(Tool::Sh).await;
+        let Some(program) = shell.path() else {
+            return Err(EngineError::RuntimeMissing {
+                detail: "no sh was found".into(),
+            });
+        };
+        Ok(Launcher {
+            runner: self.parts.runner.clone(),
+            limits: self.limits.clone(),
+            shell: Shell {
+                program: program.clone(),
+                args: Vec::new(),
+            },
+            env: EngineEnv {
+                proxy: self
+                    .proxy
+                    .read()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone(),
+                ..self.parts.env.clone()
+            },
+            trust: trust.clone(),
+            typed,
+        })
+    }
+
+    async fn bridge(&self, active: &Active, typed: bool) -> Result<Bridge, EngineError> {
+        Ok(Bridge {
+            launcher: self.launcher(&active.trust, typed).await?,
+            pack: active.pack.clone(),
+        })
+    }
+
+    async fn fallback(&self, active: &Active, typed: bool) -> Result<Fallback, EngineError> {
+        Ok(Fallback {
+            launcher: self.launcher(&active.trust, typed).await?,
+            pack: active.pack.clone(),
+        })
+    }
+
+    /// The bridge does not fit the script. Remembered for this pack, also after a restart.
+    async fn switch_to_fallback(&self, from: &Arc<Active>) -> Arc<Active> {
+        let next = Arc::new(Active {
+            mode: EngineMode::Fallback,
+            ..(**from).clone()
+        });
+        {
+            let mut active = self.active.write().unwrap_or_else(PoisonError::into_inner);
+            match &*active {
+                Ok(current) if !Arc::ptr_eq(current, from) => return current.clone(),
+                _ => *active = Ok(next.clone()),
+            }
+        }
+        let pack = &next.pack.info.id;
+        tracing::warn!(%pack, "the bridge does not fit the script, switching to fallback mode");
+        or_default(self.parts.database.mark_fallback_only(pack).await);
+        self.publish_status().await;
+        next
+    }
+
+    /// Writes the health row of an operation that has ended. `repeats`: see [`Entry`].
+    async fn finish<T>(
+        &self,
+        operation: Operation,
+        show: &str,
+        active: &Active,
+        started: Instant,
+        result: Result<T, BridgeFailure>,
+        repeats: bool,
+    ) -> Result<T, EngineError> {
+        let result = result.map_err(|failure| match failure {
+            BridgeFailure::Error(error) => error,
+            BridgeFailure::Mismatch => EngineError::internal(&"the bridge does not fit"),
+        });
+        self.health
+            .record(Entry {
+                operation,
+                pack: &active.pack.info.id,
+                mode: active.mode,
+                show,
+                error: result.as_ref().err(),
+                took: started.elapsed(),
+                repeats,
+            })
+            .await;
+        result
+    }
+
+    // Search
+
+    /// `wanted` is the show the engine looks for by itself. Such a search has to be a new one,
+    /// and its failure is one of that show.
+    async fn find_shows(
+        &self,
+        query: &str,
+        mode: Mode,
+        wanted: Option<&str>,
+    ) -> Result<Vec<SourceShow>, EngineError> {
+        let typed = wanted.is_none();
+        let query = query.trim();
+        let mut active = self.active()?;
+        let nothing_to_ask = match active.mode {
+            EngineMode::Bridge => query.is_empty(),
+            EngineMode::Fallback => bare_query(query).is_empty(),
+        };
+        if nothing_to_ask {
+            return Ok(Vec::new());
+        }
+        if typed && let Some(shows) = self.cache.search(&search_key(&active, query, mode)) {
+            return Ok(self.remember(shows).await);
+        }
+
+        let started = Instant::now();
+        let mut result = self.search_in(&active, query, mode, typed).await;
+        if result == Err(BridgeFailure::Mismatch) {
+            active = self.switch_to_fallback(&active).await;
+            result = self.search_in(&active, query, mode, typed).await;
+        }
+        let shows = self
+            .finish(
+                Operation::Search,
+                wanted.unwrap_or(query),
+                &active,
+                started,
+                result,
+                false,
+            )
+            .await?;
+        self.cache
+            .put_search(search_key(&active, query, mode), shows.clone());
+        Ok(self.remember(shows).await)
+    }
+
+    async fn search_in(
+        &self,
+        active: &Arc<Active>,
+        query: &str,
+        mode: Mode,
+        typed: bool,
+    ) -> Result<Vec<SourceShow>, BridgeFailure> {
+        let cancel = CancellationToken::new();
+        match active.mode {
+            EngineMode::Bridge => {
+                let bridge = self.bridge(active, typed).await?;
+                bridge.search(query, mode, &cancel).await
+            }
+            EngineMode::Fallback => {
+                let fallback = self.fallback(active, typed).await?;
+                let found = fallback.search(query, mode, &cancel).await?;
+                if let (Some(episodes), [show]) = (found.episodes, &found.shows[..]) {
+                    let place = Place {
+                        active: active.clone(),
+                        address: show.source_ref.clone(),
+                        id: show.anilist_id,
+                        manual: false,
+                    };
+                    self.store_list(&place, mode, &episodes).await;
+                }
+                Ok(found.shows)
+            }
+        }
+    }
+
+    /// Stores the results and fills in what Moonreel knows about them.
+    async fn remember(&self, mut shows: Vec<SourceShow>) -> Vec<SourceShow> {
+        let database = &self.parts.database;
+        let now = unix_now();
+        or_default(database.remember_shows(&shows, now).await);
+
+        for show in shows.iter_mut().filter(|show| show.anilist_id.is_none()) {
+            let stored = or_default(database.source_by_address(&show.source_ref).await);
+            show.anilist_id = stored
+                .filter(|stored| stored.verified)
+                .map(|stored| stored.anilist_id);
+        }
+        let unmatched = |show: &&mut SourceShow| {
+            let is_fallback = matches!(show.source_ref.kind, SourceRefKind::Fallback { .. });
+            show.anilist_id.is_none() && is_fallback
+        };
+        let addresses: Vec<_> = shows
+            .iter_mut()
+            .filter(unmatched)
+            .map(|show| show.source_ref.clone())
+            .collect();
+        if !addresses.is_empty() {
+            let ids = or_default(database.remember_unmatched(&addresses, now).await);
+            for (show, id) in shows.iter_mut().filter(unmatched).zip(ids) {
+                show.local_id = Some(id);
+            }
+        }
+        shows
+    }
+
+    // Finding a show
+
+    /// Where `show` is asked for in the active mode.
+    async fn locate(&self, show: &SourceRef, mode: Mode) -> Result<Place, EngineError> {
+        let database = &self.parts.database;
+        let active = self.active()?;
+        let stored = or_default(database.source_by_address(show).await);
+        let id = stored.as_ref().map(|row| row.anilist_id);
+        if source_ref::fits(show, active.provider(), active.mode) {
+            return Ok(Place {
+                active,
+                address: show.clone(),
+                id,
+                manual: stored.is_some_and(|row| row.manual),
+            });
+        }
+        let here = match &stored {
+            Some(row) if row.provider != active.provider() => {
+                or_default(database.source_of(row.anilist_id, active.provider()).await)
+            }
+            _ => stored.clone(),
+        };
+        if let Some(row) = &here
+            && let Some(address) = address(row, active.mode)
+        {
+            return Ok(Place {
+                active,
+                address,
+                id,
+                manual: row.manual,
+            });
+        }
+        self.search_again(id, here.or(stored), Some(show), mode)
+            .await
+    }
+
+    /// Searches a show by its stored title and keeps the address that gives. `address` is the
+    /// one that does not work.
+    async fn search_again(
+        &self,
+        id: Option<AnilistId>,
+        stored: Option<StoredSource>,
+        address: Option<&SourceRef>,
+        mode: Mode,
+    ) -> Result<Place, EngineError> {
+        let database = &self.parts.database;
+        let manual = stored.as_ref().is_some_and(|row| row.manual);
+        let sources_title = stored
+            .and_then(|row| row.source_title)
+            .or_else(|| match &address?.kind {
+                SourceRefKind::Fallback { title, .. } => Some(title.clone()),
+                SourceRefKind::Bridge { .. } => None,
+            })
+            .filter(|title| !title.is_empty());
+        let title = match (&sources_title, id) {
+            (Some(title), _) => Some(title.clone()),
+            (None, Some(id)) => or_default(database.show_title(id).await),
+            (None, None) => None,
+        };
+        let title = title.ok_or(EngineError::ResultShifted)?;
+        let name = id.map_or_else(|| title.clone(), |id| id.0.to_string());
+        if !self.lookups.allow(&name) {
+            tracing::info!("a show was searched three times within an hour, not searching again");
+            return Err(EngineError::ResultShifted);
+        }
+
+        let shows = self.find_shows(&title, mode, Some(&name)).await;
+        if shows.as_ref().is_err_and(source_ref::never_got_there) {
+            self.lookups.give_back(&name);
+        }
+        let mut found = source_ref::pick(shows?, id, &title).ok_or(EngineError::ResultShifted)?;
+        // A single result comes without its title. The resolve then checks this one.
+        if let SourceRefKind::Fallback { title, .. } = &mut found.source_ref.kind
+            && title.is_empty()
+            && let Some(known) = sources_title
+        {
+            *title = known;
+        }
+        match (id, address) {
+            (Some(id), _) => or_default(database.replace_source(id, &found, unix_now()).await),
+            (None, Some(old)) => self.follow(old, &found).await,
+            (None, None) => {}
+        }
+        Ok(Place {
+            active: self.active()?,
+            address: found.source_ref,
+            id: id.or(found.anilist_id),
+            manual,
+        })
+    }
+
+    /// Makes the address of a show without an AniList ID lead to where it was found.
+    async fn follow(&self, old: &SourceRef, found: &SourceShow) {
+        let database = &self.parts.database;
+        match found.source_ref.kind {
+            SourceRefKind::Fallback { .. } => {
+                let moved = database.move_unmatched(old, &found.source_ref, unix_now());
+                or_default(moved.await);
+            }
+            // The bridge has named the show, so its row can hold the old address as well.
+            SourceRefKind::Bridge { .. } => {
+                let known = SourceShow {
+                    source_ref: old.clone(),
+                    ..found.clone()
+                };
+                or_default(database.remember_shows(&[known], unix_now()).await);
+            }
+        }
+    }
+
+    /// Where to ask once more after `failure`. None when that would not help.
+    async fn next_place<T>(
+        &self,
+        place: &Place,
+        mode: Mode,
+        result: &Result<T, BridgeFailure>,
+    ) -> Result<Option<Place>, EngineError> {
+        match result {
+            Err(BridgeFailure::Mismatch) => {
+                self.switch_to_fallback(&place.active).await;
+                self.locate(&place.address, mode).await.map(Some)
+            }
+            Err(BridgeFailure::Error(EngineError::ResultShifted)) => {
+                if let SourceRefKind::Fallback { query, .. } = &place.address.kind {
+                    self.cache.forget_search(query);
+                }
+                // It may have been fetched from the show that is there now.
+                self.forget_list(place).await;
+                let database = &self.parts.database;
+                let mut stored = None;
+                if let Some(id) = place.id {
+                    let provider = &place.address.provider;
+                    or_default(database.forget_fallback_source(id, provider).await);
+                    stored = or_default(database.source_of(id, provider).await);
+                }
+                let next = self
+                    .search_again(place.id, stored, Some(&place.address), mode)
+                    .await?;
+                Ok((next.address != place.address).then_some(next))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    // Episodes
+
+    async fn list_episodes(
+        &self,
+        show: &SourceRef,
+        mode: Mode,
+        refresh: bool,
+    ) -> Result<Vec<EpisodeNumber>, EngineError> {
+        let mut place = self.locate(show, mode).await?;
+        if !refresh && let Some(episodes) = self.fresh_list(&place, mode).await {
+            return released(episodes);
+        }
+        let started = Instant::now();
+        let name = health_name(&place);
+        let mut repeats = false;
+        let mut result = self.episodes_at(&place, mode).await;
+        match self.next_place(&place, mode, &result).await {
+            Ok(Some(next)) => {
+                place = next;
+                result = self.episodes_at(&place, mode).await;
+            }
+            Ok(None) => {}
+            Err(error) => {
+                repeats = true;
+                result = Err(error.into());
+            }
+        }
+        let episodes = self
+            .finish(
+                Operation::Episodes,
+                &name,
+                &place.active,
+                started,
+                result,
+                repeats,
+            )
+            .await?;
+        self.store_list(&place, mode, &episodes).await;
+        Ok(episodes)
+    }
+
+    async fn episodes_at(
+        &self,
+        place: &Place,
+        mode: Mode,
+    ) -> Result<Vec<EpisodeNumber>, BridgeFailure> {
+        let cancel = CancellationToken::new();
+        let episodes = match (&place.address.kind, place.active.mode) {
+            (SourceRefKind::Bridge { token }, EngineMode::Bridge) => {
+                let bridge = self.bridge(&place.active, true).await?;
+                bridge.episodes(token, mode, &cancel).await?
+            }
+            (kind, EngineMode::Fallback) => {
+                let fallback = self.fallback(&place.active, true).await?;
+                fallback
+                    .episodes(result_of(place, kind)?, mode, &cancel)
+                    .await?
+            }
+            _ => return Err(wrong_kind().into()),
+        };
+        Ok(released(episodes)?)
+    }
+
+    async fn fresh_list(&self, place: &Place, mode: Mode) -> Option<Vec<EpisodeNumber>> {
+        let mode = place.list_mode(mode);
+        if let Some(episodes) = self.cache.episodes(&place.key(), mode) {
+            return Some(episodes);
+        }
+        let (episodes, at) = self.stored_list(place, mode).await?;
+        let age = u64::try_from(unix_now() - at).ok()?;
+        (age < EPISODES_KEPT.as_secs()).then_some(episodes)
+    }
+
+    async fn stored_list(
+        &self,
+        place: &Place,
+        mode: Option<Mode>,
+    ) -> Option<(Vec<EpisodeNumber>, i64)> {
+        let provider = &place.address.provider;
+        let database = &self.parts.database;
+        or_default(database.source_episodes(place.id?, provider, mode).await)
+    }
+
+    /// An empty list is not kept: the first episode may come out any minute, and a hiccup of
+    /// the source must not replace what is known.
+    async fn store_list(&self, place: &Place, mode: Mode, episodes: &[EpisodeNumber]) {
+        if episodes.is_empty() {
+            return;
+        }
+        let mode = place.list_mode(mode);
+        self.cache
+            .put_episodes(place.key(), mode, episodes.to_vec());
+        if let Some(id) = place.id {
+            let provider = &place.address.provider;
+            let database = &self.parts.database;
+            let stored = database.put_source_episodes(id, provider, mode, episodes, unix_now());
+            or_default(stored.await);
+        }
+    }
+
+    async fn forget_list(&self, place: &Place) {
+        self.cache.forget_episodes(&place.key());
+        if let Some(id) = place.id {
+            let provider = &place.address.provider;
+            let database = &self.parts.database;
+            or_default(database.delete_source_episodes(id, provider).await);
+        }
+    }
+
+    // Links
+
+    async fn resolve_at(
+        &self,
+        place: &Place,
+        episode: &EpisodeNumber,
+        mode: Mode,
+    ) -> Result<Resolved, BridgeFailure> {
+        let cancel = CancellationToken::new();
+        match (&place.address.kind, place.active.mode) {
+            (SourceRefKind::Bridge { token }, EngineMode::Bridge) => {
+                let bridge = self.bridge(&place.active, true).await?;
+                // Its age does not matter, as long as it is one of this pack: the bridge looks
+                // up a number that is missing.
+                let held = match self.cache.episodes(&place.key(), place.list_mode(mode)) {
+                    Some(episodes) => episodes,
+                    None => self
+                        .stored_list(place, place.list_mode(mode))
+                        .await
+                        .filter(|(_, at)| *at > 0)
+                        .map(|(episodes, _)| episodes)
+                        .unwrap_or_default(),
+                };
+                let mut known = held.clone();
+                let result = bridge
+                    .resolve(token, episode, mode, &mut known, &cancel)
+                    .await;
+                if known != held {
+                    self.store_list(place, mode, &known).await;
+                }
+                result
+            }
+            (kind, EngineMode::Fallback) => {
+                let fallback = self.fallback(&place.active, true).await?;
+                let resolved = fallback
+                    .resolve(result_of(place, kind)?, episode, mode, &cancel)
+                    .await?;
+                if let Some(id) = place.id
+                    && resolved.anilist_id == place.id
+                {
+                    let provider = &place.address.provider;
+                    let title = resolved.title.as_deref();
+                    let database = &self.parts.database;
+                    let confirmed = database.confirm_source(id, provider, title, unix_now());
+                    or_default(confirmed.await);
+                }
+                Ok(resolved)
+            }
+            _ => Err(wrong_kind().into()),
+        }
+    }
+
+    /// Gives the show of a resolved episode the ID it is known by. The first resolve of a show
+    /// without one names it. From then on it is an ordinary show, and the local IDs that lead to
+    /// it are gone. `asked` is where the resolve was asked for, which `place` may have left.
+    async fn identify(&self, place: &mut Place, asked: &SourceRef, resolved: &mut Resolved) {
+        let database = &self.parts.database;
+        if place.id.is_none() && resolved.anilist_id.is_some() {
+            let modes = [Mode::Sub, Mode::Dub];
+            let lists = modes.map(|mode| {
+                let list = self.cache.episodes(&place.key(), place.list_mode(mode));
+                (mode, list.unwrap_or_default())
+            });
+            let mut show = SourceShow {
+                source_ref: place.address.clone(),
+                title: resolved.title.clone().unwrap_or_default(),
+                anilist_id: resolved.anilist_id,
+                local_id: None,
+                mal_id: None,
+            };
+            if let SourceRefKind::Fallback { title, .. } = &mut show.source_ref.kind {
+                if title.is_empty() {
+                    title.clone_from(&show.title);
+                } else {
+                    // As the menu writes it, which is what a search is compared with.
+                    show.title.clone_from(title);
+                }
+            }
+            or_default(database.remember_shows(&[show], unix_now()).await);
+            place.id = resolved.anilist_id;
+            for (mode, list) in lists {
+                self.store_list(place, mode, &list).await;
+            }
+        }
+        if place.id.is_some() {
+            for address in [asked, &place.address] {
+                or_default(database.delete_unmatched(address).await);
+            }
+        }
+        // The user may have matched this address to another ID on purpose.
+        resolved.anilist_id = place.id;
+    }
+
+    // Self-test
+
+    async fn step<T>(
+        steps: &mut Vec<HealthStep>,
+        operation: Operation,
+        run: impl Future<Output = Result<T, EngineError>>,
+    ) -> Option<T> {
+        let started = Instant::now();
+        let result = run.await;
+        let (outcome, value) = match result {
+            Ok(value) => (StepOutcome::Passed, Some(value)),
+            Err(error) => (StepOutcome::Failed(error), None),
+        };
+        steps.push(HealthStep {
+            operation,
+            outcome,
+            took: started.elapsed(),
+        });
+        value
+    }
+
+    /// Stops at the first step that fails.
+    async fn test_steps(&self, steps: &mut Vec<HealthStep>) -> Option<()> {
+        let missing = |what: &str| EngineError::ParseFailed {
+            detail: format!("the self-test found no {what}"),
+        };
+        let show = Self::step(steps, Operation::Search, async {
+            let title = &self.parts.bundled.selftest_title;
+            let shows = self.find_shows(title, Mode::Sub, Some(title)).await?;
+            let first = shows.into_iter().next();
+            first.ok_or_else(|| missing("show"))
+        })
+        .await?;
+        let episode = Self::step(steps, Operation::Episodes, async {
+            let list = self.list_episodes(&show.source_ref, Mode::Sub, true);
+            list.await?
+                .into_iter()
+                .next()
+                .ok_or_else(|| missing("episode"))
+        })
+        .await?;
+        Self::step(steps, Operation::Resolve, async {
+            let resolved = self.resolve(&show.source_ref, &episode, Mode::Sub).await?;
+            let playable = resolved
+                .links
+                .iter()
+                .any(|link| link.url.starts_with("http"));
+            playable.then_some(()).ok_or_else(|| missing("link"))
+        })
+        .await
+    }
+}
+
+#[async_trait]
+impl Engine for EngineService {
+    async fn source_ref(&self, show: WantedShow, mode: Mode) -> Result<SourceRef, EngineError> {
+        let database = &self.parts.database;
+        match show {
+            WantedShow::Local(id) => {
+                let address = or_default(database.unmatched_show(id).await);
+                address.ok_or(EngineError::ResultShifted)
+            }
+            WantedShow::Anilist(id) => {
+                let active = self.active()?;
+                let stored = or_default(database.source_of(id, active.provider()).await);
+                match stored.as_ref().and_then(|row| address(row, active.mode)) {
+                    Some(address) => Ok(address),
+                    None => Ok(self
+                        .search_again(Some(id), stored, None, mode)
+                        .await?
+                        .address),
+                }
+            }
+        }
+    }
+
+    async fn search(&self, query: &str, opts: SearchOpts) -> Result<Vec<SourceShow>, EngineError> {
+        let shows = self.find_shows(query, opts.mode, None).await?;
+        Ok(if opts.exact {
+            exact_matches(query, shows)
+        } else {
+            shows
+        })
+    }
+
+    async fn episodes(
+        &self,
+        show: &SourceRef,
+        mode: Mode,
+    ) -> Result<Vec<EpisodeNumber>, EngineError> {
+        self.list_episodes(show, mode, false).await
+    }
+
+    async fn refresh_episodes(
+        &self,
+        show: &SourceRef,
+        mode: Mode,
+    ) -> Result<Vec<EpisodeNumber>, EngineError> {
+        self.list_episodes(show, mode, true).await
+    }
+
+    async fn resolve(
+        &self,
+        show: &SourceRef,
+        episode: &EpisodeNumber,
+        mode: Mode,
+    ) -> Result<Resolved, EngineError> {
+        if !is_episode(&episode.0) {
+            return Err(EngineError::InvalidEpisode);
+        }
+        let mut place = self.locate(show, mode).await?;
+        let started = Instant::now();
+        let name = health_name(&place);
+        let mut repeats = false;
+        let mut result = self.resolve_at(&place, episode, mode).await;
+        match self.next_place(&place, mode, &result).await {
+            Ok(Some(next)) => {
+                place = next;
+                result = self.resolve_at(&place, episode, mode).await;
+            }
+            Ok(None) => {}
+            Err(error) => {
+                repeats = true;
+                result = Err(error.into());
+            }
+        }
+        if place.active.mode == EngineMode::Fallback
+            && matches!(
+                result,
+                Err(BridgeFailure::Error(
+                    EngineError::InvalidEpisode | EngineError::EpisodeNotReleased
+                ))
+            )
+        {
+            self.forget_list(&place).await;
+        }
+        if let Ok(resolved) = &mut result {
+            link_choice::only_web(&mut resolved.links);
+            if resolved.links.is_empty() {
+                result = Err(EngineError::NoValidSources.into());
+            } else {
+                self.identify(&mut place, show, resolved).await;
+            }
+        }
+        self.finish(
+            Operation::Resolve,
+            &name,
+            &place.active,
+            started,
+            result,
+            repeats,
+        )
+        .await
+    }
+
+    async fn self_test(&self) -> EngineHealth {
+        let mut steps = Vec::new();
+        self.test_steps(&mut steps).await;
+        EngineHealth {
+            mode: self.status().mode,
+            steps,
+        }
+    }
+
+    fn status(&self) -> EngineStatus {
+        self.status.borrow().clone()
+    }
+}
+
+fn search_key(active: &Active, query: &str, mode: Mode) -> SearchKey {
+    SearchKey {
+        provider: active.provider().to_owned(),
+        engine_mode: active.mode,
+        // As the addresses of its results hold it.
+        query: match active.mode {
+            EngineMode::Bridge => query,
+            EngineMode::Fallback => bare_query(query),
+        }
+        .to_owned(),
+        mode: active.request_mode(mode),
+    }
+}
+
+fn address(row: &StoredSource, mode: EngineMode) -> Option<SourceRef> {
+    match mode {
+        EngineMode::Bridge => row.bridge(),
+        EngineMode::Fallback => row.fallback(),
+    }
+}
+
+/// One show has one name, whichever address it is asked for at. Its searches use it too.
+fn health_name(place: &Place) -> String {
+    match (&place.id, &place.address.kind) {
+        (Some(id), _) => id.0.to_string(),
+        (None, SourceRefKind::Bridge { token }) => token.clone(),
+        (None, SourceRefKind::Fallback { title, .. }) if !title.is_empty() => title.clone(),
+        (None, SourceRefKind::Fallback { query, index, .. }) => format!("{index} {query}"),
+    }
+}
+
+fn result_of<'a>(
+    place: &Place,
+    kind: &'a SourceRefKind,
+) -> Result<fallback::Place<'a>, EngineError> {
+    match kind {
+        SourceRefKind::Fallback {
+            query,
+            index,
+            title,
+        } => Ok(fallback::Place {
+            query,
+            index: *index,
+            title,
+            // The user may have chosen another show on purpose.
+            id: place.id.filter(|_| !place.manual),
+        }),
+        SourceRefKind::Bridge { .. } => Err(wrong_kind()),
+    }
+}
+
+/// Only when the mode changes between finding the address and using it.
+fn wrong_kind() -> EngineError {
+    EngineError::internal(&"the address belongs to the other engine mode")
+}
+
+/// Fallback mode reports a show without episodes, the bridge gives an empty list.
+fn released(episodes: Vec<EpisodeNumber>) -> Result<Vec<EpisodeNumber>, EngineError> {
+    if episodes.is_empty() {
+        Err(EngineError::NoEpisodes)
+    } else {
+        Ok(episodes)
+    }
+}
+
+/// Removes what earlier runs left in the scratch folder.
+async fn empty(folder: &Path) -> Result<(), EngineError> {
+    let folder = folder.to_owned();
+    blocking(move || {
+        let removed = match std::fs::remove_dir_all(&folder) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+            _ => std::fs::create_dir_all(&folder),
+        };
+        removed.map_err(|error| EngineError::internal(&error))
+    })
+    .await
+}

@@ -1,31 +1,37 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod commands;
+mod engine;
 mod error;
 // Public: its names are the contract with the page, whether or not anything raises them yet.
 pub mod events;
+mod lifecycle;
 mod logging;
+mod overrides;
+mod player;
 mod state;
+
+use std::time::Duration;
 
 use moonreel_common::paths::AppPaths;
 use moonreel_storage::settings::SettingsDefaults;
 use tauri::webview::PageLoadEvent;
-use tauri::{App, Manager, RunEvent, WebviewWindowBuilder};
+use tauri::{App, Manager, RunEvent, WebviewWindowBuilder, Window};
 use tauri_plugin_window_state::StateFlags;
 
+use crate::engine::Places;
 use crate::logging::Logging;
+use crate::overrides::Overrides;
 use crate::state::AppState;
 
+/// Longer than a slow machine needs to draw the first screen.
+const SHOW_ANYWAY_AFTER: Duration = Duration::from_secs(5);
+
 pub fn run() -> tauri::Result<()> {
-    moonreel_common::http::install_tls_provider();
     tauri::Builder::default()
         // First, so that a second start ends before it opens the database or a log file.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _folder| {
-            if let Some(window) = app.get_webview_window("main") {
-                // Each fails only if the window is already gone.
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+            lifecycle::show_window(app);
         }))
         .plugin(
             tauri_plugin_window_state::Builder::new()
@@ -36,19 +42,29 @@ pub fn run() -> tauri::Result<()> {
         .invoke_handler(tauri::generate_handler![
             commands::app::app_bootstrap,
             commands::app::app_log,
+            commands::app::app_quit,
             commands::app::app_set_host_strings,
+            commands::catalog::catalog_show,
+            commands::engine::engine_episodes,
+            commands::engine::engine_search,
+            commands::engine::engine_self_test,
+            commands::engine::engine_status,
+            commands::player::player_command,
+            commands::player::player_list_backends,
+            commands::player::player_play,
+            commands::player::player_state,
             commands::settings::settings_get_all,
             commands::settings::settings_reset,
             commands::settings::settings_set,
         ])
-        // The window starts hidden so no blank frame is seen. The host shows it, not the
-        // page, so that a script that fails still leaves a window to look at.
+        // The window starts hidden so no blank frame is seen, and the page shows it once it
+        // has drawn itself.
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Finished {
-                // Fails only if the window is already gone.
-                let _ = webview.window().show();
+                show_if_the_page_does_not(webview.window());
             }
         })
+        .on_window_event(lifecycle::on_window_event)
         .setup(|app| Ok(start(app)?))
         .build(tauri::generate_context!())?
         .run(|app, event| {
@@ -60,11 +76,25 @@ pub fn run() -> tauri::Result<()> {
     Ok(())
 }
 
-/// The start-up order of docs/03-architecture.md: storage, settings, then the window. An
-/// error returned here ends the app without a window, so a storage failure is kept in the
+/// A page whose script failed never shows its window. It still has to be seen, and closed.
+fn show_if_the_page_does_not(window: Window) {
+    std::thread::spawn(move || {
+        std::thread::sleep(SHOW_ANYWAY_AFTER);
+        let was_closed = window.state::<AppState>().background.is_on();
+        if !was_closed && matches!(window.is_visible(), Ok(false)) {
+            tracing::warn!("the page did not show the window");
+            // Fails only if the window is already gone.
+            let _ = window.show();
+        }
+    });
+}
+
+/// The start-up order of docs/03-architecture.md: storage, settings, the engine and
+/// the player, then the window. An error returned here ends the app without a window, so a storage failure is kept in the
 /// state for the page to show.
 fn start(app: &mut App) -> tauri::Result<()> {
-    let paths = app_paths(app)?;
+    let overrides = overrides::read(|name| std::env::var_os(name));
+    let paths = app_paths(app, &overrides)?;
     // A folder that cannot be made shows up as the storage error below.
     let folders = paths.create();
     let logging = Logging::start(paths.logs(), app.path().home_dir().ok().as_deref());
@@ -83,13 +113,27 @@ fn start(app: &mut App) -> tauri::Result<()> {
         downloads_folder: paths.default_downloads().to_string_lossy().into_owned(),
         pre_release: app.package_info().version.major == 0,
     };
-    let state = tauri::async_runtime::block_on(AppState::open(
+    let places = Places {
+        home: app.path().home_dir()?,
+        // Fails on a system without one.
+        runtime: app.path().runtime_dir().ok(),
+        resources: app.path().resource_dir()?.join("engine/bundled"),
+        paths: paths.clone(),
+    };
+    let mut state = tauri::async_runtime::block_on(AppState::open(
         &paths.database(),
         defaults,
         version,
         logging,
     ));
+    let told = tauri::async_runtime::block_on(state.start_services(places, &overrides));
     app.manage(state);
+    let state = app.state::<AppState>();
+    if let (Ok(engine), Ok(player), Some(told)) = (state.engine(), state.player(), told) {
+        engine::forward_events(app.handle(), engine);
+        player::forward_events(app.handle(), player, told);
+        lifecycle::end_with_the_session(app.handle(), player);
+    }
 
     // `create` is false in the configuration, because Tauri makes such windows before this
     // function runs, and a page must not call a command before the state is there.
@@ -100,7 +144,16 @@ fn start(app: &mut App) -> tauri::Result<()> {
     Ok(())
 }
 
-fn app_paths(app: &App) -> tauri::Result<AppPaths> {
+fn app_paths(app: &App, overrides: &Overrides) -> tauri::Result<AppPaths> {
+    if let Some(root) = &overrides.data {
+        let under = |name| root.join(name);
+        return Ok(AppPaths::new(
+            root.clone(),
+            under("cache"),
+            under("logs"),
+            under("videos"),
+        ));
+    }
     let path = app.path();
     let data = path.app_data_dir()?;
     let logs = if cfg!(target_os = "macos") {

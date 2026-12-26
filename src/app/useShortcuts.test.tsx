@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { clearMocks } from '@tauri-apps/api/mocks';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createMemoryRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
+import { afterEach, expect, it } from 'vitest';
+import { installMocks } from '../api/mocks';
+import { Button } from '../components/ui/Button';
+import { Dialog } from '../components/ui/Dialog';
+import { showToast } from '../components/ui/toasts';
+import { openApp } from '../test/app';
+import { useShortcuts } from './useShortcuts';
+
+afterEach(() => clearMocks());
+
+const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
+// Hidden from assistive technology while a dialog is open, and still the field.
+const search = () => screen.getByRole('searchbox', { name: 'Search', hidden: true });
+
+/** The app at `path`, with the search screen behind it in the history. */
+async function openOver(path: string, name: string) {
+  installMocks();
+  const router = openApp();
+  await heading('Search');
+  await act(() => router.navigate(path));
+  await heading(name);
+  return router;
+}
+
+const back = () => {
+  fireEvent.mouseDown(document.activeElement ?? document.body, { button: 3 });
+  fireEvent.mouseUp(document.activeElement ?? document.body, { button: 3 });
+};
+
+it('closes a focused toast with Escape and stays on the screen', async () => {
+  const user = userEvent.setup();
+  const router = await openOver('/history', 'History');
+  act(() => showToast({ level: 'info', message: 'Saved' }));
+  const toast = await screen.findByRole('dialog', { name: 'Saved' });
+  act(() => toast.focus());
+
+  await user.keyboard('{Escape}');
+
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Saved' })).toBeNull());
+  expect(router.state.location.pathname).toBe('/history');
+});
+
+it.each(['Dialog', 'Menu'])('keeps the screen under an open %s: no search focus, Back closes it', async (section) => {
+  const user = userEvent.setup();
+  const router = await openOver('/dev/gallery', 'Gallery');
+  const layer = section === 'Dialog' ? 'dialog' : 'menu';
+  const opener = screen.getByRole('heading', { name: section }).parentElement?.querySelector('button');
+  if (!opener) throw new Error(`no opener below ${section}`);
+
+  for (const goBack of [() => user.keyboard('{Alt>}{ArrowLeft}{/Alt}'), () => Promise.resolve(back())]) {
+    await user.click(opener);
+    const open = await screen.findByRole(layer);
+    await waitFor(() => expect(open.contains(document.activeElement)).toBe(true));
+
+    await user.keyboard('/');
+    await user.keyboard('{Control>}k{/Control}');
+    await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
+    expect(document.activeElement).not.toBe(search());
+    expect(open.contains(document.activeElement)).toBe(true);
+
+    await goBack();
+
+    await waitFor(() => expect(screen.queryByRole(layer)).toBeNull());
+    expect(router.state.location.pathname).toBe('/dev/gallery');
+  }
+});
+
+function BusyScreen() {
+  useShortcuts();
+  return (
+    <Dialog open busy title="Clearing history" actions={<Button>Stop</Button>}>
+      Wait.
+    </Dialog>
+  );
+}
+
+it('does not leave a screen under a dialog that is busy', async () => {
+  const user = userEvent.setup();
+  const router = createMemoryRouter(
+    [
+      { path: '/', element: null },
+      { path: '/busy', Component: BusyScreen },
+    ],
+    { initialEntries: ['/', '/busy'], initialIndex: 1 },
+  );
+  render(<RouterProvider router={router} />);
+  const dialog = await screen.findByRole('dialog');
+  await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+
+  await user.keyboard('{Escape}');
+  await user.keyboard('{Alt>}{ArrowLeft}{/Alt}');
+  await act(async () => back());
+
+  expect(router.state.location.pathname).toBe('/busy');
+  expect(within(dialog).getByRole('button', { name: 'Stop' })).toBeTruthy();
+});
+
+it('leaves Alt and the arrows to a text field, where they move the caret', async () => {
+  const user = userEvent.setup();
+  const router = await openOver('/history', 'History');
+  await user.click(search());
+
+  // True when nothing cancelled the key, so the field gets to use it.
+  expect(fireEvent.keyDown(search(), { key: 'ArrowLeft', altKey: true })).toBe(true);
+  expect(fireEvent.keyDown(search(), { key: 'ArrowRight', altKey: true })).toBe(true);
+  await act(() => Promise.resolve());
+
+  expect(router.state.location.pathname).toBe('/history');
+});
+
+it('focuses the search field on Ctrl+K with Caps Lock on', async () => {
+  await openOver('/history', 'History');
+
+  fireEvent.keyDown(document.body, { key: 'K', ctrlKey: true });
+
+  expect(document.activeElement).toBe(search());
+});
+
+it('leaves Escape to an input method that is composing, which cancels its own text', async () => {
+  const user = userEvent.setup();
+  await openOver('/history', 'History');
+  await user.click(search());
+
+  expect(fireEvent.keyDown(search(), { key: 'Escape', isComposing: true })).toBe(true);
+  expect(document.activeElement).toBe(search());
+});

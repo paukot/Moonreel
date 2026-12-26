@@ -45,9 +45,9 @@ Runtime packages:
 | `tailwindcss`, `@tailwindcss/vite` | `~4.3.5` | Styling | Fixed | Tokens come from the generated theme ([18](18-design-workflow.md#the-generated-theme)). No CSS-in-JS |
 | `react-router` | `^8.5` | Routes, history, back and forward | Fixed, **checked** | **Data mode** with `createHashRouter` (from `react-router`), created once outside the React tree and handed to `<RouterProvider>` (from `react-router/dom`). `react-router-dom` is never installed. Hash history works under Tauri's custom protocol without a server fallback. Framework mode, server rendering and route loaders are not used: data comes from TanStack Query. Turned down: TanStack Router (typed search parameters are attractive, but it adds a code generator for ten routes); no router at all (Moonreel needs a history stack, a Back button for the controller, route parameters and deep links) |
 | `@tanstack/react-query` | `^5.108` | Cache for everything read from the host | Fixed | Query keys mirror command names. Host events invalidate queries. `networkMode` is `'always'` for queries and mutations: the host is local, and the default would pause them when the machine is offline |
-| `@tanstack/react-virtual` | `^3.15` | Long lists and poster grids | Fixed | |
-| `zustand` | `^5.1` | Small UI stores (input mode, the mirror of the playback session). Toasts live in Base UI's toast manager | Default | One store per feature. Server data never lives here |
-| `i18next`, `react-i18next` | `^27.2`, `^18.0` | Translations | Fixed | [14](14-i18n-and-accessibility.md). Keys are typed through the resource type declaration |
+| `@tanstack/react-virtual` | `^3.15` | Long lists and poster grids | Fixed, **checked** | |
+| `zustand` | `^5.1` | Small UI stores (input mode, the mirror of the playback session). Toasts live in Base UI's toast manager | Default, **checked** | One store per feature. Server data never lives here |
+| `i18next`, `react-i18next` | `^27.2`, `^18.0` | Translations | Fixed | [14](14-i18n-and-accessibility.md). Keys are typed through the resource type declaration. Namespaces load on demand through a few-line backend of the project's own over `import.meta.glob`, so no loader package is needed |
 | `@base-ui/react` | `^1.10` | Unstyled, accessible building blocks for Button, Input, Select, Menu, Switch, Checkbox, Radio, Slider, Tabs, Dialog, Toast, Tooltip, Progress, Popover, Combobox and Scroll area. Base UI has no part for Chip, Banner, Spinner, Skeleton, the nav rail item, the hint bar or the empty state, nor for a button's loading state or the seek bar's buffered range: those are built by hand in `src/components/ui/` | Fixed, **checked** | [D16](17-decisions.md). Imported per component (`@base-ui/react/dialog`). It ships no styles, takes `className` on every part, and exposes state as `data-*` attributes (`data-highlighted`, `data-starting-style`, `data-ending-style`), so enter and exit motion stays plain CSS transitions, as `DESIGN.md` requires. Turned down: writing every primitive by hand (focus traps, typeahead and screen-reader behaviour are where hand-written dialogs and menus go wrong, and Moonreel promises WCAG 2.2 AA); Radix (same shape, slower upkeep); React Aria Components (the most thorough, but its own focus and press handling is the hardest to combine with the spatial navigation in `src/nav/`) |
 | `class-variance-authority`, `clsx`, `tailwind-merge` | `^0.7.1`, `^2.1.1`, `^3.7` | Variants and the `cn()` helper | Fixed | The first two have had no release since 2024; they are small, finished helpers, so that is accepted |
 | `lucide-react` | `^1.96` | Icons | Default | ISC. Imported one icon at a time |
@@ -66,6 +66,8 @@ Development packages:
 | `oxlint`, `oxlint-tsgolint` | `^1.99`, `~7.1.2000` | Lint, including type-aware rules | Fixed | The two packages are versioned apart: tsgolint's number follows the TypeScript line it is built on |
 | `prettier`, `prettier-plugin-tailwindcss` | `^3.10`, `^0.8` | Formatting for TypeScript, CSS, JSON and Markdown; class order | Default | Not run over `docs/`, `skills/` and `DESIGN.md`: it pads their long table cells until nobody can read them. A new codebase written mostly by agents has no "surrounding code" to match, so the format is fixed by a tool from the first commit ([G45](17-decisions.md)). On Tailwind 4 the plugin has to be told the stylesheet (`tailwindStylesheet`), or Moonreel's own tokens are unknown to it |
 | `@tauri-apps/cli` | `^2.13` | `tauri dev`, `tauri build` | Fixed | |
+| `@google/design.md` | `~0.5.0` | `design:lint` | Default | Alpha, so held to its minor version. It lints only; the theme export is the project's own script ([18](18-design-workflow.md#from-designmd-to-code)). Its package states no licence ([13](13-legal-and-distribution.md#licence-exceptions)) |
+| `yaml` | `^2.9` | Reads the front matter of `DESIGN.md` in the design scripts | Default | ISC, no dependencies |
 | `webdriverio` (with the `tauri-driver` crate, 2.2) | `^10.2` | End-to-end runs on a built app | Default | Only if spike S23 passes ([15](15-testing.md)). It needs Node 24.22.1 or newer: raise `engines.node` when it is adopted |
 
 Deliberately absent: a component workshop (Storybook, Ladle), because the gallery is a
@@ -80,19 +82,18 @@ Workspace dependencies. Crate versions are written as `major.minor`.
 |---|---|---|---|---|
 | `tauri`, `tauri-build` | 2.13, 2.8 | host | Fixed | Features `tray-icon`, `image-png`, added with the tray; the scaffold needs neither |
 | `tokio` | 1.55 | all | Fixed | |
-| `tokio-util`, `futures` | 0.7, 0.3 | engine, player, downloads | Fixed | Cancellation tokens, line framing for subprocess output |
+| `tokio-util`, `futures` | 0.7, 0.3 | tools, engine, player, downloads | Fixed | Cancellation tokens, tasks that end when their handle is dropped, line framing for subprocess output |
 | `serde`, `serde_json` | 1.0 | all | Fixed | |
 | `thiserror` | 2.0 | all | Fixed | One error enum per crate ([03](03-architecture.md)) |
 | `async-trait` | 0.1 | player, trackers, engine | Fixed | For traits used as `dyn` (`PlayerPort`, `Tracker`) |
 | `tracing`, `tracing-subscriber`, `tracing-appender` | 0.1, 0.3, 0.2 | all, host | Fixed, **checked** | The appender rotates by time only, so logs are one file per day ([10](10-errors-and-recovery.md#logs)) |
 | `sqlx` | 0.9 | storage | Fixed | [D15](17-decisions.md). `default-features = false`, features `sqlite-bundled`, `runtime-tokio`, `derive` (feature names read from the registry). `sqlite-bundled` compiles SQLite in and, unlike the wider `sqlite` feature, leaves run-time extension loading out. `derive` gives `#[derive(sqlx::FromRow)]` for row types. Queries use the runtime functions (`sqlx::query`, `query_as`, `query_scalar`), not the compile-time macros, so no database is needed to build. Migrations are run by Moonreel's own runner over `PRAGMA user_version` ([07](07-data-and-storage.md#migrations)), so sqlx's `migrate` and `macros` features stay off. Migration files are run with `sqlx::raw_sql` inside a transaction. In 0.9 SQL text must be a static string or be wrapped in `AssertSqlSafe`; the only such case is setting `PRAGMA user_version`, with a number the runner owns. Turned down: `rusqlite` (simpler and synchronous, but every call would need a blocking thread) |
-| `reqwest` | 0.13 | common (the one client, with the host allow-list of [15](15-testing.md#network-allow-list)); catalog, trackers, updates and tools call it | Fixed | `default-features = false`, features `json`, `query`, `form`, `rustls-no-provider`, `stream`, `socks`. One TLS stack, no system OpenSSL, which matters inside the AppImage. The crypto provider is ring, not aws-lc (see the next row). Certificates are checked against the system's own store. `socks` serves the `network.proxy` setting ([09](09-settings.md#advanced)) |
-| `rustls` | 0.23 | common | Fixed | `default-features = false`, features `ring`, `std`, `tls12`. Direct dependency only to install the provider, first thing in `run()`: building a client without one panics. ring, because the updater plugin installs it as well, so aws-lc would mean a second crypto library, a C compiler and NASM on Windows. **Known cost:** rustls marks its ring provider as deprecated since 0.23.48, because it has no post-quantum key exchange. The one call carries an `expect(deprecated)`; to change the choice, swap that call and the feature |
+| `reqwest` | 0.13 | common (the one client, with the host allow-list of [15](15-testing.md#network-allow-list)); catalog, trackers, updates and tools call it | Fixed | `default-features = false`, features `json`, `query`, `form`, `rustls`, `stream`, `socks`. One TLS stack, no system OpenSSL, which matters inside the AppImage. The crypto provider is aws-lc-rs ([G52](17-decisions.md)), which the `rustls` feature brings: it is the only one compiled in, so nothing is installed at start-up, `rustls` is not a direct dependency, and the post-quantum key exchange X25519MLKEM768 is offered first. It builds C code ([11](11-platforms-and-packaging.md#build)). `Cargo.lock` also lists ring and quinn, as optional dependencies that are never built; `cargo tree -i ring --target all` must find nothing. Certificates are checked against the system's own store. `socks` serves the `network.proxy` setting ([09](09-settings.md#advanced)) |
 | `url`, `semver`, `chrono` | 2.5, 1.0, 0.4 | several | Fixed | `chrono` with `default-features = false`, feature `clock` |
-| `sha2`, `hex` | 0.11, 0.4 | engine, updates, tools | Fixed | `hex` has had no release since 2021; it is a finished crate, so that is accepted |
+| `sha2`, `hex` | 0.11, 0.4 | engine, updates, tools; host tests | Fixed | `hex` has had no release since 2021; it is a finished crate, so that is accepted |
 | `minisign-verify` | 0.3 | updates | Fixed | Verification only; signing happens on the maintainer's machine ([12](12-updates.md#keys)) |
 | `keyring` | 4.2 | trackers | Fixed | The default feature set: Keychain on macOS, Credential Manager on Windows, Secret Service on Linux. 4.x has no per-platform switches; if spike S15 ([appendix B](appendix-b-open-spikes.md)) shows another Linux store is needed, the crate is replaced |
-| `process-wrap` | 11.1 | engine, player, downloads | Fixed | Features `tokio1`, `process-group`, `job-object`, `kill-on-drop`, `creation-flags`. A timeout calls `kill()` on the wrapped child, which kills the process group on Linux and macOS and the job on Windows. Dropping the child kills the whole job on Windows but only the group leader on Unix, so timeout and shutdown paths call `kill()` themselves. Replaces `command-group`, which has had no release since 2023 |
+| `process-wrap` | 11.1 | tools (the runner `engine` uses), player, downloads | Fixed | Features `tokio1`, `process-group`, `job-object`, `kill-on-drop`, `creation-flags`. A timeout calls `kill()` on the wrapped child, which kills the process group on Linux and macOS and the job on Windows. Dropping the child kills the whole job on Windows but only the group leader on Unix, so timeout and shutdown paths call `kill()` themselves. Replaces `command-group`, which has had no release since 2023 |
 | `which` | 8.0 | tools | Fixed | Finding programs on `PATH` |
 | `zip`, `tar`, `flate2`, `liblzma` | 9.10, 0.4, 1.1, 0.4 | tools | Default | Unpacking managed tools. `zip` with `default-features = false` and only the deflate feature the pinned archives need: its default set pulls in bzip2, whose licence is not on the allowed list. `liblzma` replaces `xz2` (no release since 2022). 7z is needed as well if spike S3 keeps the Git for Windows portable build, which is a self-extracting 7-Zip archive ([11](11-platforms-and-packaging.md)), or if the pinned mpv build for Windows is one: then add `sevenz-rust2` 0.30 in P5 |
 | `libmpv2` | 7.0 | player | Fixed | Feature `render` for the in-window back end. The crate links libmpv at build time and bundles nothing: every build machine needs the libmpv link library, and a missing library at run time is prevented by packaging, not by the start-up check. LGPL-2.1, compatible with GPL-3.0-or-later. The only crate that needs `unsafe` at its edge |
@@ -110,7 +111,7 @@ Tauri plugins (crates only):
 |---|---|---|
 | `tauri-plugin-single-instance` | 2.5; feature `deep-link` added with the tracker sign-in | Registered first. A second start hands its arguments, including a `moonreel://` link, to the running app (**checked**) |
 | `tauri-plugin-deep-link` | 2.6 | The `moonreel://` scheme for tracker sign-in. `register_all()` on every start on Linux and Windows covers AppImage and portable builds; it rewrites the entry only when the executable path changed, and on Linux it needs `xdg-mime` (a failure is logged and the paste fallback applies). It is not called on macOS, where it returns an error and the bundle's `Info.plist` is used (**checked**) |
-| `tauri-plugin-updater` | 2.14 | App updates ([12](12-updates.md#the-app)). The restart afterwards is Tauri core's (`AppHandle::request_restart()`); the process plugin is not used, because it only exposes commands to the page |
+| `tauri-plugin-updater` | 2.14 | App updates ([12](12-updates.md#the-app)). `default-features = false` and no features (read from the source of 2.14.1; not compiled yet). The default `rustls-tls` brings ring back; without it the plugin shares the `reqwest` above and so its TLS. The default `system-proxy` would also switch system proxies on for Moonreel's own client, and the default `zip` only serves compressed bundles in the Tauri 1 format. The restart afterwards is Tauri core's (`AppHandle::request_restart()`); the process plugin is not used, because it only exposes commands to the page |
 | `tauri-plugin-dialog` | 2.9 | Folder and file pickers, opened from Rust |
 | `tauri-plugin-opener` | 2.7 | Open a web page or a folder in the OS, from Rust only. Built with `open_js_links_on_click(false)`, so the plugin injects no script into the page |
 | `tauri-plugin-notification` | 2.8 | Download finished, new episode |
@@ -118,7 +119,8 @@ Tauri plugins (crates only):
 
 Development and test crates: `wiremock` 0.6 (fake HTTP servers), `insta` 1.49 (snapshots
 of parsed engine output and generated command lines), `proptest` 1.12 (the title
-normaliser and the file-name sanitiser), `tempfile` 3.27. Tools installed in CI:
+normaliser and the file-name sanitiser), `tempfile` 3.27 (`crates/engine` also needs it in the
+app, for the folder of a fallback run and for replacing a file in one step). Tools installed in CI:
 `cargo-nextest` 0.9, `cargo-deny` 0.22, ShellCheck.
 
 Workspace lint rules, set once in `[workspace.lints]`:
@@ -145,11 +147,16 @@ struct breaks the TypeScript build.
 3. `npm run gen:types` runs the export tests (`cargo test export_bindings`). The files
    are committed. CI regenerates them and fails on a difference.
 4. `npm run gen:commands` reads `tauri::generate_handler![…]` and writes
-   `src/api/commands.generated.ts`; a Rust test asserts it is current.
+   `src/api/commands.generated.ts`. A Rust test asserts that it is current, and that
+   `src-tauri/build.rs` and the main window's capability name the same commands.
 5. `src/api/commands/<module>.ts` holds one hand-written wrapper per command, typed with
    the generated types. A type-level check (`satisfies Record<CommandName, …>`) fails the
-   build when a command has no wrapper or a wrapper has no command.
-6. Event names and payloads follow the same two steps.
+   build when a command has no wrapper or a wrapper has no command. The same holds for the
+   fixtures in `src/api/mocks/`: a command without one fails the build.
+6. `npm run gen:commands` also writes `src/api/events.generated.ts`, from the
+   `const …_EVENT: &str` lines of the Rust code. The payload of each event is a generated
+   type, assigned to its name by hand in `src/api/events.ts`; the type check fails when an
+   event has none.
 
 Turned down: `tauri-specta`, which would generate the wrappers too. Its version 2 is
 still a release candidate (2.0.0-rc.30 on 2026-12-09; the last stable release, 1.0.2, is
@@ -165,10 +172,13 @@ fixture files in `src/api/mocks/`. Images come from fixtures too
 ([03](03-architecture.md#images)).
 
 - It is how an agent, a design review or a contributor without the system packages sees
-  every screen and state.
+  every screen and state. `?mock=` before the route picks named states, several joined by
+  commas (`/?mock=limited#/search?q=a`): the names are in
+  `src/api/mocks/scenarios.ts`, and the screen tests use the same ones.
 - The same fixtures feed component tests, so a screen and its test cannot drift apart.
-- It is chosen by `import.meta.env.DEV && import.meta.env.VITE_MOCK_IPC === '1'`, set only
-  by the `dev:mock` script. The mock transport and the fixtures are loaded through a
+- It is chosen by `import.meta.env.DEV && import.meta.env.VITE_MOCK_IPC === '1'`. The
+  variable is set only in `.env.mock`, which `dev:mock` loads (`vite --mode mock`), so the
+  script works in every shell. The mock transport and the fixtures are loaded through a
   dynamic `import()` inside that branch, so a release build drops them. A test asserts
   that no fixture ends up in `dist/`.
 
@@ -179,11 +189,12 @@ Each is run once, after the last edit, for the areas the change touched.
 | Changed | Run |
 |---|---|
 | Rust | `cargo fmt --all`, then `cargo clippy --workspace --all-targets --all-features -- -D warnings`, then the affected tests; the whole workspace with `cargo nextest run --workspace --all-features` |
+| `src-tauri/` | Also `cargo nextest run -p moonreel-desktop`: without features, which `--all-features` cannot test ([15](15-testing.md#end-to-end)) |
 | Types that cross IPC, or a command | `npm run gen:types`, `npm run gen:commands` |
 | `src/`, scripts, frontend configuration | `npm run lint`, `npm run typecheck`, `npm test`, `npm run format:check` |
 | `engine/` shell files | `sh -n`, ShellCheck, the shell-fixture tests ([15](15-testing.md)) |
 | `src/locales/` | `npm run i18n:check` |
-| `DESIGN.md` | `npm run design:check`, `npm run design:contrast` ([18](18-design-workflow.md)) |
+| `DESIGN.md` | `npm run design:lint`, `npm run design:check`, `npm run design:contrast` ([18](18-design-workflow.md)) |
 | `skills/` or `skills-lock.json` | `npm run skills:check` |
 | A dependency | `cargo deny check`, `npm run licenses:check` |
 
@@ -241,7 +252,7 @@ skill):
 1. Read every file of the skill at the commit to be pinned. Turn it down for any reason
    listed in D18.
 2. Install from that commit, not from the default branch:
-   `DISABLE_TELEMETRY=1 npx --yes skills@1.9.0 add https://github.com/<owner>/<repo>/tree/<commit> -s <skill> -a claude-code -a antigravity -y`
+   `DISABLE_TELEMETRY=1 npx --yes skills@1.9.0 add https://github.com/<account>/<repo>/tree/<commit> -s <skill> -a claude-code -a antigravity -y`
 3. Write down in D18 what it is for and where it does not apply.
 4. Run `node scripts/skills.mjs check`.
 
@@ -272,6 +283,10 @@ Looked at again at the start of each roadmap phase:
 - `oxfmt` reaching 1.0 (it would replace Prettier and keep lint and format in one tool).
 - The React Compiler, once it is proven with this Vite and React plugin line.
 
+Last looked on 2026-12-26: Tauri 3 is at 3.0.0-alpha.7, `tauri-specta` 2 is still a release
+candidate (rc.30), `keyring` 5 is still an alpha, `oxfmt` is at 0.84 and the React
+Compiler's Babel plugin has a 1.0.0. Nothing here changes a choice.
+
 ## What "checked" covered
 
 Read in current documentation on 2026-12-25: React Router's data-mode routers
@@ -281,4 +296,13 @@ Tauri 2's single-instance plugin with its `deep-link` feature, runtime scheme
 registration, and `mockIPC`; `ts-rs` export settings; `tracing-appender` rotation and
 `max_log_files`. Feature names for `reqwest`, `process-wrap` and `libmpv2` were read
 from the registry. The skills commands in [Agent skills](#agent-skills) were run on
-2026-12-25. Nothing else here has been compiled or run.
+2026-12-25.
+
+Read on 2026-12-26, then compiled and tested: `ts-rs` 12 (documentation and source), the TLS
+features of `reqwest` 0.13 and `rustls` 0.23 (documentation and source), Tauri's
+event mocking (source of `@tauri-apps/api`), TanStack Query's `networkMode` and `retry`,
+and Vite's modes. TanStack Query's `query` (which replaces `fetchQuery` and
+`ensureQueryData`) and query cancellation, TanStack Virtual's `useVirtualizer`,
+Zustand's store and `getInitialState`, and Base UI's Slider, Popover, Radio Group and
+Checkbox were read and compiled on the same day. Apart from what the lock files hold, nothing here has been compiled or
+run.

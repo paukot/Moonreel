@@ -7,7 +7,7 @@ license: GPL-3.0-or-later
 # Engine pack change
 
 The rules for what Moonreel owns around ani-cli: the bridge, the menu stand-ins, engine
-packs, the manifest and the fixtures. No product code exists yet, so each
+packs, the manifest and the fixtures. Each
 rule names its source (D.. and G.. are in docs/17). Hand off by name: Rust mechanics to
 `rust-host-work`; commands, settings and migrations to `tauri-ipc-feature`; strings to
 `i18n-strings`; the choice of a managed tool or a CI action to `dependency-change`.

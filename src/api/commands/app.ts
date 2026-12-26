@@ -7,5 +7,7 @@ import { invoke } from '../ipc';
 export const appCommands = {
   app_bootstrap: () => invoke<Bootstrap>('app_bootstrap'),
   app_log: (level: LogLevel, message: string) => invoke<null>('app_log', { level, message }),
+  /** Ends the app and what plays in it. The answer may never come. */
+  app_quit: () => invoke<null>('app_quit'),
   app_set_host_strings: (map: Record<string, string>) => invoke<null>('app_set_host_strings', { map }),
 } satisfies Partial<Record<CommandName, unknown>>;

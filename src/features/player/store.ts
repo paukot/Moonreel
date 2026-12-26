@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The mirror of the playback session, and what only the page knows about it.
+import { create } from 'zustand';
+import type { AnilistId } from '../../api/bindings/AnilistId';
+import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
+import type { LocalId } from '../../api/bindings/LocalId';
+import type { Mode } from '../../api/bindings/Mode';
+import type { NextOffer } from '../../api/bindings/NextOffer';
+import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
+import type { WantedShow } from '../../api/bindings/WantedShow';
+
+/** An episode that a Play control asks for. */
+export interface Wish {
+  show: WantedShow;
+  title: string;
+  episode: EpisodeNumber;
+  mode: Mode;
+}
+
+interface PlayerState {
+  /** Null before the first session. */
+  snapshot: PlayerSnapshot | null;
+  /** The next episode on offer, and when the offer runs out. */
+  offer: (NextOffer & { until: number }) | null;
+  /** The session this page started: the host does not say which show a local ID was. */
+  asked: { session: number; wish: Wish } | null;
+  /** Waits for the answer to the resume question. */
+  question: (Wish & { position: number }) | null;
+  /** The shows that a resolve has given an AniList ID while this page was open. */
+  named: Partial<Record<LocalId, AnilistId>>;
+}
+
+export const usePlayerStore = create<PlayerState>()(() => ({
+  snapshot: null,
+  offer: null,
+  asked: null,
+  question: null,
+  named: {},
+}));

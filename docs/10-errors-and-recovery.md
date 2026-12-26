@@ -34,7 +34,8 @@
 | Situation | What Moonreel does by itself |
 |---|---|
 | Bridge reports a mismatch (exit 70) | Marks the pack fallback-only, repeats the operation once in fallback mode |
-| Stream fails to load or dies mid-play | Resolves again once, reloads, seeks back |
+| A show is no longer where its search result was (fallback mode) | Searches for it once more by its title and repeats the operation once at the new address ([04](04-engine-ani-cli.md#an-address-of-the-other-mode)) |
+| Stream fails to load, dies mid-play or ends [too early](05-player.md#when-a-stream-dies-mid-play) | Resolves again once and reloads at the same position |
 | Preferred back end will not start | Falls back embedded → mpv → IINA → VLC, with a toast |
 | In-window player crashed at start last time | Uses an external back end and explains once |
 | Download job fails | Retries per `downloads.retries` with growing waits, except for the codes marked "no" below |
@@ -73,11 +74,17 @@ are stable; never rename one, add a new one instead.
 | `engine.upstream_failed` | | Something went wrong in the source script. | Retry; counts toward the health banner |
 | `engine.internal` | | Something went wrong inside Moonreel. | [Export diagnostics] |
 
+One more code has no row because it is never shown: `engine.cancelled` ends an operation that
+the app itself stopped, such as a search replaced by a newer one.
+
+`engine.source_changed` is no error either: it is the code of the health banner
+([04](04-engine-ani-cli.md#health)).
+
 ### player
 
 | Code | Params | Message | Action |
 |---|---|---|---|
-| `player.no_backend` | | No video player was found. | Opens Tools |
+| `player.no_backend` | `reason`, `command`, `family` | No video player was found. | Opens Tools |
 | `player.backend_start_failed` | `backend` | {backend} did not start. | Automatic fallback; toast names the one used |
 | `player.embedded_init_failed` | | The built-in player could not start on this system. Moonreel will use {backend} instead. | [Try again] in Settings → Players |
 | `player.load_failed` | | The stream could not be loaded. | Retry; [Play with…] |

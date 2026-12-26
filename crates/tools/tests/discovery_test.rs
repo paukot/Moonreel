@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(unix)]
+#![allow(clippy::unwrap_used)]
+
+use std::collections::HashMap;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use moonreel_tools::discovery::{Discovery, Origin, Tool, ToolState};
+use moonreel_tools::process::Processes;
+use moonreel_tools::version::Version;
+use tempfile::TempDir;
+
+/// Writes a program that prints `answer`, and adds a line to `<path>.calls` per run.
+fn program(folder: &Path, name: &str, answer: &str) -> PathBuf {
+    fs::create_dir_all(folder).unwrap();
+    let path = folder.join(name);
+    let calls = path.with_extension("calls");
+    let script = format!("#!/bin/sh\necho run >> '{}'\n{answer}\n", calls.display());
+    fs::write(&path, script).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+fn calls(program: &Path) -> usize {
+    fs::read_to_string(program.with_extension("calls"))
+        .unwrap_or_default()
+        .lines()
+        .count()
+}
+
+fn discovery(root: &TempDir, folders: &[&str], user: &[(Tool, &Path)]) -> Discovery {
+    let search_path = std::env::join_paths(folders.iter().map(|name| root.path().join(name)));
+    Discovery::new(
+        Processes::default(),
+        search_path.unwrap(),
+        Vec::new(),
+        root.path().to_owned(),
+        user_paths(user),
+    )
+}
+
+fn user_paths(user: &[(Tool, &Path)]) -> HashMap<Tool, PathBuf> {
+    user.iter()
+        .map(|(tool, path)| (*tool, path.to_path_buf()))
+        .collect()
+}
+
+fn path_of(state: &ToolState) -> &Path {
+    state.path().unwrap()
+}
+
+#[tokio::test]
+async fn the_users_path_comes_before_path() {
+    let root = TempDir::new().unwrap();
+    program(&root.path().join("bin"), "mpv", "echo mpv 0.40.0");
+    let own = program(&root.path().join("own"), "my-mpv", "echo mpv 0.38.0");
+
+    let state = discovery(&root, &["bin"], &[(Tool::Mpv, &own)])
+        .find(Tool::Mpv)
+        .await;
+
+    let ToolState::Found(found) = state else {
+        panic!("{state:?}")
+    };
+    assert_eq!(found.path, own);
+    assert_eq!(found.origin, Origin::User);
+    assert_eq!(found.version, Some(Version(0, 38, 0)));
+}
+
+#[tokio::test]
+async fn a_copy_that_is_too_old_or_broken_is_passed_over() {
+    let root = TempDir::new().unwrap();
+    let own = program(&root.path().join("own"), "mpv", "exit 1");
+    program(&root.path().join("old"), "mpv", "echo mpv 0.34.1");
+    let good = program(&root.path().join("new"), "mpv", "echo mpv v0.41.0");
+
+    let state = discovery(&root, &["old", "new"], &[(Tool::Mpv, &own)])
+        .find(Tool::Mpv)
+        .await;
+
+    assert_eq!(path_of(&state), good);
+}
+
+#[tokio::test]
+async fn only_old_copies_are_reported_as_too_old() {
+    let root = TempDir::new().unwrap();
+    let old = program(&root.path().join("bin"), "mpv", "echo mpv 0.34.1");
+
+    let state = discovery(&root, &["bin"], &[]).find(Tool::Mpv).await;
+
+    let ToolState::TooOld { found, minimum } = state else {
+        panic!("{state:?}")
+    };
+    assert_eq!(found.path, old);
+    assert_eq!(minimum, Version(0, 35, 0));
+}
+
+#[tokio::test]
+async fn a_build_without_a_version_number_is_accepted() {
+    let root = TempDir::new().unwrap();
+    program(&root.path().join("bin"), "mpv", "echo mpv git-abcdef");
+
+    let state = discovery(&root, &["bin"], &[]).find(Tool::Mpv).await;
+
+    assert!(matches!(state, ToolState::Found(found) if found.version.is_none()));
+}
+
+#[tokio::test]
+async fn curl_impersonate_follows_the_order_of_the_names() {
+    let root = TempDir::new().unwrap();
+    program(&root.path().join("a"), "curl_ff117", "echo curl 8.1.0");
+    let first = program(&root.path().join("b"), "curl_chrome136", "echo curl 8.2.0");
+
+    let state = discovery(&root, &["a", "b"], &[])
+        .find(Tool::CurlImpersonate)
+        .await;
+
+    assert_eq!(path_of(&state), first);
+}
+
+#[tokio::test]
+async fn the_shell_is_found_without_being_run() {
+    let root = TempDir::new().unwrap();
+    let sh = program(&root.path().join("bin"), "sh", "exit 2");
+
+    let state = discovery(&root, &["bin"], &[]).find(Tool::Sh).await;
+
+    assert_eq!(path_of(&state), sh);
+    assert_eq!(calls(&sh), 0);
+}
+
+#[tokio::test]
+async fn answers_are_kept_until_a_refresh() {
+    let root = TempDir::new().unwrap();
+    let discovery = discovery(&root, &["bin"], &[]);
+    assert_eq!(discovery.find(Tool::Mpv).await, ToolState::Missing);
+
+    let mpv = program(&root.path().join("bin"), "mpv", "echo mpv 0.41.0");
+    assert_eq!(discovery.find(Tool::Mpv).await, ToolState::Missing);
+
+    discovery.refresh(user_paths(&[])).await;
+    assert_eq!(path_of(&discovery.find(Tool::Mpv).await), mpv);
+    discovery.find(Tool::Mpv).await;
+    assert_eq!(calls(&mpv), 1);
+}
+
+#[tokio::test]
+async fn a_missing_folder_is_not_taken_for_a_missing_tool() {
+    let root = TempDir::new().unwrap();
+    let mpv = program(&root.path().join("bin"), "mpv", "echo mpv 0.41.0");
+    let parent = root.path().join("cache");
+    let discovery = Discovery::new(
+        Processes::default(),
+        root.path().join("bin").into(),
+        Vec::new(),
+        parent.join("scratch"),
+        HashMap::new(),
+    );
+
+    // While a file is in the way the folder cannot be made. That answer is not kept.
+    fs::write(&parent, "").unwrap();
+    discovery.find(Tool::Mpv).await;
+
+    fs::remove_file(&parent).unwrap();
+    assert_eq!(path_of(&discovery.find(Tool::Mpv).await), mpv);
+}

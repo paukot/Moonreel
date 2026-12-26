@@ -32,6 +32,7 @@ colors:
   focus: "#E9D8A6"
   scrim: "#05070CB8"
   video: "#000000"
+  on-video: "#FFFFFF"
   light:
     canvas: "#F5F6F9"
     surface-1: "#EEF0F5"
@@ -49,7 +50,7 @@ colors:
     accent: "#7A5F12"
     accent-hover: "#6A520E"
     accent-pressed: "#5A450B"
-    accent-subtle: "#7A5F121F"
+    accent-subtle: "#7A5F121E"
     on-accent: "#FFFFFF"
     info: "#1F5FD1"
     success: "#17794A"
@@ -58,6 +59,8 @@ colors:
     on-danger: "#FFFFFF"
     focus: "#7A5F12"
     scrim: "#151A2466"
+fonts:
+  sans: '"Manrope Variable", "Manrope", "Noto Sans", "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK JP", "Noto Sans CJK SC", system-ui, sans-serif'
 typography:
   display:
     fontFamily: Manrope
@@ -130,8 +133,30 @@ motion:
   duration-fast: 120ms
   duration-base: 180ms
   duration-slow: 260ms
+  duration-shimmer: 1600ms
   easing-standard: cubic-bezier(0.2, 0, 0, 1)
   easing-exit: cubic-bezier(0.4, 0, 1, 1)
+  reduced:
+    duration-fast: 0ms
+    duration-base: 0ms
+    duration-slow: 100ms
+shadows:
+  raised: 0 8px 24px rgb(0 0 0 / 0.45)
+  dialog: 0 16px 48px rgb(0 0 0 / 0.55)
+  light:
+    raised: 0 8px 24px rgb(21 26 36 / 0.12)
+    dialog: 0 16px 48px rgb(21 26 36 / 0.18)
+controller:
+  typography:
+    display: { fontSize: 40px, lineHeight: 48px }
+    title-lg: { fontSize: 32px, lineHeight: 40px }
+    title: { fontSize: 24px, lineHeight: 32px }
+    heading: { fontSize: 20px, lineHeight: 28px }
+    body-lg: { fontSize: 18px, lineHeight: 28px }
+    body: { fontSize: 16px, lineHeight: 24px }
+    label: { fontSize: 16px, lineHeight: 24px }
+    numeric: { fontSize: 16px, lineHeight: 24px }
+    caption: { fontSize: 14px, lineHeight: 20px }
 components:
   button-primary:
     backgroundColor: "{colors.accent}"
@@ -247,7 +272,8 @@ components:
     textColor: "{colors.text-muted}"
     typography: "{typography.caption}"
     rounded: "{rounded.md}"
-    size: 56px
+    height: 56px
+    width: 64px
   nav-rail-item-current:
     backgroundColor: "{colors.accent-subtle}"
     textColor: "{colors.accent}"
@@ -319,34 +345,45 @@ no copied layouts.
 | `on-danger` | Text on a danger fill |
 | `focus` | The focus ring |
 | `scrim` | Dims the page behind a dialog; the gradient behind text on images |
-| `video` | Letterbox bars and the player backdrop |
+| `video` | Letterbox bars and the player backdrop; the disc behind a control that lies on art or video, at 40 % |
+| `on-video` | Icons on that disc, at 90 %. White in both themes, because what lies under it is never themed |
 
 ### Measured contrast
 
-Ratios computed with the WCAG formula. Only the pairs in this table may be used for text
-or for the parts of a control a person must see.
+Ratios computed with the WCAG formula and rounded to one decimal. Only the pairs in these
+tables may be used for text or for the parts of a control a person must see.
+`npm run design:contrast` recomputes every one. "over" names what lies under a
+see-through token.
 
 | Pair (dark) | Ratio | Passes |
 |---|---|---|
-| `text` on `canvas` / `surface-2` / `surface-4` | 15.8 / 14.3 / 12.0 | AAA |
-| `text-secondary` on `canvas` / `surface-2` / `surface-4` | 8.8 / 8.0 / 6.7 | AA (AAA on the first two) |
-| `text-muted` on `canvas` / `surface-2` / `surface-3` / `surface-4` | 6.5 / 5.9 / 5.6 / 4.9 | AA |
-| `accent` on `canvas` / `surface-2` / `surface-4` / `selected` | 13.5 / 12.2 / 10.2 / 9.3 | AAA |
+| `text` on `canvas` / `surface-1` / `surface-2` / `surface-3` / `surface-4` / `selected` | 15.8 / 14.9 / 14.3 / 13.5 / 12.0 / 10.9 | AAA |
+| `text-secondary` on `canvas` / `surface-1` / `surface-2` / `surface-3` / `surface-4` / `selected` | 8.8 / 8.3 / 8.0 / 7.6 / 6.7 / 6.1 | AA (AAA on the first four) |
+| `text-muted` on `canvas` / `surface-1` / `surface-2` / `surface-3` / `surface-4` / `selected` | 6.5 / 6.1 / 5.9 / 5.6 / 4.9 / 4.5 | AA |
+| `accent` on `canvas` / `surface-1` / `surface-2` / `surface-3` / `surface-4` / `selected` | 13.5 / 12.7 / 12.2 / 11.5 / 10.2 / 9.3 | AAA |
+| `accent` on `accent-subtle` over `canvas` / `surface-1` / `surface-2` / `surface-4` | 10.4 / 9.6 / 9.1 / 7.5 | AAA |
 | `on-accent` on `accent` / `accent-hover` / `accent-pressed` | 11.9 / 13.5 / 9.9 | AAA |
+| `info` / `success` / `warning` / `danger` on `canvas` | 9.2 / 11.1 / 11.3 / 8.4 | AA or better |
 | `info` / `success` / `warning` / `danger` on `surface-2` | 8.3 / 10.1 / 10.3 / 7.6 | AA or better |
+| `info` / `success` / `warning` / `danger` on `surface-4` | 7.0 / 8.4 / 8.6 / 6.4 | AA or better |
 | `on-danger` on `danger` | 8.0 | AAA |
-| `control-border` on `canvas` / `surface-2` | 3.5 / 3.2 | 3:1 for control boundaries |
+| `control-border` on `canvas` / `surface-1` / `surface-2` | 3.5 / 3.3 / 3.2 | 3:1 for control boundaries |
 | `border` and `border-strong` on any surface | under 3 | Decorative only; never the sole boundary of a control |
 
 | Pair (light) | Ratio | Passes |
 |---|---|---|
-| `text` on `canvas` / `surface-2` | 16.1 / 17.4 | AAA |
-| `text-secondary` on `canvas` | 6.9 | AA |
-| `text-muted` on `canvas` / `surface-2` | 5.1 / 5.5 | AA |
-| `accent` on `canvas` / `surface-2` / `surface-3` | 5.6 / 6.1 / 5.1 | AA |
-| `on-accent` on `accent` | 6.1 | AA |
-| `info` / `success` / `warning` / `danger` on `canvas` | 5.4 / 5.0 / 5.5 / 6.1 | AA |
-| `control-border` on `canvas` / `surface-2` | 3.4 / 3.6 | 3:1 for control boundaries |
+| `text` on `canvas` / `surface-1` / `surface-2` / `surface-3` / `surface-4` / `selected` | 16.1 / 15.3 / 17.4 / 14.7 / 17.4 / 14.1 | AAA |
+| `text-secondary` on `canvas` / `surface-1` / `surface-2` / `surface-3` / `surface-4` / `selected` | 7.0 / 6.6 / 7.5 / 6.4 / 7.5 / 6.1 | AA |
+| `text-muted` on `canvas` / `surface-1` / `surface-2` / `surface-3` / `surface-4` | 5.1 / 4.8 / 5.5 / 4.6 / 5.5 | AA |
+| `accent` on `canvas` / `surface-1` / `surface-2` / `surface-3` / `surface-4` / `selected` | 5.6 / 5.3 / 6.0 / 5.1 / 6.0 / 4.9 | AA |
+| `accent` on `accent-subtle` over `canvas` / `surface-1` / `surface-2` / `surface-4` | 4.8 / 4.5 / 5.1 / 5.1 | AA |
+| `on-accent` on `accent` / `accent-hover` / `accent-pressed` | 6.0 / 7.4 / 9.2 | AA |
+| `info` / `success` / `warning` / `danger` on `canvas` | 5.4 / 5.0 / 5.5 / 6.0 | AA |
+| `info` / `success` / `warning` / `danger` on `surface-2` | 5.8 / 5.4 / 5.9 / 6.5 | AA |
+| `info` / `success` / `warning` / `danger` on `surface-4` | 5.8 / 5.4 / 5.9 / 6.5 | AA |
+| `on-danger` on `danger` | 6.5 | AA |
+| `control-border` on `canvas` / `surface-1` / `surface-2` | 3.4 / 3.2 / 3.6 | 3:1 for control boundaries |
+| `border` and `border-strong` on any surface | under 3 | Decorative only; never the sole boundary of a control |
 
 `text-disabled` is exempt from contrast rules, so it may only ever label something that
 is truly disabled.
@@ -366,12 +403,9 @@ is not allowed.
 ## Typography
 
 **Manrope** for everything, bundled with the app (SIL Open Font License), weights 500,
-600 and 700. No second typeface. Fallback stack for scripts Manrope lacks:
-
-```
-"Manrope", "Noto Sans", "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "PingFang SC",
-"Microsoft YaHei", "Noto Sans CJK JP", "Noto Sans CJK SC", system-ui, sans-serif
-```
+600 and 700. No second typeface. The fallback stack for scripts Manrope lacks is
+`fonts.sans` in the front matter; it starts with `Manrope Variable`, the name the bundled
+font file declares.
 
 | Style | Use |
 |---|---|
@@ -395,8 +429,8 @@ Rules:
 - Lines of running text (synopsis, dialogs) are at most 72 characters wide.
 - Titles clamp to two lines on cards and one line in rows, with the full title in a
   tooltip.
-- In controller mode every style steps up one size: `caption` → 14 px, `body` →
-  `body-lg`, `label` → 16 px, `title` → 24 px.
+- In controller mode every style steps up one size (`controller.typography` in the front
+  matter): `caption` → 14 px, `body` → 16 px, `label` → 16 px, `title` → 24 px.
 
 ## Layout
 
@@ -430,6 +464,7 @@ Depth is shown by lighter surfaces, not by heavy shadows.
 
 In the light theme the shadows are `0 8px 24px rgba(21, 26, 36, 0.12)` and
 `0 16px 48px rgba(21, 26, 36, 0.18)`, and raised layers also get a `border` hairline.
+The front matter holds both sets as `shadows`.
 
 No blur effects (`backdrop-filter`) anywhere. They are expensive on a Steam Deck and
 break the transparent player region
@@ -456,6 +491,7 @@ break the transparent player region
 | `duration-fast` (120 ms) | Hover, press, focus ring, toggles |
 | `duration-base` (180 ms) | Menus, tooltips, toasts, tab changes, card scale on focus |
 | `duration-slow` (260 ms) | Dialogs, drawers, the mini player shrinking, route cross-fades |
+| `duration-shimmer` (1600 ms) | One pass of the loading shimmer |
 | `easing-standard` | Things entering or moving |
 | `easing-exit` | Things leaving |
 
@@ -507,8 +543,9 @@ keyboard and controller, the states listed, and a controller size.
 | Toast | info, success, warning, danger | | Icon, text, optional single action |
 | Banner | info, warning, blocking | | One line, one primary action, at most one secondary text link, optional dismiss |
 | Tooltip | | | 500 ms delay for pointer; shown immediately on keyboard focus |
+| Popover | | open | Controls that do not fit beside their trigger. `surface-4`, level 3 elevation, opens above; Escape closes and returns focus |
 | Progress bar, spinner, skeleton | | | Skeletons use `surface-3` on `surface-2` |
-| Nav rail item | | rest, hover, current, focus | Icon over a caption label |
+| Nav rail item | | rest, hover, current, focus | Icon over a caption label; at least 56 px tall, 64 px wide so that the longest label fits |
 | Now-playing bar, mini player | | | Level 3 elevation |
 | Player controls | | visible, hidden | White on a bottom `scrim` gradient; the only place text sits directly on video |
 | Hint bar | | | Button glyph plus verb, `caption` style, on `surface-1` |

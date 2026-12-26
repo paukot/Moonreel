@@ -104,12 +104,18 @@ change needs is in [docs/19](docs/19-stack.md#checks-before-a-change-is-done).
 
 ```bash
 npm run tauri dev                              # the app, with hot reload
+npm run dev:mock                               # the interface in a browser, no host
+npm run gen:types && npm run gen:commands      # after a change to what crosses IPC
 npm run tauri build -- --debug --no-bundle     # the shipped CSP, with dev tools
+node scripts/e2e-pack.mjs ok                   # try the real app on a made-up engine (docs/15)
 npm run lint && npm run typecheck && npm test
 npm run format:check                           # `npm run format` writes
+npm run i18n:check                             # after a change to src/locales/
+npm run design:lint && npm run design:check && npm run design:contrast   # after DESIGN.md
 cargo fmt --all
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo nextest run --workspace --all-features --locked
+cargo nextest run -p moonreel-desktop --locked   # a normal build ignores the test overrides
 cargo deny check && npm run licenses:check
 npm run skills:check                           # `skills:install` after cloning
 ```
@@ -152,8 +158,10 @@ npm run skills:check                           # `skills:install` after cloning
 - Files are written impersonally: they do not name or describe a person.
 - Code, comments, documents and commit messages are in English. Conventional Commits
   with a scope: `feat(engine): …`, `docs(player): …`.
-- Work on `dev`; `main` only receives releases. Never push, tag or publish without an
-  explicit request.
+- Work on `dev`. `main` is the default branch and takes `dev` as one merge commit each time a
+  version is finished, never single changes, and each has its entry in
+  [CHANGELOG.md](CHANGELOG.md) ([docs/12](docs/12-updates.md#changelog)). Never merge into
+  it, push, tag or publish without an explicit request.
 - Stage files by path, never `git add .` or `-A`. One commit does one thing and leaves the
   project working. No agent credit lines in commits or pull requests.
 
@@ -162,13 +170,14 @@ npm run skills:check                           # `skills:install` after cloning
 Never edit these by hand. Run the command and commit the result with the change that
 caused it.
 
-| Files                             | Made by                                                                                         |
-| --------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `src/api/bindings/`               | `npm run gen:types`                                                                             |
-| `src/api/commands.generated.ts`   | `npm run gen:commands`                                                                          |
-| `src/styles/theme.generated.css`  | the theme script ([docs/18-design-workflow.md](docs/18-design-workflow.md#the-generated-theme)) |
-| `package-lock.json`, `Cargo.lock` | npm and Cargo                                                                                   |
-| `skills-lock.json`                | the `skills` tool ([docs/19-stack.md](docs/19-stack.md#agent-skills))                           |
+| Files                             | Made by                                                                                                |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `src/api/bindings/`               | `npm run gen:types`                                                                                    |
+| `src/api/commands.generated.ts`   | `npm run gen:commands`                                                                                 |
+| `src/api/events.generated.ts`     | `npm run gen:commands`                                                                                 |
+| `src/styles/theme.generated.css`  | `npm run design:export` ([docs/18-design-workflow.md](docs/18-design-workflow.md#the-generated-theme)) |
+| `package-lock.json`, `Cargo.lock` | npm and Cargo                                                                                          |
+| `skills-lock.json`                | the `skills` tool ([docs/19-stack.md](docs/19-stack.md#agent-skills))                                  |
 
 ## When documents and reality disagree
 

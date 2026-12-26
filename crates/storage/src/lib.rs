@@ -6,10 +6,16 @@
 mod database;
 mod error;
 mod migrate;
+mod packs;
+mod progress;
 pub mod settings;
+mod sources;
 
 pub use database::Database;
 pub use error::StorageError;
+pub use packs::{HealthRow, PackRow};
+pub use progress::{EpisodeProgress, HistoryEvent, Position};
+pub use sources::StoredSource;
 
 #[cfg(test)]
 #[path = "migrate_test.rs"]

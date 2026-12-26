@@ -105,7 +105,8 @@ fetched by ID.
 
 By the time a playback session reaches the Loading state, the AniList ID is known in both
 modes. If it is not (a history line without an `al:` ID), playback continues, nothing is
-recorded, and a toast says progress cannot be saved for this show.
+recorded, and a toast (`player.progress_not_saved`, once per session) says progress cannot be
+saved for this show.
 
 ### Shows that are not identified yet
 
@@ -122,8 +123,8 @@ A fallback-mode result that title matching left unmatched lives only in
 When the ID becomes known: a `shows` row is created (from AniList, or as a stub holding
 only the ID and the source's title, in `title_romaji` with `fetched_at = 0`, when AniList is
 unreachable, to be filled in later),
-the source ref is stored with `verified = true`, the `unmatched_shows` row is deleted,
-and the page replaces its route with `/show/:anilistId` without adding a history entry.
+the source ref is stored with `verified = true`, every `unmatched_shows` row that leads to
+the show is deleted, and the page replaces its route with `/show/:anilistId` without adding a history entry.
 The in-memory episode list moves with it.
 
 **Re-match ("Wrong show?")** on the show page offers two fixes: pick a different AniList

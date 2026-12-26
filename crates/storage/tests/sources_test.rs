@@ -1,0 +1,274 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#![allow(clippy::unwrap_used)]
+
+use moonreel_common::ids::{
+    AnilistId, EpisodeNumber, LocalId, MalId, Mode, SourceRef, SourceRefKind, SourceShow,
+};
+use moonreel_storage::{Database, HealthRow, PackRow};
+use sqlx::sqlite::SqliteConnectOptions;
+use sqlx::{ConnectOptions, SqliteConnection};
+use tempfile::TempDir;
+
+const SHOW: AnilistId = AnilistId(7);
+
+struct Fixture {
+    folder: TempDir,
+    database: Database,
+}
+
+impl Fixture {
+    async fn new() -> Self {
+        let folder = TempDir::new().unwrap();
+        let database = Database::open(&folder.path().join("test.db"))
+            .await
+            .unwrap();
+        Self { folder, database }
+    }
+
+    async fn plain(&self) -> SqliteConnection {
+        SqliteConnectOptions::new()
+            .filename(self.folder.path().join("test.db"))
+            .connect()
+            .await
+            .unwrap()
+    }
+
+    async fn run(&self, sql: &'static str) {
+        sqlx::raw_sql(sql)
+            .execute(&mut self.plain().await)
+            .await
+            .unwrap();
+    }
+
+    async fn number(&self, sql: &'static str) -> i64 {
+        sqlx::query_scalar(sql)
+            .fetch_one(&mut self.plain().await)
+            .await
+            .unwrap()
+    }
+}
+
+fn show(kind: SourceRefKind, title: &str) -> SourceShow {
+    SourceShow {
+        source_ref: SourceRef {
+            provider: "made-up".into(),
+            kind,
+        },
+        title: title.into(),
+        anilist_id: Some(SHOW),
+        local_id: None,
+        mal_id: None,
+    }
+}
+
+fn bridge(token: &str, title: &str) -> SourceShow {
+    let token = token.into();
+    show(SourceRefKind::Bridge { token }, title)
+}
+
+fn fallback(query: &str, index: u32, title: &str) -> SourceShow {
+    let kind = SourceRefKind::Fallback {
+        query: query.into(),
+        index,
+        title: title.into(),
+    };
+    show(kind, title)
+}
+
+#[tokio::test]
+async fn a_search_never_replaces_what_anilist_gave() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    let title = async || db.show_title(SHOW).await.unwrap().unwrap();
+
+    let mut found = bridge("t", "First");
+    found.mal_id = Some(MalId(70));
+    db.remember_shows(&[found], 1).await.unwrap();
+    assert_eq!(title().await, "First");
+
+    // A stub follows the source, and a missing MAL ID does not remove a known one.
+    db.remember_shows(&[bridge("t", "Second")], 2)
+        .await
+        .unwrap();
+    assert_eq!(title().await, "Second");
+    assert_eq!(fixture.number("SELECT mal_id FROM shows").await, 70);
+
+    fixture
+        .run("UPDATE shows SET title_romaji = 'Full', fetched_at = 5")
+        .await;
+    db.remember_shows(&[bridge("t", "Third")], 3).await.unwrap();
+    assert_eq!(title().await, "Full");
+}
+
+#[tokio::test]
+async fn one_row_holds_an_address_for_each_mode() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    let by_token = bridge("t", "Show");
+    let by_query = fallback("show", 2, "Show");
+
+    db.remember_shows(std::slice::from_ref(&by_token), 1)
+        .await
+        .unwrap();
+    db.replace_source(SHOW, &by_query, 2).await.unwrap();
+
+    for address in [&by_token.source_ref, &by_query.source_ref] {
+        let row = db.source_by_address(address).await.unwrap().unwrap();
+        assert_eq!(row.anilist_id, SHOW);
+        assert_eq!(row.bridge().as_ref(), Some(&by_token.source_ref));
+        assert_eq!(row.fallback().as_ref(), Some(&by_query.source_ref));
+    }
+
+    db.forget_fallback_source(SHOW, "made-up").await.unwrap();
+    let row = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
+    assert_eq!(row.fallback(), None);
+    assert!(row.bridge().is_some());
+    assert_eq!(row.source_title.as_deref(), Some("Show"));
+    assert_eq!(db.source_of(SHOW, "another").await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn the_users_choice_survives_a_search() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    let chosen = bridge("chosen", "Show");
+    db.remember_shows(std::slice::from_ref(&chosen), 1)
+        .await
+        .unwrap();
+    fixture.run("UPDATE source_refs SET manual = 1").await;
+
+    db.remember_shows(&[bridge("other", "Show")], 2)
+        .await
+        .unwrap();
+    let row = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
+    assert_eq!(row.bridge(), Some(chosen.source_ref));
+
+    db.replace_source(SHOW, &fallback("show", 1, "Show"), 3)
+        .await
+        .unwrap();
+    let row = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
+    assert!(row.manual && row.fallback().is_some());
+}
+
+#[tokio::test]
+async fn a_repeated_search_keeps_the_local_ids() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    let addresses = [
+        fallback("x", 1, "One").source_ref,
+        fallback("x", 2, "Two").source_ref,
+    ];
+
+    let first = db.remember_unmatched(&addresses, 10).await.unwrap();
+    assert_eq!(db.remember_unmatched(&addresses, 20).await.unwrap(), first);
+    let moved = [fallback("x", 1, "Two").source_ref];
+    let third = db.remember_unmatched(&moved, 5).await.unwrap()[0];
+    assert!(!first.contains(&third));
+
+    db.delete_unmatched_before(20).await.unwrap();
+    assert_eq!(
+        db.unmatched_show(first[0]).await.unwrap(),
+        Some(addresses[0].clone())
+    );
+    assert_eq!(db.unmatched_show(third).await.unwrap(), None);
+    assert_eq!(db.unmatched_show(LocalId(99)).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn episode_lists_are_kept_per_mode() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    let list = ["1", "2.5"].map(|number| EpisodeNumber(number.into()));
+
+    db.put_source_episodes(SHOW, "made-up", None, &list, 9)
+        .await
+        .unwrap();
+    let read = |mode| db.source_episodes(SHOW, "made-up", mode);
+    assert_eq!(read(None).await.unwrap(), Some((list.to_vec(), 9)));
+    assert_eq!(read(Some(Mode::Dub)).await.unwrap(), None);
+
+    db.delete_source_episodes(SHOW, "made-up").await.unwrap();
+    assert_eq!(read(None).await.unwrap(), None);
+}
+
+fn pack(id: &str, origin: &str) -> PackRow {
+    PackRow {
+        id: id.into(),
+        ani_cli_version: "1".into(),
+        ani_cli_sha256: format!("hash of {id}"),
+        provider: "made-up".into(),
+        bridge_protocol: Some(1),
+        bridge_sha256: Some("b".into()),
+        origin: origin.into(),
+        fallback_only: false,
+        mode_scope: Some("links".into()),
+        installed_at: 1,
+    }
+}
+
+#[tokio::test]
+async fn one_pack_is_active() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    assert_eq!(db.active_pack().await.unwrap(), None);
+
+    let (old, new) = (pack("old", "bundled"), pack("new", "bundled"));
+    db.activate_pack(&old).await.unwrap();
+    db.activate_pack(&new).await.unwrap();
+    assert_eq!(db.active_pack().await.unwrap(), Some(new.clone()));
+
+    db.mark_fallback_only("new").await.unwrap();
+    assert!(db.pack("new").await.unwrap().unwrap().fallback_only);
+    let later = PackRow {
+        installed_at: 99,
+        ..new.clone()
+    };
+    // The mark holds as long as the files do, whatever another activation found meanwhile.
+    db.activate_pack(&later).await.unwrap();
+    assert!(db.pack("new").await.unwrap().unwrap().fallback_only);
+    let repaired = PackRow {
+        bridge_sha256: Some("another".into()),
+        ..new
+    };
+    db.activate_pack(&repaired).await.unwrap();
+    assert_eq!(db.pack("new").await.unwrap(), Some(repaired));
+
+    db.delete_bundled_packs_except("new").await.unwrap();
+    assert_eq!(db.pack("old").await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn only_untested_packs_that_are_not_revoked_are_accepted() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    for (id, origin) in [("a", "bundled"), ("b", "untested"), ("c", "untested")] {
+        db.activate_pack(&pack(id, origin)).await.unwrap();
+    }
+    fixture
+        .run("UPDATE engine_packs SET state = 'revoked' WHERE id = 'c'")
+        .await;
+    assert_eq!(db.accepted_scripts().await.unwrap(), ["hash of b"]);
+}
+
+#[tokio::test]
+async fn the_health_log_keeps_its_newest_rows() {
+    let fixture = Fixture::new().await;
+    let row = |at| HealthRow {
+        at,
+        op: "search".into(),
+        pack_id: "p".into(),
+        mode: "bridge".into(),
+        outcome: "ok".into(),
+        show_key: None,
+        duration_ms: 1,
+    };
+    for at in 1..=503 {
+        fixture.database.add_health(&row(at)).await.unwrap();
+    }
+    assert_eq!(
+        fixture.number("SELECT count(*) FROM engine_health").await,
+        500
+    );
+    assert_eq!(fixture.number("SELECT min(at) FROM engine_health").await, 4);
+    assert_eq!(fixture.database.health(1).await.unwrap(), [row(503)]);
+}

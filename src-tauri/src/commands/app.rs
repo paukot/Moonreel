@@ -3,10 +3,11 @@
 use std::collections::BTreeMap;
 
 use moonreel_common::error::CommandError;
+use moonreel_engine::EngineStatus;
 use moonreel_storage::settings::{LogLevel, Settings};
 use serde::Serialize;
 use serde_json::json;
-use tauri::State;
+use tauri::{AppHandle, State};
 use ts_rs::TS;
 
 use crate::error::guarded;
@@ -21,6 +22,8 @@ const LONGEST_MESSAGE: usize = 8 * 1024;
 pub struct Bootstrap {
     version: String,
     settings: Settings,
+    /// Without a pack, or before the data can be used, everything in it is empty.
+    engine: EngineStatus,
     /// Set when the data cannot be read, or can be read but not changed.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -31,6 +34,7 @@ pub fn bootstrap(state: &AppState) -> Bootstrap {
     Bootstrap {
         version: state.version().into(),
         settings: (*state.settings()).clone(),
+        engine: state.engine_status(),
         storage_error: state.storage_error(),
     }
 }
@@ -69,6 +73,16 @@ pub async fn app_set_host_strings(
     guarded(async {
         let store = state.settings_store()?;
         Ok(store.set("ui.host_strings", &json!(map)).await?)
+    })
+    .await
+}
+
+/// Ends the app, and with it a session that would outlive the window.
+#[tauri::command]
+pub async fn app_quit(app: AppHandle) -> Result<(), CommandError> {
+    guarded(async {
+        app.exit(0);
+        Ok(())
     })
     .await
 }

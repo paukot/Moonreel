@@ -62,6 +62,11 @@ impl AppPaths {
         self.cache.join("scratch")
     }
 
+    /// For the control sockets of players, on a system without a runtime folder.
+    pub fn sockets(&self) -> PathBuf {
+        self.cache.join("sockets")
+    }
+
     /// The default of `downloads.folder`.
     pub fn default_downloads(&self) -> PathBuf {
         self.videos.join("Moonreel")

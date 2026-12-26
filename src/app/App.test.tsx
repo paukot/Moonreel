@@ -1,47 +1,378 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { QueryClientProvider } from '@tanstack/react-query';
-import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
-import { installMocks } from '../api/mocks';
-import { App } from './App';
-import { createQueryClient } from './queryClient';
+// The app as a whole: what the shell shows, where it goes and what it tells the host.
+import { emit } from '@tauri-apps/api/event';
+import { clearMocks } from '@tauri-apps/api/mocks';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import i18next from 'i18next';
+import { afterEach, expect, it, vi } from 'vitest';
+import { pseudo } from '../../scripts/i18n-pseudo.mjs';
+import { installMocks, type Answers } from '../api/mocks';
+import { playingFixture } from '../api/mocks/player';
+import { episodesFixture, searchFixture } from '../api/mocks/engine';
+import { settingsFixture } from '../api/mocks/settings';
+import { openApp } from '../test/app';
+import { expectAccessible } from '../test/axe';
 
-afterEach(clearMocks);
+afterEach(async () => {
+  clearMocks();
+  await i18next.changeLanguage('en');
+  delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.motion;
+});
 
-function open() {
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <App />
-    </QueryClientProvider>,
-  );
+const bootstrap = (more: object = {}) => ({ version: '1.0.0', settings: settingsFixture, ...more });
+const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
+const search = () => screen.getByRole('searchbox', { name: 'Search' });
+
+const SCREENS = [
+  ['/search', 'Search'],
+  ['/search?q=lantern', 'Results for “lantern”'],
+  ['/show/1', 'The Lantern Keeper'],
+  ['/show/local/7', 'Paper Harbour'],
+  ['/watchlist', 'Watchlist'],
+  ['/downloads/queue', 'Downloads'],
+  ['/downloads/library', 'Downloads'],
+  ['/history', 'History'],
+  ['/settings/general', 'Settings'],
+  ['/setup', 'Setup'],
+  ['/watch', 'Player'],
+] as const;
+
+it.each(SCREENS)('shows an accessible screen at %s', async (path, name) => {
+  installMocks();
+
+  openApp(path);
+
+  await heading(name);
+  await expectAccessible();
+});
+
+it('leads from the start and from an unknown address to search', async () => {
+  installMocks();
+  const router = openApp('/no/such/page');
+
+  await heading('Search');
+  expect(router.state.location.pathname).toBe('/search');
+});
+
+it.each(['/setup', '/watch'])('has no rail or search field at %s', async (path) => {
+  installMocks();
+  openApp(path);
+
+  await screen.findByRole('heading', { level: 1 });
+  expect(screen.queryByRole('navigation')).toBeNull();
+  expect(screen.queryByRole('searchbox')).toBeNull();
+});
+
+const messages = import.meta.glob<{ default: object }>(['../locales/en/*.json', '!../locales/en/_notes.json'], {
+  eager: true,
+});
+
+// What the source says is shown as it is. The "x" is Base UI's, in a progress bar.
+const DATA = new Set([
+  ...searchFixture.map((show) => show.title),
+  ...episodesFixture,
+  ...playingFixture.qualities,
+  'x',
+]);
+
+/** Every text a person can see or hear that does not come out of the pseudo-locale. */
+function untranslated() {
+  const texts: string[] = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) texts.push(walker.currentNode.textContent ?? '');
+  for (const attribute of ['aria-label', 'title', 'placeholder', 'alt']) {
+    for (const node of document.body.querySelectorAll(`[${attribute}]`)) texts.push(node.getAttribute(attribute) ?? '');
+  }
+  // Times of a video are written by `Intl`.
+  return texts
+    .map((text) => text.trim())
+    .filter((text) => text !== '' && !text.startsWith('[') && !DATA.has(text) && !/^\d\d:\d\d$/.test(text));
 }
 
-const autoNext = () => screen.findByRole<HTMLInputElement>('checkbox', { name: /next episode/ });
+/** Switches to a pseudo-locale made of the English files, and puts a host in place. */
+function installPseudo(answers: Answers = {}) {
+  for (const [file, { default: tree }] of Object.entries(messages)) {
+    const namespace = file.slice(file.lastIndexOf('/') + 1, -'.json'.length);
+    i18next.addResourceBundle('en-XA', namespace, pseudo(tree), true, true);
+  }
+  installMocks({ settings_get_all: () => ({ ...settingsFixture, 'ui.language': 'en-XA' }), ...answers });
+}
 
-it('shows the version and the setting the host holds', async () => {
-  installMocks();
+it('draws every text of the player from the locale files', async () => {
+  installPseudo({ player_state: () => null });
+  const user = userEvent.setup();
+  openApp('/show/1');
+  // The episode that was left in the middle asks where to start.
+  await user.click((await screen.findAllByRole('button', { name: /00:42/ }))[0]);
+  await screen.findByRole('dialog');
+  expect(untranslated()).toEqual([]);
 
-  open();
+  await user.keyboard('{Escape}');
+  await act(() => emit('moonreel://player/state', playingFixture));
+  // The bar is the last region: the toasts have one of their own.
+  await user.click(await screen.findByRole('button', { name: /^\[Móré/ }));
+  await screen.findByRole('dialog');
 
-  expect((await autoNext()).checked).toBe(true);
-  expect(screen.getByText('Version 0.0.0-mock')).toBeDefined();
+  expect(untranslated()).toEqual([]);
 });
 
-it('changes the setting in the host and reads it back', async () => {
-  installMocks();
-  open();
+it.each(SCREENS)('draws every text at %s from the locale files', async (path) => {
+  installPseudo({
+    app_bootstrap: () => bootstrap({ storage_error: { code: 'storage.newer_schema', retryable: false } }),
+  });
 
-  fireEvent.click(await autoNext());
+  openApp(path);
 
-  // Checked until the host has stored the change and answered again.
-  await waitFor(async () => expect((await autoNext()).checked).toBe(false));
+  await waitFor(() => {
+    const title = screen.getByRole('heading', { level: 1 }).textContent ?? '';
+    expect(title.startsWith('[') || DATA.has(title)).toBe(true);
+  });
+  // The episodes arrive after the title.
+  if (path.startsWith('/show')) await screen.findAllByText(/^\[É.*2\.5/);
+  if (path !== '/setup' && path !== '/watch') await screen.findByRole('alert');
+  expect(untranslated()).toEqual([]);
 });
 
-it('shows the code of a command that failed', async () => {
-  mockIPC(() => Promise.reject({ code: 'app.internal', retryable: false }));
+it('says in a banner that newer data cannot be changed, with nothing to dismiss', async () => {
+  installMocks({
+    app_bootstrap: () => bootstrap({ storage_error: { code: 'storage.newer_schema', retryable: false } }),
+  });
+  openApp();
 
-  open();
+  const banner = await screen.findByRole('alert');
 
-  expect((await screen.findByRole('alert')).textContent).toBe('app.internal');
+  expect(banner.textContent?.trim()).toBe('This data was written by a newer Moonreel.');
+  expect(banner.querySelector('button')).toBeNull();
+});
+
+it('shows in the banner that the host did not answer', async () => {
+  installMocks({ app_bootstrap: () => Promise.reject({ code: 'app.internal', retryable: false }) });
+  openApp();
+
+  expect((await screen.findByRole('alert')).textContent?.trim()).toBe('Something went wrong inside Moonreel.');
+});
+
+it('shows a toast that the host raises', async () => {
+  installMocks();
+  openApp();
+  await heading('Search');
+
+  await act(() => emit('moonreel://notify/toast', { code: 'app.internal', level: 'warning' }));
+
+  expect(await screen.findAllByText('Something went wrong inside Moonreel.')).not.toEqual([]);
+});
+
+it('has words for a toast that is not an error', async () => {
+  installMocks();
+  openApp();
+  await heading('Search');
+
+  await act(() => emit('moonreel://notify/toast', { code: 'player.progress_not_saved', level: 'warning' }));
+
+  expect(await screen.findAllByText('Progress not saved')).not.toEqual([]);
+});
+
+it('gives the host its texts once the language is known', async () => {
+  const sent = vi.fn(() => null);
+  installMocks({ app_set_host_strings: sent });
+  openApp();
+
+  // As they are written: the host fills the placeholders.
+  const map = { 'host.mpv.next_countdown': expect.stringContaining('{{seconds}}') as string };
+  await waitFor(() => expect(sent).toHaveBeenCalledWith({ map }));
+});
+
+it('shows the window once, with the theme and motion of the settings in place', async () => {
+  const shown: (string | undefined)[][] = [];
+  installMocks({
+    settings_get_all: () => ({ ...settingsFixture, 'ui.theme': 'light', 'ui.reduce_motion': 'on' }),
+    'plugin:window|show': () => {
+      shown.push([document.documentElement.dataset.theme, document.documentElement.dataset.motion]);
+      return null;
+    },
+  });
+  openApp();
+
+  await waitFor(() => expect(shown).toEqual([['light', 'reduced']]));
+});
+
+it('follows the system for the theme and for motion, also when the system changes', async () => {
+  const matching = new Set<string>();
+  const listeners = new Set<() => void>();
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (media) =>
+      ({
+        get matches() {
+          return matching.has(media);
+        },
+        addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+      }) as unknown as MediaQueryList,
+  );
+  installMocks({ settings_get_all: () => ({ ...settingsFixture, 'ui.theme': 'system' }) });
+  openApp();
+  const root = document.documentElement.dataset;
+  await waitFor(() => expect([root.theme, root.motion]).toEqual(['dark', 'full']));
+
+  matching.add('(prefers-color-scheme: light)');
+  matching.add('(prefers-reduced-motion: reduce)');
+  act(() => listeners.forEach((listener) => listener()));
+
+  expect([root.theme, root.motion]).toEqual(['light', 'reduced']);
+  vi.restoreAllMocks();
+});
+
+it('reaches the rail, the search field and the action of the screen with Tab, in that order', async () => {
+  installMocks();
+  const user = userEvent.setup();
+  openApp('/watchlist');
+  await heading('Watchlist');
+
+  await user.tab();
+  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Search' }));
+  await user.tab();
+  expect(document.activeElement).toBe(search());
+  await user.tab();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Search for a show' }));
+});
+
+it('searches from the field, and Back returns with the field as it was', async () => {
+  installMocks();
+  const user = userEvent.setup();
+  const router = openApp();
+  await heading('Search');
+
+  await user.type(search(), 'sea & sky{Enter}');
+  await waitFor(() => expect(router.state.location.search).toBe('?q=sea+%26+sky'));
+
+  // The keys belong to the field until it is left.
+  await user.keyboard('{Escape}');
+  await user.keyboard('{Alt>}{ArrowLeft}{/Alt}');
+  await waitFor(() => expect(router.state.location.search).toBe(''));
+  expect((search() as HTMLInputElement).value).toBe('');
+
+  await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
+  await waitFor(() => expect((search() as HTMLInputElement).value).toBe('sea & sky'));
+});
+
+it('leaves focus alone when the start address sends on to the first screen', async () => {
+  installMocks();
+  const router = openApp('/');
+
+  const shown = await heading('Search');
+  // The effects of the screen run after it is in the document.
+  await act(() => Promise.resolve());
+
+  expect(router.state.location.pathname).toBe('/search');
+  expect(document.activeElement).not.toBe(shown);
+});
+
+it('focuses the heading of a new screen, and goes back with Escape and the mouse button', async () => {
+  installMocks();
+  const user = userEvent.setup();
+  const router = openApp();
+  await heading('Search');
+  await act(() => router.navigate('/show/1'));
+  const title = await heading('The Lantern Keeper');
+  expect(document.activeElement).toBe(title);
+
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(router.state.location.pathname).toBe('/search'));
+
+  await act(() => router.navigate('/history'));
+  await act(() => fireEvent.mouseUp(window, { button: 3 }));
+  await waitFor(() => expect(router.state.location.pathname).toBe('/search'));
+});
+
+it('focuses the rail on Escape at a screen of the rail, and leaves a text field first', async () => {
+  installMocks();
+  const user = userEvent.setup();
+  openApp();
+  await heading('Search');
+
+  await user.click(search());
+  await user.keyboard('{Escape}');
+  expect(document.activeElement).toBe(document.body);
+
+  await user.keyboard('{Escape}');
+  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Search' }));
+});
+
+it.each(['/', '{Control>}k{/Control}', '{Meta>}k{/Meta}'])('focuses the search field on %s', async (keys) => {
+  installMocks();
+  const user = userEvent.setup();
+  openApp('/history');
+  await heading('History');
+
+  await user.keyboard(keys);
+
+  expect(document.activeElement).toBe(search());
+  expect((search() as HTMLInputElement).value).toBe('');
+});
+
+it('goes to Search on Ctrl+2 and asks the host to quit on Ctrl+Q', async () => {
+  const quit = vi.fn(() => null);
+  installMocks({ app_quit: quit });
+  const user = userEvent.setup();
+  const router = openApp('/history');
+  await heading('History');
+
+  await user.keyboard('{Control>}2{/Control}');
+  await heading('Search');
+  expect(router.state.location.pathname).toBe('/search');
+
+  await user.keyboard('{Control>}q{/Control}');
+  await waitFor(() => expect(quit).toHaveBeenCalledOnce());
+});
+
+it('types a slash into the field that has focus', async () => {
+  installMocks();
+  const user = userEvent.setup();
+  openApp();
+  await heading('Search');
+
+  await user.type(search(), 'fate/zero');
+
+  expect((search() as HTMLInputElement).value).toBe('fate/zero');
+});
+
+it('closes a dialog and a menu with Escape and stays on the screen', async () => {
+  installMocks();
+  const user = userEvent.setup();
+  const router = openApp('/dev/gallery');
+  await heading('Gallery');
+
+  // The first button of the dialog section opens one, the one of the menu section a menu.
+  for (const section of ['Dialog', 'Menu']) {
+    const opener = screen.getByRole('heading', { name: section }).parentElement?.querySelector('button');
+    if (!opener) throw new Error(`no opener below ${section}`);
+    await user.click(opener);
+    const layer = section === 'Dialog' ? 'dialog' : 'menu';
+    await screen.findByRole(layer);
+
+    await user.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByRole(layer)).toBeNull());
+    expect(router.state.location.pathname).toBe('/dev/gallery');
+    expect(document.activeElement).toBe(opener);
+  }
+});
+
+it('holds the chosen theme and size in the gallery, and gives them back on leaving', async () => {
+  installMocks();
+  const user = userEvent.setup();
+  const router = openApp('/dev/gallery');
+  await heading('Gallery');
+  const root = document.documentElement.dataset;
+  await waitFor(() => expect(root.theme).toBe('dark'));
+
+  await user.click(screen.getByRole('button', { name: 'light' }));
+  await user.click(screen.getByRole('button', { name: 'controller' }));
+  expect([root.theme, root.input]).toEqual(['light', 'controller']);
+  await expectAccessible();
+
+  await act(() => router.navigate('/search'));
+  await waitFor(() => expect([root.theme, root.input]).toEqual(['dark', undefined]));
 });

@@ -3,19 +3,36 @@
 // only dynamically by the page, so that no build carries it.
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import type { Bootstrap } from '../bindings/Bootstrap';
+import type { WantedShow } from '../bindings/WantedShow';
 import type { CommandName } from '../commands.generated';
+import { catalogFixture } from './catalog';
+import { engineStatusFixture, episodesFixture, searchFixture, selfTestFixture } from './engine';
+import { playerMock, type PlayerScene } from './player';
 import { settingsFixture } from './settings';
 
-/** Puts a host in place that keeps its settings until the page is reloaded. */
-export function installMocks(): void {
+export type Answers = Record<string, (args: Record<string, unknown>) => unknown>;
+
+/**
+ * Puts a host in place that keeps its settings until the page is reloaded. A test replaces
+ * single answers with `answers`, such as those of a scenario.
+ */
+export function installMocks(answers: Answers = {}, player: PlayerScene = {}): void {
   let settings = settingsFixture;
   const host = {
-    app_bootstrap: (): Bootstrap => ({ version: '0.0.0-mock', settings }),
+    app_bootstrap: (): Bootstrap => ({ version: '0.0.0-mock', settings, engine: engineStatusFixture }),
     app_log: ({ level, message }) => {
       console.info(`app_log ${String(level)}: ${String(message)}`);
       return null;
     },
+    // A browser tab is closed by its user.
+    app_quit: () => null,
     app_set_host_strings: () => null,
+    catalog_show: ({ show }) => catalogFixture(show as WantedShow),
+    engine_episodes: () => episodesFixture,
+    engine_search: () => searchFixture,
+    engine_self_test: () => selfTestFixture,
+    engine_status: () => engineStatusFixture,
+    ...playerMock(player),
     settings_get_all: () => settings,
     // Which keys a page holds is known to the host only, so this resets all of them.
     settings_reset: () => {
@@ -26,10 +43,11 @@ export function installMocks(): void {
       settings = { ...settings, [String(key)]: value };
       return null;
     },
-  } satisfies Record<CommandName, (args: Record<string, unknown>) => unknown>;
+    // A browser has no window of its own to show.
+    'plugin:window|show': () => null,
+  } satisfies Record<CommandName | 'plugin:window|show', (args: Record<string, unknown>) => unknown>;
 
   mockWindows('main');
-  mockIPC((command, args) => host[command as CommandName]((args ?? {}) as Record<string, unknown>), {
-    shouldMockEvents: true,
-  });
+  const all: Answers = { ...host, ...answers };
+  mockIPC((command, args) => all[command]((args ?? {}) as Record<string, unknown>), { shouldMockEvents: true });
 }

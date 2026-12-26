@@ -7,7 +7,7 @@ license: GPL-3.0-or-later
 # Wiring a Moonreel screen
 
 Use these rules to wire a screen to the host: route, data, state, errors, input and tests.
-No screen exists yet. Looks belong to `moonreel-ui`, strings to `i18n-strings`.
+Looks belong to `moonreel-ui`, strings to `i18n-strings`.
 
 ## Read first
 

@@ -58,10 +58,14 @@ The thinnest slice that plays an episode.
 - `storage`: the first migration with only the tables this slice uses: `settings`,
   `shows`, `source_refs`, `source_episodes`, `watch_progress`,
   `history_events`, `engine_packs`, `engine_health`, each with its full columns
-  ([07](07-data-and-storage.md)). `unmatched_shows` follows with fallback mode.
+  ([07](07-data-and-storage.md)). The second one adds `unmatched_shows` for fallback mode.
 - UI: shell, Search (text results with placeholder posters), a minimal show page
   (episode list, play), now-playing bar, the first design-system primitives
   ([`DESIGN.md`](../DESIGN.md)).
+- `catalog_show` in its smallest form, for the saved positions that the episode list and
+  the resume question need. It asks neither the source nor AniList.
+- The bar's "More" controls for external mpv: volume, mute, subtitles on or off, quality
+  and speed. Subtitle size and delay come later.
 - Translations scaffolding from the first string ([14](14-i18n-and-accessibility.md)).
 - Features: F-SRCH-1, F-SRCH-3, F-PLAY-2, F-PLAY-4 to F-PLAY-7, F-PLAY-11, F-UI-2 (partly),
   F-UI-4.
@@ -71,6 +75,18 @@ again and resume; next and previous work; the watched mark is stored. Engine tes
 under dash, bash and BusyBox in CI. `npm run dev:mock` shows the same screens in a browser
 with no host, and every check in [19](19-stack.md#checks-before-a-change-is-done) passes
 in CI.
+
+**Where P1 stands (2026-12-26): local checks pass, CI unproven.** Every part above is built,
+and the exit's steps have been walked on Linux with a made-up engine pack and a real mpv.
+Open:
+
+- A green run of every CI job on the pushed branches. No run has happened yet, so nothing is
+  known about Windows, macOS or the Linux runner.
+- The walk against the real source, by hand, with the engine pack of the app: search, pick a
+  show, play, close, play again and resume, next and previous, one dub, one quality change,
+  close the window while playing. Result: not yet run. Record the date and the versions of
+  Moonreel, ani-cli, mpv and the distribution here.
+- A look by eye at the search and show screens and at the component gallery, in both themes.
 
 ## P2. Catalog, library and history (M)
 

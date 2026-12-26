@@ -1,0 +1,272 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The whole interface of an external player (docs/02, External playback). It draws a session
+// and says what was asked for; whoever owns the session does it.
+import { CircleAlert, Ellipsis, Pause, Play, SkipBack, SkipForward, Square, Volume2, VolumeX, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
+import type { EpisodeNumber } from '../api/bindings/EpisodeNumber';
+import type { Mode } from '../api/bindings/Mode';
+import type { PlayerCommand } from '../api/bindings/PlayerCommand';
+import type { PlayerSnapshot } from '../api/bindings/PlayerSnapshot';
+import { errorText } from '../app/errorText';
+import { clockTime, spokenTime } from '../features/time';
+import { Button } from './ui/Button';
+import { Checkbox } from './ui/Checkbox';
+import { IconButton } from './ui/IconButton';
+import { Popover, PopoverClose } from './ui/Popover';
+import { RadioGroup } from './ui/RadioGroup';
+import { Slider } from './ui/Slider';
+import { Spinner } from './ui/Spinner';
+
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+export interface NowPlayingBarProps {
+  snapshot: PlayerSnapshot;
+  /** The next episode that is counted down to. */
+  offer?: { episode: EpisodeNumber; seconds: number };
+  /** The show page. Without it the title is no link. */
+  showPath?: string;
+  /** How the player is called, such as "mpv". */
+  playerName: string;
+  onCommand: (command: PlayerCommand) => void;
+  onEpisodes: () => void;
+  /** Left out where trying again cannot help. */
+  onRetry?: () => void;
+  /** The other version, where this one is not there. */
+  onOtherMode?: { mode: Mode; play: () => void };
+  onSearchAgain?: () => void;
+}
+
+export function NowPlayingBar(props: NowPlayingBarProps) {
+  const { t } = useTranslation(['player', 'show', 'common']);
+  const { snapshot, offer } = props;
+
+  return (
+    <section
+      // Toasts keep clear of it.
+      data-now-playing=""
+      aria-label={t('bar.label')}
+      className="flex min-h-16 shrink-0 flex-wrap items-center gap-3 bg-surface-4 px-4 py-2 text-text shadow-raised light:border-t light:border-border"
+    >
+      {snapshot.state === 'error' ? (
+        <Failed {...props} />
+      ) : snapshot.state === 'resolving' || snapshot.state === 'loading' ? (
+        <>
+          <Spinner />
+          <Title {...props} />
+          <p role="status" className="min-w-0 flex-1 text-text-secondary">
+            {t(snapshot.state === 'resolving' ? 'bar.resolving' : 'bar.loading')}
+          </p>
+          <Button onClick={() => props.onCommand('stop')}>{t('common:cancel')}</Button>
+        </>
+      ) : snapshot.state === 'ended' && offer ? (
+        <>
+          <Title {...props} />
+          <p className="min-w-0 flex-1 text-end">{t('bar.next_in', { ...offer })}</p>
+          {/* Not the gold one: the screen above has its own. */}
+          <Button onClick={() => props.onCommand('next')}>{t('bar.play_now')}</Button>
+          <Button variant="ghost" onClick={() => props.onCommand('cancel_auto_next')}>
+            {t('common:cancel')}
+          </Button>
+        </>
+      ) : snapshot.capabilities.control ? (
+        <Controls {...props} />
+      ) : (
+        <>
+          <Title {...props} />
+          <p className="min-w-0 flex-1 text-text-secondary">
+            {/* A lost connection says why there are no controls. */}
+            {snapshot.error ? errorText(snapshot.error).body : t('bar.playing_in', { player: props.playerName })}
+          </p>
+          <Stop {...props} />
+        </>
+      )}
+    </section>
+  );
+}
+
+function Title({ snapshot, showPath }: NowPlayingBarProps) {
+  const { t } = useTranslation('show');
+  const words = (
+    <>
+      <span className="truncate text-label">{snapshot.title}</span>
+      <span className="truncate text-caption text-text-muted">{t('episode.number', { number: snapshot.episode })}</span>
+    </>
+  );
+  const look = 'flex max-w-1/4 min-w-24 flex-col rounded-sm';
+  return showPath ? (
+    <Link to={showPath} title={snapshot.title} className={`${look} hover:text-accent`}>
+      {words}
+    </Link>
+  ) : (
+    <span title={snapshot.title} className={look}>
+      {words}
+    </span>
+  );
+}
+
+function Stop({ onCommand }: NowPlayingBarProps) {
+  const { t } = useTranslation('player');
+  return <IconButton label={t('bar.stop')} icon={<Square />} onClick={() => onCommand('stop')} />;
+}
+
+function Controls(props: NowPlayingBarProps) {
+  const { t } = useTranslation('player');
+  const { snapshot, onCommand } = props;
+  const { capabilities, position, duration } = snapshot;
+
+  return (
+    <>
+      <Title {...props} />
+      {capabilities.seek && duration !== null ? (
+        <Slider
+          label={t('bar.seek')}
+          className="min-w-24 flex-1"
+          value={Math.min(position, duration)}
+          max={duration}
+          buffered={snapshot.buffered_until ?? undefined}
+          valueText={(value) => t('bar.position', { position: spokenTime(value), duration: spokenTime(duration) })}
+          onCommit={(value) => onCommand({ seek_to: value })}
+        />
+      ) : (
+        <span className="flex-1" />
+      )}
+      <div className="flex items-center">
+        <IconButton
+          label={t('bar.previous')}
+          icon={<SkipBack />}
+          disabled={!snapshot.has_previous}
+          onClick={() => onCommand('previous')}
+        />
+        <IconButton
+          label={t(snapshot.paused ? 'bar.play' : 'bar.pause')}
+          icon={snapshot.paused ? <Play /> : <Pause />}
+          onClick={() => onCommand('toggle_pause')}
+        />
+        <IconButton
+          label={t('bar.next')}
+          icon={<SkipForward />}
+          disabled={!snapshot.has_next}
+          onClick={() => onCommand('next')}
+        />
+      </div>
+      {capabilities.position && (
+        <p className="shrink-0 text-numeric">
+          {clockTime(position)}
+          {duration !== null && (
+            <span className="text-text-muted"> {t('bar.duration', { duration: clockTime(duration) })}</span>
+          )}
+        </p>
+      )}
+      <div className="ms-auto flex items-center">
+        <Popover label={t('more.label')} trigger={<IconButton label={t('more.label')} icon={<Ellipsis />} />}>
+          <More {...props} />
+        </Popover>
+        <Stop {...props} />
+      </div>
+    </>
+  );
+}
+
+/** A quality as the source writes it, such as "1080p", for those that name a height. */
+const height = (quality: string) => /^\d+/.exec(quality)?.[0];
+
+function More({ snapshot, onCommand, onEpisodes }: NowPlayingBarProps) {
+  const { t } = useTranslation('player');
+  const { capabilities } = snapshot;
+  const qualities = snapshot.qualities.filter(height);
+
+  return (
+    <>
+      {capabilities.volume && (
+        <div className="flex items-center gap-2">
+          <IconButton
+            label={t(snapshot.muted ? 'more.unmute' : 'more.mute')}
+            icon={snapshot.muted ? <VolumeX /> : <Volume2 />}
+            onClick={() => onCommand({ set_muted: !snapshot.muted })}
+          />
+          <Slider
+            label={t('more.volume')}
+            className="flex-1"
+            value={snapshot.volume}
+            max={100}
+            onCommit={(value) => onCommand({ set_volume: value })}
+          />
+        </div>
+      )}
+      {capabilities.subtitles && (
+        <>
+          <Checkbox
+            label={t('more.subtitles')}
+            checked={snapshot.subtitles_available && snapshot.subtitles_visible}
+            disabled={!snapshot.subtitles_available}
+            onChange={(visible) => onCommand({ set_subtitles_visible: visible })}
+          />
+          {!snapshot.subtitles_available && <p className="text-caption text-text-muted">{t('more.no_subtitles')}</p>}
+        </>
+      )}
+      {capabilities.quality_switch && qualities.length > 0 && (
+        <RadioGroup
+          label={t('more.quality')}
+          options={qualities.map((quality) => ({ value: quality, label: quality }))}
+          value={snapshot.quality}
+          onChange={(quality) => onCommand({ set_quality: height(quality) ?? 'best' })}
+        />
+      )}
+      {capabilities.speed && (
+        <RadioGroup
+          label={t('more.speed')}
+          options={SPEEDS.map((speed) => ({ value: String(speed), label: t('more.times', { speed }) }))}
+          value={String(snapshot.speed)}
+          onChange={(speed) => onCommand({ set_speed: Number(speed) })}
+        />
+      )}
+      <PopoverClose>
+        <Button onClick={onEpisodes}>{t('more.episodes')}</Button>
+      </PopoverClose>
+    </>
+  );
+}
+
+function Failed(props: NowPlayingBarProps) {
+  const { t } = useTranslation(['player', 'common', 'errors', 'a11y']);
+  const { snapshot, onRetry, onOtherMode, onSearchAgain, onCommand } = props;
+  if (!snapshot.error) return null;
+  const { body, code } = errorText(snapshot.error);
+  const { command, family, reason } = snapshot.error.params ?? {};
+  // A player that is there and does not play needs no command to install it.
+  const advice =
+    reason === 'not_installed'
+      ? t('install.not_installed')
+      : reason === 'too_old'
+        ? t('install.too_old')
+        : reason === 'not_started'
+          ? t('install.not_started')
+          : undefined;
+
+  return (
+    <>
+      <CircleAlert className="text-danger" />
+      <Title {...props} />
+      <div role="alert" className="min-w-0 flex-1 wrap-anywhere">
+        <p>{body}</p>
+        {code && <p className="text-caption text-text-muted">{code}</p>}
+        {snapshot.error.code === 'player.no_backend' &&
+          (command ? (
+            <p className="text-caption text-text-secondary">
+              {t('install.with')} <code className="text-text select-all">{command}</code>
+              {family === 'fedora' && <span className="block">{t('install.fedora')}</span>}
+            </p>
+          ) : (
+            advice && <p className="text-caption text-text-secondary">{advice}</p>
+          ))}
+      </div>
+      {onOtherMode && (
+        <Button onClick={onOtherMode.play}>{t(onOtherMode.mode === 'sub' ? 'bar.play_sub' : 'bar.play_dub')}</Button>
+      )}
+      {onSearchAgain && <Button onClick={onSearchAgain}>{t('bar.search_again')}</Button>}
+      {onRetry && <Button onClick={onRetry}>{t('common:retry')}</Button>}
+      <IconButton label={t('a11y:dismiss')} icon={<X />} onClick={() => onCommand('stop')} />
+    </>
+  );
+}
