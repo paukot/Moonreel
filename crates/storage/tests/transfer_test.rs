@@ -685,6 +685,23 @@ async fn what_ani_clis_history_brings_stays_when_a_guess_is_corrected() {
     assert_eq!(cli.library.entry(101).await.unwrap().progress, 5);
 }
 
+/// The text is logged, and no path outside Moonreel's own folders is (docs/10, Logs).
+#[cfg(unix)]
+#[tokio::test]
+async fn a_failed_write_does_not_say_where() {
+    use std::os::unix::fs::PermissionsExt;
+    let library = Library::new().await;
+    let exported = library.export().await;
+    let locked = library.folder.path().join("locked");
+    std::fs::create_dir(&locked).unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
+
+    let failed = exported.write(&locked.join("library.json")).unwrap_err();
+
+    assert!(matches!(failed, StorageError::ExportFailed { .. }));
+    assert!(!failed.to_string().contains("locked"), "{failed}");
+}
+
 /// ani-cli's history with every kind of line. The last line is the newest one.
 const HISTORY: &[u8] = b"3\tal:101\tFirst show\r\n\
 \n\

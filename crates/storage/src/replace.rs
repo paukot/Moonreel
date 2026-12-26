@@ -19,8 +19,11 @@ pub(crate) fn write_replacing(file: &Path, content: &[u8]) -> io::Result<()> {
         _ => Path::new("."),
     };
     std::fs::create_dir_all(folder)?;
-    let mut new = tempfile::NamedTempFile::new_in(folder)?;
-    new.write_all(content)?;
+    // The errors of tempfile name the path, and these texts are logged: only the kind is
+    // kept, and the content is written through the plain file.
+    let mut new =
+        tempfile::NamedTempFile::new_in(folder).map_err(|error| io::Error::from(error.kind()))?;
+    new.as_file_mut().write_all(content)?;
     match std::fs::metadata(&file) {
         Ok(old) => new.as_file().set_permissions(old.permissions())?,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
