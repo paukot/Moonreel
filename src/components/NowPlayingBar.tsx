@@ -89,12 +89,13 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
           <Spinner />
           <Title {...props} />
           <p role="status" className="min-w-0 flex-1 text-text-secondary">
-            {t(snapshot.state === 'resolving' ? 'bar.resolving' : 'bar.loading')}
+            {/* Takes the focus from a control of the episode that is being left. Not the button
+                beside it: a second press of the same key would end the session. */}
+            <span data-takes-focus="" tabIndex={-1} className="rounded-sm">
+              {t(snapshot.state === 'resolving' ? 'bar.resolving' : 'bar.loading')}
+            </span>
           </p>
-          {/* Takes the focus from a control of the episode that is being left. */}
-          <Button data-takes-focus="" {...ownPress(() => props.onCommand('stop'))}>
-            {t('common:cancel')}
-          </Button>
+          <Button onClick={() => props.onCommand('stop')}>{t('common:cancel')}</Button>
         </>
       ) : snapshot.state === 'ended' && offer ? (
         <>

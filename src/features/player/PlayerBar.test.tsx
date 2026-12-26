@@ -369,16 +369,22 @@ it('starts nothing with a key that is still held', async () => {
   expect(fireEvent.keyDown(press('Play now'), { key: 'Enter' })).toBe(true);
 });
 
-it('gives the focus to Cancel while an episode is found, where no held key reaches it', async () => {
-  const { sent } = await offered();
+it('does not end the session with a second press of Enter on Next', async () => {
+  const { user, sent } = await offered();
 
   press('Next episode').focus();
+  await user.keyboard('{Enter}');
   await tell({ state: 'resolving' });
+  const words = within(bar()).getByText('Finding the episode…');
+  await waitFor(() => expect(document.activeElement).toBe(words));
+  await expectAccessible();
+  await user.keyboard('{Enter}');
 
-  await waitFor(() => expect(document.activeElement).toBe(press('Cancel')));
-  expect(fireEvent.keyDown(press('Cancel'), { key: 'Enter', repeat: true })).toBe(false);
-  fireEvent.click(press('Cancel'), { detail: 2 });
-  expect(sent()).toEqual([]);
+  expect(sent()).toEqual(['next']);
+  await tell({ state: 'loading' });
+  expect(document.activeElement?.textContent).toBe('Loading the stream…');
+  await tell();
+  await waitFor(() => expect(document.activeElement).toBe(press('Pause')));
 });
 
 it('leaves the focus where the user has taken it', async () => {
