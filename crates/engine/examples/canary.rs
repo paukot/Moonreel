@@ -18,14 +18,15 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use moonreel_common::ids::Mode;
+use async_trait::async_trait;
+use moonreel_common::ids::{AnilistId, Mode, SourceShow};
 use moonreel_common::time::unix_now;
 use moonreel_engine::bundled::PackFolders;
 use moonreel_engine::env::EngineEnv;
 use moonreel_engine::pack::{Bundled, Pack};
 use moonreel_engine::runner::ProcessRunner;
 use moonreel_engine::service::{EngineParts, EngineService};
-use moonreel_engine::{Engine, EngineError, EngineMode, Operation, SearchOpts, StepOutcome};
+use moonreel_engine::{Engine, EngineError, EngineMode, Operation, SearchOpts, Shows, StepOutcome};
 use moonreel_storage::{Database, PackRow};
 use moonreel_tools::discovery::Discovery;
 use moonreel_tools::process::Processes;
@@ -98,8 +99,25 @@ async fn engine(
             installed: work.join("packs"),
         },
         bundled: bundled.clone(),
+        shows: Arc::new(NoCatalog),
     })
     .await)
+}
+
+/// The canary asks nobody but the source.
+struct NoCatalog;
+
+#[async_trait]
+impl Shows for NoCatalog {
+    async fn titles(&self, _: AnilistId) -> Vec<String> {
+        Vec::new()
+    }
+
+    async fn find(&self, _: AnilistId, _: &[String]) -> Option<usize> {
+        None
+    }
+
+    async fn correct(&self, _: AnilistId, _: AnilistId, _: &SourceShow) {}
 }
 
 fn name(mode: EngineMode) -> &'static str {

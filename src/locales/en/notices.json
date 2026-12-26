@@ -1,5 +1,11 @@
 {
   "toast": {
+    "catalog": {
+      "matched": {
+        "title": "Match corrected",
+        "body": "Matched to {{title}}."
+      }
+    },
     "player": {
       "progress_not_saved": {
         "title": "Progress not saved",

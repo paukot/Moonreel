@@ -22,7 +22,7 @@ use crate::events::{
 };
 
 /// What the player tells besides its snapshots.
-pub type Told = mpsc::UnboundedReceiver<PlayerEvent>;
+pub type Events = mpsc::UnboundedReceiver<PlayerEvent>;
 
 pub struct Places {
     pub home: PathBuf,
@@ -37,7 +37,7 @@ pub fn start(
     database: Database,
     settings: Arc<SettingsStore>,
     places: Places,
-) -> (Player, Told) {
+) -> (Player, Events) {
     let for_mpv = settings.clone();
     let mpv = Mpv::new(MpvParts {
         discovery,
@@ -55,7 +55,7 @@ pub fn start(
 }
 
 /// The events of the player (docs/03-architecture.md, Events).
-pub fn forward_events(app: &AppHandle, player: &Player, mut told: Told) {
+pub fn forward_events(app: &AppHandle, player: &Player, mut told: Events) {
     let (first, second) = (app.clone(), app.clone());
     // An event that cannot be sent has no page to reach.
     tauri::async_runtime::spawn(forward(player.snapshots(), move |snapshot| {

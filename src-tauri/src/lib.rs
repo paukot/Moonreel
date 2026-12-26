@@ -6,6 +6,7 @@ mod engine;
 mod error;
 // Public: its names are the contract with the page, whether or not anything raises them yet.
 pub mod events;
+mod identity;
 mod image_protocol;
 mod lifecycle;
 mod logging;
@@ -48,6 +49,11 @@ pub fn run() -> tauri::Result<()> {
             commands::app::app_quit,
             commands::app::app_set_host_strings,
             commands::catalog::catalog_home,
+            commands::catalog::catalog_identify,
+            commands::catalog::catalog_match_results,
+            commands::catalog::catalog_open_result,
+            commands::catalog::catalog_rematch,
+            commands::catalog::catalog_search_metadata,
             commands::catalog::catalog_show,
             commands::engine::engine_episodes,
             commands::engine::engine_search,
@@ -137,7 +143,8 @@ fn start(app: &mut App) -> tauri::Result<()> {
     let state = app.state::<AppState>();
     if let (Ok(engine), Ok(player), Some(told)) = (state.engine(), state.player(), told) {
         engine::forward_events(app.handle(), engine);
-        player::forward_events(app.handle(), player, told);
+        player::forward_events(app.handle(), player, told.player);
+        identity::forward_events(app.handle(), told.changes);
         lifecycle::end_with_the_session(app.handle(), player);
     }
 

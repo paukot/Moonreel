@@ -77,6 +77,11 @@ impl AnilistClient {
         }
     }
 
+    /// How long AniList has asked to be left alone.
+    pub fn held_for(&self) -> Duration {
+        self.limiter.held_for()
+    }
+
     /// One show with what its page needs. None for an adult entry.
     pub async fn detail(
         &self,

@@ -1,0 +1,321 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Search results of the source as AniList shows (docs/08-metadata-and-trackers.md, Matching a
+//! source result to AniList).
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use moonreel_common::ids::{AnilistId, LocalId, SourceRef, SourceRefKind, SourceShow, WantedShow};
+use moonreel_common::time::unix_now;
+use moonreel_storage::{Guess, ShowData, StorageError};
+use serde::{Deserialize, Serialize};
+use tokio::time::{Instant, timeout};
+use ts_rs::TS;
+
+use crate::anilist::Priority;
+use crate::shows::{LIST_LIFETIME, older_than};
+use crate::{Candidate, Catalog, CatalogError, Match, ShowInfo, find_match};
+
+/// How long the results wait for AniList before they are shown without it.
+const RESULTS_WAIT: Duration = Duration::from_secs(10);
+/// Each title may count as a request of its own, of the 30 AniList allows in a minute.
+const TITLES_IN_A_CALL: usize = 20;
+/// As long as the engine keeps the results themselves.
+const CANDIDATES_KEPT: Duration = Duration::from_secs(10 * 60);
+
+/// What a search result is to AniList.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum MatchOutcome {
+    Matched,
+    /// A guess the user should look at.
+    Tentative,
+    Unmatched,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct MatchedResult {
+    pub outcome: MatchOutcome,
+    /// None only for an unmatched result.
+    pub anilist_id: Option<AnilistId>,
+    /// Set when the source did not give the AniList ID. Opening a guess needs it.
+    pub local_id: Option<LocalId>,
+    /// How well the titles agree, 0 to 1. None when the source gave the ID.
+    pub confidence: Option<f64>,
+    /// None while AniList has not told.
+    pub show: Option<ShowInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct MatchedResults {
+    /// In the order they were asked about.
+    pub results: Vec<MatchedResult>,
+    /// False when AniList did not answer about all of them, so asking again can give more.
+    pub complete: bool,
+}
+
+/// The show a result was matched to, as the page got it.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, TS)]
+#[ts(export)]
+pub struct ResultGuess {
+    pub anilist_id: AnilistId,
+    pub confidence: f64,
+    pub tentative: bool,
+}
+
+/// What AniList offered for a title. Kept for a while, so that asking again goes on where the
+/// last call stopped.
+#[derive(Debug, Default)]
+pub(crate) struct Offers(Mutex<HashMap<String, (Instant, Vec<ShowData>)>>);
+
+impl Offers {
+    fn entries(&self) -> MutexGuard<'_, HashMap<String, (Instant, Vec<ShowData>)>> {
+        let mut entries = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        entries.retain(|_, (since, _)| since.elapsed() < CANDIDATES_KEPT);
+        entries
+    }
+
+    fn of(&self, title: &str) -> Option<Vec<ShowData>> {
+        let entries = self.entries();
+        entries.get(title).map(|(_, shows)| shows.clone())
+    }
+
+    fn put(&self, titles: &[String], shows: Vec<Vec<ShowData>>) {
+        let now = Instant::now();
+        let shows = shows.into_iter().map(|shows| (now, shows));
+        self.entries().extend(titles.iter().cloned().zip(shows));
+    }
+}
+
+/// A failure of the cache costs what is cached, not the answer.
+pub(crate) fn or_default<T: Default>(result: Result<T, StorageError>) -> T {
+    result.unwrap_or_else(|error| {
+        tracing::warn!(%error, "the catalog could not use the database");
+        T::default()
+    })
+}
+
+pub(crate) fn candidate(show: &ShowData) -> Candidate {
+    let named = [&show.title_romaji, &show.title_english];
+    Candidate {
+        id: show.anilist_id,
+        titles: named
+            .into_iter()
+            .flatten()
+            .chain(&show.synonyms)
+            .cloned()
+            .collect(),
+        year: show.season_year,
+    }
+}
+
+/// A result without an AniList ID, as it is stored.
+pub(crate) fn unmatched_result(source_ref: SourceRef, id: LocalId) -> SourceShow {
+    let title = match &source_ref.kind {
+        SourceRefKind::Fallback { title, .. } => title.clone(),
+        SourceRefKind::Bridge { .. } => String::new(),
+    };
+    SourceShow {
+        source_ref,
+        title,
+        anilist_id: None,
+        local_id: Some(id),
+        mal_id: None,
+    }
+}
+
+/// A search with one result does not tell its title: what is there is what was searched for.
+fn title_is_known(result: &SourceShow) -> bool {
+    !matches!(&result.source_ref.kind, SourceRefKind::Fallback { title, .. } if title.is_empty())
+}
+
+impl Catalog {
+    /// Says which AniList shows the results of one search are. It always answers, if need be
+    /// with bare IDs, and a newer call ends the wait of an older one.
+    pub async fn match_results(&self, results: &[SourceShow]) -> MatchedResults {
+        let mut newer = self.matching.subscribe();
+        let mut this = 0;
+        self.matching.send_modify(|last| {
+            *last += 1;
+            this = *last;
+        });
+
+        let mut cached = HashMap::new();
+        let mut unknown = Vec::new();
+        for id in results.iter().filter_map(|result| result.anilist_id) {
+            if cached.contains_key(&id) || unknown.contains(&id) {
+                continue;
+            }
+            let stored = or_default(self.database.show(id).await);
+            if stored
+                .as_ref()
+                .is_none_or(|stored| older_than(stored.fetched_at, LIST_LIFETIME, unix_now()))
+            {
+                unknown.push(id);
+            }
+            if let Some(stored) = stored {
+                cached.insert(id, stored.data);
+            }
+        }
+        let mut seen = HashSet::new();
+        let titles: Vec<_> = results
+            .iter()
+            .filter(|result| result.anilist_id.is_none() && !result.title.trim().is_empty())
+            .filter(|result| seen.insert(&result.title))
+            .filter(|result| self.offers.of(&result.title).is_none())
+            .map(|result| result.title.clone())
+            .collect();
+
+        let now = &titles[..titles.len().min(TITLES_IN_A_CALL)];
+        let mut shown = Vec::new();
+        let asked = {
+            let asking = self.ask_about(&unknown, now, &mut shown);
+            tokio::select! {
+                asked = self.within(RESULTS_WAIT, asking) => asked,
+                _ = newer.wait_for(|last| *last != this) => {
+                    Err(CatalogError::Network("a newer search has begun".into()))
+                }
+            }
+        };
+        if let Err(error) = &asked {
+            tracing::info!(%error, "results are shown without all of AniList's data");
+        }
+
+        for show in &shown {
+            cached.insert(show.anilist_id, show.clone());
+        }
+        let results = results
+            .iter()
+            .map(|result| {
+                if let Some(id) = result.anilist_id {
+                    return MatchedResult {
+                        outcome: MatchOutcome::Matched,
+                        anilist_id: Some(id),
+                        local_id: None,
+                        confidence: None,
+                        show: cached.get(&id).cloned().map(ShowInfo::from),
+                    };
+                }
+                let offered = self.offers.of(&result.title).unwrap_or_default();
+                let candidates: Vec<_> = offered.iter().map(candidate).collect();
+                let (outcome, guess) = match find_match(&result.title, &candidates) {
+                    Match::Matched { id, confidence } if title_is_known(result) => {
+                        (MatchOutcome::Matched, Some((id, confidence)))
+                    }
+                    Match::Matched { id, confidence } | Match::Tentative { id, confidence } => {
+                        (MatchOutcome::Tentative, Some((id, confidence)))
+                    }
+                    Match::Unmatched => (MatchOutcome::Unmatched, None),
+                };
+                let show = guess.and_then(|(id, _)| {
+                    let mut offered = offered.into_iter();
+                    offered.find(|show| show.anilist_id == id)
+                });
+                shown.extend(show.clone());
+                MatchedResult {
+                    outcome,
+                    anilist_id: guess.map(|(id, _)| id),
+                    local_id: result.local_id,
+                    confidence: guess.map(|(_, confidence)| confidence),
+                    show: show.map(ShowInfo::from),
+                }
+            })
+            .collect();
+        or_default(self.database.put_listed_shows(&shown, unix_now()).await);
+        MatchedResults {
+            results,
+            complete: asked.is_ok() && now.len() == titles.len(),
+        }
+    }
+
+    /// Keeps what has come when the wait is over before the end.
+    async fn ask_about(
+        &self,
+        ids: &[AnilistId],
+        titles: &[String],
+        shows: &mut Vec<ShowData>,
+    ) -> Result<(), CatalogError> {
+        shows.extend(self.anilist.by_ids(ids, Priority::Visible).await?);
+        for titles in titles.chunks(crate::anilist::TITLES_AT_ONCE) {
+            let found = self.anilist.by_titles(titles, Priority::Visible).await?;
+            self.offers.put(titles, found);
+        }
+        Ok(())
+    }
+
+    /// Gives up after `wait`, and at once while AniList has asked for a longer pause.
+    pub(crate) async fn within<T>(
+        &self,
+        wait: Duration,
+        asking: impl Future<Output = Result<T, CatalogError>>,
+    ) -> Result<T, CatalogError> {
+        if self.anilist.held_for() < wait
+            && let Ok(answer) = timeout(wait, asking).await
+        {
+            return answer;
+        }
+        let held = self.anilist.held_for();
+        Err(if held.is_zero() {
+            CatalogError::Network("no answer in time".into())
+        } else {
+            CatalogError::RateLimited {
+                seconds: held.as_secs().max(1),
+            }
+        })
+    }
+
+    /// Keeps the match of a result the user opens or plays, and says which page it has. A match
+    /// is not kept where the show has another address that is confirmed or chosen: the result is
+    /// then opened as what the source calls it.
+    pub async fn open_result(
+        &self,
+        id: LocalId,
+        guess: ResultGuess,
+    ) -> Result<WantedShow, CatalogError> {
+        let Some(address) = self.database.unmatched_show(id).await? else {
+            return Ok(WantedShow::Local(id));
+        };
+        let show = unmatched_result(address, id);
+        let known = WantedShow::Anilist(guess.anilist_id);
+        let kept = Guess {
+            confidence: guess.confidence.clamp(0.0, 1.0),
+            needs_check: guess.tentative,
+        };
+        let database = &self.database;
+        if database
+            .remember_guess(guess.anilist_id, &show, kept, unix_now())
+            .await?
+        {
+            return Ok(known);
+        }
+        // The same show found by another search has another address, but the same title.
+        let provider = &show.source_ref.provider;
+        let settled = database.source_of(guess.anilist_id, provider).await?;
+        let same = settled.is_some_and(|row| {
+            row.source_title.is_some_and(|known| {
+                known.trim().to_lowercase() == show.title.trim().to_lowercase()
+            })
+        });
+        Ok(if same { known } else { WantedShow::Local(id) })
+    }
+
+    /// The shows AniList finds for a title the user typed, best first.
+    pub async fn search_metadata(&self, title: &str) -> Result<Vec<ShowInfo>, CatalogError> {
+        let title = title.trim();
+        if title.is_empty() {
+            return Ok(Vec::new());
+        }
+        let titles = [title.to_owned()];
+        let asking = self.anilist.by_titles(&titles, Priority::Visible);
+        let found = self.within(RESULTS_WAIT, asking).await?;
+        let shows: Vec<_> = found.into_iter().flatten().collect();
+        // The one that is chosen is needed right after.
+        or_default(self.database.put_listed_shows(&shows, unix_now()).await);
+        Ok(shows.into_iter().map(ShowInfo::from).collect())
+    }
+}

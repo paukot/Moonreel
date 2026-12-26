@@ -108,6 +108,41 @@ pub fn find_match(title: &str, candidates: &[Candidate]) -> Match {
     decide(id, best, runner_up)
 }
 
+/// The other way round: which of a source's results is the show. Only a sure one counts, and of
+/// several the one that is spelled like a title of the show.
+pub(crate) fn find_result(show: &Candidate, results: &[String]) -> Option<usize> {
+    let titles: Vec<_> = show.titles.iter().map(|title| normalise(title)).collect();
+    let mut sure: Vec<(usize, f64)> = results
+        .iter()
+        .enumerate()
+        .map(|(at, result)| {
+            let result = normalise(result);
+            let best = titles
+                .iter()
+                .map(|title| score(&result, title, show.year, &|_| false))
+                .fold(0.0, f64::max);
+            (at, best)
+        })
+        .collect();
+    let best = sure.iter().map(|(_, score)| *score).fold(0.0, f64::max);
+    if best < MATCHED {
+        return None;
+    }
+    // One that is close but not sure is as much of a doubt.
+    sure.retain(|(_, score)| best - score < LEAD - 1e-9);
+    if let [(at, _)] = sure[..] {
+        return Some(at);
+    }
+    let is_spelled_the_same = |at: usize| {
+        let result = results[at].trim().to_lowercase();
+        let mut titles = show.titles.iter();
+        titles.any(|title| title.trim().to_lowercase() == result)
+    };
+    let mut same = sure.iter().filter(|(at, _)| is_spelled_the_same(*at));
+    let (at, _) = same.next()?;
+    same.next().is_none().then_some(*at)
+}
+
 /// The table of docs/08.
 fn decide(id: AnilistId, best: f64, runner_up: f64) -> Match {
     // 0.97 - 0.92 is a hair below 0.05 in binary.

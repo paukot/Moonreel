@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use moonreel_catalog::{Catalog, CatalogParts};
 use moonreel_common::http::HttpClient;
+use moonreel_common::ids::{SourceRef, SourceRefKind, SourceShow};
 use moonreel_storage::Database;
 use moonreel_storage::settings::{SettingsDefaults, SettingsStore};
 use serde_json::{Value, json};
@@ -79,6 +80,30 @@ impl World {
             .filter(|request| request.url.path() == "/graphql")
             .map(|request| serde_json::from_slice(&request.body).unwrap())
             .collect()
+    }
+}
+
+/// The same show under other titles.
+pub fn titled(id: u32, romaji: &str) -> Value {
+    let mut show = media(id);
+    show["title"] = json!({ "romaji": romaji, "english": null, "native": null });
+    show
+}
+
+pub fn fallback_result(query: &str, index: u32, title: &str) -> SourceShow {
+    SourceShow {
+        source_ref: SourceRef {
+            provider: "made-up".into(),
+            kind: SourceRefKind::Fallback {
+                query: query.into(),
+                index,
+                title: title.into(),
+            },
+        },
+        title: title.into(),
+        anilist_id: None,
+        local_id: None,
+        mal_id: None,
     }
 }
 

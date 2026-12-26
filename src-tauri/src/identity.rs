@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Joins the modules that know a show by its AniList ID, which do not know each other: the
+//! engine asks the catalog about shows, and the catalog says when one gets another ID. The
+//! rules are theirs.
+
+use std::sync::{Arc, OnceLock, Weak};
+
+use moonreel_catalog::{Catalog, Moves, Source};
+use moonreel_common::error::CommandError;
+use moonreel_common::ids::{AnilistId, EpisodeNumber, LocalId, Mode, SourceShow, WantedShow};
+use moonreel_common::toast::{Toast, ToastLevel};
+use moonreel_engine::service::EngineService;
+use moonreel_engine::{Engine, Shows};
+use moonreel_player::Player;
+use tauri::{AppHandle, Emitter};
+use tokio::sync::mpsc;
+
+use crate::events::{LIBRARY_CHANGED_EVENT, LibraryChanged, TOAST_EVENT};
+
+/// What the page has to be told.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Change {
+    Library(AnilistId),
+    Toast(Toast),
+}
+
+pub type Changes = mpsc::UnboundedReceiver<Change>;
+
+pub struct Identity {
+    catalog: Arc<Catalog>,
+    /// Both hold this, so it must not keep them alive.
+    running: OnceLock<(Weak<EngineService>, Weak<Player>)>,
+    changes: mpsc::UnboundedSender<Change>,
+}
+
+impl Identity {
+    pub fn new(catalog: Arc<Catalog>) -> (Arc<Self>, Changes) {
+        let (changes, told) = mpsc::unbounded_channel();
+        let identity = Self {
+            catalog,
+            running: OnceLock::new(),
+            changes,
+        };
+        (Arc::new(identity), told)
+    }
+
+    /// The engine has to be there before the player, and this before the engine.
+    pub fn join(&self, engine: &Arc<EngineService>, player: &Arc<Player>) {
+        let running = (Arc::downgrade(engine), Arc::downgrade(player));
+        // Only ever called once, by the start.
+        let _ = self.running.set(running);
+    }
+
+    fn tell(&self, change: Change) {
+        // Nobody listens any more when the app ends.
+        let _ = self.changes.send(change);
+    }
+}
+
+#[async_trait::async_trait]
+impl Shows for Identity {
+    async fn titles(&self, show: AnilistId) -> Vec<String> {
+        self.catalog.titles_of(show).await
+    }
+
+    async fn find(&self, show: AnilistId, titles: &[String]) -> Option<usize> {
+        self.catalog.find_among(show, titles).await
+    }
+
+    async fn correct(&self, from: AnilistId, to: AnilistId, show: &SourceShow) {
+        // The episode plays all the same, and the next resolve tries again.
+        if let Err(error) = self.catalog.correct(from, to, show, self).await {
+            tracing::error!(%error, "a wrong match could not be corrected");
+        }
+    }
+}
+
+impl Moves for Identity {
+    async fn moving(&self, from: WantedShow, to: AnilistId, title: Option<String>) {
+        let player = self.running.get().and_then(|(_, player)| player.upgrade());
+        if let Some(player) = player {
+            player.moved(from, to, title).await;
+        }
+    }
+
+    fn moved(&self, shows: &[AnilistId]) {
+        let engine = self.running.get().and_then(|(engine, _)| engine.upgrade());
+        for id in shows {
+            // Before the page asks for the list again.
+            if let Some(engine) = &engine {
+                engine.forget_show(*id);
+            }
+            self.tell(Change::Library(*id));
+        }
+    }
+
+    fn corrected(&self, title: String) {
+        let code = "catalog.matched";
+        self.tell(Change::Toast(Toast {
+            code: code.into(),
+            params: CommandError::new(code).with_param("title", title).params,
+            level: ToastLevel::Info,
+        }));
+    }
+}
+
+/// The engine as the catalog sees it, to learn the ID of a show.
+pub struct Naming<'a>(pub &'a EngineService);
+
+impl Source for Naming<'_> {
+    async fn episodes(
+        &self,
+        show: LocalId,
+        mode: Mode,
+    ) -> Result<Vec<EpisodeNumber>, CommandError> {
+        let address = self.0.source_ref(WantedShow::Local(show), mode).await?;
+        Ok(self.0.episodes(&address, mode).await?)
+    }
+
+    async fn resolve(
+        &self,
+        show: LocalId,
+        episode: &EpisodeNumber,
+        mode: Mode,
+    ) -> Result<Option<AnilistId>, CommandError> {
+        let address = self.0.source_ref(WantedShow::Local(show), mode).await?;
+        Ok(self.0.resolve(&address, episode, mode).await?.anilist_id)
+    }
+}
+
+pub fn forward_events(app: &AppHandle, mut changes: Changes) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        while let Some(change) = changes.recv().await {
+            // An event that cannot be sent has no page to reach.
+            let _ = match change {
+                Change::Library(anilist_id) => {
+                    app.emit(LIBRARY_CHANGED_EVENT, LibraryChanged { anilist_id })
+                }
+                Change::Toast(toast) => app.emit(TOAST_EVENT, toast),
+            };
+        }
+    });
+}

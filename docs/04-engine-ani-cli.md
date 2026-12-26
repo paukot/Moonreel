@@ -527,7 +527,9 @@ from the title Moonreel expected for `(query, index)`, the result order shifted 
 calls: that is `engine.result_shifted`. So is an `episodes` or resolve run that ends with
 `Invalid anime selection` or `No results found!`: the index came from a captured list, so the
 list has become shorter. So is a run for a show whose AniList ID is known when the history
-names another ID, unless the user chose that address in "Wrong show?".
+names another ID, unless the user chose that address in "Wrong show?". If the ID was only
+guessed from the title, the guess is wrong and not the list: the run succeeds, and the match is
+[corrected](08-metadata-and-trackers.md#matching-a-source-result-to-anilist).
 
 The engine then drops the cached search, the stored address and the show's episode list, which
 may have come from the show that is there now. It looks for the show once more
@@ -603,9 +605,11 @@ source ref:
 2. Otherwise search the source by title, trying in order: AniList English title, romaji
    title, then each synonym, stopping at the first search that contains a match.
    - Bridge mode: a match is a result whose AniList ID equals the wanted one. Exact.
-   - Fallback mode: a match is the result with the best normalised-title score above the
-     threshold in [08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist).
-     It is stored with `verified = false` until the first resolve confirms the ID.
+   - Fallback mode: a match is a result that [08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist)
+     calls sure, not a tentative one. Of several that score alike it is the one spelled as AniList
+     spells the show; without one, the next title is tried. It is stored with `verified = false`
+     and no `confidence` until the first resolve confirms the ID: the ID is known here, the
+     address is what may be wrong.
 3. No match after all titles: the show page says "Not available from the current
    source", keeps all metadata visible, and offers manual search.
 
@@ -621,12 +625,13 @@ the wrong kind. `source_refs` therefore has room for one address of each mode, a
 engine translates:
 
 1. Use the stored address of the active mode, if there is one.
-2. Otherwise search for the show by the title its source gave it, or, when that is not known,
-   by its romaji title.
-3. Take the result with the show's AniList ID, or the only result with an equal
-   [normalised](#exact-match) title and no other ID. Two results with that title cannot be told
-   apart, so neither is taken. Where a search has a single result, its title is unknown and the
-   show is taken: the next resolve compares its title and ID.
+2. Otherwise search for the show by the title its source gave it. If that is not known or
+   finds nothing, go on with AniList's titles as above, except for an address the user chose.
+3. From a search by the source's own title, take the result with the show's AniList ID, or
+   the only result with an equal [normalised](#exact-match) title and no other ID. Two results
+   with that title cannot be told apart, so neither is taken. Where a search has a single
+   result, its title is unknown and the show is taken: the next resolve compares its title and
+   ID.
 4. Store the address. A show without an AniList ID has only its row in `unmatched_shows`,
    which moves to the new address; when the bridge has named the show, the old address is
    stored with that ID. When nothing fits, the operation fails with `engine.result_shifted`.

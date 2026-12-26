@@ -32,22 +32,18 @@ pub(crate) fn fits(address: &SourceRef, provider: &str, mode: EngineMode) -> boo
 
 /// The wanted show among the results of a search for its title: the one with its AniList ID,
 /// or the only one with its title. Two shows of one title cannot be told apart by it.
-pub(crate) fn pick(
-    shows: Vec<SourceShow>,
-    id: Option<AnilistId>,
-    title: &str,
-) -> Option<SourceShow> {
+pub(crate) fn pick(shows: &[SourceShow], id: Option<AnilistId>, title: &str) -> Option<SourceShow> {
     if id.is_some()
         && let Some(show) = shows.iter().find(|show| show.anilist_id == id)
     {
         return Some(show.clone());
     }
     let wanted = normalise(title);
-    let mut same = shows.into_iter().filter(|show| {
+    let mut same = shows.iter().filter(|show| {
         let may_be = id.is_none() || show.anilist_id.is_none();
         may_be && normalise(&show.title) == wanted
     });
-    same.next().filter(|_| same.next().is_none())
+    same.next().filter(|_| same.next().is_none()).cloned()
 }
 
 /// Whether a run failed before the source had anything to do with it. The limit protects the

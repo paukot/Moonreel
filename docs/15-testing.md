@@ -160,6 +160,11 @@ HTTP is mocked with a local mock server in tests.
   titles, expected outcome: matched, tentative, unmatched) with at least 200 rows
   covering season markers, punctuation, romaji against English, and near-identical
   sequels. Thresholds change only together with this file.
+- **Show identity:** results with and without AniList, and when a newer search takes over; a
+  wrong guess corrected, twice at once and after it was cut off, while an episode plays; a match
+  chosen by hand and progress from before the guess left alone; the order of the titles a show is
+  looked up by, and three searches an hour. In the host, a made-up script in fallback mode names
+  the true ID when an episode is played.
 - **AniSkip client:** found, not found, HTTP error, timeout; cache lifetimes.
 - **Sync engine:** the decision table in
   [08](08-metadata-and-trackers.md#sync) row by row; safe-merge cases; conflicts; the

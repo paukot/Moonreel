@@ -115,6 +115,7 @@ the app itself stopped, such as a search replaced by a newer one.
 | `catalog.rate_limited` | `seconds` | AniList asked Moonreel to slow down. Trying again in {seconds} s. | Automatic |
 | `catalog.not_found` | | This show is not on AniList any more. | Remove or re-match |
 | `catalog.bad_response` | | AniList sent something unexpected. | Retry; logged with the response shape |
+| `catalog.not_identified` | | This show could not be identified, so it can be played but not tracked or downloaded. | Match to AniList |
 | `catalog.image_failed` | | (none; placeholder shown) | Refetched next time |
 
 ### tracker

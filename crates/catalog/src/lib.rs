@@ -7,26 +7,34 @@ pub mod anilist;
 mod connection;
 mod error;
 mod home;
+mod identity;
 mod images;
 mod matcher;
 mod normalize;
+mod results;
 mod shows;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use moonreel_common::http::HttpClient;
+use moonreel_common::ids::{AnilistId, LocalId};
 use moonreel_storage::Database;
 use moonreel_storage::settings::SettingsStore;
+use tokio::sync::{Mutex, watch};
 
 use crate::anilist::{AnilistClient, Limiter};
 use crate::images::ImageCache;
+use crate::results::Offers;
 
 pub use connection::Connection;
 pub use error::CatalogError;
 pub use home::{CatalogHome, HomeList};
+pub use identity::{Moves, Rematch, Source};
 pub use images::{Image, ImageRoute};
 pub use matcher::{Candidate, Match, find_match};
+pub use results::{MatchOutcome, MatchedResult, MatchedResults, ResultGuess};
 pub use shows::{CachedShow, ShowInfo, display_title};
 
 /// What the catalog is made of.
@@ -48,6 +56,13 @@ pub struct Catalog {
     anilist: AnilistClient,
     images: ImageCache,
     connection: Connection,
+    /// The number of the last call that matches results.
+    matching: watch::Sender<u64>,
+    offers: Offers,
+    /// Held while a show gets another ID or address.
+    moving: Mutex<()>,
+    /// The shows without an ID that were named in this run.
+    identified: Mutex<HashMap<LocalId, AnilistId>>,
 }
 
 impl Catalog {
@@ -65,6 +80,10 @@ impl Catalog {
             database: parts.database,
             settings: parts.settings,
             connection,
+            matching: watch::Sender::new(0),
+            offers: Offers::default(),
+            moving: Mutex::default(),
+            identified: Mutex::default(),
         }
     }
 

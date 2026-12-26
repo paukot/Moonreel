@@ -18,6 +18,8 @@ const HOUR: Duration = Duration::from_secs(3600);
 /// The show page of a show that still airs.
 const AIRING_LIFETIME: Duration = HOUR.saturating_mul(6);
 const LIFETIME: Duration = HOUR.saturating_mul(7 * 24);
+/// What a list shows of a show.
+pub(crate) const LIST_LIFETIME: Duration = HOUR.saturating_mul(24);
 /// A row that nothing of the user's refers to goes after this long without a new fetch.
 const KEPT_UNUSED: Duration = HOUR.saturating_mul(90 * 24);
 

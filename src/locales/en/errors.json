@@ -72,7 +72,11 @@
       "body": "AniList asked Moonreel to slow down. Trying again in {{seconds}} s."
     },
     "not_found": { "title": "Show not found", "body": "This show is not on AniList any more." },
-    "bad_response": { "title": "Unexpected answer", "body": "AniList sent something unexpected." }
+    "bad_response": { "title": "Unexpected answer", "body": "AniList sent something unexpected." },
+    "not_identified": {
+      "title": "Show not identified",
+      "body": "This show could not be identified, so it can be played but not tracked or downloaded."
+    }
   },
   "tracker": {
     "generic": { "title": "Sync problem", "body": "Something went wrong with syncing." },

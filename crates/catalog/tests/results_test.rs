@@ -1,0 +1,282 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+mod common;
+
+use std::time::Duration;
+
+use moonreel_catalog::{CatalogError, MatchOutcome, ResultGuess};
+use moonreel_common::ids::{AnilistId, LocalId, SourceRef, SourceRefKind, SourceShow, WantedShow};
+use serde_json::{Value, json};
+use wiremock::ResponseTemplate;
+
+use common::{World, fallback_result, media, titled};
+
+fn bridge_result(id: u32) -> SourceShow {
+    SourceShow {
+        source_ref: SourceRef {
+            provider: "made-up".into(),
+            kind: SourceRefKind::Bridge {
+                token: format!("token-{id}"),
+            },
+        },
+        title: "Any".into(),
+        anilist_id: Some(AnilistId(id)),
+        local_id: None,
+        mal_id: None,
+    }
+}
+
+fn page(shows: &[Value]) -> Value {
+    json!({ "media": shows })
+}
+
+/// Stores the results as a search does.
+async fn stored(world: &World, mut results: Vec<SourceShow>) -> Vec<SourceShow> {
+    let addresses: Vec<_> = results.iter().map(|show| show.source_ref.clone()).collect();
+    let ids = world.database.remember_unmatched(&addresses, 1).await;
+    for (result, id) in results.iter_mut().zip(ids.unwrap()) {
+        result.local_id = Some(id);
+    }
+    results
+}
+
+#[tokio::test]
+async fn results_with_an_id_are_asked_about_in_one_request_and_then_kept() {
+    let world = World::new().await;
+    world
+        .answers(json!({ "Page": page(&[media(2), media(1)]) }))
+        .await;
+    let results = [bridge_result(1), bridge_result(2), bridge_result(3)];
+
+    let matched = world.catalog.match_results(&results).await;
+    assert!(matched.complete);
+    let ids: Vec<_> = matched.results.iter().map(|r| r.anilist_id).collect();
+    assert_eq!(ids, [1, 2, 3].map(|id| Some(AnilistId(id))));
+    let shown: Vec<_> = matched.results.iter().map(|r| r.show.is_some()).collect();
+    // AniList does not have the third, which can be played all the same.
+    assert_eq!(shown, [true, true, false]);
+    assert!(
+        matched
+            .results
+            .iter()
+            .all(|result| result.outcome == MatchOutcome::Matched && result.confidence.is_none())
+    );
+    let queries = world.queries().await;
+    assert_eq!(queries.len(), 1);
+    assert_eq!(queries[0]["variables"]["ids"], json!([1, 2, 3]));
+
+    let again = world.catalog.match_results(&results[..2]).await;
+    assert!(again.complete && again.results[0].show.is_some());
+    assert_eq!(world.queries().await.len(), 1);
+}
+
+#[tokio::test]
+async fn titles_become_sure_tentative_or_no_matches() {
+    let world = World::new().await;
+    world
+        .answers(json!({
+            "q0": page(&[titled(8, "Tou no Hi Zoku"), titled(7, "Tou no Hi")]),
+            "q1": page(&[titled(9, "Tou no Hi 2nd Season")]),
+            "q2": page(&[titled(5, "Something Else")]),
+        }))
+        .await;
+    let results = stored(
+        &world,
+        vec![
+            fallback_result("tou", 1, "Tou no Hi"),
+            fallback_result("tou", 2, "Tou no Hi Part 2"),
+            fallback_result("tou", 3, "Unheard Of"),
+            fallback_result("tou", 4, "Tou no Hi"),
+        ],
+    )
+    .await;
+
+    let matched = world.catalog.match_results(&results).await;
+    let outcomes: Vec<_> = matched
+        .results
+        .iter()
+        .map(|result| (result.outcome, result.anilist_id.map(|id| id.0)))
+        .collect();
+    assert_eq!(
+        outcomes,
+        [
+            (MatchOutcome::Matched, Some(7)),
+            (MatchOutcome::Tentative, Some(9)),
+            (MatchOutcome::Unmatched, None),
+            (MatchOutcome::Matched, Some(7)),
+        ]
+    );
+    assert_eq!(matched.results[1].local_id, results[1].local_id);
+    assert!(matched.complete);
+
+    // An equal title is asked for once, and all of them again only much later.
+    world.catalog.match_results(&results).await;
+    let queries = world.queries().await;
+    assert_eq!(queries.len(), 1);
+    assert_eq!(
+        queries[0]["variables"],
+        json!({ "t0": "Tou no Hi", "t1": "Tou no Hi Part 2", "t2": "Unheard Of" })
+    );
+    // Showing a guess stores the show, but not that the address is its.
+    assert!(world.database.show(AnilistId(7)).await.unwrap().is_some());
+    let address = &results[0].source_ref;
+    let row = world.database.source_by_address(address).await.unwrap();
+    assert_eq!(row, None);
+}
+
+#[tokio::test]
+async fn a_result_without_a_title_is_never_a_sure_match() {
+    let world = World::new().await;
+    world
+        .answers(json!({ "q0": page(&[titled(7, "Tou no Hi")]) }))
+        .await;
+    // What stands for the title is what was searched for.
+    let lone = SourceShow {
+        title: "tou no hi".into(),
+        ..fallback_result("tou no hi", 1, "")
+    };
+    let matched = world.catalog.match_results(&[lone]).await;
+    assert_eq!(matched.results[0].outcome, MatchOutcome::Tentative);
+}
+
+#[tokio::test]
+async fn many_titles_are_asked_for_in_parts() {
+    let world = World::new().await;
+    let pages = (0..10).map(|at| (format!("q{at}"), page(&[])));
+    world.answers(Value::Object(pages.collect())).await;
+    let results: Vec<_> = (1..=25)
+        .map(|at| fallback_result("q", at, &format!("Show {at} of many")))
+        .collect();
+
+    assert!(!world.catalog.match_results(&results).await.complete);
+    assert_eq!(world.queries().await.len(), 2);
+    assert!(world.catalog.match_results(&results).await.complete);
+    let queries = world.queries().await;
+    assert_eq!(queries.len(), 3);
+    assert_eq!(queries[2]["variables"].as_object().unwrap().len(), 5);
+}
+
+#[tokio::test]
+async fn without_anilist_the_results_keep_their_ids() {
+    let world = World::new().await;
+    world.answers_with(ResponseTemplate::new(503)).await;
+    let mut results = stored(&world, vec![fallback_result("q", 1, "Tou no Hi")]).await;
+    results.push(bridge_result(4));
+
+    let matched = world.catalog.match_results(&results).await;
+    assert!(!matched.complete);
+    let [by_title, by_id] = &matched.results[..] else {
+        panic!("one answer for each result");
+    };
+    assert_eq!(by_title.outcome, MatchOutcome::Unmatched);
+    assert_eq!(by_title.local_id, results[0].local_id);
+    assert_eq!(by_id.anilist_id, Some(AnilistId(4)));
+    assert_eq!(by_id.show, None);
+}
+
+#[tokio::test]
+async fn while_anilist_wants_a_long_pause_nobody_waits_for_it() {
+    let world = World::new().await;
+    // The client itself would wait and ask again.
+    let busy = ResponseTemplate::new(200)
+        .set_body_json(json!({ "data": { "Page": page(&[]) } }))
+        .insert_header("x-ratelimit-remaining", "0");
+    world.answers_with(busy).await;
+    world.catalog.match_results(&[bridge_result(1)]).await;
+
+    let matched = world.catalog.match_results(&[bridge_result(2)]).await;
+    assert!(!matched.complete);
+    let searched = world.catalog.search_metadata("tou no hi").await;
+    assert!(matches!(searched, Err(CatalogError::RateLimited { seconds }) if seconds > 10));
+    assert_eq!(world.queries().await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_newer_search_ends_the_wait_of_an_older_one() {
+    let world = World::new().await;
+    let slow = ResponseTemplate::new(200)
+        .set_body_json(json!({ "data": { "Page": page(&[media(1)]) } }))
+        .set_delay(Duration::from_secs(3600));
+    world.answers_with(slow).await;
+
+    let old_results = [bridge_result(1)];
+    let older = world.catalog.match_results(&old_results);
+    let newer = async {
+        // The older one is on its way by now.
+        while world.queries().await.is_empty() {
+            tokio::task::yield_now().await;
+        }
+        world.catalog.match_results(&[]).await
+    };
+    let (older, newer) = tokio::join!(older, newer);
+    assert!(!older.complete && older.results[0].anilist_id.is_some());
+    assert!(newer.complete && newer.results.is_empty());
+}
+
+#[tokio::test]
+async fn a_match_is_kept_when_its_result_is_opened() {
+    let world = World::new().await;
+    let results = stored(
+        &world,
+        vec![
+            fallback_result("tou", 1, "Tou no Hi"),
+            fallback_result("tou no hi", 3, "Tou no Hi"),
+            fallback_result("tou", 2, "Tou no Hi Zoku"),
+        ],
+    )
+    .await;
+    let [first, same, other] = [0, 1, 2].map(|at| results[at].local_id.unwrap());
+    let guess = ResultGuess {
+        anilist_id: AnilistId(7),
+        confidence: 7.0,
+        tentative: true,
+    };
+    let known = WantedShow::Anilist(AnilistId(7));
+    let source = async || {
+        let source = world.database.source_of(AnilistId(7), "made-up").await;
+        source.unwrap().unwrap()
+    };
+    let open = async |id| world.catalog.open_result(id, guess).await.unwrap();
+
+    assert_eq!(open(first).await, known);
+    assert!(source().await.is_guess() && source().await.needs_check);
+    assert_eq!(source().await.confidence, Some(1.0));
+    assert_eq!(
+        source().await.fallback(),
+        Some(results[0].source_ref.clone())
+    );
+
+    // Confirmed at its address, the show cannot be the one of another title.
+    let database = &world.database;
+    database
+        .confirm_source(AnilistId(7), "made-up", None, 5)
+        .await
+        .unwrap();
+    assert_eq!(open(other).await, WantedShow::Local(other));
+    assert_eq!(open(same).await, known);
+    assert_eq!(
+        source().await.fallback(),
+        Some(results[0].source_ref.clone())
+    );
+
+    // A resolve has named the show since.
+    let gone = LocalId(999);
+    assert_eq!(open(gone).await, WantedShow::Local(gone));
+}
+
+#[tokio::test]
+async fn a_search_for_an_entry_keeps_anilists_order() {
+    let world = World::new().await;
+    world
+        .answers(json!({ "q0": page(&[titled(9, "B"), titled(4, "A")]) }))
+        .await;
+    let found = world.catalog.search_metadata("  tou no hi ").await.unwrap();
+    let ids: Vec<_> = found.iter().map(|show| show.data.anilist_id.0).collect();
+    assert_eq!(ids, [9, 4]);
+    assert_eq!(world.queries().await[0]["variables"]["t0"], "tou no hi");
+    assert!(world.database.show(AnilistId(4)).await.unwrap().is_some());
+
+    assert!(world.catalog.search_metadata(" ").await.unwrap().is_empty());
+    assert_eq!(world.queries().await.len(), 1);
+}

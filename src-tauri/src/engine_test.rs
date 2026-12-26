@@ -18,7 +18,7 @@ use crate::commands::app::bootstrap;
 use crate::commands::engine::search;
 use crate::logging::Logging;
 use crate::overrides::Overrides;
-use crate::state::AppState;
+use crate::state::{AppState, Told};
 
 const ID: &str = "5.2.4-e2e-1";
 
@@ -29,9 +29,15 @@ fn engine_folder() -> PathBuf {
 /// Writes the test pack into `<root>/<ID>` and returns that folder. `edit` changes what
 /// `pack.json` says.
 fn fake_pack(root: &Path, edit: impl FnOnce(&mut Value)) -> PathBuf {
+    fake_pack_of("e2e", root, edit)
+}
+
+/// The same with another script of `engine/fixtures/fake-ani-cli/`.
+fn fake_pack_of(script: &str, root: &Path, edit: impl FnOnce(&mut Value)) -> PathBuf {
     let folder = root.join(ID);
     fs::create_dir_all(&folder).unwrap();
-    let script = fs::read_to_string(engine_folder().join("fixtures/fake-ani-cli/e2e/ani-cli"))
+    let scripts = engine_folder().join("fixtures/fake-ani-cli");
+    let script = fs::read_to_string(scripts.join(script).join("ani-cli"))
         .unwrap()
         .replace("@CLIP@", "http://127.0.0.1:1/clip.mp4");
     let bundled: Value = serde_json::from_str(
@@ -84,6 +90,11 @@ impl Host {
 
     /// The host after its start, with an app that brings no pack of its own.
     fn start(&self, overrides: &Overrides) -> AppState {
+        self.start_telling(overrides).0
+    }
+
+    /// With what the services tell the page.
+    fn start_telling(&self, overrides: &Overrides) -> (AppState, Option<Told>) {
         let paths = AppPaths::new(
             self.path("data"),
             self.path("cache"),
@@ -98,14 +109,19 @@ impl Host {
         };
         let database = paths.database();
         let mut state = block_on(AppState::open(&database, defaults, "1.2.3".into(), logging));
+        state.start_catalog(paths.images(), overrides);
+        if let Ok(catalog) = state.catalog() {
+            // A test asks nobody.
+            catalog.set_http(None);
+        }
         let places = Places {
             paths,
             home: self.path("home"),
             runtime: Some(self.path("run")),
             resources: self.path("resources"),
         };
-        block_on(state.start_services(places, overrides));
-        state
+        let told = block_on(state.start_services(places, overrides));
+        (state, told)
     }
 
     fn installed_packs(&self) -> usize {
@@ -186,13 +202,18 @@ fn a_normal_build_runs_no_pack_from_a_test_folder() {
 /// An `e2e` build runs a made-up pack and nothing else (docs/15-testing.md, End-to-end).
 #[cfg(feature = "e2e")]
 mod e2e {
-    use moonreel_common::ids::{AnilistId, Mode};
+    use moonreel_catalog::{Rematch, ResultGuess};
+    use moonreel_common::ids::{AnilistId, EpisodeNumber, LocalId, Mode, QualityPref, SourceShow};
     use moonreel_engine::pack::{Bundled, PackInfo};
     use moonreel_engine::{EngineMode, WantedShow};
+    use moonreel_player::{PlaybackRequest, PlayerState, StartAt};
+    use moonreel_storage::StoredSource;
 
     use super::*;
+    use crate::commands::catalog::{identify, rematch};
     use crate::commands::engine::{episodes, self_test};
     use crate::engine::is_a_test_pack;
+    use crate::identity::Change;
 
     #[test]
     fn without_a_test_pack_there_is_no_player() {
@@ -203,23 +224,35 @@ mod e2e {
         assert_eq!(state.player().err().unwrap().code, "engine.no_pack");
     }
 
+    /// Has a version, and ends at once when it should play.
     #[cfg(unix)]
-    #[test]
-    fn a_chosen_mpv_is_used_at_once() {
+    fn fake_mpv(host: &Host) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
 
-        let host = Host::new();
-        let pack = fake_pack(&host.path("fake"), |_| {});
-        let state = host.start(&host.overrides(Some(pack)));
         let mpv = host.path("my mpv");
         fs::write(&mpv, "#!/bin/sh\necho 'mpv 0.99.0'\n").unwrap();
         fs::set_permissions(&mpv, fs::Permissions::from_mode(0o700)).unwrap();
-        // Whatever is installed here is known by now.
-        block_on(state.player().unwrap().backends());
+        mpv
+    }
 
+    #[cfg(unix)]
+    fn choose_mpv(state: &AppState, mpv: &Path) {
         let store = state.settings_store().unwrap();
         block_on(store.set("players.mpv_path", &json!(mpv))).unwrap();
         block_on(state.apply_settings());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_chosen_mpv_is_used_at_once() {
+        let host = Host::new();
+        let pack = fake_pack(&host.path("fake"), |_| {});
+        let state = host.start(&host.overrides(Some(pack)));
+        let mpv = fake_mpv(&host);
+        // Whatever is installed here is known by now.
+        block_on(state.player().unwrap().backends());
+
+        choose_mpv(&state, &mpv);
 
         let backends = block_on(state.player().unwrap().backends());
         assert_eq!(backends[0].version.as_deref(), Some("0.99.0"));
@@ -331,5 +364,158 @@ mod e2e {
         info.ani_cli_sha256 = real.ani_cli.sha256.clone();
 
         assert!(!is_a_test_pack(&info, &real));
+    }
+
+    /// Results without an AniList ID, and a pack whose runs name the true one: 41 for the
+    /// first result of a search.
+    #[cfg(unix)]
+    struct Unnamed {
+        _host: Host,
+        state: AppState,
+        told: Told,
+        shown: SourceShow,
+    }
+
+    #[cfg(unix)]
+    impl Unnamed {
+        const TRUE_ID: AnilistId = AnilistId(41);
+
+        fn new() -> Self {
+            let host = Host::new();
+            // The bridge finds nothing to load in it, and the engine goes over by itself.
+            let pack = fake_pack_of("fallback", &host.path("fake"), |_| {});
+            let (state, told) = host.start_telling(&host.overrides(Some(pack)));
+            choose_mpv(&state, &fake_mpv(&host));
+            let opts = serde_json::from_value(json!({ "mode": "sub", "exact": false })).unwrap();
+            let shown = block_on(search(&state, "Lantern", opts)).unwrap().remove(0);
+            assert_eq!(state.engine_status().mode, Some(EngineMode::Fallback));
+            assert_eq!((shown.title.as_str(), shown.anilist_id), ("Lantern", None));
+            Self {
+                _host: host,
+                state,
+                told: told.unwrap(),
+                shown,
+            }
+        }
+
+        fn local(&self) -> LocalId {
+            self.shown.local_id.unwrap()
+        }
+
+        fn open_as(&self, id: AnilistId) {
+            let guess = ResultGuess {
+                anilist_id: id,
+                confidence: 0.95,
+                tentative: false,
+            };
+            let opened = block_on(
+                self.state
+                    .catalog()
+                    .unwrap()
+                    .open_result(self.local(), guess),
+            );
+            assert_eq!(opened.unwrap(), WantedShow::Anilist(id));
+        }
+
+        fn source_of(&self, id: AnilistId) -> Option<StoredSource> {
+            block_on(self.state.database().unwrap().source_of(id, "e2e")).unwrap()
+        }
+
+        /// Plays the first episode until its player has ended, which is after the resolve.
+        fn play(&self, show: WantedShow) -> Option<AnilistId> {
+            let player = self.state.player().unwrap();
+            let mut snapshots = player.snapshots();
+            player.play(PlaybackRequest {
+                show,
+                title: "Lantern".into(),
+                episode: EpisodeNumber("1".into()),
+                mode: Mode::Sub,
+                quality: QualityPref::Best,
+                start: StartAt::Beginning,
+                backend: None,
+            });
+            block_on(async {
+                let ended = snapshots
+                    .wait_for(|shown| {
+                        shown
+                            .as_ref()
+                            .is_some_and(|now| now.state == PlayerState::Error)
+                    })
+                    .await
+                    .unwrap();
+                ended.as_ref().unwrap().anilist_id
+            })
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn playing_a_guessed_show_confirms_its_id() {
+        let host = Unnamed::new();
+        host.open_as(Unnamed::TRUE_ID);
+        assert!(!host.source_of(Unnamed::TRUE_ID).unwrap().verified);
+
+        let played = host.play(WantedShow::Anilist(Unnamed::TRUE_ID));
+
+        assert_eq!(played, Some(Unnamed::TRUE_ID));
+        assert!(host.source_of(Unnamed::TRUE_ID).unwrap().verified);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn playing_a_wrongly_guessed_show_corrects_it_everywhere() {
+        let mut host = Unnamed::new();
+        let wrong = AnilistId(7);
+        host.open_as(wrong);
+
+        host.play(WantedShow::Anilist(wrong));
+
+        let changes = &mut host.told.changes;
+        let mut told = Vec::new();
+        while !matches!(told.last(), Some(Change::Toast(_))) {
+            told.push(block_on(changes.recv()).unwrap());
+        }
+        let Some(Change::Toast(toast)) = told.pop() else {
+            unreachable!()
+        };
+        assert_eq!(
+            told,
+            [Change::Library(wrong), Change::Library(Unnamed::TRUE_ID)]
+        );
+        assert_eq!(
+            serde_json::to_value(toast).unwrap(),
+            json!({ "code": "catalog.matched", "params": { "title": "Lantern" }, "level": "info" })
+        );
+        assert!(host.source_of(Unnamed::TRUE_ID).unwrap().verified);
+        assert_eq!(host.source_of(wrong), None);
+        let player = host.state.player().unwrap().snapshot().unwrap();
+        assert_eq!(player.anilist_id, Some(Unnamed::TRUE_ID));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_show_without_an_id_is_identified_by_one_resolve() {
+        let host = Unnamed::new();
+
+        let id = block_on(identify(&host.state, host.local())).unwrap();
+
+        assert_eq!(id, Unnamed::TRUE_ID);
+        assert!(host.source_of(id).unwrap().verified);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_match_chosen_by_hand_is_told_and_stays() {
+        let mut host = Unnamed::new();
+        let chosen = AnilistId(7);
+
+        let local = WantedShow::Local(host.local());
+        let opened = block_on(rematch(&host.state, local, Rematch::Anilist(chosen))).unwrap();
+
+        assert_eq!(opened, WantedShow::Anilist(chosen));
+        let changes = &mut host.told.changes;
+        assert_eq!(block_on(changes.recv()), Some(Change::Library(chosen)));
+        host.play(opened);
+        assert!(host.source_of(chosen).unwrap().manual);
     }
 }

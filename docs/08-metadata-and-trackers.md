@@ -95,6 +95,13 @@ GIF, WebP or AVIF.
 
 Everything in Moonreel's library is keyed by AniList ID.
 
+The page has its results from the engine first and shows them; what this section finds
+arrives behind them, with `catalog_match_results`. That call always answers: after 10 s
+without AniList, at once when AniList has asked for a longer pause, and at once when a newer
+search takes over. It then gives the IDs and whatever the cache holds, and says that it is not
+`complete`. Asking again goes on from there. One call asks about at most 20 titles, because
+AniList may count each title as a request.
+
 **Bridge mode:** search results carry the AniList ID. No matching. The show data is
 fetched by ID.
 
@@ -158,15 +165,45 @@ fetched by ID.
 
    | Best score | Result |
    |---|---|
-   | ≥ 0.92 and at least 0.05 ahead of the runner-up | Matched, `verified = false`, `confidence = score` |
-   | 0.75–0.92, or a near tie at 0.75 or more | Tentative match. In a tie it is the show with a title spelled as the source spells it, but for letter case, or else the first in AniList's order. Shown with a small "Check match" mark that opens the re-match dialog |
+   | ≥ 0.92 and at least 0.05 ahead of the runner-up | Matched: `verified = 0`, `confidence = score`, `needs_check = 0` |
+   | 0.75–0.92, or a near tie (less than 0.05 ahead, at 0.75 or more) | Tentative match: `verified = 0`, `confidence = score`, `needs_check = 1`. In a tie it is the show with a title spelled as the source spells it, but for letter case, or else the first in AniList's order. Shown with a small "Check match" mark that opens the re-match dialog |
    | < 0.75, or AniList unreachable | Unmatched: a row in `unmatched_shows`, shown with the source title and a placeholder poster, still playable |
 
+   The mark is stored, because `confidence` cannot say it: of two candidates at 0.97 and
+   0.96 the better one is still a guess. It goes when a resolve confirms the ID or the user
+   chooses a match. A guess never replaces an address that is verified or was chosen by the
+   user.
+
+   A search with a single result does not tell its title, only what was searched for. Such a
+   match is tentative, however well the two agree.
+
+   A guess is written when the user opens or plays the result (`catalog_open_result`), not for
+   every result of a search. If the show has a verified or chosen address already and the
+   result has another title than that one, one of the two is wrong: the result then opens
+   under its local ID, and the first resolve decides.
 5. **Self-correction.** The first resolve of any episode reveals the true AniList ID
    through ani-cli's history file ([04](04-engine-ani-cli.md#fallback-mode)). If it
-   differs from the guess, Moonreel replaces the match, sets `verified = true`, moves any
-   progress recorded under the wrong ID to the right one, and shows a toast ("Matched to
-   <title>").
+   differs from the guess, Moonreel moves what was recorded under the wrong ID to the
+   right one, stores the address there with `verified = 1`, and shows a toast ("Matched to
+   <title>"). A match with `manual = 1` is left alone, and so is an ID that was not guessed:
+   there the address is wrong, not the ID.
+
+   What moves: `watch_progress`, `history_events`, `source_refs`, `source_episodes`,
+   `library_entries` and `continue_hidden`, in one transaction. Where both IDs have a row,
+   the newest `updated_at` wins, per episode for progress; a watched mark, a history row and
+   the user's notes are never lost, and a show that is `completed` or `dropped` under the right
+   ID stays so when the wrong one says `watching`. Whether the show is completed is judged
+   again by the right show's episodes, so its AniList data is stored first. Column by column:
+   [07](07-data-and-storage.md#rules-the-schema-cannot-express) ([G56](17-decisions.md)).
+
+   What does not move: anything under an ID that the user knew before the guess. If a row in
+   the library, the history or the progress is older than the guess, or the ID has a verified or
+   chosen address at any source, it is a show in its own right, and only the address moves
+   ([G57](17-decisions.md)).
+
+   The order is AniList's data of the right show, the running playback session, the rows, the
+   confirmed address. Each step can be done again, so a correction that was cut off is finished
+   by the next resolve. A session that plays the show goes on and saves under the right ID.
 
 By the time a playback session reaches the Loading state, the AniList ID is known in both
 modes. If it is not (a history line without an `al:` ID), playback continues, nothing is
@@ -182,8 +219,8 @@ A fallback-mode result that title matching left unmatched lives only in
 |---|---|
 | See the episode list | Works. The list is held in memory for the session, keyed by the local ID; it is not stored |
 | Play an episode | Works. The resolve reveals the AniList ID (step 5 above); from then on the show is an ordinary one |
-| Download, add to the watchlist, mark watched | Moonreel **identifies the show first**: it resolves the first listed episode (one engine call, links discarded) to learn the AniList ID, then carries on with the action. The button shows "Identifying…" meanwhile |
-| Any of these when no ID can be learned | The action is refused with "This show could not be identified, so it can be played but not tracked or downloaded", and [Match to AniList] opens the re-match dialog |
+| Download, add to the watchlist, mark watched | Moonreel **identifies the show first**: `catalog_identify` resolves the first listed episode (links discarded) to learn the AniList ID, then carries on with the action. The button shows "Identifying…" meanwhile |
+| Any of these when no ID can be learned | The action is refused (`catalog.not_identified`) with "This show could not be identified, so it can be played but not tracked or downloaded", and [Match to AniList] opens the re-match dialog |
 
 When the ID becomes known: a `shows` row is created (from AniList, or as a stub holding
 only the ID and the source's title, in `title_romaji` with `fetched_at = 0`, when AniList is
@@ -194,7 +231,10 @@ The in-memory episode list moves with it.
 
 **Re-match ("Wrong show?")** on the show page offers two fixes: pick a different AniList
 entry (search by title), or pick a different source result (engine search). Either sets
-`manual = 1` on the source ref, which stops automatic changes to it.
+`manual = 1` on the source ref, which stops automatic changes to it. Another AniList entry
+takes along what a correction would (step 5). Another source result leaves the show and what is
+recorded about it as they are, and changes only its address. For a show under a local ID
+"Match to AniList" gives it the chosen ID; another source result is simply another show there.
 
 ## AniSkip
 

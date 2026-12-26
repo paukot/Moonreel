@@ -14,7 +14,7 @@ use crate::overrides::Overrides;
 
 /// The catalog, and where this run may ask.
 pub struct Listings {
-    pub catalog: Catalog,
+    pub catalog: Arc<Catalog>,
     server: Server,
 }
 
@@ -35,7 +35,10 @@ impl Listings {
             settings,
             images,
         });
-        Self { catalog, server }
+        Self {
+            catalog: Arc::new(catalog),
+            server,
+        }
     }
 
     /// Takes the setting `network.proxy` from the next request on.
