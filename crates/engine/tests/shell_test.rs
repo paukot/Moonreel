@@ -4,19 +4,18 @@
 //! The real bridge against made-up ani-cli scripts, under every shell of
 //! docs/15-testing.md, Engine fixtures. Nothing here uses the network.
 
-use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use moonreel_common::ids::{EpisodeNumber, Mode};
 use moonreel_engine::EngineError;
-use moonreel_engine::bridge::{Bridge, BridgeFailure, OUTPUT_LIMIT, Shell};
-use moonreel_engine::env::EngineEnv;
+use moonreel_engine::bridge::{Bridge, BridgeFailure};
+use moonreel_engine::launcher::{Launcher, OUTPUT_LIMIT, Shell};
 use moonreel_engine::limits::Limits;
-use moonreel_engine::pack::{Pack, TrustedPack};
+use moonreel_engine::pack::{Pack, Trust, TrustedPack};
 use moonreel_engine::runner::ProcessRunner;
 use moonreel_tools::process::{Arg, Process, run};
 use serde_json::json;
@@ -24,37 +23,9 @@ use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 use tokio_util::sync::CancellationToken;
 
-/// With this variable set, a shell that is not installed fails the test.
-const REQUIRE_SHELLS: &str = "MOONREEL_REQUIRE_SHELLS";
+use support::{engine_folder, environment, shells};
 
-const SHELLS: &[(&str, &[&str])] = if cfg!(windows) {
-    &[(r"C:\Program Files\Git\usr\bin\sh.exe", &[])]
-} else if cfg!(target_os = "macos") {
-    &[("/bin/sh", &[])]
-} else {
-    &[("dash", &[]), ("bash", &["--posix"]), ("busybox", &["sh"])]
-};
-
-fn shells() -> Vec<Shell> {
-    let mut found = Vec::new();
-    for (name, args) in SHELLS {
-        match which::which(name) {
-            Ok(program) => found.push(Shell {
-                program,
-                args: args.iter().map(Into::into).collect(),
-            }),
-            Err(_) if std::env::var_os(REQUIRE_SHELLS).is_some() => {
-                panic!("{name} is not installed")
-            }
-            Err(_) => eprintln!("skipped: {name} is not installed"),
-        }
-    }
-    found
-}
-
-fn engine_folder() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engine")
-}
+mod support;
 
 fn fake(scenario: &str) -> PathBuf {
     engine_folder().join(format!("fixtures/fake-ani-cli/{scenario}/ani-cli"))
@@ -62,18 +33,6 @@ fn fake(scenario: &str) -> PathBuf {
 
 fn real_bridge() -> PathBuf {
     engine_folder().join("bridges/miruro-1/moonreel-bridge.sh")
-}
-
-fn environment(shell: &Shell, scratch: &TempDir) -> EngineEnv {
-    let path = std::env::var_os("PATH").unwrap();
-    EngineEnv {
-        inherited: BTreeMap::from([("PATH".to_owned(), path)]),
-        home: scratch.path().to_owned(),
-        scratch: scratch.path().to_owned(),
-        // Git for Windows keeps the other programs beside its shell, but not on PATH.
-        runtime: cfg!(windows).then(|| shell.program.parent().unwrap().to_owned()),
-        ..EngineEnv::default()
-    }
 }
 
 /// Each case runs in a scratch folder of its own, which has to stay empty.
@@ -128,6 +87,7 @@ async fn every_shell_gives_the_same_answers() {
         ("renamed_function", "renamed-function", &["selftest"]),
         ("no_marker", "no-marker", &["selftest"]),
         ("missing_curl", "missing-curl", &["selftest"]),
+        ("no_functions", "fallback", &["selftest"]),
         ("dub_missing", "dub-missing", &["links", SHOW, "1", "dub"]),
         (
             "dub_missing_sub",
@@ -167,16 +127,22 @@ impl Fixture {
         fs::write(folder.path().join("pack.json"), description.to_string()).unwrap();
         let scratch = TempDir::new().unwrap();
         let bridge = Bridge {
-            runner: Arc::new(ProcessRunner),
-            limits: Arc::new(Limits::default()),
-            env: environment(&shell, &scratch),
-            shell,
+            launcher: Launcher {
+                runner: Arc::new(ProcessRunner),
+                limits: Arc::new(Limits::default()),
+                env: environment(&shell, &scratch),
+                shell,
+                trust: Trust {
+                    packs: vec![TrustedPack {
+                        id: "made-up".into(),
+                        ani_cli_sha256: script,
+                        bridge_sha256: Some(bridge),
+                    }],
+                    accepted: Vec::new(),
+                },
+                typed: true,
+            },
             pack: Pack::load(folder.path().to_owned()).await.unwrap(),
-            trusted: vec![TrustedPack {
-                id: "made-up".into(),
-                ani_cli_sha256: script,
-                bridge_sha256: Some(bridge),
-            }],
         };
         Self {
             scratch,

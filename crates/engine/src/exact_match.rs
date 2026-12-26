@@ -11,7 +11,7 @@ pub fn exact_matches(query: &str, mut shows: Vec<SourceShow>) -> Vec<SourceShow>
     shows
 }
 
-fn normalise(text: &str) -> String {
+pub(crate) fn normalise(text: &str) -> String {
     let words: Vec<_> = text.split_whitespace().map(str::to_lowercase).collect();
     words.join(" ")
 }

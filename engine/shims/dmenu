@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Menu stand-in: records the prompt and the choices, selects nothing.
+# rofi and dmenu are the same file: ani-cli takes whichever it finds.
+prompt=""
+prev=""
+for arg in "$@"; do
+    [ "$prev" = "-p" ] && prompt="$arg" && break
+    prev="$arg"
+done
+[ -n "$prompt" ] || prompt="$prev"
+{
+    printf 'PROMPT\t%s\n' "$prompt"
+    cat
+} >"$MOONREEL_CAPTURE"
+exit 1

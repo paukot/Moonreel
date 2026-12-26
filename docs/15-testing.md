@@ -60,9 +60,11 @@ the provider's names and a `dep_ch_failover` above the `# MAIN` marker; the
 `miruro_base`, `agent` and `curl_exe` lines below it) that print
 canned data and never use the network. Scenarios: `ok`, `no-results`, `cloudflare`,
 `renamed-function` (must produce exit 70), `no-marker` (70), `missing-curl` (69),
-`slow` (sleeps, for timeouts), `huge-output`, `dub-missing` (exit 3), and a
-`fallback` family that imitates the real script's command-line behaviour: `-S`, `-e`,
-`--dub`, the non-TTY menu rule, the debug player output and the history line.
+`slow` (sleeps, for timeouts), `huge-output`, `dub-missing` (exit 3), and `fallback`, which
+imitates the real script's command-line behaviour instead: `-S`, `-e`,
+`--dub`, the non-TTY menu rule, the debug player output and the history line. Its query
+decides what it finds: several shows, a single one, a single one with one episode, one
+without episodes, none, or a blocked request. It has no functions for the bridge (70).
 
 With these, the **real bridge file** and the **real stand-in scripts** are executed in
 CI by:

@@ -9,9 +9,20 @@ use ts_rs::TS;
 #[serde(transparent)]
 pub struct AnilistId(pub u32);
 
+impl From<u32> for AnilistId {
+    fn from(id: u32) -> Self {
+        Self(id)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct MalId(pub u32);
+
+/// Moonreel's own number for a show whose AniList ID is not known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct LocalId(pub i64);
 
 /// Upstream's text ("1", "12", "12.5"). Identity is the text, so it has no `Ord`: order by
 /// [`EpisodeNumber::sort_value`].
@@ -108,6 +119,7 @@ pub enum SourceRefKind {
     Fallback {
         query: String,
         index: u32,
+        /// Empty while it is not known: a search with one result does not give it.
         title: String,
     },
 }
@@ -118,6 +130,8 @@ pub struct SourceShow {
     pub title: String,
     /// Always there in bridge mode.
     pub anilist_id: Option<AnilistId>,
+    /// For a show without an AniList ID. Given when the show is stored.
+    pub local_id: Option<LocalId>,
     pub mal_id: Option<MalId>,
 }
 

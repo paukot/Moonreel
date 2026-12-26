@@ -42,6 +42,9 @@ pub enum EngineError {
     UpstreamFailed { detail: String },
     #[error("{detail}")]
     Internal { detail: String },
+    /// By the caller, or by a newer search. Never shown.
+    #[error("cancelled")]
+    Cancelled,
 }
 
 fn mode_name(mode: Mode) -> &'static str {
@@ -52,6 +55,12 @@ fn mode_name(mode: Mode) -> &'static str {
 }
 
 impl EngineError {
+    pub(crate) fn internal(detail: &dyn std::fmt::Display) -> Self {
+        Self::Internal {
+            detail: detail.to_string(),
+        }
+    }
+
     pub fn code(&self) -> &'static str {
         match self {
             Self::NoPack => "engine.no_pack",
@@ -71,6 +80,7 @@ impl EngineError {
             Self::ParseFailed { .. } => "engine.parse_failed",
             Self::UpstreamFailed { .. } => "engine.upstream_failed",
             Self::Internal { .. } => "engine.internal",
+            Self::Cancelled => "engine.cancelled",
         }
     }
 

@@ -132,6 +132,7 @@ pub fn search(text: &str, provider: &str) -> Result<Vec<SourceShow>, ParseError>
             },
             title: title.into(),
             anilist_id: anilist_id.parse().ok().map(AnilistId),
+            local_id: None,
             mal_id: mal_id.parse().ok().map(MalId),
         }),
         _ => None,

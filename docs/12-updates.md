@@ -199,6 +199,20 @@ and checksums in `engine/manifest/bundled.json` ([G12](17-decisions.md)). On fir
 it is copied to `<data>/engine/packs/`. The app therefore works without reaching the
 manifest, as long as the bundled script still matches the source site.
 
+The installed copy has to be the one of the running build. Before it is used at a start:
+
+1. Its `pack.json` is compared with the build-time list, field by field, and both files with
+   the list's checksums. If all of it fits, the copy is used as it is.
+2. Otherwise the pack in the app's resources gets the same check. If it fails, nothing is
+   copied and the engine reports `engine.pack_invalid` (`engine.no_pack` when this build carries
+   no pack).
+3. It is copied to a folder beside the others, checked there, moved into the place of the old
+   copy and checked again. An update, a damaged file and a changed file are all repaired this
+   way, and at no point is a file run or kept because of its name alone.
+4. Folders of bundled packs of other builds are deleted with their rows in `engine_packs`:
+   their checksums left with those builds, so nothing can vouch for them any more. Packs of
+   other origins stay.
+
 `bundled.json` is one pack in the shape of a [manifest](#the-manifest) entry, without the
 fields that only a choice between packs needs (`max_app_version`, `released_at`, `state`,
 `notes`). Its bridge comes from the repository, so `bridge` has a `path` from the root
@@ -253,7 +267,10 @@ than the active pack.
 5. Show what was fetched: version, SHA-256, size, a link to upstream's commit history,
    and [Use this version] / [Discard].
 6. On confirmation: write a pack with id `untested-<first 12 hex>`, origin `untested`, no
-   bridge. Run the self-test in fallback mode.
+   bridge, and its row in `engine_packs`. That row, with the SHA-256 shown in step 5, is the
+   record of the user's acceptance: the engine runs an untested script only when its checksum
+   is in such a row, whatever the `pack.json` beside it says. Nothing but this confirmation
+   writes it. Run the self-test in fallback mode.
 7. Passes → the pack becomes active. Fails → it stays installed but inactive, and the
    dialog says the newest script did not work either.
 

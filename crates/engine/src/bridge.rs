@@ -2,43 +2,23 @@
 
 //! Bridge mode: one bridge run per operation (docs/04-engine-ani-cli.md, Bridge mode).
 
-use std::ffi::OsString;
-use std::io;
-use std::path::PathBuf;
-use std::sync::Arc;
-
 use moonreel_common::ids::{EpisodeNumber, Mode, SourceShow};
-use moonreel_tools::process::{Arg, Output, Process, ProcessError};
+use moonreel_tools::process::{Arg, Output};
 use tokio_util::sync::CancellationToken;
 
 use crate::bridge_parser::{self, ParseError, Selftest};
-use crate::env::EngineEnv;
 use crate::error::EngineError;
-use crate::limits::Limits;
+use crate::launcher::{Launch, Launcher};
 use crate::link_choice;
 use crate::messages::{self, Meaning, Run};
-use crate::pack::{Pack, TrustedPack};
-use crate::runner::Runner;
+use crate::pack::Pack;
 use crate::types::{EngineMode, Operation, Resolved};
-
-/// For either engine mode, docs/04-engine-ani-cli.md, Timeouts and limits.
-pub const OUTPUT_LIMIT: usize = 2 * 1024 * 1024;
-
-/// The program that runs the scripts.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Shell {
-    pub program: PathBuf,
-    /// Before the script's path, for a shell that is a mode of another program.
-    pub args: Vec<OsString>,
-}
 
 /// Why a bridge run gave no result.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BridgeFailure {
     /// The script is not the one the bridge was written for. The pack belongs in fallback mode.
     Mismatch,
-    /// By the caller, or by a newer search.
-    Cancelled,
     Error(EngineError),
 }
 
@@ -57,12 +37,8 @@ impl From<ParseError> for BridgeFailure {
 }
 
 pub struct Bridge {
-    pub runner: Arc<dyn Runner>,
-    pub limits: Arc<Limits>,
-    pub shell: Shell,
-    pub env: EngineEnv,
+    pub launcher: Launcher,
     pub pack: Pack,
-    pub trusted: Vec<TrustedPack>,
 }
 
 impl Bridge {
@@ -149,7 +125,7 @@ impl Bridge {
         cancel: &CancellationToken,
     ) -> Result<Option<String>, BridgeFailure> {
         let Some(bridge) = self.pack.bridge() else {
-            return Err(internal(&"this pack has no bridge").into());
+            return Err(EngineError::internal(&"this pack has no bridge").into());
         };
         let name = match operation {
             Operation::Selftest => "selftest",
@@ -157,33 +133,17 @@ impl Bridge {
             Operation::Episodes => "episodes",
             Operation::Resolve => "links",
         };
-        let mut all_args: Vec<_> = self.shell.args.iter().map(Arg::plain).collect();
-        all_args.extend([bridge.into(), self.pack.script().into(), name.into()].map(Arg::Plain));
+        let mut all_args = vec![Arg::plain(self.pack.script()), Arg::plain(name)];
         all_args.extend(args);
-        let env = self.env.build(None).map_err(|error| internal(&error))?;
-        let process = Process {
-            program: self.shell.program.clone(),
+        let launch = Launch {
+            operation,
+            mode: EngineMode::Bridge,
+            script: bridge,
             args: all_args,
-            env,
-            folder: self.env.scratch.clone(),
-            timeout: operation.timeout(EngineMode::Bridge),
-            output_limit: OUTPUT_LIMIT,
+            capture: None,
         };
-
-        let permit = self
-            .limits
-            .enter(operation, cancel)
-            .await
-            .map_err(|_| BridgeFailure::Cancelled)?;
-        self.pack.verify(&self.trusted).await?;
-        // Each time, because the user may empty the cache while Moonreel runs.
-        tokio::fs::create_dir_all(&self.env.scratch)
-            .await
-            .map_err(|error| internal(&format!("scratch folder: {error}")))?;
-        match self.runner.run(process, &permit.cancel).await {
-            Ok(output) => read_exit(operation, mode, &output),
-            Err(error) => Err(not_finished(error)),
-        }
+        let output = self.launcher.run(&self.pack, launch, cancel).await?;
+        read_exit(operation, mode, &output)
     }
 }
 
@@ -192,12 +152,6 @@ fn mode_arg(mode: Mode) -> Arg {
         Mode::Sub => "sub",
         Mode::Dub => "dub",
     })
-}
-
-fn internal(detail: &dyn std::fmt::Display) -> EngineError {
-    EngineError::Internal {
-        detail: detail.to_string(),
-    }
 }
 
 /// The exit code decides before the output is looked at (docs/04-engine-ani-cli.md, Exit
@@ -221,7 +175,7 @@ fn read_exit(
             Some(Meaning::Error(error)) => error,
             _ => EngineError::NoSources { mode },
         },
-        Some(64) => internal(&"the bridge refused its arguments"),
+        Some(64) => EngineError::internal(&"the bridge refused its arguments"),
         Some(69) => EngineError::DependencyMissing {
             program: messages::strip_ansi(&stderr)
                 .lines()
@@ -233,19 +187,4 @@ fn read_exit(
         code => messages::unknown_failure(&stderr, code),
     };
     Err(error.into())
-}
-
-fn not_finished(error: ProcessError) -> BridgeFailure {
-    let detail = error.to_string();
-    BridgeFailure::Error(match error {
-        ProcessError::Cancelled => return BridgeFailure::Cancelled,
-        ProcessError::Timeout(after) => EngineError::Timeout { after },
-        ProcessError::OutputTooLarge(_) => EngineError::ParseFailed { detail },
-        ProcessError::Start { source, .. } if source.kind() == io::ErrorKind::NotFound => {
-            EngineError::RuntimeMissing { detail }
-        }
-        ProcessError::Start { .. } | ProcessError::Folder { .. } | ProcessError::Io(_) => {
-            EngineError::Internal { detail }
-        }
-    })
 }

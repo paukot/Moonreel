@@ -9,10 +9,12 @@ publish.workspace = true
 async-trait.workspace = true
 hex.workspace = true
 moonreel-common = { path = "../common" }
+moonreel-storage = { path = "../storage" }
 moonreel-tools = { path = "../tools" }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "macros", "rt", "sync", "time"] }
 tokio-util.workspace = true
@@ -20,7 +22,6 @@ tracing.workspace = true
 
 [dev-dependencies]
 insta.workspace = true
-tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
 which.workspace = true
 

@@ -11,7 +11,7 @@ use moonreel_common::ids::Mode;
 use moonreel_engine::EngineError;
 use moonreel_engine::bridge_parser::{ParseError, episodes, links, search, selftest};
 use moonreel_engine::messages::{Meaning, Run, known_message};
-use moonreel_engine::pack::TrustedPack;
+use moonreel_engine::pack::Bundled;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -164,5 +164,8 @@ fn the_pinned_bridge_is_the_one_in_the_repository() {
     let sha256 = hex::encode(Sha256::digest(&bridge));
     assert_eq!(pinned["bridge"]["sha256"], *sha256);
     assert_eq!(pinned["bridge"]["size"], bridge.len());
-    assert_eq!(TrustedPack::bundled().unwrap().bridge_sha256, Some(sha256));
+    assert_eq!(
+        Bundled::read().unwrap().trusted().bridge_sha256,
+        Some(sha256)
+    );
 }

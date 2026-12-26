@@ -100,6 +100,8 @@ Runs ani-cli. The only module that starts a shell.
 pub trait Engine {
     async fn search(&self, query: &str, opts: SearchOpts) -> Result<Vec<SourceShow>, EngineError>;
     async fn episodes(&self, show: &SourceRef, mode: Mode) -> Result<Vec<EpisodeNumber>, EngineError>;
+    async fn refresh_episodes(&self, show: &SourceRef, mode: Mode)   // past the kept list
+        -> Result<Vec<EpisodeNumber>, EngineError>;
     async fn resolve(&self, show: &SourceRef, ep: &EpisodeNumber, mode: Mode)
         -> Result<Resolved, EngineError>;
     async fn self_test(&self) -> EngineHealth;
@@ -115,6 +117,10 @@ pub struct Resolved {
     pub title: Option<String>,            // them from the script's history file
 }
 ```
+
+`EngineService` implements it for the app. It also turns the ID the page holds (AniList ID or
+local ID) into a `SourceRef`, and offers the status and the health banner as values that can be
+watched.
 
 `mode` is always passed. Whether it changes a search or an episode list depends on the
 pack's `mode_scope` ([04](04-engine-ani-cli.md#the-engine-pack)); with ani-cli 5.2.4 it
@@ -185,6 +191,7 @@ depends on `tauri` ([G51](17-decisions.md)).
 ```rust
 pub struct AnilistId(pub u32);
 pub struct MalId(pub u32);
+pub struct LocalId(pub i64);              // a show without an AniList ID, see unmatched_shows
 pub struct EpisodeNumber(pub String);     // "1", "12", "12.5": upstream's text, never parsed to float for identity
 pub enum Mode { Sub, Dub }
 pub enum QualityPref { Best, Worst, Height(u16) }
@@ -195,13 +202,14 @@ pub struct SourceRef {                    // how the engine addresses a show
 }
 pub enum SourceRefKind {
     Bridge { token: String },             // opaque string the bridge got from search
-    Fallback { query: String, index: u32, title: String },
+    Fallback { query: String, index: u32, title: String },   // title empty: not known yet
 }
 
 pub struct SourceShow {
     pub source_ref: SourceRef,
     pub title: String,
     pub anilist_id: Option<AnilistId>,    // always Some in bridge mode
+    pub local_id: Option<LocalId>,        // set by the engine where anilist_id is None
     pub mal_id: Option<MalId>,
 }
 

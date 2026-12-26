@@ -3,7 +3,7 @@
 
 use std::fs;
 
-use moonreel_engine::pack::{Pack, TrustedPack};
+use moonreel_engine::pack::{Pack, Trust, TrustedPack};
 use moonreel_engine::{EngineError, ModeScope};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -19,7 +19,7 @@ fn hash(text: &str) -> String {
 struct Fixture {
     folder: TempDir,
     description: Value,
-    trusted: Vec<TrustedPack>,
+    trust: Trust,
 }
 
 impl Fixture {
@@ -43,11 +43,14 @@ impl Fixture {
                 "installed_at": "2026-12-26T00:00:00Z",
                 "added_later": true
             }),
-            trusted: vec![TrustedPack {
-                id: "1.0.0-made-up-1".into(),
-                ani_cli_sha256: hash(SCRIPT),
-                bridge_sha256: Some(hash(BRIDGE)),
-            }],
+            trust: Trust {
+                packs: vec![TrustedPack {
+                    id: "1.0.0-made-up-1".into(),
+                    ani_cli_sha256: hash(SCRIPT),
+                    bridge_sha256: Some(hash(BRIDGE)),
+                }],
+                accepted: Vec::new(),
+            },
         }
     }
 
@@ -61,7 +64,7 @@ impl Fixture {
     }
 
     async fn check(&self) -> Result<(), EngineError> {
-        self.load().await?.verify(&self.trusted).await
+        self.load().await?.verify(&self.trust).await
     }
 }
 
@@ -94,11 +97,11 @@ async fn a_changed_or_missing_file_is_refused() {
 async fn a_change_after_loading_is_noticed() {
     let fixture = Fixture::new();
     let pack = fixture.load().await.unwrap();
-    assert_eq!(pack.verify(&fixture.trusted).await, Ok(()));
+    assert_eq!(pack.verify(&fixture.trust).await, Ok(()));
 
     fixture.write("ani-cli", "#!/bin/sh\n# something else\n");
 
-    assert!(is_invalid(pack.verify(&fixture.trusted).await));
+    assert!(is_invalid(pack.verify(&fixture.trust).await));
 }
 
 #[tokio::test]
@@ -115,14 +118,15 @@ async fn a_description_that_fits_the_change_does_not_help() {
     assert!(is_invalid(fixture.check().await));
 
     let mut fixture = Fixture::new();
-    fixture.trusted.clear();
+    fixture.trust.packs.clear();
     assert!(is_invalid(fixture.check().await));
 }
 
 #[tokio::test]
-async fn an_untested_pack_needs_no_trust_and_may_have_no_bridge() {
+async fn an_untested_pack_runs_once_its_script_was_accepted_and_has_no_bridge() {
     let mut fixture = Fixture::new();
-    fixture.trusted.clear();
+    fixture.trust.packs.clear();
+    fixture.trust.accepted = vec![hash(SCRIPT)];
     fixture.description["origin"] = "untested".into();
     assert!(is_invalid(fixture.check().await));
 
@@ -133,6 +137,10 @@ async fn an_untested_pack_needs_no_trust_and_may_have_no_bridge() {
     let pack = fixture.load().await.unwrap();
     assert_eq!(pack.bridge(), None);
     assert_eq!(pack.info.mode_scope, ModeScope::All);
+
+    // Its own word is not enough, nor is the acceptance of another script.
+    fixture.trust.accepted = vec![hash(BRIDGE)];
+    assert!(is_invalid(fixture.check().await));
 }
 
 #[tokio::test]

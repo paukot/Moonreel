@@ -188,3 +188,35 @@ async fn a_marked_migration_that_orphans_a_row_is_undone() {
     assert_eq!(db.number("SELECT count(*) FROM parent").await, 1);
     assert_eq!(db.number("PRAGMA foreign_keys").await, 1);
 }
+
+#[tokio::test]
+async fn unmatched_shows_are_added_beside_the_rows_of_the_first_version() {
+    let mut db = Fixture::new().await;
+    db.run(&MIGRATIONS[..1]).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO shows (anilist_id, title_romaji) VALUES (7, 'Show');
+         INSERT INTO source_refs (anilist_id, provider, kind, token, updated_at)
+           VALUES (7, 'made-up', 'bridge', 't', 1);
+         INSERT INTO engine_packs VALUES
+           ('p', '1', 'a', 'made-up', 1, 'b', 'bundled', 'active', 0, 'links', 1);",
+    )
+    .execute(&mut db.connection)
+    .await
+    .unwrap();
+
+    db.run(&MIGRATIONS[..2]).await.unwrap();
+
+    assert_eq!(version(&mut db.connection).await.unwrap(), 2);
+    assert_eq!(db.backups(), ["test.db.bak-1"]);
+    for (sql, count) in [
+        ("SELECT count(*) FROM shows WHERE title_romaji = 'Show'", 1),
+        ("SELECT count(*) FROM source_refs WHERE token = 't'", 1),
+        (
+            "SELECT count(*) FROM engine_packs WHERE state = 'active'",
+            1,
+        ),
+        ("SELECT count(*) FROM unmatched_shows", 0),
+    ] {
+        assert_eq!(db.number(sql).await, count, "{sql}");
+    }
+}

@@ -119,7 +119,8 @@ Tauri plugins (crates only):
 
 Development and test crates: `wiremock` 0.6 (fake HTTP servers), `insta` 1.49 (snapshots
 of parsed engine output and generated command lines), `proptest` 1.12 (the title
-normaliser and the file-name sanitiser), `tempfile` 3.27. Tools installed in CI:
+normaliser and the file-name sanitiser), `tempfile` 3.27 (`crates/engine` also needs it in the
+app, for the folder of a fallback run and for replacing a file in one step). Tools installed in CI:
 `cargo-nextest` 0.9, `cargo-deny` 0.22, ShellCheck.
 
 Workspace lint rules, set once in `[workspace.lints]`:

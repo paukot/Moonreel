@@ -50,19 +50,37 @@ impl Default for Limits {
 }
 
 impl Limits {
-    /// Waits until `operation` may start its process.
+    /// Waits until `operation` may start its process. A search replaces the one before it.
     pub async fn enter(
         &self,
         operation: Operation,
         cancel: &CancellationToken,
     ) -> Result<Permit<'_>, Cancelled> {
         let cancel = cancel.child_token();
+        if operation == Operation::Search {
+            self.replace_search(cancel.clone());
+        }
+        self.wait(operation, cancel).await
+    }
+
+    /// The same for a search the user did not type, such as finding a show again: it takes its
+    /// turn, and it neither replaces another search nor is replaced by one.
+    pub async fn enter_behind(
+        &self,
+        operation: Operation,
+        cancel: &CancellationToken,
+    ) -> Result<Permit<'_>, Cancelled> {
+        self.wait(operation, cancel.child_token()).await
+    }
+
+    async fn wait(
+        &self,
+        operation: Operation,
+        cancel: CancellationToken,
+    ) -> Result<Permit<'_>, Cancelled> {
         let slots = match operation {
             Operation::Selftest => &self.selftest,
-            Operation::Search => {
-                self.replace_search(cancel.clone());
-                &self.search
-            }
+            Operation::Search => &self.search,
             Operation::Episodes => &self.episodes,
             Operation::Resolve => &self.resolve,
         };

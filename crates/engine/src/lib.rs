@@ -5,18 +5,28 @@
 
 pub mod bridge;
 pub mod bridge_parser;
+pub mod bundled;
+mod cache;
 pub mod env;
 mod error;
 pub mod exact_match;
+pub mod fallback;
+pub mod fallback_parser;
+mod health;
+pub mod launcher;
 pub mod limits;
 pub mod link_choice;
 pub mod messages;
 pub mod pack;
 pub mod runner;
+mod select;
+pub mod service;
+pub mod shims;
+mod source_ref;
 mod types;
 
 pub use error::EngineError;
 pub use types::{
     Engine, EngineHealth, EngineMode, EngineStatus, HealthStep, ModeScope, Operation, Resolved,
-    SearchOpts, StepOutcome,
+    SearchOpts, StepOutcome, WantedShow,
 };

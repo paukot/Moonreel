@@ -58,7 +58,7 @@ The thinnest slice that plays an episode.
 - `storage`: the first migration with only the tables this slice uses: `settings`,
   `shows`, `source_refs`, `source_episodes`, `watch_progress`,
   `history_events`, `engine_packs`, `engine_health`, each with its full columns
-  ([07](07-data-and-storage.md)). `unmatched_shows` follows with fallback mode.
+  ([07](07-data-and-storage.md)). The second one adds `unmatched_shows` for fallback mode.
 - UI: shell, Search (text results with placeholder posters), a minimal show page
   (episode list, play), now-playing bar, the first design-system primitives
   ([`DESIGN.md`](../DESIGN.md)).

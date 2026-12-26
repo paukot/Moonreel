@@ -59,32 +59,71 @@ pub struct TrustedPack {
     pub bridge_sha256: Option<String>,
 }
 
-impl TrustedPack {
-    /// The build-time list: the one pack inside this build.
-    pub fn bundled() -> Result<Self, EngineError> {
-        let bundled: Bundled =
-            serde_json::from_str(BUNDLED).map_err(|error| EngineError::Internal {
-                detail: format!("bundled.json: {error}"),
-            })?;
-        Ok(Self {
-            id: bundled.id,
-            ani_cli_sha256: bundled.ani_cli.sha256,
-            bridge_sha256: Some(bundled.bridge.sha256),
-        })
+/// What may run. A pack's own `pack.json` never decides that, whatever origin it claims.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Trust {
+    pub packs: Vec<TrustedPack>,
+    /// The SHA-256 of each script the user accepted through the escape hatch
+    /// (docs/12-updates.md, The escape hatch).
+    pub accepted: Vec<String>,
+}
+
+/// `bundled.json`: the build-time list, which is the one pack inside this build.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Bundled {
+    pub id: String,
+    pub ani_cli_version: String,
+    pub ani_cli_commit: String,
+    pub provider: String,
+    pub mode_scope: ModeScope,
+    pub ani_cli: BundledScript,
+    pub bridge: BundledBridge,
+    pub min_app_version: String,
+    pub selftest_title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct BundledScript {
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct BundledBridge {
+    pub protocol: u32,
+    pub sha256: String,
+}
+
+impl Bundled {
+    pub fn read() -> Result<Self, EngineError> {
+        serde_json::from_str(BUNDLED)
+            .map_err(|error| EngineError::internal(&format!("bundled.json: {error}")))
     }
-}
 
-/// The part of `bundled.json` that is needed at run time.
-#[derive(Deserialize)]
-struct Bundled {
-    id: String,
-    ani_cli: BundledFile,
-    bridge: BundledFile,
-}
+    pub fn trusted(&self) -> TrustedPack {
+        TrustedPack {
+            id: self.id.clone(),
+            ani_cli_sha256: self.ani_cli.sha256.clone(),
+            bridge_sha256: Some(self.bridge.sha256.clone()),
+        }
+    }
 
-#[derive(Deserialize)]
-struct BundledFile {
-    sha256: String,
+    /// Whether `info` says about this pack what the list says.
+    pub fn is_described_by(&self, info: &PackInfo) -> bool {
+        *info
+            == PackInfo {
+                id: self.id.clone(),
+                ani_cli_version: self.ani_cli_version.clone(),
+                ani_cli_commit: Some(self.ani_cli_commit.clone()),
+                ani_cli_sha256: self.ani_cli.sha256.clone(),
+                provider: self.provider.clone(),
+                bridge_protocol: Some(self.bridge.protocol),
+                bridge_sha256: Some(self.bridge.sha256.clone()),
+                mode_scope: self.mode_scope,
+                min_app_version: Some(self.min_app_version.clone()),
+                origin: PackOrigin::Bundled,
+                installed_at: info.installed_at.clone(),
+            }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -126,10 +165,9 @@ impl Pack {
             .map(|_| self.folder.join(BRIDGE))
     }
 
-    /// Hashes both files again and compares them with `pack.json` and, unless the pack is
-    /// untested, with the trusted list.
-    pub async fn verify(&self, trusted: &[TrustedPack]) -> Result<(), EngineError> {
-        if let Err(reason) = self.check_description(trusted) {
+    /// Hashes both files again and compares them with `pack.json` and with what may run.
+    pub async fn verify(&self, trust: &Trust) -> Result<(), EngineError> {
+        if let Err(reason) = self.check_description(trust) {
             return Err(self.invalid(reason));
         }
         let mut files = vec![(self.script(), self.info.ani_cli_sha256.clone())];
@@ -145,15 +183,19 @@ impl Pack {
         .map_err(|reason| self.invalid(reason))
     }
 
-    fn check_description(&self, trusted: &[TrustedPack]) -> Result<(), String> {
+    fn check_description(&self, trust: &Trust) -> Result<(), String> {
         let info = &self.info;
         if info.origin == PackOrigin::Untested {
-            return match info.bridge_sha256 {
-                None => Ok(()),
-                Some(_) => Err("an untested pack with a bridge".into()),
-            };
+            if info.bridge_sha256.is_some() {
+                return Err("an untested pack with a bridge".into());
+            }
+            if !trust.accepted.contains(&info.ani_cli_sha256) {
+                return Err("an untested pack that nobody accepted".into());
+            }
+            return Ok(());
         }
-        let known = trusted
+        let known = trust
+            .packs
             .iter()
             .find(|known| known.id == info.id)
             .ok_or("not in the trusted list")?;
@@ -163,6 +205,17 @@ impl Pack {
         } else {
             Err(format!("{DESCRIPTION} differs from the trusted list"))
         }
+    }
+
+    pub(crate) fn copy_to(&self, folder: &Path) -> std::io::Result<()> {
+        for name in [SCRIPT, BRIDGE, DESCRIPTION] {
+            let from = self.folder.join(name);
+            if name != BRIDGE || self.bridge().is_some() {
+                // Read and written, not copied: a resource can be read-only.
+                std::fs::write(folder.join(name), std::fs::read(from)?)?;
+            }
+        }
+        Ok(())
     }
 
     fn invalid(&self, reason: String) -> EngineError {
@@ -183,7 +236,7 @@ fn check(path: &Path, sha256: &str) -> Result<(), String> {
     }
 }
 
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, EngineError> + Send + 'static,
 ) -> Result<T, EngineError> {
     match tokio::task::spawn_blocking(work).await {

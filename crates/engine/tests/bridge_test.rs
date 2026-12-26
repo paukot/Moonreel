@@ -12,10 +12,11 @@ use std::time::Duration;
 use async_trait::async_trait;
 use moonreel_common::ids::{EpisodeNumber, Mode};
 use moonreel_engine::EngineError;
-use moonreel_engine::bridge::{Bridge, BridgeFailure, Shell};
+use moonreel_engine::bridge::{Bridge, BridgeFailure};
 use moonreel_engine::env::EngineEnv;
+use moonreel_engine::launcher::{Launcher, Shell};
 use moonreel_engine::limits::Limits;
-use moonreel_engine::pack::{Pack, TrustedPack};
+use moonreel_engine::pack::{Pack, Trust, TrustedPack};
 use moonreel_engine::runner::Runner;
 use moonreel_tools::process::{Arg, Output, Process, ProcessError};
 use serde_json::json;
@@ -67,22 +68,28 @@ impl Fixture {
             started: Mutex::default(),
         });
         let bridge = Bridge {
-            runner: runner.clone(),
-            limits: Arc::new(Limits::default()),
-            shell: Shell {
-                program: "/bin/sh".into(),
-                args: vec!["--posix".into()],
-            },
-            env: EngineEnv {
-                scratch: folder.path().join("cache/scratch"),
-                ..EngineEnv::default()
+            launcher: Launcher {
+                runner: runner.clone(),
+                limits: Arc::new(Limits::default()),
+                shell: Shell {
+                    program: "/bin/sh".into(),
+                    args: vec!["--posix".into()],
+                },
+                env: EngineEnv {
+                    scratch: folder.path().join("cache/scratch"),
+                    ..EngineEnv::default()
+                },
+                trust: Trust {
+                    packs: vec![TrustedPack {
+                        id: "1-made-up-1".into(),
+                        ani_cli_sha256: sha256.clone(),
+                        bridge_sha256: Some(sha256),
+                    }],
+                    accepted: Vec::new(),
+                },
+                typed: true,
             },
             pack: Pack::load(folder.path().to_owned()).await.unwrap(),
-            trusted: vec![TrustedPack {
-                id: "1-made-up-1".into(),
-                ani_cli_sha256: sha256.clone(),
-                bridge_sha256: Some(sha256),
-            }],
         };
         Self {
             folder,
@@ -221,10 +228,10 @@ async fn the_exit_code_decides_before_the_output() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_mismatch_and_a_cancelled_run_are_no_errors_for_the_user() {
+async fn a_mismatch_and_a_cancelled_run_can_be_told_from_a_failure() {
     for (answer, failure) in [
         (exit(70, "", ""), BridgeFailure::Mismatch),
-        (Err(ProcessError::Cancelled), BridgeFailure::Cancelled),
+        (Err(ProcessError::Cancelled), EngineError::Cancelled.into()),
     ] {
         let fixture = Fixture::new([answer]).await;
         let result = fixture.resolve("1", &mut numbers(&["1"])).await;

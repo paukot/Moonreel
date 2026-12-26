@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, SourceRef, SourceShow, StreamLink};
+use moonreel_common::ids::{
+    AnilistId, EpisodeNumber, LocalId, Mode, SourceRef, SourceShow, StreamLink,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::error::EngineError;
@@ -18,6 +20,12 @@ pub trait Engine: Send + Sync {
         show: &SourceRef,
         mode: Mode,
     ) -> Result<Vec<EpisodeNumber>, EngineError>;
+    /// The same without the kept list.
+    async fn refresh_episodes(
+        &self,
+        show: &SourceRef,
+        mode: Mode,
+    ) -> Result<Vec<EpisodeNumber>, EngineError>;
     async fn resolve(
         &self,
         show: &SourceRef,
@@ -27,6 +35,13 @@ pub trait Engine: Send + Sync {
     /// Runs the three live steps. It contacts the source.
     async fn self_test(&self) -> EngineHealth;
     fn status(&self) -> EngineStatus;
+}
+
+/// A show as the page names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WantedShow {
+    Anilist(AnilistId),
+    Local(LocalId),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,7 +105,7 @@ impl Operation {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct EngineStatus {
     /// None without a pack.
     pub pack: Option<String>,

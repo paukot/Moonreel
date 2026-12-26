@@ -11,6 +11,7 @@ fn show(title: &str) -> SourceShow {
         },
         title: title.into(),
         anilist_id: None,
+        local_id: None,
         mal_id: None,
     }
 }

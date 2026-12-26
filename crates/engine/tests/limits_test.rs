@@ -120,3 +120,23 @@ async fn waiting_can_be_cancelled_and_takes_no_turn() {
         .unwrap();
     assert_eq!(begin.elapsed(), Duration::from_secs(1));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_search_nobody_typed_replaces_none_and_is_not_replaced() {
+    let limits = Arc::new(Limits::default());
+    let cancel = CancellationToken::new();
+    let typed = limits.enter(Operation::Search, &cancel).await.unwrap();
+
+    let behind = timeout(LONG, limits.enter_behind(Operation::Search, &cancel)).await;
+    assert!(behind.is_err());
+    assert!(!typed.cancel.is_cancelled());
+    drop(typed);
+
+    let behind = limits
+        .enter_behind(Operation::Search, &cancel)
+        .await
+        .unwrap();
+    let next = timeout(LONG, limits.enter(Operation::Search, &cancel)).await;
+    assert!(next.is_err());
+    assert!(!behind.cancel.is_cancelled());
+}

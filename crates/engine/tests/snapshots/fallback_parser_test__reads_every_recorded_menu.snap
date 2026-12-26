@@ -1,0 +1,21 @@
+---
+source: crates/engine/tests/fallback_parser_test.rs
+expression: lists
+---
+[
+    (
+        "fallback-episodes-capture.txt",
+        "episodes",
+        1180,
+    ),
+    (
+        "fallback-search-capture.txt",
+        "shows",
+        24,
+    ),
+    (
+        "fallback-single-capture.txt",
+        "episodes",
+        22,
+    ),
+]

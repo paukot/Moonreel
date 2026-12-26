@@ -39,6 +39,7 @@ fn each_message_has_its_code() {
             Some("engine.http_status"),
         ),
         ("No results found!", plain, None),
+        ("No results found!", selected, Some("engine.result_shifted")),
         (
             "Episodes not released yet!",
             plain,

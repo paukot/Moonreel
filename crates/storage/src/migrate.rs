@@ -20,11 +20,18 @@ pub(crate) struct Migration {
 }
 
 /// Every file of `migrations/`, in order. A released one is never edited.
-pub(crate) const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    sql: include_str!("../migrations/0001_first_slice.sql"),
-    foreign_keys_off: false,
-}];
+pub(crate) const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        sql: include_str!("../migrations/0001_first_slice.sql"),
+        foreign_keys_off: false,
+    },
+    Migration {
+        version: 2,
+        sql: include_str!("../migrations/0002_unmatched_shows.sql"),
+        foreign_keys_off: false,
+    },
+];
 
 pub(crate) fn latest(migrations: &[Migration]) -> u32 {
     migrations.last().map_or(0, |migration| migration.version)

@@ -53,7 +53,11 @@ pub fn known_message(stderr: &str, run: Run) -> Option<Meaning> {
             detail: detail(),
         }
     } else if has("No results found!") {
-        return Some(Meaning::Empty);
+        // The index came from a list, so there were results before.
+        if !run.selected {
+            return Some(Meaning::Empty);
+        }
+        EngineError::ResultShifted
     } else if has("Episodes not released yet!") {
         EngineError::NoEpisodes
     } else if has("No sources found for") {

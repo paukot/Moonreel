@@ -34,6 +34,7 @@
 | Situation | What Moonreel does by itself |
 |---|---|
 | Bridge reports a mismatch (exit 70) | Marks the pack fallback-only, repeats the operation once in fallback mode |
+| A show is no longer where its search result was (fallback mode) | Searches for it once more by its title and repeats the operation once at the new address ([04](04-engine-ani-cli.md#an-address-of-the-other-mode)) |
 | Stream fails to load or dies mid-play | Resolves again once, reloads, seeks back |
 | Preferred back end will not start | Falls back embedded → mpv → IINA → VLC, with a toast |
 | In-window player crashed at start last time | Uses an external back end and explains once |
@@ -72,6 +73,9 @@ are stable; never rename one, add a new one instead.
 | `engine.parse_failed` | | Moonreel could not understand the source's answer. The source may have changed. | Retry; [Check for engine update]; counts toward the health banner |
 | `engine.upstream_failed` | | Something went wrong in the source script. | Retry; counts toward the health banner |
 | `engine.internal` | | Something went wrong inside Moonreel. | [Export diagnostics] |
+
+One more code has no row because it is never shown: `engine.cancelled` ends an operation that
+the app itself stopped, such as a search replaced by a newer one.
 
 ### player
 
