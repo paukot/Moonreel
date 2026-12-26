@@ -96,6 +96,7 @@ P4 with the licence tools 19 fixes (`cargo deny`, `npm run licenses:check`).
 | WebKitGTK (inside the AppImage) | LGPL-2.1-or-later and BSD | Bundled | Licence texts; source availability |
 | WebView2 bootstrapper (inside the Windows installer) | Microsoft's redistribution terms | Bundled | **Check** the current terms |
 | Tauri, React, Vite, Tailwind CSS, TanStack, Zustand, i18next, React Router, Base UI (the list is in [19](19-stack.md#frontend)) | MIT (Tauri: MIT or Apache-2.0) | Linked | Notices in the third-party list |
+| clsx, tailwind-merge (MIT) and class-variance-authority (Apache-2.0) | As named | Linked | Notices in the third-party list |
 | Rust crates (sqlx, reqwest, gilrs, keyring, souvlaki, tracing and others; the list is in [19](19-stack.md#rust)) | MIT or Apache-2.0, except `libmpv2`, which is LGPL-2.1 (read from the registry on 2026-12-25) | Linked | Notices; LGPL-2.1 is compatible with GPL-3.0-or-later. CI refuses any licence outside the allowed list ([19](19-stack.md#dependencies-and-the-supply-chain)) |
 | SQLite | Public domain | Compiled in through sqlx | None |
 | Lucide icons | ISC | Bundled | Notice |
