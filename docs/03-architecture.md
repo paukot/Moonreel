@@ -256,7 +256,7 @@ and stored as text.
   window on Windows (`CREATE_NO_WINDOW`).
 - **The environment of a program of the user's**, a player or the browser, is the user's own: it
   needs their display, sound and theme settings. When Moonreel runs from an AppImage, what the
-  image added goes first: `APPDIR`, `APPIMAGE`, `ARGV0`, `OWD`, and every path into the image in
+  image added goes first: `APPDIR`, `APPIMAGE`, `ARGV0`, `OWD`, the `GTK_THEME` its GTK hook sets, and every path into the image in
   any other variable, so that the program does not load the image's libraries. Such a program is
   left running when Moonreel ends.
 - **Engine calls** are serialised per kind: at most one `search`, two `episodes` and two

@@ -8,8 +8,9 @@ use std::env::{join_paths, split_paths};
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
-/// Set by the AppImage runtime about the image, not by the user.
-const OF_THE_IMAGE: [&str; 4] = ["APPDIR", "APPIMAGE", "ARGV0", "OWD"];
+/// Set about the image, not by the user: by the AppImage runtime, and `GTK_THEME` by the image's
+/// GTK hook, which writes it over the user's own.
+const OF_THE_IMAGE: [&str; 5] = ["APPDIR", "APPIMAGE", "ARGV0", "OWD", "GTK_THEME"];
 
 /// A program of the system must not load the libraries and plugins of the image, so every
 /// path into it goes. A variable that held nothing else goes as well.
