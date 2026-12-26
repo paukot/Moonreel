@@ -41,7 +41,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - name: Check the engine's shell files
         run: |
-          for file in engine/bridges/*/*.sh engine/fixtures/fake-ani-cli/*/ani-cli; do
+          for file in engine/bridges/*/*.sh engine/shims/* engine/fixtures/fake-ani-cli/*/ani-cli; do
             sh -n "$file"
             shellcheck -s sh "$file"
           done
