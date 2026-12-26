@@ -804,6 +804,33 @@ async fn after_another_show_the_other_titles_get_their_turn() {
     assert_eq!(source.title(), "Second Show II");
 }
 
+/// There are three searches, and the title of the other show would take one of them.
+#[tokio::test]
+async fn the_title_of_the_other_show_is_not_searched() {
+    let fixture = Fixture::new().await;
+    *fixture.shows.titles.lock().unwrap() = vec!["Second", "No", "Zweite"];
+    *fixture.shows.sure.lock().unwrap() = vec!["Second Show", "Second Show II"];
+    let namesake = vec![(1, "First Show"), (8, "Second Show")];
+    fixture.site().found_for = vec![
+        ("Second", namesake),
+        ("Zweite", vec![(1, "First Show"), (2, "Second Show II")]),
+    ];
+    fixture.site().shows = vec![(1, "First Show"), (3, "Third Show")];
+    let engine = fixture.start_in_fallback().await;
+    let address = engine.source_ref(SECOND, Mode::Sub).await.unwrap();
+
+    let wanted = SECOND.anilist_id();
+    let first = episode("1");
+    let resolved = engine.resolve(wanted, &address, &first, Mode::Sub).await;
+
+    assert_eq!(resolved.unwrap().anilist_id, wanted);
+    let started = fixture.source.started();
+    assert!(
+        !started.contains(&"fallback Second Show".into()),
+        "{started:?}"
+    );
+}
+
 /// The script shows no title for it, so nothing says that it is the show.
 #[tokio::test]
 async fn a_result_that_comes_alone_is_taken_when_no_title_finds_the_show() {
@@ -1015,7 +1042,7 @@ async fn a_guess_is_corrected_although_the_address_has_a_settled_show() {
     let resolved = engine.resolve(Some(GUESSED), &address, &first, Mode::Sub);
 
     assert_eq!(resolved.await.unwrap().anilist_id, Some(right));
-    let corrected = fixture.shows.corrected.lock().unwrap();
+    let corrected = std::mem::take(&mut *fixture.shows.corrected.lock().unwrap());
     assert!(matches!(corrected[..], [(5, 2, _)]), "{corrected:?}");
     let row = database.source_of(right, "made-up").await.unwrap().unwrap();
     assert!(row.manual && row.leads_to(&address));

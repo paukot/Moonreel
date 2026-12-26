@@ -631,7 +631,7 @@ show still has the address the work began with.
 
 When the first resolve names another show, the address was wrong and not the ID. It is stored
 for the show it belongs to, with `verified = true`, it is taken from the wanted show together
-with the title that came with it, and the search goes on as above.
+with the title that came with it, and the search goes on with AniList's titles.
 
 ### An address of the other mode
 

@@ -464,11 +464,13 @@ impl EngineService {
         let database = &self.parts.database;
         let manual = stored.as_ref().is_some_and(|row| row.manual);
         let guessed = stored.as_ref().is_some_and(StoredSource::is_guess);
+        let is_others = other.as_ref().is_some_and(|other| other.query.is_some());
         let sources_title = stored
             .and_then(|row| row.source_title)
             .or_else(|| match &address?.kind {
-                SourceRefKind::Fallback { title, .. } => Some(title.clone()),
-                SourceRefKind::Bridge { .. } => None,
+                // The title of the other show does not find this one.
+                SourceRefKind::Fallback { title, .. } if !is_others => Some(title.clone()),
+                _ => None,
             })
             .filter(|title| !title.is_empty());
         let name = match (id, &sources_title) {
