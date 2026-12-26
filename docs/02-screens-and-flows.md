@@ -505,7 +505,7 @@ setting that needs a restart says so beside it.
 | Tools | Same rows as setup step 2, with versions, paths, Update and Remove |
 | Privacy | The list of hosts Moonreel contacts and why; clear history |
 | Advanced | Proxy, image cache size, log level, log viewer, open logs folder, export diagnostics, clear image cache, clear metadata cache, reset settings, delete all data |
-| About | Version, check for updates with channel and auto-check ([09](09-settings.md#updates)), licences, source link, the notices from [13](13-legal-and-distribution.md) |
+| About | Version, "What's new" ([12](12-updates.md#changelog)), check for updates with channel and auto-check ([09](09-settings.md#updates)), licences, source link, the notices from [13](13-legal-and-distribution.md) |
 
 ### Engine page
 

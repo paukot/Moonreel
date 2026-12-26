@@ -77,7 +77,25 @@ holds the stable one.
    ([07](07-data-and-storage.md#migrations)); a backup is taken first.
 
 **Release notes** shown in the app come from the `notes` field, written in plain
-language for users, in English. Translated notes are out of scope for 1.0.
+language for users, in English. Translated notes are out of scope for 1.0. The release script
+fills the field, and the text of the GitHub release, with the version's entry in the changelog.
+
+### Changelog
+
+[CHANGELOG.md](../CHANGELOG.md) is the one place where changes are written down for users
+([G53](17-decisions.md)). It is built into the app and shown under Settings → About →
+"What's new", so it works offline and never names a version that is not installed.
+
+- Every merge into `main` has an entry, newest first. Its heading is the date until the first
+  tagged release, and the version with its date from then on: `## 0.1.0 (2027-03-01)`.
+- An entry is an optional sentence or two, then short points under `### New`, `### Improved` and
+  `### Fixed`, about ten in all. Only what a user notices is listed. Headings, paragraphs and
+  points are all the file uses, so no Markdown renderer is needed: a script turns it into data
+  at build time and fails on anything else.
+- The page shows the newest entry open and the older ones folded.
+- At about 1 KB for each version the file stays small. If it ever reaches 200 KB, the entries
+  of old major versions move to a file of their own that is not built in.
+- The rules of [13](13-legal-and-distribution.md#the-projects-public-face) hold for it.
 
 ## Engine packs
 
@@ -313,7 +331,7 @@ user's machine. Signing it is a deliberate act after the maintainer's own live c
 
 ### Releasing the app
 
-1. Version bump and changelog on `dev`, then merge into `main` (`git merge --no-ff dev`), so
+1. Version bump and [changelog](#changelog) on `dev`, then merge into `main` (`git merge --no-ff dev`), so
    that `main` has one commit for each version.
 2. Tag. CI builds every package, the updater artifacts and `latest.json`, and creates a
    **draft** release with SHA-256 sums.
