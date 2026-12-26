@@ -6,5 +6,7 @@
 pub mod app;
 pub mod catalog;
 pub mod engine;
+pub mod history;
+pub mod library;
 pub mod player;
 pub mod settings;

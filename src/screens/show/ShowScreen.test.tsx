@@ -22,6 +22,8 @@ afterEach(() => {
 
 const title = (name: string) => screen.findByRole('heading', { level: 1, name });
 const rows = async () => within(await screen.findByRole('list', { name: 'Episodes' })).getAllByRole('listitem');
+// The row itself; its menu is the button beside it.
+const playButton = (row: HTMLElement) => within(row).getAllByRole('button')[0];
 const settings = (change: object) => () => ({ ...settingsFixture, ...change });
 /** The request of the one `player_play` this test expects. */
 const request = (play: ReturnType<typeof vi.fn>) => play.mock.calls[0][0] as { request: Record<string, unknown> };
@@ -67,7 +69,7 @@ it('asks where to start an episode that was left in the middle', async () => {
   const user = userEvent.setup();
   openApp('/show/1');
 
-  await user.click(within((await rows())[1]).getByRole('button'));
+  await user.click(playButton((await rows())[1]));
   const dialog = await screen.findByRole('dialog', { name: 'The Lantern Keeper · Episode 2' });
   expect(within(dialog).getByText('Resume from 00:42?')).toBeTruthy();
   await waitFor(() => expect(document.activeElement?.textContent).toBe('Resume'));
@@ -83,7 +85,7 @@ it('resumes by itself when the question is left unanswered', async () => {
   installMocks({ player_play: play });
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   openApp('/show/1');
-  await user.click(within((await rows())[1]).getByRole('button'));
+  await user.click(playButton((await rows())[1]));
   await screen.findByRole('dialog');
 
   // One second at a time: the next timer is set once the last one has been drawn.
@@ -107,7 +109,7 @@ it.each([
   const user = userEvent.setup();
   openApp('/show/1');
 
-  await user.click(within((await rows())[1]).getByRole('button'));
+  await user.click(playButton((await rows())[1]));
 
   await waitFor(() => expect(request(play).request.start).toBe(start));
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -119,7 +121,7 @@ it('does not ask about an episode with nothing to resume', async () => {
   const user = userEvent.setup();
   openApp('/show/1');
 
-  await user.click(within((await rows())[2]).getByRole('button'));
+  await user.click(playButton((await rows())[2]));
 
   await waitFor(() => expect(request(play).request.start).toBe('beginning'));
 });
@@ -255,7 +257,7 @@ it('draws only what is near the view of a long list', async () => {
   const drawn = await rows();
 
   expect(drawn.length).toBeLessThan(40);
-  expect(drawn[0].getAttribute('aria-setsize')).toBe('1100');
+  expect(drawn[0].getAttribute('aria-setsize')).toBe('100');
 });
 
 it('goes to search for an address that names no show', async () => {
@@ -341,7 +343,7 @@ it('stays where it is when a play gives the show its name', async () => {
   installMocks({}, player);
   const user = userEvent.setup();
   const router = openApp('/show/local/7');
-  const row = within((await rows())[2]).getByRole('button');
+  const row = playButton((await rows())[2]);
   const area = screen.getByRole('main');
   await user.click(row);
   area.scrollTop = 900;
@@ -518,7 +520,7 @@ it('leaves the focus where it is when it is no longer on Retry', async () => {
   let answer: (show: CatalogShow) => void = () => {};
   const { retry } = await retried(() => new Promise<CatalogShow>((resolve) => (answer = resolve)));
   await waitFor(() => expect(retry.getAttribute('aria-busy')).toBe('true'));
-  const search = screen.getByRole('searchbox');
+  const search = screen.getByRole('combobox');
   search.focus();
 
   await act(async () => answer(catalogFixture({ anilist: 1 })));

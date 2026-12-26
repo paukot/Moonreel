@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { Autocomplete } from '@base-ui/react/autocomplete';
+import { History, Search } from 'lucide-react';
+import { useState } from 'react';
+
+/**
+ * The search field with what was searched before under it. Enter submits the form it is in,
+ * unless a suggestion is highlighted.
+ */
+export function SearchField({
+  id,
+  label,
+  placeholder,
+  value,
+  onValueChange,
+  suggestions,
+  suggestionsLabel,
+  onPick,
+  onFocus,
+}: {
+  id: string;
+  label: string;
+  placeholder: string;
+  value: string;
+  onValueChange: (value: string) => void;
+  suggestions: readonly string[];
+  suggestionsLabel: string;
+  onPick: (suggestion: string) => void;
+  onFocus?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Autocomplete.Root
+      items={suggestions}
+      // What was searched is offered whole, whatever the field holds.
+      filter={null}
+      value={value}
+      onValueChange={onValueChange}
+      open={open && suggestions.length > 0}
+      onOpenChange={setOpen}
+    >
+      <span className="relative flex items-center text-text-muted">
+        <Search className="pointer-events-none absolute start-3" />
+        <Autocomplete.Input
+          id={id}
+          type="search"
+          aria-label={label}
+          placeholder={placeholder}
+          autoComplete="off"
+          onFocus={() => {
+            onFocus?.();
+            setOpen(true);
+          }}
+          onClick={() => setOpen(true)}
+          className="h-9 w-full rounded-md border border-control-border bg-surface-1 ps-10 pe-3 text-body text-text placeholder:text-text-muted hover:border-text-muted controller:h-12"
+        />
+      </span>
+      <Autocomplete.Portal>
+        <Autocomplete.Positioner sideOffset={4} align="start">
+          <Autocomplete.Popup className="max-h-(--available-height) w-(--anchor-width) overflow-y-auto rounded-md bg-surface-4 p-1 shadow-raised light:border light:border-border">
+            <p aria-hidden="true" className="px-3 py-1 text-caption text-text-muted">
+              {suggestionsLabel}
+            </p>
+            <Autocomplete.List aria-label={suggestionsLabel}>
+              {(suggestion: string) => (
+                <Autocomplete.Item
+                  key={suggestion}
+                  value={suggestion}
+                  onClick={() => onPick(suggestion)}
+                  className="flex min-h-9 cursor-default items-center gap-2 rounded-sm px-3 py-1.5 text-body wrap-anywhere text-text select-none data-highlighted:bg-selected controller:min-h-12"
+                >
+                  <History className="shrink-0 text-text-muted" />
+                  <span className="min-w-0">{suggestion}</span>
+                </Autocomplete.Item>
+              )}
+            </Autocomplete.List>
+          </Autocomplete.Popup>
+        </Autocomplete.Positioner>
+      </Autocomplete.Portal>
+    </Autocomplete.Root>
+  );
+}

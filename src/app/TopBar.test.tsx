@@ -13,7 +13,7 @@ it('adds no history entry for the same search, so that Back leaves it', async ()
   const user = userEvent.setup();
   const router = openApp();
   await screen.findByRole('heading', { level: 1, name: 'Search' });
-  const field = screen.getByRole('searchbox', { name: 'Search' });
+  const field = screen.getByRole('combobox', { name: 'Search' });
 
   await user.type(field, 'tide{Enter}');
   // The field knows the search once the page shows it.

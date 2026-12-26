@@ -8,7 +8,9 @@ import i18next from 'i18next';
 import { afterEach, expect, it, vi } from 'vitest';
 import { pseudo } from '../../scripts/i18n-pseudo.mjs';
 import { installMocks, type Answers } from '../api/mocks';
+import { recentSearchesFixture } from '../api/mocks/library';
 import { playingFixture } from '../api/mocks/player';
+import { catalogFixture } from '../api/mocks/catalog';
 import { episodesFixture, searchFixture } from '../api/mocks/engine';
 import { settingsFixture } from '../api/mocks/settings';
 import { openApp } from '../test/app';
@@ -23,7 +25,7 @@ afterEach(async () => {
 
 const bootstrap = (more: object = {}) => ({ version: '1.0.0', settings: settingsFixture, ...more });
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
-const search = () => screen.getByRole('searchbox', { name: 'Search' });
+const search = () => screen.getByRole('combobox', { name: 'Search' });
 
 const SCREENS = [
   ['/search', 'Search'],
@@ -62,7 +64,7 @@ it.each(['/setup', '/watch'])('has no rail or search field at %s', async (path) 
 
   await screen.findByRole('heading', { level: 1 });
   expect(screen.queryByRole('navigation')).toBeNull();
-  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(screen.queryByRole('combobox')).toBeNull();
 });
 
 const messages = import.meta.glob<{ default: object }>(['../locales/en/*.json', '!../locales/en/_notes.json'], {
@@ -73,6 +75,13 @@ const messages = import.meta.glob<{ default: object }>(['../locales/en/*.json', 
 const DATA = new Set([
   ...searchFixture.map((show) => show.title),
   ...episodesFixture,
+  ...recentSearchesFixture,
+  ...(({ title_native, synopsis, genres, relations }) => [
+    title_native!,
+    synopsis!,
+    ...genres,
+    ...relations.map((related) => related.title_english!),
+  ])(catalogFixture({ anilist: 1 }).info!),
   ...playingFixture.qualities,
   'x',
 ]);
@@ -112,7 +121,8 @@ it('draws every text of the player from the locale files', async () => {
   await user.keyboard('{Escape}');
   await act(() => emit('moonreel://player/state', playingFixture));
   // The bar is the last region: the toasts have one of their own.
-  await user.click(await screen.findByRole('button', { name: /^\[Móré/ }));
+  const more = await screen.findAllByRole('button', { name: /^\[Móré/ });
+  await user.click(more[more.length - 1]);
   await screen.findByRole('dialog');
 
   expect(untranslated()).toEqual([]);
@@ -293,6 +303,10 @@ it('focuses the rail on Escape at a screen of the rail, and leaves a text field 
   await heading('Search');
 
   await user.click(search());
+  // What was searched before lies over the field, and closes first.
+  await screen.findByRole('listbox', { name: 'Recent searches' });
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('listbox')).toBeNull();
   await user.keyboard('{Escape}');
   expect(document.activeElement).toBe(document.body);
 

@@ -529,14 +529,14 @@ keyboard and controller, the states listed, and a controller size.
 |---|---|---|---|
 | Button | primary, secondary, ghost, danger; md (36 px), large (48 px) | rest, hover, pressed, focus, disabled, loading | Loading keeps the width and swaps the label for a spinner. An icon may lead the label. |
 | Icon button | ghost, on-video | as Button | On-video uses white at 90 % on a 40 % black disc |
-| Input, search field | | rest, hover, focus, invalid, disabled | 1 px `control-border`; focus adds the ring; invalid adds `danger` border, icon and message below |
+| Input, search field | | rest, hover, focus, invalid, disabled | 1 px `control-border`; focus adds the ring; invalid adds `danger` border, icon and message below. The search field lists what was searched before under it, as a menu does; Enter with nothing highlighted searches what was typed |
 | Select, menu | | open, item hover, item current, item disabled | Menus are `surface-4`, 4 px padding, items 36 px tall |
 | Switch, checkbox, radio | | off, on, focus, disabled | On = `accent` fill with `on-accent` mark |
 | Slider | plain, seek bar | rest, hover, dragging, focus | Seek bar: 4 px track that grows to 6 px on hover; played `accent`, buffered `text-muted` at 50 %, segments `info` |
 | Tabs | underline (in-page), pill (status filters) | rest, hover, current, focus | Current underline is `accent`, 2 px |
 | Chip, badge | neutral, selected, status | | Status badges: icon plus word |
 | Poster card | default, large; with progress bar; with corner badge | rest, hover, focus, loading, missing art | Hover raises to `surface-3` and shows a play affordance; missing art shows the title on `surface-3` |
-| Episode row | | rest, hover, focus, watched (60 % opacity on the number, tick icon), in progress (thin bar under the row), downloading, downloaded | Whole row is the hit target |
+| Episode row | | rest, hover, focus, watched (60 % opacity on the number, tick icon), in progress (thin bar under the row), downloading, downloaded, selected (a tick box leads the row) | Whole row is the hit target; its menu button stands beside it |
 | List row | one line, two lines | rest, hover, focus, selected | |
 | Rail | | loading (skeleton cards), scrolled | Arrow buttons appear on pointer hover only |
 | Dialog | | open | Title, body, actions right-aligned with the primary last; Escape closes unless destructive work is in flight |

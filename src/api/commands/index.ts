@@ -4,6 +4,8 @@ import type { CommandName } from '../commands.generated';
 import { appCommands } from './app';
 import { catalogCommands } from './catalog';
 import { engineCommands } from './engine';
+import { historyCommands } from './history';
+import { libraryCommands } from './library';
 import { playerCommands } from './player';
 import { settingsCommands } from './settings';
 
@@ -13,6 +15,8 @@ export const commands = {
   ...appCommands,
   ...catalogCommands,
   ...engineCommands,
+  ...historyCommands,
+  ...libraryCommands,
   ...playerCommands,
   ...settingsCommands,
 } satisfies Record<CommandName, unknown>;

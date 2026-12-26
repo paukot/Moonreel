@@ -9,7 +9,8 @@ import { commands } from '../../api/commands';
 import { onHostEvent } from '../../api/events';
 import { noticeText } from '../../app/errorText';
 import { showToast } from '../../components/ui/toasts';
-import { catalogQuery, episodesKey, showKey } from '../show/show';
+import { adoptShow } from '../show/adopt';
+import { episodesKey, showKey } from '../show/show';
 import { useShowStore } from '../show/store';
 import { usePlayerStore } from './store';
 
@@ -31,21 +32,8 @@ function follow(client: QueryClient, snapshot: PlayerSnapshot): void {
   const id = snapshot.anilist_id;
   if (!wish || id === null || !('local' in wish.show)) return;
   const local = wish.show.local;
-  const show = { anilist: id };
-  // The page shows on under the new name, so what it has loaded moves too.
-  const scope = client.getQueryData<EngineStatus>(['engine_status'])?.mode_scope;
-  for (const version of ['sub', 'dub'] as const) {
-    const list = client.getQueryData(episodesKey(wish.show, version, scope));
-    if (list) client.setQueryData(episodesKey(show, version, scope), list);
-  }
-  const catalog = client.getQueryData(catalogQuery(wish.show).queryKey);
-  if (catalog) client.setQueryData(catalogQuery(show).queryKey, catalog);
-  const mode = useShowStore.getState().modes[showKey(wish.show)];
-  if (mode) useShowStore.getState().setMode(showKey(show), mode);
-  usePlayerStore.setState(({ named }) => ({
-    asked: { session: snapshot.session_id, wish: { ...wish, show } },
-    named: { ...named, [local]: id },
-  }));
+  adoptShow(client, local, id);
+  usePlayerStore.setState({ asked: { session: snapshot.session_id, wish: { ...wish, show: { anilist: id } } } });
 }
 
 /** What 10 asks of the page for an error of a play. */

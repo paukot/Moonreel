@@ -29,6 +29,9 @@ pub const ALLOWED_HOSTS: &[&str] = &[
     "release-assets.githubusercontent.com",
 ];
 
+/// The sites Moonreel sends the user's browser to (docs/13, Network endpoints).
+const BROWSER_HOSTS: &[&str] = &["anilist.co", "myanimelist.net"];
+
 const MAX_REDIRECTS: usize = 10;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Between two reads, not for the whole request: a tool download may take minutes.
@@ -92,6 +95,20 @@ impl AllowList {
             Err(format!("{}://{}", url.scheme(), host))
         }
     }
+}
+
+/// The link as it is handed to the user's browser. None for anything but a page of one of
+/// those sites over TLS.
+pub fn browser_link(link: &str) -> Option<String> {
+    let url = Url::parse(link).ok()?;
+    let listed = url.scheme() == "https"
+        && url.port_or_known_default() == Some(443)
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url
+            .host_str()
+            .is_some_and(|host| BROWSER_HOSTS.contains(&host));
+    listed.then(|| url.into())
 }
 
 #[derive(Debug, Clone)]

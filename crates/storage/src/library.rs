@@ -4,13 +4,17 @@
 //! (docs/07-data-and-storage.md, Rules the schema cannot express).
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
+use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, SqliteConnection};
+use ts_rs::TS;
 
 use crate::progress::{put_mark, remove_mark};
 use crate::settings::Settings;
 use crate::{Database, StorageError};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, sqlx::Type)]
+#[ts(export)]
+#[serde(rename_all = "lowercase")]
 #[sqlx(rename_all = "lowercase")]
 pub enum LibraryStatus {
     Watching,

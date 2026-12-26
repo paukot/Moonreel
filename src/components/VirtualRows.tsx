@@ -16,6 +16,7 @@ export function VirtualRows<T>({
   rowHeight,
   gap = 0,
   cardWidth,
+  reveal,
 }: {
   label: string;
   items: readonly T[];
@@ -26,11 +27,19 @@ export function VirtualRows<T>({
   gap?: number;
   /** Makes it a grid: as many cards of this width in a row as fit. */
   cardWidth?: number;
+  /** An item to bring into view and focus. A new object asks again. */
+  reveal?: { key: string };
 }) {
   const list = useRef<HTMLDivElement>(null);
   const size = useContext(ListSize);
   const [layout, setLayout] = useState({ width: size?.width ?? 0, top: 0, card: cardWidth ?? 0 });
-  const [focused, setFocused] = useState<string>();
+  const [focused, setFocused] = useState<string | undefined>(reveal?.key);
+  // Kept mounted like a focused one, so that it is there to take the focus.
+  const [asked, setAsked] = useState(reveal);
+  if (reveal !== asked) {
+    setAsked(reveal);
+    if (reveal) setFocused(reveal.key);
+  }
   const columns = cardWidth ? Math.max(1, Math.floor((layout.width + gap) / (layout.card + gap))) : 1;
   const focusedAt = focused === undefined ? -1 : items.findIndex((item) => keyOf(item) === focused);
 
@@ -45,6 +54,15 @@ export function VirtualRows<T>({
     held.current = false;
   });
   useLayoutEffect(() => giveBack(), [columns]);
+
+  const show = useEffectEvent(() => {
+    if (!reveal) return;
+    const at = items.findIndex((item) => keyOf(item) === reveal.key);
+    const target = list.current?.querySelector<HTMLElement>(`[aria-posinset="${at + 1}"] :is(a, button)`);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: 'center' });
+  });
+  useLayoutEffect(() => show(), [reveal]);
 
   const measure = useEffectEvent(() => {
     const element = list.current;

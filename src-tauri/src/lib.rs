@@ -42,10 +42,17 @@ pub fn run() -> tauri::Result<()> {
                 .with_state_flags(StateFlags::all() - StateFlags::VISIBLE)
                 .build(),
         )
+        .plugin(
+            // Links are opened by `app_open_external` alone: no script in the page.
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .register_asynchronous_uri_scheme_protocol(image_protocol::SCHEME, image_protocol::handle)
         .invoke_handler(tauri::generate_handler![
             commands::app::app_bootstrap,
             commands::app::app_log,
+            commands::app::app_open_external,
             commands::app::app_quit,
             commands::app::app_set_host_strings,
             commands::catalog::catalog_home,
@@ -59,10 +66,17 @@ pub fn run() -> tauri::Result<()> {
             commands::engine::engine_search,
             commands::engine::engine_self_test,
             commands::engine::engine_status,
+            commands::history::history_clear,
+            commands::history::history_forget_search,
+            commands::history::history_hide_continue,
+            commands::history::history_recent_searches,
+            commands::library::library_remove,
+            commands::library::library_set_entry,
             commands::player::player_command,
             commands::player::player_list_backends,
             commands::player::player_play,
             commands::player::player_state,
+            commands::library::progress_set,
             commands::settings::settings_get_all,
             commands::settings::settings_reset,
             commands::settings::settings_set,

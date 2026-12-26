@@ -12,5 +12,11 @@
     "spelling": "Check the spelling.",
     "japanese": "Try the Japanese title.",
     "exact": "Turn off Exact match."
-  }
+  },
+  "recent": "Recent searches",
+  "forget": "Remove “{{query}}” from recent searches",
+  "clear_all": "Clear all",
+  "clear_title": "Clear recent searches?",
+  "clear_body": "What you searched for is forgotten.",
+  "clear": "Clear searches"
 }

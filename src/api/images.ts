@@ -7,3 +7,6 @@ import type { AnilistId } from './bindings/AnilistId';
 /** `large` is for a card, `extra_large` for a show page. */
 export const coverUrl = (show: AnilistId, size: 'large' | 'extra_large') =>
   convertFileSrc(`cover/${show}/${size}`, 'moonreel-img');
+
+/** The wide picture above a show page. */
+export const bannerUrl = (show: AnilistId) => convertFileSrc(`banner/${show}`, 'moonreel-img');

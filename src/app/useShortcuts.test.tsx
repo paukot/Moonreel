@@ -16,7 +16,7 @@ afterEach(() => clearMocks());
 
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
 // Hidden from assistive technology while a dialog is open, and still the field.
-const search = () => screen.getByRole('searchbox', { name: 'Search', hidden: true });
+const search = () => screen.getByRole('combobox', { name: 'Search', hidden: true });
 
 /** The app at `path`, with the search screen behind it in the history. */
 async function openOver(path: string, name: string) {

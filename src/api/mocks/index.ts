@@ -8,8 +8,9 @@ import type { ResultGuess } from '../bindings/ResultGuess';
 import type { SourceShow } from '../bindings/SourceShow';
 import type { WantedShow } from '../bindings/WantedShow';
 import type { CommandName } from '../commands.generated';
-import { catalogFixture, homeFixture, matchFixture, metadataFixture, rematchFixture } from './catalog';
-import { engineStatusFixture, episodesFixture, searchFixture, selfTestFixture } from './engine';
+import { homeFixture, matchFixture, metadataFixture, rematchFixture } from './catalog';
+import { engineStatusFixture, episodesFixture, selfTestFixture } from './engine';
+import { libraryMock } from './library';
 import { playerMock, type PlayerScene } from './player';
 import poster from './poster.svg';
 import { settingsFixture } from './settings';
@@ -32,16 +33,19 @@ export function installMocks(answers: Answers = {}, player: PlayerScene = {}): v
     app_quit: () => null,
     app_set_host_strings: () => null,
     catalog_home: () => homeFixture,
-    catalog_identify: () => 3,
+    catalog_identify: () => 5,
     catalog_match_results: ({ results }) => matchFixture(results as SourceShow[]),
     catalog_open_result: ({ guess }): WantedShow => ({ anilist: (guess as ResultGuess).anilist_id }),
     catalog_rematch: ({ show, to }) => rematchFixture(show as WantedShow, to as Rematch),
     catalog_search_metadata: () => metadataFixture,
-    catalog_show: ({ show }) => catalogFixture(show as WantedShow),
-    engine_episodes: () => episodesFixture,
-    engine_search: () => searchFixture,
+    engine_episodes: ({ show }) =>
+      // The one that is still to air has none.
+      (show as { anilist?: number }).anilist === 3
+        ? Promise.reject({ code: 'engine.no_episodes', retryable: false })
+        : episodesFixture,
     engine_self_test: () => selfTestFixture,
     engine_status: () => engineStatusFixture,
+    ...libraryMock(() => settings),
     ...playerMock(player),
     settings_get_all: () => settings,
     // Which keys a page holds is known to the host only, so this resets all of them.

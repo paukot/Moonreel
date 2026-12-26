@@ -9,6 +9,7 @@ use serde::Serialize;
 use tauri::State;
 use ts_rs::TS;
 
+use crate::commands::history::remember_search;
 use crate::error::guarded;
 use crate::state::AppState;
 
@@ -54,7 +55,9 @@ pub async fn search(
     query: &str,
     opts: SearchOpts,
 ) -> Result<Vec<SourceShow>, CommandError> {
-    Ok(state.engine()?.search(query, opts).await?)
+    let engine = state.engine()?;
+    remember_search(state, query).await;
+    Ok(engine.search(query, opts).await?)
 }
 
 pub async fn episodes(

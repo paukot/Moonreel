@@ -116,7 +116,7 @@ Tauri plugins (crates only):
 | `tauri-plugin-deep-link` | 2.6 | The `moonreel://` scheme for tracker sign-in. `register_all()` on every start on Linux and Windows covers AppImage and portable builds; it rewrites the entry only when the executable path changed, and on Linux it needs `xdg-mime` (a failure is logged and the paste fallback applies). It is not called on macOS, where it returns an error and the bundle's `Info.plist` is used (**checked**) |
 | `tauri-plugin-updater` | 2.14 | App updates ([12](12-updates.md#the-app)). `default-features = false` and no features (read from the source of 2.14.1; not compiled yet). The default `rustls-tls` brings ring back; without it the plugin shares the `reqwest` above and so its TLS. The default `system-proxy` would also switch system proxies on for Moonreel's own client, and the default `zip` only serves compressed bundles in the Tauri 1 format. The restart afterwards is Tauri core's (`AppHandle::request_restart()`); the process plugin is not used, because it only exposes commands to the page |
 | `tauri-plugin-dialog` | 2.9 | Folder and file pickers, opened from Rust |
-| `tauri-plugin-opener` | 2.7 | Open a web page or a folder in the OS, from Rust only. Built with `open_js_links_on_click(false)`, so the plugin injects no script into the page |
+| `tauri-plugin-opener` | 2.7 | **checked** Open a web page or a folder in the OS, from Rust only. Built with `open_js_links_on_click(false)`, so the plugin injects no script into the page |
 | `tauri-plugin-notification` | 2.8 | Download finished, new episode |
 | `tauri-plugin-window-state` | 2.5 | Remember window size and position |
 
@@ -315,5 +315,7 @@ and Vite's modes. TanStack Query's `query` (which replaces `fetchQuery` and
 Zustand's store and `getInitialState`, and Base UI's Slider, Popover, Radio Group and
 Checkbox were read and compiled on the same day. Read on 2026-12-26, then compiled and tested: `strsim` 0.11's
 `normalized_damerau_levenshtein`, `unicode-normalization` 0.1's trait, and `proptest` 1.12's
-features and seed. Apart from what the lock files hold, nothing here has been compiled or
+features and seed. Read on 2026-12-26, then compiled: `tauri-plugin-opener` 2.7's Rust
+`open_url` and its builder, and Base UI's Tabs and Autocomplete. Apart from what the lock
+files hold, nothing here has been compiled or
 run.

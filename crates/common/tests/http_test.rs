@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use moonreel_common::http::{ALLOWED_HOSTS, HttpClient, HttpError};
+use moonreel_common::http::{ALLOWED_HOSTS, HttpClient, HttpError, browser_link};
 use wiremock::matchers::{header, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -91,4 +91,26 @@ async fn a_redirect_is_followed_only_to_an_allowed_host() {
         matches!(&error, HttpError::NotAllowed(target) if target == "https://example.com"),
         "{error}"
     );
+}
+
+#[test]
+fn the_browser_gets_pages_of_the_listed_sites_only() {
+    let page = "https://anilist.co/anime/154587";
+    assert_eq!(browser_link(page).as_deref(), Some(page));
+    assert!(browser_link("https://myanimelist.net/anime/1").is_some());
+
+    for refused in [
+        "",
+        "anilist.co",
+        "http://anilist.co/anime/1",
+        "https://anilist.co:8443/anime/1",
+        "https://anilist.co.example.invalid/",
+        "https://evil.example.invalid/?https://anilist.co",
+        "https://anilist.co@example.invalid/",
+        "https://user:pass@anilist.co/",
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+    ] {
+        assert_eq!(browser_link(refused), None, "{refused:?}");
+    }
 }

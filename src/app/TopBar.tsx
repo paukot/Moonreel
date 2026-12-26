@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Search } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
-import { Input } from '../components/ui/Input';
+import { SearchField } from '../components/ui/SearchField';
+import { recentSearchesQuery, searchFor } from '../features/search/recent';
 import { SEARCH_FIELD } from './search';
 
 export function TopBar() {
-  const { t } = useTranslation(['a11y', 'common']);
+  const { t } = useTranslation(['a11y', 'common', 'search']);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [params] = useSearchParams();
@@ -19,6 +20,7 @@ export function TopBar() {
     setFollowed(query);
     setText(query);
   }
+  const recent = useQuery(recentSearchesQuery);
 
   return (
     <header className="flex h-14 shrink-0 items-center bg-surface-1 px-6 controller:h-16">
@@ -35,16 +37,17 @@ export function TopBar() {
           );
         }}
       >
-        <Input
+        <SearchField
           id={SEARCH_FIELD}
-          type="search"
           label={t('search')}
-          hideLabel
-          icon={<Search />}
           placeholder={t('common:search_placeholder')}
-          autoComplete="off"
           value={text}
           onValueChange={setText}
+          suggestions={recent.data ?? []}
+          suggestionsLabel={t('search:recent')}
+          // The search that was made last is on the list only once it is asked for again.
+          onFocus={() => void recent.refetch()}
+          onPick={(picked) => void navigate(searchFor(picked))}
         />
       </form>
     </header>

@@ -3,11 +3,13 @@
 use std::collections::BTreeMap;
 
 use moonreel_common::error::CommandError;
+use moonreel_common::http::browser_link;
 use moonreel_engine::EngineStatus;
 use moonreel_storage::settings::{LogLevel, Settings};
 use serde::Serialize;
 use serde_json::json;
 use tauri::{AppHandle, State};
+use tauri_plugin_opener::OpenerExt;
 use ts_rs::TS;
 
 use crate::error::guarded;
@@ -83,6 +85,19 @@ pub async fn app_quit(app: AppHandle) -> Result<(), CommandError> {
     guarded(async {
         app.exit(0);
         Ok(())
+    })
+    .await
+}
+
+/// Opens a page of a listed site in the user's browser.
+#[tauri::command]
+pub async fn app_open_external(app: AppHandle, url: String) -> Result<(), CommandError> {
+    guarded(async {
+        let link = browser_link(&url);
+        let link = link.ok_or_else(|| CommandError::internal("a link that may not be opened"))?;
+        app.opener()
+            .open_url(link, None::<&str>)
+            .map_err(|error| CommandError::internal(error.to_string()))
     })
     .await
 }

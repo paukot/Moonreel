@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import type { AnilistId } from '../bindings/AnilistId';
+import type { ClearScope } from '../bindings/ClearScope';
+import type { CommandName } from '../commands.generated';
+import { invoke } from '../ipc';
+
+export const historyCommands = {
+  /** The newest first. */
+  history_recent_searches: () => invoke<string[]>('history_recent_searches'),
+  history_forget_search: (query: string) => invoke<null>('history_forget_search', { query }),
+  history_clear: (scope: ClearScope) => invoke<null>('history_clear', { scope }),
+  /** Takes a show out of Continue watching until it is watched again. */
+  history_hide_continue: (anilistId: AnilistId) => invoke<null>('history_hide_continue', { anilistId }),
+} satisfies Partial<Record<CommandName, unknown>>;
