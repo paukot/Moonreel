@@ -3,6 +3,7 @@
 //! AniList's GraphQL endpoint, behind the limiter.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use moonreel_common::http::{HttpError, Response, StatusCode, header};
@@ -11,7 +12,7 @@ use moonreel_storage::ShowData;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 
 use super::limiter::{Limiter, Priority};
@@ -38,6 +39,8 @@ pub struct AnilistClient {
     deadline: Option<Instant>,
     /// Shared by every copy of the client.
     reach: watch::Sender<bool>,
+    /// Told when a request gets through after one that did not.
+    returned: Arc<Notify>,
 }
 
 /// What AniList said about some IDs. It has none of those that are missing here.
@@ -90,6 +93,7 @@ impl AnilistClient {
             limiter,
             deadline: None,
             reach: watch::Sender::new(true),
+            returned: Arc::default(),
         }
     }
 
@@ -97,6 +101,12 @@ impl AnilistClient {
     /// said.
     pub fn reach(&self) -> watch::Receiver<bool> {
         self.reach.subscribe()
+    }
+
+    /// Completes when AniList is reached after a request that did not get there, also when that
+    /// was before the call. For one waiter.
+    pub async fn returned(&self) {
+        self.returned.notified().await;
     }
 
     /// The same client for answers that are of no use after `deadline`. While AniList has asked
@@ -270,7 +280,10 @@ impl AnilistClient {
             .json(body);
         let sent = request.send().await;
         // Any answer says that AniList was reached, also one that is an error.
-        self.reach.send_replace(sent.is_ok());
+        let reached_before = self.reach.send_replace(sent.is_ok());
+        if sent.is_ok() && !reached_before {
+            self.returned.notify_one();
+        }
         sent.map_err(|error| network(error.into()))
     }
 }

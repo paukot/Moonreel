@@ -196,13 +196,17 @@ fn report_the_connection(app: &AppHandle) {
     }
 }
 
-/// Beside the start, which does not wait for it.
+/// Beside the start, which does not wait for it. The task then stays, as the one that asks
+/// AniList about the shows that are not described.
 fn tidy_the_catalog(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
-        if let Ok(catalog) = app.state::<AppState>().catalog() {
+        let state = app.state::<AppState>();
+        if let Ok(catalog) = state.catalog() {
             catalog.tidy().await;
+            catalog
+                .keep_described(|| events::library_changed(&app, None))
+                .await;
         }
-        catalog::describe_new_shows(&app);
     });
 }
 

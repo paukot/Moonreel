@@ -109,11 +109,11 @@ impl Missing {
         entries
     }
 
-    fn is_adult(&self, id: AnilistId) -> Option<bool> {
+    pub(crate) fn is_adult(&self, id: AnilistId) -> Option<bool> {
         self.entries().get(&id).map(|(_, adult)| *adult)
     }
 
-    fn learn(&self, asked: &[AnilistId], found: &ShowsById) {
+    pub(crate) fn learn(&self, asked: &[AnilistId], found: &ShowsById) {
         let now = Instant::now();
         let mut entries = self.entries();
         for id in asked {

@@ -144,6 +144,26 @@ impl Catalog {
         Ok(())
     }
 
+    /// Says that the library may name shows that are not described yet.
+    pub fn shows_added(&self) {
+        self.added.notify_one();
+    }
+
+    /// Asks about the shows that are not described: at once, after shows have been added, and
+    /// when AniList is reached again. It does not end, and it is for one task, so that the same
+    /// is never asked twice at once. `told` is called when the lists show something else.
+    pub async fn keep_described(&self, told: impl Fn()) {
+        loop {
+            if self.fetch_missing().await {
+                told();
+            }
+            tokio::select! {
+                () = self.added.notified() => {}
+                () = self.anilist.returned() => {}
+            }
+        }
+    }
+
     /// Asks AniList, in the background, for the shows the library names that it has not
     /// described: an import brings them in with a title at most. Whether the lists show
     /// something else by this. What cannot be asked now stays to be asked.
@@ -156,10 +176,19 @@ impl Catalog {
     }
 
     async fn ask_for_missing(&self, changed: &mut bool) -> Result<(), CatalogError> {
-        let ids = self.database.shows_to_fetch().await?;
+        let mut unknown = Vec::new();
+        for id in self.database.shows_to_fetch().await? {
+            match self.missing.is_adult(id) {
+                None => unknown.push(id),
+                // Flagged before the library named it: the row that has come since is marked.
+                Some(true) => *changed |= self.forget_adult(id).await?,
+                Some(false) => {}
+            }
+        }
         // A page at a time, so that what has come stays when a later request fails.
-        for ids in ids.chunks(PAGE) {
+        for ids in unknown.chunks(PAGE) {
             let found = self.anilist.by_ids(ids, Priority::Background).await?;
+            self.missing.learn(ids, &found);
             self.database
                 .put_listed_shows(&found.shows, unix_now())
                 .await?;

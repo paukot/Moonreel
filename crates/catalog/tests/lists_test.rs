@@ -3,11 +3,15 @@
 
 mod common;
 
+use std::net::TcpListener;
+
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use moonreel_common::time::unix_now;
 use moonreel_storage::{HistoryEvent, LibraryFile, LibraryStatus, Position};
 use serde_json::json;
-use wiremock::ResponseTemplate;
+use tokio::sync::mpsc::unbounded_channel;
+use wiremock::matchers::method;
+use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use common::{World, fallback_result, media, stored_show};
 use moonreel_catalog::{Catalog, MatchOutcome};
@@ -121,13 +125,12 @@ async fn imported(world: &World, id: u32) {
 #[tokio::test]
 async fn the_shows_of_the_library_that_are_not_described_are_asked_for_once() {
     let world = World::new().await;
-    for id in [1, 2] {
+    for id in [1, 2, 3] {
         imported(&world, id).await;
     }
-    let mut adult = media(2);
-    adult["isAdult"] = json!(true);
+    // AniList flags the second and does not know the third.
     world
-        .answers(json!({ "Page": { "media": [media(1), adult] } }))
+        .answers(json!({ "Page": { "media": [media(1), flagged(2)] } }))
         .await;
 
     assert!(world.catalog.fetch_missing().await);
@@ -135,9 +138,79 @@ async fn the_shows_of_the_library_that_are_not_described_are_asked_for_once() {
     let known = world.database.show(AnilistId(1)).await.unwrap().unwrap();
     assert_eq!(known.data.title_romaji.as_deref(), Some("Tou no Hi"));
     assert_eq!(world.database.show(AnilistId(2)).await.unwrap(), None);
-    // Only the adult one, of which only the name is kept, is left to ask for.
+    // Neither of the two is described, and neither is asked about again for a day.
     let left = world.database.shows_to_fetch().await.unwrap();
-    assert_eq!(left, [AnilistId(2)]);
+    assert_eq!(left, [AnilistId(2), AnilistId(3)]);
+    assert!(!world.catalog.fetch_missing().await);
+    assert_eq!(world.queries().await.len(), 1);
+}
+
+#[tokio::test]
+async fn shows_that_could_not_be_asked_for_are_asked_for_when_anilist_is_reached_again() {
+    let world = World::new().await;
+    imported(&world, 1).await;
+    // A port where the first request is turned away, and where AniList then answers.
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let catalog = common::catalog(
+        &world.database,
+        &world.settings,
+        &world.folder,
+        listener.local_addr().unwrap(),
+    );
+    let mut reach = catalog.reach();
+    let (tell, mut told) = unbounded_channel();
+
+    let back = async {
+        let turned_away = tokio::task::spawn_blocking(move || {
+            drop(listener.accept());
+            listener
+        });
+        let listener = turned_away.await.unwrap();
+        reach.wait_for(|reached| !reached).await.unwrap();
+        let server = MockServer::builder().listener(listener).start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(
+                json!({ "data": { "GenreCollection": [], "Page": { "media": [media(1)] } } }),
+            ))
+            .mount(&server)
+            .await;
+        // As the Retry of the offline banner does.
+        catalog.check_connection().await.unwrap();
+        told.recv().await.unwrap();
+    };
+    tokio::select! {
+        () = catalog.keep_described(move || tell.send(()).unwrap()) => {}
+        () = back => {}
+    }
+
+    assert!(world.database.show(AnilistId(1)).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn shows_added_while_others_are_asked_about_are_asked_about_next() {
+    let world = World::new().await;
+    imported(&world, 1).await;
+    let mut held = world
+        .answers_when_told(json!({ "Page": { "media": [media(1)] } }))
+        .await;
+    let (tell, mut told) = unbounded_channel();
+
+    let adding = async {
+        held.arrived().await;
+        imported(&world, 2).await;
+        world.catalog.shows_added();
+        held.release();
+        told.recv().await.unwrap();
+        held.arrived().await;
+        held.release();
+    };
+    tokio::select! {
+        () = world.catalog.keep_described(move || { let _ = tell.send(()); }) => {}
+        () = adding => {}
+    }
+
+    let queries = world.queries().await;
+    assert_eq!(queries[1]["variables"]["ids"], json!([2]));
 }
 
 #[tokio::test]
