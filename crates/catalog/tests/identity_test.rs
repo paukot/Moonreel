@@ -189,8 +189,9 @@ async fn two_corrections_at_once_are_one() {
     let told = told.lines();
     let toasts = told.iter().filter(|line| line.starts_with("matched"));
     assert_eq!(toasts.count(), 1, "{told:?}");
-    // A play that began under the wrong ID in between is told by the second one.
-    assert!(told.last().unwrap().contains("goes on as 9"), "{told:?}");
+    // The second one switches no session: what plays as 5 by then is show 5.
+    let switched = told.iter().filter(|line| line.contains("goes on as"));
+    assert_eq!(switched.count(), 2, "{told:?}");
     assert!(source(&world, RIGHT).await.unwrap().verified);
 }
 
@@ -418,6 +419,26 @@ async fn the_same_entry_settles_a_tentative_match() {
     assert_eq!(told.lines(), ["changed [5]"]);
 }
 
+/// Its ID was known, so what was recorded since the lookup is meant for this very show.
+#[tokio::test]
+async fn the_same_entry_for_an_address_that_was_looked_up_is_a_choice_from_now_on() {
+    let world = World::new().await;
+    anilist_has(&world, 12).await;
+    let database = &world.database;
+    let found = database.replace_source(WRONG, &result(), None, 10).await;
+    assert!(found.unwrap());
+    save(database, WRONG, "1", 40.0).await;
+    let told = Told::new(&world);
+    told.behind.store(false, Ordering::Relaxed);
+    let show = WantedShow::Anilist(WRONG);
+
+    rematch(&world, show, Rematch::Anilist(WRONG), &told).await;
+    rematch(&world, show, Rematch::Anilist(RIGHT), &told).await;
+
+    assert_eq!(position(&world, WRONG, "1").await, Some(40.0));
+    assert_eq!(position(&world, RIGHT, "1").await, None);
+}
+
 #[tokio::test]
 async fn an_entry_for_a_show_without_an_id_makes_it_an_ordinary_one() {
     let world = World::new().await;
@@ -480,8 +501,8 @@ async fn another_result_for_a_show_replaces_its_address_and_nothing_else() {
 
 struct FakeEngine {
     names: Option<AnilistId>,
-    /// The version it has not got.
-    lacks: Option<Mode>,
+    /// The versions it has not got.
+    lacks: Vec<Mode>,
     asked: Mutex<Vec<String>>,
 }
 
@@ -499,7 +520,7 @@ impl Source for FakeEngine {
     ) -> Result<Option<AnilistId>, CommandError> {
         let line = format!("resolve {} {}", show.0, episode.0);
         self.asked.lock().unwrap().push(line);
-        if self.lacks == Some(mode) {
+        if self.lacks.contains(&mode) {
             return Err(CommandError::new("engine.no_sources"));
         }
         Ok(self.names)
@@ -512,7 +533,7 @@ async fn a_show_is_identified_by_its_first_episode_once() {
     anilist_has(&world, 12).await;
     let engine = FakeEngine {
         names: Some(RIGHT),
-        lacks: None,
+        lacks: Vec::new(),
         asked: Mutex::default(),
     };
     let identify = || world.catalog.identify(LocalId(3), &engine);
@@ -528,7 +549,7 @@ async fn a_show_that_lacks_the_usual_version_is_identified_by_the_other() {
     anilist_has(&world, 12).await;
     let engine = FakeEngine {
         names: Some(RIGHT),
-        lacks: Some(world.settings.current().mode),
+        lacks: vec![world.settings.current().mode],
         asked: Mutex::default(),
     };
     let id = world.catalog.identify(LocalId(3), &engine).await;
@@ -540,14 +561,17 @@ async fn a_show_that_lacks_the_usual_version_is_identified_by_the_other() {
 #[tokio::test]
 async fn a_show_the_source_does_not_name_is_told() {
     let world = World::new().await;
-    let engine = FakeEngine {
-        names: None,
-        lacks: None,
-        asked: Mutex::default(),
-    };
-    let error = world.catalog.identify(LocalId(3), &engine).await;
-    let error = CommandError::from(error.unwrap_err());
-    assert_eq!(error.code, "catalog.not_identified");
+    // Also when it has the show in neither version.
+    for lacks in [Vec::new(), vec![Mode::Sub, Mode::Dub]] {
+        let engine = FakeEngine {
+            names: None,
+            lacks,
+            asked: Mutex::default(),
+        };
+        let error = world.catalog.identify(LocalId(3), &engine).await;
+        let error = CommandError::from(error.unwrap_err());
+        assert_eq!(error.code, "catalog.not_identified");
+    }
 }
 
 // Looking for a show at the source

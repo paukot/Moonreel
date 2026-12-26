@@ -145,12 +145,8 @@ impl Catalog {
         database
             .remember_shows(std::slice::from_ref(show), unix_now())
             .await?;
-        // It was corrected a moment ago. What has begun to play since then goes on under the
-        // right ID too.
-        if database.source_of(from, &address.provider).await?.is_none() {
-            let wrong = WantedShow::Anilist(from);
-            moves.moving(wrong, to, Some(title)).await;
-        }
+        // No session is switched. If another correction has moved the show, it has switched all
+        // that began at this address, and what plays as `from` now is that show.
         Ok(())
     }
 
@@ -245,8 +241,13 @@ impl Catalog {
     ) -> Result<(), CatalogError> {
         let database = &self.database;
         let source = database.latest_source(from).await?;
-        let source = source.ok_or(CatalogError::ResultGone)?;
+        let mut source = source.ok_or(CatalogError::ResultGone)?;
         if from == to {
+            // A guess or an older choice stands since then. An address that was only looked up
+            // becomes a choice now.
+            if !source.is_guess() && !source.manual {
+                source.updated_at = unix_now();
+            }
             database.choose_source(to, &source).await?;
             moves.moved(&[to]);
         } else {
@@ -289,6 +290,10 @@ impl Catalog {
                 Mode::Dub => Mode::Sub,
             };
             named = source.resolve(show, first, other).await;
+            // An error about the version nobody asked for would only mislead.
+            if named.as_ref().is_err_and(|error| error.code == NO_SOURCES) {
+                return Err(CatalogError::NotIdentified);
+            }
         }
         let id = named
             .map_err(CatalogError::Engine)?

@@ -236,7 +236,8 @@ A fallback-mode result that title matching left unmatched lives only in
 | Any of these when no ID can be learned | The action is refused (`catalog.not_identified`) with "This show could not be identified, so it can be played but not tracked or downloaded", and [Match to AniList] opens the re-match dialog |
 
 `catalog_identify` asks for the preferred version, and once more for the other one when the source
-has no link for the first: sub and dub of a show have the same ID.
+has no link for the first: sub and dub of a show have the same ID. With neither, the ID cannot be
+learned.
 
 When the ID becomes known: a `shows` row is created (from AniList, or as a stub holding
 only the ID and the source's title, in `title_romaji` with `fetched_at = 0`, when AniList is
