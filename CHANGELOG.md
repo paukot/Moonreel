@@ -28,3 +28,11 @@ needs mpv.
 - Long episode lists are split into ranges, and you can jump to an episode by its number.
 - When Moonreel took a result for the wrong show, the first play corrects it, says so, and
   keeps what you have watched.
+- "Wrong show?" on a show's page lets you pick the right show by hand, and tells you first
+  whether what you have watched moves along.
+- Home shows what you were watching, what airs this season day by day, what is trending and what
+  is on your watchlist. A show that waits for its next episode says when it airs.
+- A right click on a show's card plays it, opens it, changes its watchlist status or removes it
+  from Continue watching. Shift+F10 opens the same menu from the keyboard.
+- Without a connection a banner says so, and what is kept on your computer stays there to use.
+- Ctrl+1 opens Home, Ctrl+2 opens Search and F11 switches full screen.
