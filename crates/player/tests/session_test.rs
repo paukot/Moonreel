@@ -1932,6 +1932,20 @@ async fn an_offer_is_taken_back_before_its_file_is_left() {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_question_for_times_that_fails_leaves_playing_alone() {
+    let stage = Stage::new();
+    stage.extras().breaks = true;
+    stage.play(request("2")).await;
+
+    stage.event(PortEvent::Position(5.0)).await;
+    stage.asked();
+
+    stage.command(PlayerCommand::Pause).await;
+
+    assert_eq!(stage.asked(), ["Pause(true)"]);
+}
+
 // Media controls
 
 #[tokio::test(start_paused = true)]

@@ -697,9 +697,9 @@ impl Stage {
             }
             () = sleep_until(save_at), if saves => Input::SaveDue,
             // Behind the player: what they bring can wait, and so it never holds up playing.
-            Some(answer) = async { segments.as_mut()?.await.ok() }, if segments.is_some() => {
-                Input::Segments(answer)
-            }
+            // A task that failed answers too, with nothing: it must not be asked a second time.
+            Some(answer) = async { Some(segments.as_mut()?.await.unwrap_or_default()) },
+                if segments.is_some() => Input::Segments(answer),
             Some(file) = async {
                 match poster {
                     Poster::Asking(work) => Some(work.await.unwrap_or_default()),

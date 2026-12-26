@@ -345,6 +345,8 @@ pub struct ExtrasState {
     pub asked: Vec<String>,
     /// Answers wait until this is false.
     pub hangs: watch::Sender<bool>,
+    /// A question fails its task, as a fault in what answers it would.
+    pub breaks: bool,
     pub poster: Option<PathBuf>,
 }
 
@@ -359,7 +361,7 @@ impl ShowExtras for FakeExtras {
         episode: &EpisodeNumber,
         duration: Option<f64>,
     ) -> Vec<StoredSegment> {
-        let (answer, mut hangs) = {
+        let (answer, breaks, mut hangs) = {
             let mut state = self.0.lock().unwrap();
             let length = duration.map(|of| format!(" of {of}")).unwrap_or_default();
             state
@@ -368,8 +370,9 @@ impl ShowExtras for FakeExtras {
             let measured = duration.and_then(|_| state.measured.get(&episode.0));
             let answer = measured.or_else(|| state.segments.get(&episode.0));
             let answer = answer.cloned().unwrap_or_default();
-            (answer, state.hangs.subscribe())
+            (answer, state.breaks, state.hangs.subscribe())
         };
+        assert!(!breaks, "made to fail");
         // Fails only without the stage, and then nobody waits.
         drop(hangs.wait_for(|hangs| !hangs).await);
         answer
