@@ -191,7 +191,8 @@ async fn the_list_follows_the_side_that_got_further() {
         ((Paused, 5), (Watching, 5), Paused),
         ((Watching, 8), (Completed, 6), Watching),
         ((Watching, 12), (Completed, 12), Completed),
-        ((Planning, 0), (Dropped, 0), Dropped),
+        ((Watching, 0), (Dropped, 0), Dropped),
+        ((Planning, 0), (Dropped, 0), Planning),
         ((Watching, 5), (Paused, 5), Watching),
         ((Paused, 5), (Completed, 5), Paused),
     ];
@@ -581,13 +582,18 @@ async fn corrected(library: &Library, show: &SourceShow, from: u32, to: u32) {
     assert!(address.is_some());
 }
 
-/// At an equal count, an entry with a finishing day or a rewatch of its own has said for itself
-/// what it is, such as one that is watched again.
+/// At an equal count, only an entry that nobody has said anything about takes the list of the
+/// file: one as ani-cli's history makes it.
 #[tokio::test]
-async fn an_entry_finished_before_keeps_its_list_at_an_equal_count() {
+async fn an_entry_that_says_something_keeps_its_list_at_an_equal_count() {
     for own in [
+        json!({"started_on": "2025-01-01"}),
         json!({"finished_on": "2025-01-01"}),
         json!({"rewatches": 1}),
+        json!({"score": 80}),
+        json!({"notes": "A note."}),
+        // Changed since it was added.
+        json!({"added_at": 1000, "updated_at": 2000}),
     ] {
         let library = Library::new().await;
         let mut ours = json!({"anilist_id": 7, "status": "watching", "progress": 12});
@@ -602,6 +608,27 @@ async fn an_entry_finished_before_keeps_its_list_at_an_equal_count() {
         let entry = library.entry(7).await.unwrap();
         assert_eq!(entry.status, LibraryStatus::Watching, "{own}");
     }
+}
+
+#[tokio::test]
+async fn an_older_export_does_not_undo_a_status_set_back_by_hand() {
+    let library = Library::new().await;
+    let database = &library.database;
+    let id = AnilistId(7);
+    database
+        .set_library_status(id, LibraryStatus::Dropped, 100)
+        .await
+        .unwrap();
+    let export = library.export().await;
+    database
+        .set_library_status(id, LibraryStatus::Watching, 200)
+        .await
+        .unwrap();
+
+    library.import(&export).await;
+
+    let entry = library.entry(7).await.unwrap();
+    assert_eq!(entry.status, LibraryStatus::Watching);
 }
 
 #[tokio::test]
