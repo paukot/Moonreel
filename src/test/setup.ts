@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { cleanup } from '@testing-library/react';
-import { afterEach } from 'vitest';
+import { afterEach, vi } from 'vitest';
 import { startI18n } from '../app/i18n';
 import { usePlayerStore } from '../features/player/store';
 import { useShowStore } from '../features/show/store';
@@ -23,6 +23,11 @@ if (typeof window !== 'undefined') {
 // Testing Library only unmounts by itself when Vitest exposes its globals.
 afterEach(() => {
   cleanup();
+  // jsdom asks for a frame of its own when a focused element goes. Asked under fake timers
+  // and dropped with them, that frame is never drawn, nor any after it: draw it first. Tests
+  // leave real timers to be restored here, since their own hooks run before this one.
+  if (vi.isFakeTimers()) vi.advanceTimersByTime(1000 / 60 + 1);
+  vi.useRealTimers();
   // The stores outlive a rendered app, as they would a screen.
   usePlayerStore.setState(usePlayerStore.getInitialState(), true);
   useShowStore.setState(useShowStore.getInitialState(), true);

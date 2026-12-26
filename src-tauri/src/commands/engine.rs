@@ -54,7 +54,8 @@ pub async fn search(
     query: &str,
     opts: SearchOpts,
 ) -> Result<Vec<SourceShow>, CommandError> {
-    Ok(state.engine()?.search(query, opts).await?)
+    let engine = state.engine()?;
+    Ok(engine.search(query, opts).await?)
 }
 
 pub async fn episodes(

@@ -11,10 +11,7 @@ import { playingFixture } from '../../api/mocks/player';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 
-afterEach(() => {
-  clearMocks();
-  vi.useRealTimers();
-});
+afterEach(() => clearMocks());
 
 /** The app at `path`, with what the bar sends to the host. */
 async function open(answers: Answers = {}, path = '/show/1') {

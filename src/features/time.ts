@@ -27,3 +27,11 @@ export function timeAgo(then: number) {
   const [unit, length] = AGES.find(([, length]) => age >= length) ?? AGES[2];
   return new Intl.RelativeTimeFormat(i18next.language).format(-Math.floor(age / length), unit);
 }
+
+/** "in 2 days", for a Unix time that is still to come. */
+export function timeUntil(then: number) {
+  const left = Math.max(60, then - Date.now() / 1000);
+  const [unit, length] = AGES.find(([, length]) => left >= length) ?? AGES[2];
+  // Rounded: a little under two days is not "in 1 day".
+  return new Intl.RelativeTimeFormat(i18next.language).format(Math.round(left / length), unit);
+}

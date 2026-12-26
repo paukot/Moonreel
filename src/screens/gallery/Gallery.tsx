@@ -2,8 +2,9 @@
 // Every primitive and composed component in its states, for review against DESIGN.md.
 // Development builds only. Hover, press and focus are seen by using them.
 import i18next from 'i18next';
-import { Info, Play, Plus, Trash2 } from 'lucide-react';
+import { EllipsisVertical, Info, Play, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
+import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
 import { EpisodeRow } from '../../components/EpisodeRow';
 import { LoadError } from '../../components/LoadError';
 import { ResumePrompt } from '../../components/ResumePrompt';
@@ -23,9 +24,12 @@ import { ProgressBar } from '../../components/ui/ProgressBar';
 import { RadioGroup } from '../../components/ui/RadioGroup';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { Slider } from '../../components/ui/Slider';
+import { SearchField } from '../../components/ui/SearchField';
 import { Spinner } from '../../components/ui/Spinner';
+import { Tabs } from '../../components/ui/Tabs';
 import { showToast } from '../../components/ui/toasts';
 import { Tooltip } from '../../components/ui/Tooltip';
+import { WatchlistButton } from '../../components/WatchlistButton';
 import art from './art.svg';
 import { DATA } from './data';
 import { PlayerBars } from './PlayerBars';
@@ -82,6 +86,9 @@ export function Gallery() {
   const [ticked, setTicked] = useState(true);
   const [volume, setVolume] = useState(40);
   const [asked, setAsked] = useState(false);
+  const [status, setStatus] = useState<LibraryStatus | undefined>('watching');
+  const [tab, setTab] = useState('one');
+  const [typed, setTyped] = useState('');
   const data = DATA[set];
 
   useRootAttribute('theme', theme);
@@ -297,6 +304,59 @@ export function Gallery() {
           <EpisodeRow number={data.number} title={data.episodeTitle} download="downloading" />
           <EpisodeRow number={data.number} title={data.episodeTitle} watched download="downloaded" />
           <EpisodeRow number={data.number} />
+          <EpisodeRow
+            number={data.number}
+            title={data.episodeTitle}
+            actions={<IconButton label={data.label} icon={<EllipsisVertical />} />}
+          />
+          <EpisodeRow
+            number={data.number}
+            title={data.episodeTitle}
+            selected={ticked}
+            onClick={() => setTicked(!ticked)}
+          />
+          <EpisodeRow number={data.number} selected={false} />
+        </div>
+      </Section>
+
+      <Section name="Watchlist button">
+        <WatchlistButton title={data.title} entry={null} onStatus={setStatus} onRemove={() => setStatus(undefined)} />
+        <WatchlistButton
+          title={data.title}
+          entry={status ? { status, progress: 7 } : null}
+          onStatus={setStatus}
+          onRemove={() => setStatus(undefined)}
+        />
+        <WatchlistButton title={data.title} entry={null} busy onStatus={setStatus} onRemove={() => {}} />
+      </Section>
+
+      <Section name="Tabs">
+        <Tabs
+          label={data.short}
+          tabs={[
+            { value: 'one', label: data.short },
+            { value: 'two', label: data.label },
+            { value: 'three', label: data.badge },
+          ]}
+          value={tab}
+          onChange={setTab}
+        >
+          <p>{data.sentence}</p>
+        </Tabs>
+      </Section>
+
+      <Section name="Search field">
+        <div className="w-full max-w-md">
+          <SearchField
+            id="gallery-search"
+            label={data.short}
+            placeholder={data.short}
+            value={typed}
+            onValueChange={setTyped}
+            suggestions={[data.title, data.episodeTitle, data.short]}
+            suggestionsLabel={data.badge}
+            onPick={setTyped}
+          />
         </div>
       </Section>
     </div>

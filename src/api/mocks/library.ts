@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// What the host keeps about the user, for `npm run dev:mock`: the lists, the watched marks
+// and the recent searches, until the page is reloaded. It keeps to what the pages show, not
+// to every rule of the database (docs/07).
+import { emit } from '@tauri-apps/api/event';
+import type { AnilistId } from '../bindings/AnilistId';
+import type { CatalogEpisode } from '../bindings/CatalogEpisode';
+import type { CatalogShow } from '../bindings/CatalogShow';
+import type { EpisodeNumber } from '../bindings/EpisodeNumber';
+import type { LibraryPatch } from '../bindings/LibraryPatch';
+import type { LibraryState } from '../bindings/LibraryState';
+import type { RemoveOptions } from '../bindings/RemoveOptions';
+import type { Settings } from '../bindings/Settings';
+import type { WantedShow } from '../bindings/WantedShow';
+import { catalogFixture, progressFixture } from './catalog';
+
+export const recentSearchesFixture = ['lantern', 'paper harbour'];
+
+/** The number trackers show: it goes up over the watched episodes, without a gap. */
+function counted(marks: readonly CatalogEpisode[]) {
+  const watched = new Set(marks.filter((mark) => mark.watched).map((mark) => mark.episode));
+  let progress = 0;
+  while (watched.has(String(progress + 1))) progress += 1;
+  return progress;
+}
+
+const changed = (anilist_id: AnilistId) => void emit('moonreel://library/changed', { anilist_id });
+
+export function libraryMock(settings: () => Settings) {
+  const entries = new Map<AnilistId, LibraryState>();
+  const marks = new Map<AnilistId, CatalogEpisode[]>([[1, progressFixture]]);
+  let searches = recentSearchesFixture;
+
+  return {
+    catalog_show: ({ show }: Record<string, unknown>): CatalogShow => {
+      const known = catalogFixture(show as WantedShow);
+      const id = known.anilist_id;
+      if (id === null) return known;
+      return { ...known, library: entries.get(id) ?? null, episodes: marks.get(id) ?? known.episodes };
+    },
+    library_set_entry: ({ anilistId, patch }: Record<string, unknown>) => {
+      const id = anilistId as AnilistId;
+      const progress = entries.get(id)?.progress ?? counted(marks.get(id) ?? []);
+      entries.set(id, { status: (patch as LibraryPatch).status, progress });
+      changed(id);
+      return null;
+    },
+    library_remove: ({ anilistId, options }: Record<string, unknown>) => {
+      const id = anilistId as AnilistId;
+      entries.delete(id);
+      if ((options as RemoveOptions).forget_progress) marks.set(id, []);
+      changed(id);
+      return null;
+    },
+    progress_set: ({ anilistId, episodes, watched }: Record<string, unknown>) => {
+      const id = anilistId as AnilistId;
+      const named = episodes as EpisodeNumber[];
+      const others = (marks.get(id) ?? []).filter((mark) => !named.includes(mark.episode));
+      const added = watched
+        ? named.map((episode) => ({ episode, position: 0, duration: null, watched: true, resume_at: null }))
+        : [];
+      marks.set(id, [...added, ...others]);
+      const progress = counted([...added, ...others]);
+      const entry = entries.get(id);
+      if (entry) entries.set(id, { ...entry, progress });
+      else if (watched && settings()['library.auto_add']) entries.set(id, { status: 'watching', progress });
+      changed(id);
+      return null;
+    },
+    history_record_search: ({ query }: Record<string, unknown>) => {
+      const made = String(query);
+      if (settings()['search.remember']) searches = [made, ...searches.filter((one) => one !== made)];
+      return null;
+    },
+    history_recent_searches: () => searches,
+    history_forget_search: ({ query }: Record<string, unknown>) => {
+      searches = searches.filter((one) => one !== query);
+      return null;
+    },
+    history_clear: () => {
+      searches = [];
+      return null;
+    },
+    history_hide_continue: ({ anilistId }: Record<string, unknown>) => {
+      changed(anilistId as AnilistId);
+      return null;
+    },
+    // A browser tab opens no other on its own.
+    app_open_external: ({ url }: Record<string, unknown>) => {
+      console.info(`app_open_external: ${String(url)}`);
+      return null;
+    },
+  };
+}

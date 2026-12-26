@@ -33,6 +33,7 @@ export function Input({ label, hideLabel, error, icon, className, disabled, ...p
       </span>
       <Field.Error
         match={error !== undefined}
+        role="alert"
         className="flex items-center gap-1 text-caption wrap-anywhere text-danger"
       >
         <CircleAlert className="size-4" />

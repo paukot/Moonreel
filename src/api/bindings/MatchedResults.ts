@@ -9,4 +9,9 @@ results: Array<MatchedResult>,
 /**
  * False when AniList did not answer about all of them, so asking again can give more.
  */
-complete: boolean, };
+complete: boolean, 
+/**
+ * The seconds for which AniList holds all requests, when such a pause stands in the way of
+ * a complete answer.
+ */
+retry_after_s: number | null, };

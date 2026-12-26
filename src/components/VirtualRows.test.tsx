@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { expectAccessible } from '../test/axe';
 import { ListSize } from './listSize';
@@ -65,4 +65,45 @@ it('keeps the focus on a card that moves to another row', () => {
 
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Item 6' }));
   expect((drawn()[0].parentElement as HTMLElement).children).toHaveLength(2);
+});
+
+/** Four cards in a row of the items given. */
+const gridOf = (shown: readonly string[]) => (
+  <ListSize.Provider value={{ width: 640, height: 400 }}>
+    <main>
+      <VirtualRows label="Items" items={shown} keyOf={(item) => item} rowHeight={40} gap={16} cardWidth={148}>
+        {(item) => <button type="button">{item}</button>}
+      </VirtualRows>
+    </main>
+  </ListSize.Provider>
+);
+const card = (name: string) => screen.getByRole('button', { name });
+const without = (gone: string) => items.filter((item) => item !== gone);
+
+it('keeps the focus on a card that moves up a row because one before it is gone', () => {
+  const { rerender } = render(gridOf(items));
+  act(() => card('Item 5').focus());
+
+  rerender(gridOf(without('Item 2')));
+
+  expect(document.activeElement).toBe(card('Item 5'));
+});
+
+it('gives the focus to the card in the place of a focused one that is gone', () => {
+  const { rerender } = render(gridOf(items));
+  act(() => card('Item 2').focus());
+
+  rerender(gridOf(without('Item 2')));
+
+  expect(document.activeElement).toBe(card('Item 3'));
+});
+
+it('leaves the focus alone once it has left the list', async () => {
+  const { rerender } = render(gridOf(items));
+  act(() => card('Item 5').focus());
+  await act(async () => card('Item 5').blur());
+
+  rerender(gridOf(without('Item 2')));
+
+  expect(document.activeElement).toBe(document.body);
 });

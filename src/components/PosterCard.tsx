@@ -13,6 +13,8 @@ const widths = { default: 'w-37 controller:w-46', large: 'w-46' };
 export interface PosterCardProps {
   /** The show's title: data, never translated. */
   title: string;
+  /** The language of a title in another script than the page's. */
+  lang?: string;
   /** The line below it, such as "Ep 7 · 12 min left". */
   facts?: string;
   image?: string;
@@ -23,9 +25,11 @@ export interface PosterCardProps {
   onClick?: () => void;
 }
 
-export function PosterCard({ title, facts, image, size = 'default', progress, badge, onClick }: PosterCardProps) {
-  const { t } = useTranslation('a11y');
+export function PosterCard({ title, lang, facts, image, size = 'default', progress, badge, onClick }: PosterCardProps) {
+  const { t, i18n } = useTranslation('a11y');
   const id = useId();
+  // The card is in the title's language; what the interface says on it is not.
+  const own = lang && i18n.language;
   // Which address failed, so that a new one is tried again.
   const [failed, setFailed] = useState<string>();
   const described = [badge && `${id}-badge`, facts && `${id}-facts`].filter(Boolean).join(' ');
@@ -36,6 +40,7 @@ export function PosterCard({ title, facts, image, size = 'default', progress, ba
         type="button"
         onClick={onClick}
         aria-labelledby={`${id}-title`}
+        lang={lang}
         aria-describedby={described || undefined}
         className={cn(
           'group flex flex-col overflow-hidden rounded-md bg-surface-2 text-start text-text hover:bg-surface-3',
@@ -56,7 +61,7 @@ export function PosterCard({ title, facts, image, size = 'default', progress, ba
             <Play />
           </span>
           {badge && (
-            <span id={`${id}-badge`} className="absolute inset-x-2 top-2 flex">
+            <span id={`${id}-badge`} lang={own} className="absolute inset-x-2 top-2 flex">
               <Badge icon={badge.icon}>{badge.label}</Badge>
             </span>
           )}
@@ -72,7 +77,7 @@ export function PosterCard({ title, facts, image, size = 'default', progress, ba
             {title}
           </span>
           {facts && (
-            <span id={`${id}-facts`} className="truncate text-caption text-text-muted">
+            <span id={`${id}-facts`} lang={own} className="truncate text-caption text-text-muted">
               {facts}
             </span>
           )}

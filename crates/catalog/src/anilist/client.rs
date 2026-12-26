@@ -199,6 +199,11 @@ impl AnilistClient {
         Ok(shows)
     }
 
+    /// How long no request goes out, as the limiter has it.
+    pub fn held_for(&self) -> Duration {
+        self.limiter.held_for()
+    }
+
     /// Sends a query. A request that AniList refuses as one too many goes out once more, after
     /// the wait it names.
     async fn ask<T: DeserializeOwned>(

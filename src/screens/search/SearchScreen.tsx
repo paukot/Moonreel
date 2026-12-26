@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What the source has for a title (docs/02, Search).
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { CircleHelp } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import type { MatchedResult } from '../../api/bindings/MatchedResult';
 import type { Mode } from '../../api/bindings/Mode';
 import type { SourceShow } from '../../api/bindings/SourceShow';
 import { commands } from '../../api/commands';
+import { coverUrl } from '../../api/images';
+import { toIpcError } from '../../api/ipc';
+import { errorText } from '../../app/errorText';
 import { useEngineStatus, useSettings } from '../../app/queries';
 import { focusSearch } from '../../app/search';
 import { LoadError } from '../../components/LoadError';
@@ -17,10 +22,15 @@ import { Button } from '../../components/ui/Button';
 import { Checkbox } from '../../components/ui/Checkbox';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { RadioGroup } from '../../components/ui/RadioGroup';
+import { showToast } from '../../components/ui/toasts';
 import { VirtualRows } from '../../components/VirtualRows';
 import { Waiting } from '../../components/Waiting';
+import { recentSearchesQuery } from '../../features/search/recent';
+import { cardFacts, showTitle, titleLang } from '../../features/show/facts';
 import { showPath, wantedShow } from '../../features/show/show';
 import { exactMatches } from './exactMatches';
+import { RecentSearches } from './RecentSearches';
+import { useMatches } from './useMatches';
 
 /** A card and its two lines of title (DESIGN.md, Layout). */
 const CARD_WIDTH = 148;
@@ -59,17 +69,33 @@ export function SearchScreen() {
 
 function Prompt() {
   const { t } = useTranslation(['nav', 'search', 'common']);
+  const recent = useQuery(recentSearchesQuery);
+  const some = !!recent.data?.length;
+  const had = useRef(false);
+  useLayoutEffect(() => {
+    // The list goes with its last search, and the button that had the focus with it.
+    if (had.current && !some && document.activeElement === document.body)
+      document.querySelector<HTMLElement>('h1')?.focus();
+    had.current = some;
+  }, [some]);
   return (
     <div className="flex flex-col gap-6">
       <ScreenHeading>{t('search')}</ScreenHeading>
-      <EmptyState
-        message={t('search:empty')}
-        action={
-          <Button variant="primary" onClick={() => focusSearch()}>
-            {t('common:search_for_show')}
-          </Button>
-        }
-      />
+      {some ? (
+        <RecentSearches queries={recent.data ?? []} />
+      ) : (
+        // Without the list, what to do is said all the same.
+        !recent.isPending && (
+          <EmptyState
+            message={t('search:empty')}
+            action={
+              <Button variant="primary" onClick={() => focusSearch()}>
+                {t('common:search_for_show')}
+              </Button>
+            }
+          />
+        )
+      )}
     </div>
   );
 }
@@ -103,7 +129,12 @@ function Results({
     });
   }, [client, query, key]);
 
-  const shows = results.data && (exact ? exactMatches(query, results.data) : results.data);
+  const matched = useMatches(results.data);
+  // In the order of the source, each with what AniList says of it once it has.
+  const found = results.data
+    ?.map((show, at): Found => ({ show, match: matched?.[at] }))
+    .filter(({ match }) => match?.outcome !== 'hidden');
+  const shows = found && (exact ? exactMatches(query, found.map(named)).map((one) => one.found) : found);
 
   return (
     <div className="flex flex-col gap-4">
@@ -150,11 +181,58 @@ function Results({
   );
 }
 
-const keyOf = (show: SourceShow) => JSON.stringify(show.source_ref);
+interface Found {
+  show: SourceShow;
+  match: MatchedResult | undefined;
+}
 
-function Grid({ shows }: { shows: SourceShow[] }) {
-  const { t } = useTranslation(['search', 'show']);
+/** Exact match compares the source's own titles. */
+const named = (found: Found) => ({ title: found.show.title, found });
+
+const keyOf = ({ show }: Found) => JSON.stringify(show.source_ref);
+
+function Grid({ shows }: { shows: Found[] }) {
+  const { t } = useTranslation(['search', 'show', 'common']);
   const navigate = useNavigate();
+  const language = useSettings().data?.['ui.title_language'] ?? 'english';
+
+  const { key: address } = useLocation();
+  // Where the grid stands, nothing once it is gone: a late answer moves nobody from elsewhere.
+  const standing = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    standing.current = address;
+    return () => {
+      standing.current = undefined;
+    };
+  }, [address]);
+  const opening = useRef(false);
+
+  // A guess is confirmed by the host before its page is shown: the source or the user may
+  // have said what the result is since it was made.
+  async function open({ show, match }: Found) {
+    const anilist = match?.anilist_id ?? show.anilist_id;
+    const local = match?.local_id ?? show.local_id;
+    if (opening.current) return;
+    opening.current = true;
+    const from = standing.current;
+    try {
+      const wanted =
+        anilist !== null && local !== null && match && match.confidence !== null
+          ? await commands.catalog_open_result(show, {
+              anilist_id: anilist,
+              confidence: match.confidence,
+              tentative: match.outcome === 'tentative',
+            })
+          : wantedShow(anilist, local);
+      if (wanted && standing.current === from) await navigate(showPath(wanted));
+    } catch (error) {
+      const { title, body } = errorText(toIpcError(error));
+      showToast({ level: 'danger', title, message: body });
+    } finally {
+      opening.current = false;
+    }
+  }
+
   return (
     <VirtualRows
       label={t('results')}
@@ -165,12 +243,21 @@ function Grid({ shows }: { shows: SourceShow[] }) {
       cardWidth={CARD_WIDTH}
     >
       {(found) => {
-        const show = wantedShow(found.anilist_id, found.local_id);
+        const info = found.match?.show;
+        // A card is named by its title, and a source may leave one empty.
+        const title = (info && showTitle(info, language)) || found.show.title || t('show:untitled');
         return (
           <PosterCard
-            // A card is named by its title, and a source may leave one empty.
-            title={found.title || t('show:untitled')}
-            onClick={show ? () => void navigate(showPath(show)) : undefined}
+            title={title}
+            lang={titleLang(title)}
+            facts={info ? cardFacts(info) || undefined : undefined}
+            image={info?.poster ? coverUrl(info.anilist_id, 'large') : undefined}
+            badge={
+              found.match?.outcome === 'tentative'
+                ? { icon: <CircleHelp />, label: t('common:check_match') }
+                : undefined
+            }
+            onClick={() => void open(found)}
           />
         );
       }}

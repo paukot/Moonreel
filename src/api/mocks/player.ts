@@ -99,6 +99,11 @@ function tell<E extends keyof EventPayloads>(event: E, payload: EventPayloads[E]
   void emit(event, payload);
 }
 
+/** What answers the page's commands at this moment. */
+function hostNow(): unknown {
+  return (window as unknown as { __TAURI_INTERNALS__?: { invoke?: unknown } }).__TAURI_INTERNALS__?.invoke;
+}
+
 function neighbour(episode: EpisodeNumber, step: number): EpisodeNumber | undefined {
   const at = episodesFixture.indexOf(episode);
   return at < 0 ? undefined : episodesFixture[at + step];
@@ -117,7 +122,9 @@ export function playerMock(scene: PlayerScene = {}) {
   };
   const after = (ms: number, then: () => void) => {
     clearTimeout(timer);
-    timer = setTimeout(then, ms);
+    const host = hostNow();
+    // Once the mocks are set up again, their own player answers and this one falls silent.
+    timer = setTimeout(() => hostNow() === host && then(), ms);
   };
   const stop = () => {
     clearTimeout(timer);

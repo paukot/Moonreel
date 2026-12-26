@@ -98,6 +98,7 @@ Workspace dependencies. Crate versions are written as `major.minor`.
 | `zip`, `tar`, `flate2`, `liblzma` | 9.10, 0.4, 1.1, 0.4 | tools | Default | Unpacking managed tools. `zip` with `default-features = false` and only the deflate feature the pinned archives need: its default set pulls in bzip2, whose licence is not on the allowed list. `liblzma` replaces `xz2` (no release since 2022). 7z is needed as well if spike S3 keeps the Git for Windows portable build, which is a self-extracting 7-Zip archive ([11](11-platforms-and-packaging.md)), or if the pinned mpv build for Windows is one: then add `sevenz-rust2` 0.30 in P5 |
 | `libmpv2` | 7.0 | player | Fixed | Feature `render` for the in-window back end. The crate links libmpv at build time and bundles nothing: every build machine needs the libmpv link library, and a missing library at run time is prevented by packaging, not by the start-up check. LGPL-2.1, compatible with GPL-3.0-or-later. The only crate that needs `unsafe` at its edge |
 | `souvlaki` | 0.9 | player | Fixed | OS media keys and now-playing data. `default-features = false`, feature `use_zbus`, the D-Bus library `keyring` already brings |
+| `open` | 5.4 | host | Default, **checked** | Opening a web page, later a folder, in the OS. Feature `shellexecute-on-windows`. `tauri-plugin-opener` was turned down: it starts the launchers with the app's own environment, and on Linux a program of the user's gets theirs ([03](03-architecture.md#process-and-threading-model)) |
 | `gilrs` | 0.11 | host | Fixed | Gamepads ([14](14-i18n-and-accessibility.md)) |
 | `discord-rich-presence` | 1.2 | host | Default | Behind the off-by-default setting |
 | `strsim`, `unicode-normalization` | 0.11, 0.1 | catalog | Fixed, **checked** | Title matching ([08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist)). `strsim` only says how alike two words are (`normalized_damerau_levenshtein`). It has no token-set ratio: the score of a whole title is Moonreel's own. `unicode-normalization` gives the Unicode forms |
@@ -116,7 +117,6 @@ Tauri plugins (crates only):
 | `tauri-plugin-deep-link` | 2.6 | The `moonreel://` scheme for tracker sign-in. `register_all()` on every start on Linux and Windows covers AppImage and portable builds; it rewrites the entry only when the executable path changed, and on Linux it needs `xdg-mime` (a failure is logged and the paste fallback applies). It is not called on macOS, where it returns an error and the bundle's `Info.plist` is used (**checked**) |
 | `tauri-plugin-updater` | 2.14 | App updates ([12](12-updates.md#the-app)). `default-features = false` and no features (read from the source of 2.14.1; not compiled yet). The default `rustls-tls` brings ring back; without it the plugin shares the `reqwest` above and so its TLS. The default `system-proxy` would also switch system proxies on for Moonreel's own client, and the default `zip` only serves compressed bundles in the Tauri 1 format. The restart afterwards is Tauri core's (`AppHandle::request_restart()`); the process plugin is not used, because it only exposes commands to the page |
 | `tauri-plugin-dialog` | 2.9 | Folder and file pickers, opened from Rust |
-| `tauri-plugin-opener` | 2.7 | Open a web page or a folder in the OS, from Rust only. Built with `open_js_links_on_click(false)`, so the plugin injects no script into the page |
 | `tauri-plugin-notification` | 2.8 | Download finished, new episode |
 | `tauri-plugin-window-state` | 2.5 | Remember window size and position |
 
@@ -315,5 +315,7 @@ and Vite's modes. TanStack Query's `query` (which replaces `fetchQuery` and
 Zustand's store and `getInitialState`, and Base UI's Slider, Popover, Radio Group and
 Checkbox were read and compiled on the same day. Read on 2026-12-26, then compiled and tested: `strsim` 0.11's
 `normalized_damerau_levenshtein`, `unicode-normalization` 0.1's trait, and `proptest` 1.12's
-features and seed. Apart from what the lock files hold, nothing here has been compiled or
+features and seed. Read on 2026-12-26, then compiled: `open` 5.4's
+`commands` and `that_detached` (from its source), and Base UI's Tabs and Autocomplete. Apart from what the lock
+files hold, nothing here has been compiled or
 run.

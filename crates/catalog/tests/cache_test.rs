@@ -9,7 +9,7 @@ mod common;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener};
 
-use moonreel_catalog::{CatalogError, ImageRoute};
+use moonreel_catalog::{CatalogError, ImageRoute, MatchOutcome};
 use moonreel_common::http::HttpClient;
 use moonreel_common::ids::{AnilistId, SourceRef, SourceRefKind, SourceShow};
 use moonreel_common::time::unix_now;
@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use common::{PNG, World, media};
+use common::{PNG, World, media, stored_show};
 
 const SHOW: AnilistId = AnilistId(7);
 
@@ -410,4 +410,78 @@ async fn the_start_removes_old_shows_and_files_that_nothing_names() {
     assert!(!left.join(".tmp-left").exists());
     assert!(world.database.show(SHOW).await.unwrap().is_some());
     assert_eq!(world.database.show(AnilistId(8)).await.unwrap(), None);
+}
+
+/// A server that sends its picture only when the test says so, which wiremock does not do.
+fn server_that_waits() -> (
+    SocketAddr,
+    tokio::sync::oneshot::Receiver<()>,
+    std::sync::mpsc::Sender<()>,
+) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let (arrived, arrival) = tokio::sync::oneshot::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let asked = stream.read(&mut [0; 4096]).unwrap();
+        assert!(asked > 0);
+        let _ = arrived.send(());
+        // Both fail only when the test is over.
+        let _ = released.recv();
+        let head = format!("HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n", PNG.len());
+        let _ = stream
+            .write_all(head.as_bytes())
+            .and_then(|()| stream.write_all(PNG));
+    });
+    (address, arrival, release)
+}
+
+#[tokio::test]
+async fn the_answer_about_a_flagged_show_does_not_wait_for_its_picture() {
+    let world = World::new().await;
+    let (pictures, arrived, release) = server_that_waits();
+    let client = |server: SocketAddr| Some(HttpClient::for_tests(&server.to_string()).unwrap());
+    // Known from before AniList flagged it.
+    let mut old = stored_show(SHOW, "Old");
+    old.cover_url = Some(format!("http://{pictures}/cover.png"));
+    world.database.put_show(&old, 1).await.unwrap();
+    let mut adult = media(SHOW.0);
+    adult["isAdult"] = json!(true);
+    world.answers(json!({ "Page": { "media": [adult] } })).await;
+    let result = SourceShow {
+        source_ref: SourceRef {
+            provider: "made-up".into(),
+            kind: SourceRefKind::Bridge {
+                token: "token".into(),
+            },
+        },
+        title: "Old".into(),
+        anilist_id: Some(SHOW),
+        local_id: None,
+        mal_id: None,
+    };
+
+    world.catalog.set_http(client(pictures));
+    let download = world.catalog.image(route("cover/7/large"));
+    let search = async {
+        arrived.await.unwrap();
+        // The download has its client already.
+        world.catalog.set_http(client(*world.server.address()));
+        let results = [result];
+        let matched = world.catalog.match_results(&results).await;
+        release.send(()).unwrap();
+        matched
+    };
+    let (picture, matched) = tokio::join!(download, search);
+
+    // It is, only if nobody waited for it: a download that is waited for runs out of time.
+    assert_eq!(picture.unwrap().bytes, PNG);
+    assert_eq!(matched.results[0].outcome, MatchOutcome::Hidden);
+    assert_eq!(world.database.show(SHOW).await.unwrap(), None);
+    // It was kept after the show was gone, and goes all the same.
+    let row = async || world.database.image("cover:7:large").await.unwrap();
+    while row().await.is_some() || files(&world) > 0 {
+        tokio::task::yield_now().await;
+    }
 }

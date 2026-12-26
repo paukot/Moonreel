@@ -10,10 +10,7 @@ import { settingsFixture } from '../../api/mocks/settings';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 
-afterEach(() => {
-  clearMocks();
-  vi.useRealTimers();
-});
+afterEach(() => clearMocks());
 
 const open = (query = 'lantern') => openApp(`/search?q=${query}`);
 const results = () => screen.findByRole('list', { name: 'Results' });

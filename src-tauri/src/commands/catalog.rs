@@ -15,6 +15,7 @@ use serde::Serialize;
 use tauri::State;
 use ts_rs::TS;
 
+use crate::commands::library::LibraryState;
 use crate::error::guarded;
 use crate::identity::Naming;
 use crate::state::AppState;
@@ -36,6 +37,10 @@ pub struct CatalogShow {
     episodes: Vec<CatalogEpisode>,
     /// What AniList says. None until it has been asked.
     info: Option<ShowInfo>,
+    /// None for a show that is on no list.
+    library: Option<LibraryState>,
+    /// The AniList entry was guessed and should be looked at.
+    needs_check: bool,
     fetched_at: Option<i64>,
     /// Asking with `refresh` is due.
     stale: bool,
@@ -96,12 +101,18 @@ pub async fn show(
                     resume_at: rules::resume_at(row.seconds, row.duration, threshold),
                 })
                 .collect();
+            let library = database.library_entry(id).await?.map(|entry| LibraryState {
+                status: entry.status,
+                progress: entry.progress,
+            });
             Ok(CatalogShow {
                 anilist_id: Some(id),
                 local_id: None,
                 title,
+                needs_check: source.as_ref().is_some_and(|row| row.needs_check),
                 source_ref: source.and_then(|row| row.bridge().or_else(|| row.fallback())),
                 episodes,
+                library,
                 info: cached.info,
                 fetched_at: cached.fetched_at,
                 stale: cached.stale,
@@ -125,6 +136,8 @@ pub async fn show(
                 episodes: Vec::new(),
                 // AniList is asked about a show by its ID only.
                 info: None,
+                library: None,
+                needs_check: false,
                 fetched_at: None,
                 stale: false,
             })

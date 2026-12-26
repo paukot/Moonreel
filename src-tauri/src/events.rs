@@ -5,6 +5,7 @@
 
 use moonreel_common::ids::AnilistId;
 use serde::Serialize;
+use tauri::{AppHandle, Emitter};
 use ts_rs::TS;
 
 /// Carries a `Toast`. `npm run gen:commands` hands the name to the page.
@@ -30,6 +31,12 @@ pub const LIBRARY_CHANGED_EVENT: &str = "moonreel://library/changed";
 #[ts(export)]
 pub struct LibraryChanged {
     pub anilist_id: AnilistId,
+}
+
+/// Tells the page to read again what is stored about a show.
+pub(crate) fn library_changed(app: &AppHandle, anilist_id: AnilistId) {
+    // An event that cannot be sent has no page to reach.
+    let _ = app.emit(LIBRARY_CHANGED_EVENT, LibraryChanged { anilist_id });
 }
 
 /// A banner about the engine: a code the page translates, never text.

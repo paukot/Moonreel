@@ -16,6 +16,7 @@ fn without_an_image_nothing_changes() {
         ("PATH", "/usr/bin::/bin"),
         ("DISPLAY", ":0"),
         ("ARGV0", "x"),
+        ("GTK_THEME", "Breeze"),
         ("APPDIR", ""),
     ]);
 
@@ -33,6 +34,8 @@ fn what_an_image_adds_is_taken_out() {
         ("GIO_MODULE_DIR", "/tmp/.mount_moon/usr/lib/gio"),
         ("XDG_DATA_DIRS", "/usr/share:/tmp/.mount_moon/usr/share"),
         ("GTK_PATH", "/tmp/.mount_moonlight/lib"),
+        // The image's GTK hook sets it over the user's own.
+        ("GTK_THEME", "Adwaita:dark"),
         ("WAYLAND_DISPLAY", "wayland-0"),
     ]);
 

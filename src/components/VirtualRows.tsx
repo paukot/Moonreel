@@ -16,6 +16,7 @@ export function VirtualRows<T>({
   rowHeight,
   gap = 0,
   cardWidth,
+  reveal,
 }: {
   label: string;
   items: readonly T[];
@@ -26,25 +27,45 @@ export function VirtualRows<T>({
   gap?: number;
   /** Makes it a grid: as many cards of this width in a row as fit. */
   cardWidth?: number;
+  /** An item to bring into view and focus. A new object asks again. */
+  reveal?: { key: string };
 }) {
   const list = useRef<HTMLDivElement>(null);
   const size = useContext(ListSize);
   const [layout, setLayout] = useState({ width: size?.width ?? 0, top: 0, card: cardWidth ?? 0 });
-  const [focused, setFocused] = useState<string>();
+  const [focused, setFocused] = useState<string | undefined>(reveal?.key);
+  // Kept mounted like a focused one, so that it is there to take the focus.
+  const [asked, setAsked] = useState(reveal);
+  if (reveal !== asked) {
+    setAsked(reveal);
+    if (reveal) setFocused(reveal.key);
+  }
   const columns = cardWidth ? Math.max(1, Math.floor((layout.width + gap) / (layout.card + gap))) : 1;
   const focusedAt = focused === undefined ? -1 : items.findIndex((item) => keyOf(item) === focused);
 
-  // Another number of columns moves a card to another row, where it is drawn anew. This comes
-  // before the measuring, which notes the focus for the next time.
+  // A card that moves to another row, because the columns or the items changed, is drawn anew.
+  // Whether the focus is in the list, or was when its element was taken away.
   const held = useRef(false);
+  // Where the focused item stood when it was last there.
+  const stood = useRef(-1);
   const giveBack = useEffectEvent(() => {
-    if (held.current && focusedAt >= 0 && document.activeElement === document.body) {
-      const item = list.current?.querySelector(`[aria-posinset="${focusedAt + 1}"]`);
+    const at = focusedAt >= 0 ? focusedAt : Math.min(stood.current, items.length - 1);
+    if (focusedAt >= 0) stood.current = focusedAt;
+    if (held.current && at >= 0 && document.activeElement === document.body) {
+      const item = list.current?.querySelector(`[aria-posinset="${at + 1}"]`);
       item?.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true });
     }
-    held.current = false;
   });
-  useLayoutEffect(() => giveBack(), [columns]);
+  useLayoutEffect(() => giveBack(), [columns, items, focusedAt]);
+
+  const show = useEffectEvent(() => {
+    if (!reveal) return;
+    const at = items.findIndex((item) => keyOf(item) === reveal.key);
+    const target = list.current?.querySelector<HTMLElement>(`[aria-posinset="${at + 1}"] :is(a, button)`);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: 'center' });
+  });
+  useLayoutEffect(() => show(), [reveal]);
 
   const measure = useEffectEvent(() => {
     const element = list.current;
@@ -60,7 +81,6 @@ export function VirtualRows<T>({
       next = { width: element.offsetWidth, top: Math.round(top), card: card ?? 0 };
     }
     if (layout.width === next.width && layout.top === next.top && layout.card === next.card) return;
-    held.current = element.contains(document.activeElement);
     setLayout(next);
   });
   // What is above the list can grow, such as a header that has loaded.
@@ -103,6 +123,14 @@ export function VirtualRows<T>({
       aria-label={label}
       className="relative w-full"
       style={{ height: virtualizer.getTotalSize() }}
+      onFocus={() => (held.current = true)}
+      onBlur={({ target }) => {
+        // A removal may blur too. A moment later what was removed is gone, and what was
+        // left by choice is still there.
+        queueMicrotask(() => {
+          if (target.isConnected && !list.current?.contains(document.activeElement)) held.current = false;
+        });
+      }}
     >
       {virtualizer.getVirtualItems().map((row) => (
         <div

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Search } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
-import { Input } from '../components/ui/Input';
+import { SearchField } from '../components/ui/SearchField';
+import { recentSearchesQuery, searchFor, useKeepSearch } from '../features/search/recent';
 import { SEARCH_FIELD } from './search';
 
 export function TopBar() {
-  const { t } = useTranslation(['a11y', 'common']);
+  const { t } = useTranslation(['a11y', 'common', 'search']);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [params] = useSearchParams();
@@ -19,6 +20,16 @@ export function TopBar() {
     setFollowed(query);
     setText(query);
   }
+  const recent = useQuery(recentSearchesQuery);
+  const keep = useKeepSearch();
+  const search = (q: string) => {
+    keep(q);
+    void navigate(
+      q ? searchFor(q) : '/search',
+      // The same search again takes its own place in the history, or Back would seem dead.
+      { replace: pathname === '/search' && q === query },
+    );
+  };
 
   return (
     <header className="flex h-14 shrink-0 items-center bg-surface-1 px-6 controller:h-16">
@@ -27,24 +38,18 @@ export function TopBar() {
         className="w-full max-w-md"
         onSubmit={(event) => {
           event.preventDefault();
-          const q = text.trim();
-          void navigate(
-            { pathname: '/search', search: q ? `?${new URLSearchParams({ q })}` : '' },
-            // The same search again takes its own place in the history, or Back would seem dead.
-            { replace: pathname === '/search' && q === query },
-          );
+          search(text.trim());
         }}
       >
-        <Input
+        <SearchField
           id={SEARCH_FIELD}
-          type="search"
           label={t('search')}
-          hideLabel
-          icon={<Search />}
           placeholder={t('common:search_placeholder')}
-          autoComplete="off"
           value={text}
           onValueChange={setText}
+          suggestions={recent.data ?? []}
+          suggestionsLabel={t('search:recent')}
+          onPick={search}
         />
       </form>
     </header>

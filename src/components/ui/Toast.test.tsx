@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { expectAccessible } from '../../test/axe';
 import { Toaster } from './Toast';
 import { showToast } from './toasts';
 
 beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
 
 const after = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const shown = (message: string) => screen.queryAllByText(message).length > 0;

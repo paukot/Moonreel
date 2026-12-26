@@ -271,7 +271,7 @@ Finish sets `setup.completed` and goes to Home.
 | Engine error | Mapped message with Retry in the list area; header stays usable |
 | AniList unreachable, show cached | Everything from cache with "Last updated 3 days ago" |
 | Unmatched show | Source title, placeholder poster, episode list, [Match to AniList]. Play works; Download and the watchlist button identify the show first ([08](08-metadata-and-trackers.md#shows-that-are-not-identified-yet)) |
-| Not yet aired | "Starts on 5 January" and no list |
+| Not yet aired | "Starts on 5 January" in the place of the list, or "Starts in January 2027" where AniList knows the month or the year only. The source is still asked: what AniList said may be days old, so a list that is there is shown |
 
 ## Player
 

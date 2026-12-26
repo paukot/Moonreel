@@ -7,7 +7,7 @@ use moonreel_common::ids::{
 };
 use moonreel_engine::WantedShow;
 use moonreel_storage::settings::SettingsDefaults;
-use moonreel_storage::{LibraryRules, Position, ShowData};
+use moonreel_storage::{Guess, LibraryRules, Position, ShowData};
 use serde_json::json;
 use tauri::async_runtime::block_on;
 use tempfile::TempDir;
@@ -197,4 +197,35 @@ fn what_anilist_said_is_shown_in_the_chosen_language_and_stays_when_it_cannot_be
         answer(&state, WantedShow::Anilist(SHOW))["info"]["poster"],
         true
     );
+}
+
+#[test]
+fn a_show_comes_with_its_list_and_with_whether_its_entry_was_a_guess() {
+    let folder = TempDir::new().unwrap();
+    let state = open(folder.path());
+    let database = state.database().unwrap();
+    let before = answer(&state, WantedShow::Anilist(SHOW));
+    assert_eq!(
+        (&before["library"], &before["needs_check"]),
+        (&json!(null), &json!(false))
+    );
+
+    let guess = Guess {
+        confidence: 0.8,
+        needs_check: true,
+    };
+    let mut result = found("Lantern");
+    result.anilist_id = None;
+    block_on(database.remember_guess(SHOW, &result, guess, 1)).unwrap();
+    let rules = LibraryRules::from(&*state.settings());
+    let first = [EpisodeNumber("1".into())];
+    block_on(database.set_watched(SHOW, &first, true, rules, 10)).unwrap();
+
+    let shown = answer(&state, WantedShow::Anilist(SHOW));
+
+    assert_eq!(
+        shown["library"],
+        json!({ "status": "watching", "progress": 1 })
+    );
+    assert_eq!(shown["needs_check"], true);
 }

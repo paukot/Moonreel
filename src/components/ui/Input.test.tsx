@@ -23,7 +23,9 @@ it('says what is wrong below the field, and ties the text to it', async () => {
   render(<Input label="Proxy" error="Write it as host:port." />);
 
   expect(field().getAttribute('aria-invalid')).toBe('true');
-  const message = screen.getByText('Write it as host:port.');
+  // Said as it appears, wherever the focus is.
+  const message = screen.getByRole('alert');
+  expect(message.textContent).toBe('Write it as host:port.');
   expect(field().getAttribute('aria-describedby')).toContain(message.closest('[id]')?.id);
   await expectAccessible();
 });

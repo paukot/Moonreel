@@ -283,6 +283,8 @@ async fn without_anilist_the_results_keep_their_ids() {
 
     let matched = world.catalog.match_results(&results).await;
     assert!(!matched.complete);
+    // AniList is away, which is no pause it asks for.
+    assert_eq!(matched.retry_after_s, None);
     let [by_title, by_id] = &matched.results[..] else {
         panic!("one answer for each result");
     };
@@ -304,6 +306,8 @@ async fn while_anilist_wants_a_long_pause_nobody_waits_for_it() {
 
     let matched = world.catalog.match_results(&[bridge_result(2)]).await;
     assert!(!matched.complete);
+    // For the page, to ask again when it is over.
+    assert!(matches!(matched.retry_after_s, Some(51..=60)));
     let searched = world.catalog.search_metadata("tou no hi").await;
     assert!(matches!(searched, Err(CatalogError::RateLimited { seconds }) if seconds > 10));
     assert_eq!(world.queries().await.len(), 1);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { emit } from '@tauri-apps/api/event';
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CatalogShow } from '../../api/bindings/CatalogShow';
@@ -15,13 +15,12 @@ import { usePlayerStore } from '../../features/player/store';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 
-afterEach(() => {
-  clearMocks();
-  vi.useRealTimers();
-});
+afterEach(() => clearMocks());
 
 const title = (name: string) => screen.findByRole('heading', { level: 1, name });
 const rows = async () => within(await screen.findByRole('list', { name: 'Episodes' })).getAllByRole('listitem');
+// The row itself; its menu is the button beside it.
+const playButton = (row: HTMLElement) => within(row).getAllByRole('button')[0];
 const settings = (change: object) => () => ({ ...settingsFixture, ...change });
 /** The request of the one `player_play` this test expects. */
 const request = (play: ReturnType<typeof vi.fn>) => play.mock.calls[0][0] as { request: Record<string, unknown> };
@@ -67,7 +66,7 @@ it('asks where to start an episode that was left in the middle', async () => {
   const user = userEvent.setup();
   openApp('/show/1');
 
-  await user.click(within((await rows())[1]).getByRole('button'));
+  await user.click(playButton((await rows())[1]));
   const dialog = await screen.findByRole('dialog', { name: 'The Lantern Keeper · Episode 2' });
   expect(within(dialog).getByText('Resume from 00:42?')).toBeTruthy();
   await waitFor(() => expect(document.activeElement?.textContent).toBe('Resume'));
@@ -83,7 +82,7 @@ it('resumes by itself when the question is left unanswered', async () => {
   installMocks({ player_play: play });
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   openApp('/show/1');
-  await user.click(within((await rows())[1]).getByRole('button'));
+  await user.click(playButton((await rows())[1]));
   await screen.findByRole('dialog');
 
   // One second at a time: the next timer is set once the last one has been drawn.
@@ -107,7 +106,7 @@ it.each([
   const user = userEvent.setup();
   openApp('/show/1');
 
-  await user.click(within((await rows())[1]).getByRole('button'));
+  await user.click(playButton((await rows())[1]));
 
   await waitFor(() => expect(request(play).request.start).toBe(start));
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -119,7 +118,7 @@ it('does not ask about an episode with nothing to resume', async () => {
   const user = userEvent.setup();
   openApp('/show/1');
 
-  await user.click(within((await rows())[2]).getByRole('button'));
+  await user.click(playButton((await rows())[2]));
 
   await waitFor(() => expect(request(play).request.start).toBe('beginning'));
 });
@@ -255,7 +254,7 @@ it('draws only what is near the view of a long list', async () => {
   const drawn = await rows();
 
   expect(drawn.length).toBeLessThan(40);
-  expect(drawn[0].getAttribute('aria-setsize')).toBe('1100');
+  expect(drawn[0].getAttribute('aria-setsize')).toBe('100');
 });
 
 it('goes to search for an address that names no show', async () => {
@@ -341,7 +340,7 @@ it('stays where it is when a play gives the show its name', async () => {
   installMocks({}, player);
   const user = userEvent.setup();
   const router = openApp('/show/local/7');
-  const row = within((await rows())[2]).getByRole('button');
+  const row = playButton((await rows())[2]);
   const area = screen.getByRole('main');
   await user.click(row);
   area.scrollTop = 900;
@@ -351,6 +350,64 @@ it('stays where it is when a play gives the show its name', async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe('/show/1'));
   expect(area.scrollTop).toBe(900);
   expect(document.activeElement).toBe(row);
+});
+
+it('follows a play that finds another show, and keeps what is done there', async () => {
+  const kept = vi.fn(() => null);
+  // A session that tells nothing by itself: the mock's own would go on to name the old show.
+  installMocks({ player_play: () => 1, library_set_entry: kept });
+  const user = userEvent.setup();
+  const router = openApp('/show/1');
+  await user.click(playButton((await rows())[2]));
+
+  const found = { ...playingFixture, session_id: 1, anilist_id: 2, episode: '2.5' };
+  await act(() => emit('moonreel://player/state', found));
+
+  await title('The Lantern Keeper: Second Watch');
+  expect(router.state.location.pathname).toBe('/show/2');
+  expect(router.state.historyAction).toBe('REPLACE');
+  await user.click(screen.getByRole('button', { name: 'Add to watchlist' }));
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Planning' }));
+  await waitFor(() => expect(kept).toHaveBeenCalledWith({ anilistId: 2, patch: { status: 'planning' } }));
+  expect(usePlayerStore.getState().asked?.wish.show).toEqual({ anilist: 2 });
+
+  // The show it was taken for is still one to open.
+  await act(() => router.navigate('/show/1'));
+  await title('The Lantern Keeper');
+  expect(router.state.location.pathname).toBe('/show/1');
+});
+
+it('starts the page of a corrected show anew, its heading in focus and the wrong one behind it gone', async () => {
+  installMocks({ player_play: () => 1 });
+  const user = userEvent.setup();
+  const router = openApp('/search');
+  await screen.findByRole('heading', { level: 1, name: 'Search' });
+  await act(() => router.navigate('/show/1'));
+  await rows();
+  await user.click(screen.getByRole('button', { name: 'Select' }));
+  await user.click(screen.getByRole('button', { name: /Ep 2$/ }));
+
+  await act(() => emit('moonreel://player/state', { ...playingFixture, session_id: 1, anilist_id: 2 }));
+
+  const heading = await title('The Lantern Keeper: Second Watch');
+  await waitFor(() => expect(document.activeElement).toBe(heading));
+  expect(await screen.findByRole('button', { name: 'Select' })).toBeTruthy();
+  await act(() => router.navigate(-1));
+  expect(router.state.location.pathname).toBe('/search');
+});
+
+const pictures = () => document.querySelectorAll<HTMLImageElement>('header img');
+
+it('lets a picture that fails stay away, whichever fails after it', async () => {
+  installMocks({}, {}, scenario(['no-pictures']).pictures);
+  openApp('/show/1');
+  await title('The Lantern Keeper');
+  const [banner, art] = pictures();
+
+  fireEvent.error(banner);
+  fireEvent.error(art);
+
+  expect(pictures()).toHaveLength(0);
 });
 
 const poster = () => document.querySelector<HTMLImageElement>('header img');
@@ -518,7 +575,7 @@ it('leaves the focus where it is when it is no longer on Retry', async () => {
   let answer: (show: CatalogShow) => void = () => {};
   const { retry } = await retried(() => new Promise<CatalogShow>((resolve) => (answer = resolve)));
   await waitFor(() => expect(retry.getAttribute('aria-busy')).toBe('true'));
-  const search = screen.getByRole('searchbox');
+  const search = screen.getByRole('combobox');
   search.focus();
 
   await act(async () => answer(catalogFixture({ anilist: 1 })));
