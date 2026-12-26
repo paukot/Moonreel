@@ -41,6 +41,8 @@ pub(crate) struct Entry<'a> {
     pub show: &'a str,
     pub error: Option<&'a EngineError>,
     pub took: Duration,
+    /// Its failure is the one of a search that already has its own row.
+    pub repeats: bool,
 }
 
 impl Health {
@@ -64,7 +66,9 @@ impl Health {
         }
         // Neither a title nor an ID has a place in the log.
         let show = hex::encode(&Sha256::digest(entry.show)[..8]);
-        self.apply_rule(&show, entry.error);
+        if !entry.repeats {
+            self.apply_rule(&show, entry.error);
+        }
         let row = HealthRow {
             at: unix_now(),
             op: match entry.operation {

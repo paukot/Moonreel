@@ -127,7 +127,10 @@ pub(crate) async fn activate(
             }
         }
     }
-    or_default(database.activate_pack(&row(&active)).await);
+    if or_default(database.activate_pack(&row(&active)).await) {
+        // An operation may have found the mismatch while the self-test ran.
+        active.mode = EngineMode::Fallback;
+    }
     tracing::info!(pack = %active.pack.info.id, mode = ?active.mode, "engine ready");
     active
 }

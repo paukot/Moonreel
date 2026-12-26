@@ -70,7 +70,6 @@ pub async fn start(
             installed: paths.engine().join("packs"),
         },
         bundled,
-        shims: paths.engine().join("shims"),
     })
     .await;
     Ok(Arc::new(engine))

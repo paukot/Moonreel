@@ -19,7 +19,6 @@ Paths come from Tauri's path API with the bundle identifier `dev.moonreel.app`
     manifest.json             last verified engine manifest
     manifest.json.minisig
     packs/<pack_id>/          ani-cli, moonreel-bridge.sh, pack.json
-    shims/                    rofi, dmenu stand-ins (written by the app, compared before each use)
   tools/<tool>/<version>/     managed tools (see 11)
   secrets.json                only when no OS keychain exists (0600)
   logs/moonreel.log.<date>    one file per day, the newest seven kept
@@ -129,12 +128,13 @@ CREATE TABLE source_episodes (
   provider     TEXT    NOT NULL,
   mode         TEXT    NOT NULL,                   -- 'any' when the pack's mode_scope is 'links' (ani-cli 5.2.4); else 'sub' | 'dub'
   episodes     TEXT    NOT NULL,                   -- JSON array of episode-number strings, in order
-  fetched_at   INTEGER NOT NULL,
+  fetched_at   INTEGER NOT NULL,                   -- 0 = from another pack, counts as old
   PRIMARY KEY (anilist_id, provider, mode)
 );
 
 -- Search results that have no AniList match yet (fallback mode) get a local id. The same
--- provider, query, index and title keep their row.
+-- provider, query, index and title keep their row. A show found again at another place takes
+-- its row there, so two ids can lead to one address.
 CREATE TABLE unmatched_shows (
   local_id     INTEGER PRIMARY KEY AUTOINCREMENT,
   provider     TEXT NOT NULL, query TEXT NOT NULL, result_index INTEGER NOT NULL,

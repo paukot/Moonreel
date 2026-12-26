@@ -38,6 +38,11 @@ shows() {
         single) printf '31\tThe Only Show\n' ;;
         solo) printf '32\tThe Only Film\n' ;;
         unreleased) printf '33\tComing Soon\n' ;;
+        "dub only") printf '34\tThe Dubbed Film\n' ;;
+        noisy)
+            printf 'Request failed: HTTP 404 from https://example.invalid/a\n' >&2
+            printf '35\tThe Noisy Film\n'
+            ;;
         nothing) die "No results found!" ;;
         blocked) die "Blocked by cloudflare. Try installing curl-impersonate" ;;
         *) printf '41\t%s\n42\tAnother Show\n' "$query" ;;
@@ -46,7 +51,7 @@ shows() {
 
 episodes() {
     case "$id" in
-        32) printf '1\n' ;;
+        32 | 34 | 35) printf '1\n' ;;
         33) ;;
         *) printf '1\n2\n2.5\n3\n' ;;
     esac
@@ -89,7 +94,9 @@ list=$(episodes)
 [ -n "$episode" ] || episode=$(printf "%s" "$list" | choose "Select episode: ")
 [ -n "$episode" ] || die "Invalid episode selection"
 printf "%s\n" "$list" | grep -qx "$episode" || die "Invalid episode!"
-[ "$mode$id" = dub22 ] && die "No sources found for dub"
+case "$mode$id" in
+    dub22 | sub34) die "No sources found for $mode" ;;
+esac
 
 info "made-up links fetched"
 base="https://example.invalid/$id/$mode/$episode"

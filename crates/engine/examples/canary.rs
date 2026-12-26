@@ -96,7 +96,6 @@ async fn engine(
             installed: work.join("packs"),
         },
         bundled: bundled.clone(),
-        shims: work.join("shims"),
     })
     .await)
 }

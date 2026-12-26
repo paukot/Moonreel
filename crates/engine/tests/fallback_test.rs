@@ -5,7 +5,6 @@
 //! docs/15-testing.md, Engine fixtures. Nothing here uses the network.
 
 use std::fs;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, SourceRefKind};
@@ -14,7 +13,7 @@ use moonreel_engine::launcher::{Launcher, Shell};
 use moonreel_engine::limits::Limits;
 use moonreel_engine::pack::{Pack, Trust, TrustedPack};
 use moonreel_engine::runner::ProcessRunner;
-use moonreel_engine::{EngineError, ModeScope, Resolved, shims};
+use moonreel_engine::{EngineError, Resolved, shims};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
@@ -28,7 +27,6 @@ struct Fixture {
     shell: Shell,
     pack: TempDir,
     scratch: TempDir,
-    shims: TempDir,
     trust: Trust,
 }
 
@@ -48,7 +46,6 @@ impl Fixture {
             shell,
             pack,
             scratch: TempDir::new().unwrap(),
-            shims: TempDir::new().unwrap(),
             trust: Trust {
                 packs: vec![TrustedPack {
                     id: "made-up".into(),
@@ -72,8 +69,6 @@ impl Fixture {
                 typed: true,
             },
             pack: Pack::load(self.pack.path().to_owned()).await.unwrap(),
-            mode_scope: ModeScope::Links,
-            shims: self.shims.path().to_owned(),
         }
     }
 
@@ -91,6 +86,7 @@ impl Fixture {
             query,
             index,
             title: "",
+            id: None,
         };
         let fallback = self.fallback().await;
         let episodes = fallback
@@ -110,6 +106,7 @@ impl Fixture {
             query: "big show",
             index,
             title,
+            id: None,
         };
         let episode = EpisodeNumber(episode.into());
         self.fallback()
@@ -284,18 +281,16 @@ async fn two_resolves_at_once_do_not_mix_their_files() {
 
 #[cfg(unix)]
 #[tokio::test]
-async fn the_users_menus_lose_and_a_changed_stand_in_is_replaced() {
+async fn the_users_menus_lose_against_the_stand_ins() {
     use std::os::unix::fs::PermissionsExt;
 
     for shell in shells() {
         let fixture = Fixture::new(shell);
         let users = TempDir::new().unwrap();
-        for folder in [users.path(), fixture.shims.path()] {
-            for name in ["rofi", "dmenu"] {
-                let menu = folder.join(name);
-                fs::write(&menu, "#!/bin/sh\nhead -n 1\n").unwrap();
-                fs::set_permissions(&menu, fs::Permissions::from_mode(0o755)).unwrap();
-            }
+        for name in ["rofi", "dmenu"] {
+            let menu = users.path().join(name);
+            fs::write(&menu, "#!/bin/sh\nhead -n 1\n").unwrap();
+            fs::set_permissions(&menu, fs::Permissions::from_mode(0o755)).unwrap();
         }
         let mut fallback = fixture.fallback().await;
         let env = &mut fallback.launcher.env;
@@ -319,8 +314,108 @@ fn both_stand_ins_are_the_same_file() {
     assert_eq!(read("rofi"), read("dmenu"));
 
     let folder = TempDir::new().unwrap();
-    let shims: PathBuf = folder.path().join("engine/shims");
-    shims::install(&shims).unwrap();
+    let shims = folder.path().join("menu");
+    shims::write(&shims).unwrap();
     assert_eq!(fs::read(shims.join("rofi")).unwrap(), read("rofi"));
     assert_eq!(fs::read_dir(&shims).unwrap().count(), 2);
+}
+
+#[tokio::test]
+async fn a_single_episode_of_another_show_is_a_shifted_result() {
+    for shell in shells() {
+        let fixture = Fixture::new(shell);
+        let fallback = fixture.fallback().await;
+        let place = Place {
+            query: "solo",
+            index: 1,
+            title: "A Long Series",
+            id: None,
+        };
+        let result = fallback
+            .episodes(place, Mode::Sub, &CancellationToken::new())
+            .await;
+        assert_eq!(result, Err(EngineError::ResultShifted));
+
+        // Two shows can have one title.
+        let place = Place {
+            title: "The Only Film",
+            id: Some(AnilistId(9)),
+            ..place
+        };
+        let fallback = fixture.fallback().await;
+        let result = fallback
+            .episodes(place, Mode::Sub, &CancellationToken::new())
+            .await;
+        assert_eq!(result, Err(EngineError::ResultShifted));
+    }
+}
+
+#[tokio::test]
+async fn a_film_with_only_a_dub_can_be_opened_in_dub() {
+    for shell in shells() {
+        let fixture = Fixture::new(shell);
+        let place = Place {
+            query: "dub only",
+            index: 1,
+            title: "The Dubbed Film",
+            id: None,
+        };
+        let cancel = CancellationToken::new();
+        let sub = fixture.fallback().await;
+        assert_eq!(
+            sub.episodes(place, Mode::Sub, &cancel).await,
+            Err(EngineError::NoSources { mode: Mode::Sub })
+        );
+        let dub = fixture.fallback().await;
+        assert_eq!(
+            dub.episodes(place, Mode::Dub, &cancel).await,
+            Ok(numbers(&["1"]))
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_message_does_not_spoil_a_run_that_succeeded() {
+    for shell in shells() {
+        let fixture = Fixture::new(shell);
+        let found = fixture.search("noisy").await.unwrap();
+        assert_eq!(titles(&found), ["The Noisy Film"]);
+        let place = Place {
+            query: "noisy",
+            index: 1,
+            title: "The Noisy Film",
+            id: None,
+        };
+        let resolved = fixture
+            .fallback()
+            .await
+            .resolve(
+                place,
+                &EpisodeNumber("1".into()),
+                Mode::Sub,
+                &CancellationToken::new(),
+            )
+            .await;
+        assert_eq!(resolved.unwrap().links.len(), 3);
+    }
+}
+
+/// Reading a folder fails, as writing to a full disk does.
+#[cfg(unix)]
+#[test]
+fn a_menu_that_was_not_recorded_whole_leaves_no_capture() {
+    let folder = TempDir::new().unwrap();
+    let capture = folder.path().join("capture");
+    for shell in shells() {
+        let ended = std::process::Command::new(&shell.program)
+            .args(&shell.args)
+            .arg(engine_folder().join("shims/rofi"))
+            .args(["-dmenu", "-p", "Select anime: "])
+            .env("MOONREEL_CAPTURE", &capture)
+            .stdin(fs::File::open(folder.path()).unwrap())
+            .output()
+            .unwrap();
+        assert_eq!(ended.status.code(), Some(1));
+        assert!(!capture.exists(), "{:?}", shell.program);
+    }
 }

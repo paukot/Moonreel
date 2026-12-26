@@ -101,7 +101,8 @@ diagnostics bundle.
 
 - A start runs only the bridge's `selftest`, which needs no network. A mismatch is
   remembered with the pack (`fallback_only`), also over a restart, for as long as both files
-  keep their checksums. With other files the `selftest` decides again.
+  keep their checksums. That includes a mismatch that an operation finds while the start is
+  still testing. With other files the `selftest` decides again.
 - A `selftest` that fails for another reason, such as a missing program or a slow machine,
   says nothing about the pack: it stays in bridge mode, and the next operation reports the
   problem.
@@ -143,7 +144,7 @@ Every engine subprocess starts with a cleared environment and exactly these vari
 
 | Variable | Value | Why |
 |---|---|---|
-| `PATH` | `<shim dir>` (fallback mode only) : `<managed tools>/curl-impersonate` (if installed) : `<runtime bin dir>` : the user's `PATH`, without empty entries, which would mean the working directory | The script picks the first curl-impersonate name it finds, then `curl` |
+| `PATH` | The `menu` folder of the run's own folder (fallback mode only) : `<managed tools>/curl-impersonate` (if installed) : `<runtime bin dir>` : the user's `PATH`, without empty entries, which would mean the working directory | The script picks the first curl-impersonate name it finds, then `curl` |
 | `HOME` | The user's home | curl and the shell expect it |
 | `TMPDIR` / `TEMP` | The scratch folder; in fallback mode the run's own folder in it | Keeps stray temp files inside Moonreel's cache |
 | `LANG` | The user's value, or `C.UTF-8` if unset | Titles are UTF-8 |
@@ -438,12 +439,13 @@ its command-line flags and three hooks (all verified in
 
 1. Find the prompt: the argument after `-p`, or the last argument.
 2. Write to the file named by `MOONREEL_CAPTURE`: one line `PROMPT<TAB><prompt>`, then
-   standard input unchanged.
+   standard input unchanged. It writes under a temporary name and renames the file when all of
+   it is there, so a list that was cut off, by a full disk for example, leaves no capture.
 3. Print nothing and exit 1.
 
-The app carries both files inside its program and compares the copies in
-`<data>/engine/shims/` with them before every fallback run. A copy that is missing or changed
-is written again, so a changed file in the data folder is never run.
+The app carries both files inside its program and writes them into a new folder for every
+fallback run, which is removed with the run. That folder is the first on `PATH`: in one that
+stays, any other file, named `sed` or `curl` for example, would be run by the script.
 
 Upstream treats the empty answer as "nothing selected" and dies with
 `Invalid anime selection` or `Invalid episode selection`. That exit is expected: listing
@@ -464,8 +466,9 @@ An episode is passed only when it consists of digits and dots. The script would 
 `-1` (the latest) and ranges; anything else fails with `engine.invalid_episode` before it is
 run.
 
-`[--dub]` is passed for a dub-mode operation. For `search` and `episodes` it is passed
-only when the pack's `mode_scope` is `all`.
+`[--dub]` is passed for every dub-mode operation, whatever the pack's `mode_scope` is. The
+lists of a `links` pack do not depend on it, but a show with a single episode does: the script
+goes on and resolves that episode, which fails without `--dub` when only a dub exists.
 
 **search**
 
@@ -489,7 +492,8 @@ ani-cli -S <index> [--dub] <query>
 
 Capture file with prompt `Select episode: ` holds one episode number per line. If instead
 the run ends with `All links:` on standard output, the show has a single episode; read its
-number from the history file.
+number from the history file, after the same check of title and ID as for a resolve (below).
+A captured list names no show, so one of another show is noticed only by the resolve.
 
 **resolve**
 
@@ -519,10 +523,11 @@ scratch history file: its AniList ID and title belong to this show. If the title
 from the title Moonreel expected for `(query, index)`, the result order shifted between
 calls: that is `engine.result_shifted`. So is an `episodes` or resolve run that ends with
 `Invalid anime selection` or `No results found!`: the index came from a captured list, so the
-list has become shorter. So is a resolve of a show whose AniList ID is known when the history
+list has become shorter. So is a run for a show whose AniList ID is known when the history
 names another ID, unless the user chose that address in "Wrong show?".
 
-The engine then drops the cached search and the stored address, looks for the show once more
+The engine then drops the cached search, the stored address and the show's episode list, which
+may have come from the show that is there now. It looks for the show once more
 ([below](#an-address-of-the-other-mode)) and, if that gives another address, repeats the
 operation once. The caller sees `engine.result_shifted` only when that did not help.
 
@@ -576,8 +581,8 @@ pause) resolves again.
 
 | Data | Kept for | Key | Invalidated by |
 |---|---|---|---|
-| Search results | 10 minutes, in memory | provider, engine mode (bridge or fallback), query, and sub/dub only when `mode_scope` is `all`. The exact-match filter is applied after the cache | Pack change; `engine.result_shifted` for that query |
-| Episode list | 30 minutes in memory; persisted with a timestamp so the show page can render instantly and refresh behind. A list without episodes is not kept | provider, AniList ID (the source ref for a show without one, whose list is in memory only), and sub/dub only when `mode_scope` is `all` (otherwise stored once under the mode `any`) | Pack change; manual refresh; a resolve in fallback mode that says the episode is not there |
+| Search results | 10 minutes, in memory | provider, engine mode (bridge or fallback), query, and sub/dub only when `mode_scope` is `all`. The exact-match filter is applied after the cache | Pack change; `engine.result_shifted` for that query, compared as the script gets it, without leading spaces and hyphens |
+| Episode list | 30 minutes in memory; persisted with a timestamp so the show page can render instantly and refresh behind. A list without episodes is not kept and replaces none | provider, AniList ID (the source ref for a show without one, whose list is in memory only), and sub/dub only when `mode_scope` is `all` (otherwise stored once under the mode `any`) | Pack change (a persisted list then counts as old); manual refresh; a resolve in fallback mode that says the episode is not there; `engine.result_shifted`. The last two delete the persisted list |
 | Source ref for an AniList ID | Until the provider changes | provider, AniList ID | Pack change with a different provider; "Wrong show?" re-match; `engine.result_shifted` |
 | Stream links | Not cached | | |
 
@@ -596,7 +601,9 @@ source ref:
 3. No match after all titles: the show page says "Not available from the current
    source", keeps all metadata visible, and offers manual search.
 
-At most three searches are made per show per hour for this purpose.
+At most three searches are made per show per hour for this purpose. The limit protects the
+source, so a search that never got there does not count: no connection, a missing program, a
+pack that cannot be used, a cancelled run.
 
 ### An address of the other mode
 
@@ -612,10 +619,17 @@ engine translates:
    [normalised](#exact-match) title and no other ID. Two results with that title cannot be told
    apart, so neither is taken. Where a search has a single result, its title is unknown and the
    show is taken: the next resolve compares its title and ID.
-4. Store the address. When nothing fits, the operation fails with `engine.result_shifted`.
+4. Store the address. A show without an AniList ID has only its row in `unmatched_shows`,
+   which moves to the new address; when the bridge has named the show, the old address is
+   stored with that ID. When nothing fits, the operation fails with `engine.result_shifted`.
 
 The same steps, without the first, find a show again after `engine.result_shifted`. The
 searches count towards the three per show and hour above.
+
+**Known limit.** An address does not say whether its index comes from a search for sub or for
+dub. With `mode_scope` `links` both give the same list. With `all`, which today only an
+untested pack has, the index of one list can point at another show in the other: the resolve
+notices that and looks for the show again, a list of several episodes does not.
 
 ## Mapping upstream messages
 
@@ -623,7 +637,8 @@ ani-cli reports problems as coloured text on standard error followed by exit cod
 Moonreel strips ANSI escapes and tries these rows from top to bottom (all verbatim from
 5.2.4, compared character for character on 2026-12-26). The order matters: when a request
 fails while resolving in fallback mode, the script prints the request's error and then
-`No sources found for`. Other lines may be mixed in, such as `tput: not found`.
+`No sources found for`. Other lines may be mixed in, such as `tput: not found`. A run that
+exits with 0 has succeeded, in either mode, whatever it printed there.
 
 | Standard error contains | Error code | Shown as |
 |---|---|---|
@@ -654,7 +669,7 @@ The full catalogue with user messages and actions is in
 
 Every engine operation writes a row to the health log: time, operation, pack, mode,
 outcome code, duration and a hash that tells one show from another (for a search, one query
-from another). Nothing is written for an operation that was cancelled or answered from a
+from another; a search the engine makes for a show has that show's). Nothing is written for an operation that was cancelled or answered from a
 cache, nor for the bridge's offline `selftest`: they say nothing about the source. An
 operation that changed the mode or searched again and went on is one row, with its final
 outcome; the search has a row of its own. Two things follow from the operations.
@@ -676,7 +691,8 @@ in any other operation, and the test goes on there.
 **"Source may have changed" banner.** Shown when, within 10 minutes, at least three
 operations on at least two different shows failed with `engine.parse_failed`,
 `engine.no_valid_sources`, `engine.http_status` or `engine.upstream_failed`, and no
-operation succeeded in between. The banner offers "Check for engine update" and, if none
+operation succeeded in between. An operation that failed only because its own search for the
+show failed is not counted next to that search. The banner offers "Check for engine update" and, if none
 is available, "Try newest ani-cli (untested)" ([12](12-updates.md#the-escape-hatch)). It
 clears on the next success; a show without episodes is an answer and counts as one. The
 failures are counted in memory, so a new start begins without a banner. The host tells the

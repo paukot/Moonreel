@@ -9,8 +9,8 @@ for arg in "$@"; do
     prev="$arg"
 done
 [ -n "$prompt" ] || prompt="$prev"
+# Under its name only when it is whole: a full disk must not turn a list into a shorter one.
 {
-    printf 'PROMPT\t%s\n' "$prompt"
-    cat
-} >"$MOONREEL_CAPTURE"
+    printf 'PROMPT\t%s\n' "$prompt" && cat
+} >"$MOONREEL_CAPTURE.part" && mv "$MOONREEL_CAPTURE.part" "$MOONREEL_CAPTURE"
 exit 1

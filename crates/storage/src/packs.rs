@@ -53,13 +53,26 @@ impl Database {
             .await?)
     }
 
-    /// Writes the row and makes this the one active pack. The first installation time stays.
-    pub async fn activate_pack(&self, pack: &PackRow) -> Result<(), StorageError> {
+    /// Writes the row and makes this the one active pack. The first installation time stays,
+    /// and so does the fallback-only mark as long as both files are the same; the result says
+    /// whether the pack has it. Another pack may list other episodes, so with a change every
+    /// stored list counts as old.
+    pub async fn activate_pack(&self, pack: &PackRow) -> Result<bool, StorageError> {
         let mut transaction = self.writer()?.begin().await?;
+        sqlx::query(
+            "UPDATE source_episodes SET fetched_at = 0 WHERE NOT EXISTS (
+               SELECT 1 FROM engine_packs WHERE state = 'active' AND id = ?
+                 AND ani_cli_sha256 = ? AND bridge_sha256 IS ?)",
+        )
+        .bind(&pack.id)
+        .bind(&pack.ani_cli_sha256)
+        .bind(&pack.bridge_sha256)
+        .execute(&mut *transaction)
+        .await?;
         sqlx::query("UPDATE engine_packs SET state = 'installed' WHERE state = 'active'")
             .execute(&mut *transaction)
             .await?;
-        sqlx::query(
+        let fallback_only = sqlx::query_scalar(
             "INSERT INTO engine_packs (id, ani_cli_version, ani_cli_sha256, provider,
                bridge_protocol, bridge_sha256, origin, state, fallback_only, mode_scope,
                installed_at)
@@ -72,8 +85,11 @@ impl Database {
                bridge_sha256 = excluded.bridge_sha256,
                origin = excluded.origin,
                state = excluded.state,
-               fallback_only = excluded.fallback_only,
-               mode_scope = excluded.mode_scope",
+               fallback_only = excluded.fallback_only OR (engine_packs.fallback_only
+                 AND engine_packs.ani_cli_sha256 = excluded.ani_cli_sha256
+                 AND engine_packs.bridge_sha256 IS excluded.bridge_sha256),
+               mode_scope = excluded.mode_scope
+             RETURNING fallback_only",
         )
         .bind(&pack.id)
         .bind(&pack.ani_cli_version)
@@ -85,10 +101,10 @@ impl Database {
         .bind(pack.fallback_only)
         .bind(&pack.mode_scope)
         .bind(pack.installed_at)
-        .execute(&mut *transaction)
+        .fetch_one(&mut *transaction)
         .await?;
         transaction.commit().await?;
-        Ok(())
+        Ok(fallback_only)
     }
 
     pub async fn mark_fallback_only(&self, id: &str) -> Result<(), StorageError> {

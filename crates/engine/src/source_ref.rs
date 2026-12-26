@@ -10,6 +10,7 @@ use std::time::Duration;
 use moonreel_common::ids::{AnilistId, SourceRef, SourceRefKind, SourceShow};
 use tokio::time::Instant;
 
+use crate::error::EngineError;
 use crate::exact_match::normalise;
 use crate::types::EngineMode;
 
@@ -49,6 +50,21 @@ pub(crate) fn pick(
     same.next().filter(|_| same.next().is_none())
 }
 
+/// Whether a run failed before the source had anything to do with it. The limit protects the
+/// source, so such a search does not count.
+pub(crate) fn never_got_there(error: &EngineError) -> bool {
+    matches!(
+        error,
+        EngineError::NoPack
+            | EngineError::PackInvalid { .. }
+            | EngineError::RuntimeMissing { .. }
+            | EngineError::DependencyMissing { .. }
+            | EngineError::Network { .. }
+            | EngineError::Cancelled
+            | EngineError::Internal { .. }
+    )
+}
+
 /// At most three searches per show and hour.
 #[derive(Default)]
 pub(crate) struct Lookups(Mutex<HashMap<String, Vec<Instant>>>);
@@ -67,5 +83,13 @@ impl Lookups {
             times.push(Instant::now());
         }
         allowed
+    }
+
+    /// Takes the last search for `show` back.
+    pub fn give_back(&self, show: &str) {
+        let mut lookups = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(times) = lookups.get_mut(show) {
+            times.pop();
+        }
     }
 }

@@ -6,7 +6,7 @@
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-use moonreel_common::ids::{EpisodeNumber, Mode, SourceRef, SourceRefKind, SourceShow};
+use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, SourceRef, SourceRefKind, SourceShow};
 use moonreel_tools::process::Arg;
 use tempfile::TempDir;
 use tokio_util::sync::CancellationToken;
@@ -19,14 +19,11 @@ use crate::link_choice;
 use crate::messages::{self, Meaning, Run};
 use crate::pack::{Pack, blocking};
 use crate::shims;
-use crate::types::{EngineMode, ModeScope, Operation, Resolved};
+use crate::types::{EngineMode, Operation, Resolved};
 
 pub struct Fallback {
     pub launcher: Launcher,
     pub pack: Pack,
-    pub mode_scope: ModeScope,
-    /// Where the menu stand-ins are kept.
-    pub shims: PathBuf,
 }
 
 /// What a search found.
@@ -44,6 +41,8 @@ pub struct Place<'a> {
     pub index: u32,
     /// Empty when it is not known.
     pub title: &'a str,
+    /// The show that has to be there. None when any will do.
+    pub id: Option<AnilistId>,
 }
 
 /// A run that ended, with what it left in its folder.
@@ -160,7 +159,7 @@ impl Fallback {
             Some(Captured::Shows(_)) => Err(ended.wrong_menu()),
             None => {
                 ended.links()?;
-                match ended.last_played() {
+                match ended.played_at(place)? {
                     Some(played) => Ok(vec![played.episode]),
                     None => Err(EngineError::ParseFailed {
                         detail: "no list of episodes and no history".into(),
@@ -193,13 +192,7 @@ impl Fallback {
         }
         let mut links = ended.links()?;
         link_choice::sort(&mut links);
-        let played = ended.last_played();
-        if let Some(played) = &played
-            && !place.title.is_empty()
-            && !same_title(&played.title, place.title)
-        {
-            return Err(EngineError::ResultShifted);
-        }
+        let played = ended.played_at(place)?;
         Ok(Resolved {
             links,
             anilist_id: played.as_ref().and_then(|played| played.anilist_id),
@@ -221,14 +214,13 @@ impl Fallback {
         }
         let selected = !options.is_empty();
         let mut args = options;
-        if mode == Mode::Dub
-            && (operation == Operation::Resolve || self.mode_scope == ModeScope::All)
-        {
+        // Also for a list: with a single episode the script goes on and resolves it.
+        if mode == Mode::Dub {
             args.push(Arg::plain("--dub"));
         }
         args.push(Arg::Query(query.into()));
 
-        let folder = RunFolder::new(&self.launcher.env.scratch, &self.shims).await?;
+        let folder = RunFolder::new(&self.launcher.env.scratch).await?;
         let launcher = Launcher {
             env: EngineEnv {
                 scratch: folder.path().to_owned(),
@@ -237,13 +229,14 @@ impl Fallback {
             ..self.launcher.clone()
         };
         let capture = folder.path().join("capture");
+        let shims = folder.shims();
         let launch = Launch {
             operation,
             mode: EngineMode::Fallback,
             script: self.pack.script(),
             args,
             capture: Some(Capture {
-                shims: &self.shims,
+                shims: &shims,
                 file: &capture,
             }),
         };
@@ -271,7 +264,11 @@ fn same_title(one: &str, other: &str) -> bool {
 }
 
 impl Ended {
+    /// None for a run that succeeded: a message is no failure then.
     fn meaning(&self) -> Option<Meaning> {
+        if self.code == Some(0) {
+            return None;
+        }
         let run = Run {
             mode: self.mode,
             selected: self.selected,
@@ -297,6 +294,20 @@ impl Ended {
         self.history.as_deref().and_then(parser::last_played)
     }
 
+    /// The same, checked against the show that was wanted.
+    fn played_at(&self, place: Place<'_>) -> Result<Option<HistoryLine>, EngineError> {
+        let played = self.last_played();
+        let is_another = played.as_ref().is_some_and(|played| {
+            let other_title = !place.title.is_empty() && !same_title(&played.title, place.title);
+            let other_id = place.id.is_some() && played.anilist_id.is_some();
+            other_title || (other_id && played.anilist_id != place.id)
+        });
+        if is_another {
+            return Err(EngineError::ResultShifted);
+        }
+        Ok(played)
+    }
+
     fn wrong_menu(&self) -> EngineError {
         EngineError::ParseFailed {
             detail: "the script opened a menu that was not expected".into(),
@@ -309,15 +320,14 @@ impl Ended {
 struct RunFolder(TempDir);
 
 impl RunFolder {
-    async fn new(scratch: &Path, shims: &Path) -> Result<Self, EngineError> {
-        let (scratch, shims) = (scratch.to_owned(), shims.to_owned());
+    async fn new(scratch: &Path) -> Result<Self, EngineError> {
+        let scratch = scratch.to_owned();
         blocking(move || {
-            shims::install(&shims)
-                .map_err(|error| EngineError::internal(&format!("menu stand-ins: {error}")))?;
             // Each time, because the user may empty the cache while Moonreel runs.
             std::fs::create_dir_all(&scratch)
                 .and_then(|()| tempfile::Builder::new().prefix("run-").tempdir_in(&scratch))
                 .map(Self)
+                .and_then(|folder| shims::write(&folder.shims()).map(|()| folder))
                 .map_err(|error| EngineError::internal(&format!("scratch folder: {error}")))
         })
         .await
@@ -325,6 +335,10 @@ impl RunFolder {
 
     fn path(&self) -> &Path {
         self.0.path()
+    }
+
+    fn shims(&self) -> PathBuf {
+        self.0.path().join("menu")
     }
 
     /// Reads the capture and the history file, then removes the folder.

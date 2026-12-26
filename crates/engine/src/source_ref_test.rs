@@ -69,4 +69,6 @@ async fn a_show_is_searched_three_times_an_hour() {
     tokio::time::advance(minutes(30)).await;
     assert!(lookups.allow("1"));
     assert!(!lookups.allow("1"));
+    lookups.give_back("1");
+    assert!(lookups.allow("1"));
 }

@@ -10,44 +10,26 @@ const SHIMS: [(&str, &[u8]); 2] = [
     ("dmenu", include_bytes!("../../../engine/shims/dmenu")),
 ];
 
-/// Puts the stand-ins into `folder` unless they are there, unchanged. Done before every
-/// fallback run, for the same reason as the check of the pack: they are programs in a folder
-/// that others can write to.
-pub fn install(folder: &Path) -> io::Result<()> {
-    std::fs::create_dir_all(folder)?;
+/// Writes the stand-ins into `folder`, a new one for each run. It is the first on `PATH`, so a
+/// folder that stays would offer its other files to the script as `sed` or `curl`.
+pub fn write(folder: &Path) -> io::Result<()> {
+    std::fs::create_dir(folder)?;
     for (name, bytes) in SHIMS {
         let path = folder.join(name);
-        if std::fs::read(&path).is_ok_and(|found| found == bytes) && is_executable(&path) {
-            continue;
-        }
-        // Another run may be starting the old one, so it is replaced in one step.
-        let mut new = tempfile::NamedTempFile::new_in(folder)?;
-        io::Write::write_all(&mut new, bytes)?;
-        make_executable(new.as_file())?;
-        new.persist(path)?;
+        std::fs::write(&path, bytes)?;
+        make_executable(&path)?;
     }
     Ok(())
 }
 
 #[cfg(unix)]
-fn is_executable(path: &Path) -> bool {
+fn make_executable(path: &Path) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(path).is_ok_and(|found| found.permissions().mode() & 0o100 != 0)
-}
-
-#[cfg(unix)]
-fn make_executable(file: &std::fs::File) -> io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    file.set_permissions(std::fs::Permissions::from_mode(0o755))
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
 }
 
 /// Git for Windows goes by the first line of a file.
 #[cfg(not(unix))]
-fn is_executable(_: &Path) -> bool {
-    true
-}
-
-#[cfg(not(unix))]
-fn make_executable(_: &std::fs::File) -> io::Result<()> {
+fn make_executable(_: &Path) -> io::Result<()> {
     Ok(())
 }

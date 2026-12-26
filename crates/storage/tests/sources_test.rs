@@ -187,8 +187,8 @@ async fn episode_lists_are_kept_per_mode() {
     assert_eq!(read(None).await.unwrap(), Some((list.to_vec(), 9)));
     assert_eq!(read(Some(Mode::Dub)).await.unwrap(), None);
 
-    db.expire_source_episodes(SHOW, "made-up").await.unwrap();
-    assert_eq!(read(None).await.unwrap(), Some((list.to_vec(), 0)));
+    db.delete_source_episodes(SHOW, "made-up").await.unwrap();
+    assert_eq!(read(None).await.unwrap(), None);
 }
 
 fn pack(id: &str, origin: &str) -> PackRow {
@@ -223,8 +223,15 @@ async fn one_pack_is_active() {
         installed_at: 99,
         ..new.clone()
     };
+    // The mark holds as long as the files do, whatever another activation found meanwhile.
     db.activate_pack(&later).await.unwrap();
-    assert_eq!(db.pack("new").await.unwrap(), Some(new));
+    assert!(db.pack("new").await.unwrap().unwrap().fallback_only);
+    let repaired = PackRow {
+        bridge_sha256: Some("another".into()),
+        ..new
+    };
+    db.activate_pack(&repaired).await.unwrap();
+    assert_eq!(db.pack("new").await.unwrap(), Some(repaired));
 
     db.delete_bundled_packs_except("new").await.unwrap();
     assert_eq!(db.pack("old").await.unwrap(), None);

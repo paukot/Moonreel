@@ -42,11 +42,24 @@ fn hash(text: &str) -> String {
 struct Site {
     shows: Vec<(u32, &'static str)>,
     episodes: &'static str,
+    /// The shows whose list is another one.
+    own_episodes: Vec<(u32, &'static str)>,
     bridge_fits: bool,
     /// Ends every run but the self-test with this message.
     broken: Option<&'static str>,
+    /// The same for searches alone.
+    broken_search: Option<&'static str>,
     /// The next search waits until it is cancelled.
     hangs: bool,
+}
+
+impl Site {
+    fn episodes_of(&self, id: u32) -> Vec<&'static str> {
+        let own = self.own_episodes.iter().find(|(show, _)| *show == id);
+        own.map_or(self.episodes, |(_, episodes)| episodes)
+            .split_whitespace()
+            .collect()
+    }
 }
 
 struct FakeSource {
@@ -101,7 +114,8 @@ fn bridge(site: &Site, args: &[&str]) -> Output {
             records("search", &shows.map(line).collect::<Vec<_>>())
         }
         "episodes" => {
-            let lines = site.episodes.split_whitespace();
+            let id = args[1].trim_start_matches("token-").parse().unwrap();
+            let lines = site.episodes_of(id).into_iter();
             let lines: Vec<_> = lines.map(|number| format!("E\t{number}")).collect();
             records("episodes", &lines)
         }
@@ -126,7 +140,14 @@ fn fallback(site: &Site, args: &[&str], env: &HashMap<OsString, OsString>) -> Ou
         fs::write(&env[&OsString::from("MOONREEL_CAPTURE")], text).unwrap();
         stopped(message)
     };
-    let Some(index) = option("-S") else {
+    let index = option("-S");
+    if index.is_none()
+        && let Some(message) = site.broken_search
+    {
+        return stopped(message);
+    }
+    // As the script does it, a list of one is not offered in a menu.
+    let Some(index) = index.or((site.shows.len() == 1).then_some("1")) else {
         let shows = site.shows.iter().enumerate();
         let line = |(at, (_, title)): (usize, &(u32, &str))| format!("{} {title}", at + 1);
         return menu(
@@ -138,15 +159,19 @@ fn fallback(site: &Site, args: &[&str], env: &HashMap<OsString, OsString>) -> Ou
     let Some((id, title)) = site.shows.get(index.parse::<usize>().unwrap() - 1) else {
         return stopped("Invalid anime selection");
     };
-    let mut episodes = site.episodes.split_whitespace();
-    let Some(episode) = option("-e") else {
+    let episodes = site.episodes_of(*id);
+    if episodes.is_empty() {
+        return stopped("Episodes not released yet!");
+    }
+    let only = (episodes.len() == 1).then(|| episodes[0]);
+    let Some(episode) = option("-e").or(only) else {
         return menu(
             "Select episode",
-            episodes.map(String::from).collect(),
+            episodes.into_iter().map(String::from).collect(),
             "Invalid episode selection",
         );
     };
-    if !episodes.any(|number| number == episode) {
+    if !episodes.contains(&episode) {
         return stopped("Invalid episode!");
     }
     let history = Path::new(&env[&OsString::from("ANI_CLI_HIST_DIR")]).join("ani-hsts");
@@ -184,12 +209,26 @@ impl Runner for FakeSource {
             return Err(ProcessError::Cancelled);
         }
         let site = self.site.lock().unwrap();
+        if !is_bridge {
+            assert_only_stand_ins(&process);
+        }
         Ok(if is_bridge {
             bridge(&site, &rest)
         } else {
             fallback(&site, &rest, &process.env.into_iter().collect())
         })
     }
+}
+
+/// What is first on PATH was made for this run and holds nothing else.
+fn assert_only_stand_ins(process: &Process) {
+    let (_, path) = process.env.iter().find(|(name, _)| name == "PATH").unwrap();
+    let first = std::env::split_paths(path).next().unwrap();
+    assert!(first.starts_with(&process.folder), "{first:?}");
+    let files = fs::read_dir(first).unwrap();
+    let mut names: Vec<_> = files.map(|file| file.unwrap().file_name()).collect();
+    names.sort();
+    assert_eq!(names, ["dmenu", "rofi"]);
 }
 
 fn text(arg: &Arg) -> String {
@@ -218,8 +257,10 @@ impl Fixture {
                 site: Mutex::new(Site {
                     shows: vec![(1, "First Show"), (2, "Second Show"), (3, "Third Show")],
                     episodes: "1 2 2.5",
+                    own_episodes: Vec::new(),
                     bridge_fits: true,
                     broken: None,
+                    broken_search: None,
                     hangs: false,
                 }),
                 started: Mutex::default(),
@@ -296,7 +337,6 @@ impl Fixture {
                 installed: self.path("packs"),
             },
             bundled: self.bundled.clone(),
-            shims: self.path("shims"),
         })
         .await
     }
@@ -564,7 +604,7 @@ async fn an_address_of_bridge_mode_is_found_again_in_fallback_mode() {
     assert_eq!(
         started[1..],
         [
-            "fallback Second Show",
+            "fallback --dub Second Show",
             "fallback -S 2 -e 2 --dub Second Show"
         ]
     );
@@ -616,8 +656,8 @@ async fn a_shifted_result_is_searched_again_and_resolved() {
 async fn a_show_that_is_gone_is_not_searched_for_ever() {
     let fixture = Fixture::new().await;
     let engine = fixture.start_in_fallback().await;
-    fixture.site().shows = vec![(1, "First Show")];
-    let gone = fallback_ref("show", 2, "Second Show");
+    fixture.site().shows = vec![(1, "First Show"), (4, "Fourth Show")];
+    let gone = fallback_ref("show", 3, "Second Show");
 
     for searches in [1, 1, 1, 0] {
         let list = engine.episodes(&gone, Mode::Sub).await;
@@ -845,4 +885,227 @@ async fn a_changed_proxy_setting_reaches_the_next_run() {
 
     let proxy = fixture.source.proxy.lock().unwrap().clone();
     assert_eq!(proxy, Some("http://127.0.0.1:8080".into()));
+}
+
+// What a search again leaves behind
+
+const SECOND: WantedShow = WantedShow::Anilist(AnilistId(2));
+const UNAVAILABLE: &str = "Request failed: HTTP 503 from https://example.invalid/a";
+
+/// An engine in fallback mode that has an address there for each show it knew in bridge mode.
+async fn with_known_shows(fixture: &Fixture) -> EngineService {
+    let engine = fixture.start().await;
+    engine.search("show", SUB).await.unwrap();
+    let engine = fixture.start_in_fallback().await;
+    engine.source_ref(SECOND, Mode::Sub).await.unwrap();
+    fixture.source.started();
+    engine
+}
+
+#[tokio::test]
+async fn a_show_without_an_id_keeps_the_address_it_was_found_at() {
+    let mut fixture = Fixture::new().await;
+    let engine = fixture.start_in_fallback().await;
+    let shows = engine.search("show", SUB).await.unwrap();
+    let show = WantedShow::Local(shows[1].local_id.unwrap());
+    fixture.site().shows.insert(0, (9, "New Show"));
+    fixture.source.started();
+
+    for _ in 0..2 {
+        let address = engine.source_ref(show, Mode::Sub).await.unwrap();
+        let resolved = engine.resolve(&address, &episode("1"), Mode::Sub).await;
+        assert_eq!(resolved.unwrap().anilist_id, Some(AnilistId(2)));
+    }
+    assert_eq!(
+        fixture.source.started(),
+        [
+            "fallback -S 2 -e 1 show",
+            "fallback Second Show",
+            "fallback -S 3 -e 1 Second Show",
+            "fallback -S 3 -e 1 Second Show"
+        ]
+    );
+
+    // Another pack brings bridge mode back.
+    let bridge = "#!/bin/sh\n# repaired\n";
+    fixture.bundled.bridge.sha256 = hash(bridge);
+    fixture.write_resource(SCRIPT, bridge);
+    fixture.site().bridge_fits = true;
+    let engine = fixture.start().await;
+    fixture.source.started();
+    for _ in 0..2 {
+        let address = engine.source_ref(show, Mode::Sub).await.unwrap();
+        engine.episodes(&address, Mode::Sub).await.unwrap();
+    }
+    assert_eq!(
+        fixture.source.started(),
+        [
+            "bridge search Second Show sub",
+            "bridge episodes token-2 sub"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn the_list_of_the_wrong_show_goes_with_its_address() {
+    let fixture = Fixture::new().await;
+    let engine = with_known_shows(&fixture).await;
+    {
+        let mut site = fixture.site();
+        site.shows.insert(0, (9, "New Show"));
+        site.own_episodes = vec![(1, "1 2")];
+    }
+    let address = engine.source_ref(SECOND, Mode::Sub).await.unwrap();
+    // Nothing in a list of several episodes says whose it is.
+    let wrong = engine.episodes(&address, Mode::Sub).await.unwrap();
+    assert_eq!(wrong.len(), 2);
+
+    let resolved = engine.resolve(&address, &episode("1"), Mode::Sub).await;
+
+    assert_eq!(resolved.unwrap().anilist_id, Some(AnilistId(2)));
+    let stored = fixture
+        .database
+        .source_episodes(AnilistId(2), "made-up", None);
+    assert_eq!(stored.await.unwrap(), None);
+    let address = engine.source_ref(SECOND, Mode::Sub).await.unwrap();
+    let right = engine.episodes(&address, Mode::Sub).await.unwrap();
+    assert_eq!(right.len(), 3);
+}
+
+#[tokio::test]
+async fn a_film_in_the_place_of_a_series_is_not_its_episode_list() {
+    let fixture = Fixture::new().await;
+    let engine = with_known_shows(&fixture).await;
+    {
+        let mut site = fixture.site();
+        site.shows.insert(1, (9, "A Film"));
+        site.own_episodes = vec![(9, "1")];
+    }
+    let address = engine.source_ref(SECOND, Mode::Sub).await.unwrap();
+
+    let episodes = engine.refresh_episodes(&address, Mode::Sub).await;
+
+    assert_eq!(episodes.unwrap().len(), 3);
+    assert_eq!(
+        fixture.source.started(),
+        [
+            "fallback -S 2 Second Show",
+            "fallback Second Show",
+            "fallback -S 3 Second Show"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_lookup_that_did_not_reach_the_source_does_not_count() {
+    let fixture = Fixture::new().await;
+    let engine = fixture.start().await;
+    engine.search("show", SUB).await.unwrap();
+    let engine = fixture.start_in_fallback().await;
+    let offline = "Connection error: could not fetch https://example.invalid/a (no HTTP response)";
+    for (message, expected) in [
+        (offline, "engine.network"),
+        ("Program curl not found", "engine.dependency_missing"),
+        (offline, "engine.network"),
+        (offline, "engine.network"),
+    ] {
+        fixture.site().broken = Some(message);
+        assert_eq!(code(engine.source_ref(SECOND, Mode::Sub).await), expected);
+    }
+    fixture.site().broken = None;
+    assert_eq!(code(engine.source_ref(SECOND, Mode::Sub).await), "ok");
+}
+
+#[tokio::test]
+async fn an_empty_answer_replaces_no_list_and_is_not_kept() {
+    let fixture = Fixture::new().await;
+    let engine = fixture.start().await;
+    let shows = engine.search("show", SUB).await.unwrap();
+    let show = &shows[1].source_ref;
+    assert_eq!(engine.episodes(show, Mode::Sub).await.unwrap().len(), 3);
+    fixture.site().episodes = "";
+    let missing = engine.resolve(show, &episode("3"), Mode::Sub).await;
+    assert_eq!(missing, Err(EngineError::InvalidEpisode));
+    fixture.source.started();
+    assert_eq!(engine.episodes(show, Mode::Sub).await.unwrap().len(), 3);
+    assert_eq!(fixture.source.started(), [""; 0]);
+
+    // A search with one result, which the script follows to its missing episodes.
+    {
+        let mut site = fixture.site();
+        site.bridge_fits = false;
+        site.shows = vec![(7, "Coming Soon")];
+    }
+    let shows = engine.search("soon", SUB).await.unwrap();
+    fixture.site().episodes = "1 2";
+    let list = engine.episodes(&shows[0].source_ref, Mode::Sub).await;
+    assert_eq!(list.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn another_pack_asks_for_the_episodes_again() {
+    let mut fixture = Fixture::new().await;
+    let engine = fixture.start().await;
+    let shows = engine.search("show", SUB).await.unwrap();
+    let show = &shows[0].source_ref;
+    engine.episodes(show, Mode::Sub).await.unwrap();
+
+    fixture.bundled.id = "2-made-up-1".into();
+    fixture.write_resource(SCRIPT, BRIDGE);
+    fixture.site().episodes = "1 2 3 4 5";
+    let engine = fixture.start().await;
+    fixture.source.started();
+
+    // Neither shown nor used to check a number.
+    let gone = engine.resolve(show, &episode("2.5"), Mode::Sub).await;
+    assert_eq!(gone, Err(EngineError::InvalidEpisode));
+    assert_eq!(engine.episodes(show, Mode::Sub).await.unwrap().len(), 5);
+    assert_eq!(
+        fixture.source.started(),
+        ["bridge episodes token-1 sub"],
+        "asked once"
+    );
+}
+
+#[tokio::test]
+async fn a_shifted_search_is_dropped_however_it_was_typed() {
+    let fixture = Fixture::new().await;
+    let engine = fixture.start_in_fallback().await;
+    let shows = engine.search("-show", SUB).await.unwrap();
+    fixture.site().shows.insert(0, (9, "New Show"));
+    engine
+        .resolve(&shows[1].source_ref, &episode("1"), Mode::Sub)
+        .await
+        .unwrap();
+
+    let again = engine.search("-show", SUB).await.unwrap();
+
+    assert_eq!(titles(&again)[0], "New Show");
+}
+
+#[tokio::test]
+async fn one_failed_play_is_one_failure_of_one_show() {
+    let fixture = Fixture::new().await;
+    let engine = fixture.start_in_fallback().await;
+    let shows = engine.search("show", SUB).await.unwrap();
+    {
+        let mut site = fixture.site();
+        site.shows.insert(0, (9, "New Show"));
+        site.broken_search = Some(UNAVAILABLE);
+    }
+    let banner = engine.banner();
+    let play = async |show: usize| {
+        let show = &shows[show].source_ref;
+        let result = engine.resolve(show, &episode("1"), Mode::Sub).await;
+        assert_eq!(code(result), "engine.http_status");
+    };
+
+    play(1).await;
+    let rows = fixture.database.health(2).await.unwrap();
+    assert_eq!([&*rows[0].op, &*rows[1].op], ["resolve", "search"]);
+    assert_eq!(rows[0].show_key, rows[1].show_key);
+    play(2).await;
+    assert!(!*banner.borrow(), "two failures");
+    play(1).await;
+    assert!(*banner.borrow(), "three failures of two shows");
 }

@@ -4,7 +4,7 @@
 //! addresses of shows and the health log around the two ways to run ani-cli
 //! (docs/04-engine-ani-cli.md).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, PoisonError, RwLock};
 
 use async_trait::async_trait;
@@ -48,8 +48,6 @@ pub struct EngineParts {
     pub folders: PackFolders,
     /// The pack of this build, from [`Bundled::read`].
     pub bundled: Bundled,
-    /// `<data>/engine/shims`.
-    pub shims: PathBuf,
 }
 
 pub struct EngineService {
@@ -259,8 +257,6 @@ impl EngineService {
         Ok(Fallback {
             launcher: self.launcher(&active.trust, typed).await?,
             pack: active.pack.clone(),
-            mode_scope: active.mode_scope,
-            shims: self.parts.shims.clone(),
         })
     }
 
@@ -284,7 +280,7 @@ impl EngineService {
         next
     }
 
-    /// Writes the health row of an operation that has ended.
+    /// Writes the health row of an operation that has ended. `repeats`: see [`Entry`].
     async fn finish<T>(
         &self,
         operation: Operation,
@@ -292,6 +288,7 @@ impl EngineService {
         active: &Active,
         started: Instant,
         result: Result<T, BridgeFailure>,
+        repeats: bool,
     ) -> Result<T, EngineError> {
         let result = result.map_err(|failure| match failure {
             BridgeFailure::Error(error) => error,
@@ -305,6 +302,7 @@ impl EngineService {
                 show,
                 error: result.as_ref().err(),
                 took: started.elapsed(),
+                repeats,
             })
             .await;
         result
@@ -347,6 +345,7 @@ impl EngineService {
                 &active,
                 started,
                 result,
+                false,
             )
             .await?;
         self.cache
@@ -377,8 +376,7 @@ impl EngineService {
                         id: show.anilist_id,
                         manual: false,
                     };
-                    self.cache
-                        .put_episodes(place.key(), place.list_mode(mode), episodes);
+                    self.store_list(&place, mode, &episodes).await;
                 }
                 Ok(found.shows)
             }
@@ -481,8 +479,11 @@ impl EngineService {
             return Err(EngineError::ResultShifted);
         }
 
-        let shows = self.find_shows(&title, mode, Some(&name)).await?;
-        let mut found = source_ref::pick(shows, id, &title).ok_or(EngineError::ResultShifted)?;
+        let shows = self.find_shows(&title, mode, Some(&name)).await;
+        if shows.as_ref().is_err_and(source_ref::never_got_there) {
+            self.lookups.give_back(&name);
+        }
+        let mut found = source_ref::pick(shows?, id, &title).ok_or(EngineError::ResultShifted)?;
         // A single result comes without its title. The resolve then checks this one.
         if let SourceRefKind::Fallback { title, .. } = &mut found.source_ref.kind
             && title.is_empty()
@@ -490,16 +491,36 @@ impl EngineService {
         {
             *title = known;
         }
-        let id = id.or(found.anilist_id);
-        if let Some(id) = id {
-            or_default(database.replace_source(id, &found, unix_now()).await);
+        match (id, address) {
+            (Some(id), _) => or_default(database.replace_source(id, &found, unix_now()).await),
+            (None, Some(old)) => self.follow(old, &found).await,
+            (None, None) => {}
         }
         Ok(Place {
             active: self.active()?,
             address: found.source_ref,
-            id,
+            id: id.or(found.anilist_id),
             manual,
         })
+    }
+
+    /// Makes the address of a show without an AniList ID lead to where it was found.
+    async fn follow(&self, old: &SourceRef, found: &SourceShow) {
+        let database = &self.parts.database;
+        match found.source_ref.kind {
+            SourceRefKind::Fallback { .. } => {
+                let moved = database.move_unmatched(old, &found.source_ref, unix_now());
+                or_default(moved.await);
+            }
+            // The bridge has named the show, so its row can hold the old address as well.
+            SourceRefKind::Bridge { .. } => {
+                let known = SourceShow {
+                    source_ref: old.clone(),
+                    ..found.clone()
+                };
+                or_default(database.remember_shows(&[known], unix_now()).await);
+            }
+        }
     }
 
     /// Where to ask once more after `failure`. None when that would not help.
@@ -518,6 +539,8 @@ impl EngineService {
                 if let SourceRefKind::Fallback { query, .. } = &place.address.kind {
                     self.cache.forget_search(query);
                 }
+                // It may have been fetched from the show that is there now.
+                self.forget_list(place).await;
                 let database = &self.parts.database;
                 let mut stored = None;
                 if let Some(id) = place.id {
@@ -547,6 +570,8 @@ impl EngineService {
             return released(episodes);
         }
         let started = Instant::now();
+        let name = health_name(&place);
+        let mut repeats = false;
         let mut result = self.episodes_at(&place, mode).await;
         match self.next_place(&place, mode, &result).await {
             Ok(Some(next)) => {
@@ -554,15 +579,19 @@ impl EngineService {
                 result = self.episodes_at(&place, mode).await;
             }
             Ok(None) => {}
-            Err(error) => result = Err(error.into()),
+            Err(error) => {
+                repeats = true;
+                result = Err(error.into());
+            }
         }
         let episodes = self
             .finish(
                 Operation::Episodes,
-                &health_name(&place),
+                &name,
                 &place.active,
                 started,
                 result,
+                repeats,
             )
             .await?;
         self.store_list(&place, mode, &episodes).await;
@@ -582,7 +611,9 @@ impl EngineService {
             }
             (kind, EngineMode::Fallback) => {
                 let fallback = self.fallback(&place.active, true).await?;
-                fallback.episodes(result_of(kind)?, mode, &cancel).await?
+                fallback
+                    .episodes(result_of(place, kind)?, mode, &cancel)
+                    .await?
             }
             _ => return Err(wrong_kind().into()),
         };
@@ -609,7 +640,12 @@ impl EngineService {
         or_default(database.source_episodes(place.id?, provider, mode).await)
     }
 
+    /// An empty list is not kept: the first episode may come out any minute, and a hiccup of
+    /// the source must not replace what is known.
     async fn store_list(&self, place: &Place, mode: Mode, episodes: &[EpisodeNumber]) {
+        if episodes.is_empty() {
+            return;
+        }
         let mode = place.list_mode(mode);
         self.cache
             .put_episodes(place.key(), mode, episodes.to_vec());
@@ -626,7 +662,7 @@ impl EngineService {
         if let Some(id) = place.id {
             let provider = &place.address.provider;
             let database = &self.parts.database;
-            or_default(database.expire_source_episodes(id, provider).await);
+            or_default(database.delete_source_episodes(id, provider).await);
         }
     }
 
@@ -642,12 +678,14 @@ impl EngineService {
         match (&place.address.kind, place.active.mode) {
             (SourceRefKind::Bridge { token }, EngineMode::Bridge) => {
                 let bridge = self.bridge(&place.active, true).await?;
-                // Its age does not matter: the bridge looks up a number that is missing.
+                // Its age does not matter, as long as it is one of this pack: the bridge looks
+                // up a number that is missing.
                 let held = match self.cache.episodes(&place.key(), place.list_mode(mode)) {
                     Some(episodes) => episodes,
                     None => self
                         .stored_list(place, place.list_mode(mode))
                         .await
+                        .filter(|(_, at)| *at > 0)
                         .map(|(episodes, _)| episodes)
                         .unwrap_or_default(),
                 };
@@ -663,20 +701,16 @@ impl EngineService {
             (kind, EngineMode::Fallback) => {
                 let fallback = self.fallback(&place.active, true).await?;
                 let resolved = fallback
-                    .resolve(result_of(kind)?, episode, mode, &cancel)
+                    .resolve(result_of(place, kind)?, episode, mode, &cancel)
                     .await?;
-                if let (Some(wanted), Some(found)) = (place.id, resolved.anilist_id) {
-                    if wanted == found {
-                        let provider = &place.address.provider;
-                        let title = resolved.title.as_deref();
-                        let database = &self.parts.database;
-                        let confirmed =
-                            database.confirm_source(wanted, provider, title, unix_now());
-                        or_default(confirmed.await);
-                    } else if !place.manual {
-                        // Another show of the same title.
-                        return Err(EngineError::ResultShifted.into());
-                    }
+                if let Some(id) = place.id
+                    && resolved.anilist_id == place.id
+                {
+                    let provider = &place.address.provider;
+                    let title = resolved.title.as_deref();
+                    let database = &self.parts.database;
+                    let confirmed = database.confirm_source(id, provider, title, unix_now());
+                    or_default(confirmed.await);
                 }
                 Ok(resolved)
             }
@@ -775,6 +809,8 @@ impl Engine for EngineService {
         }
         let mut place = self.locate(show, mode).await?;
         let started = Instant::now();
+        let name = health_name(&place);
+        let mut repeats = false;
         let mut result = self.resolve_at(&place, episode, mode).await;
         match self.next_place(&place, mode, &result).await {
             Ok(Some(next)) => {
@@ -782,7 +818,10 @@ impl Engine for EngineService {
                 result = self.resolve_at(&place, episode, mode).await;
             }
             Ok(None) => {}
-            Err(error) => result = Err(error.into()),
+            Err(error) => {
+                repeats = true;
+                result = Err(error.into());
+            }
         }
         if place.active.mode == EngineMode::Fallback
             && matches!(
@@ -794,9 +833,15 @@ impl Engine for EngineService {
         {
             self.forget_list(&place).await;
         }
-        let name = health_name(&place);
-        self.finish(Operation::Resolve, &name, &place.active, started, result)
-            .await
+        self.finish(
+            Operation::Resolve,
+            &name,
+            &place.active,
+            started,
+            result,
+            repeats,
+        )
+        .await
     }
 
     async fn self_test(&self) -> EngineHealth {
@@ -817,7 +862,12 @@ fn search_key(active: &Active, query: &str, mode: Mode) -> SearchKey {
     SearchKey {
         provider: active.provider().to_owned(),
         engine_mode: active.mode,
-        query: query.to_owned(),
+        // As the addresses of its results hold it.
+        query: match active.mode {
+            EngineMode::Bridge => query,
+            EngineMode::Fallback => bare_query(query),
+        }
+        .to_owned(),
         mode: active.request_mode(mode),
     }
 }
@@ -829,16 +879,20 @@ fn address(row: &StoredSource, mode: EngineMode) -> Option<SourceRef> {
     }
 }
 
-/// One show has one name, whichever address it is asked for at.
+/// One show has one name, whichever address it is asked for at. Its searches use it too.
 fn health_name(place: &Place) -> String {
     match (&place.id, &place.address.kind) {
         (Some(id), _) => id.0.to_string(),
         (None, SourceRefKind::Bridge { token }) => token.clone(),
+        (None, SourceRefKind::Fallback { title, .. }) if !title.is_empty() => title.clone(),
         (None, SourceRefKind::Fallback { query, index, .. }) => format!("{index} {query}"),
     }
 }
 
-fn result_of(kind: &SourceRefKind) -> Result<fallback::Place<'_>, EngineError> {
+fn result_of<'a>(
+    place: &Place,
+    kind: &'a SourceRefKind,
+) -> Result<fallback::Place<'a>, EngineError> {
     match kind {
         SourceRefKind::Fallback {
             query,
@@ -848,6 +902,8 @@ fn result_of(kind: &SourceRefKind) -> Result<fallback::Place<'_>, EngineError> {
             query,
             index: *index,
             title,
+            // The user may have chosen another show on purpose.
+            id: place.id.filter(|_| !place.manual),
         }),
         SourceRefKind::Bridge { .. } => Err(wrong_kind()),
     }

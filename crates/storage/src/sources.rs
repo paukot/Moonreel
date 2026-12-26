@@ -258,6 +258,47 @@ impl Database {
         }))
     }
 
+    /// The show of an unmatched result was found at another place.
+    pub async fn move_unmatched(
+        &self,
+        old: &SourceRef,
+        new: &SourceRef,
+        now: i64,
+    ) -> Result<(), StorageError> {
+        let (
+            SourceRefKind::Fallback {
+                query: old_query,
+                index: old_index,
+                title: old_title,
+            },
+            SourceRefKind::Fallback {
+                query,
+                index,
+                title,
+            },
+        ) = (&old.kind, &new.kind)
+        else {
+            return Ok(());
+        };
+        sqlx::query(
+            "UPDATE unmatched_shows
+             SET provider = ?, query = ?, result_index = ?, source_title = ?, created_at = ?
+             WHERE provider = ? AND query = ? AND result_index = ? AND source_title = ?",
+        )
+        .bind(&new.provider)
+        .bind(query)
+        .bind(index)
+        .bind(title)
+        .bind(now)
+        .bind(&old.provider)
+        .bind(old_query)
+        .bind(old_index)
+        .bind(old_title)
+        .execute(self.writer()?)
+        .await?;
+        Ok(())
+    }
+
     /// Removes the rows that no search has given since `time`.
     pub async fn delete_unmatched_before(&self, time: i64) -> Result<(), StorageError> {
         sqlx::query("DELETE FROM unmatched_shows WHERE created_at < ?")
@@ -267,7 +308,7 @@ impl Database {
         Ok(())
     }
 
-    /// The stored list and when it was fetched. `mode` is None where sub and dub have the same.
+    /// The stored list and when it was fetched: 0 when it is of another pack. `mode` is None where sub and dub have the same.
     pub async fn source_episodes(
         &self,
         id: AnilistId,
@@ -311,19 +352,17 @@ impl Database {
         Ok(())
     }
 
-    /// Makes the stored list count as old. It can still be shown.
-    pub async fn expire_source_episodes(
+    /// For lists that turned out to be wrong.
+    pub async fn delete_source_episodes(
         &self,
         id: AnilistId,
         provider: &str,
     ) -> Result<(), StorageError> {
-        sqlx::query(
-            "UPDATE source_episodes SET fetched_at = 0 WHERE anilist_id = ? AND provider = ?",
-        )
-        .bind(id.0)
-        .bind(provider)
-        .execute(self.writer()?)
-        .await?;
+        sqlx::query("DELETE FROM source_episodes WHERE anilist_id = ? AND provider = ?")
+            .bind(id.0)
+            .bind(provider)
+            .execute(self.writer()?)
+            .await?;
         Ok(())
     }
 }
