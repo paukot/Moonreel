@@ -27,6 +27,9 @@ export function SearchField({
   onPick: (suggestion: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  // Base UI keeps an empty list shut and then says nothing more of it, so the wish to open
+  // one is not noted: the list would open by itself once there is something in it.
+  const wish = (next: boolean) => setOpen(next && suggestions.length > 0);
 
   return (
     <Autocomplete.Root
@@ -34,9 +37,13 @@ export function SearchField({
       // What was searched is offered whole, whatever the field holds.
       filter={null}
       value={value}
-      onValueChange={onValueChange}
+      onValueChange={(next, details) => {
+        // Escape leaves a text field (docs/14). Base UI would empty it on the way.
+        if (details.reason === 'escape-key') details.cancel();
+        else onValueChange(next);
+      }}
       open={open && suggestions.length > 0}
-      onOpenChange={setOpen}
+      onOpenChange={wish}
     >
       <span className="relative flex items-center text-text-muted">
         <Search className="pointer-events-none absolute start-3" />
@@ -46,8 +53,8 @@ export function SearchField({
           aria-label={label}
           placeholder={placeholder}
           autoComplete="off"
-          onFocus={() => setOpen(true)}
-          onClick={() => setOpen(true)}
+          onFocus={() => wish(true)}
+          onClick={() => wish(true)}
           className="h-9 w-full rounded-md border border-control-border bg-surface-1 ps-10 pe-3 text-body text-text placeholder:text-text-muted hover:border-text-muted controller:h-12"
         />
       </span>

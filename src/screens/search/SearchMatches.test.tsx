@@ -140,6 +140,9 @@ it('waits out a pause of AniList before it asks again, a few times at most', asy
   expect(asked).toHaveBeenCalledTimes(4);
 });
 
+const remove = (query: string) => screen.getByRole('button', { name: `Remove “${query}” from recent searches` });
+const heading = () => screen.getByRole('heading', { level: 1, name: 'Search' });
+
 it('lists what was searched before, and forgets one or all of it', async () => {
   installMocks();
   const user = userEvent.setup();
@@ -149,12 +152,28 @@ it('lists what was searched before, and forgets one or all of it', async () => {
   await expectAccessible();
   expect(within(list()).getAllByRole('link')).toHaveLength(2);
 
-  await user.click(screen.getByRole('button', { name: 'Remove “lantern” from recent searches' }));
+  await user.click(remove('lantern'));
   await waitFor(() => expect(within(list()).getAllByRole('link')).toHaveLength(1));
+  // The focus goes to what is now in the place of the button.
+  await waitFor(() => expect(document.activeElement).toBe(remove('paper harbour')));
 
   await user.click(screen.getByRole('button', { name: 'Clear all' }));
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Clear searches' }));
   expect(await screen.findByText('Type a title in the search field to find a show.')).toBeTruthy();
+  await waitFor(() => expect(document.activeElement).toBe(heading()));
+});
+
+it('takes the focus to the heading when the last recent search is removed', async () => {
+  installMocks();
+  const user = userEvent.setup();
+  openApp('/search');
+  await screen.findByRole('region', { name: 'Recent searches' });
+
+  await user.click(remove('paper harbour'));
+  await waitFor(() => expect(document.activeElement).toBe(remove('lantern')));
+  await user.keyboard('{Enter}');
+
+  await waitFor(() => expect(document.activeElement).toBe(heading()));
 });
 
 it('offers what was searched before under the search field', async () => {
@@ -241,4 +260,44 @@ it('lets the same search picked again take its own place in the history', async 
   await act(() => router.navigate(-1));
 
   expect(await screen.findByRole('heading', { level: 1, name: 'History' })).toBeTruthy();
+});
+
+/** A guess that is being confirmed: the host answers when told to. */
+async function confirming() {
+  let answer = () => {};
+  const opened = vi.fn(
+    () =>
+      new Promise((resolve) => {
+        answer = () => resolve({ anilist: 4 });
+      }),
+  );
+  installMocks({ ...scenario(['guessed']).answers, catalog_open_result: opened });
+  const user = userEvent.setup();
+  const router = openApp('/search?q=harbour');
+  const guess = await screen.findByRole('button', { name: 'Harbour Lights' });
+  return { user, router, guess, opened, answer: () => act(async () => answer()) };
+}
+
+it('opens a guessed result once, however often it is clicked', async () => {
+  const { user, router, guess, opened, answer } = await confirming();
+
+  await user.click(guess);
+  await user.click(guess);
+  await answer();
+  await waitFor(() => expect(router.state.location.pathname).toBe('/show/4'));
+
+  expect(opened).toHaveBeenCalledTimes(1);
+  await act(() => router.navigate(-1));
+  expect(router.state.location.pathname).toBe('/search');
+});
+
+it('moves nobody who has gone elsewhere while a guess is confirmed', async () => {
+  const { user, router, guess, answer } = await confirming();
+
+  await user.click(guess);
+  await act(() => router.navigate('/history'));
+  await screen.findByRole('heading', { level: 1, name: 'History' });
+  await answer();
+
+  expect(router.state.location.pathname).toBe('/history');
 });

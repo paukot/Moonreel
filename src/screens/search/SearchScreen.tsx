@@ -2,9 +2,9 @@
 // What the source has for a title (docs/02, Search).
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleHelp } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import type { MatchedResult } from '../../api/bindings/MatchedResult';
 import type { Mode } from '../../api/bindings/Mode';
 import type { SourceShow } from '../../api/bindings/SourceShow';
@@ -70,11 +70,19 @@ export function SearchScreen() {
 function Prompt() {
   const { t } = useTranslation(['nav', 'search', 'common']);
   const recent = useQuery(recentSearchesQuery);
+  const some = !!recent.data?.length;
+  const had = useRef(false);
+  useLayoutEffect(() => {
+    // The list goes with its last search, and the button that had the focus with it.
+    if (had.current && !some && document.activeElement === document.body)
+      document.querySelector<HTMLElement>('h1')?.focus();
+    had.current = some;
+  }, [some]);
   return (
     <div className="flex flex-col gap-6">
       <ScreenHeading>{t('search')}</ScreenHeading>
-      {recent.data?.length ? (
-        <RecentSearches queries={recent.data} />
+      {some ? (
+        <RecentSearches queries={recent.data ?? []} />
       ) : (
         // Without the list, what to do is said all the same.
         !recent.isPending && (
@@ -188,11 +196,25 @@ function Grid({ shows }: { shows: Found[] }) {
   const navigate = useNavigate();
   const language = useSettings().data?.['ui.title_language'] ?? 'english';
 
+  const { key: address } = useLocation();
+  // Where the grid stands, nothing once it is gone: a late answer moves nobody from elsewhere.
+  const standing = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    standing.current = address;
+    return () => {
+      standing.current = undefined;
+    };
+  }, [address]);
+  const opening = useRef(false);
+
   // A guess is confirmed by the host before its page is shown: the source or the user may
   // have said what the result is since it was made.
   async function open({ show, match }: Found) {
     const anilist = match?.anilist_id ?? show.anilist_id;
     const local = match?.local_id ?? show.local_id;
+    if (opening.current) return;
+    opening.current = true;
+    const from = standing.current;
     try {
       const wanted =
         anilist !== null && local !== null && match && match.confidence !== null
@@ -202,10 +224,12 @@ function Grid({ shows }: { shows: Found[] }) {
               tentative: match.outcome === 'tentative',
             })
           : wantedShow(anilist, local);
-      if (wanted) await navigate(showPath(wanted));
+      if (wanted && standing.current === from) await navigate(showPath(wanted));
     } catch (error) {
       const { title, body } = errorText(toIpcError(error));
       showToast({ level: 'danger', title, message: body });
+    } finally {
+      opening.current = false;
     }
   }
 

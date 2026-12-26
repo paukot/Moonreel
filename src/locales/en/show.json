@@ -81,7 +81,7 @@
     "status": "Watchlist status",
     "remove": "Remove from watchlist",
     "remove_title": "Remove from watchlist?",
-    "remove_body": "{{title}} leaves your watchlist.",
+    "remove_body": "{{title}} leaves your watchlist. What you watched of it is kept, unless you choose to forget it too.",
     "forget": "Also forget what you watched"
   },
   "row": {

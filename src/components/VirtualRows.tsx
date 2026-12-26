@@ -43,17 +43,20 @@ export function VirtualRows<T>({
   const columns = cardWidth ? Math.max(1, Math.floor((layout.width + gap) / (layout.card + gap))) : 1;
   const focusedAt = focused === undefined ? -1 : items.findIndex((item) => keyOf(item) === focused);
 
-  // Another number of columns moves a card to another row, where it is drawn anew. This comes
-  // before the measuring, which notes the focus for the next time.
+  // A card that moves to another row, because the columns or the items changed, is drawn anew.
+  // Whether the focus is in the list, or was when its element was taken away.
   const held = useRef(false);
+  // Where the focused item stood when it was last there.
+  const stood = useRef(-1);
   const giveBack = useEffectEvent(() => {
-    if (held.current && focusedAt >= 0 && document.activeElement === document.body) {
-      const item = list.current?.querySelector(`[aria-posinset="${focusedAt + 1}"]`);
+    const at = focusedAt >= 0 ? focusedAt : Math.min(stood.current, items.length - 1);
+    if (focusedAt >= 0) stood.current = focusedAt;
+    if (held.current && at >= 0 && document.activeElement === document.body) {
+      const item = list.current?.querySelector(`[aria-posinset="${at + 1}"]`);
       item?.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true });
     }
-    held.current = false;
   });
-  useLayoutEffect(() => giveBack(), [columns]);
+  useLayoutEffect(() => giveBack(), [columns, items, focusedAt]);
 
   const show = useEffectEvent(() => {
     if (!reveal) return;
@@ -78,7 +81,6 @@ export function VirtualRows<T>({
       next = { width: element.offsetWidth, top: Math.round(top), card: card ?? 0 };
     }
     if (layout.width === next.width && layout.top === next.top && layout.card === next.card) return;
-    held.current = element.contains(document.activeElement);
     setLayout(next);
   });
   // What is above the list can grow, such as a header that has loaded.
@@ -121,6 +123,14 @@ export function VirtualRows<T>({
       aria-label={label}
       className="relative w-full"
       style={{ height: virtualizer.getTotalSize() }}
+      onFocus={() => (held.current = true)}
+      onBlur={({ target }) => {
+        // A removal may blur too. A moment later what was removed is gone, and what was
+        // left by choice is still there.
+        queueMicrotask(() => {
+          if (target.isConnected && !list.current?.contains(document.activeElement)) held.current = false;
+        });
+      }}
     >
       {virtualizer.getVirtualItems().map((row) => (
         <div

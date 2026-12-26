@@ -2,7 +2,7 @@
 // What stands on the search screen before anything is searched (docs/02, Search).
 import { useQueryClient } from '@tanstack/react-query';
 import { History, Trash2, X } from 'lucide-react';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { commands } from '../../api/commands';
@@ -19,6 +19,16 @@ export function RecentSearches({ queries }: { queries: string[] }) {
   const client = useQueryClient();
   const keep = useKeepSearch();
   const [clearing, setClearing] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  // Where a removed search stood, until the list is drawn without it.
+  const removed = useRef<number>(undefined);
+  useLayoutEffect(() => {
+    const at = removed.current;
+    removed.current = undefined;
+    if (at === undefined || document.activeElement !== document.body) return;
+    const buttons = list.current?.querySelectorAll('button');
+    buttons?.[Math.min(at, buttons.length - 1)]?.focus();
+  }, [queries]);
   const forget = async (change: () => Promise<unknown>) => {
     try {
       await change();
@@ -39,8 +49,8 @@ export function RecentSearches({ queries }: { queries: string[] }) {
           {t('clear_all')}
         </Button>
       </div>
-      <ul className="flex flex-col">
-        {queries.map((query) => (
+      <ul ref={list} className="flex flex-col">
+        {queries.map((query, at) => (
           <li key={query} className="flex items-center gap-1">
             <Link
               to={searchFor(query)}
@@ -53,7 +63,10 @@ export function RecentSearches({ queries }: { queries: string[] }) {
             <IconButton
               label={t('forget', { query })}
               icon={<X />}
-              onClick={() => void forget(() => commands.history_forget_search(query))}
+              onClick={() => {
+                removed.current = at;
+                void forget(() => commands.history_forget_search(query));
+              }}
             />
           </li>
         ))}
