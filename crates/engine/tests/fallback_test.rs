@@ -8,6 +8,7 @@ use std::fs;
 use std::sync::Arc;
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, SourceRefKind};
+use moonreel_engine::bridge::BridgeFailure;
 use moonreel_engine::fallback::{Fallback, Found, Place};
 use moonreel_engine::launcher::{Launcher, Shell};
 use moonreel_engine::limits::Limits;
@@ -93,6 +94,7 @@ impl Fixture {
             .episodes(place, Mode::Sub, &CancellationToken::new())
             .await;
         self.assert_clean();
+        let episodes = episodes.map_err(EngineError::from);
         episodes.map(|list| list.into_iter().map(|number| number.0).collect())
     }
 
@@ -113,6 +115,7 @@ impl Fixture {
             .await
             .resolve(place, &episode, mode, &CancellationToken::new())
             .await
+            .map_err(EngineError::from)
     }
 
     /// Nothing of a run stays behind, and nothing got past the quoting.
@@ -334,7 +337,11 @@ async fn a_single_episode_of_another_show_is_a_shifted_result() {
         let result = fallback
             .episodes(place, Mode::Sub, &CancellationToken::new())
             .await;
-        assert_eq!(result, Err(EngineError::ResultShifted));
+        let film = BridgeFailure::AnotherShow {
+            anilist_id: Some(AnilistId(32)),
+            title: "The Only Film".into(),
+        };
+        assert_eq!(result, Err(film.clone()));
 
         // Two shows can have one title.
         let place = Place {
@@ -346,7 +353,7 @@ async fn a_single_episode_of_another_show_is_a_shifted_result() {
         let result = fallback
             .episodes(place, Mode::Sub, &CancellationToken::new())
             .await;
-        assert_eq!(result, Err(EngineError::ResultShifted));
+        assert_eq!(result, Err(film));
     }
 }
 
@@ -364,7 +371,7 @@ async fn a_film_with_only_a_dub_can_be_opened_in_dub() {
         let sub = fixture.fallback().await;
         assert_eq!(
             sub.episodes(place, Mode::Sub, &cancel).await,
-            Err(EngineError::NoSources { mode: Mode::Sub })
+            Err(EngineError::NoSources { mode: Mode::Sub }.into())
         );
         let dub = fixture.fallback().await;
         assert_eq!(

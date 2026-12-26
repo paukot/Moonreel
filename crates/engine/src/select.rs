@@ -122,7 +122,8 @@ pub(crate) async fn activate(
                 active.mode = EngineMode::Fallback;
             }
             // A missing program or a slow machine. The next operation tells the user.
-            Err(BridgeFailure::Error(error)) => {
+            Err(failure) => {
+                let error = EngineError::from(failure);
                 tracing::warn!(%error, "the bridge's self-test did not finish");
             }
         }

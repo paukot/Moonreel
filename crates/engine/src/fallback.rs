@@ -11,6 +11,7 @@ use moonreel_tools::process::Arg;
 use tempfile::TempDir;
 use tokio_util::sync::CancellationToken;
 
+use crate::bridge::BridgeFailure;
 use crate::env::{Capture, EngineEnv};
 use crate::error::EngineError;
 use crate::fallback_parser::{self as parser, Captured, HistoryLine};
@@ -141,7 +142,7 @@ impl Fallback {
         place: Place<'_>,
         mode: Mode,
         cancel: &CancellationToken,
-    ) -> Result<Vec<EpisodeNumber>, EngineError> {
+    ) -> Result<Vec<EpisodeNumber>, BridgeFailure> {
         let ended = self
             .run(
                 Operation::Episodes,
@@ -152,18 +153,19 @@ impl Fallback {
             )
             .await?;
         if let Some(Meaning::Error(error)) = ended.meaning() {
-            return Err(error);
+            return Err(error.into());
         }
         match ended.captured()? {
             Some(Captured::Episodes(episodes)) => Ok(episodes),
-            Some(Captured::Shows(_)) => Err(ended.wrong_menu()),
+            Some(Captured::Shows(_)) => Err(ended.wrong_menu().into()),
             None => {
                 ended.links()?;
                 match ended.played_at(place)? {
                     Some(played) => Ok(vec![played.episode]),
                     None => Err(EngineError::ParseFailed {
                         detail: "no list of episodes and no history".into(),
-                    }),
+                    }
+                    .into()),
                 }
             }
         }
@@ -175,9 +177,9 @@ impl Fallback {
         episode: &EpisodeNumber,
         mode: Mode,
         cancel: &CancellationToken,
-    ) -> Result<Resolved, EngineError> {
+    ) -> Result<Resolved, BridgeFailure> {
         if !parser::is_episode(&episode.0) {
-            return Err(EngineError::InvalidEpisode);
+            return Err(EngineError::InvalidEpisode.into());
         }
         let mut options = select(place.index);
         options.extend([Arg::plain("-e"), Arg::plain(&episode.0)]);
@@ -185,10 +187,10 @@ impl Fallback {
             .run(Operation::Resolve, place.query, options, mode, cancel)
             .await?;
         if let Some(Meaning::Error(error)) = ended.meaning() {
-            return Err(error);
+            return Err(error.into());
         }
         if ended.capture.is_some() {
-            return Err(ended.wrong_menu());
+            return Err(ended.wrong_menu().into());
         }
         let mut links = ended.links()?;
         link_choice::sort(&mut links);
@@ -259,7 +261,7 @@ fn select(index: u32) -> Vec<Arg> {
 }
 
 /// Both come from the same script, but only the captured one went through a menu.
-fn same_title(one: &str, other: &str) -> bool {
+pub(crate) fn same_title(one: &str, other: &str) -> bool {
     one.split_whitespace().eq(other.split_whitespace())
 }
 
@@ -295,17 +297,19 @@ impl Ended {
     }
 
     /// The same, checked against the show that was wanted.
-    fn played_at(&self, place: Place<'_>) -> Result<Option<HistoryLine>, EngineError> {
-        let played = self.last_played();
-        let is_another = played.as_ref().is_some_and(|played| {
-            let other_title = !place.title.is_empty() && !same_title(&played.title, place.title);
-            let other_id = place.id.is_some() && played.anilist_id.is_some();
-            other_title || (other_id && played.anilist_id != place.id)
-        });
-        if is_another {
-            return Err(EngineError::ResultShifted);
+    fn played_at(&self, place: Place<'_>) -> Result<Option<HistoryLine>, BridgeFailure> {
+        let Some(played) = self.last_played() else {
+            return Ok(None);
+        };
+        let other_title = !place.title.is_empty() && !same_title(&played.title, place.title);
+        let both_known = place.id.is_some() && played.anilist_id.is_some();
+        if other_title || (both_known && played.anilist_id != place.id) {
+            return Err(BridgeFailure::AnotherShow {
+                anilist_id: played.anilist_id,
+                title: played.title,
+            });
         }
-        Ok(played)
+        Ok(Some(played))
     }
 
     fn wrong_menu(&self) -> EngineError {

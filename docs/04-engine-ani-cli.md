@@ -609,13 +609,24 @@ source ref:
      calls sure, not a tentative one. Of several that score alike it is the one spelled as AniList
      spells the show; without one, the next title is tried. It is stored with `verified = false`
      and no `confidence` until the first resolve confirms the ID: the ID is known here, the
-     address is what may be wrong.
+     address is what may be wrong. A search with a single result does not tell its title.
+     That result is taken only when no other title finds a sure match: the first one that came
+     alone.
+   - A result that the source has named as another show's, in a resolve of this run or an
+     earlier one, or that the user has chosen for another show, is passed over, and the
+     remaining titles get their turn.
 3. No match after all titles: the show page says "Not available from the current
    source", keeps all metadata visible, and offers manual search.
 
 At most three searches are made per show per hour for this purpose. The limit protects the
 source, so a search that never got there does not count: no connection, a missing program, a
-pack that cannot be used, a cancelled run.
+pack that cannot be used. One that was broken off counts, because it may have got there. Two
+callers that look for the same show take turns, and the second one uses what the first has
+found.
+
+When the first resolve names another show, the address was wrong and not the ID. It is stored
+for the show it belongs to, with `verified = true`, it is taken from the wanted show together
+with the title that came with it, and the search goes on as above.
 
 ### An address of the other mode
 

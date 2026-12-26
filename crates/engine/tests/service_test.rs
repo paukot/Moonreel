@@ -40,6 +40,8 @@ fn hash(text: &str) -> String {
 /// What the source knows, and how the pack behaves.
 struct Site {
     shows: Vec<(u32, &'static str)>,
+    /// What fallback mode finds for these queries instead.
+    found_for: Vec<(&'static str, Vec<(u32, &'static str)>)>,
     episodes: &'static str,
     /// The shows whose list is another one.
     own_episodes: Vec<(u32, &'static str)>,
@@ -130,6 +132,11 @@ fn bridge(site: &Site, args: &[&str]) -> Output {
 }
 
 fn fallback(site: &Site, args: &[&str], env: &HashMap<OsString, OsString>) -> Output {
+    let own = site
+        .found_for
+        .iter()
+        .find(|(query, _)| args.last() == Some(query));
+    let shows = own.map_or(&site.shows, |(_, shows)| shows);
     let stopped = |message: &str| exit(1, String::new(), message);
     if let Some(message) = site.broken {
         return stopped(message);
@@ -150,16 +157,16 @@ fn fallback(site: &Site, args: &[&str], env: &HashMap<OsString, OsString>) -> Ou
         return stopped(message);
     }
     // As the script does it, a list of one is not offered in a menu.
-    let Some(index) = index.or((site.shows.len() == 1).then_some("1")) else {
-        let shows = site.shows.iter().enumerate();
+    let Some(index) = index.or((shows.len() == 1).then_some("1")) else {
+        let listed = shows.iter().enumerate();
         let line = |(at, (_, title)): (usize, &(u32, &str))| format!("{} {title}", at + 1);
         return menu(
             "Select anime",
-            shows.map(line).collect(),
+            listed.map(line).collect(),
             "Invalid anime selection",
         );
     };
-    let Some((id, title)) = site.shows.get(index.parse::<usize>().unwrap() - 1) else {
+    let Some((id, title)) = shows.get(index.parse::<usize>().unwrap() - 1) else {
         return stopped("Invalid anime selection");
     };
     let episodes = site.episodes_of(*id);
@@ -248,8 +255,8 @@ fn text(arg: &Arg) -> String {
 struct FakeShows {
     database: Database,
     titles: Mutex<Vec<&'static str>>,
-    /// The result that surely is the show, whichever is asked about.
-    sure: Mutex<Option<&'static str>>,
+    /// The results that surely are the show, whichever is asked about.
+    sure: Mutex<Vec<&'static str>>,
     corrected: Mutex<Vec<(u32, u32, SourceShow)>>,
     /// Told when a correction begins, which then waits for a permit.
     began: Notify,
@@ -264,8 +271,10 @@ impl Shows for FakeShows {
     }
 
     async fn find(&self, _: AnilistId, titles: &[String]) -> Option<usize> {
-        let sure = (*self.sure.lock().unwrap())?;
-        titles.iter().position(|title| title == sure)
+        let sure = self.sure.lock().unwrap();
+        titles
+            .iter()
+            .position(|title| sure.contains(&title.as_str()))
     }
 
     async fn correct(&self, from: AnilistId, to: AnilistId, show: &SourceShow) {
@@ -314,6 +323,7 @@ impl Fixture {
                 site: Mutex::new(Site {
                     shows: vec![(1, "First Show"), (2, "Second Show"), (3, "Third Show")],
                     episodes: "1 2 2.5",
+                    found_for: Vec::new(),
                     own_episodes: Vec::new(),
                     bridge_fits: true,
                     broken: None,
@@ -738,15 +748,91 @@ async fn another_show_with_the_same_title_is_not_played() {
         site.bridge_fits = false;
         site.shows = vec![(8, "Second Show"), (1, "First Show")];
     }
-    let id = WantedShow::Anilist(AnilistId(2));
     let engine = fixture.start().await;
     // Only a resolve can tell that this is number 8.
-    let address = engine.source_ref(id, Mode::Sub).await.unwrap();
+    let address = engine.source_ref(SECOND, Mode::Sub).await.unwrap();
     assert_eq!(address, fallback_ref("Second Show", 1, "Second Show"));
 
     let resolved = engine.resolve(&address, &episode("1"), Mode::Sub).await;
-
     assert_eq!(resolved, Err(EngineError::ResultShifted));
+
+    // From then on it is known, so it is not played again just to find that out.
+    let again = engine.source_ref(SECOND, Mode::Sub).await;
+    assert_eq!(again, Err(EngineError::ResultShifted));
+    let found = engine.search("Second Show", SUB).await.unwrap();
+    assert_eq!(found[0].anilist_id, Some(AnilistId(8)));
+}
+
+/// AniList's first two titles find a namesake, the third one the show.
+#[tokio::test]
+async fn after_another_show_the_other_titles_get_their_turn() {
+    let fixture = Fixture::new().await;
+    *fixture.shows.titles.lock().unwrap() = vec!["Second Show (2021)", "Second Show", "Zweite"];
+    *fixture.shows.sure.lock().unwrap() = vec!["Second Show", "Second Show II"];
+    fixture.site().found_for = vec![
+        ("Zweite", vec![(1, "First Show"), (2, "Second Show II")]),
+        (
+            "Second Show (2021)",
+            vec![(8, "Second Show"), (1, "First Show")],
+        ),
+        ("Second Show", vec![(1, "First Show"), (8, "Second Show")]),
+    ];
+    let engine = fixture.start_in_fallback().await;
+    let address = engine.source_ref(SECOND, Mode::Sub).await.unwrap();
+
+    let resolved = engine.resolve(&address, &episode("1"), Mode::Sub).await;
+
+    assert_eq!(resolved.unwrap().anilist_id, Some(AnilistId(2)));
+    assert_eq!(
+        fixture.source.started(),
+        [
+            "fallback Second Show (2021)",
+            "fallback -S 1 -e 1 Second Show (2021)",
+            // What the first title finds is known by now.
+            "fallback Second Show",
+            "fallback Zweite",
+            "fallback -S 2 -e 1 Zweite",
+        ]
+    );
+    let source = fixture.database.source_of(AnilistId(2), "made-up").await;
+    let source = source.unwrap().unwrap();
+    assert!(source.verified);
+    assert_eq!(source.title(), "Second Show II");
+}
+
+/// The script shows no title for it, so nothing says that it is the show.
+#[tokio::test]
+async fn a_result_that_comes_alone_is_taken_when_no_title_finds_the_show() {
+    let fixture = Fixture::new().await;
+    let titles = &fixture.shows.titles;
+    *titles.lock().unwrap() = vec!["Lone", "Second Show"];
+    fixture.site().found_for = vec![("Lone", vec![(8, "Another")])];
+    let engine = fixture.start_in_fallback().await;
+    let address = engine.source_ref(SECOND, Mode::Sub).await.unwrap();
+    assert_eq!(address, fallback_ref("Second Show", 2, "Second Show"));
+
+    // Also when the limit ends the search for something better.
+    for others in [vec!["Lone", "No", "Nor This"], vec!["Lone", "A", "B", "C"]] {
+        let third = WantedShow::Anilist(AnilistId(30 + u32::try_from(others.len()).unwrap()));
+        *titles.lock().unwrap() = others;
+        let address = engine.source_ref(third, Mode::Sub).await.unwrap();
+        assert_eq!(address, fallback_ref("Lone", 1, ""));
+    }
+}
+
+#[tokio::test]
+async fn two_callers_share_the_search_for_a_show() {
+    let fixture = Fixture::new().await;
+    *fixture.shows.titles.lock().unwrap() = vec!["One", "Two", "Second Show"];
+    let engine = fixture.start_in_fallback().await;
+
+    let look = || engine.source_ref(SECOND, Mode::Sub);
+    let (first, second) = tokio::join!(look(), look());
+
+    assert_eq!(first, Ok(fallback_ref("Second Show", 2, "Second Show")));
+    assert_eq!(second, first);
+    let expected = ["fallback One", "fallback Two", "fallback Second Show"];
+    assert_eq!(fixture.source.started(), expected);
 }
 
 // Guesses
@@ -922,7 +1008,7 @@ async fn a_show_opened_by_its_id_is_searched_by_its_titles_in_order() {
 
     // Spelled in another way, but surely the show.
     *fixture.shows.titles.lock().unwrap() = vec!["The 3rd Show"];
-    *fixture.shows.sure.lock().unwrap() = Some("Third Show");
+    *fixture.shows.sure.lock().unwrap() = vec!["Third Show"];
     let third = WantedShow::Anilist(AnilistId(3));
     let address = engine.source_ref(third, Mode::Sub).await.unwrap();
     assert_eq!(address, fallback_ref("The 3rd Show", 3, "Third Show"));
@@ -932,7 +1018,7 @@ async fn a_show_opened_by_its_id_is_searched_by_its_titles_in_order() {
 async fn in_bridge_mode_only_the_id_counts() {
     let fixture = Fixture::new().await;
     *fixture.shows.titles.lock().unwrap() = vec!["First Show", "Another"];
-    *fixture.shows.sure.lock().unwrap() = Some("First Show");
+    *fixture.shows.sure.lock().unwrap() = vec!["First Show"];
     let engine = fixture.start().await;
     fixture.source.started();
     let unknown = WantedShow::Anilist(AnilistId(77));

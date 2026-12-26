@@ -432,7 +432,8 @@ Tokens never appear in the database, logs, events or diagnostics.
 | `source_episodes` | 30 min fresh, shown stale while refreshing | | |
 
 A stub is a `shows` row with `fetched_at = 0`. Its source title is in `title_romaji`, which
-AniList's answer replaces; `source_refs.source_title` keeps the source's own title for good.
+AniList's answer replaces; `source_refs.source_title` keeps the source's own title, until the
+source says that it was another show's.
 Until then a stub is no show of AniList's: the show page and the Home lists pass over it.
 
 These lifetimes are also how Moonreel honours AniList's "no mass collection" rule: it

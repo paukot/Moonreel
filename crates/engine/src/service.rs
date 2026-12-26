@@ -4,8 +4,9 @@
 //! addresses of shows and the health log around the two ways to run ani-cli
 //! (docs/04-engine-ani-cli.md).
 
+use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
 use async_trait::async_trait;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, SourceRef, SourceRefKind, SourceShow};
@@ -31,7 +32,7 @@ use crate::link_choice;
 use crate::pack::{Bundled, Trust, blocking};
 use crate::runner::Runner;
 use crate::select::{self, Active};
-use crate::source_ref::{self, Lookups};
+use crate::source_ref::{self, Lookups, Other};
 use crate::types::{
     Engine, EngineHealth, EngineMode, EngineStatus, HealthStep, ModeScope, Operation, Resolved,
     SearchOpts, Shows, StepOutcome, WantedShow,
@@ -57,6 +58,9 @@ pub struct EngineService {
     limits: Arc<Limits>,
     cache: Cache,
     lookups: Lookups,
+    /// What resolves of this run have said of addresses that were kept for another show.
+    /// `source_refs` has room for one address of each show, and one show can be found at many.
+    named: Mutex<HashMap<SourceRef, AnilistId>>,
     health: Health,
     /// The setting `network.proxy`, which can change while the app runs.
     proxy: RwLock<String>,
@@ -120,6 +124,7 @@ impl EngineService {
             limits: Arc::default(),
             cache: Cache::default(),
             lookups: Lookups::default(),
+            named: Mutex::default(),
             health: Health::new(parts.database.clone()),
             proxy: RwLock::new(parts.env.proxy.clone()),
             active: RwLock::new(Err(EngineError::NoPack)),
@@ -272,10 +277,7 @@ impl EngineService {
         result: Result<T, BridgeFailure>,
         repeats: bool,
     ) -> Result<T, EngineError> {
-        let result = result.map_err(|failure| match failure {
-            BridgeFailure::Error(error) => error,
-            BridgeFailure::Mismatch => EngineError::internal(&"the bridge does not fit"),
-        });
+        let result = result.map_err(EngineError::from);
         self.health
             .record(Entry {
                 operation,
@@ -376,7 +378,8 @@ impl EngineService {
             let stored = or_default(database.source_by_address(&show.source_ref).await);
             show.anilist_id = stored
                 .filter(StoredSource::is_settled)
-                .map(|stored| stored.anilist_id);
+                .map(|stored| stored.anilist_id)
+                .or_else(|| self.named().get(&show.source_ref).copied());
         }
         let unmatched = |show: &&mut SourceShow| {
             let is_fallback = matches!(show.source_ref.kind, SourceRefKind::Fallback { .. });
@@ -430,17 +433,19 @@ impl EngineService {
                 guessed: row.is_guess(),
             });
         }
-        self.search_again(id, here.or(stored), Some(show), mode)
+        self.search_again(id, here.or(stored), Some(show), None, mode)
             .await
     }
 
     /// Searches a show by the title its source gave it, then by those AniList knows, and keeps
-    /// the address that gives. `address` is the one that does not work.
+    /// the address that gives. `address` is the one that does not work, and `other` the show it
+    /// led to.
     async fn search_again(
         &self,
         id: Option<AnilistId>,
         stored: Option<StoredSource>,
         address: Option<&SourceRef>,
+        other: Option<Other>,
         mode: Mode,
     ) -> Result<Place, EngineError> {
         let database = &self.parts.database;
@@ -459,9 +464,15 @@ impl EngineService {
             (None, None) => return Err(EngineError::ResultShifted),
         };
 
+        let _one_at_a_time = self.lookups.turn(&name).await;
+        if let Some(id) = id
+            && let Some(place) = self.found_since(id, address).await?
+        {
+            return Ok(place);
+        }
         let mut found = None;
         if let Some(known) = &sources_title {
-            let shows = self.look_up(known, mode, &name).await?;
+            let shows = self.look_up(known, mode, &name, other.as_ref()).await?;
             found = source_ref::pick(&shows, id, known);
             // A single result comes without its title. The resolve then checks this one.
             if let Some(found) = &mut found
@@ -474,18 +485,38 @@ impl EngineService {
         // An address the user chose is not replaced by another show's, whatever AniList calls it.
         let by_anilist = !manual || sources_title.is_none();
         if let (None, Some(id), true) = (&found, id, by_anilist) {
-            let mut searched = Vec::from_iter(sources_title.as_deref().map(normalise));
-            for title in self.titles_of(id).await {
-                if searched.contains(&normalise(&title)) {
+            let asked = other.as_ref().and_then(|other| other.query.as_deref());
+            let mut searched: Vec<_> = sources_title.as_deref().into_iter().chain(asked).collect();
+            let titles = self.titles_of(id).await;
+            // Nothing tells whether a result that came alone is the show, so a result that is
+            // surely the show has to be looked for first.
+            let mut alone = None;
+            for title in &titles {
+                if searched
+                    .iter()
+                    .any(|known| normalise(known) == normalise(title))
+                {
                     continue;
                 }
-                searched.push(normalise(&title));
-                let shows = self.look_up(&title, mode, &name).await?;
-                found = self.pick_known(shows, id, &title).await;
+                searched.push(title);
+                let mut shows = match self.look_up(title, mode, &name, other.as_ref()).await {
+                    // No more searches for now.
+                    Err(EngineError::ResultShifted) if alone.is_some() => break,
+                    shows => shows?,
+                };
+                if let [show] = &shows[..]
+                    && show.anilist_id.is_none()
+                    && source_ref::came_alone(show)
+                {
+                    alone = alone.or(shows.pop());
+                    continue;
+                }
+                found = self.pick_known(shows, id, title).await;
                 if found.is_some() {
                     break;
                 }
             }
+            found = found.or(alone);
         }
         let found = found.ok_or(EngineError::ResultShifted)?;
         match (id, address) {
@@ -502,22 +533,122 @@ impl EngineService {
         })
     }
 
+    /// The address the show has got while this caller waited for its turn to look for one.
+    async fn found_since(
+        &self,
+        id: AnilistId,
+        old: Option<&SourceRef>,
+    ) -> Result<Option<Place>, EngineError> {
+        let active = self.active()?;
+        let database = &self.parts.database;
+        let stored = or_default(database.source_of(id, active.provider()).await);
+        Ok(stored.and_then(|row| {
+            let address = address(&row, active.mode).filter(|new| Some(new) != old)?;
+            Some(Place {
+                active,
+                address,
+                id: Some(id),
+                manual: row.manual,
+                guessed: row.is_guess(),
+            })
+        }))
+    }
+
     /// One search for a show that was not found by the user, of which there are only so many.
+    /// A result that can only be `other` gets its ID.
     async fn look_up(
         &self,
         title: &str,
         mode: Mode,
         name: &str,
+        other: Option<&Other>,
     ) -> Result<Vec<SourceShow>, EngineError> {
         if !self.lookups.allow(name) {
             tracing::info!("a show was searched three times within an hour, not searching again");
             return Err(EngineError::ResultShifted);
         }
-        let shows = self.find_shows(title, mode, Some(name)).await;
+        let mut shows = self.find_shows(title, mode, Some(name)).await;
         if shows.as_ref().is_err_and(source_ref::never_got_there) {
             self.lookups.give_back(name);
         }
+        if let Ok(shows) = &mut shows
+            && let Some(other) = other
+            && let Some(show) = other.find(shows)
+        {
+            show.anilist_id = Some(other.id);
+            self.named().insert(show.source_ref.clone(), other.id);
+        }
         shows
+    }
+
+    fn named(&self) -> MutexGuard<'_, HashMap<SourceRef, AnilistId>> {
+        self.named.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Keeps what a failed run has shown about its address: it is that of the show the source
+    /// named, which is the answer. Where the address was only looked up for the wanted show, that
+    /// show was never there, and its title was not the wanted one's either.
+    async fn learn<T>(&self, place: &Place, result: &Result<T, BridgeFailure>) -> Option<Other> {
+        let Err(BridgeFailure::AnotherShow {
+            anilist_id: Some(named),
+            title,
+        }) = result
+        else {
+            return None;
+        };
+        let SourceRefKind::Fallback {
+            query,
+            title: wanted,
+            ..
+        } = &place.address.kind
+        else {
+            return None;
+        };
+        if place.id == Some(*named) {
+            return None;
+        }
+        let as_expected = wanted.is_empty() || fallback::same_title(wanted, title);
+        let mut show = SourceShow {
+            source_ref: place.address.clone(),
+            title: title.clone(),
+            anilist_id: Some(*named),
+            local_id: None,
+            mal_id: None,
+        };
+        if let SourceRefKind::Fallback { title: at, .. } = &mut show.source_ref.kind
+            && (wanted.is_empty() || !as_expected)
+        {
+            at.clone_from(title);
+        }
+        {
+            let mut known = self.named();
+            known.insert(show.source_ref.clone(), *named);
+            if as_expected {
+                known.insert(place.address.clone(), *named);
+            }
+        }
+        let database = &self.parts.database;
+        or_default(database.remember_shows(&[show], unix_now()).await);
+
+        let mut was_looked_up = false;
+        if let Some(id) = place.id
+            && as_expected
+        {
+            let row = or_default(database.source_of(id, &place.address.provider).await);
+            was_looked_up = row.is_some_and(|row| {
+                !row.is_settled() && !row.is_guess() && row.leads_to(&place.address)
+            });
+            if was_looked_up {
+                self.forget_list(place).await;
+                let forgotten = database.forget_fallback_source(id, &place.address, true);
+                or_default(forgotten.await);
+            }
+        }
+        Some(Other {
+            id: *named,
+            title: title.clone(),
+            query: was_looked_up.then(|| query.clone()),
+        })
     }
 
     /// What AniList calls a show, or else what the source called it when it first gave the ID.
@@ -582,7 +713,11 @@ impl EngineService {
                 self.switch_to_fallback(&place.active).await;
                 self.locate(&place.address, mode).await.map(Some)
             }
-            Err(BridgeFailure::Error(EngineError::ResultShifted)) => {
+            Err(
+                BridgeFailure::Error(EngineError::ResultShifted)
+                | BridgeFailure::AnotherShow { .. },
+            ) => {
+                let other = self.learn(place, result).await;
                 if let SourceRefKind::Fallback { query, .. } = &place.address.kind {
                     self.cache.forget_search(query);
                 }
@@ -597,7 +732,7 @@ impl EngineService {
                     stored = or_default(database.source_of(id, provider).await);
                 }
                 let next = self
-                    .search_again(place.id, stored, Some(&place.address), mode)
+                    .search_again(place.id, stored, Some(&place.address), other, mode)
                     .await?;
                 Ok((next.address != place.address).then_some(next))
             }
@@ -625,6 +760,7 @@ impl EngineService {
             Ok(Some(next)) => {
                 place = next;
                 result = self.episodes_at(&place, mode).await;
+                self.learn(&place, &result).await;
             }
             Ok(None) => {}
             Err(error) => {
@@ -905,7 +1041,7 @@ impl Engine for EngineService {
                 match stored.as_ref().and_then(|row| address(row, active.mode)) {
                     Some(address) => Ok(address),
                     None => Ok(self
-                        .search_again(Some(id), stored, None, mode)
+                        .search_again(Some(id), stored, None, None, mode)
                         .await?
                         .address),
                 }
@@ -956,6 +1092,7 @@ impl Engine for EngineService {
             Ok(Some(next)) => {
                 place = next;
                 result = self.resolve_at(&place, episode, mode).await;
+                self.learn(&place, &result).await;
             }
             Ok(None) => {}
             Err(error) => {
