@@ -21,6 +21,7 @@ import { IconButton } from '../../components/ui/IconButton';
 import { ListRow } from '../../components/ui/ListRow';
 import { Menu, MenuItem } from '../../components/ui/Menu';
 import { Skeleton } from '../../components/ui/Skeleton';
+import { Tooltip } from '../../components/ui/Tooltip';
 import { showToast } from '../../components/ui/toasts';
 import { useHeldError } from '../../components/useHeldError';
 import { useHeldFocus } from '../../components/useHeldFocus';
@@ -80,18 +81,22 @@ const Sitting = memo(function Sitting({ item, title }: { item: HistoryItem; titl
   return (
     <ListRow
       onClick={() => void play(client, { show, title, episode, mode }, 'resume')}
-      wrap={(row) => <ContextMenu menu={menu}>{row}</ContextMenu>}
+      wrap={(row) => (
+        <ContextMenu menu={menu}>
+          <Tooltip label={title}>{row}</Tooltip>
+        </ContextMenu>
+      )}
       actions={
         <Menu trigger={<IconButton label={t('row.open_menu', { title, episode })} icon={<Ellipsis />} />}>{menu}</Menu>
       }
     >
       <span className="grid grid-cols-[5rem_minmax(0,1fr)_4rem_7rem_1.25rem] items-center gap-3">
         <span className="text-numeric">{time}</span>
-        <span className="flex min-w-0 flex-wrap gap-x-2">
-          <span lang={titleLang(title)} className="line-clamp-2 wrap-anywhere">
+        <span className="flex min-w-0 gap-x-2">
+          <span lang={titleLang(title)} className="min-w-0 truncate">
             {title}
           </span>
-          <span className="text-text-secondary">{t('episode', { episode })}</span>
+          <span className="shrink-0 text-text-secondary">{t('episode', { episode })}</span>
         </span>
         <span className="text-numeric text-text-muted">
           {t('minutes', { minutes: Math.max(1, Math.round(item.seconds_watched / 60)) })}

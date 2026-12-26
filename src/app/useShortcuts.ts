@@ -43,6 +43,12 @@ const NUMBERED = new Map([
   ['5', '/history'],
 ]);
 
+/**
+ * Whether a key is spoken for already: handled by what has the focus, or part of the text an
+ * input method composes, where no shortcut acts (docs/14).
+ */
+export const keyIsTaken = (event: KeyboardEvent) => event.defaultPrevented || event.isComposing;
+
 // Toasts are dialogs too, but they are never marked open and block nothing.
 export const layerIsOpen = () =>
   document.querySelector(':is([role="dialog"], [role="alertdialog"], [role="menu"])[data-open]') !== null;
@@ -60,7 +66,7 @@ export function useShortcuts(): void {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       // While an input method composes, the keys are its own: Escape cancels its text.
-      if (event.defaultPrevented || event.isComposing) return;
+      if (keyIsTaken(event)) return;
       const command = event.ctrlKey || event.metaKey;
       const typing = isTextField(event.target);
       // Wherever the focus is, also under a dialog.

@@ -11,6 +11,7 @@ import { PosterCard } from '../../components/PosterCard';
 import { ContextMenu } from '../../components/ui/ContextMenu';
 import { IconButton } from '../../components/ui/IconButton';
 import { ListRow } from '../../components/ui/ListRow';
+import { Tooltip } from '../../components/ui/Tooltip';
 import { Menu, MenuGroup, MenuItem, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
 import type { Named } from '../../features/library/arrange';
 import { play } from '../../features/player/play';
@@ -135,7 +136,11 @@ export function EntryRow(props: EntryProps) {
   return (
     <ListRow
       onClick={() => void navigate(showPath({ anilist: item.show.anilist_id }))}
-      wrap={(row) => <ContextMenu menu={menu}>{row}</ContextMenu>}
+      wrap={(row) => (
+        <ContextMenu menu={menu}>
+          <Tooltip label={item.title}>{row}</Tooltip>
+        </ContextMenu>
+      )}
       actions={
         <Menu trigger={<IconButton label={t('menu.open_menu', { title: item.title })} icon={<Ellipsis />} />}>
           {menu}
@@ -143,7 +148,7 @@ export function EntryRow(props: EntryProps) {
       }
     >
       <span className={COLUMNS}>
-        <span lang={titleLang(item.title)} className="line-clamp-2 wrap-anywhere">
+        <span lang={titleLang(item.title)} className="truncate">
           {item.title}
         </span>
         <Cell value={points} read={t('cell.score', { value: points })} />

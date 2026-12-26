@@ -102,6 +102,18 @@ it('calls it yesterday within a minute of waking past midnight', async () => {
   expect(headings()).toEqual(['Yesterday']);
 });
 
+it('shows the title of a row as a tooltip on focus, since the row may cut it', async () => {
+  open(undefined, only(sitting(1, new Date(2026, 8, 30, 9, 0))));
+  const user = userEvent.setup();
+  await list();
+  act(() => screen.getByRole('button', { name: 'Clear…' }).focus());
+  expect(screen.getAllByText('Lamp and Ledger')).toHaveLength(1);
+
+  await user.tab();
+
+  expect(screen.getAllByText('Lamp and Ledger')).toHaveLength(2);
+});
+
 it('reads further as the end of the list comes near, and each sitting once', async () => {
   const ranges: HistoryRange[] = [];
   const history = (await import('../../api/mocks/library')).libraryMock(() => {

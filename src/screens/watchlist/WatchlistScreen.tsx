@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
 import { commands } from '../../api/commands';
 import { focusSearch } from '../../app/search';
-import { layerIsOpen } from '../../app/useShortcuts';
+import { keyIsTaken, layerIsOpen } from '../../app/useShortcuts';
 import { CARD } from '../../components/card';
 import { LoadError } from '../../components/LoadError';
 import { PosterCardSkeleton } from '../../components/PosterCard';
@@ -20,6 +20,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { Input } from '../../components/ui/Input';
 import { Menu, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
 import { RadioGroup } from '../../components/ui/RadioGroup';
+import { Skeleton } from '../../components/ui/Skeleton';
 import { Tabs } from '../../components/ui/Tabs';
 import { useHeldFocus } from '../../components/useHeldFocus';
 import { VirtualRows } from '../../components/VirtualRows';
@@ -150,7 +151,8 @@ export function WatchlistScreen() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Tab' || !event.ctrlKey || event.altKey || event.metaKey || layerIsOpen()) return;
+      if (keyIsTaken(event) || layerIsOpen()) return;
+      if (event.key !== 'Tab' || !event.ctrlKey || event.altKey || event.metaKey) return;
       event.preventDefault();
       const step = event.shiftKey ? -1 : 1;
       const at = (STATUSES.indexOf(useLibraryStore.getState().tab) + step + STATUSES.length) % STATUSES.length;
@@ -161,6 +163,10 @@ export function WatchlistScreen() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // What the filter left of the list, for a screen reader, which is not looking at it.
+  const found =
+    !filter.trim() || !all?.length ? '' : entries?.length ? t('count', { count: entries.length }) : t('no_match');
+
   const tabs = STATUSES.map((status) => ({
     value: status,
     label: (
@@ -169,7 +175,8 @@ export function WatchlistScreen() {
         {counts && (
           <>
             {' '}
-            <span className="text-numeric text-text-muted">
+            {/* Muted text is too faint on the current tab's fill. */}
+            <span className="text-numeric text-text-secondary">
               {new Intl.NumberFormat(i18n.language).format(counts[status])}
             </span>
           </>
@@ -187,11 +194,19 @@ export function WatchlistScreen() {
   } else if (!all || !entries) {
     shown = (
       <Waiting on="computer">
-        <div className="flex flex-wrap gap-4">
-          {Array.from({ length: 6 }, (_, at) => (
-            <PosterCardSkeleton key={at} />
-          ))}
-        </div>
+        {view === 'grid' ? (
+          <div className="flex flex-wrap gap-4">
+            {Array.from({ length: 6 }, (_, at) => (
+              <PosterCardSkeleton key={at} />
+            ))}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {Array.from({ length: 8 }, (_, at) => (
+              <Skeleton key={at} className="h-11 w-full" />
+            ))}
+          </div>
+        )}
       </Waiting>
     );
   } else if (!all.length) {
@@ -317,6 +332,10 @@ export function WatchlistScreen() {
               onChange={(event) => useLibraryStore.setState({ filter: event.target.value })}
             />
           </div>
+          {/* Always there: a region that arrives with its text is not read out. */}
+          <p role="status" className="sr-only">
+            {found}
+          </p>
           {shown}
         </div>
       </Tabs>

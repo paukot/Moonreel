@@ -83,6 +83,54 @@ it('changes the list by its tab, and by Ctrl+Tab in both directions', async () =
   expect(await list('Dropped')).toBeTruthy();
 });
 
+it('leaves Ctrl+Tab to an input method that composes', async () => {
+  open();
+  await list();
+  const field = screen.getByRole('textbox', { name: 'Filter by title' });
+
+  expect(fireEvent.keyDown(field, { key: 'Tab', ctrlKey: true, isComposing: true })).toBe(true);
+
+  expect(tab(/^Watching/).getAttribute('aria-selected')).toBe('true');
+});
+
+it('shows the title of a row as a tooltip on focus, since the row may cut it', async () => {
+  open();
+  const user = userEvent.setup();
+  await list();
+  await user.click(screen.getByRole('radio', { name: 'List' }));
+  await user.click(screen.getByRole('textbox', { name: 'Filter by title' }));
+  expect(screen.getAllByText('Lamp and Ledger')).toHaveLength(1);
+
+  await user.tab();
+
+  expect(screen.getAllByText('Lamp and Ledger')).toHaveLength(2);
+});
+
+it('draws the shapes of the view that is loading', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { library_list } = (await import('../../api/mocks/library')).libraryMock(() => {
+    throw new Error('Not asked for.');
+  });
+  open(undefined, {
+    library_list: (args) =>
+      (args as Parameters<typeof library_list>[0]).filter.status === 'watching'
+        ? library_list(args)
+        : new Promise(() => {}),
+  });
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  await list();
+  const rows = () => document.querySelectorAll('[aria-hidden="true"].h-11').length;
+  const posters = () => document.querySelectorAll('[aria-hidden="true"].aspect-2\\/3').length;
+
+  await user.click(screen.getByRole('radio', { name: 'List' }));
+  await user.click(tab(/^Completed/));
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  expect([rows() > 0, posters()]).toEqual([true, 0]);
+
+  await user.click(screen.getByRole('radio', { name: 'Grid' }));
+  expect([rows(), posters() > 0]).toEqual([0, true]);
+});
+
 it('orders by what is chosen, with what has no value last', async () => {
   open();
   const user = userEvent.setup();
@@ -108,12 +156,18 @@ it('keeps the titles that hold what was typed, and offers to clear the field', a
   await list();
   const field = screen.getByRole('textbox', { name: 'Filter by title' });
 
+  // Said to a screen reader, which is not looking at the list.
+  const said = () => screen.getAllByRole('status').map((region) => region.textContent);
+  expect(said()).not.toContain('3 shows');
+
   await user.type(field, 'SÁLT');
   expect(await titles()).toEqual([expect.stringContaining('Salt Road')]);
+  expect(said()).toContain('1 show');
 
   await user.type(field, 'zz');
-  expect(screen.getByText('No show on this list matches that title.')).toBeTruthy();
+  expect(said()).toContain('No show on this list matches that title.');
   await user.click(screen.getByRole('button', { name: 'Clear filter' }));
+  expect(said()).not.toContain('No show on this list matches that title.');
   expect(await items()).toHaveLength(3);
   expect(document.activeElement).toBe(field);
 });

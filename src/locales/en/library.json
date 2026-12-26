@@ -14,6 +14,8 @@
   "list": "List",
   "filter": "Filter by title",
   "empty_tab": "Nothing here yet",
+  "count_one": "{{count}} show",
+  "count_other": "{{count}} shows",
   "no_match": "No show on this list matches that title.",
   "clear_filter": "Clear filter",
   "progress": "{{watched, number}} / {{total, number}}",
