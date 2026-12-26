@@ -190,6 +190,10 @@ async fn the_list_follows_the_side_that_got_further() {
         ((Dropped, 2), (Completed, 12), Completed),
         ((Paused, 5), (Watching, 5), Paused),
         ((Watching, 8), (Completed, 6), Watching),
+        ((Watching, 12), (Completed, 12), Completed),
+        ((Planning, 0), (Dropped, 0), Dropped),
+        ((Watching, 5), (Paused, 5), Watching),
+        ((Paused, 5), (Completed, 5), Paused),
     ];
     for ((here, count), (there, other), expected) in cases {
         let library = Library::new().await;
@@ -575,6 +579,56 @@ async fn corrected(library: &Library, show: &SourceShow, from: u32, to: u32) {
     assert!(moved);
     let address = library.database.latest_source(AnilistId(to)).await.unwrap();
     assert!(address.is_some());
+}
+
+/// At an equal count, an entry with a finishing day or a rewatch of its own has said for itself
+/// what it is, such as one that is watched again.
+#[tokio::test]
+async fn an_entry_finished_before_keeps_its_list_at_an_equal_count() {
+    for own in [
+        json!({"finished_on": "2025-01-01"}),
+        json!({"rewatches": 1}),
+    ] {
+        let library = Library::new().await;
+        let mut ours = json!({"anilist_id": 7, "status": "watching", "progress": 12});
+        ours.as_object_mut()
+            .unwrap()
+            .extend(own.as_object().unwrap().clone());
+        library.import(&file(json!([ours]), json!([]))).await;
+        let theirs = json!([{"anilist_id": 7, "status": "completed", "progress": 12}]);
+
+        library.import(&file(theirs, json!([]))).await;
+
+        let entry = library.entry(7).await.unwrap();
+        assert_eq!(entry.status, LibraryStatus::Watching, "{own}");
+    }
+}
+
+#[tokio::test]
+async fn a_show_finished_in_an_export_is_finished_whichever_import_comes_first() {
+    // ani-cli's history names show 101 at episode 5, and the export has it completed.
+    let finished = file(
+        json!([{"anilist_id": 101, "status": "completed", "progress": 5, "score": 80,
+                "finished_on": "2025-02-03"}]),
+        json!([]),
+    );
+    for history_first in [true, false] {
+        let cli = Cli::new(Some(HISTORY)).await;
+        if history_first {
+            cli.history.import(true, NOW).await.unwrap();
+            cli.library.import(&finished).await;
+        } else {
+            cli.library.import(&finished).await;
+            cli.history.import(true, NOW).await.unwrap();
+        }
+
+        let entry = cli.library.entry(101).await.unwrap();
+        assert_eq!(
+            (entry.status, entry.progress),
+            (LibraryStatus::Completed, 5),
+            "history first: {history_first}"
+        );
+    }
 }
 
 #[tokio::test]

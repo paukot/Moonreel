@@ -554,7 +554,7 @@ The import only adds. Importing the same file twice changes nothing the second t
 
 | What | Both sides have it |
 |---|---|
-| Status | The file's, if its count is higher, but `completed` or `dropped` here is not undone by `watching` there. Otherwise the one here |
+| Status | The file's, if its count is higher, but `completed` or `dropped` here is not undone by `watching` there. At an equal count, `completed` or `dropped` in the file over `watching` or `planning` here, unless the entry here has a finishing day or a rewatch. Otherwise the one here |
 | Count, rewatches | The higher |
 | Score, finishing day | The one here; the file's where there is none |
 | Starting day, day added | The earlier. An older day added alone does not move `updated_at` |

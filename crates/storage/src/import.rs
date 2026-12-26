@@ -425,14 +425,22 @@ fn theirs(entry: &FileEntry, now: i64) -> LibraryEntry {
 
 /// What this computer has stays, the file fills what is missing, and the higher counts and
 /// both notes are kept. The list follows the side that got further, but a `completed` or
-/// `dropped` here is not undone by a `watching` there.
+/// `dropped` here is not undone by a `watching` there. At an equal count the file's
+/// `completed` or `dropped` is taken over an entry that is still to be finished: ani-cli's
+/// history, imported first, says nothing of either.
 fn combined(ours: LibraryEntry, theirs: LibraryEntry) -> LibraryEntry {
-    let settled = matches!(
-        ours.status,
-        LibraryStatus::Completed | LibraryStatus::Dropped
-    );
-    let further = theirs.progress > ours.progress;
-    let status = if further && !(settled && theirs.status == LibraryStatus::Watching) {
+    let settles = |status| matches!(status, LibraryStatus::Completed | LibraryStatus::Dropped);
+    let further = theirs.progress > ours.progress
+        && !(settles(ours.status) && theirs.status == LibraryStatus::Watching);
+    let finishes = theirs.progress == ours.progress
+        && settles(theirs.status)
+        && matches!(
+            ours.status,
+            LibraryStatus::Watching | LibraryStatus::Planning
+        )
+        && ours.finished_on.is_none()
+        && ours.rewatches == 0;
+    let status = if further || finishes {
         theirs.status
     } else {
         ours.status
