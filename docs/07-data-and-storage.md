@@ -414,7 +414,10 @@ CREATE TABLE settings (
   ([08](08-metadata-and-trackers.md#shows-that-are-not-identified-yet)).
 - **Clearing history** (`history_clear`) scopes: `events` (History screen only),
   `progress` (that, and resume positions and watched marks; the user is warned that trackers
-  keep their own record), `searches`, `all`. None of them touches `library_entries`.
+  keep their own record), `searches`, `all`. None of them touches `library_entries`. An episode
+  that plays meanwhile and counts as watched is marked again at its next save, and the rules
+  of watching apply to that mark, also after "forget progress" on its show
+  ([05](05-player.md)).
 
 ## Settings storage
 

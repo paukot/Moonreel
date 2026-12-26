@@ -66,6 +66,7 @@ pub struct Player {
 enum Message {
     Play(u64, PlaybackRequest),
     Command(PlayerCommand),
+    MarksCleared(Option<AnilistId>),
     Moved {
         from: WantedShow,
         to: AnilistId,
@@ -113,6 +114,12 @@ impl Player {
     /// A command that means nothing in the present state does nothing.
     pub fn command(&self, command: PlayerCommand) {
         self.send(Message::Command(command));
+    }
+
+    /// What was watched of `show`, or of every show, is forgotten: a mark that the session had
+    /// stored is stored again.
+    pub fn marks_cleared(&self, show: Option<AnilistId>) {
+        self.send(Message::MarksCleared(show));
     }
 
     /// The show `from` is `to` from here on. When this returns, a session that plays it saves
@@ -517,6 +524,7 @@ impl Stage {
                 }
                 Input::Message(Some(Message::Play(id, request))) => self.play(id, request).await,
                 Input::Message(Some(Message::Command(command))) => self.command(command).await,
+                Input::Message(Some(Message::MarksCleared(show))) => self.on_marks_cleared(show),
                 Input::Message(Some(Message::Moved {
                     from,
                     to,
@@ -641,6 +649,15 @@ impl Stage {
                 session.title = title;
             }
             self.publish();
+        }
+    }
+
+    fn on_marks_cleared(&mut self, show: Option<AnilistId>) {
+        if let Some(session) = &mut self.session
+            && (show.is_none() || session.anilist_id == show)
+        {
+            // The next save stores it again, if the episode on screen still counts as watched.
+            session.file.watched_stored = false;
         }
     }
 

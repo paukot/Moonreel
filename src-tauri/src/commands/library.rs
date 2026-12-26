@@ -54,9 +54,13 @@ pub async fn remove(
     options: RemoveOptions,
 ) -> Result<(), CommandError> {
     let database = state.database()?;
-    Ok(database
+    database
         .remove_from_library(id, options.forget_progress)
-        .await?)
+        .await?;
+    if options.forget_progress {
+        state.marks_cleared(Some(id));
+    }
+    Ok(())
 }
 
 /// Whether anything changed.

@@ -89,7 +89,12 @@ pub async fn remove(state: &AppState, id: i64) -> Result<Option<AnilistId>, Comm
 }
 
 pub async fn clear(state: &AppState, scope: ClearScope) -> Result<(), CommandError> {
-    Ok(state.database()?.clear_history(scope.into()).await?)
+    let forgets_marks = matches!(scope, ClearScope::Progress | ClearScope::All);
+    state.database()?.clear_history(scope.into()).await?;
+    if forgets_marks {
+        state.marks_cleared(None);
+    }
+    Ok(())
 }
 
 pub async fn hide_continue(state: &AppState, id: AnilistId) -> Result<(), CommandError> {

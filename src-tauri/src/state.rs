@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use moonreel_catalog::Catalog;
 use moonreel_common::error::CommandError;
+use moonreel_common::ids::AnilistId;
 use moonreel_engine::service::EngineService;
 use moonreel_engine::{Engine, EngineError, EngineStatus};
 use moonreel_player::Player;
@@ -185,6 +186,15 @@ impl AppState {
 
     pub fn player(&self) -> Result<&Player, CommandError> {
         Ok(&self.running()?.player)
+    }
+
+    /// What was watched of `show`, or of every show, has been forgotten. A session that plays
+    /// has to hear it, or it takes its mark for stored.
+    pub fn marks_cleared(&self, show: Option<AnilistId>) {
+        // Without services nothing plays.
+        if let Ok(player) = self.player() {
+            player.marks_cleared(show);
+        }
     }
 
     /// Tells the parts of the app when a show gets another ID.
