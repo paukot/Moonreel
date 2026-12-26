@@ -11,7 +11,7 @@ use sqlx::{FromRow, SqliteConnection};
 use crate::{Database, StorageError};
 
 /// A row of `source_refs`. It can hold an address for each engine mode.
-#[derive(Debug, Clone, PartialEq, Eq, FromRow)]
+#[derive(Debug, Clone, PartialEq, FromRow)]
 pub struct StoredSource {
     #[sqlx(try_from = "u32")]
     pub anilist_id: AnilistId,
@@ -24,6 +24,18 @@ pub struct StoredSource {
     pub verified: bool,
     /// Chosen by the user, so no search replaces it.
     pub manual: bool,
+    /// How well the titles agree, 0 to 1, when the ID is a guess.
+    pub confidence: Option<f64>,
+    /// The guess is tentative, so the page asks the user to look at it.
+    pub needs_check: bool,
+}
+
+/// An AniList ID that comes from comparing titles.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Guess {
+    pub confidence: f64,
+    /// Not the same as a low `confidence`: two titles can both be close.
+    pub needs_check: bool,
 }
 
 impl StoredSource {
@@ -49,7 +61,7 @@ impl StoredSource {
 }
 
 const COLUMNS: &str = "anilist_id, provider, token, query, result_index, source_title, \
-                       verified, manual";
+                       verified, manual, confidence, needs_check";
 
 impl Database {
     /// Keeps the shows of a search that have an AniList ID: a stub in `shows`, which never
@@ -77,6 +89,41 @@ impl Database {
         Ok(())
     }
 
+    /// Keeps the address of a show whose ID was guessed from its title. It replaces no address
+    /// that the source confirmed or the user chose. Whether it was stored.
+    pub async fn remember_guess(
+        &self,
+        id: AnilistId,
+        show: &SourceShow,
+        guess: Guess,
+        now: i64,
+    ) -> Result<bool, StorageError> {
+        let mut transaction = self.writer()?.begin().await?;
+        let settled: Option<bool> = sqlx::query_scalar(
+            "SELECT manual OR verified FROM source_refs WHERE anilist_id = ? AND provider = ?",
+        )
+        .bind(id.0)
+        .bind(&show.source_ref.provider)
+        .fetch_optional(&mut *transaction)
+        .await?;
+        if settled == Some(true) {
+            return Ok(false);
+        }
+        put_source(&mut transaction, id, show, false, false, now).await?;
+        sqlx::query(
+            "UPDATE source_refs SET confidence = ?, needs_check = ?
+             WHERE anilist_id = ? AND provider = ?",
+        )
+        .bind(guess.confidence)
+        .bind(guess.needs_check)
+        .bind(id.0)
+        .bind(&show.source_ref.provider)
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
+        Ok(true)
+    }
+
     /// Gives a show a new address, also where the user chose the old one: it is the same show,
     /// found again.
     pub async fn replace_source(
@@ -102,7 +149,7 @@ impl Database {
     ) -> Result<(), StorageError> {
         sqlx::query(
             "UPDATE source_refs
-             SET verified = 1, source_title = coalesce(?, source_title), updated_at = ?
+             SET verified = 1, needs_check = 0, source_title = coalesce(?, source_title), updated_at = ?
              WHERE anilist_id = ? AND provider = ?",
         )
         .bind(title)
@@ -437,6 +484,7 @@ async fn put_source(
            result_index = coalesce(excluded.result_index, source_refs.result_index),
            source_title = excluded.source_title,
            verified = excluded.verified,
+           needs_check = CASE WHEN excluded.verified THEN 0 ELSE source_refs.needs_check END,
            updated_at = excluded.updated_at
          WHERE source_refs.manual = 0 OR ?",
     )

@@ -92,8 +92,9 @@ Open:
 
 - `catalog`: AniList client with the rate limiter, image cache and protocol, AniSkip
   client, title matching and re-matching ([08](08-metadata-and-trackers.md)).
-- `storage`: the rest of the schema, as further migrations
-  ([07](07-data-and-storage.md)).
+- `storage`: the tables of the library, Continue watching, skip times and recent searches,
+  as further migrations ([07](07-data-and-storage.md)). The tables for downloads and trackers
+  arrive with their code, in P3 and P7.
 - `player`: skip segments in external mpv, manual and automatic
   ([05](05-player.md#skip-segments-aniskip)).
 - UI: Home with all four rails, Search with posters, the full show page, Watchlist,

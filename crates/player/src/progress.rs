@@ -8,7 +8,9 @@ use async_trait::async_trait;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use moonreel_common::time::unix_now;
 use moonreel_storage::settings::{Backend, Settings, SettingsStore};
-use moonreel_storage::{Database, EpisodeProgress, HistoryEvent, Position, StorageError};
+use moonreel_storage::{
+    Database, EpisodeProgress, HistoryEvent, LibraryRules, Position, StorageError,
+};
 use serde_json::{Value, json};
 
 use crate::types::backend_name;
@@ -37,7 +39,8 @@ pub trait SessionStore: Send + Sync {
         episode: &EpisodeNumber,
         position: Position,
     ) -> bool;
-    /// False for an episode that was marked before, None when it could not be stored.
+    /// Marks the episode and brings the watchlist in step. False when neither changed, None when
+    /// it could not be stored.
     async fn mark_watched(
         &self,
         id: AnilistId,
@@ -97,9 +100,10 @@ impl SessionStore for Progress {
         episode: &EpisodeNumber,
         mode: Mode,
     ) -> Option<bool> {
+        let rules = LibraryRules::from(&*self.settings.current());
         let marked = self
             .database
-            .mark_watched(id, episode, mode, unix_now())
+            .mark_watched(id, episode, mode, rules, unix_now())
             .await;
         stored(marked)
     }

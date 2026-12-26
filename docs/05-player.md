@@ -160,7 +160,7 @@ not arrived.
 | Position is saved | Every 5 s while playing, and on pause, seek, stop, error | fixed |
 | Resume is offered | When a saved position is over 30 s and under the watched threshold. The page decides (asking the user when the setting is `ask`) **before** it calls `player_play`, for every back end, and passes the answer as `start` ([02](02-screens-and-flows.md#resume-prompt)). The player module never prompts | `playback.resume` = `ask` (default), `always`, `never` |
 | An episode becomes **watched** | At the first of: position ≥ 85 % of duration; position reaches the start of an outro segment that begins after 70 % of duration; the user presses Next after 50 % of duration; end of file, if it is [the real one](#when-a-stream-dies-mid-play) | `playback.watched_threshold` (50–95 %, default 85) |
-| On watched | `watch_progress.watched = true`; the library entry's progress rises to this episode if it is the next one in order; a tracker update is queued ([08](08-metadata-and-trackers.md)) | |
+| On watched | `watch_progress.watched = true`; the library entry follows by [the library rules](07-data-and-storage.md#rules-the-schema-cannot-express): progress rises if this is the next episode in order, and the status may change; a tracker update is queued ([08](08-metadata-and-trackers.md)) | |
 | **Auto-next** | At end of file (or when the outro is skipped to the end) a 10-second countdown card offers the next episode; it starts unless cancelled | `playback.auto_next` (default on), `playback.auto_next_seconds` (0–30) |
 | Next episode is | The next number in the engine's episode list for the same mode, not `n + 1` | fixed |
 | Range play | The request's `queue` is played in order with the same countdown | |

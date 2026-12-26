@@ -1,0 +1,457 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#![allow(clippy::unwrap_used)]
+
+use moonreel_common::ids::{AnilistId, EpisodeNumber, MalId, Mode};
+use moonreel_storage::{
+    ContinueShow, Database, HistoryEvent, HistoryScope, LibraryEntry, LibraryRules, LibraryStatus,
+    Position, SegmentKind, StoredSegment,
+};
+use sqlx::ConnectOptions;
+use sqlx::sqlite::SqliteConnectOptions;
+use tempfile::TempDir;
+
+const SHOW: AnilistId = AnilistId(7);
+const DAY: i64 = 24 * 60 * 60;
+const ON: LibraryRules = LibraryRules {
+    auto_add: true,
+    auto_complete: true,
+};
+const OFF: LibraryRules = LibraryRules {
+    auto_add: false,
+    auto_complete: false,
+};
+
+struct Fixture {
+    folder: TempDir,
+    database: Database,
+}
+
+impl Fixture {
+    async fn new() -> Self {
+        let folder = TempDir::new().unwrap();
+        let file = folder.path().join("test.db");
+        let database = Database::open(&file).await.unwrap();
+        Self { folder, database }
+    }
+
+    async fn plain(&self) -> sqlx::SqliteConnection {
+        SqliteConnectOptions::new()
+            .filename(self.folder.path().join("test.db"))
+            .connect()
+            .await
+            .unwrap()
+    }
+
+    async fn run(&self, sql: &'static str) {
+        let mut plain = self.plain().await;
+        sqlx::raw_sql(sql).execute(&mut plain).await.unwrap();
+    }
+
+    async fn count(&self, sql: &'static str) -> i64 {
+        let mut plain = self.plain().await;
+        sqlx::query_scalar(sql).fetch_one(&mut plain).await.unwrap()
+    }
+
+    /// As SQLite gives it, so that the test holds in every time zone.
+    async fn day_of(&self, time: i64) -> Option<String> {
+        let mut plain = self.plain().await;
+        sqlx::query_scalar("SELECT date(?, 'unixepoch', 'localtime')")
+            .bind(time)
+            .fetch_one(&mut plain)
+            .await
+            .unwrap()
+    }
+
+    async fn watch(&self, number: &str, rules: LibraryRules, now: i64) -> bool {
+        let db = &self.database;
+        db.mark_watched(SHOW, &episode(number), Mode::Sub, rules, now)
+            .await
+            .unwrap()
+    }
+
+    async fn play(&self, id: AnilistId, number: &str, seconds: f64, now: i64) {
+        let position = Position {
+            seconds,
+            duration: Some(1400.0),
+            mode: Mode::Sub,
+        };
+        let db = &self.database;
+        db.put_position(id, &episode(number), position, now)
+            .await
+            .unwrap();
+    }
+
+    async fn list(&self, id: AnilistId, numbers: &[&str]) {
+        let db = &self.database;
+        db.put_source_episodes(id, "made-up", None, &episodes(numbers), 1)
+            .await
+            .unwrap();
+    }
+
+    async fn entry(&self) -> Option<LibraryEntry> {
+        self.database.library_entry(SHOW).await.unwrap()
+    }
+
+    async fn state(&self) -> (LibraryStatus, u32) {
+        let entry = self.entry().await.unwrap();
+        (entry.status, entry.progress)
+    }
+
+    async fn put(&self, status: LibraryStatus) {
+        let db = &self.database;
+        db.set_library_status(SHOW, status, 5).await.unwrap();
+    }
+
+    async fn rail(&self, now: i64) -> Vec<ContinueShow> {
+        self.database.continue_watching(180, now).await.unwrap()
+    }
+
+    /// The rail as "show:episode", with "-" for a show that waits.
+    async fn rail_text(&self, now: i64) -> Vec<String> {
+        let text = |show: &ContinueShow| {
+            let next = show.next.as_ref().map_or("-", |next| &next.episode.0);
+            format!("{}:{next}", show.anilist_id.0)
+        };
+        self.rail(now).await.iter().map(text).collect()
+    }
+}
+
+fn episode(number: &str) -> EpisodeNumber {
+    EpisodeNumber(number.into())
+}
+
+fn episodes(numbers: &[&str]) -> Vec<EpisodeNumber> {
+    numbers.iter().map(|number| episode(number)).collect()
+}
+
+#[tokio::test]
+async fn the_first_watched_episode_adds_the_show_if_the_setting_allows_it() {
+    let fixture = Fixture::new().await;
+    assert!(fixture.watch("1", OFF, 100 * DAY).await);
+    assert_eq!(fixture.entry().await, None);
+
+    // The mark is old, the entry is new.
+    assert!(fixture.watch("1", ON, 200 * DAY).await);
+    let entry = fixture.entry().await.unwrap();
+    assert_eq!((entry.status, entry.progress), (LibraryStatus::Watching, 1));
+    assert_eq!(entry.started_on, fixture.day_of(200 * DAY).await);
+    assert_eq!((entry.created_at, entry.updated_at), (200 * DAY, 200 * DAY));
+
+    assert!(!fixture.watch("1", ON, 300 * DAY).await);
+    assert_eq!(fixture.entry().await, Some(entry));
+}
+
+#[tokio::test]
+async fn progress_counts_whole_episodes_without_a_gap() {
+    let fixture = Fixture::new().await;
+    for (number, progress) in [
+        ("1", 1),
+        ("2", 2),
+        ("3", 3),
+        ("3.5", 3),
+        ("9", 3),
+        ("5", 3),
+        ("special", 3),
+        // Closes the gap before 5, and 9 stays alone.
+        ("4", 5),
+    ] {
+        fixture.watch(number, ON, 10).await;
+        let state = fixture.state().await;
+        assert_eq!(state, (LibraryStatus::Watching, progress), "{number}");
+    }
+}
+
+#[tokio::test]
+async fn watching_changes_the_status_as_the_rules_say() {
+    use LibraryStatus::{Completed, Dropped, Paused, Planning, Watching};
+    for (before, after) in [
+        (Planning, Watching),
+        (Paused, Watching),
+        (Watching, Watching),
+        (Completed, Completed),
+        (Dropped, Dropped),
+    ] {
+        let fixture = Fixture::new().await;
+        fixture.put(before).await;
+        fixture.watch("1", ON, 100 * DAY).await;
+
+        assert_eq!(fixture.state().await, (after, 1), "{before:?}");
+        let started = fixture.entry().await.unwrap().started_on;
+        assert_eq!(started.is_some(), before == Planning, "{before:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_last_episode_of_a_finished_show_completes_it() {
+    use LibraryStatus::{Completed, Dropped, Watching};
+    let off = LibraryRules {
+        auto_complete: false,
+        ..ON
+    };
+    for (show_status, start, rules, expected) in [
+        ("FINISHED", Watching, ON, Completed),
+        ("FINISHED", Watching, off, Watching),
+        ("FINISHED", Dropped, ON, Dropped),
+        ("RELEASING", Watching, ON, Watching),
+    ] {
+        let fixture = Fixture::new().await;
+        fixture
+            .run("INSERT INTO shows (anilist_id, episodes_total) VALUES (7, 2)")
+            .await;
+        sqlx::query("UPDATE shows SET status = ?")
+            .bind(show_status)
+            .execute(&mut fixture.plain().await)
+            .await
+            .unwrap();
+        fixture.put(start).await;
+        fixture.watch("1", rules, 100 * DAY).await;
+        assert_eq!(fixture.state().await, (start, 1));
+        fixture.watch("2", rules, 100 * DAY).await;
+
+        let entry = fixture.entry().await.unwrap();
+        assert_eq!((entry.status, entry.progress), (expected, 2));
+        let day = fixture.day_of(100 * DAY).await;
+        assert_eq!(entry.finished_on, day.filter(|_| expected == Completed));
+    }
+}
+
+#[tokio::test]
+async fn a_finished_show_that_is_watched_again_stays_where_the_user_put_it() {
+    let fixture = Fixture::new().await;
+    fixture
+        .run("INSERT INTO shows (anilist_id, status, episodes_total) VALUES (7, 'FINISHED', 1)")
+        .await;
+    fixture.watch("1", ON, 10).await;
+    assert_eq!(fixture.state().await.0, LibraryStatus::Completed);
+    fixture.put(LibraryStatus::Watching).await;
+
+    fixture.watch("1", ON, 20).await;
+
+    assert_eq!(fixture.state().await.0, LibraryStatus::Watching);
+}
+
+#[tokio::test]
+async fn a_show_put_on_a_list_counts_what_was_watched_before() {
+    let fixture = Fixture::new().await;
+    for number in ["1", "2", "4"] {
+        fixture.watch(number, OFF, 10).await;
+    }
+    fixture.put(LibraryStatus::Paused).await;
+    assert_eq!(fixture.state().await, (LibraryStatus::Paused, 2));
+}
+
+#[tokio::test]
+async fn marks_set_and_taken_by_hand_move_the_count() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    let first = episodes(&["1", "2", "3", "4"]);
+    assert!(db.set_watched(SHOW, &first, true, ON, 10).await.unwrap());
+    assert!(!db.set_watched(SHOW, &first, true, ON, 11).await.unwrap());
+    assert_eq!(fixture.state().await.1, 4);
+
+    // A gap below the count does not lower it.
+    let gap = episodes(&["2"]);
+    assert!(db.set_watched(SHOW, &gap, false, ON, 12).await.unwrap());
+    assert_eq!(fixture.state().await.1, 4);
+    let last = episodes(&["3", "4"]);
+    assert!(db.set_watched(SHOW, &last, false, ON, 13).await.unwrap());
+    assert_eq!(fixture.state().await.1, 2);
+
+    let row = db.episode_progress(SHOW, &episode("4")).await.unwrap();
+    let row = row.unwrap();
+    assert_eq!(
+        (row.watched, row.watched_at, row.seconds),
+        (false, None, 0.0)
+    );
+    assert!(!db.set_watched(SHOW, &[], true, ON, 14).await.unwrap());
+}
+
+#[tokio::test]
+async fn removing_a_show_keeps_what_was_watched_unless_told_otherwise() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    fixture.watch("1", ON, 10).await;
+    db.remove_from_library(SHOW, false).await.unwrap();
+    assert_eq!(fixture.entry().await, None);
+    assert_eq!(db.show_progress(SHOW).await.unwrap().len(), 1);
+
+    fixture.put(LibraryStatus::Planning).await;
+    db.remove_from_library(SHOW, true).await.unwrap();
+    assert_eq!(fixture.entry().await, None);
+    assert!(db.show_progress(SHOW).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn continue_watching_goes_on_where_the_user_stopped() {
+    let fixture = Fixture::new().await;
+    fixture.list(SHOW, &["1", "2", "2.5", "3", "4"]).await;
+
+    fixture.play(SHOW, "1", 600.0, 10).await;
+    let next = fixture.rail(20).await.remove(0).next.unwrap();
+    assert_eq!(next.episode, episode("1"));
+    assert_eq!((next.seconds, next.duration), (600.0, Some(1400.0)));
+
+    // Episode 1 was left for 2, so it is not in progress any more.
+    fixture.watch("2", ON, 11).await;
+    assert_eq!(fixture.rail_text(20).await, ["7:2.5"]);
+    fixture.watch("2.5", ON, 12).await;
+    fixture.watch("3", ON, 12).await;
+    assert_eq!(fixture.rail_text(20).await, ["7:4"]);
+
+    // Going back to an earlier one counts.
+    fixture.play(SHOW, "1", 700.0, 13).await;
+    assert_eq!(fixture.rail_text(20).await, ["7:1"]);
+}
+
+#[tokio::test]
+async fn a_show_that_waits_for_an_episode_comes_after_the_others() {
+    let fixture = Fixture::new().await;
+    fixture
+        .run(
+            "INSERT INTO shows
+               (anilist_id, status, episodes_total, next_airing_episode, next_airing_at)
+             VALUES (7, 'RELEASING', 12, 2, 5000), (9, 'FINISHED', 1, NULL, NULL);",
+        )
+        .await;
+    fixture.list(SHOW, &["1"]).await;
+    fixture.list(AnilistId(9), &["1"]).await;
+    fixture.play(AnilistId(8), "3", 60.0, 10).await;
+    fixture.watch("1", ON, 20).await;
+    // The whole of a finished show: nothing will follow, so it is not listed.
+    let db = &fixture.database;
+    db.mark_watched(AnilistId(9), &episode("1"), Mode::Sub, OFF, 30)
+        .await
+        .unwrap();
+
+    assert_eq!(fixture.rail_text(40).await, ["8:3", "7:-"]);
+    let waiting = fixture.rail(40).await.remove(1);
+    assert_eq!(
+        (waiting.next_airing_episode, waiting.next_airing_at),
+        (Some(2), Some(5000))
+    );
+}
+
+#[tokio::test]
+async fn old_ended_and_hidden_shows_are_not_in_continue_watching() {
+    let fixture = Fixture::new().await;
+    let now = 1000 * DAY;
+    fixture.play(SHOW, "1", 60.0, now - 180 * DAY).await;
+    assert_eq!(fixture.rail_text(now).await, ["7:1"]);
+    assert!(fixture.rail_text(now + 1).await.is_empty());
+
+    fixture.play(SHOW, "1", 60.0, now).await;
+    for (status, listed) in [
+        (LibraryStatus::Completed, false),
+        (LibraryStatus::Dropped, false),
+        (LibraryStatus::Paused, true),
+    ] {
+        fixture.put(status).await;
+        assert_eq!(fixture.rail(now).await.len() == 1, listed, "{status:?}");
+    }
+
+    fixture
+        .database
+        .hide_from_continue(SHOW, now)
+        .await
+        .unwrap();
+    assert!(fixture.rail(now).await.is_empty());
+    fixture.play(SHOW, "1", 65.0, now + 1).await;
+    assert_eq!(fixture.rail(now + 1).await.len(), 1);
+}
+
+#[tokio::test]
+async fn the_list_of_the_mode_that_was_watched_counts() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    for (mode, numbers, at) in [(Mode::Sub, vec!["1", "2"], 1), (Mode::Dub, vec!["1"], 2)] {
+        let numbers = episodes(&numbers);
+        db.put_source_episodes(SHOW, "made-up", Some(mode), &numbers, at)
+            .await
+            .unwrap();
+    }
+    fixture.watch("1", ON, 10).await;
+    assert_eq!(fixture.rail_text(20).await, ["7:2"]);
+}
+
+#[tokio::test]
+async fn each_scope_of_clearing_history_leaves_the_rest() {
+    for (scope, left) in [
+        (HistoryScope::Events, [0, 1, 1, 1]),
+        (HistoryScope::Progress, [0, 0, 0, 1]),
+        (HistoryScope::Searches, [1, 1, 1, 0]),
+        (HistoryScope::All, [0, 0, 0, 0]),
+    ] {
+        let fixture = Fixture::new().await;
+        let db = &fixture.database;
+        fixture.watch("1", ON, 10).await;
+        db.hide_from_continue(SHOW, 11).await.unwrap();
+        db.remember_search("made-up", 12).await.unwrap();
+        let event = HistoryEvent {
+            anilist_id: SHOW,
+            episode: episode("1"),
+            started_at: 1,
+            ended_at: 2,
+            seconds_watched: 1.0,
+            backend: "mpv".into(),
+            was_local: false,
+        };
+        db.add_history_event(&event).await.unwrap();
+
+        db.clear_history(scope).await.unwrap();
+
+        let counts = [
+            fixture.count("SELECT count(*) FROM history_events").await,
+            fixture.count("SELECT count(*) FROM watch_progress").await,
+            fixture.count("SELECT count(*) FROM continue_hidden").await,
+            fixture.count("SELECT count(*) FROM recent_searches").await,
+        ];
+        assert_eq!(counts, left, "{scope:?}");
+        assert_eq!(fixture.state().await, (LibraryStatus::Watching, 1));
+    }
+}
+
+#[tokio::test]
+async fn the_newest_twenty_searches_are_kept_once_each() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    for number in 0..22 {
+        db.remember_search(&format!("show {number}"), 5)
+            .await
+            .unwrap();
+    }
+    db.remember_search(" show 3 ", 6).await.unwrap();
+    db.remember_search("  ", 7).await.unwrap();
+
+    let searches = db.recent_searches().await.unwrap();
+    assert_eq!(searches.len(), 20);
+    assert_eq!(searches[..2], ["show 3", "show 21"]);
+    assert!(!searches.contains(&"show 1".into()));
+    db.forget_search("show 3").await.unwrap();
+    assert_eq!(db.recent_searches().await.unwrap()[0], "show 21");
+}
+
+#[tokio::test]
+async fn skip_times_are_kept_also_when_there_are_none() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    let (id, first) = (MalId(3), episode("1"));
+    assert_eq!(db.skip_times(id, &first).await.unwrap(), None);
+    db.put_skip_times(id, &first, &[], 5).await.unwrap();
+    assert_eq!(db.skip_times(id, &first).await.unwrap(), Some((vec![], 5)));
+
+    let segment = StoredSegment {
+        kind: SegmentKind::MixedOp,
+        start: 1.5,
+        end: 90.0,
+        episode_length: 1420.0,
+    };
+    let segments = vec![segment];
+    db.put_skip_times(id, &first, &segments, 6).await.unwrap();
+    let stored = db.skip_times(id, &first).await.unwrap();
+    assert_eq!(stored, Some((segments, 6)));
+
+    fixture
+        .run("UPDATE skip_times SET segments = 'rubbish'")
+        .await;
+    assert_eq!(db.skip_times(id, &first).await.unwrap(), None);
+}

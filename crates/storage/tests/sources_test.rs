@@ -4,7 +4,7 @@
 use moonreel_common::ids::{
     AnilistId, EpisodeNumber, LocalId, MalId, Mode, SourceRef, SourceRefKind, SourceShow,
 };
-use moonreel_storage::{Database, HealthRow, PackRow};
+use moonreel_storage::{Database, Guess, HealthRow, PackRow};
 use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{ConnectOptions, SqliteConnection};
 use tempfile::TempDir;
@@ -271,4 +271,57 @@ async fn the_health_log_keeps_its_newest_rows() {
     );
     assert_eq!(fixture.number("SELECT min(at) FROM engine_health").await, 4);
     assert_eq!(fixture.database.health(1).await.unwrap(), [row(503)]);
+}
+
+#[tokio::test]
+async fn a_tentative_guess_asks_to_be_checked_until_the_source_confirms_it() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    let near_tie = Guess {
+        confidence: 0.97,
+        needs_check: true,
+    };
+    let found = fallback("q", 1, "Title");
+    assert!(db.remember_guess(SHOW, &found, near_tie, 10).await.unwrap());
+    let source = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
+    assert_eq!((source.confidence, source.verified), (Some(0.97), false));
+    assert!(source.needs_check);
+
+    // The same show at another place is still a guess.
+    let moved = SourceShow {
+        anilist_id: None,
+        ..fallback("q", 2, "Title")
+    };
+    db.replace_source(SHOW, &moved, 11).await.unwrap();
+    let source = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
+    assert!(source.needs_check);
+
+    db.confirm_source(SHOW, "made-up", None, 12).await.unwrap();
+    let source = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
+    assert!(source.verified && !source.needs_check);
+    // From here on no guess replaces it.
+    let other = fallback("q", 5, "Other");
+    assert!(!db.remember_guess(SHOW, &other, near_tie, 13).await.unwrap());
+    let kept = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
+    assert_eq!(kept, source);
+}
+
+#[tokio::test]
+async fn a_guess_never_replaces_what_the_user_chose() {
+    let fixture = Fixture::new().await;
+    fixture
+        .run(
+            "INSERT INTO source_refs (anilist_id, provider, kind, token, manual, updated_at)
+             VALUES (7, 'made-up', 'bridge', 't', 1, 1)",
+        )
+        .await;
+    let guess = Guess {
+        confidence: 1.0,
+        needs_check: false,
+    };
+    let db = &fixture.database;
+    let found = fallback("q", 1, "Title");
+    assert!(!db.remember_guess(SHOW, &found, guess, 10).await.unwrap());
+    let source = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
+    assert!(source.manual && source.fallback().is_none());
 }

@@ -2,12 +2,16 @@
 #![allow(clippy::unwrap_used)]
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
-use moonreel_storage::{Database, EpisodeProgress, HistoryEvent, Position};
+use moonreel_storage::{Database, EpisodeProgress, HistoryEvent, LibraryRules, Position};
 use sqlx::ConnectOptions;
 use sqlx::sqlite::SqliteConnectOptions;
 use tempfile::TempDir;
 
 const SHOW: AnilistId = AnilistId(7);
+const RULES: LibraryRules = LibraryRules {
+    auto_add: false,
+    auto_complete: false,
+};
 
 async fn open(folder: &TempDir) -> Database {
     let file = folder.path().join("test.db");
@@ -37,9 +41,13 @@ async fn a_position_replaces_the_last_one_and_keeps_the_watched_mark() {
         .put_position(SHOW, &episode, long, 10)
         .await
         .unwrap();
-    let marked = database.mark_watched(SHOW, &episode, Mode::Dub, 20).await;
+    let marked = database
+        .mark_watched(SHOW, &episode, Mode::Dub, RULES, 20)
+        .await;
     assert!(marked.unwrap());
-    let again = database.mark_watched(SHOW, &episode, Mode::Sub, 30).await;
+    let again = database
+        .mark_watched(SHOW, &episode, Mode::Sub, RULES, 30)
+        .await;
     assert!(!again.unwrap());
     let start = at(3.0, None);
     database
@@ -65,7 +73,9 @@ async fn an_episode_can_be_watched_before_it_has_a_position() {
     let database = open(&folder).await;
     let episode = EpisodeNumber("1".into());
 
-    let marked = database.mark_watched(SHOW, &episode, Mode::Sub, 20).await;
+    let marked = database
+        .mark_watched(SHOW, &episode, Mode::Sub, RULES, 20)
+        .await;
 
     assert!(marked.unwrap());
     let progress = database.episode_progress(SHOW, &episode).await.unwrap();

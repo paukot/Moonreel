@@ -187,6 +187,7 @@ impl Database {
     pub async fn prune_shows(&self, cutoff: i64) -> Result<u64, StorageError> {
         let result = sqlx::query(
             "DELETE FROM shows WHERE fetched_at > 0 AND seen_at < ?
+               AND anilist_id NOT IN (SELECT anilist_id FROM library_entries)
                AND anilist_id NOT IN (SELECT anilist_id FROM watch_progress)
                AND anilist_id NOT IN (SELECT anilist_id FROM history_events)",
         )
