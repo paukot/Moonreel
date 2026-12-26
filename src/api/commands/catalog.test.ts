@@ -12,7 +12,7 @@ afterEach(clearMocks);
 
 describe('the catalog commands', () => {
   const local: WantedShow = { local: 7 };
-  const [, unnamed] = searchFixture as [SourceShow, SourceShow];
+  const [named, unnamed] = searchFixture as [SourceShow, SourceShow];
   const guess = { anilist_id: 3, confidence: 0.95, tentative: false };
   const calls = {
     catalog_show: () => commands.catalog_show(local),
@@ -31,6 +31,15 @@ describe('the catalog commands', () => {
     );
 
     for (const call of Object.values(calls)) await expect(call()).resolves.toBeTruthy();
+  });
+
+  it('go on with the source result that was chosen for a show without an ID', async () => {
+    installMocks();
+    const known: WantedShow = { anilist: 3 };
+
+    await expect(commands.catalog_rematch(local, { source: named })).resolves.toEqual({ anilist: named.anilist_id });
+    await expect(commands.catalog_rematch({ local: 8 }, { source: unnamed })).resolves.toEqual({ local: 7 });
+    await expect(commands.catalog_rematch(known, { source: named })).resolves.toEqual(known);
   });
 
   it('send their arguments under the names the host expects', async () => {

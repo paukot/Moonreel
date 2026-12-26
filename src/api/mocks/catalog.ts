@@ -3,6 +3,7 @@ import type { CatalogEpisode } from '../bindings/CatalogEpisode';
 import type { CatalogHome } from '../bindings/CatalogHome';
 import type { CatalogShow } from '../bindings/CatalogShow';
 import type { MatchedResults } from '../bindings/MatchedResults';
+import type { Rematch } from '../bindings/Rematch';
 import type { ShowInfo } from '../bindings/ShowInfo';
 import type { SourceShow } from '../bindings/SourceShow';
 import type { WantedShow } from '../bindings/WantedShow';
@@ -64,6 +65,15 @@ export function matchFixture(results: SourceShow[]): MatchedResults {
     })),
     complete: true,
   };
+}
+
+/** Another source result leaves a show with an ID what it is, and is a show of its own for one without. */
+export function rematchFixture(show: WantedShow, to: Rematch): WantedShow {
+  if ('anilist' in to) return to;
+  const { anilist_id, local_id } = to.source;
+  if ('anilist' in show) return show;
+  if (anilist_id !== null) return { anilist: anilist_id };
+  return local_id === null ? show : { local: local_id };
 }
 
 export function catalogFixture(show: WantedShow): CatalogShow {

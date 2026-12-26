@@ -8,7 +8,7 @@ import type { ResultGuess } from '../bindings/ResultGuess';
 import type { SourceShow } from '../bindings/SourceShow';
 import type { WantedShow } from '../bindings/WantedShow';
 import type { CommandName } from '../commands.generated';
-import { catalogFixture, homeFixture, matchFixture, metadataFixture } from './catalog';
+import { catalogFixture, homeFixture, matchFixture, metadataFixture, rematchFixture } from './catalog';
 import { engineStatusFixture, episodesFixture, searchFixture, selfTestFixture } from './engine';
 import { playerMock, type PlayerScene } from './player';
 import poster from './poster.svg';
@@ -35,8 +35,7 @@ export function installMocks(answers: Answers = {}, player: PlayerScene = {}): v
     catalog_identify: () => 3,
     catalog_match_results: ({ results }) => matchFixture(results as SourceShow[]),
     catalog_open_result: ({ guess }): WantedShow => ({ anilist: (guess as ResultGuess).anilist_id }),
-    // Another source result leaves the show what it is.
-    catalog_rematch: ({ show, to }) => ('anilist' in (to as Rematch) ? to : show),
+    catalog_rematch: ({ show, to }) => rematchFixture(show as WantedShow, to as Rematch),
     catalog_search_metadata: () => metadataFixture,
     catalog_show: ({ show }) => catalogFixture(show as WantedShow),
     engine_episodes: () => episodesFixture,
