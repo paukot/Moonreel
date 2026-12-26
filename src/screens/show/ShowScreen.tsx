@@ -28,7 +28,7 @@ import { usePlayerStore } from '../../features/player/store';
 import { nextUp } from '../../features/show/nextUp';
 import { catalogQuery, episodesKey, showKey } from '../../features/show/show';
 import { useShowStore } from '../../features/show/store';
-import { clockTime } from '../../features/time';
+import { clockTime, timeAgo } from '../../features/time';
 
 /** `controller:h-14` and the bar below a watched-in-part row make it taller; rows are measured. */
 const ROW_HEIGHT = 44;
@@ -72,17 +72,23 @@ function Show({ show }: { show: WantedShow }) {
   const mode = useShowStore((state) => state.modes[id]) ?? settings.data?.['playback.mode'] ?? 'sub';
   const dubMissing = useShowStore((state) => state.dubMissing[id]);
   const catalog = useQuery(catalogQuery(show));
-  // AniList is asked beside the cached answer, which is on screen meanwhile.
+  // AniList is asked beside the cached answer, which is on screen meanwhile. A failure is the
+  // answer here and is not thrown: a query that never had data forgets its error as soon as it
+  // asks again, and the message would leave the page, with the focus that was on it.
   const listing = useQuery({
     queryKey: ['catalog_refresh', id],
     queryFn: async () => {
-      await commands.catalog_show(show, true);
+      try {
+        await commands.catalog_show(show, true);
+      } catch (error) {
+        return toIpcError(error);
+      }
       await client.invalidateQueries({ queryKey: catalogQuery(show).queryKey });
       return null;
     },
     enabled: catalog.data?.stale === true,
     // AniList asked to slow down, and the message says when it is asked again.
-    refetchInterval: ({ state }) => waitAsked(state.error),
+    refetchInterval: ({ state }) => waitAsked(state.data),
   });
   const key = episodesKey(show, mode, scope);
   const episodes = useQuery({
@@ -110,8 +116,12 @@ function Show({ show }: { show: WantedShow }) {
 
   const title = catalog.data?.title || t('untitled');
   const info = catalog.data?.info;
-  // What is cached is shown where there is any, so a failure to ask again goes unsaid then.
-  const unlisted = info ? null : listing.error;
+  // What is cached is shown where there is any, and then only its age is told.
+  const unrefreshed = catalog.data?.stale ? (listing.data ?? null) : null;
+  const unlisted = info ? null : unrefreshed;
+  const updated = info && unrefreshed ? catalog.data?.fetched_at : null;
+  // AniList no longer has the show, or is asked again without anyone having to.
+  const withoutRetry = unlisted?.code === 'catalog.not_found' || unlisted?.code === 'catalog.rate_limited';
   const notRefreshed = scope !== 'all' || refresh.variables === mode ? refresh.error : null;
   const failed = notRefreshed ?? (episodes.data ? null : episodes.error);
   const start = (episode: EpisodeNumber, intent: Intent) => void play(client, { show, title, episode, mode }, intent);
@@ -151,10 +161,11 @@ function Show({ show }: { show: WantedShow }) {
           {unlisted && (
             <LoadError
               error={unlisted}
-              // Asking again does not bring back a show that AniList no longer has.
-              onAction={toIpcError(unlisted).code === 'catalog.not_found' ? undefined : () => void listing.refetch()}
+              busy={listing.isFetching}
+              onAction={withoutRetry ? undefined : () => void listing.refetch()}
             />
           )}
+          {updated != null && <p className="text-text-muted">{t('last_updated', { when: timeAgo(updated) })}</p>}
           <Primary episodes={episodes.data} saved={catalog.data?.episodes ?? []} onPlay={start} />
         </Header>
       )}

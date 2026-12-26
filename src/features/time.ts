@@ -14,3 +14,16 @@ export const clockTime = (seconds: number) =>
 /** "12 minutes, 4 seconds", for a screen reader. */
 export const spokenTime = (seconds: number) =>
   new Intl.DurationFormat(i18next.language, { style: 'long', secondsDisplay: 'always' }).format(parts(seconds));
+
+const AGES = [
+  ['day', 86_400],
+  ['hour', 3600],
+  ['minute', 60],
+] as const;
+
+/** "3 days ago", for a Unix time, in the largest unit that fits. */
+export function timeAgo(then: number) {
+  const age = Math.max(60, Date.now() / 1000 - then);
+  const [unit, length] = AGES.find(([, length]) => age >= length) ?? AGES[2];
+  return new Intl.RelativeTimeFormat(i18next.language).format(-Math.floor(age / length), unit);
+}

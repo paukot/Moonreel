@@ -415,16 +415,47 @@ it('says why there is no poster when AniList cannot be asked, and asks again on 
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-it('keeps what is cached without a word when AniList cannot be asked', async () => {
-  const catalog = listed({ ...catalogFixture({ anilist: 1 }), stale: true }, () =>
-    Promise.reject({ code: 'catalog.network', retryable: true }),
-  );
-  installMocks({ catalog_show: catalog });
+const unreachable = () => Promise.reject({ code: 'catalog.network', retryable: true });
+const unanswered = () => new Promise<CatalogShow>(() => {});
+
+it('says how old the cached data is when AniList cannot be asked for newer', async () => {
+  const threeDaysAgo = Math.floor(Date.now() / 1000) - 3 * 86400;
+  const cached = { ...catalogFixture({ anilist: 1 }), stale: true, fetched_at: threeDaysAgo };
+  installMocks({ catalog_show: listed(cached, unreachable) });
   openApp('/show/1');
 
-  await title('The Lantern Keeper');
-  await waitFor(() => expect(catalog).toHaveBeenCalledWith(expect.objectContaining({ refresh: true })));
-  await rows();
+  await screen.findByText('Last updated 3 days ago');
   expect(poster()).not.toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('keeps the failure and the focus on its button while it asks again', async () => {
+  let asked = 0;
+  installMocks({ catalog_show: listed(unknown, () => (asked++ === 0 ? unreachable() : unanswered())) });
+  const user = userEvent.setup();
+  openApp('/show/1');
+
+  const alert = await screen.findByRole('alert');
+  const retry = within(alert).getByRole('button', { name: 'Retry' });
+  retry.focus();
+  await user.keyboard('{Enter}');
+
+  await waitFor(() => expect(retry.getAttribute('aria-busy')).toBe('true'));
+  expect(screen.getByRole('alert')).toBe(alert);
+  expect(document.activeElement).toBe(retry);
+});
+
+it('asks again by itself after the wait AniList named, under the same message and with no button', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  let asked = 0;
+  const slowDown = () => Promise.reject({ code: 'catalog.rate_limited', params: { seconds: 30 }, retryable: true });
+  installMocks({ catalog_show: listed(unknown, () => (asked++ === 0 ? slowDown() : unanswered())) });
+  openApp('/show/1');
+
+  const alert = await screen.findByRole('alert');
+  expect(within(alert).queryByRole('button')).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(30_000));
+
+  await waitFor(() => expect(asked).toBe(2));
+  expect(screen.getByRole('alert')).toBe(alert);
 });

@@ -10,12 +10,15 @@ export function LoadError({
   error,
   action,
   onAction,
+  busy,
 }: {
   error: unknown;
   /** The words of the button, "Retry" unless the error asks for something else. */
   action?: string;
   /** Left out where there is nothing to do about it. */
   onAction?: () => void;
+  /** While what the button asked for is under way. */
+  busy?: boolean;
 }) {
   const { t } = useTranslation(['common', 'errors']);
   const { title, body, code } = errorText(toIpcError(error));
@@ -28,7 +31,11 @@ export function LoadError({
       </p>
       <p className="max-w-prose text-text-secondary">{body}</p>
       {code && <p className="text-caption text-text-muted">{code}</p>}
-      {onAction && <Button onClick={onAction}>{action ?? t('retry')}</Button>}
+      {onAction && (
+        <Button loading={busy} onClick={onAction}>
+          {action ?? t('retry')}
+        </Button>
+      )}
     </div>
   );
 }
