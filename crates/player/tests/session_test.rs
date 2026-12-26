@@ -1695,6 +1695,68 @@ async fn a_jump_under_way_is_not_cut_short_by_a_segment_inside_it() {
     assert_eq!(jumps_asked(&stage), NOTHING);
 }
 
+/// Episode 2 plays with automatic intro skipping, and the times of 10 to 30 have not come.
+async fn playing_while_the_times_are_asked_for() -> Stage {
+    let stage = Stage::new();
+    skips_intros_by_itself(&stage);
+    stage.knows("2", &[segment(SegmentKind::Op, 10.0, 30.0)]);
+    stage.extras().hangs.send_replace(true);
+    stage.play(request("2")).await;
+    stage.asked();
+    stage
+}
+
+async fn times_come(stage: &Stage) {
+    stage.extras().hangs.send_replace(false);
+    stage.settle().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_jump_made_before_the_times_came_only_offers_the_segment() {
+    let stage = playing_while_the_times_are_asked_for().await;
+    stage.jumps(15.0).await;
+    // Playing goes on past where the jump landed.
+    stage.event(PortEvent::Position(19.0)).await;
+
+    times_come(&stage).await;
+
+    assert_eq!(jumps_asked(&stage), NOTHING);
+    assert!(stage.now().skip_offer.is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_the_last_jump_before_the_times_came_counts() {
+    // Into the segment and out again, or only to before it: playing has entered it.
+    for jumps in [&[15.0, 5.0][..], &[5.0]] {
+        let stage = playing_while_the_times_are_asked_for().await;
+        for to in jumps {
+            stage.jumps(*to).await;
+        }
+        stage.event(PortEvent::Position(12.0)).await;
+
+        times_come(&stage).await;
+
+        assert_eq!(jumps_asked(&stage), ["SeekTo(30.0)"], "{jumps:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_jump_made_before_the_length_was_known_only_offers_the_segment() {
+    let stage = Stage::new();
+    skips_intros_by_itself(&stage);
+    stage.knows("2", &[segment(SegmentKind::Op, 10.0, 30.0)]);
+    stage.player.play(request("2"));
+    stage.settle().await;
+    stage.event(PortEvent::Loaded).await;
+    stage.jumps(15.0).await;
+    stage.asked();
+
+    stage.event(PortEvent::Duration(100.0)).await;
+
+    assert_eq!(jumps_asked(&stage), NOTHING);
+    assert!(stage.now().skip_offer.is_some());
+}
+
 #[tokio::test(start_paused = true)]
 async fn segments_that_touch_are_skipped_one_after_the_other() {
     let stage = Stage::new();

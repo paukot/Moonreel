@@ -501,7 +501,9 @@ An answer for an episode that the session has left is dropped.
 - Automatic skipping takes each kind once for each episode of a session, and never while
   paused. It looks at every segment that holds the position, not only at the offered one,
   and a jump that is under way is not cut short by one to an earlier place.
-  A jump of the user's into a segment only offers it, and a segment that was skipped
+  A jump of the user's into a segment only offers it, also
+  when the times arrive after the jump: what holds the place where the last jump ended is
+  not skipped by itself. And a segment that was skipped
   by hand is not skipped again by itself, so going back to watch one is always possible.
 
 ## OS media controls

@@ -321,6 +321,8 @@ struct Skips {
     skipping: Option<SkipSegment>,
     /// A jump is under way, so what the position says is not playing.
     jumping: bool,
+    /// Where the user's last jump ended. The times may come after it.
+    went: Option<f64>,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -346,17 +348,22 @@ impl Skips {
         }
     }
 
-    /// A jump has ended at `position`. Where the user went, nothing is skipped by itself: what
-    /// they chose to see stays on screen.
+    /// A jump has ended at `position`.
     fn landed(&mut self, position: f64) {
         self.jumping = false;
         let skipped = self.skipping.take();
         if skipped.is_some_and(|skipped| (position - skipped.end).abs() < NEAR) {
             return;
         }
+        self.went = Some(position);
+    }
+
+    /// Where the user went, nothing is skipped by itself: what they chose to see stays on screen.
+    fn spend_where_the_user_went(&mut self) {
+        let Some(went) = self.went else { return };
         let there = self.fitting.iter();
         let there: Vec<_> = there
-            .filter(|segment| (segment.start..segment.end).contains(&position))
+            .filter(|segment| (segment.start..segment.end).contains(&went))
             .map(|segment| segment.kind)
             .collect();
         for kind in there {
@@ -1127,6 +1134,7 @@ impl Stage {
             &[]
         };
         skips.fitting = segments::usable(known, file.duration);
+        skips.spend_where_the_user_went();
         let mark = (plays && skips.marked != skips.fitting).then(|| skips.fitting.clone());
         if let Some(segments) = &mark {
             skips.marked.clone_from(segments);
