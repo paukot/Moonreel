@@ -1,7 +1,7 @@
 # 4. The engine: integrating ani-cli
 
 This is the contract between Moonreel and ani-cli. It is written against ani-cli **5.2.4**
-(source: Miruro), read at source on 2026-12-25. The verified facts it relies on are in
+(provider key `miruro`), read at source on 2026-12-25. The verified facts it relies on are in
 [appendix A](appendix-a-ani-cli-reference.md). On 2026-12-26 both modes ran on Linux with
 the real script: against a made-up site, and in one recorded run, with one show, against the
 real source ([S1](appendix-b-open-spikes.md#s1-bridge-loading),
@@ -107,6 +107,8 @@ diagnostics bundle.
   says nothing about the pack: it stays in bridge mode, and the next operation reports the
   problem.
 - When the `selftest` names another `mode_scope` than `pack.json`, `all` is used.
+- The app waits for this `selftest` before it opens its window, so one that hangs delays the
+  start by the whole 5 s of its [time limit](#timeouts-and-limits).
 - When the active pack cannot be used, the engine takes the
   [bundled one](12-updates.md#the-bundled-pack).
 
@@ -702,7 +704,8 @@ is available, "Try newest ani-cli (untested)" ([12](12-updates.md#the-escape-hat
 clears on the next success; a show without episodes is an answer and counts as one. The
 failures are counted in memory, so a new start begins without a banner. The host tells the
 page with `moonreel://engine/health-banner`: level `warning` and code
-`engine.source_changed`, then `null`.
+`engine.source_changed`, then `null`. No screen shows the banner yet, and the code has no
+string until one does.
 
 ## What changes when upstream changes
 

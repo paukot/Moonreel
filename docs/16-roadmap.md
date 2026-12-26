@@ -76,6 +76,18 @@ under dash, bash and BusyBox in CI. `npm run dev:mock` shows the same screens in
 with no host, and every check in [19](19-stack.md#checks-before-a-change-is-done) passes
 in CI.
 
+**Where P1 stands (2026-12-26): local checks pass, CI unproven.** Every part above is built,
+and the exit's steps have been walked on Linux with a made-up engine pack and a real mpv.
+Open:
+
+- A green run of every CI job on the pushed branches. No run has happened yet, so nothing is
+  known about Windows, macOS or the Linux runner.
+- The walk against the real source, by hand, with the engine pack of the app: search, pick a
+  show, play, close, play again and resume, next and previous, one dub, one quality change,
+  close the window while playing. Result: not yet run. Record the date and the versions of
+  Moonreel, ani-cli, mpv and the distribution here.
+- A look by eye at the search and show screens and at the component gallery, in both themes.
+
 ## P2. Catalog, library and history (M)
 
 - `catalog`: AniList client with the rate limiter, image cache and protocol, AniSkip

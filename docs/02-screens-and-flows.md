@@ -246,7 +246,8 @@ Finish sets `setup.completed` and goes to Home.
   thumbnails (ani-cli provides none, and Moonreel does not add another source for them).
 - Row marks: ✓ watched, ◐ in progress with position, ↓ downloaded, a spinner while that
   episode is downloading.
-- Click, Enter or A plays the episode. Row menu: Play, Play with…, Play from the
+- Click, Enter or A plays the episode. A row shows that it can be clicked only under the
+  pointer or with focus; whether it needs a cue at rest is not settled. Row menu: Play, Play with…, Play from the
   beginning, Download, Mark watched / unwatched, Mark all up to here as watched.
 - Lists over 100 episodes show range tabs (1–100, 101–200, …) and a "Jump to episode"
   field. The list is virtualised.

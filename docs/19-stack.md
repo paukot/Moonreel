@@ -252,7 +252,7 @@ skill):
 1. Read every file of the skill at the commit to be pinned. Turn it down for any reason
    listed in D18.
 2. Install from that commit, not from the default branch:
-   `DISABLE_TELEMETRY=1 npx --yes skills@1.9.0 add https://github.com/<owner>/<repo>/tree/<commit> -s <skill> -a claude-code -a antigravity -y`
+   `DISABLE_TELEMETRY=1 npx --yes skills@1.9.0 add https://github.com/<account>/<repo>/tree/<commit> -s <skill> -a claude-code -a antigravity -y`
 3. Write down in D18 what it is for and where it does not apply.
 4. Run `node scripts/skills.mjs check`.
 
@@ -282,6 +282,10 @@ Looked at again at the start of each roadmap phase:
 - `keyring` 5 (alpha on 2026-12-24).
 - `oxfmt` reaching 1.0 (it would replace Prettier and keep lint and format in one tool).
 - The React Compiler, once it is proven with this Vite and React plugin line.
+
+Last looked on 2026-12-26: Tauri 3 is at 3.0.0-alpha.7, `tauri-specta` 2 is still a release
+candidate (rc.30), `keyring` 5 is still an alpha, `oxfmt` is at 0.84 and the React
+Compiler's Babel plugin has a 1.0.0. Nothing here changes a choice.
 
 ## What "checked" covered
 

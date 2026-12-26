@@ -11,7 +11,7 @@ an app release ([D11](17-decisions.md)).
 
 Plus one unsigned path the user must choose: [the escape hatch](#the-escape-hatch).
 
-`<owner>` below stands for the GitHub account that will host the project.
+The repository is <https://github.com/paukot/Moonreel>.
 
 ## The app
 
@@ -25,7 +25,7 @@ Tauri's updater plugin (facts from Tauri 2's documentation, read 2026-12-25).
   "plugins": {
     "updater": {
       "pubkey": "<contents of the updater public key>",
-      "endpoints": ["https://github.com/<owner>/moonreel/releases/latest/download/latest.json"]
+      "endpoints": ["https://github.com/paukot/Moonreel/releases/latest/download/latest.json"]
     }
   }
 }
@@ -39,7 +39,7 @@ The endpoint serves a static JSON file produced by the release build:
   "notes": "…",
   "pub_date": "2027-03-01T12:00:00Z",
   "platforms": {
-    "linux-x86_64":   { "signature": "<.sig contents>", "url": "https://github.com/<owner>/moonreel/releases/download/v1.2.0/Moonreel_1.2.0_amd64.AppImage" },
+    "linux-x86_64":   { "signature": "<.sig contents>", "url": "https://github.com/paukot/Moonreel/releases/download/v1.2.0/Moonreel_1.2.0_amd64.AppImage" },
     "windows-x86_64": { "signature": "…", "url": "…/Moonreel_1.2.0_x64-setup.exe" },
     "darwin-aarch64": { "signature": "…", "url": "…/Moonreel.app.tar.gz" },
     "darwin-x86_64":  { "signature": "…", "url": "…/Moonreel.app.tar.gz" }
@@ -52,7 +52,7 @@ The endpoint serves a static JSON file produced by the release build:
 | Channel | Endpoint | Used by |
 |---|---|---|
 | `stable` | `…/releases/latest/download/latest.json` | 1.0 and later, by default |
-| `beta` | `https://raw.githubusercontent.com/<owner>/moonreel/release-channels/beta.json` (a file on a branch, rewritten by the release job for every pre-release and release) | All builds before 1.0; opt-in afterwards (`updates.channel`) |
+| `beta` | `https://raw.githubusercontent.com/paukot/Moonreel/release-channels/beta.json` (a file on a branch, rewritten by the release job for every pre-release and release) | All builds before 1.0; opt-in afterwards (`updates.channel`) |
 
 The channel endpoint is chosen at run time through the updater's builder; the config file
 holds the stable one.
@@ -87,7 +87,7 @@ One JSON file plus a detached minisign signature, served as static files.
 
 Locations, tried in order until one verifies (the list is compiled into the app):
 
-1. `https://raw.githubusercontent.com/<owner>/moonreel/engine/manifest.json` (branch
+1. `https://raw.githubusercontent.com/paukot/Moonreel/engine/manifest.json` (branch
    `engine` of the main repository) and `manifest.json.minisig` beside it.
 2. A mirror on a second host (optional; see the takedown plan in
    [13](13-legal-and-distribution.md#if-the-repository-is-taken-down)).
@@ -112,7 +112,7 @@ Because the file is signed, a mirror does not need to be trusted.
       },
       "bridge": {
         "protocol": 1,
-        "urls": ["https://raw.githubusercontent.com/<owner>/moonreel/<commit>/engine/bridges/miruro-1/moonreel-bridge.sh"],
+        "urls": ["https://raw.githubusercontent.com/paukot/Moonreel/<commit>/engine/bridges/miruro-1/moonreel-bridge.sh"],
         "sha256": "<hex>", "size": 2710
       },
       "min_app_version": "0.1.0",

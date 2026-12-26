@@ -69,7 +69,7 @@ JSON columns hold UTF-8 JSON text.
   the transaction, runs `PRAGMA foreign_key_check` before the commit, and switches it on
   again.
 - A database with a version **higher** than the app knows is opened read-only and the app
-  shows "This data was written by a newer Moonreel" with a link to the releases page; it
+  shows "This data was written by a newer Moonreel" with a link to the [releases page](https://github.com/paukot/Moonreel/releases) (the link is not built yet); it
   never downgrades data.
 - Every migration has a test that starts from the previous schema with sample rows.
 

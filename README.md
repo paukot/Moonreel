@@ -4,10 +4,13 @@ A free desktop anime client: browse, search, watch, track and download, with no 
 Moonreel is a graphical front end for [ani-cli](https://github.com/pystardust/ani-cli).
 It targets Linux, Windows, macOS and Steam Deck.
 
-> **Status: early.** The app opens a test page that shows its version and changes one
-> setting; the features the documents describe do not work yet. They were written on
-> 2026-12-25 against ani-cli 5.2.4. The experiments that must confirm them, and the
-> results so far, are in [appendix B](docs/appendix-b-open-spikes.md).
+> **Status: early.** Built from source on Linux, the app can search, open a show and play
+> its episodes in an external mpv, with resume and automatic next episode. The catalog,
+> library, downloads, trackers and in-window player that the documents describe are not
+> built, there are no packages or releases, and nothing has been built or run on Windows or
+> macOS. The app as a whole has been tried with a made-up source only. To build it, see [Build](docs/11-platforms-and-packaging.md#build). The documents
+> were written on 2026-12-25 against ani-cli 5.2.4; the experiments that must confirm them,
+> and the results so far, are in [appendix B](docs/appendix-b-open-spikes.md).
 
 ## The idea in one paragraph
 
@@ -76,7 +79,7 @@ After cloning, `node scripts/skills.mjs install` makes both sets available to an
 | ani-cli 5.2.4's behaviour, flags, hooks and messages; the bridge and fallback mode on Linux, against a made-up site and in one live run with one show (S1, S2, S22) | That both modes work on macOS and Windows, and with other shows than the one tried                   |
 | Tauri 2 updater, deep links, packaging options                                                                                                                      | The in-window player on Linux and macOS (S8, S10)                                                    |
 | AniList terms, rate limit and sign-in; MyAnimeList sign-in and API agreement; AniSkip endpoints                                                                     | Everything about Kitsu's API (S12); MyAnimeList list endpoints (S11)                                 |
-| Tailwind v4 theme variables; the DESIGN.md format, and that its linter accepts the file (S17); mpv's control socket on Linux (S4)                                   | That the project's own theme export works (not written yet)                                          |
+| Tailwind v4 theme variables; the DESIGN.md format, and that its linter accepts the file (S17); mpv's control socket on Linux (S4)                                   |                                                                                                      |
 | WCAG contrast ratios of the palette (computed)                                                                                                                      | Third-party download pages and exact file names for managed tools                                    |
 | Version, licence and upkeep of every package in [19](docs/19-stack.md), on the npm and crates.io registries                                                         | That packages not yet in use build and work together: only those in use have been compiled, on Linux |
 | Every pinned skill, read in full at its pinned commit                                                                                                               |                                                                                                      |
@@ -89,7 +92,7 @@ After cloning, `node scripts/skills.mjs install` makes both sets available to an
 | Windows | `%APPDATA%\dev.moonreel.app\`                     |
 | macOS   | `~/Library/Application Support/dev.moonreel.app/` |
 
-(The identifier `dev.moonreel.app` is a placeholder to settle before the first build.)
+(The identifier `dev.moonreel.app` is a placeholder to settle before the first release.)
 
 ## Disclaimer
 

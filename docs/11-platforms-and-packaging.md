@@ -229,7 +229,7 @@ builds cleanly on FreeBSD is spike S14.
 | Windows build needs | MSVC build tools, WebView2 (present on CI runners), the libmpv development files fetched by a build script by checksum |
 | macOS build needs | Xcode command-line tools, both Rust targets, libmpv for both architectures |
 | C code for TLS | `aws-lc-sys` compiles AWS-LC ([19](19-stack.md#rust)); see the next table |
-| Commands | `npm ci`, `npm run tauri dev`, `npm run tauri build`. Cargo runs with `--locked` |
+| Commands | `npm ci`, `npm run engine:fetch` (downloads the engine pack of the build; without it the app has no engine), `npm run tauri dev`, `npm run tauri build`. Cargo runs with `--locked` |
 
 What `aws-lc-sys` needs, read from the documentation and the build script of 0.48.0. Only
 the first target has been built so far:
@@ -258,8 +258,11 @@ Cargo features of `moonreel-desktop`:
 |---|---|---|
 | `embedded-player` | on from the phase that ships it per OS | Links libmpv and builds the in-window back end |
 | `managed-downloads` | on | Compiles in the app updater and managed tool installs. Off for BSD builds, and available to any packager who wants a build that downloads no programs. What the updater actually does is decided at run time by the install kind (below), because the `.deb`, `.rpm` and AppImage carry the same binary. |
-| `bundled-engine` | on | Includes one engine pack in the app resources, fetched at build time by commit and checksum ([G12](17-decisions.md)) |
 | `e2e` | off | For trying and testing the app: a made-up engine pack and a data folder of its own ([15](15-testing.md#end-to-end)). Never in a release |
+
+Only `e2e` exists so far; the other two arrive with what they switch. The engine pack has no
+feature of its own: every build takes what `engine/bundled/` holds
+([G12](17-decisions.md)).
 
 CI (public GitHub Actions) builds every package on tags and runs the checks in
 [15](15-testing.md#ci). The app updater's signing key is a CI secret; the engine

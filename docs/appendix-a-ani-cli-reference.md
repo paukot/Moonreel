@@ -33,7 +33,7 @@ Taken from the commit log of the script file.
 | 2026-04-06 to 2026-07-23 | Five fixes to the allanime source (request method, decryption keys, a new provider) |
 | 2026-08-01 (v5.0) | Switched to anidb |
 | 2026-09-11 (v5.1) | Switched to hianime |
-| 2026-11-25 (v5.2) | Switched to Miruro |
+| 2026-11-25 (v5.2) | Switched to the `miruro` provider |
 
 Three source switches in four months. Internal function names changed with each (for
 example `hianime_curl` became `miruro_curl`).
@@ -248,7 +248,7 @@ All had 0 or 1 stars at the time unless noted.
 | fbgs006/AniGUI | Tauri 2 | Runs ani-cli per episode through bash | External mpv with Lua scripts for resume and next/previous; on Windows downloads ani-cli, mpv, fzf and portable Git Bash on first run; AniList sync; one-at-a-time download queue. MIT. |
 | leqora/AnimeDesk | Electron, Windows only | Downloads its tools on first run | Fetches a newer ani-cli by itself when the source breaks; pausable queue; watchlist; states the legal grey area in its README. |
 | RahifMansoor/ani-widget | tkinter, Windows | Installer carries a patched ani-cli | |
-| Zy-XD/ani-cli-gui-zy | Electron and browser | Node re-implementation of the 5.1.5 hianime scraper | Upstream has since moved to Miruro. |
+| Zy-XD/ani-cli-gui-zy | Electron and browser | Node re-implementation of the 5.1.5 hianime scraper | Upstream has since moved to another source. |
 | ramyrgd6/AniView | PySide6, Fedora only | Wrapper | Embedded mpv. |
 | EpplaAlpsoni/Madomi | PySide6, Linux and SteamOS | Wrapper | AniList metadata. |
 | keera249/anigui | Rust, egui | Mirrors one person's customised script | |
