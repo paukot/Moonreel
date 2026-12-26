@@ -43,7 +43,8 @@ export function useShortcuts(): void {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+      // While an input method composes, the keys are its own: Escape cancels its text.
+      if (event.defaultPrevented || event.isComposing) return;
       const command = event.ctrlKey || event.metaKey;
       const typing = isTextField(event.target);
       // Wherever the focus is, also under a dialog.

@@ -231,6 +231,7 @@ section at the bottom of the window.
 ## Keyboard shortcuts
 
 All shortcuts work in keyboard and pointer modes. They are not remappable in 1.0.
+While an input method composes text, the keys belong to it and no shortcut acts.
 `Ctrl` is `Cmd` on macOS.
 
 **Everywhere**

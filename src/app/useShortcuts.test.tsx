@@ -121,3 +121,12 @@ it('focuses the search field on Ctrl+K with Caps Lock on', async () => {
 
   expect(document.activeElement).toBe(search());
 });
+
+it('leaves Escape to an input method that is composing, which cancels its own text', async () => {
+  const user = userEvent.setup();
+  await openOver('/history', 'History');
+  await user.click(search());
+
+  expect(fireEvent.keyDown(search(), { key: 'Escape', isComposing: true })).toBe(true);
+  expect(document.activeElement).toBe(search());
+});
