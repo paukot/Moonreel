@@ -19,8 +19,9 @@ use moonreel_engine::{Engine, EngineError, Resolved, WantedShow, link_choice};
 use moonreel_storage::Position;
 use moonreel_storage::settings::{Backend, ResumePolicy, Settings};
 use moonreel_tools::distro;
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{mpsc, watch};
 use tokio::time::{Instant, sleep_until, timeout};
+use tokio_util::sync::CancellationToken;
 use tokio_util::task::AbortOnDropHandle;
 
 use crate::error::PlayerError;
@@ -36,8 +37,11 @@ const SAVE_EVERY: Duration = Duration::from_secs(5);
 /// How often a moving position is told to the page.
 const TELL_EVERY: Duration = Duration::from_secs(1);
 const LINKS_KEPT: Duration = Duration::from_secs(10 * 60);
-/// A second failure within this time is not tried again.
-const FAILURES_APART: Duration = Duration::from_secs(2 * 60);
+/// A stream has to play so many seconds after a failure before another one is tried again. So
+/// however it fails, an episode costs the source only so many requests.
+const FAILURES_APART: f64 = 2.0 * 60.0;
+/// A position that moves on by more seconds than this at once has jumped, not played.
+const JUMP: f64 = 5.0;
 /// A player that hangs must not take the session with it.
 const PORT_ANSWERS: Duration = Duration::from_secs(2);
 const LOUDEST: u8 = 100;
@@ -52,6 +56,8 @@ pub struct PlayerParts {
 /// Plays one episode at a time. When it is dropped, the session ends as if it was stopped.
 pub struct Player {
     messages: mpsc::UnboundedSender<Message>,
+    /// Not a message, which would wait behind the others.
+    closing: CancellationToken,
     snapshots: watch::Receiver<Option<PlayerSnapshot>>,
     ports: Vec<Arc<dyn PlayerPort>>,
     last_id: AtomicU64,
@@ -60,7 +66,6 @@ pub struct Player {
 enum Message {
     Play(u64, PlaybackRequest),
     Command(PlayerCommand),
-    Close(oneshot::Sender<()>),
 }
 
 impl Player {
@@ -70,9 +75,12 @@ impl Player {
         let (events, told) = mpsc::unbounded_channel();
         let (sender, snapshots) = watch::channel(None);
         let ports = parts.ports.clone();
+        let closing = CancellationToken::new();
         let stage = Stage {
             parts,
             inbox,
+            closing: closing.clone(),
+            player_hangs: false,
             snapshots: sender,
             events,
             session: None,
@@ -80,6 +88,7 @@ impl Player {
         tokio::spawn(stage.run());
         let player = Self {
             messages,
+            closing,
             snapshots,
             ports,
             last_id: AtomicU64::new(0),
@@ -115,12 +124,12 @@ impl Player {
     }
 
     /// Ends the session as `Stop` does, then every player that Moonreel controls. Returns when
-    /// both are done. Nothing can be played afterwards.
+    /// both are done. What was asked for and not begun is left out. Nothing can be played
+    /// afterwards.
     pub async fn close(&self) {
-        let (done, closed) = oneshot::channel();
-        self.send(Message::Close(done));
-        // An error means that the task has ended already.
-        drop(closed.await);
+        self.closing.cancel();
+        // By the end of the task.
+        self.messages.closed().await;
     }
 
     fn send(&self, message: Message) {
@@ -169,12 +178,6 @@ struct Started {
     events: PortEvents,
     /// The first one that should have.
     failed: Option<Backend>,
-}
-
-struct Failure {
-    at: Instant,
-    /// Whether the stream has played again since.
-    recovered: bool,
 }
 
 struct Session {
@@ -230,7 +233,8 @@ struct File {
     watched: bool,
     /// The store knows.
     watched_stored: bool,
-    failure: Option<Failure>,
+    /// The seconds of the episode that have played since the stream last failed.
+    played_since_failure: Option<f64>,
     save_at: Instant,
 }
 
@@ -260,8 +264,18 @@ impl File {
             sitting: None,
             watched: false,
             watched_stored: false,
-            failure: None,
+            played_since_failure: None,
             save_at: now + SAVE_EVERY,
+        }
+    }
+
+    fn move_to(&mut self, position: f64) {
+        let moved = position - self.position;
+        self.position = position;
+        if let Some(played) = &mut self.played_since_failure
+            && (0.0..JUMP).contains(&moved)
+        {
+            *played += moved;
         }
     }
 
@@ -403,6 +417,7 @@ impl Session {
 
 /// What the task waits for.
 enum Input {
+    Closing,
     Message(Option<Message>),
     Resolved(Result<Resolved, CommandError>),
     Started(Result<Started, CommandError>),
@@ -435,6 +450,9 @@ impl Phase {
 struct Stage {
     parts: PlayerParts,
     inbox: mpsc::UnboundedReceiver<Message>,
+    closing: CancellationToken,
+    /// The player left a command without an answer, and those behind it still wait in the inbox.
+    player_hangs: bool,
     snapshots: watch::Sender<Option<PlayerSnapshot>>,
     events: mpsc::UnboundedSender<PlayerEvent>,
     session: Option<Session>,
@@ -448,15 +466,13 @@ impl Stage {
                     self.finish(None).await;
                     return;
                 }
-                Input::Message(Some(Message::Close(done))) => {
+                Input::Closing => {
                     self.finish(None).await;
                     for port in &self.parts.ports {
                         if timeout(PORT_ANSWERS, port.quit()).await.is_err() {
                             tracing::warn!("the player did not quit in time");
                         }
                     }
-                    // Refused when nobody waits.
-                    let _ = done.send(());
                     return;
                 }
                 Input::Message(Some(Message::Play(id, request))) => self.play(id, request).await,
@@ -478,8 +494,15 @@ impl Stage {
     }
 
     async fn next_input(&mut self) -> Input {
+        if self.inbox.is_empty() {
+            self.player_hangs = false;
+        }
         let Some(session) = &mut self.session else {
-            return Input::Message(self.inbox.recv().await);
+            return tokio::select! {
+                biased;
+                () = self.closing.cancelled() => Input::Closing,
+                message = self.inbox.recv() => Input::Message(message),
+            };
         };
         let saves = session.state() == PlayerState::Playing;
         let save_at = session.file.save_at;
@@ -492,8 +515,9 @@ impl Stage {
         } = session;
         let new_links = &mut file.new_links;
         tokio::select! {
-            // The user comes first.
             biased;
+            () = self.closing.cancelled() => Input::Closing,
+            // The user comes first.
             message = self.inbox.recv() => Input::Message(message),
             input = phase.step() => input,
             list = async { listing.as_mut()?.await.ok()? }, if listing.is_some() => {
@@ -752,7 +776,7 @@ impl Stage {
             PortEvent::Closed => return self.finish(None).await,
 
             PortEvent::Position(at) if is_playing => {
-                file.position = at;
+                file.move_to(at);
                 self.check_watched().await;
                 return self.publish_moving();
             }
@@ -811,9 +835,6 @@ impl Stage {
         session.phase = Phase::Playing;
         let file = &mut session.file;
         file.save_at = Instant::now() + SAVE_EVERY;
-        if let Some(failure) = &mut file.failure {
-            failure.recovered = true;
-        }
         file.sitting.get_or_insert_with(|| Clock {
             started_at: unix_now(),
             ran: Duration::ZERO,
@@ -857,20 +878,17 @@ impl Stage {
             return;
         };
         let file = &mut session.file;
-        // A load can fail slowly, so the time alone would allow it for ever.
+        // Neither the time nor a load says that the stream is well again: one can load, show
+        // nothing and take minutes to fail, every time.
         let again = file
-            .failure
-            .as_ref()
-            .is_none_or(|failure| failure.recovered && failure.at.elapsed() >= FAILURES_APART);
+            .played_since_failure
+            .is_none_or(|played| played >= FAILURES_APART);
         if again {
             tracing::warn!(
                 session = session.id,
                 "the stream has failed, resolving again"
             );
-            file.failure = Some(Failure {
-                at: Instant::now(),
-                recovered: false,
-            });
+            file.played_since_failure = Some(0.0);
             return self.resolve();
         }
         let error = if file.sitting.is_some() {
@@ -1052,15 +1070,28 @@ impl Stage {
         }
     }
 
-    async fn ask_port(&self, command: PortCommand) {
+    async fn ask_port(&mut self, command: PortCommand) {
+        if self.player_hangs {
+            tracing::warn!("a command is left out, the player did not answer the one before");
+            return;
+        }
         let Some(session) = &self.session else { return };
         let Some(port) = session.port.as_ref().filter(|_| !session.control_lost) else {
             return;
         };
-        match timeout(PORT_ANSWERS, port.command(command)).await {
+        let answer = tokio::select! {
+            biased;
+            // What is not saved yet does not wait for a player.
+            () = self.closing.cancelled() => return,
+            answer = timeout(PORT_ANSWERS, port.command(command)) => answer,
+        };
+        match answer {
             Ok(Ok(())) => {}
             Ok(Err(error)) => tracing::warn!(%error, "the player refused a command"),
-            Err(_) => tracing::warn!("the player did not answer a command"),
+            Err(_) => {
+                tracing::warn!("the player did not answer a command");
+                self.player_hangs = true;
+            }
         }
     }
 

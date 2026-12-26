@@ -233,6 +233,47 @@ async fn closing_saves_and_ends_the_player() {
     assert_eq!(stage.port().loads.len(), 1);
 }
 
+/// A frozen player leaves every command without an answer.
+#[tokio::test(start_paused = true)]
+async fn closing_saves_before_it_waits_for_a_player() {
+    let stage = Stage::new();
+    stage.play(request("1")).await;
+    stage.event(PortEvent::Position(40.0)).await;
+    stage.port().hangs = true;
+    for volume in 0..10 {
+        stage.player.command(PlayerCommand::SetVolume(volume));
+    }
+    stage.settle().await;
+    assert_eq!(stage.written(), NOTHING);
+
+    let before = tokio::time::Instant::now();
+    tokio::join!(stage.player.close(), async {
+        stage.settle().await;
+        assert_eq!(stage.written(), ["7 ep 1 at 40", "7 ep 1 sat 0 s in mpv"]);
+    });
+
+    // Only the stop was waited for.
+    assert!(before.elapsed().as_secs_f64() < 2.1);
+    assert_eq!(stage.asked(), ["Volume(0)", "stop", "quit"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_frozen_player_holds_up_the_commands_behind_only_once() {
+    let stage = Stage::new();
+    stage.play(request("1")).await;
+    stage.port().hangs = true;
+    for volume in 0..10 {
+        stage.player.command(PlayerCommand::SetVolume(volume));
+    }
+    stage.pass(2.1).await;
+    assert_eq!(stage.asked(), ["Volume(0)"]);
+
+    // It may have come to itself.
+    stage.port().hangs = false;
+    stage.command(PlayerCommand::SetVolume(50)).await;
+    assert_eq!(stage.asked(), ["Volume(50)"]);
+}
+
 #[tokio::test(start_paused = true)]
 async fn closing_ends_a_run_of_the_engine() {
     let stage = Stage::new();
@@ -778,6 +819,7 @@ async fn quality_changes_in_place_while_the_links_are_fresh() {
 async fn a_stream_that_dies_is_resolved_again_once_in_two_minutes() {
     let stage = Stage::new();
     stage.play(request("1")).await;
+    stage.event(PortEvent::Duration(3000.0)).await;
     stage.event(PortEvent::Position(40.0)).await;
     stage.written();
 
@@ -787,19 +829,85 @@ async fn a_stream_that_dies_is_resolved_again_once_in_two_minutes() {
     assert_eq!(stage.port().loads[1].url, "https://example.invalid/2/1080p");
     stage.loaded().await;
 
-    stage.pass(121.0).await;
+    stage.event(PortEvent::Duration(3000.0)).await;
+    stage.plays(120).await;
     stage.event(PortEvent::Failed("network".into())).await;
     assert_eq!(stage.port().loads.len(), 3);
+    assert_eq!(stage.port().loads[2].start, 160.0);
     stage.loaded().await;
 
-    stage.pass(110.0).await;
+    stage.event(PortEvent::Duration(3000.0)).await;
+    stage.plays(110).await;
     stage.event(PortEvent::Failed("network".into())).await;
     assert_eq!(stage.state(), PlayerState::Error);
     assert_eq!(stage.error().as_deref(), Some("player.stream_failed"));
     assert!(stage.now().error.unwrap().retryable);
-    assert_eq!(stage.now().position, 40.0);
+    assert_eq!(stage.now().position, 270.0);
     assert_eq!(stage.port().loads.len(), 3);
     assert_eq!(stage.asked(), ["stop"]);
+}
+
+/// Each time the stream loads, and takes longer to fail than two minutes.
+#[tokio::test(start_paused = true)]
+async fn a_stream_that_loads_and_does_not_play_on_is_not_tried_for_ever() {
+    let another_quality = PlayerCommand::SetQuality(QualityPref::Height(720));
+    // Seconds that play, a jump of the user, another quality.
+    let rows = [
+        (0, None, None),
+        (1, None, None),
+        (1, Some(400.0), None),
+        (0, None, Some(another_quality)),
+    ];
+    for (seconds, jump, command) in rows {
+        let row = format!("{seconds} {jump:?} {command:?}");
+        let stage = Stage::new();
+        stage.play(request("1")).await;
+        stage.event(PortEvent::Duration(3000.0)).await;
+        stage.event(PortEvent::Position(40.0)).await;
+        stage.event(PortEvent::EndOfFile).await;
+        assert_eq!(stage.engine().resolves.len(), 2, "{row}");
+
+        stage.loaded().await;
+        stage.event(PortEvent::Duration(3000.0)).await;
+        // Where it starts is no progress.
+        stage.event(PortEvent::Position(40.0)).await;
+        stage.plays(seconds).await;
+        if let Some(to) = jump {
+            stage.event(PortEvent::Position(to)).await;
+            stage.event(PortEvent::Seeked(to)).await;
+        }
+        if let Some(command) = command {
+            stage.command(command).await;
+            stage.loaded().await;
+            stage.event(PortEvent::Duration(3000.0)).await;
+        }
+        stage.event(PortEvent::Buffering(true)).await;
+        stage.pass(150.0).await;
+        stage.event(PortEvent::EndOfFile).await;
+
+        let error = stage.error();
+        assert_eq!(error.as_deref(), Some("player.stream_failed"), "{row}");
+        assert_eq!(stage.engine().resolves.len(), 2, "{row}");
+    }
+}
+
+/// The countdown leads to an episode that never plays, and not on through the whole list.
+#[tokio::test(start_paused = true)]
+async fn auto_next_stops_at_an_episode_that_does_not_play() {
+    let stage = Stage::new();
+    stage.play(request("1")).await;
+    stage.ends().await;
+    stage.pass(10.1).await;
+    for _ in 0..2 {
+        assert_eq!(stage.now().episode, episode("2"));
+        stage.loaded().await;
+        stage.event(PortEvent::Buffering(true)).await;
+        stage.pass(150.0).await;
+        stage.event(PortEvent::EndOfFile).await;
+    }
+
+    assert_eq!(stage.error().as_deref(), Some("player.stream_failed"));
+    assert_eq!(stage.engine().resolves.len(), 3);
 }
 
 #[tokio::test(start_paused = true)]

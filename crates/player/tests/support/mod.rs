@@ -439,6 +439,16 @@ impl Stage {
         self.settle().await;
     }
 
+    /// The file plays so many seconds from here on.
+    pub async fn plays(&self, seconds: u32) {
+        let from = self.now().position;
+        for second in 1..=seconds {
+            self.pass(1.0).await;
+            let at = from + f64::from(second);
+            self.event(PortEvent::Position(at)).await;
+        }
+    }
+
     /// The file comes to its end.
     pub async fn ends(&self) {
         self.event(PortEvent::Position(99.9)).await;

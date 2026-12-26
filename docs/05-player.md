@@ -137,6 +137,10 @@ window, is stored as the nearest one.
 Once an episode is left, what the player still says about its file is ignored, the Next key
 included, until the next file is loaded. What it says about itself (closed, volume, speed) counts.
 
+A player that hangs holds up nothing for long. Commands that queued up behind one it did not
+answer within 2 s are left out. Quitting Moonreel overtakes every queued command: the position
+and the sitting are saved first, and only then is the player waited for.
+
 A sitting begins with the first picture and ends with the episode or the session. Nothing is
 recorded before it, so an episode that never loads does not touch a saved position. Each
 sitting is one row in `history_events`, whose `seconds_watched` leaves out pauses and buffering.
@@ -180,10 +184,12 @@ position reached by then, paused if it was paused. The session ID stays the same
 ### When a stream dies mid-play
 
 Stream links expire. If the back end reports a load or network error after playback
-started, Moonreel resolves again once and reloads at the same position. A second failure within
-two minutes ends the session with `player.stream_failed`. A stream that never loads is treated
-the same way and ends with `player.load_failed`. A failure also counts as the second one when
-nothing has played since the first, however long the load took.
+started, Moonreel resolves again once and reloads at the same position. A second failure before
+two more minutes of the episode have played ends the session with `player.stream_failed`. A
+stream that never loads is treated the same way and ends with `player.load_failed`. Only a
+position that moves on by itself counts as playing: not the time that passed, not a load, not a
+jump. A stream can load, show nothing and take minutes to fail, every time, and each round asks
+the source again. Another quality does not change the count, another episode starts anew.
 
 **A broken-off stream looks like a normal end.** mpv 0.35.1 and 0.42 report `end-file` with
 reason `eof` and no error when a server answers 403 or 404 or drops the connection halfway,
