@@ -122,18 +122,22 @@ with its documented silent flags; spike S3 decides).
 ### Linux package commands
 
 Shown on the setup and Tools pages instead of an Install button when the system package
-manager is the right source. Detection reads `/etc/os-release` (`ID`, `ID_LIKE`).
+manager is the right source. Detection reads `/etc/os-release` (`ID`, `ID_LIKE`)
+and leaves out the systems with a read-only root named below.
 
 | Family | Command shown |
 |---|---|
-| Arch, CachyOS, Manjaro, SteamOS desktop | `sudo pacman -S --needed mpv yt-dlp ffmpeg` |
+| Arch, CachyOS, Manjaro | `sudo pacman -S --needed mpv yt-dlp ffmpeg` |
 | Debian, Ubuntu, Mint | `sudo apt install mpv yt-dlp ffmpeg` |
 | Fedora | `sudo dnf install mpv yt-dlp ffmpeg` (ffmpeg may need RPM Fusion; the page says so) |
 | openSUSE | `sudo zypper install mpv yt-dlp ffmpeg` |
 | Other | The three program names and a link to each project's install page |
 
 On SteamOS the root file system is read-only by default, so the AppImage and managed
-downloads are the supported path there; the pacman line is not shown.
+downloads are the supported path there; the pacman line is not shown. The same holds for every
+system that runs from an image: OSTree ones such as Fedora Silverblue and Bazzite
+(`/run/ostree-booted` exists, or `OSTREE_VERSION` is set) and transactional openSUSE
+(`opensuse-microos` in `ID` or `ID_LIKE`, or `VARIANT_ID=transactional`).
 
 ## Packages
 

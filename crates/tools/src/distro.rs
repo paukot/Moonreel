@@ -3,6 +3,8 @@
 //! The command that installs the players where the distribution's own package manager is the
 //! right source (docs/11-platforms-and-packaging.md, Linux package commands).
 
+use std::path::Path;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InstallCommand {
     /// "arch", "debian", "fedora" or "opensuse".
@@ -10,10 +12,22 @@ pub struct InstallCommand {
     pub command: &'static str,
 }
 
-/// For this system. None where there is no such file, which is everywhere but Linux.
+/// For this system. None where there is no `os-release`, which is everywhere but Linux.
 pub async fn install_command() -> Option<InstallCommand> {
-    let os_release = tokio::fs::read_to_string("/etc/os-release").await.ok()?;
-    of_release(&os_release)
+    of_system(Path::new("/")).await
+}
+
+/// For the system whose files are in `root`.
+pub async fn of_system(root: &Path) -> Option<InstallCommand> {
+    // How OSTree marks a system that it has started, whatever `os-release` says.
+    if tokio::fs::try_exists(root.join("run/ostree-booted"))
+        .await
+        .ok()?
+    {
+        return None;
+    }
+    let os_release = tokio::fs::read_to_string(root.join("etc/os-release")).await;
+    of_release(&os_release.ok()?)
 }
 
 /// The distribution's own name comes before those it says it is like.
@@ -25,14 +39,15 @@ pub fn of_release(os_release: &str) -> Option<InstallCommand> {
             .unwrap_or_default()
             .trim_matches(['"', '\''])
     };
-    let id = value("ID");
-    // Its root file system is read-only, so the package manager is not the way in.
-    if id == "steamos" {
+    let names = || std::iter::once(value("ID")).chain(value("ID_LIKE").split_whitespace());
+    // Their root file system is read-only, so the package manager is not the way in.
+    let is_an_image = !value("OSTREE_VERSION").is_empty()
+        || value("VARIANT_ID") == "transactional"
+        || names().any(|name| matches!(name, "steamos" | "opensuse-microos"));
+    if is_an_image {
         return None;
     }
-    std::iter::once(id)
-        .chain(value("ID_LIKE").split_whitespace())
-        .find_map(of_name)
+    names().find_map(of_name)
 }
 
 fn of_name(name: &str) -> Option<InstallCommand> {
