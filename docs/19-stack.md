@@ -47,7 +47,7 @@ Runtime packages:
 | `@tanstack/react-query` | `^5.108` | Cache for everything read from the host | Fixed | Query keys mirror command names. Host events invalidate queries. `networkMode` is `'always'` for queries and mutations: the host is local, and the default would pause them when the machine is offline |
 | `@tanstack/react-virtual` | `^3.15` | Long lists and poster grids | Fixed | |
 | `zustand` | `^5.1` | Small UI stores (input mode, the mirror of the playback session). Toasts live in Base UI's toast manager | Default | One store per feature. Server data never lives here |
-| `i18next`, `react-i18next` | `^27.2`, `^18.0` | Translations | Fixed | [14](14-i18n-and-accessibility.md). Keys are typed through the resource type declaration |
+| `i18next`, `react-i18next` | `^27.2`, `^18.0` | Translations | Fixed | [14](14-i18n-and-accessibility.md). Keys are typed through the resource type declaration. Namespaces load on demand through a few-line backend of the project's own over `import.meta.glob`, so no loader package is needed |
 | `@base-ui/react` | `^1.10` | Unstyled, accessible building blocks for Button, Input, Select, Menu, Switch, Checkbox, Radio, Slider, Tabs, Dialog, Toast, Tooltip, Progress, Popover, Combobox and Scroll area. Base UI has no part for Chip, Banner, Spinner, Skeleton, the nav rail item, the hint bar or the empty state, nor for a button's loading state or the seek bar's buffered range: those are built by hand in `src/components/ui/` | Fixed, **checked** | [D16](17-decisions.md). Imported per component (`@base-ui/react/dialog`). It ships no styles, takes `className` on every part, and exposes state as `data-*` attributes (`data-highlighted`, `data-starting-style`, `data-ending-style`), so enter and exit motion stays plain CSS transitions, as `DESIGN.md` requires. Turned down: writing every primitive by hand (focus traps, typeahead and screen-reader behaviour are where hand-written dialogs and menus go wrong, and Moonreel promises WCAG 2.2 AA); Radix (same shape, slower upkeep); React Aria Components (the most thorough, but its own focus and press handling is the hardest to combine with the spatial navigation in `src/nav/`) |
 | `class-variance-authority`, `clsx`, `tailwind-merge` | `^0.7.1`, `^2.1.1`, `^3.7` | Variants and the `cn()` helper | Fixed | The first two have had no release since 2024; they are small, finished helpers, so that is accepted |
 | `lucide-react` | `^1.96` | Icons | Default | ISC. Imported one icon at a time |
@@ -66,6 +66,8 @@ Development packages:
 | `oxlint`, `oxlint-tsgolint` | `^1.99`, `~7.1.2000` | Lint, including type-aware rules | Fixed | The two packages are versioned apart: tsgolint's number follows the TypeScript line it is built on |
 | `prettier`, `prettier-plugin-tailwindcss` | `^3.10`, `^0.8` | Formatting for TypeScript, CSS, JSON and Markdown; class order | Default | Not run over `docs/`, `skills/` and `DESIGN.md`: it pads their long table cells until nobody can read them. A new codebase written mostly by agents has no "surrounding code" to match, so the format is fixed by a tool from the first commit ([G45](17-decisions.md)). On Tailwind 4 the plugin has to be told the stylesheet (`tailwindStylesheet`), or Moonreel's own tokens are unknown to it |
 | `@tauri-apps/cli` | `^2.13` | `tauri dev`, `tauri build` | Fixed | |
+| `@google/design.md` | `~0.5.0` | `design:lint` | Default | Alpha, so held to its minor version. It lints only; the theme export is the project's own script ([18](18-design-workflow.md#from-designmd-to-code)). Its package states no licence ([13](13-legal-and-distribution.md#licence-exceptions)) |
+| `yaml` | `^2.9` | Reads the front matter of `DESIGN.md` in the design scripts | Default | ISC, no dependencies |
 | `webdriverio` (with the `tauri-driver` crate, 2.2) | `^10.2` | End-to-end runs on a built app | Default | Only if spike S23 passes ([15](15-testing.md)). It needs Node 24.22.1 or newer: raise `engines.node` when it is adopted |
 
 Deliberately absent: a component workshop (Storybook, Ladle), because the gallery is a
@@ -188,7 +190,7 @@ Each is run once, after the last edit, for the areas the change touched.
 | `src/`, scripts, frontend configuration | `npm run lint`, `npm run typecheck`, `npm test`, `npm run format:check` |
 | `engine/` shell files | `sh -n`, ShellCheck, the shell-fixture tests ([15](15-testing.md)) |
 | `src/locales/` | `npm run i18n:check` |
-| `DESIGN.md` | `npm run design:check`, `npm run design:contrast` ([18](18-design-workflow.md)) |
+| `DESIGN.md` | `npm run design:lint`, `npm run design:check`, `npm run design:contrast` ([18](18-design-workflow.md)) |
 | `skills/` or `skills-lock.json` | `npm run skills:check` |
 | A dependency | `cargo deny check`, `npm run licenses:check` |
 

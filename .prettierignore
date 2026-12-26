@@ -12,4 +12,5 @@ skills-lock.json
 .claude/
 .spikes/
 dist/
+src/locales/en-XA/
 target/

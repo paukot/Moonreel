@@ -1,0 +1,6 @@
+{
+  "common.app_name": "The name of the app. Never translated.",
+  "common.version": "The version of the app, such as 1.2.0.",
+  "errors.engine.no_sources.body": "{{mode}} is \"sub\" or \"dub\".",
+  "errors.downloads.disk_full.body": "{{free}} and {{needed}} are sizes that already carry their unit."
+}

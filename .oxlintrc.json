@@ -30,6 +30,15 @@
       }
     ],
     "react-hooks/exhaustive-deps": "error",
+    "react/jsx-no-literals": [
+      "error",
+      {
+        "noStrings": true,
+        "ignoreProps": true,
+        "allowedStrings": [""],
+        "restrictedAttributes": ["aria-label", "title", "placeholder", "alt"]
+      }
+    ],
     "typescript/no-explicit-any": "warn",
     "typescript/no-deprecated": "error"
   },
@@ -38,6 +47,12 @@
       "files": ["src/api/**", "src/test/**", "**/*.test.ts", "**/*.test.tsx"],
       "rules": {
         "no-restricted-imports": "off"
+      }
+    },
+    {
+      "files": ["**/*.test.tsx"],
+      "rules": {
+        "react/jsx-no-literals": "off"
       }
     }
   ]

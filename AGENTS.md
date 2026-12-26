@@ -109,6 +109,8 @@ npm run gen:types && npm run gen:commands      # after a change to what crosses 
 npm run tauri build -- --debug --no-bundle     # the shipped CSP, with dev tools
 npm run lint && npm run typecheck && npm test
 npm run format:check                           # `npm run format` writes
+npm run i18n:check                             # after a change to src/locales/
+npm run design:lint && npm run design:check && npm run design:contrast   # after DESIGN.md
 cargo fmt --all
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo nextest run --workspace --all-features --locked
@@ -164,14 +166,14 @@ npm run skills:check                           # `skills:install` after cloning
 Never edit these by hand. Run the command and commit the result with the change that
 caused it.
 
-| Files                             | Made by                                                                                         |
-| --------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `src/api/bindings/`               | `npm run gen:types`                                                                             |
-| `src/api/commands.generated.ts`   | `npm run gen:commands`                                                                          |
-| `src/api/events.generated.ts`     | `npm run gen:commands`                                                                          |
-| `src/styles/theme.generated.css`  | the theme script ([docs/18-design-workflow.md](docs/18-design-workflow.md#the-generated-theme)) |
-| `package-lock.json`, `Cargo.lock` | npm and Cargo                                                                                   |
-| `skills-lock.json`                | the `skills` tool ([docs/19-stack.md](docs/19-stack.md#agent-skills))                           |
+| Files                             | Made by                                                                                                |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `src/api/bindings/`               | `npm run gen:types`                                                                                    |
+| `src/api/commands.generated.ts`   | `npm run gen:commands`                                                                                 |
+| `src/api/events.generated.ts`     | `npm run gen:commands`                                                                                 |
+| `src/styles/theme.generated.css`  | `npm run design:export` ([docs/18-design-workflow.md](docs/18-design-workflow.md#the-generated-theme)) |
+| `package-lock.json`, `Cargo.lock` | npm and Cargo                                                                                          |
+| `skills-lock.json`                | the `skills` tool ([docs/19-stack.md](docs/19-stack.md#agent-skills))                                  |
 
 ## When documents and reality disagree
 

@@ -16,13 +16,24 @@ src/locales/
     downloads.json  history.json  settings.json  setup.json  engine.json
     trackers.json  notices.json  a11y.json
     errors.json             one entry per error code in 10-errors-and-recovery.md
+    _notes.json             translator notes; no text of the app
+    keyboard.json           layout of the on-screen keyboard, data and not text
   <tag>/…                   same files, same keys
 ```
 
 - Library: i18next with react-i18next. One namespace per file, loaded on demand per
   screen; `common` and `errors` are always loaded.
+  A file arrives with the first string it holds.
 - Language tags are BCP 47 (`pl`, `pt-BR`, `zh-CN`).
 - `en` is the source. Every other language falls back to `en` per key.
+
+**Error texts.** Each code of the [catalogue](10-errors-and-recovery.md#catalogue) has
+`errors.<code>.title`, a short heading, and `errors.<code>.body`, the catalogue's
+message. `errors.<code>.action` is added with the screen that draws the button. A code
+whose message is "none" has no entry. Each module has `errors.<module>.generic`.
+
+**Toast texts.** A toast carries a code. An error code is looked up in `errors`, any
+other code in `notices.json` as `notices.toast.<code>`.
 
 ### Key and message rules
 
@@ -69,9 +80,9 @@ the UI language.
 
 | Command | Does |
 |---|---|
-| `npm run i18n:check` | Fails if a language has a key `en` lacks (plural keys are compared by their base name, since languages have different plural forms), if placeholders differ from `en`, or if `en` has a key no source file uses. Writes completeness into `languages.json`. Runs in CI. |
-| `npm run i18n:pseudo` | Generates `en-XA`: accented, 40 % longer text in brackets. Selectable in development builds to spot hard-coded strings and truncation. |
-| Lint rule | Literal text in JSX and in `aria-label`, `title`, `placeholder` props is an error outside tests. |
+| `npm run i18n:check` | Fails if a language has a key `en` lacks (plural keys are compared by their base name, since languages have different plural forms), if placeholders differ from `en`, or if `en` has a key no source file uses. Keys built at run time (`errors.*`, `host.*`) are excepted from the last rule. It only reads; with `--write` it also writes completeness into `languages.json`. Runs in CI. |
+| `npm run i18n:pseudo` | Writes `en-XA` into `src/locales/`, which Git ignores: accented, 40 % longer text in brackets. Selectable in development builds (`ui.language` = `en-XA`) to spot hard-coded strings and truncation. |
+| Lint rule | `react/jsx-no-literals`: literal text in JSX, and a literal `aria-label`, `title`, `placeholder` or `alt` other than the empty one, is an error outside tests. It does not see a literal put in braces inside one of those four props. |
 
 ### Layout for other languages
 
@@ -92,8 +103,9 @@ language and has reviewed them.
 
 ## Input modes
 
-Moonreel tracks one current input mode and tells the page through
-`moonreel://input/mode`.
+Moonreel tracks one current input mode, kept as `data-input` on the root element. The
+page tells pointer and keyboard apart from its own events. A gamepad is seen only by the
+host, which announces controller mode through `moonreel://input/mode`.
 
 | Mode | Entered when | Effect |
 |---|---|---|

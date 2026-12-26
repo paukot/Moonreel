@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Only src/ is scanned for class names: the documents quote many that the app does not use. */
+@import 'tailwindcss' source('..');
+@import '@fontsource-variable/manrope';
+@import './theme.generated.css';
+
+@layer base {
+  body {
+    @apply bg-canvas font-sans text-body text-text;
+  }
+
+  /* The focus ring of DESIGN.md (Shapes), for everything that can be focused. */
+  :focus-visible,
+  [data-input='keyboard'] :focus {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  [data-input='controller'] :focus {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+}

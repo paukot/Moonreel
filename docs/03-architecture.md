@@ -344,7 +344,7 @@ types.
 | `moonreel://trackers/conflict` | `Conflict` | A conflict needs the user |
 | `moonreel://setup/progress` | `{ tool, phase, received, total }` | Tool download progress |
 | `moonreel://updates/available` | `{ kind: "app" \| "engine", version }` | A newer app or pack exists |
-| `moonreel://input/mode` | `"pointer" \| "keyboard" \| "controller"` | Input mode switches |
+| `moonreel://input/mode` | `"pointer" \| "keyboard" \| "controller"` | The host's view of the input mode changes. The page tells pointer and keyboard apart by itself ([14](14-i18n-and-accessibility.md#input-modes)) |
 | `moonreel://input/gamepad` | `{ button \| axis, value }` | Gamepad input read by the host |
 | `moonreel://notify/toast` | `{ code, params, level }`, `level` being `info`, `success`, `warning` or `danger` | Host-originated toast |
 

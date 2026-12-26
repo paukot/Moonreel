@@ -50,15 +50,16 @@ DESIGN.md ──lint──► ok?
 |---|---|
 | `npm run design:lint` | Runs the DESIGN.md linter on the file: broken token references, missing sections, contrast warnings |
 | `npm run design:export` | Runs `scripts/design-export.mjs`, which writes `src/styles/theme.generated.css` from the front matter |
-| `npm run design:check` | Runs the export to a temp file and fails if it differs from the committed one. Runs in CI, so the theme cannot drift from `DESIGN.md` |
-| `npm run design:contrast` | Recomputes every pair in the contrast tables of `DESIGN.md` and fails if a stated ratio is wrong or below its level |
+| `npm run design:check` | Runs the export in memory and fails if the committed file differs. Runs in CI, so the theme cannot drift from `DESIGN.md` |
+| `npm run design:contrast` | Recomputes every pair in the contrast tables of `DESIGN.md`, see-through backgrounds blended, and fails if a stated ratio is wrong or below its level. A row it cannot read fails too |
 
 **The tool lints; the project exports.** Spike S17
 ([appendix B](appendix-b-open-spikes.md#s17-designmd-tooling)) ran `@google/design.md`
 0.5.0: its linter accepts the file, and its Tailwind export cannot produce the theme
 below. `design:export` is therefore `scripts/design-export.mjs` (read the YAML front
-matter, write this CSS). What is only prose in `DESIGN.md` today (shadows, controller
-sizes, the font fallback stack) moves into the front matter when the script is written.
+matter, write this CSS). Everything it writes is in the front matter, including
+`shadows`, `controller.typography`, `motion.reduced` and the font stack `fonts.sans`.
+The linter warns that it does not know some of these groups; that is expected.
 
 ### The generated theme
 
@@ -70,6 +71,9 @@ namespace creates utilities (`--color-*` → `bg-*`, `text-*`, `border-*`; `--ra
 ```css
 /* src/styles/theme.generated.css — generated from DESIGN.md, do not edit */
 @theme {
+  /* Tailwind's own palette, sizes and curves are dropped. */
+  --color-*: initial; /* and radius, text, shadow, ease */
+
   --color-canvas: #0C1018;
   --color-surface-1: #121722;
   /* … every colors.* token … */
@@ -95,14 +99,16 @@ namespace creates utilities (`--color-*` → `bg-*`, `text-*`, `border-*`; `--ra
 }
 
 :root {
+  color-scheme: dark;
   --duration-fast: 120ms;
   --duration-base: 180ms;
   --duration-slow: 260ms;
 }
 
 [data-theme="light"] {
+  color-scheme: light;
   --color-canvas: #F5F6F9;
-  /* … every colors.light.* token, same names … */
+  /* … every colors.light.* token, same names, and the light shadows … */
 }
 
 [data-input="controller"] {
@@ -115,6 +121,11 @@ namespace creates utilities (`--color-*` → `bg-*`, `text-*`, `border-*`; `--ra
   --duration-fast: 0ms;
   --duration-base: 0ms;
   --duration-slow: 100ms;
+}
+
+/* A style with tabular figures: merged with the size of the same name. */
+@utility text-numeric {
+  font-feature-settings: 'tnum';
 }
 ```
 
@@ -129,6 +140,7 @@ Notes for the builder:
   intended: the first `text-` is the utility, the rest is the token.
 - The root element carries `data-theme`, `data-input` and `data-motion`. Components never
   read the theme in JavaScript.
+- Tailwind scans `src/` alone for class names, so that the documents add none to the build.
 - Component tokens (`components.*` in the front matter) are not exported as utilities.
   They are the specification that `src/components/ui/` is checked against in review.
 

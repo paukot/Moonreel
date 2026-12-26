@@ -37,6 +37,16 @@ export const EXCEPTIONS = [
     license: 'BlueOak-1.0.0',
     reason: 'Build only (below Tailwind’s Vite plugin). Approved on 2026-12-26.',
   },
+  {
+    name: '@google/design.md',
+    license: undefined,
+    reason: 'Development only; the package states no licence. Approved on 2026-12-26.',
+  },
+  {
+    name: 'format',
+    license: undefined,
+    reason: 'MIT, stated only in the old `licenses` field, which the lock file leaves out. Below @google/design.md.',
+  },
 ];
 
 /** Whether an SPDX expression such as `(MIT OR CC0-1.0) AND ISC` can be met by `allowed`. */

@@ -8,7 +8,8 @@ license: GPL-3.0-or-later
 
 Every string a user reads or a screen reader speaks is translatable from the first
 commit, and English ships first (D14). Use this checklist to add, change or translate
-one. No translation code exists yet: these are the rules it must follow.
+one. The set-up is `src/app/i18n.ts`, the words for an error code come from
+`src/app/errorText.ts`, and a new namespace is added to the type declaration in the first.
 
 ## Read first
 
@@ -68,10 +69,10 @@ Rust never produces user text. It sends codes and params; the page supplies the 
 |---|---|---|
 | Errors | A failure crosses IPC as `CommandError { code, params, retryable, detail }`. The page looks up `errors.<code>.title`, `errors.<code>.body` and, if present, `errors.<code>.action` | [10](../../../docs/10-errors-and-recovery.md#principles), [03](../../../docs/03-architecture.md#ipc-contract) |
 | `detail` | English, for logs and the diagnostics view. Never shown as the main message. It and log lines are the only English text Rust produces | [03](../../../docs/03-architecture.md#ipc-contract), [14](../../../docs/14-i18n-and-accessibility.md#rust-never-produces-user-text) |
-| A new code | `errors.json` has one entry per code in the catalogue. Add the catalogue row and the `en/errors.json` entry in the same change. Codes are stable: never rename one, add a new one. The catalogue gives one Message per code and does not say how it divides into `title` and `body` | [10](../../../docs/10-errors-and-recovery.md#catalogue), [14](../../../docs/14-i18n-and-accessibility.md#where-strings-live) |
+| A new code | `errors.json` has one entry per code in the catalogue. Add the catalogue row and the `en/errors.json` entry in the same change. Codes are stable: never rename one, add a new one. `body` is the catalogue's message, `title` a short heading; `action` arrives with the button that shows it | [10](../../../docs/10-errors-and-recovery.md#catalogue), [14](../../../docs/14-i18n-and-accessibility.md#where-strings-live) |
 | Params | The catalogue's Params column names the variables. It writes them as `{tool}`; the locale file uses `{{tool}}`. Params are `string \| number` values for the translated message; numbers and units are formatted with `Intl` in the active locale | [10](../../../docs/10-errors-and-recovery.md#catalogue), [03](../../../docs/03-architecture.md#ipc-contract), [14](../../../docs/14-i18n-and-accessibility.md#key-and-message-rules) |
 | Unknown code | The page shows `errors.<module>.generic` and the code in small print, so `errors.json` needs a `generic` entry for every module in the catalogue | [10](../../../docs/10-errors-and-recovery.md#principles) |
-| Host toasts | Arrive as `moonreel://notify/toast` with `{ code, params, level }`: a code, never text. The documents do not say which file holds a toast code's text | [03](../../../docs/03-architecture.md#events), [14](../../../docs/14-i18n-and-accessibility.md#rust-never-produces-user-text) |
+| Host toasts | Arrive as `moonreel://notify/toast` with `{ code, params, level }`: a code, never text. An error code's text is in `errors`, any other code's in `notices.json` as `toast.<code>` | [03](../../../docs/03-architecture.md#events), [14](../../../docs/14-i18n-and-accessibility.md#rust-never-produces-user-text) |
 | Tray menu, OS notifications, native dialog titles, mpv `show-text` hints | `host.*` keys in `common.json`. The page sends them with `app_set_host_strings(map)` on start and on every language change; the host keeps them in memory and in the setting `ui.host_strings`. Never an English literal in Rust | [14](../../../docs/14-i18n-and-accessibility.md#strings-used-outside-the-page) |
 | The mpv `show-text` hint | Accepted by mpv on Linux (spike S4). Windows and macOS are unproven | [S4](../../../docs/appendix-b-open-spikes.md#s4-mpv-control-socket) |
 
