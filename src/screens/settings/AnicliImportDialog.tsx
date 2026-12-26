@@ -37,7 +37,7 @@ function Headline({ preview: { file, found, shows, added, updated, episodes, ski
   return (
     <>
       <p>{t('anicli.found', { count: shows, file })}</p>
-      {shows > 0 && !added && !updated && !episodes && <p>{t('anicli.nothing')}</p>}
+      {shows > 0 && !added && !updated && !episodes && <p>{t('anicli.nothing', { count: shows })}</p>}
     </>
   );
 }
@@ -105,7 +105,7 @@ function toastOf({
 
   if (parts.length) return done(i18next.t('settings:library.import.summary', { parts: listed(parts) }));
   if (!found) return nothing(i18next.t('settings:anicli.missing', { file }));
-  if (shows) return done(i18next.t('settings:anicli.nothing'));
+  if (shows) return done(i18next.t('settings:anicli.nothing', { count: shows }));
   return nothing(
     skipped.length ? i18next.t('settings:anicli.unusable', { file }) : i18next.t('settings:anicli.empty', { file }),
   );

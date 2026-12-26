@@ -262,6 +262,26 @@ it('shows no failure of an earlier opening while it reads again', async () => {
   expect(within(again).queryByRole('button', { name: 'Retry' })).toBeNull();
 });
 
+it('speaks of one show as one', async () => {
+  const one = { ...anicliFixture, shows: 1, added: 0, updated: 0, unchanged: 1, episodes: 0, skipped: [] };
+  let preview: typeof anicliFixture = one;
+  open(undefined, { history_import_anicli: () => preview });
+  const user = await press('Import history…');
+  const box = await dialog();
+  await within(box).findByText('This show is here already.');
+  await user.click(within(box).getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Import ani-cli history' })).toBeNull());
+
+  // The file has lost all but one line by the time the button is pressed.
+  preview = anicliFixture;
+  await user.click(screen.getByRole('button', { name: 'Import history…' }));
+  const button = await within(await dialog()).findByRole('button', { name: 'Import 13 shows' });
+  preview = one;
+  await user.click(button);
+
+  await screen.findAllByText('This show is here already.');
+});
+
 const nothing = { added: 0, updated: 0, episodes: 0 };
 
 it.each([
