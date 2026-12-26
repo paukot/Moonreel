@@ -338,19 +338,24 @@ async fn other_arguments_need_another_mpv() {
 
 #[tokio::test]
 async fn an_mpv_that_does_not_start_is_an_error_and_leaves_nothing() {
-    for (mode, reason) in [
-        ("ends at once", "mpv ended at once"),
-        ("no socket", "no control socket: "),
+    for (mode, reason, waits_for_a_timer) in [
+        ("ends at once", "mpv ended at once", false),
+        ("no socket", "no control socket: ", true),
     ] {
         let setup = Setup::with(mode, env!("CARGO_BIN_EXE_fake-mpv").into());
         // The version check runs on the real clock.
         assert!(setup.mpv.info().await.available);
-        tokio::time::pause();
+        // A paused clock jumps ahead while a real process takes its time to end.
+        if waits_for_a_timer {
+            tokio::time::pause();
+        }
 
         let PortError(error) = setup.mpv.load(media("plays")).await.err().unwrap();
 
         assert!(error.starts_with(reason), "{error}");
-        tokio::time::resume();
+        if waits_for_a_timer {
+            tokio::time::resume();
+        }
         // Returns once every process is gone.
         setup.processes.shutdown().await;
     }
