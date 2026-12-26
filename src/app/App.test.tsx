@@ -2,7 +2,7 @@
 // The app as a whole: what the shell shows, where it goes and what it tells the host.
 import { emit } from '@tauri-apps/api/event';
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18next from 'i18next';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -409,4 +409,21 @@ it('holds the chosen theme and size in the gallery, and gives them back on leavi
 
   await act(() => router.navigate('/search'));
   await waitFor(() => expect([root.theme, root.input]).toEqual(['dark', undefined]));
+});
+
+it('adds nothing to the history for a click on the rail at a page of that screen', async () => {
+  installMocks();
+  const user = userEvent.setup();
+  const router = openApp('/');
+  await heading('Home');
+  const rail = screen.getByRole('navigation', { name: 'Main' });
+  await user.click(within(rail).getByRole('link', { name: 'Settings' }));
+  const page = await screen.findByRole('heading', { level: 2, name: 'Library' });
+
+  await user.click(within(rail).getByRole('link', { name: 'Settings' }));
+
+  // The page is not built anew, and one step back leaves Settings.
+  expect(screen.getByRole('heading', { level: 2, name: 'Library' })).toBe(page);
+  await act(() => router.navigate(-1));
+  expect(router.state.location.pathname).toBe('/');
 });
