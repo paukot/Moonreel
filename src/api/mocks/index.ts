@@ -8,12 +8,15 @@ import type { ResultGuess } from '../bindings/ResultGuess';
 import type { SourceShow } from '../bindings/SourceShow';
 import type { WantedShow } from '../bindings/WantedShow';
 import type { CommandName } from '../commands.generated';
-import { homeFixture, matchFixture, metadataFixture, rematchFixture } from './catalog';
+import { matchFixture, metadataFixture, rematchFixture } from './catalog';
 import { engineStatusFixture, episodesFixture, searchFixture, selfTestFixture } from './engine';
 import { libraryMock } from './library';
 import { playerMock, type PlayerScene } from './player';
 import poster from './poster.svg';
 import { settingsFixture } from './settings';
+
+/** The commands of the window that src/api/window.ts uses. */
+type WindowCommand = `plugin:window|${'show' | 'is_fullscreen' | 'set_fullscreen'}`;
 
 export type Answers = Record<string, (args: Record<string, unknown>) => unknown>;
 
@@ -28,6 +31,7 @@ export function installMocks(
   pictures = true,
 ): void {
   let settings = settingsFixture;
+  let fullscreen = false;
   const host = {
     app_bootstrap: (): Bootstrap => ({ version: '0.0.0-mock', settings, engine: engineStatusFixture }),
     app_log: ({ level, message }) => {
@@ -37,7 +41,6 @@ export function installMocks(
     // A browser tab is closed by its user.
     app_quit: () => null,
     app_set_host_strings: () => null,
-    catalog_home: () => homeFixture,
     catalog_identify: () => 5,
     catalog_match_results: ({ results }) => matchFixture(results as SourceShow[]),
     catalog_open_result: ({ guess }): WantedShow => ({ anilist: (guess as ResultGuess).anilist_id }),
@@ -63,9 +66,14 @@ export function installMocks(
       settings = { ...settings, [String(key)]: value };
       return null;
     },
-    // A browser has no window of its own to show.
+    // A browser has no window of its own to show, or to make fill the screen.
     'plugin:window|show': () => null,
-  } satisfies Record<CommandName | 'plugin:window|show', (args: Record<string, unknown>) => unknown>;
+    'plugin:window|is_fullscreen': () => fullscreen,
+    'plugin:window|set_fullscreen': ({ value }) => {
+      fullscreen = value === true;
+      return null;
+    },
+  } satisfies Record<CommandName | WindowCommand, (args: Record<string, unknown>) => unknown>;
 
   mockWindows('main');
   // A browser has nothing that answers the image protocol: every picture is this one, or one

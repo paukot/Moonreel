@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// A title over one row of cards that scrolls sideways (DESIGN.md, Rails). Only what is near
+// the view is drawn.
+import { defaultRangeExtractor, useVirtualizer, type Range, type Rect } from '@tanstack/react-virtual';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useContext, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, useLocation } from 'react-router';
+import { CARD } from './card';
+import { ListSize } from './listSize';
+import { useRailStore } from './railStore';
+import { cn } from './ui/cn';
+import { IconButton } from './ui/IconButton';
+import { useHeldFocus } from './useHeldFocus';
+
+/** Cards drawn beyond the view on each side, so that focus always has where to go. */
+const OVERSCAN = 3;
+
+export function Rail<T>({
+  id,
+  title,
+  to,
+  items,
+  keyOf,
+  empty,
+  frame,
+  children,
+}: {
+  id: string;
+  title: string;
+  /** Where the title leads: the whole list. */
+  to?: string;
+  items: readonly T[];
+  keyOf: (item: T) => string;
+  /** Said instead of the row while nothing is left of it. */
+  empty?: string;
+  /** Puts something around the row, such as a filter. */
+  frame?: (row: ReactNode) => ReactNode;
+  children: (item: T) => ReactNode;
+}) {
+  const { t } = useTranslation('a11y');
+  const heading = useId();
+  const { key: visit } = useLocation();
+  const place = `${visit} ${id}`;
+  const scroller = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const size = useContext(ListSize);
+  const [focused, setFocused] = useState<string>();
+  const focusedAt = focused === undefined ? -1 : items.findIndex((item) => keyOf(item) === focused);
+
+  const [held, holding] = useHeldFocus();
+  const stood = useRef(-1);
+  const giveBack = useEffectEvent(() => {
+    const at = focusedAt >= 0 ? focusedAt : Math.min(stood.current, items.length - 1);
+    if (focusedAt >= 0) stood.current = focusedAt;
+    if (held.current && at >= 0 && document.activeElement === document.body) {
+      const item = list.current?.querySelector(`[aria-posinset="${at + 1}"]`);
+      item?.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true });
+    }
+  });
+  useLayoutEffect(() => giveBack(), [items, focusedAt]);
+
+  // It hands out functions that must not be memoised, which nothing here does.
+  // oxlint-disable-next-line react/incompatible-library
+  const virtualizer = useVirtualizer({
+    horizontal: true,
+    count: items.length,
+    getScrollElement: () => scroller.current,
+    estimateSize: () => CARD.width,
+    gap: CARD.gap,
+    overscan: OVERSCAN,
+    initialOffset: () => useRailStore.getState().left[place] ?? 0,
+    // The focused card stays, or a scroll with the pointer would drop the focus.
+    rangeExtractor: (range: Range) => {
+      const cards = defaultRangeExtractor(range);
+      if (focusedAt < 0 || focusedAt >= range.count || cards.includes(focusedAt)) return cards;
+      return [...cards, focusedAt].sort((a, b) => a - b);
+    },
+    // A test names the room, which has no layout of its own to measure.
+    ...(size && {
+      initialRect: size,
+      observeElementRect: (_: unknown, report: (rect: Rect) => void) => {
+        report(size);
+        return () => {};
+      },
+    }),
+  });
+
+  const offset = virtualizer.scrollOffset ?? 0;
+  const width = virtualizer.scrollRect?.width ?? 0;
+  const before = offset > 1;
+  const after = offset + width < virtualizer.getTotalSize() - 1;
+  const page = (direction: -1 | 1) =>
+    scroller.current?.scrollBy({ left: direction * Math.max(CARD.width, width - CARD.width) });
+
+  let drawnTo = 0;
+  const row = (
+    <div className="group/rail relative">
+      <div
+        ref={scroller}
+        // Room for the ring and the growth of a focused card. No scrollbar: the arrows are
+        // the pointer's way along, and a key moves the row by moving the focus.
+        className={cn(
+          '-m-2 scrollbar-none overflow-x-auto p-2',
+          before && 'mask-l-from-[calc(100%-(--spacing(6)))]',
+          after && 'mask-r-from-[calc(100%-(--spacing(6)))]',
+        )}
+        onScroll={({ currentTarget }) =>
+          useRailStore.setState(({ left }) => ({ left: { ...left, [place]: currentTarget.scrollLeft } }))
+        }
+      >
+        <div
+          ref={list}
+          role="list"
+          aria-labelledby={heading}
+          className="flex items-stretch"
+          style={{ width: virtualizer.getTotalSize(), minHeight: CARD.height }}
+          {...holding}
+        >
+          {virtualizer.getVirtualItems().map((card) => {
+            const gap = card.start - drawnTo;
+            drawnTo = card.end;
+            const item = items[card.index];
+            return (
+              <div
+                key={keyOf(item)}
+                role="listitem"
+                aria-setsize={items.length}
+                aria-posinset={card.index + 1}
+                data-index={card.index}
+                ref={size ? undefined : virtualizer.measureElement}
+                className="shrink-0"
+                style={{ marginInlineStart: gap }}
+                onFocus={() => setFocused(keyOf(item))}
+              >
+                {children(item)}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      {/* For the pointer only: a key moves the row by moving the focus. */}
+      {before && (
+        <IconButton
+          label={t('scroll_back')}
+          icon={<ChevronLeft />}
+          variant="on-video"
+          tabIndex={-1}
+          onClick={() => page(-1)}
+          className="absolute start-1 top-24 opacity-0 group-hover/rail:opacity-100"
+        />
+      )}
+      {after && (
+        <IconButton
+          label={t('scroll_forward')}
+          icon={<ChevronRight />}
+          variant="on-video"
+          tabIndex={-1}
+          onClick={() => page(1)}
+          className="absolute end-1 top-24 opacity-0 group-hover/rail:opacity-100"
+        />
+      )}
+    </div>
+  );
+  const body = items.length === 0 && empty ? <p className="text-text-secondary">{empty}</p> : row;
+
+  return (
+    <section className="flex min-w-0 flex-col gap-3">
+      <h2 id={heading} className="text-title wrap-anywhere">
+        {to ? (
+          <Link to={to} className="rounded-sm hover:underline">
+            {title}
+          </Link>
+        ) : (
+          title
+        )}
+      </h2>
+      {frame ? frame(body) : body}
+    </section>
+  );
+}

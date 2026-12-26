@@ -18,9 +18,12 @@ export interface DialogProps {
   busy?: boolean;
   /** Focus starts on the last button, where the first one is not the safe one. */
   focusPrimary?: boolean;
+  /** Where the focus goes on closing, for a dialog whose opener may be gone by then. */
+  returnFocus?: () => HTMLElement | null;
 }
 
-export function Dialog({ open, onOpenChange, trigger, title, children, actions, busy, focusPrimary }: DialogProps) {
+export function Dialog(props: DialogProps) {
+  const { open, onOpenChange, trigger, title, children, actions, busy, focusPrimary, returnFocus } = props;
   const buttons = useRef<HTMLDivElement>(null);
   const [scrolls, setScrolls] = useState(false);
   // WebKit does not focus a box because it scrolls, so the keyboard could not scroll the text.
@@ -49,6 +52,7 @@ export function Dialog({ open, onOpenChange, trigger, title, children, actions, 
             const all = buttons.current?.querySelectorAll('button');
             return all?.[focusPrimary ? all.length - 1 : 0] ?? true;
           }}
+          finalFocus={returnFocus && (() => returnFocus() ?? true)}
           className="fixed top-1/2 left-1/2 flex max-h-4/5 w-120 max-w-11/12 -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-lg bg-surface-4 p-6 wrap-anywhere text-text shadow-dialog transition-opacity duration-(--duration-slow) ease-standard data-ending-style:opacity-0 data-ending-style:ease-exit data-starting-style:opacity-0 light:border light:border-border"
         >
           <BaseDialog.Title className="text-title">{title}</BaseDialog.Title>

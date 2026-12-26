@@ -32,7 +32,7 @@ use crate::results::{Missing, Offers};
 
 pub use connection::Connection;
 pub use error::CatalogError;
-pub use home::{CatalogHome, HomeList};
+pub use home::{CatalogHome, ContinueCard, HomeList, HomeLocal, HomeShow};
 pub use identity::{Moves, Rematch, Source};
 pub use images::{Image, ImageRoute};
 pub use matcher::{Candidate, Match, find_match};
@@ -73,6 +73,11 @@ pub struct Catalog {
 }
 
 impl Catalog {
+    /// Every report of whether a request got to AniList.
+    pub fn reach(&self) -> watch::Receiver<bool> {
+        self.anilist.reach()
+    }
+
     /// Asks nobody.
     pub fn new(parts: CatalogParts) -> Self {
         let connection = Connection::new(parts.http);

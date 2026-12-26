@@ -148,6 +148,7 @@ fn start(app: &mut App) -> tauri::Result<()> {
     state.start_catalog(paths.images(), &overrides);
     let told = tauri::async_runtime::block_on(state.start_services(places, &overrides));
     app.manage(state);
+    report_the_connection(app.handle());
     tidy_the_catalog(app.handle().clone());
     let state = app.state::<AppState>();
     if let (Ok(engine), Ok(player), Some(told)) = (state.engine(), state.player(), told) {
@@ -164,6 +165,17 @@ fn start(app: &mut App) -> tauri::Result<()> {
         WebviewWindowBuilder::from_config(app.handle(), window)?.build()?;
     }
     Ok(())
+}
+
+/// From the two that make requests the page is waiting for.
+fn report_the_connection(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if let Ok(engine) = state.engine() {
+        events::forward_connection(app, engine.reach());
+    }
+    if let Ok(catalog) = state.catalog() {
+        events::forward_connection(app, catalog.reach());
+    }
 }
 
 /// Beside the start, which does not wait for it.

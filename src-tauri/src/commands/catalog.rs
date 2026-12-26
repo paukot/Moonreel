@@ -2,16 +2,14 @@
 
 //! What the pages know about shows before anything is asked of the source.
 
-use moonreel_catalog::{
-    CatalogHome, MatchedResults, Rematch, ResultGuess, ShowInfo, display_title,
-};
+use moonreel_catalog::{CatalogHome, HomeLocal, MatchedResults, Rematch, ResultGuess, ShowInfo};
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{
     AnilistId, EpisodeNumber, LocalId, SourceRef, SourceRefKind, SourceShow,
 };
 use moonreel_engine::{EngineError, WantedShow};
 use moonreel_player::rules;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::State;
 use ts_rs::TS;
 
@@ -32,6 +30,8 @@ pub struct CatalogShow {
     local_id: Option<LocalId>,
     /// Empty when no search has named the show.
     title: String,
+    /// What the source calls the show, for "Wrong show?".
+    source_title: Option<String>,
     source_ref: Option<SourceRef>,
     /// Those that were played, the last one first.
     episodes: Vec<CatalogEpisode>,
@@ -58,6 +58,38 @@ pub struct CatalogEpisode {
     resume_at: Option<f64>,
 }
 
+/// Which half of Home is asked for. They fail apart: AniList being away must not take
+/// Continue watching with it.
+#[derive(Debug, Clone, Copy, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum HomePart {
+    Local,
+    Listings,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+#[serde(untagged)]
+pub enum Home {
+    Local(HomeLocal),
+    Listings(CatalogHome),
+}
+
+/// From the database. With `refresh`, AniList is asked first for the old lists.
+pub async fn home(state: &AppState, part: HomePart, refresh: bool) -> Result<Home, CommandError> {
+    let catalog = state.catalog()?;
+    Ok(match part {
+        HomePart::Local => Home::Local(catalog.local_home().await?),
+        HomePart::Listings => {
+            if refresh {
+                catalog.refresh_home().await?;
+            }
+            Home::Listings(catalog.home().await?)
+        }
+    })
+}
+
 /// From the database. With `refresh`, AniList is asked first for what is old.
 pub async fn show(
     state: &AppState,
@@ -74,20 +106,9 @@ pub async fn show(
             let cached = catalog.show(id).await?;
             let settings = state.settings();
             let source = database.latest_source(id).await?;
-            let named = cached
-                .info
-                .as_ref()
-                .and_then(|info| display_title(&info.data, settings.title_language));
-            let title = match named {
-                Some(title) => title.into(),
-                None => match database.show_title(id).await? {
-                    Some(title) => title,
-                    None => source
-                        .as_ref()
-                        .and_then(|row| row.source_title.clone())
-                        .unwrap_or_default(),
-                },
-            };
+            let title = catalog
+                .title(id, cached.info.as_ref(), source.as_ref())
+                .await?;
             let threshold = settings.watched_threshold;
             let episodes = database
                 .show_progress(id)
@@ -109,6 +130,7 @@ pub async fn show(
                 anilist_id: Some(id),
                 local_id: None,
                 title,
+                source_title: source.as_ref().and_then(|row| row.source_title.clone()),
                 needs_check: source.as_ref().is_some_and(|row| row.needs_check),
                 source_ref: source.and_then(|row| row.bridge().or_else(|| row.fallback())),
                 episodes,
@@ -131,6 +153,12 @@ pub async fn show(
             Ok(CatalogShow {
                 anilist_id: None,
                 local_id: Some(id),
+                source_title: match &address.kind {
+                    SourceRefKind::Fallback { title, .. } if !title.is_empty() => {
+                        Some(title.clone())
+                    }
+                    _ => None,
+                },
                 title,
                 source_ref: Some(address),
                 episodes: Vec::new(),
@@ -180,21 +208,14 @@ pub async fn catalog_show(
     guarded(self::show(&state, show, refresh.unwrap_or(false))).await
 }
 
-/// The trending and season lists of Home. With `refresh`, AniList is asked first for the old
-/// ones.
+/// Home: with `local` what is on this computer, with `listings` the trending and season lists.
 #[tauri::command]
 pub async fn catalog_home(
     state: State<'_, AppState>,
+    part: HomePart,
     refresh: Option<bool>,
-) -> Result<CatalogHome, CommandError> {
-    guarded(async {
-        let catalog = state.catalog()?;
-        if refresh.unwrap_or(false) {
-            catalog.refresh_home().await?;
-        }
-        Ok(catalog.home().await?)
-    })
-    .await
+) -> Result<Home, CommandError> {
+    guarded(home(&state, part, refresh.unwrap_or(false))).await
 }
 
 /// Which AniList shows the results of a search are. Answers without AniList too, and ends the

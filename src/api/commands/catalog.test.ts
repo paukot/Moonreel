@@ -16,7 +16,7 @@ describe('the catalog commands', () => {
   const guess = { anilist_id: 3, confidence: 0.95, tentative: false };
   const calls = {
     catalog_show: () => commands.catalog_show(local),
-    catalog_home: () => commands.catalog_home(),
+    catalog_home: () => commands.catalog_home('local'),
     catalog_match_results: () => commands.catalog_match_results(searchFixture),
     catalog_open_result: () => commands.catalog_open_result(unnamed, guess),
     catalog_identify: () => commands.catalog_identify(7),
@@ -53,7 +53,7 @@ describe('the catalog commands', () => {
 
     expect(sent).toEqual([
       ['catalog_show', { show: local }],
-      ['catalog_home', {}],
+      ['catalog_home', { part: 'local' }],
       ['catalog_match_results', { results: searchFixture }],
       ['catalog_open_result', { result: unnamed, guess }],
       ['catalog_identify', { localId: 7 }],

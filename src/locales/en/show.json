@@ -108,5 +108,29 @@
     "dismiss": "Not now",
     "count_one": "Mark {{count}} earlier episode as watched too?",
     "count_other": "Mark {{count}} earlier episodes as watched too?"
+  },
+  "match_to_anilist": "Match to AniList",
+  "wrong_show": {
+    "menu": "Wrong show?",
+    "title": "Is this the right show?",
+    "source_calls": "The source calls it",
+    "matched_to": "Moonreel matched it to",
+    "not_matched": "No AniList entry yet",
+    "change": "What to change",
+    "entry": "Pick a different AniList entry",
+    "first_entry": "Pick an AniList entry",
+    "result": "Pick a different source result",
+    "anilist_field": "Title on AniList",
+    "source_field": "Title at the source",
+    "search": "Search",
+    "entries": "AniList entries",
+    "results": "Source results",
+    "current": "Current match",
+    "none": "Nothing found for “{{query}}”.",
+    "confirm": "The watched episodes, history and list entry that came with this match move to “{{title}}”. What was there before the match stays where it was.",
+    "confirm_action": "Move and save",
+    "back": "Back",
+    "save": "Save",
+    "no_address": "The source’s results have changed, so the entry cannot be changed. Pick a source result instead."
   }
 }

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+import { useConnectionStore } from '../app/connection';
 import { startI18n } from '../app/i18n';
+import { useRailStore } from '../components/railStore';
+import { useHomeStore } from '../features/home/home';
 import { usePlayerStore } from '../features/player/store';
 import { useShowStore } from '../features/show/store';
 
@@ -31,4 +34,7 @@ afterEach(() => {
   // The stores outlive a rendered app, as they would a screen.
   usePlayerStore.setState(usePlayerStore.getInitialState(), true);
   useShowStore.setState(useShowStore.getInitialState(), true);
+  useConnectionStore.setState(useConnectionStore.getInitialState(), true);
+  useHomeStore.setState(useHomeStore.getInitialState(), true);
+  useRailStore.setState(useRailStore.getInitialState(), true);
 });

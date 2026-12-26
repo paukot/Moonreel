@@ -358,6 +358,9 @@ CREATE TABLE settings (
   one are listed after the others with their next airing time, and shows with status
   `completed` or `dropped` are left out. So is a `FINISHED` show whose last episode was
   watched, and a show in `continue_hidden` until it has progress newer than `hidden_at`.
+  The target is **new** when it aired after the last watched episode was finished: its air
+  time is worked out from `next_airing_at` and `next_airing_episode`, one episode a week,
+  for whole numbers only.
 - **Changing a show's ID** (a corrected match, [08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist))
   moves its rows in one transaction ([G56](17-decisions.md)), but only if they came with the
   guess ([G57](17-decisions.md)). A row came with it when it is not older than

@@ -2,6 +2,7 @@
 // What is said about a show in words: its title and the facts of it (docs/02, Conventions
 // and Show page).
 import i18next from 'i18next';
+import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
 import type { ShowInfo } from '../../api/bindings/ShowInfo';
 import type { TitleLanguage } from '../../api/bindings/TitleLanguage';
 import { timeUntil } from '../time';
@@ -21,6 +22,14 @@ export function titleLang(title: string): 'ja' | 'ko' | undefined {
 }
 
 // Named in full, so that the check of the translation files finds them.
+export const LIST_STATUSES = {
+  watching: 'common:list_status.watching',
+  planning: 'common:list_status.planning',
+  completed: 'common:list_status.completed',
+  paused: 'common:list_status.paused',
+  dropped: 'common:list_status.dropped',
+} as const satisfies Record<LibraryStatus, string>;
+
 const FORMATS = {
   TV: 'show:format.tv',
   MOVIE: 'show:format.movie',

@@ -3,5 +3,7 @@
   "search": "Search",
   "dismiss": "Dismiss",
   "notifications": "Notifications",
-  "watch_progress": "Watch progress"
+  "watch_progress": "Watch progress",
+  "scroll_back": "Scroll back",
+  "scroll_forward": "Scroll forward"
 }

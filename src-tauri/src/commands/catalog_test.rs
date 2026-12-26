@@ -7,11 +7,12 @@ use moonreel_common::ids::{
 };
 use moonreel_engine::WantedShow;
 use moonreel_storage::settings::SettingsDefaults;
-use moonreel_storage::{Guess, LibraryRules, Position, ShowData};
+use moonreel_storage::{Guess, LibraryRules, LibraryStatus, Position, ShowData};
 use serde_json::json;
 use tauri::async_runtime::block_on;
 use tempfile::TempDir;
 
+use super::HomePart;
 use crate::logging::Logging;
 use crate::overrides::Overrides;
 use crate::state::AppState;
@@ -228,4 +229,53 @@ fn a_show_comes_with_its_list_and_with_whether_its_entry_was_a_guess() {
         json!({ "status": "watching", "progress": 1 })
     );
     assert_eq!(shown["needs_check"], true);
+}
+
+#[test]
+fn home_lists_what_is_on_this_computer_without_anilist() {
+    let folder = TempDir::new().unwrap();
+    let state = open(folder.path());
+    let database = state.database().unwrap();
+    block_on(database.remember_shows(&[found("Lantern")], 1)).unwrap();
+    let position = Position {
+        seconds: 400.0,
+        duration: Some(1000.0),
+        mode: Mode::Sub,
+    };
+    let now = moonreel_common::time::unix_now();
+    let episode = EpisodeNumber("2".into());
+    block_on(database.put_position(SHOW, &episode, position, now)).unwrap();
+    let planned = AnilistId(9);
+    block_on(database.set_library_status(planned, LibraryStatus::Planning, now)).unwrap();
+
+    let home = block_on(super::home(&state, HomePart::Local, false)).unwrap();
+
+    let home = serde_json::to_value(home).unwrap();
+    assert_eq!(
+        home["continue_watching"],
+        json!([{
+            "show": { "anilist_id": 7, "title": "Lantern", "info": null },
+            "episode": "2",
+            "position": 400.0,
+            "duration": 1000.0,
+            "mode": "sub",
+            "new": false,
+        }])
+    );
+    assert_eq!(
+        home["planned"],
+        json!([{ "anilist_id": 9, "title": "", "info": null }])
+    );
+}
+
+#[test]
+fn a_listing_that_cannot_be_fetched_leaves_the_local_half() {
+    let folder = TempDir::new().unwrap();
+    let state = open(folder.path());
+
+    let asked = block_on(super::home(&state, HomePart::Listings, true));
+    let local = block_on(super::home(&state, HomePart::Local, false));
+
+    assert_eq!(asked.unwrap_err().code, "catalog.network");
+    assert!(local.is_ok());
 }

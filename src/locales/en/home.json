@@ -1,0 +1,25 @@
+{
+  "title": "Home",
+  "continue": "Continue watching",
+  "season": "Airing this season",
+  "trending": "Trending now",
+  "watchlist": "From your watchlist",
+  "episode": "Ep {{episode}}",
+  "minutes_left_one": "Ep {{episode}} · {{count}} min left",
+  "minutes_left_other": "Ep {{episode}} · {{count}} min left",
+  "new_episode": "Ep {{episode}} · new",
+  "airs": "Ep {{episode}} {{when}}",
+  "aired": "Ep {{episode}} aired",
+  "waiting": "Waiting for the next episode",
+  "day": "Day of the week",
+  "all_days": "All",
+  "nothing_airs": "Nothing airs on {{day}}.",
+  "empty": "Search for a show to start",
+  "menu": {
+    "play": "Play episode {{episode}}",
+    "open": "Open show",
+    "watchlist": "Watchlist",
+    "mark": "Mark episode {{episode}} as watched",
+    "remove": "Remove from Continue watching"
+  }
+}

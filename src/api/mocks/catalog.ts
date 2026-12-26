@@ -2,6 +2,8 @@
 import type { CatalogEpisode } from '../bindings/CatalogEpisode';
 import type { CatalogHome } from '../bindings/CatalogHome';
 import type { CatalogShow } from '../bindings/CatalogShow';
+import type { ContinueCard } from '../bindings/ContinueCard';
+import type { HomeShow } from '../bindings/HomeShow';
 import type { MatchedResults } from '../bindings/MatchedResults';
 import type { Relation } from '../bindings/Relation';
 import type { Rematch } from '../bindings/Rematch';
@@ -90,12 +92,61 @@ const UNLISTED: Record<number, string> = {
   3: 'The Lantern Keeper: The Long Night',
   4: 'Harbour Lights',
   5: 'Paper Harbour',
+  21: 'Tide Tables',
+  22: 'Signal Fire',
+  23: 'The Quiet Quay',
 };
 
-export const homeFixture: CatalogHome = {
-  trending: { shows: [showInfoFixture(1, 'The Lantern Keeper')], fetched_at: 1_790_000_000, stale: false },
-  season: { shows: [], fetched_at: null, stale: true },
+/** A show of an AniList list, airing at so many seconds from now where that is given. */
+function listed(anilist: number, airs?: { episode: number; in: number }): ShowInfo {
+  const title = searchFixture.find((result) => result.anilist_id === anilist)?.title ?? UNLISTED[anilist];
+  const info = { ...showInfoFixture(anilist, title), ...DETAILS[anilist]?.() };
+  if (!airs) return info;
+  return {
+    ...info,
+    status: 'RELEASING',
+    next_airing_episode: airs.episode,
+    next_airing_at: Math.floor(Date.now() / 1000) + airs.in,
+  };
+}
+
+/** The trending and season lists as AniList last gave them. */
+export function listingsFixture(): CatalogHome {
+  const fetched_at = Math.floor(Date.now() / 1000);
+  return {
+    trending: {
+      shows: [listed(1), listed(2), listed(21, { episode: 3, in: 5 * DAY_S }), listed(22, { episode: 7, in: -3600 })],
+      fetched_at,
+      stale: false,
+    },
+    season: {
+      shows: [
+        listed(2),
+        listed(21, { episode: 3, in: 5 * DAY_S }),
+        listed(22, { episode: 7, in: -3600 }),
+        listed(23, { episode: 1, in: 9 * DAY_S }),
+      ],
+      fetched_at,
+      stale: false,
+    },
+  };
+}
+
+export const homeShowFixture = (anilist: number): HomeShow => {
+  const info = listed(anilist);
+  return { anilist_id: anilist, title: info.title_english ?? '', info };
 };
+
+/** In the middle of a show, at a new episode of another, and waiting for one of a third. */
+export function continueFixture(): ContinueCard[] {
+  const card = { position: 0, duration: null, mode: 'sub' as const, new: false };
+  const waiting = listed(4, { episode: 6, in: 3 * DAY_S });
+  return [
+    { ...card, show: homeShowFixture(1), episode: '2', position: 42, duration: 90 },
+    { ...card, show: homeShowFixture(2), episode: '4', new: true },
+    { ...card, show: { anilist_id: 4, title: waiting.title_english ?? '', info: waiting }, episode: null },
+  ];
+}
 
 /** What AniList has under a title that fits more than one show. */
 export const metadataFixture: ShowInfo[] = [
@@ -127,11 +178,25 @@ export function rematchFixture(show: WantedShow, to: Rematch): WantedShow {
   return local_id === null ? show : { local: local_id };
 }
 
+const fallback = (title: string, local_id: number): SourceShow => ({
+  source_ref: { provider: 'fixture', kind: { type: 'fallback', query: 'harbour', index: local_id, title } },
+  title,
+  anilist_id: null,
+  local_id,
+  mal_id: null,
+});
+
+/** Results the source named without an ID, met in the `guessed` scenario. */
+export const unmatchedFixture: SourceShow[] = [fallback('Harbor Lights', 8), fallback('Harbour After Dark', 9)];
+/** The fourth show's address is the result its entry was guessed for. */
+const GUESSED_FROM: SourceShow = { ...unmatchedFixture[0], anilist_id: 4, local_id: null };
+
 export function catalogFixture(show: WantedShow): CatalogShow {
-  const found = searchFixture.find((result) =>
+  const found = [...searchFixture, ...unmatchedFixture].find((result) =>
     'anilist' in show ? result.anilist_id === show.anilist : result.local_id === show.local,
   );
   const title = found?.title ?? ('anilist' in show ? UNLISTED[show.anilist] : undefined);
+  const source = found ?? ('anilist' in show && show.anilist === GUESSED_FROM.anilist_id ? GUESSED_FROM : undefined);
   // A show without an ID is never asked about.
   const info =
     'anilist' in show && title ? { ...showInfoFixture(show.anilist, title), ...DETAILS[show.anilist]?.() } : null;
@@ -139,7 +204,8 @@ export function catalogFixture(show: WantedShow): CatalogShow {
     anilist_id: 'anilist' in show ? show.anilist : null,
     local_id: 'local' in show ? show.local : null,
     title: title ?? '',
-    source_ref: found?.source_ref ?? null,
+    source_title: source?.title ?? null,
+    source_ref: source?.source_ref ?? null,
     episodes: 'anilist' in show && show.anilist === 1 ? progressFixture : [],
     info,
     library: null,

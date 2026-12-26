@@ -89,8 +89,8 @@ GIF, WebP or AVIF.
 - Cached shows render from the database.
 - Search results render as text rows with a neutral placeholder poster and remain
   playable.
-- Home shows the Continue watching rail (local) and an inline note in place of the other
-  rails, with Retry.
+- Home keeps its local rails, and those from AniList as they are cached, with an inline
+  note and Retry.
 - Nothing blocks playback.
 
 ## Matching a source result to AniList

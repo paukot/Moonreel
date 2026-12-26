@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { clearMocks } from '@tauri-apps/api/mocks';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, it, vi } from 'vitest';
+import { installMocks, type Answers } from '../../api/mocks';
+import { listingsFixture } from '../../api/mocks/catalog';
+import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
+import { commands } from '../../api/commands';
+import { openApp } from '../../test/app';
+import { expectAccessible } from '../../test/axe';
+
+afterEach(() => clearMocks());
+
+function open(name?: ScenarioName, more: Answers = {}) {
+  const { answers, pictures } = scenario(name ? [name] : []);
+  installMocks({ ...answers, ...more }, {}, pictures);
+  return openApp('/');
+}
+
+const rail = (name: string) => screen.findByRole('list', { name });
+const queryRail = (name: string) => screen.queryByRole('list', { name });
+const card = (list: HTMLElement, name: string) => within(list).getByRole('button', { name });
+const cards = (list: HTMLElement) => within(list).getAllByRole('listitem');
+
+it('has four rails: what is being watched, the season, what is trending and what is planned', async () => {
+  open();
+
+  const continuing = await rail('Continue watching');
+  expect(cards(continuing).map((item) => item.textContent)).toEqual([
+    expect.stringContaining('Ep 2 · 1 min left'),
+    expect.stringContaining('Ep 4 · new'),
+    expect.stringContaining('Ep 6 in 3 days'),
+  ]);
+  expect(cards(await rail('Airing this season'))).toHaveLength(4);
+  expect(cards(await rail('Trending now'))).toHaveLength(4);
+  expect(cards(await rail('From your watchlist'))).toHaveLength(1);
+  expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeTruthy();
+  await expectAccessible();
+});
+
+it('plays the episode of a card where it was left, and opens the page of one that waits', async () => {
+  const play = vi.fn(() => 1);
+  const router = open(undefined, { player_play: play });
+  const user = userEvent.setup();
+  const continuing = await rail('Continue watching');
+
+  await user.click(card(continuing, 'The Lantern Keeper'));
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+  expect(play.mock.calls[0]).toEqual([
+    { request: expect.objectContaining({ show: { anilist: 1 }, episode: '2', mode: 'sub', start: 'resume' }) },
+  ]);
+
+  await user.click(card(continuing, 'Harbour Lights'));
+  await waitFor(() => expect(router.state.location.pathname).toBe('/show/4'));
+});
+
+it('opens the menu of a card with the keys, and moves the card on without a reload', async () => {
+  open();
+  const user = userEvent.setup();
+  const first = card(await rail('Continue watching'), 'The Lantern Keeper');
+
+  first.focus();
+  await user.keyboard('{Shift>}{F10}{/Shift}');
+  await screen.findByRole('menu');
+  await user.click(screen.getByRole('menuitem', { name: 'Mark episode 2 as watched' }));
+
+  await waitFor(() => expect(first.textContent).not.toContain('Ep 2 ·'));
+  expect(first.isConnected).toBe(true);
+});
+
+it('gives the focus to the next card when one is removed from the rail', async () => {
+  open();
+  const user = userEvent.setup();
+  const continuing = await rail('Continue watching');
+
+  card(continuing, 'The Lantern Keeper').focus();
+  await user.keyboard('{Shift>}{F10}{/Shift}');
+  const item = (name: string) => screen.getByRole('menuitem', { name });
+  await screen.findByRole('menu');
+  await waitFor(() => expect(screen.getByRole('menu').contains(document.activeElement)).toBe(true));
+  // The menu is drawn outside the rail, and moving in it leaves the rail no more than opening it did.
+  await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
+  expect(document.activeElement).toBe(item('Remove from Continue watching'));
+  await user.keyboard('{Enter}');
+
+  await waitFor(() => expect(cards(continuing)).toHaveLength(2));
+  await waitFor(() => expect(document.activeElement).toBe(within(cards(continuing)[0]).getByRole('button')));
+});
+
+it('gives the focus to the next card when one goes while its menu is open', async () => {
+  open();
+  const user = userEvent.setup();
+  const continuing = await rail('Continue watching');
+
+  card(continuing, 'The Lantern Keeper').focus();
+  await user.keyboard('{Shift>}{F10}{/Shift}');
+  await screen.findByRole('menu');
+  await waitFor(() => expect(screen.getByRole('menu').contains(document.activeElement)).toBe(true));
+  // The menu is drawn outside the rail, and moving in it leaves the rail no more than opening it did.
+  await user.keyboard('{ArrowDown}{ArrowDown}');
+  await act(() => commands.history_hide_continue(1));
+
+  await waitFor(() => expect(cards(continuing)).toHaveLength(2));
+  await waitFor(() => expect(document.activeElement).toBe(within(cards(continuing)[0]).getByRole('button')));
+});
+
+it('puts a show on a list from the menu of its card', async () => {
+  const set = vi.fn(() => null);
+  open(undefined, { library_set_entry: set });
+  const user = userEvent.setup();
+
+  fireEvent.contextMenu(within(cards(await rail('Trending now'))[0]).getByRole('button'));
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Completed' }));
+
+  expect(set).toHaveBeenCalledWith({ anilistId: 1, patch: { status: 'completed' } });
+});
+
+it('narrows the season to a day, and says when nothing airs on it', async () => {
+  open();
+  const user = userEvent.setup();
+  const season = await rail('Airing this season');
+  const airing = listingsFixture().season.shows.map((show) => ({
+    title: show.title_english!,
+    day: new Date(show.next_airing_at! * 1000).getDay(),
+  }));
+  const tab = (day: number) =>
+    screen.getByRole('tab', {
+      name: new Intl.DateTimeFormat('en', { weekday: 'short' }).format(new Date(2024, 0, day || 7)),
+    });
+  const one = airing.find((show) => show.title === 'Tide Tables')!;
+
+  await user.click(tab(one.day));
+  await waitFor(() => expect(within(season).queryByRole('button', { name: 'Signal Fire' })).toBeNull());
+  expect(card(season, 'Tide Tables')).toBeTruthy();
+
+  const free = [0, 1, 2, 3, 4, 5, 6].find((day) => !airing.some((show) => show.day === day))!;
+  await user.click(tab(free));
+  expect(await screen.findByText(/^Nothing airs on \w+day\.$/)).toBeTruthy();
+});
+
+it('leads from a rail title to the whole list', async () => {
+  const router = open();
+  const user = userEvent.setup();
+
+  await user.click(await screen.findByRole('link', { name: 'Trending now' }));
+
+  await waitFor(() => expect(router.state.location.search).toBe('?list=trending'));
+  expect(await screen.findByRole('heading', { level: 1, name: 'Trending now' })).toBeTruthy();
+  await expectAccessible();
+});
+
+it('keeps the shape of the rails while they are read', async () => {
+  open('slow');
+
+  expect(await screen.findByRole('heading', { level: 2, name: 'Continue watching' })).toBeTruthy();
+  expect(screen.getByRole('heading', { level: 2, name: 'Trending now' })).toBeTruthy();
+  expect(queryRail('Continue watching')).toBeNull();
+  await expectAccessible();
+});
+
+it('asks for a search when there is nothing at all', async () => {
+  open('empty');
+  const user = userEvent.setup();
+
+  expect(await screen.findByText('Search for a show to start')).toBeTruthy();
+  expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
+  await expectAccessible();
+  await user.click(screen.getByRole('button', { name: 'Search' }));
+  expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Search' }));
+});
+
+it.each(['listings-fail', 'stale'] as const)('keeps what is being watched when AniList fails (%s)', async (name) => {
+  open(name);
+
+  expect(await screen.findByText('Could not load listings.')).toBeTruthy();
+  expect(cards(await rail('Continue watching'))).toHaveLength(3);
+  // What is cached stays; without a cache there is nothing to show of it.
+  expect(queryRail('Trending now') === null).toBe(name === 'listings-fail');
+  await expectAccessible();
+});
+
+it('shows the listings when what is on this computer cannot be read', async () => {
+  open('home-fails');
+
+  expect(await screen.findByRole('button', { name: 'Retry' })).toBeTruthy();
+  expect(await rail('Trending now')).toBeTruthy();
+  expect(queryRail('Continue watching')).toBeNull();
+  await expectAccessible();
+});
+
+it('says that there is no connection, until that is put away', async () => {
+  open('offline');
+  const user = userEvent.setup();
+
+  expect(await screen.findByText('You are offline')).toBeTruthy();
+  expect(await rail('Continue watching')).toBeTruthy();
+  await expectAccessible();
+
+  await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+  expect(screen.queryByText('You are offline')).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+});
+
+it('names each show on a card whose picture does not load', async () => {
+  open('no-pictures');
+  const first = card(await rail('Continue watching'), 'The Lantern Keeper');
+
+  await act(() => fireEvent.error(first.querySelector('img')!));
+
+  expect(within(first).queryByRole('img', { hidden: true })).toBeNull();
+  expect(within(first).getAllByText('The Lantern Keeper')).toHaveLength(2);
+});

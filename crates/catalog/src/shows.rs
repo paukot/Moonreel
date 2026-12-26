@@ -7,7 +7,7 @@ use std::time::Duration;
 use moonreel_common::ids::AnilistId;
 use moonreel_common::time::unix_now;
 use moonreel_storage::settings::TitleLanguage;
-use moonreel_storage::{ShowData, StoredShow};
+use moonreel_storage::{ShowData, StoredShow, StoredSource};
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -98,6 +98,26 @@ impl Catalog {
             fetched_at: stored.as_ref().map(|stored| stored.fetched_at),
             info: stored.map(|stored| stored.data.into()),
             stale,
+        })
+    }
+
+    /// What to call a show: AniList's title in the chosen language, else the one stored for
+    /// it, else the source's. Empty where nothing has named it.
+    pub async fn title(
+        &self,
+        id: AnilistId,
+        info: Option<&ShowInfo>,
+        source: Option<&StoredSource>,
+    ) -> Result<String, CatalogError> {
+        let language = self.settings.current().title_language;
+        if let Some(title) = info.and_then(|info| display_title(&info.data, language)) {
+            return Ok(title.into());
+        }
+        Ok(match self.database.show_title(id).await? {
+            Some(title) => title,
+            None => source
+                .and_then(|source| source.source_title.clone())
+                .unwrap_or_default(),
         })
     }
 

@@ -116,6 +116,8 @@ export function useSessionMirror(): void {
       }),
       onHostEvent('moonreel://library/changed', () => {
         void client.invalidateQueries({ queryKey: ['catalog_show'] });
+        // Continue watching and the planned shows are worked out from the same rows.
+        void client.invalidateQueries({ queryKey: ['catalog_home', 'local'] });
       }),
       onHostEvent('moonreel://engine/status', (status) => client.setQueryData(['engine_status'], status)),
     ];

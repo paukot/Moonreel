@@ -1576,6 +1576,7 @@ async fn a_lookup_that_did_not_reach_the_source_does_not_count() {
     let engine = fixture.start().await;
     engine.search("show", SUB).await.unwrap();
     let engine = fixture.start_in_fallback().await;
+    let reports = engine.reach();
     let offline = "Connection error: could not fetch https://example.invalid/a (no HTTP response)";
     for (message, expected) in [
         (offline, "engine.network"),
@@ -1585,9 +1586,12 @@ async fn a_lookup_that_did_not_reach_the_source_does_not_count() {
     ] {
         fixture.site().broken = Some(message);
         assert_eq!(code(engine.source_ref(SECOND, Mode::Sub).await), expected);
+        // The missing program says nothing about the network.
+        assert!(!*reports.borrow());
     }
     fixture.site().broken = None;
     assert_eq!(code(engine.source_ref(SECOND, Mode::Sub).await), "ok");
+    assert!(*reports.borrow());
 }
 
 #[tokio::test]

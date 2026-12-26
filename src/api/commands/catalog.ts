@@ -2,6 +2,8 @@
 import type { AnilistId } from '../bindings/AnilistId';
 import type { CatalogHome } from '../bindings/CatalogHome';
 import type { CatalogShow } from '../bindings/CatalogShow';
+import type { HomeLocal } from '../bindings/HomeLocal';
+import type { HomePart } from '../bindings/HomePart';
 import type { LocalId } from '../bindings/LocalId';
 import type { MatchedResults } from '../bindings/MatchedResults';
 import type { Rematch } from '../bindings/Rematch';
@@ -12,14 +14,24 @@ import type { WantedShow } from '../bindings/WantedShow';
 import type { CommandName } from '../commands.generated';
 import { invoke } from '../ipc';
 
+/** What each part of Home answers with. */
+export interface HomeParts extends Record<HomePart, unknown> {
+  local: HomeLocal;
+  listings: CatalogHome;
+}
+
 export const catalogCommands = {
   /**
    * What is known without asking the source. With `refresh`, AniList is asked first for what is old. Rejects with
    * `engine.result_shifted` for a local ID that is gone.
    */
   catalog_show: (show: WantedShow, refresh?: boolean) => invoke<CatalogShow>('catalog_show', { show, refresh }),
-  /** The trending and season lists. With `refresh`, AniList is asked first for the old ones. */
-  catalog_home: (refresh?: boolean) => invoke<CatalogHome>('catalog_home', { refresh }),
+  /**
+   * With `local`, what this computer has: Continue watching and the planned shows. With `listings`, the trending and
+   * season lists, and with `refresh` AniList is asked first for the old ones.
+   */
+  catalog_home: <P extends HomePart>(part: P, refresh?: boolean) =>
+    invoke<HomeParts[P]>('catalog_home', { part, refresh }),
   /**
    * Which AniList shows the results are, in their order. Answers without AniList too, with `complete: false`: asking
    * again goes on from there. A newer call ends the wait of an older one.

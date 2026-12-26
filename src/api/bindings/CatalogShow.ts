@@ -14,7 +14,11 @@ local_id: LocalId | null,
 /**
  * Empty when no search has named the show.
  */
-title: string, source_ref: SourceRef | null, 
+title: string, 
+/**
+ * What the source calls the show, for "Wrong show?".
+ */
+source_title: string | null, source_ref: SourceRef | null, 
 /**
  * Those that were played, the last one first.
  */

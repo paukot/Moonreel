@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import type { CatalogEpisode } from '../../api/bindings/CatalogEpisode';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
 import { EpisodeRow } from '../../components/EpisodeRow';
+import { ContextMenu } from '../../components/ui/ContextMenu';
 import { Button } from '../../components/ui/Button';
 import { IconButton } from '../../components/ui/IconButton';
 import { Input } from '../../components/ui/Input';
@@ -284,7 +285,32 @@ function List({
     const kept = rows.get(episode);
     // In progress is where playing it would go on; a watched one is just watched.
     const stopped = kept && !kept.watched && kept.resume_at !== null && kept.duration ? kept : undefined;
-    return (
+    // The same items for the button beside the row and for a right click or Shift+F10 on it.
+    const items = (
+      <>
+        <MenuItem icon={<Play />} onClick={() => onPlay(episode, 'saved')}>
+          {t('row.play')}
+        </MenuItem>
+        <MenuItem icon={<RotateCcw />} onClick={() => onPlay(episode, 'beginning')}>
+          {t('from_beginning')}
+        </MenuItem>
+        <MenuItem icon={kept?.watched ? <EyeOff /> : <Eye />} onClick={() => onMark([episode], !kept?.watched)}>
+          {kept?.watched ? t('row.mark_unwatched') : t('row.mark_watched')}
+        </MenuItem>
+        <MenuItem
+          icon={<ListChecks />}
+          onClick={() =>
+            onMark(
+              episodes.slice(0, episodes.indexOf(episode) + 1).filter((one) => !rows.get(one)?.watched),
+              true,
+            )
+          }
+        >
+          {t('row.mark_up_to')}
+        </MenuItem>
+      </>
+    );
+    const shown = (
       <EpisodeRow
         number={episode}
         watched={kept?.watched}
@@ -297,31 +323,14 @@ function List({
         actions={
           !chosen && (
             <Menu trigger={<IconButton label={t('row.menu', { number: episode })} icon={<EllipsisVertical />} />}>
-              <MenuItem icon={<Play />} onClick={() => onPlay(episode, 'saved')}>
-                {t('row.play')}
-              </MenuItem>
-              <MenuItem icon={<RotateCcw />} onClick={() => onPlay(episode, 'beginning')}>
-                {t('from_beginning')}
-              </MenuItem>
-              <MenuItem icon={kept?.watched ? <EyeOff /> : <Eye />} onClick={() => onMark([episode], !kept?.watched)}>
-                {kept?.watched ? t('row.mark_unwatched') : t('row.mark_watched')}
-              </MenuItem>
-              <MenuItem
-                icon={<ListChecks />}
-                onClick={() =>
-                  onMark(
-                    episodes.slice(0, episodes.indexOf(episode) + 1).filter((one) => !rows.get(one)?.watched),
-                    true,
-                  )
-                }
-              >
-                {t('row.mark_up_to')}
-              </MenuItem>
+              {items}
             </Menu>
           )
         }
       />
     );
+    // While episodes are being chosen a row has no menu.
+    return chosen ? shown : <ContextMenu menu={items}>{shown}</ContextMenu>;
   };
 
   const list = (

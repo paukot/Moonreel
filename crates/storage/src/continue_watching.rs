@@ -3,12 +3,13 @@
 //! Continue watching: worked out from what was watched, never stored
 //! (docs/07-data-and-storage.md, Rules the schema cannot express).
 
-use moonreel_common::ids::{AnilistId, EpisodeNumber};
+use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use sqlx::{FromRow, SqliteConnection};
 
 use crate::{Database, StorageError};
 
 const SECONDS_A_DAY: i64 = 24 * 60 * 60;
+const SECONDS_A_WEEK: i64 = 7 * SECONDS_A_DAY;
 
 /// A show the user is in the middle of.
 #[derive(Debug, Clone, PartialEq)]
@@ -16,6 +17,10 @@ pub struct ContinueShow {
     pub anilist_id: AnilistId,
     /// None when the source has no episode after the last watched one yet.
     pub next: Option<ContinueEpisode>,
+    /// The mode the show was watched in, for the play button.
+    pub mode: Option<Mode>,
+    /// Whether the next episode came out after the last watched one was finished.
+    pub new: bool,
     pub next_airing_episode: Option<u32>,
     pub next_airing_at: Option<i64>,
 }
@@ -89,6 +94,10 @@ impl Database {
             .fetch_all(&mut *reader)
             .await?;
             let last = last_watched(&rows);
+            let watched_in = match last {
+                Some(last) => mode(last, &rows),
+                None => rows.iter().find_map(|row| row.mode.as_deref()),
+            };
             let next = match (started(&rows, last), last) {
                 (Some(row), _) => Some(ContinueEpisode {
                     episode: EpisodeNumber(row.episode.clone()),
@@ -98,7 +107,7 @@ impl Database {
                 // Nothing of it was watched, only opened.
                 (None, None) => continue,
                 (None, Some(last)) => {
-                    let list = episode_list(&mut reader, id, mode(last, &rows)).await?;
+                    let list = episode_list(&mut reader, id, watched_in).await?;
                     after(&list, last, &rows).map(|episode| ContinueEpisode {
                         episode,
                         seconds: 0.0,
@@ -109,9 +118,24 @@ impl Database {
             if next.is_none() && is_over(&show, &rows) {
                 continue;
             }
+            let new = next
+                .as_ref()
+                .filter(|next| next.seconds <= 0.0)
+                .zip(last.and_then(|last| last.watched_at))
+                .and_then(|(next, watched_at)| {
+                    let aired = aired_at(&show, &next.episode)?;
+                    Some(aired > watched_at && aired <= now)
+                })
+                .unwrap_or(false);
             found.push(ContinueShow {
                 anilist_id: id,
                 next,
+                mode: match watched_in {
+                    Some("sub") => Some(Mode::Sub),
+                    Some("dub") => Some(Mode::Dub),
+                    _ => None,
+                },
+                new,
                 next_airing_episode: show.next_airing_episode,
                 next_airing_at: show.next_airing_at,
             });
@@ -194,6 +218,14 @@ fn after(list: &[EpisodeNumber], last: &Row, rows: &[Row]) -> Option<EpisodeNumb
     list.iter()
         .find(|episode| episode.sort_value() > last.episode_sort && !is_watched(episode))
         .cloned()
+}
+
+/// When an episode came out, from the next airing that is stored. Earlier episodes are taken to
+/// be a week apart each: a break makes this later than the truth, never earlier.
+fn aired_at(show: &Show, episode: &EpisodeNumber) -> Option<i64> {
+    let number: u32 = episode.0.parse().ok()?;
+    let weeks = show.next_airing_episode?.checked_sub(number)?;
+    Some(show.next_airing_at? - i64::from(weeks) * SECONDS_A_WEEK)
 }
 
 /// Whether the last episode of a finished show was watched: nothing will follow.

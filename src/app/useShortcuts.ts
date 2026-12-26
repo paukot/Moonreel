@@ -5,6 +5,7 @@
 import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { commands } from '../api/commands';
+import { toggleFullscreen } from '../api/window';
 import { RAIL } from './rail';
 import { focusSearch } from './search';
 
@@ -54,6 +55,13 @@ export function useShortcuts(): void {
         void commands.app_quit().catch(() => undefined);
         return;
       }
+      if (event.key === 'F11' && !command && !event.altKey && !event.shiftKey) {
+        event.preventDefault();
+        void toggleFullscreen().catch((error: unknown) =>
+          commands.app_log('warn', `full screen: ${String(error)}`).catch(() => undefined),
+        );
+        return;
+      }
       // In a text field, Alt (Option) and the arrows move the caret.
       const step = event.altKey && !typing ? HISTORY_KEYS.get(event.key) : undefined;
       // Caps Lock makes the key a capital.
@@ -70,9 +78,10 @@ export function useShortcuts(): void {
         return;
       } else if (searchKey) {
         if (focusSearch()) event.preventDefault();
-      } else if (command && !event.altKey && !event.shiftKey && event.key === '2') {
+      } else if (command && !event.altKey && !event.shiftKey && (event.key === '1' || event.key === '2')) {
+        // The numbers are those of the rail in docs/02.
         event.preventDefault();
-        void navigate('/search');
+        void navigate(event.key === '1' ? '/' : '/search');
       } else if (event.key === 'Escape') {
         event.preventDefault();
         if (typing) event.target.blur();

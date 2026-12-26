@@ -24,5 +24,7 @@
   "show.range": "A group of episodes in the list, such as 1–100.",
   "show.offer.many": "Asked after an episode was marked while earlier ones are not.",
   "common.check_match": "Mark on a show whose entry was guessed from its title.",
-  "common.list_status.planning": "A list of shows meant to be watched later."
+  "common.list_status.planning": "A list of shows meant to be watched later.",
+  "home.airs": "{{when}} is a relative time, such as \"in 2 days\".",
+  "home.minutes_left_one": "Under a poster. {{count}} is what is left of the episode, in minutes."
 }

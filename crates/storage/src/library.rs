@@ -64,6 +64,21 @@ impl Database {
         Ok(entry(&mut reader, id).await?)
     }
 
+    /// The shows on the Planning list of which nothing was watched, the last changed first.
+    pub async fn planned_shows(&self) -> Result<Vec<AnilistId>, StorageError> {
+        let ids: Vec<u32> = sqlx::query_scalar(
+            "SELECT l.anilist_id FROM library_entries AS l
+             WHERE l.status = 'planning' AND l.progress = 0
+               AND NOT EXISTS (SELECT 1 FROM watch_progress AS p
+                               WHERE p.anilist_id = l.anilist_id
+                                 AND (p.watched OR p.position_s > 0))
+             ORDER BY l.updated_at DESC, l.anilist_id",
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(ids.into_iter().map(AnilistId).collect())
+    }
+
     /// Puts a show on a list, or on another one. A new entry counts the episodes that were
     /// watched before it.
     pub async fn set_library_status(

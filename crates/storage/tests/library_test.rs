@@ -405,6 +405,73 @@ async fn a_show_that_waits_for_an_episode_comes_after_the_others() {
 }
 
 #[tokio::test]
+async fn an_episode_is_new_when_it_aired_after_the_last_one_was_watched() {
+    const WEEK: i64 = 7 * DAY;
+    let fixture = Fixture::new().await;
+    // Episode 4 airs in three weeks' time from 0, so episode 2 aired one week after 0.
+    fixture
+        .run(
+            "INSERT INTO shows
+               (anilist_id, status, episodes_total, next_airing_episode, next_airing_at)
+             VALUES (7, 'RELEASING', 12, 4, 1814400);",
+        )
+        .await;
+    fixture.list(SHOW, &["1", "2", "3"]).await;
+    // Watched before episode 2 came out.
+    fixture.watch("1", ON, WEEK - 1).await;
+    let show = fixture.rail(2 * WEEK).await.remove(0);
+    assert_eq!(show.next.unwrap().episode, episode("2"));
+    assert_eq!((show.new, show.mode), (true, Some(Mode::Sub)));
+
+    // Episode 3 is not out yet by the stored times, and is out a week later.
+    fixture.watch("2", ON, WEEK + 2).await;
+    assert!(!fixture.rail(2 * WEEK - 1).await[0].new);
+    assert!(fixture.rail(2 * WEEK).await[0].new);
+
+    // Once started, it is something to go on with.
+    fixture.play(SHOW, "3", 30.0, 2 * WEEK + 1).await;
+    assert!(!fixture.rail(2 * WEEK + 2).await[0].new);
+
+    // Finished when the next one was already out: the user only has not come to it.
+    let late = AnilistId(9);
+    fixture
+        .run(
+            "INSERT INTO shows (anilist_id, next_airing_episode, next_airing_at)
+             VALUES (9, 4, 1814400);",
+        )
+        .await;
+    fixture.list(late, &["1", "2"]).await;
+    let db = &fixture.database;
+    db.mark_watched(late, &episode("1"), Mode::Sub, ON, WEEK + 1)
+        .await
+        .unwrap();
+    let shows = fixture.rail(2 * WEEK + 3).await;
+    let show = shows.into_iter().find(|show| show.anilist_id == late);
+    assert!(!show.unwrap().new);
+}
+
+#[tokio::test]
+async fn planned_shows_are_those_of_which_nothing_was_watched() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    for (id, status, at) in [
+        (1, LibraryStatus::Planning, 10),
+        (2, LibraryStatus::Planning, 30),
+        (3, LibraryStatus::Planning, 20),
+        (4, LibraryStatus::Watching, 40),
+    ] {
+        db.set_library_status(AnilistId(id), status, at)
+            .await
+            .unwrap();
+    }
+    fixture.play(AnilistId(3), "1", 60.0, 50).await;
+    assert_eq!(
+        db.planned_shows().await.unwrap(),
+        [AnilistId(2), AnilistId(1)]
+    );
+}
+
+#[tokio::test]
 async fn old_ended_and_hidden_shows_are_not_in_continue_watching() {
     let fixture = Fixture::new().await;
     let now = 1000 * DAY;

@@ -10,7 +10,7 @@ import { pseudo } from '../../scripts/i18n-pseudo.mjs';
 import { installMocks, type Answers } from '../api/mocks';
 import { recentSearchesFixture } from '../api/mocks/library';
 import { playingFixture } from '../api/mocks/player';
-import { catalogFixture } from '../api/mocks/catalog';
+import { catalogFixture, continueFixture, listingsFixture } from '../api/mocks/catalog';
 import { episodesFixture, searchFixture } from '../api/mocks/engine';
 import { settingsFixture } from '../api/mocks/settings';
 import { openApp } from '../test/app';
@@ -28,6 +28,7 @@ const heading = (name: string) => screen.findByRole('heading', { level: 1, name 
 const search = () => screen.getByRole('combobox', { name: 'Search' });
 
 const SCREENS = [
+  ['/', 'Home'],
   ['/search', 'Search'],
   ['/search?q=lantern', 'Results for “lantern”'],
   ['/show/1', 'The Lantern Keeper'],
@@ -50,12 +51,12 @@ it.each(SCREENS)('shows an accessible screen at %s', async (path, name) => {
   await expectAccessible();
 });
 
-it('leads from the start and from an unknown address to search', async () => {
+it('leads from an unknown address to home', async () => {
   installMocks();
   const router = openApp('/no/such/page');
 
-  await heading('Search');
-  expect(router.state.location.pathname).toBe('/search');
+  await heading('Home');
+  expect(router.state.location.pathname).toBe('/');
 });
 
 it.each(['/setup', '/watch'])('has no rail or search field at %s', async (path) => {
@@ -84,6 +85,14 @@ const DATA = new Set([
   ])(catalogFixture({ anilist: 1 }).info!),
   ...playingFixture.qualities,
   'x',
+  ...continueFixture().map((card) => card.show.title),
+  ...[listingsFixture().season, listingsFixture().trending].flatMap((list) =>
+    list.shows.map((show) => show.title_english!),
+  ),
+  // Days of the week are written by `Intl`.
+  ...Array.from({ length: 7 }, (_, day) =>
+    new Intl.DateTimeFormat('en-XA', { weekday: 'short' }).format(new Date(2024, 0, day + 1)),
+  ),
 ]);
 
 /** Every text a person can see or hear that does not come out of the pseudo-locale. */
@@ -241,6 +250,8 @@ it('reaches the rail, the search field and the action of the screen with Tab, in
   await heading('Watchlist');
 
   await user.tab();
+  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Home' }));
+  await user.tab();
   expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Search' }));
   await user.tab();
   expect(document.activeElement).toBe(search());
@@ -267,15 +278,14 @@ it('searches from the field, and Back returns with the field as it was', async (
   await waitFor(() => expect((search() as HTMLInputElement).value).toBe('sea & sky'));
 });
 
-it('leaves focus alone when the start address sends on to the first screen', async () => {
+it('leaves focus alone on the first screen', async () => {
   installMocks();
-  const router = openApp('/');
+  openApp('/');
 
-  const shown = await heading('Search');
+  const shown = await heading('Home');
   // The effects of the screen run after it is in the document.
   await act(() => Promise.resolve());
 
-  expect(router.state.location.pathname).toBe('/search');
   expect(document.activeElement).not.toBe(shown);
 });
 
