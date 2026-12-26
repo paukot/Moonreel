@@ -76,12 +76,12 @@ under dash, bash and BusyBox in CI. `npm run dev:mock` shows the same screens in
 with no host, and every check in [19](19-stack.md#checks-before-a-change-is-done) passes
 in CI.
 
-**Where P1 stands (2026-12-26): local checks pass, CI unproven.** Every part above is built,
+**Where P1 stands (2026-12-26): local checks and CI pass, the live walk is open.** Every part above is built,
 and the exit's steps have been walked on Linux with a made-up engine pack and a real mpv.
 Open:
 
-- A green run of every CI job on the pushed branches. No run has happened yet, so nothing is
-  known about Windows, macOS or the Linux runner.
+- More green runs on Windows. Every CI job passed on 2026-12-26 (`bcf8fee`), after three runs in
+  which the shell tests failed there now and then because `/tmp` had gone (fixed in `d4e8a0f`).
 - The walk against the real source, by hand, with the engine pack of the app: search, pick a
   show, play, close, play again and resume, next and previous, one dub, one quality change,
   close the window while playing. Result: not yet run. Record the date and the versions of
