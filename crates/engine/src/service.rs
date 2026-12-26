@@ -361,6 +361,9 @@ impl EngineService {
                         manual: false,
                         guessed: false,
                     };
+                    // A list is kept only for a show that is known to be at its address.
+                    let database = &self.parts.database;
+                    or_default(database.remember_shows(&found.shows, unix_now()).await);
                     self.store_list(&place, mode, &episodes).await;
                 }
                 Ok(found.shows)

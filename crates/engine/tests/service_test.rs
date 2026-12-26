@@ -1528,6 +1528,24 @@ async fn the_list_of_the_wrong_show_goes_with_its_address() {
     assert_eq!(right.len(), 3);
 }
 
+/// The script has resolved it during the search, so the history has named it.
+#[tokio::test]
+async fn a_film_that_is_found_alone_is_not_asked_for_its_episodes_again() {
+    let fixture = Fixture::new().await;
+    fixture.site().shows = vec![(9, "A Film")];
+    fixture.site().own_episodes = vec![(9, "1")];
+    let engine = fixture.start_in_fallback().await;
+
+    for query in ["film", "a film"] {
+        let shows = engine.search(query, SUB).await.unwrap();
+        assert_eq!(shows[0].anilist_id, Some(AnilistId(9)));
+        let address = &shows[0].source_ref;
+        let episodes = engine.episodes(shows[0].anilist_id, address, Mode::Sub);
+        assert_eq!(episodes.await.unwrap(), [episode("1")]);
+        assert_eq!(fixture.source.started(), [format!("fallback {query}")]);
+    }
+}
+
 #[tokio::test]
 async fn a_film_in_the_place_of_a_series_is_not_its_episode_list() {
     let fixture = Fixture::new().await;
