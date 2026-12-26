@@ -59,7 +59,8 @@ pub struct Catalog {
     settings: Arc<SettingsStore>,
     anilist: AnilistClient,
     aniskip: AniSkip,
-    images: ImageCache,
+    /// Shared with the removal of a picture that is still being downloaded.
+    images: Arc<ImageCache>,
     connection: Connection,
     /// The number of the last call that matches results.
     matching: watch::Sender<u64>,
@@ -78,12 +79,12 @@ impl Catalog {
         Self {
             anilist: AnilistClient::new(connection.clone(), parts.endpoint, Limiter::default()),
             aniskip: AniSkip::new(connection.clone(), parts.aniskip),
-            images: ImageCache::new(
+            images: Arc::new(ImageCache::new(
                 parts.database.clone(),
                 parts.settings.clone(),
                 connection.clone(),
                 parts.images,
-            ),
+            )),
             database: parts.database,
             settings: parts.settings,
             connection,

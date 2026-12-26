@@ -120,20 +120,36 @@ impl ImageCache {
         result
     }
 
-    /// Removes the pictures of a show, with their rows. A download of one that is under way
-    /// ends first.
-    pub(crate) async fn forget(&self, id: AnilistId) -> Result<(), CatalogError> {
+    /// Removes the pictures of a show, with their rows. One that is being downloaded goes when
+    /// the download ends, which the caller does not wait for.
+    pub(crate) async fn forget(self: &Arc<Self>, id: AnilistId) -> Result<(), CatalogError> {
         for picture in [Picture::Cover, Picture::CoverExtraLarge, Picture::Banner] {
             let key = ImageRoute { id, picture }.key();
             let download = self.download_of(&key);
-            {
-                let _one = download.lock().await;
-                if let Some(row) = self.database.image(&key).await? {
-                    self.database.remove_image(&key).await?;
-                    self.remove_unnamed(&row.file).await?;
-                }
+            if let Ok(_free) = download.try_lock() {
+                self.remove(&key).await?;
+            } else {
+                let (images, download, key) = (self.clone(), download.clone(), key.clone());
+                tokio::spawn(async move {
+                    let removed = {
+                        let _ended = download.lock().await;
+                        images.remove(&key).await
+                    };
+                    if let Err(error) = removed {
+                        tracing::warn!(%error, "a picture of a removed show stays");
+                    }
+                    images.done_with(&key, &download);
+                });
             }
             self.done_with(&key, &download);
+        }
+        Ok(())
+    }
+
+    async fn remove(&self, key: &str) -> Result<(), CatalogError> {
+        if let Some(row) = self.database.image(key).await? {
+            self.database.remove_image(key).await?;
+            self.remove_unnamed(&row.file).await?;
         }
         Ok(())
     }
