@@ -1,0 +1,11 @@
+---
+source: crates/engine/tests/recorded_test.rs
+expression: "(list.len(), ends)"
+---
+(
+    1180,
+    (
+        "1",
+        "1180",
+    ),
+)

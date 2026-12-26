@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The external programs Moonreel needs: finding them, checking their version and running
+//! them to the end (docs/11-platforms-and-packaging.md, Tools).
+
+pub mod discovery;
+pub mod process;
+pub mod version;

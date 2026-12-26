@@ -69,7 +69,12 @@ Known places:
 A macOS app started from Finder does not inherit the shell's `PATH`, so the known places
 matter there.
 
-Version checks: run `<tool> --version` (5-second limit) and parse the first line.
+Version checks: run `<tool> --version` (5-second limit) and parse the first line. The
+environment holds only `PATH` and `HOME`, and `SystemRoot` on Windows. A copy that fails to
+run is passed over. One that runs but names no version number, such as a development build
+of mpv, is accepted with an unknown version. `sh`, `sed` and `grep` are not asked: dash has
+no `--version`, and nothing depends on their version. When only copies below the minimum
+exist, the first of them is reported as too old.
 
 | Tool | Minimum | Why |
 |---|---|---|

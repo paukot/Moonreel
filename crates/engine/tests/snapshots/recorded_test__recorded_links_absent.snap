@@ -1,0 +1,13 @@
+---
+source: crates/engine/tests/recorded_test.rs
+expression: "lines.join(\"\\n\")"
+---
+1080p Vidstream-1 hls=true referer=true audio=false subtitle=true
+1080p HD-2 hls=true referer=true audio=false subtitle=true
+1080p Vid hls=true referer=true audio=true subtitle=true
+720p Vidstream-1 hls=true referer=true audio=false subtitle=true
+720p HD-2 hls=true referer=true audio=false subtitle=true
+720p Vid hls=true referer=true audio=true subtitle=true
+360p Vidstream-1 hls=true referer=true audio=false subtitle=true
+360p HD-2 hls=true referer=true audio=false subtitle=true
+360p Vid hls=true referer=true audio=true subtitle=true

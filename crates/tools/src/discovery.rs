@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Where the programs are (docs/11-platforms-and-packaging.md, Discovery). For each tool the
+//! first copy that passes its version check wins: the user's own path, then `PATH`.
+
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use tokio::sync::Mutex;
+use tokio_util::sync::CancellationToken;
+
+use crate::process::{self, Arg, Process};
+use crate::version::Version;
+
+const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
+const VERSION_OUTPUT_LIMIT: usize = 64 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Tool {
+    Sh,
+    Sed,
+    Grep,
+    Curl,
+    CurlImpersonate,
+    Mpv,
+}
+
+impl Tool {
+    /// The names it can have on `PATH`, best first.
+    pub fn names(self) -> &'static [&'static str] {
+        match self {
+            Self::Sh => &["sh"],
+            Self::Sed => &["sed"],
+            Self::Grep => &["grep"],
+            Self::Curl => &["curl"],
+            // The order of ani-cli 5.2.4.
+            Self::CurlImpersonate => &[
+                "curl_firefox135",
+                "curl_chrome136",
+                "curl_chrome116",
+                "curl_ff117",
+            ],
+            Self::Mpv => &["mpv"],
+        }
+    }
+
+    /// None for a tool that is not asked: dash has no `--version`, and BusyBox answers with
+    /// an apology.
+    fn check(self) -> Option<Check> {
+        match self {
+            Self::Sh | Self::Sed | Self::Grep => None,
+            Self::Curl | Self::CurlImpersonate => Some(Check { minimum: None }),
+            Self::Mpv => Some(Check {
+                minimum: Some(Version(0, 35, 0)),
+            }),
+        }
+    }
+}
+
+struct Check {
+    minimum: Option<Version>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    /// The path from the settings.
+    User,
+    System,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    pub path: PathBuf,
+    pub origin: Origin,
+    /// None for a tool that is not asked, and for a build whose answer holds no number.
+    pub version: Option<Version>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ToolState {
+    Found(Found),
+    /// Only copies below the minimum. This is the first of them.
+    TooOld {
+        found: Found,
+        minimum: Version,
+    },
+    Missing,
+}
+
+impl ToolState {
+    pub fn path(&self) -> Option<&PathBuf> {
+        match self {
+            Self::Found(found) => Some(&found.path),
+            Self::TooOld { .. } | Self::Missing => None,
+        }
+    }
+}
+
+/// Finds tools and remembers the answers until [`Discovery::refresh`].
+pub struct Discovery {
+    search_path: OsString,
+    /// What a version check runs with.
+    env: Vec<(OsString, OsString)>,
+    /// Exists and is not the user's: a version check has no business in their folders.
+    folder: PathBuf,
+    state: Mutex<State>,
+}
+
+struct State {
+    user_paths: HashMap<Tool, PathBuf>,
+    known: HashMap<Tool, ToolState>,
+}
+
+impl Discovery {
+    pub fn new(
+        search_path: OsString,
+        env: Vec<(OsString, OsString)>,
+        folder: PathBuf,
+        user_paths: HashMap<Tool, PathBuf>,
+    ) -> Self {
+        Self {
+            search_path,
+            env,
+            folder,
+            state: Mutex::new(State {
+                user_paths,
+                known: HashMap::new(),
+            }),
+        }
+    }
+
+    pub async fn find(&self, tool: Tool) -> ToolState {
+        // Held during the check, so that two callers do not run it twice.
+        let mut state = self.state.lock().await;
+        if let Some(known) = state.known.get(&tool) {
+            return known.clone();
+        }
+        let found = self.look_for(tool, state.user_paths.get(&tool)).await;
+        tracing::info!(?tool, state = ?found, "looked for a tool");
+        state.known.insert(tool, found.clone());
+        found
+    }
+
+    /// Forgets every answer. For the Tools page, a changed path and a tool that did not start.
+    pub async fn refresh(&self, user_paths: HashMap<Tool, PathBuf>) {
+        let mut state = self.state.lock().await;
+        state.user_paths = user_paths;
+        state.known.clear();
+    }
+
+    async fn look_for(&self, tool: Tool, user_path: Option<&PathBuf>) -> ToolState {
+        let mut too_old = None;
+        let user = user_path.map(|path| (path.clone(), Origin::User));
+        for (path, origin) in user.into_iter().chain(self.on_path(tool)) {
+            let Some(check) = tool.check() else {
+                if origin == Origin::System || path.is_file() {
+                    return ToolState::Found(Found {
+                        path,
+                        origin,
+                        version: None,
+                    });
+                }
+                continue;
+            };
+            let Some(version) = self.version_of(&path).await else {
+                continue;
+            };
+            let found = Found {
+                path,
+                origin,
+                version,
+            };
+            match (check.minimum, version) {
+                (Some(minimum), Some(version)) if version < minimum => {
+                    too_old.get_or_insert(ToolState::TooOld { found, minimum });
+                }
+                // A development build may name a commit instead of a number.
+                _ => return ToolState::Found(found),
+            }
+        }
+        too_old.unwrap_or(ToolState::Missing)
+    }
+
+    fn on_path(&self, tool: Tool) -> impl Iterator<Item = (PathBuf, Origin)> {
+        tool.names()
+            .iter()
+            .filter_map(|name| {
+                which::which_in_all(name, Some(&self.search_path), &self.folder).ok()
+            })
+            .flatten()
+            .map(|path| (path, Origin::System))
+    }
+
+    /// The outer None means that the program does not work.
+    async fn version_of(&self, path: &std::path::Path) -> Option<Option<Version>> {
+        let process = Process {
+            program: path.to_owned(),
+            args: vec![Arg::plain("--version")],
+            env: self.env.clone(),
+            folder: self.folder.clone(),
+            timeout: VERSION_TIMEOUT,
+            output_limit: VERSION_OUTPUT_LIMIT,
+        };
+        match process::run(process, &CancellationToken::new()).await {
+            Ok(output) if output.code == Some(0) => {
+                Some(Version::find(&String::from_utf8_lossy(&output.stdout)))
+            }
+            Ok(output) => {
+                tracing::warn!(path = %path.display(), code = ?output.code, "a version check failed");
+                None
+            }
+            Err(error) => {
+                tracing::warn!(path = %path.display(), %error, "a version check failed");
+                None
+            }
+        }
+    }
+}

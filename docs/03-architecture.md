@@ -101,13 +101,19 @@ pub trait Engine {
     async fn search(&self, query: &str, opts: SearchOpts) -> Result<Vec<SourceShow>, EngineError>;
     async fn episodes(&self, show: &SourceRef, mode: Mode) -> Result<Vec<EpisodeNumber>, EngineError>;
     async fn resolve(&self, show: &SourceRef, ep: &EpisodeNumber, mode: Mode)
-        -> Result<Vec<StreamLink>, EngineError>;
+        -> Result<Resolved, EngineError>;
     async fn self_test(&self) -> EngineHealth;
     fn status(&self) -> EngineStatus;   // active pack, mode (Bridge | Fallback), mode scope,
                                         // runtime paths, the script's user agent
 }
 
 pub struct SearchOpts { pub mode: Mode, pub exact: bool }
+
+pub struct Resolved {
+    pub links: Vec<StreamLink>,           // best quality first, never empty
+    pub anilist_id: Option<AnilistId>,    // these two only in fallback mode, which learns
+    pub title: Option<String>,            // them from the script's history file
+}
 ```
 
 `mode` is always passed. Whether it changes a search or an episode list depends on the
@@ -154,7 +160,8 @@ type, default, limits and allowed writer of every key in [09](09-settings.md). D
 Finds or installs the external programs Moonreel needs: a POSIX shell with sed and grep,
 curl and curl-impersonate, mpv, yt-dlp, ffmpeg, and optionally VLC, IINA and Syncplay.
 Owns discovery, version checks and the managed-install folders; the downloading itself
-goes through `updates`' verified download. Depends on: `updates`, `storage`. Detail: [11-platforms-and-packaging.md](11-platforms-and-packaging.md#tools).
+goes through `updates`' verified download. It also holds the one function that runs a
+program to its end with a time and an output limit, which `engine` uses too. Depends on: `updates`, `storage`. Detail: [11-platforms-and-packaging.md](11-platforms-and-packaging.md#tools).
 
 ### updates (`crates/updates`)
 
@@ -199,7 +206,7 @@ pub struct SourceShow {
 }
 
 pub struct StreamLink {
-    pub quality: String,                  // "1080", "720", "default"
+    pub quality: String,                  // "1080p", "480", "default": upstream's text
     pub server: String,
     pub url: String,
     pub referer: Option<String>,

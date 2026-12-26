@@ -1,0 +1,7 @@
+---
+source: crates/engine/tests/shell_test.rs
+expression: "answer(&shell, fake(scenario), args).await"
+---
+exit 1
+out "MRB\t1\tepisodes\t5.2.4\n"
+err "\u{1b}[2K\r\u{1b}[1;31mBlocked by cloudflare. Try installing curl-impersonate\u{1b}[0m\n"

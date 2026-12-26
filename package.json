@@ -12,6 +12,7 @@
     "dev:mock": "vite --mode mock",
     "build": "tsc -b && vite build",
     "tauri": "tauri",
+    "engine:fetch": "node scripts/fetch-engine.mjs",
     "gen:types": "node scripts/gen-types.mjs",
     "gen:commands": "node scripts/gen-commands.mjs",
     "lint": "oxlint",

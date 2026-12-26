@@ -123,7 +123,7 @@ pub struct SourceShow {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StreamLink {
-    /// "1080", "720" or "default".
+    /// As the source writes it: "1080p", "480" or "default".
     pub quality: String,
     pub server: String,
     pub url: String,

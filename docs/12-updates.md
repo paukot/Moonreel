@@ -199,6 +199,30 @@ and checksums in `engine/manifest/bundled.json` ([G12](17-decisions.md)). On fir
 it is copied to `<data>/engine/packs/`. The app therefore works without reaching the
 manifest, as long as the bundled script still matches the source site.
 
+`bundled.json` is one pack in the shape of a [manifest](#the-manifest) entry, without the
+fields that only a choice between packs needs (`max_app_version`, `released_at`, `state`,
+`notes`). Its bridge comes from the repository, so `bridge` has a `path` from the root
+instead of `urls`:
+
+```json
+{
+  "id": "5.2.4-miruro-1",
+  "ani_cli_version": "5.2.4",
+  "ani_cli_commit": "<40 hex>",
+  "provider": "miruro",
+  "mode_scope": "links",
+  "ani_cli": { "urls": ["<as in the manifest>"], "sha256": "<hex>", "size": 34145 },
+  "bridge": { "protocol": 1, "path": "engine/bridges/miruro-1/moonreel-bridge.sh",
+              "sha256": "<hex>", "size": 3965 },
+  "min_app_version": "0.1.0",
+  "selftest_title": "one piece"
+}
+```
+
+`npm run engine:fetch` downloads the script, compares size and SHA-256 of both files and
+writes the pack folder to `engine/bundled/<id>/`, which Git ignores. `crates/engine` compiles
+the same file in as the build-time list that a `bundled` pack is checked against.
+
 ## The escape hatch
 
 For when playback is broken, no signed pack fixes it, and nothing new has been published

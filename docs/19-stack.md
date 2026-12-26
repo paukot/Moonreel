@@ -82,7 +82,7 @@ Workspace dependencies. Crate versions are written as `major.minor`.
 |---|---|---|---|---|
 | `tauri`, `tauri-build` | 2.13, 2.8 | host | Fixed | Features `tray-icon`, `image-png`, added with the tray; the scaffold needs neither |
 | `tokio` | 1.55 | all | Fixed | |
-| `tokio-util`, `futures` | 0.7, 0.3 | engine, player, downloads | Fixed | Cancellation tokens, line framing for subprocess output |
+| `tokio-util`, `futures` | 0.7, 0.3 | tools, engine, player, downloads | Fixed | Cancellation tokens, line framing for subprocess output |
 | `serde`, `serde_json` | 1.0 | all | Fixed | |
 | `thiserror` | 2.0 | all | Fixed | One error enum per crate ([03](03-architecture.md)) |
 | `async-trait` | 0.1 | player, trackers, engine | Fixed | For traits used as `dyn` (`PlayerPort`, `Tracker`) |
@@ -93,7 +93,7 @@ Workspace dependencies. Crate versions are written as `major.minor`.
 | `sha2`, `hex` | 0.11, 0.4 | engine, updates, tools | Fixed | `hex` has had no release since 2021; it is a finished crate, so that is accepted |
 | `minisign-verify` | 0.3 | updates | Fixed | Verification only; signing happens on the maintainer's machine ([12](12-updates.md#keys)) |
 | `keyring` | 4.2 | trackers | Fixed | The default feature set: Keychain on macOS, Credential Manager on Windows, Secret Service on Linux. 4.x has no per-platform switches; if spike S15 ([appendix B](appendix-b-open-spikes.md)) shows another Linux store is needed, the crate is replaced |
-| `process-wrap` | 11.1 | engine, player, downloads | Fixed | Features `tokio1`, `process-group`, `job-object`, `kill-on-drop`, `creation-flags`. A timeout calls `kill()` on the wrapped child, which kills the process group on Linux and macOS and the job on Windows. Dropping the child kills the whole job on Windows but only the group leader on Unix, so timeout and shutdown paths call `kill()` themselves. Replaces `command-group`, which has had no release since 2023 |
+| `process-wrap` | 11.1 | tools (the runner `engine` uses), player, downloads | Fixed | Features `tokio1`, `process-group`, `job-object`, `kill-on-drop`, `creation-flags`. A timeout calls `kill()` on the wrapped child, which kills the process group on Linux and macOS and the job on Windows. Dropping the child kills the whole job on Windows but only the group leader on Unix, so timeout and shutdown paths call `kill()` themselves. Replaces `command-group`, which has had no release since 2023 |
 | `which` | 8.0 | tools | Fixed | Finding programs on `PATH` |
 | `zip`, `tar`, `flate2`, `liblzma` | 9.10, 0.4, 1.1, 0.4 | tools | Default | Unpacking managed tools. `zip` with `default-features = false` and only the deflate feature the pinned archives need: its default set pulls in bzip2, whose licence is not on the allowed list. `liblzma` replaces `xz2` (no release since 2022). 7z is needed as well if spike S3 keeps the Git for Windows portable build, which is a self-extracting 7-Zip archive ([11](11-platforms-and-packaging.md)), or if the pinned mpv build for Windows is one: then add `sevenz-rust2` 0.30 in P5 |
 | `libmpv2` | 7.0 | player | Fixed | Feature `render` for the in-window back end. The crate links libmpv at build time and bundles nothing: every build machine needs the libmpv link library, and a missing library at run time is prevented by packaging, not by the start-up check. LGPL-2.1, compatible with GPL-3.0-or-later. The only crate that needs `unsafe` at its edge |

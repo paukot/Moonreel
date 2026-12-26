@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, SourceRef, SourceShow, StreamLink};
+use serde::{Deserialize, Serialize};
+
+use crate::error::EngineError;
+
+/// The engine as the rest of Moonreel sees it.
+#[async_trait]
+pub trait Engine: Send + Sync {
+    async fn search(&self, query: &str, opts: SearchOpts) -> Result<Vec<SourceShow>, EngineError>;
+    async fn episodes(
+        &self,
+        show: &SourceRef,
+        mode: Mode,
+    ) -> Result<Vec<EpisodeNumber>, EngineError>;
+    async fn resolve(
+        &self,
+        show: &SourceRef,
+        episode: &EpisodeNumber,
+        mode: Mode,
+    ) -> Result<Resolved, EngineError>;
+    /// Runs the three live steps. It contacts the source.
+    async fn self_test(&self) -> EngineHealth;
+    fn status(&self) -> EngineStatus;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SearchOpts {
+    pub mode: Mode,
+    pub exact: bool,
+}
+
+/// What resolving an episode gives.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Resolved {
+    /// Best quality first ([`crate::link_choice::sort`]). Never empty.
+    pub links: Vec<StreamLink>,
+    /// Fallback mode learns the real ID and title only here, from the history file. None in
+    /// bridge mode, where the search already gave them.
+    pub anilist_id: Option<AnilistId>,
+    pub title: Option<String>,
+}
+
+/// How an operation reaches ani-cli. Not [`Mode`], which is sub or dub.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EngineMode {
+    Bridge,
+    Fallback,
+}
+
+/// Where sub or dub makes a difference for a provider.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModeScope {
+    /// Only when resolving.
+    Links,
+    /// In searches and episode lists too. Always correct, at the cost of extra requests.
+    #[default]
+    All,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Operation {
+    /// The bridge's own check of the script. No network.
+    Selftest,
+    Search,
+    Episodes,
+    Resolve,
+}
+
+impl Operation {
+    /// docs/04-engine-ani-cli.md, Timeouts and limits.
+    pub fn timeout(self, mode: EngineMode) -> Duration {
+        let seconds = match (self, mode) {
+            (Self::Selftest, _) => 5,
+            (Self::Search | Self::Episodes, EngineMode::Bridge) => 20,
+            (Self::Resolve, EngineMode::Bridge) => 45,
+            (Self::Search, EngineMode::Fallback) => 30,
+            (Self::Episodes, EngineMode::Fallback) => 40,
+            (Self::Resolve, EngineMode::Fallback) => 75,
+        };
+        Duration::from_secs(seconds)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EngineStatus {
+    /// None without a pack.
+    pub pack: Option<String>,
+    pub mode: Option<EngineMode>,
+    pub mode_scope: ModeScope,
+    pub shell: Option<PathBuf>,
+    pub curl: Option<PathBuf>,
+    /// The one the script passes to curl.
+    pub user_agent: Option<String>,
+}
+
+/// The result of [`Engine::self_test`]: the steps that ran, in order. A failed step is the
+/// last one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EngineHealth {
+    pub mode: Option<EngineMode>,
+    pub steps: Vec<HealthStep>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HealthStep {
+    pub operation: Operation,
+    pub outcome: StepOutcome,
+    pub took: Duration,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StepOutcome {
+    Passed,
+    Failed(EngineError),
+}

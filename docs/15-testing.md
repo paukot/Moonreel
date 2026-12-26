@@ -38,11 +38,12 @@ All in `engine/fixtures/`. Three kinds, from cheapest to most faithful.
 
 ```
 engine/fixtures/outputs/5.2.4/
-  bridge-search-ok.tsv          what the bridge prints
-  bridge-links-ok.tsv
+  bridge-search-ok.tsv          what the bridge prints, one file per operation
+  bridge-links-ok.tsv  bridge-links-dub.tsv  bridge-links-absent.tsv  …
   fallback-search-capture.txt   what the menu stand-in captures
   fallback-debug-links.txt      the "All links:" block from the debug player
-  stderr-cloudflare.txt  stderr-no-results.txt  stderr-not-released.txt  …
+  fallback-history.txt          the history line
+  stderr-fallback-search.txt    what a run printed on standard error  …
 ```
 
 Parsers are tested against every file, including cut-off output, wrong record counts,
@@ -74,6 +75,9 @@ CI by:
 
 Each run asserts the exact protocol output and exit code. This is the test that catches
 a bridge that works only in bash.
+
+A shell that is not installed is skipped with a printed note. With the variable
+`MOONREEL_REQUIRE_SHELLS` set, as in CI, it fails the test instead.
 
 **3. The real script with a fake network** (maintainer only, not in the public
 repository). The pinned upstream script runs unmodified with a fake `curl` first on

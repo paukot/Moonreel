@@ -1,0 +1,10 @@
+---
+source: crates/engine/tests/shell_test.rs
+expression: "answer(&shell, fake(scenario), args).await"
+---
+exit 0
+out "MRB\t1\tsearch\t5.2.4\n"
+out "R\t21:s1:21\t21\t21\tBig Show\n"
+out "R\t22:s2:\t22\t\tBig Show: \"The Movie\"  (2nd cut)\n"
+out "R\t23:s3:123\t23\t123\tÉclair — 夜\n"
+out "END\t3\n"

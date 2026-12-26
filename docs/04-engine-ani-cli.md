@@ -128,7 +128,7 @@ Every engine subprocess starts with a cleared environment and exactly these vari
 
 | Variable | Value | Why |
 |---|---|---|
-| `PATH` | `<shim dir>` (fallback mode only) : `<managed tools>/curl-impersonate` (if installed) : `<runtime bin dir>` : the user's `PATH` | The script picks the first curl-impersonate name it finds, then `curl` |
+| `PATH` | `<shim dir>` (fallback mode only) : `<managed tools>/curl-impersonate` (if installed) : `<runtime bin dir>` : the user's `PATH`, without empty entries, which would mean the working directory | The script picks the first curl-impersonate name it finds, then `curl` |
 | `HOME` | The user's home | curl and the shell expect it |
 | `TMPDIR` / `TEMP` | The scratch folder | Keeps stray temp files inside Moonreel's cache |
 | `LANG` | The user's value, or `C.UTF-8` if unset | Titles are UTF-8 |
@@ -137,7 +137,7 @@ Every engine subprocess starts with a cleared environment and exactly these vari
 | `ANI_CLI_PLAYER` | `debug` (fallback mode only) | Prints links, never starts a player |
 | `ANI_CLI_MODE`, `ANI_CLI_QUALITY`, `ANI_CLI_EXACT` | Unset | A user's shell profile must not change behaviour. Moonreel passes `--dub` itself, chooses the quality itself ([below](#choosing-a-link)) and applies the exact-match filter itself ([below](#exact-match)) |
 | `MOONREEL_CAPTURE` | Path of the capture file (fallback mode only) | Read by the menu stand-in |
-| Proxy variables (`http_proxy`, `https_proxy`, `all_proxy`, `no_proxy`, both cases) | Passed through if set | Users behind a proxy |
+| Proxy variables (`http_proxy`, `https_proxy`, `all_proxy`, `no_proxy`, both cases) | Passed through if set. When the setting `network.proxy` has a value, `all_proxy` with that value replaces them all | Users behind a proxy. curl prefers `http_proxy` and `https_proxy` to `all_proxy`, so passing both would undo the setting |
 
 Working directory: the scratch folder. Standard input: closed (`/dev/null`).
 
@@ -152,8 +152,8 @@ Working directory: the scratch folder. Standard input: closed (`/dev/null`).
 
 On timeout the whole process group is killed and the operation fails with
 `engine.timeout`. A minimum of 1 second separates process starts. A newer search cancels
-an older one still running. Output larger than 2 MB aborts the operation
-(`engine.parse_failed`).
+an older one still running. More than 2 MB on standard output and standard error together
+aborts the operation (`engine.parse_failed`).
 
 The script gives each request 10 seconds and sends them one after another. A resolve asks
 for the page and then for one playlist per HLS stream: 8 or 9 requests in bridge mode and 10
@@ -196,6 +196,8 @@ Every operation that could depend on the mode takes it, so the command line does
 change when a provider needs it. The 5.2.4 bridge ignores the mode for `search` and
 `episodes`, because that script's search and episode list are the same for sub and dub
 (its `mode_scope` is `links`).
+
+A query of nothing but spaces gives an empty result, and nothing is run.
 
 `<token>` is the first field of a search result, passed back unchanged. In 5.2.4 it has
 the form `<AniList id>:<site id>:<MAL id>`, but Moonreel treats it as opaque apart from

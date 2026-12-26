@@ -1,0 +1,25 @@
+PROMPT	Select anime: 
+1 ONE PIECE
+2 One Piece Film: Red
+3 One Piece Film: Z
+4 One Piece: Stampede
+5 ONE PIECE FAN LETTER
+6 One Piece Film: Gold
+7 One Piece Film: Strong World
+8 ONE PIECE: The Movie
+9 One Piece: Baron Omatsuri and the Secret Island
+10 THE ONE PIECE
+11 Toriko
+12 One Piece: Clockwork Island Adventure
+13 One Piece The Movie: The Dead End Adventure
+14 One Piece 3D2Y: Overcome Ace’s Death! Luffy’s Vow to his Friends
+15 One Piece: Heart of Gold
+16 One Piece: Chopper’s Kingdom on the Island of Strange Animals
+17 One Piece: The Curse of the Sacred Sword
+18 One Piece: Mega Mecha Soldier of Karakuri Castle
+19 ONE PIECE FILM: STRONG WORLD - EPISODE:0
+20 One Piece: The Desert Princess and the Pirates, Adventures in Alabasta
+21 ONE PIECE: Episode of Nami - Koukaishi no Namida to Nakama no Kizuna
+22 One Piece: Episode Of Chopper +: The Miracle Winter Cherry Blossom
+23 ONE PIECE HEROINES
+24 One Piece: Episode of Merry - The Tale of One More Friend
