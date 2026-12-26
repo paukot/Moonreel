@@ -2,7 +2,7 @@
 // The now-playing bar, told of a session by the host and telling it what was pressed.
 import { emit } from '@tauri-apps/api/event';
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
@@ -341,6 +341,32 @@ it('gives the focus to Play now when skipping has ended the episode', async () =
   await act(() => emit('moonreel://player/next-offer', { episode: '3', seconds: 8 }));
 
   await waitFor(() => expect(document.activeElement).toBe(press('Play now')));
+});
+
+/** The countdown, as it is after [Skip outro] has ended the episode. */
+async function countingDown() {
+  const app = await offered();
+  await tell({ state: 'ended' });
+  await act(() => emit('moonreel://player/next-offer', { episode: '3', seconds: 8 }));
+  return app;
+}
+
+it('starts nothing with the second click of the one that skipped the outro', async () => {
+  const { sent } = await countingDown();
+
+  fireEvent.click(press('Play now'), { detail: 2 });
+  expect(sent()).toEqual([]);
+
+  fireEvent.click(press('Play now'), { detail: 1 });
+  expect(sent()).toEqual(['next']);
+});
+
+it('starts nothing with a key that is still held', async () => {
+  await countingDown();
+
+  // A key that is not prevented clicks the button it is on.
+  expect(fireEvent.keyDown(press('Play now'), { key: 'Enter', repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(press('Play now'), { key: 'Enter' })).toBe(true);
 });
 
 it('keeps the focus in the menu when the offer goes while it is open', async () => {

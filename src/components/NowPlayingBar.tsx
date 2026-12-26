@@ -2,7 +2,7 @@
 // The whole interface of an external player (docs/02, External playback). It draws a session
 // and says what was asked for; whoever owns the session does it.
 import { CircleAlert, Ellipsis, Pause, Play, SkipBack, SkipForward, Square, Volume2, VolumeX, X } from 'lucide-react';
-import { useRef } from 'react';
+import { useRef, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { EpisodeNumber } from '../api/bindings/EpisodeNumber';
@@ -35,6 +35,19 @@ const WORDS = {
   mixed_ed: OUTRO,
   recap: RECAP,
 } satisfies Record<SegmentKind, unknown>;
+
+/**
+ * For a button that takes the focus, or the place, of the one that was pressed. The second click
+ * of a double click and the repeats of a held key belong to that press, not to this button.
+ */
+const ownPress = (act: () => void) => ({
+  onClick: (event: MouseEvent) => {
+    if (event.detail <= 1) act();
+  },
+  onKeyDown: (event: KeyboardEvent) => {
+    if (event.repeat) event.preventDefault();
+  },
+});
 
 export interface NowPlayingBarProps {
   snapshot: PlayerSnapshot;
@@ -85,7 +98,7 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
           <Title {...props} />
           <p className="min-w-0 flex-1 text-end">{t('bar.next_in', { ...offer })}</p>
           {/* Not the gold one: the screen above has its own. */}
-          <Button data-takes-focus="" onClick={() => props.onCommand('next')}>
+          <Button data-takes-focus="" {...ownPress(() => props.onCommand('next'))}>
             {t('bar.play_now')}
           </Button>
           <Button variant="ghost" onClick={() => props.onCommand('cancel_auto_next')}>
