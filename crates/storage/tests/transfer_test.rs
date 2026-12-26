@@ -916,6 +916,35 @@ async fn a_mark_takes_the_place_of_the_shows_line_and_leaves_the_others() {
 }
 
 #[tokio::test]
+async fn a_mark_made_by_hand_never_takes_the_shows_line_back() {
+    let line = |episode: &str| format!("{episode}\tal:101\tFirst show\n");
+    // In the file, marked by hand, and in the file afterwards.
+    for (there, marked, after) in [
+        ("10", "4", "10"),
+        ("10", "10", "10"),
+        ("10", "11", "11"),
+        ("7.5", "7", "7.5"),
+        ("7", "7.5", "7.5"),
+    ] {
+        let cli = Cli::new(Some(line(there).as_bytes())).await;
+        cli.write_back().await;
+        cli.source_title(101, "First show").await;
+
+        let episode = EpisodeNumber(marked.into());
+        cli.history.marked_by_hand(AnilistId(101), &[episode]).await;
+
+        assert_eq!(cli.content(), line(after).as_bytes(), "{there}, {marked}");
+    }
+
+    // What is played goes into the file as it is, as ani-cli writes it.
+    let cli = Cli::new(Some(line("10").as_bytes())).await;
+    cli.write_back().await;
+    cli.source_title(101, "First show").await;
+    cli.watched(101, "4").await;
+    assert_eq!(cli.content(), line("4").as_bytes());
+}
+
+#[tokio::test]
 async fn the_history_is_made_and_a_link_stays_a_link() {
     let cli = Cli::new(None).await;
     cli.write_back().await;

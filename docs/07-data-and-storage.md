@@ -513,6 +513,10 @@ nothing is written. The new file is written beside the old one and renamed over 
 following a symbolic link, so that a link stays a link. A failure is logged and never
 fails the mark. Taking a mark back writes nothing.
 
+Playing writes what was played, also an earlier episode, as ani-cli does. A mark set by
+hand plays nothing, so it leaves the file alone when a line of the show already names that
+episode or a higher one (fractions included).
+
 ### Moonreel's own export
 
 `library_export` writes one JSON file, to a temporary file first, so that a failed export

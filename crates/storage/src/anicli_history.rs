@@ -147,18 +147,34 @@ impl AnicliHistory {
         })
     }
 
-    /// Writes into the history that the episodes are watched, as ani-cli would have, if the
-    /// setting `library.anicli_writeback` asks for it. A mark is never failed by this.
+    /// Writes into the history that the episodes have been played, as ani-cli would have, if
+    /// the setting `library.anicli_writeback` asks for it. What was played last is what the
+    /// history says, also when it is an earlier episode. A mark is never failed by this.
     pub async fn watched(&self, id: AnilistId, episodes: &[EpisodeNumber]) {
+        self.write_back(id, episodes, Cause::Playback).await;
+    }
+
+    /// As [`Self::watched`] for marks set by hand. They play nothing, so they never take the
+    /// show's line back to an earlier episode.
+    pub async fn marked_by_hand(&self, id: AnilistId, episodes: &[EpisodeNumber]) {
+        self.write_back(id, episodes, Cause::Hand).await;
+    }
+
+    async fn write_back(&self, id: AnilistId, episodes: &[EpisodeNumber], cause: Cause) {
         if !self.settings.current().library_anicli_writeback {
             return;
         }
-        if let Err(error) = self.write(id, episodes).await {
+        if let Err(error) = self.write(id, episodes, cause).await {
             tracing::warn!(%error, "the history of ani-cli could not be written");
         }
     }
 
-    async fn write(&self, id: AnilistId, episodes: &[EpisodeNumber]) -> Result<(), StorageError> {
+    async fn write(
+        &self,
+        id: AnilistId,
+        episodes: &[EpisodeNumber],
+        cause: Cause,
+    ) -> Result<(), StorageError> {
         let Some(episode) = episodes
             .iter()
             .max_by(|one, two| one.sort_value().total_cmp(&two.sort_value()))
@@ -179,14 +195,24 @@ impl AnicliHistory {
             return Ok(());
         };
         let line = format!("{}\tal:{}\t{}\n", field(&episode.0), id.0, field(&title));
+        let not_below = match cause {
+            Cause::Playback => None,
+            Cause::Hand => Some(episode.sort_value()),
+        };
 
         let _writing = self.writing.lock().await;
         let file = self.file.clone();
-        tokio::task::spawn_blocking(move || rewrite(&file, id, &line))
+        tokio::task::spawn_blocking(move || rewrite(&file, id, &line, not_below))
             .await
             .unwrap_or_else(|error| Err(io::Error::other(error)))?;
         Ok(())
     }
+}
+
+/// Why the history is written.
+enum Cause {
+    Playback,
+    Hand,
 }
 
 /// A tab or an end of line would break the line into other fields.
@@ -212,8 +238,9 @@ fn read(file: &Path) -> io::Result<Option<(Vec<u8>, i64)>> {
 }
 
 /// The history with `line` as its newest one, in the place of the show's older line. Every
-/// other line stays as it was, byte for byte.
-fn rewrite(file: &Path, id: AnilistId, line: &str) -> io::Result<()> {
+/// other line stays as it was, byte for byte. Nothing is written where the show's line names
+/// an episode that is not below `not_below`.
+fn rewrite(file: &Path, id: AnilistId, line: &str, not_below: Option<f64>) -> io::Result<()> {
     let old = read(file)?.map(|(content, _)| content);
     let key = format!("al:{}", id.0);
     // An older ani-cli wrote more behind the ID, after a colon.
@@ -224,6 +251,19 @@ fn rewrite(file: &Path, id: AnilistId, line: &str) -> io::Result<()> {
             .and_then(|field| field.strip_prefix(key.as_bytes()))
             .is_some_and(|rest| rest.is_empty() || rest.starts_with(b":"))
     };
+    let episode_of = |line: &[u8]| {
+        let field = line.split(|byte| *byte == b'\t').next()?;
+        std::str::from_utf8(field).ok()?.parse::<f64>().ok()
+    };
+    if let Some(marked) = not_below {
+        let mut ours = old
+            .iter()
+            .flat_map(|old| old.split(|byte| *byte == b'\n'))
+            .filter(|line| is_ours(line));
+        if ours.any(|line| episode_of(line).is_some_and(|there| there >= marked)) {
+            return Ok(());
+        }
+    }
     let mut new: Vec<u8> = old
         .iter()
         .flat_map(|old| old.split_inclusive(|byte| *byte == b'\n'))

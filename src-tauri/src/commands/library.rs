@@ -121,7 +121,7 @@ pub async fn set_watched(
         && watched
         && let Ok(history) = state.anicli_history()
     {
-        history.watched(id, episodes).await;
+        history.marked_by_hand(id, episodes).await;
     }
     Ok(changed)
 }

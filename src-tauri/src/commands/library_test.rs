@@ -162,6 +162,27 @@ fn a_mark_set_by_hand_reaches_the_history_of_ani_cli() {
 }
 
 #[test]
+fn a_mark_set_by_hand_never_takes_the_history_of_ani_cli_back() {
+    let folder = TempDir::new().unwrap();
+    let state = open(folder.path());
+    let settings = state.settings_store().unwrap();
+    block_on(settings.set("library.anicli_writeback", &json!(true))).unwrap();
+    let file = folder.path().join("ani-hsts");
+    std::fs::write(&file, "10\tal:7\tPaper Harbour\n").unwrap();
+    let history = state.anicli_history().unwrap();
+    block_on(history.import(true, 2_000_000_000)).unwrap();
+    block_on(super::set_watched(&state, SHOW, &episodes(&["4"]), false)).unwrap();
+
+    // Episode 4 was left out, and is marked afterwards.
+    assert!(block_on(super::set_watched(&state, SHOW, &episodes(&["4"]), true)).unwrap());
+
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "10\tal:7\tPaper Harbour\n"
+    );
+}
+
+#[test]
 fn a_library_written_to_a_file_is_read_into_another_one() {
     let folder = TempDir::new().unwrap();
     let from = open(folder.path());
