@@ -350,10 +350,14 @@ impl Instance {
     }
 
     async fn offer_to_skip(&mut self, kind: Option<SegmentKind>, settings: &MpvSettings) {
-        let hint = kind.and_then(|kind| settings.hints.of(kind).as_deref());
+        // The key in force: the setting may have changed since it was bound, and mpv may have
+        // refused its name. Without one there is nothing to say.
+        let hint = kind
+            .and_then(|kind| settings.hints.of(kind).as_deref())
+            .zip(self.skip_key.as_ref());
         let show = match hint {
-            Some(hint) => {
-                let values = [("key", settings.key_skip.as_str())];
+            Some((hint, key)) => {
+                let values = [("key", key.name())];
                 json!(["show-text", host_text::fill(hint, &values), HINT])
             }
             None if self.hint_shown => json!(["show-text", "", 1]),

@@ -47,6 +47,11 @@ impl Binding {
         })
     }
 
+    /// The key, by the name it was asked for.
+    pub fn name(&self) -> &str {
+        &self.key
+    }
+
     pub async fn give_back(self, client: &Client) {
         let undo = json!(["keybind", self.key, self.before]);
         if let Err(error) = client.ask(undo).await {

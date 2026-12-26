@@ -157,6 +157,11 @@ mod fake {
                     let id = &request["request_id"];
                     return self.send(&json!({ "request_id": id, "error": "unsupported format" }));
                 }
+                // Stands for a name that mpv does not know.
+                ("keybind", "Tabulator") => {
+                    let id = &request["request_id"];
+                    return self.send(&json!({ "request_id": id, "error": "invalid parameter" }));
+                }
                 ("keybind", key) => {
                     let key = if key == "Shift+n" { "N" } else { key };
                     self.bindings

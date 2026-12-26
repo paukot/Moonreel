@@ -350,6 +350,9 @@ script installed:
   seek bar, with their translated names, and a chapter without a name where no other segment
   begins at the end of one. mpv starts each file without them.
 
+The skip hint names the key that is bound, also where the setting has been changed since;
+where mpv refused the name there is no hint.
+
 The three key bindings are configurable in settings ([09](09-settings.md#players)). Nothing
 removes what `keybind` binds. So the command the key had before is read from the property
 `input-bindings` and bound to it again: for the countdown's key when the countdown ends, for

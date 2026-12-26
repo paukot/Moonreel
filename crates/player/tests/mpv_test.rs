@@ -281,6 +281,36 @@ async fn an_offer_to_skip_is_shown_and_taken_away() {
 }
 
 #[tokio::test]
+async fn the_hint_names_the_key_that_is_bound() {
+    let setup = Setup::new();
+    setup.load("plays").await;
+    // Changed while the session holds its keys: the new one is bound from the next session on.
+    setup.settings.lock().unwrap().key_skip = "s".into();
+    setup.told();
+
+    let offer = PortCommand::SkipOffer(Some(SegmentKind::MixedEd));
+    setup.mpv.command(offer).await.unwrap();
+
+    assert_eq!(
+        setup.told(),
+        "[\"show-text\",\"TAB skips the outro\",5000]\n"
+    );
+}
+
+#[tokio::test]
+async fn there_is_no_hint_for_a_key_that_mpv_did_not_take() {
+    let setup = Setup::new();
+    setup.settings.lock().unwrap().key_skip = "Tabulator".into();
+    setup.load("plays").await;
+    setup.told();
+
+    let offer = PortCommand::SkipOffer(Some(SegmentKind::Op));
+    setup.mpv.command(offer).await.unwrap();
+
+    assert_eq!(setup.told(), "");
+}
+
+#[tokio::test]
 async fn segments_are_chapters_of_the_file() {
     let setup = Setup::new();
     setup.load("plays").await;
