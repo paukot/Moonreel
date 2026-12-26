@@ -119,10 +119,10 @@ CREATE TABLE source_refs (
   query        TEXT, result_index INTEGER,         -- fallback
   source_title TEXT,                               -- the source's own title, in both modes
   verified     INTEGER NOT NULL DEFAULT 0,         -- 1 when the source gave the AniList id: with a bridge result or a resolve
-  confidence   REAL,                               -- title-match score when not verified
+  confidence   REAL,                               -- title-match score: the ID itself is a guess. NULL when the ID is known, also while the address is not verified
   needs_check  INTEGER NOT NULL DEFAULT 0,         -- 1: a tentative match, shown with "Check match". A near tie can score high, so confidence alone does not say it
   manual       INTEGER NOT NULL DEFAULT 0,         -- set by "Wrong show?"
-  updated_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL,                   -- for a guess or a choice: since when it stands
   PRIMARY KEY (anilist_id, provider)
 );
 
@@ -356,7 +356,8 @@ CREATE TABLE settings (
   `completed` or `dropped` are left out. So is a `FINISHED` show whose last episode was
   watched, and a show in `continue_hidden` until it has progress newer than `hidden_at`.
 - **Changing a show's ID** (a corrected match, [08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist))
-  moves its rows in one transaction ([G56](17-decisions.md)). When both IDs have a row:
+  moves its rows in one transaction ([G56](17-decisions.md)), but only if they came with the
+  guess ([G57](17-decisions.md)). When both IDs have a row:
 
   | Table | What stays |
   |---|---|
@@ -421,6 +422,7 @@ Tokens never appear in the database, logs, events or diagnostics.
 |---|---|---|---|
 | `shows` list-level rows | 24 h before a background refresh | none | At start: rows that are not in the library, history or downloads and that AniList last answered about, on the show page or in a list, more than 90 days ago are deleted. Stubs stay |
 | `shows` full detail | 6 h for `RELEASING`, 7 days otherwise | | |
+| AniList's answers for the titles of a search | 10 min, in memory | none | |
 | Home rails | 1 h (trending), 6 h (season); a new season is out of date at once | | `catalog.home_cache` in `settings`: the show IDs of each list and when it was fetched |
 | Images | No expiry | `storage.image_cache_mb` (in MiB), default 500; no single picture over 8 MiB | Least recently used. At start, files that no row names are deleted |
 | `skip_times` | 30 days when segments were found, 24 h when none | | |

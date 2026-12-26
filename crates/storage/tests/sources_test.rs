@@ -4,7 +4,7 @@
 use moonreel_common::ids::{
     AnilistId, EpisodeNumber, LocalId, MalId, Mode, SourceRef, SourceRefKind, SourceShow,
 };
-use moonreel_storage::{Database, Guess, HealthRow, PackRow};
+use moonreel_storage::{Database, Guess, HealthRow, PackRow, StoredSource};
 use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{ConnectOptions, SqliteConnection};
 use tempfile::TempDir;
@@ -324,4 +324,110 @@ async fn a_guess_never_replaces_what_the_user_chose() {
     assert!(!db.remember_guess(SHOW, &found, guess, 10).await.unwrap());
     let source = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
     assert!(source.manual && source.fallback().is_none());
+}
+
+const GUESS: Guess = Guess {
+    confidence: 0.97,
+    needs_check: false,
+};
+
+#[tokio::test]
+async fn only_what_compared_titles_gave_is_a_guess() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    let is_guess = async || {
+        let source = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
+        source.is_guess()
+    };
+    let found = fallback("q", 1, "Title");
+    let found_by_title = SourceShow {
+        anilist_id: None,
+        ..found.clone()
+    };
+
+    // Looked up for a known show: its address may be wrong, but not its ID.
+    db.replace_source(SHOW, &found_by_title, 1).await.unwrap();
+    assert!(!is_guess().await);
+    db.remember_guess(SHOW, &found, GUESS, 2).await.unwrap();
+    assert!(is_guess().await);
+    db.confirm_source(SHOW, "made-up", None, 3).await.unwrap();
+    assert!(!is_guess().await);
+    // Found again elsewhere, the ID stays confirmed.
+    db.replace_source(SHOW, &found_by_title, 4).await.unwrap();
+    assert!(!is_guess().await);
+}
+
+#[tokio::test]
+async fn a_choice_replaces_the_addresses_and_lists_of_its_provider() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    db.remember_shows(&[bridge("t", "Old")], 1).await.unwrap();
+    let list = [EpisodeNumber("1".into())];
+    db.put_source_episodes(SHOW, "made-up", None, &list, 1)
+        .await
+        .unwrap();
+
+    let chosen = SourceShow {
+        anilist_id: Some(AnilistId(8)),
+        ..fallback("q", 3, "Other")
+    };
+    db.choose_source(SHOW, &StoredSource::chosen(SHOW, &chosen, 9))
+        .await
+        .unwrap();
+
+    let source = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
+    assert!(source.manual && !source.verified && !source.needs_check);
+    assert_eq!(source.bridge(), None);
+    assert_eq!(source.fallback(), Some(chosen.source_ref));
+    assert_eq!(
+        db.source_episodes(SHOW, "made-up", None).await.unwrap(),
+        None
+    );
+    // No search and no guess changes it from here on.
+    db.remember_shows(&[bridge("t", "Old")], 10).await.unwrap();
+    assert_eq!(
+        db.source_of(SHOW, "made-up").await.unwrap(),
+        Some(source.clone())
+    );
+
+    db.forget_source(SHOW, "made-up").await.unwrap();
+    assert_eq!(db.source_of(SHOW, "made-up").await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn what_was_recorded_before_a_guess_did_not_come_with_it() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    let came = async || db.came_with_source(SHOW, "made-up").await.unwrap();
+    let found = fallback("q", 1, "Title");
+    assert!(!came().await, "there is no address");
+
+    db.remember_guess(SHOW, &found, GUESS, 10).await.unwrap();
+    assert!(came().await);
+    fixture
+        .run(
+            "INSERT INTO library_entries (anilist_id, status, created_at, updated_at)
+             VALUES (7, 'planning', 20, 20)",
+        )
+        .await;
+    // Opening the result again is no new guess.
+    db.remember_guess(SHOW, &found, GUESS, 30).await.unwrap();
+    assert!(came().await);
+
+    fixture
+        .run("UPDATE library_entries SET created_at = 5")
+        .await;
+    assert!(!came().await);
+    fixture.run("DELETE FROM library_entries").await;
+
+    fixture
+        .run(
+            "INSERT INTO source_refs (anilist_id, provider, kind, token, verified, updated_at)
+             VALUES (7, 'another', 'bridge', 't', 1, 1)",
+        )
+        .await;
+    assert!(!came().await, "another provider has confirmed the ID");
+    db.forget_source(SHOW, "another").await.unwrap();
+    db.confirm_source(SHOW, "made-up", None, 40).await.unwrap();
+    assert!(!came().await, "the ID is confirmed");
 }

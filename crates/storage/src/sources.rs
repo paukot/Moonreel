@@ -24,10 +24,13 @@ pub struct StoredSource {
     pub verified: bool,
     /// Chosen by the user, so no search replaces it.
     pub manual: bool,
-    /// How well the titles agree, 0 to 1, when the ID is a guess.
+    /// How well the titles agree, 0 to 1, when the ID is a guess. Without it an address that is
+    /// not verified was looked up for a known ID, so the address may be wrong, not the ID.
     pub confidence: Option<f64>,
     /// The guess is tentative, so the page asks the user to look at it.
     pub needs_check: bool,
+    /// Since when a guess or a choice stands, else when the address was written.
+    pub updated_at: i64,
 }
 
 /// An AniList ID that comes from comparing titles.
@@ -39,6 +42,37 @@ pub struct Guess {
 }
 
 impl StoredSource {
+    /// A search result the user chose for a show.
+    pub fn chosen(id: AnilistId, show: &SourceShow, now: i64) -> Self {
+        let (token, address, title) = match &show.source_ref.kind {
+            SourceRefKind::Bridge { token } => (Some(token.clone()), None, &show.title),
+            SourceRefKind::Fallback {
+                query,
+                index,
+                title,
+            } => (None, Some((query.clone(), *index)), title),
+        };
+        let (query, result_index) = address.unzip();
+        Self {
+            anilist_id: id,
+            provider: show.source_ref.provider.clone(),
+            token,
+            query,
+            result_index,
+            source_title: Some(title.clone()),
+            verified: show.anilist_id == Some(id),
+            manual: true,
+            confidence: None,
+            needs_check: false,
+            updated_at: now,
+        }
+    }
+
+    /// Whether the ID comes from comparing titles, so that a resolve may correct it.
+    pub fn is_guess(&self) -> bool {
+        self.confidence.is_some() && !self.verified && !self.manual
+    }
+
     pub fn bridge(&self) -> Option<SourceRef> {
         let token = self.token.clone()?;
         Some(self.address(SourceRefKind::Bridge { token }))
@@ -61,7 +95,7 @@ impl StoredSource {
 }
 
 const COLUMNS: &str = "anilist_id, provider, token, query, result_index, source_title, \
-                       verified, manual, confidence, needs_check";
+                       verified, manual, confidence, needs_check, updated_at";
 
 impl Database {
     /// Keeps the shows of a search that have an AniList ID: a stub in `shows`, which never
@@ -139,6 +173,82 @@ impl Database {
         Ok(())
     }
 
+    /// Gives a show the addresses of `source` as the user's choice, in place of what was known of
+    /// the provider. The episode lists may be those of the old address, so they go.
+    pub async fn choose_source(
+        &self,
+        id: AnilistId,
+        source: &StoredSource,
+    ) -> Result<(), StorageError> {
+        let kind = if source.token.is_some() {
+            "bridge"
+        } else {
+            "fallback"
+        };
+        let mut transaction = self.writer()?.begin().await?;
+        sqlx::query(
+            "INSERT OR REPLACE INTO source_refs (anilist_id, provider, kind, token, query,
+               result_index, source_title, verified, manual, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)",
+        )
+        .bind(id.0)
+        .bind(&source.provider)
+        .bind(kind)
+        .bind(&source.token)
+        .bind(&source.query)
+        .bind(source.result_index)
+        .bind(&source.source_title)
+        // What the source said of another ID is no word for this one.
+        .bind(source.verified && source.anilist_id == id)
+        .bind(source.updated_at)
+        .execute(&mut *transaction)
+        .await?;
+        delete_lists(&mut transaction, id, &source.provider).await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    /// The address turned out to be another show's.
+    pub async fn forget_source(&self, id: AnilistId, provider: &str) -> Result<(), StorageError> {
+        let mut transaction = self.writer()?.begin().await?;
+        sqlx::query("DELETE FROM source_refs WHERE anilist_id = ? AND provider = ?")
+            .bind(id.0)
+            .bind(provider)
+            .execute(&mut *transaction)
+            .await?;
+        delete_lists(&mut transaction, id, provider).await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    /// Whether everything recorded under `id` came with this provider's address, whose show was
+    /// guessed or chosen. Not so when the source has confirmed the ID, or when something was
+    /// recorded before the address was there: that was meant for this very show.
+    pub async fn came_with_source(
+        &self,
+        id: AnilistId,
+        provider: &str,
+    ) -> Result<bool, StorageError> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM source_refs
+                            WHERE anilist_id = ?1 AND provider = ?2 AND NOT verified
+                              AND (manual OR confidence IS NOT NULL))
+               AND NOT EXISTS (SELECT 1 FROM source_refs
+                               WHERE anilist_id = ?1 AND provider <> ?2 AND (verified OR manual))
+               AND NOT EXISTS (
+                 SELECT 1 FROM (
+                   SELECT created_at AS at FROM library_entries WHERE anilist_id = ?1
+                   UNION ALL SELECT updated_at FROM watch_progress WHERE anilist_id = ?1
+                   UNION ALL SELECT started_at FROM history_events WHERE anilist_id = ?1)
+                 WHERE at < (SELECT updated_at FROM source_refs
+                             WHERE anilist_id = ?1 AND provider = ?2))",
+        )
+        .bind(id.0)
+        .bind(provider)
+        .fetch_one(self.reader())
+        .await?)
+    }
+
     /// A resolve has shown that the address belongs to this show.
     pub async fn confirm_source(
         &self,
@@ -149,7 +259,8 @@ impl Database {
     ) -> Result<(), StorageError> {
         sqlx::query(
             "UPDATE source_refs
-             SET verified = 1, needs_check = 0, source_title = coalesce(?, source_title), updated_at = ?
+             SET verified = 1, confidence = NULL, needs_check = 0,
+                 source_title = coalesce(?, source_title), updated_at = ?
              WHERE anilist_id = ? AND provider = ?",
         )
         .bind(title)
@@ -439,13 +550,24 @@ impl Database {
         id: AnilistId,
         provider: &str,
     ) -> Result<(), StorageError> {
-        sqlx::query("DELETE FROM source_episodes WHERE anilist_id = ? AND provider = ?")
-            .bind(id.0)
-            .bind(provider)
-            .execute(self.writer()?)
-            .await?;
+        let mut transaction = self.writer()?.begin().await?;
+        delete_lists(&mut transaction, id, provider).await?;
+        transaction.commit().await?;
         Ok(())
     }
+}
+
+async fn delete_lists(
+    connection: &mut SqliteConnection,
+    id: AnilistId,
+    provider: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM source_episodes WHERE anilist_id = ? AND provider = ?")
+        .bind(id.0)
+        .bind(provider)
+        .execute(connection)
+        .await?;
+    Ok(())
 }
 
 pub(crate) fn mode_name(mode: Option<Mode>) -> &'static str {
@@ -484,8 +606,11 @@ async fn put_source(
            result_index = coalesce(excluded.result_index, source_refs.result_index),
            source_title = excluded.source_title,
            verified = excluded.verified,
+           confidence = CASE WHEN excluded.verified THEN NULL ELSE source_refs.confidence END,
            needs_check = CASE WHEN excluded.verified THEN 0 ELSE source_refs.needs_check END,
-           updated_at = excluded.updated_at
+           updated_at = CASE WHEN NOT excluded.verified
+                               AND (source_refs.manual OR source_refs.confidence IS NOT NULL)
+                             THEN source_refs.updated_at ELSE excluded.updated_at END
          WHERE source_refs.manual = 0 OR ?",
     )
     .bind(id.0)
