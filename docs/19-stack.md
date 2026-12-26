@@ -29,8 +29,8 @@ file, not memory and not a skill's examples.
 |---|---|---|---|
 | Rust | 1.100.1 | `rust-toolchain.toml`, with `rustfmt` and `clippy`, `profile = "minimal"` | The highest declared minimum among the crates below is 1.94; `cargo-deny` 0.22 needs 1.95 when built from source. Bumped by hand in its own commit, never as a side effect |
 | Rust edition | 2024, resolver 3 | Workspace `Cargo.toml` | |
-| Node.js | 24 | `.nvmrc`; `engines.node >= 24.15` | The file stops a version manager from guessing |
-| npm | The one shipped with Node 24 | `package-lock.json` committed | npm only: no pnpm, yarn or bun |
+| Node.js | 26 | `.nvmrc`; `engines.node >= 26` | The newest long-term line ([G54](17-decisions.md)). The file stops a version manager from guessing |
+| npm | The one shipped with Node 26 | `package-lock.json` committed | npm only: no pnpm, yarn or bun |
 | TypeScript | `~7.1.2` | `package.json` | `strict`, checked with `tsc -b` |
 | Tauri | 2.13 line | `Cargo.toml`, `package.json` | Tauri 3 exists only as an alpha (3.0.0-alpha.7, 2026-12-13). It is on the [watch list](#watch-list), not in the plan |
 
@@ -61,14 +61,14 @@ Development packages:
 | `vitest` | `^5.1` | Unit and component tests | Fixed | |
 | `jsdom` | `^31.3` | Test DOM | Fixed | |
 | `@testing-library/react`, `@testing-library/dom`, `@testing-library/user-event`, `@testing-library/jest-dom` | `^16.3`, `^10.4`, `^14.6`, `^8.0` | Component tests through the accessibility tree | Fixed | `@testing-library/dom` is a required peer of the other three |
-| `@types/react`, `@types/react-dom`, `@types/node` | match React 19 and Node 24 | Type declarations | Fixed | Exact lines are taken from the registry when `package.json` is written |
+| `@types/react`, `@types/react-dom`, `@types/node` | match React 19 and Node 26 | Type declarations | Fixed | Exact lines are taken from the registry when `package.json` is written |
 | `axe-core` | `^4.14` | Accessibility checks inside component tests | Fixed | Called directly from a small helper, with the `color-contrast` rule off: it cannot be computed in jsdom, and contrast is covered by the design checks. The usual wrapper (`vitest-axe`) has had no stable release since 2022. MPL-2.0, development only |
 | `oxlint`, `oxlint-tsgolint` | `^1.99`, `~7.1.2000` | Lint, including type-aware rules | Fixed | The two packages are versioned apart: tsgolint's number follows the TypeScript line it is built on |
 | `prettier`, `prettier-plugin-tailwindcss` | `^3.10`, `^0.8` | Formatting for TypeScript, CSS, JSON and Markdown; class order | Default | Not run over `docs/`, `skills/` and `DESIGN.md`: it pads their long table cells until nobody can read them. A new codebase written mostly by agents has no "surrounding code" to match, so the format is fixed by a tool from the first commit ([G45](17-decisions.md)). On Tailwind 4 the plugin has to be told the stylesheet (`tailwindStylesheet`), or Moonreel's own tokens are unknown to it |
 | `@tauri-apps/cli` | `^2.13` | `tauri dev`, `tauri build` | Fixed | |
 | `@google/design.md` | `~0.5.0` | `design:lint` | Default | Alpha, so held to its minor version. It lints only; the theme export is the project's own script ([18](18-design-workflow.md#from-designmd-to-code)). Its package states no licence ([13](13-legal-and-distribution.md#licence-exceptions)) |
 | `yaml` | `^2.9` | Reads the front matter of `DESIGN.md` in the design scripts | Default | ISC, no dependencies |
-| `webdriverio` (with the `tauri-driver` crate, 2.2) | `^10.2` | End-to-end runs on a built app | Default | Only if spike S23 passes ([15](15-testing.md)). It needs Node 24.22.1 or newer: raise `engines.node` when it is adopted |
+| `webdriverio` (with the `tauri-driver` crate, 2.2) | `^10.2` | End-to-end runs on a built app | Default | Only if spike S23 passes ([15](15-testing.md)). It needs Node 24.22.1 or newer |
 
 Deliberately absent: a component workshop (Storybook, Ladle), because the gallery is a
 route in the app ([15](15-testing.md)); an animation library; a form library; a date
