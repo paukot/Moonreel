@@ -1001,6 +1001,21 @@ async fn late_news_of_the_last_file_is_not_about_the_next_one() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_next_key_at_the_end_of_the_countdown_skips_nothing() {
+    let stage = Stage::new();
+    stage.play(request("1")).await;
+    stage.ends().await;
+    stage.engine().hangs.send_replace(true);
+    let seconds = stage.settings().auto_next_seconds;
+    stage.pass(f64::from(seconds)).await;
+    assert_eq!(stage.now().episode, episode("2"));
+
+    stage.event(PortEvent::NextPressed).await;
+
+    assert_eq!(stage.now().episode, episode("2"));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_player_closed_between_two_episodes_ends_the_session() {
     let stage = Stage::new();
     stage.play(request("1")).await;
