@@ -508,6 +508,8 @@ Two tabs.
 - Row action: play again (resumes, in the version of that sitting; one stored before the
   version was kept uses that of the episode's resume position, else the preferred one); row
   menu: Open show, Remove from history. Removing a row keeps what was watched of the episode.
+- A further page that could not be read says so under the list, with Retry. Once it is read,
+  the focus that was on Retry goes to the first row of it.
 - "Clear…" opens a dialog with the scopes from
   [07](07-data-and-storage.md#rules-the-schema-cannot-express): history list only, chosen
   to begin with; watched marks and resume positions too; recent searches; everything. Each

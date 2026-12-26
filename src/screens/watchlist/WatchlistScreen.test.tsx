@@ -9,6 +9,7 @@ import { installMocks, type Answers } from '../../api/mocks';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
+import { pressAndFail, unreadable } from '../../test/retry';
 
 afterEach(() => {
   clearMocks();
@@ -274,19 +275,25 @@ it('draws skeletons, and after a while says what is waited for', async () => {
 });
 
 it('offers to read a list again that could not be read', async () => {
-  let failed = true;
+  const read = unreadable();
   const { library_list } = (await import('../../api/mocks/library')).libraryMock(() => {
     throw new Error('Not asked for.');
   });
+  let args: Parameters<typeof library_list>[0];
   open(undefined, {
-    library_list: (args) => (failed ? Promise.reject({ code: 'storage.io', retryable: true }) : library_list(args)),
+    library_list: (asked) => {
+      args = asked;
+      return read.answer();
+    },
   });
   const user = userEvent.setup();
 
-  const alert = await screen.findByRole('alert');
+  await screen.findByRole('alert');
   await expectAccessible();
-  failed = false;
-  await user.click(within(alert).getByRole('button', { name: 'Retry' }));
+  await pressAndFail(user, read);
+
+  read.recover(() => library_list(args));
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
 
   expect(await items()).toHaveLength(3);
 });

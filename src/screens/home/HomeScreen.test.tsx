@@ -12,6 +12,7 @@ import { commands } from '../../api/commands';
 import { useShowStore } from '../../features/show/store';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
+import { pressAndFail, unreadable } from '../../test/retry';
 
 afterEach(() => {
   clearMocks();
@@ -303,6 +304,20 @@ it('shows the listings when what is on this computer cannot be read', async () =
   expect(await rail('Trending now')).toBeTruthy();
   expect(queryRail('Continue watching')).toBeNull();
   await expectAccessible();
+});
+
+it.each(['local', 'listings'] as const)('keeps Retry while the %s part is asked for again', async (failing) => {
+  const read = unreadable();
+  open(undefined, {
+    catalog_home: ({ part }) => {
+      if (part === failing) return read.answer();
+      return part === 'local' ? { continue_watching: [], planned: [] } : listingsFixture();
+    },
+  });
+  const user = userEvent.setup();
+
+  await screen.findByRole('alert');
+  await pressAndFail(user, read);
 });
 
 it('says that there is no connection, until that is put away', async () => {

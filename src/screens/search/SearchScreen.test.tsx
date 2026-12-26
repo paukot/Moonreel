@@ -9,6 +9,7 @@ import { scenario } from '../../api/mocks/scenarios';
 import { settingsFixture } from '../../api/mocks/settings';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
+import { pressAndFail, unreadable } from '../../test/retry';
 
 afterEach(() => clearMocks());
 
@@ -92,6 +93,16 @@ it('says what failed and tries again when told to', async () => {
   await user.click(screen.getByRole('button', { name: 'Retry' }));
 
   expect(await cards()).toHaveLength(3);
+});
+
+it('keeps Retry while the search is asked for again', async () => {
+  const read = unreadable();
+  installMocks({ engine_search: read.answer });
+  const user = userEvent.setup();
+  open();
+
+  await screen.findByRole('alert');
+  await pressAndFail(user, read);
 });
 
 it('says that matching is limited in fallback mode', async () => {

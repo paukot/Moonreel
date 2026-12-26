@@ -15,6 +15,7 @@ import { errorText } from '../../app/errorText';
 import { useEngineStatus, useSettings } from '../../app/queries';
 import { focusSearch } from '../../app/search';
 import { LoadError } from '../../components/LoadError';
+import { useHeldError } from '../../components/useHeldError';
 import { CARD } from '../../components/card';
 import { Listing } from './Listing';
 import { PosterCard, PosterCardSkeleton } from '../../components/PosterCard';
@@ -131,6 +132,7 @@ function Results({
     });
   }, [client, query, key]);
 
+  const error = useHeldError(results, JSON.stringify([query, key]));
   const matched = useMatches(results.data);
   // In the order of the source, each with what AniList says of it once it has.
   const found = results.data
@@ -168,8 +170,8 @@ function Results({
         ) : (
           <NoResults query={query} exact={exact} />
         )
-      ) : results.isError ? (
-        <LoadError error={results.error} onAction={() => void results.refetch()} />
+      ) : error ? (
+        <LoadError error={error} busy={results.isFetching} onAction={() => void results.refetch()} />
       ) : (
         <Waiting>
           <div className="flex flex-wrap gap-4">

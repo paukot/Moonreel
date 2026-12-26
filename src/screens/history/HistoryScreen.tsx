@@ -2,7 +2,7 @@
 // What was watched, by day, the newest first (docs/02, History).
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Ellipsis, Info, Play, Trash2 } from 'lucide-react';
-import { memo, useLayoutEffect, useRef } from 'react';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { HistoryCursor } from '../../api/bindings/HistoryCursor';
@@ -22,6 +22,7 @@ import { ListRow } from '../../components/ui/ListRow';
 import { Menu, MenuItem } from '../../components/ui/Menu';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { showToast } from '../../components/ui/toasts';
+import { useHeldError } from '../../components/useHeldError';
 import { useHeldFocus } from '../../components/useHeldFocus';
 import { VirtualRows } from '../../components/VirtualRows';
 import { Waiting } from '../../components/Waiting';
@@ -113,6 +114,7 @@ export function HistoryScreen() {
   const naming = useNaming();
   const now = useToday();
   const items = pages.data?.pages.flatMap((page) => page.items);
+  const error = useHeldError(pages);
 
   const named = new Map([
     [dayOf(now), t('today')],
@@ -137,8 +139,19 @@ export function HistoryScreen() {
   // itself. With the list gone, the heading has it.
   const root = useRef<HTMLDivElement>(null);
   const [held, holding] = useHeldFocus();
+  // The box under the list goes once its page is read, with the button that has the focus.
+  // That then goes on to the first row of what was read.
+  const [onRetry, holdingRetry] = useHeldFocus();
+  const readBefore = useRef(0);
+  const [reveal, setReveal] = useState<{ key: string }>();
   useLayoutEffect(() => {
-    if (held.current && document.activeElement === document.body) {
+    if (pages.isFetchNextPageError) readBefore.current = rows?.length ?? 0;
+    if (document.activeElement !== document.body) return;
+    const next = rows?.[readBefore.current] ?? rows?.at(-1);
+    if (onRetry.current && !pages.isFetchNextPageError && next) {
+      onRetry.current = false;
+      setReveal({ key: String(next.item.id) });
+    } else if (held.current) {
       root.current?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
     }
   });
@@ -146,8 +159,8 @@ export function HistoryScreen() {
   const further = () => void pages.fetchNextPage({ cancelRefetch: false });
 
   let shown;
-  if (pages.error && !rows) {
-    shown = <LoadError error={pages.error} busy={pages.isFetching} onAction={() => void pages.refetch()} />;
+  if (error && !rows) {
+    shown = <LoadError error={error} busy={pages.isFetching} onAction={() => void pages.refetch()} />;
   } else if (!rows) {
     shown = (
       <Waiting on="computer">
@@ -177,6 +190,7 @@ export function HistoryScreen() {
           items={rows}
           keyOf={(row) => String(row.item.id)}
           rowHeight={(row) => (row.day ? FIRST_ROW : ROW)}
+          reveal={reveal}
           onNearEnd={() => {
             // A page that could not be read is asked for by hand.
             if (pages.hasNextPage && !pages.isFetching && !pages.isFetchNextPageError) further();
@@ -190,7 +204,9 @@ export function HistoryScreen() {
           )}
         </VirtualRows>
         {pages.isFetchNextPageError && (
-          <LoadError error={pages.error} busy={pages.isFetchingNextPage} onAction={further} />
+          <div {...holdingRetry}>
+            <LoadError error={pages.error} busy={pages.isFetchingNextPage} onAction={further} />
+          </div>
         )}
       </div>
     );

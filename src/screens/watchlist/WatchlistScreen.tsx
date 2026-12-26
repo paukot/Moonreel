@@ -14,6 +14,7 @@ import { PosterCardSkeleton } from '../../components/PosterCard';
 import { RemoveDialog } from '../../components/RemoveDialog';
 import { ScoreDatesDialog } from '../../components/ScoreDatesDialog';
 import { ScreenHeading } from '../../components/ScreenHeading';
+import { useHeldError } from '../../components/useHeldError';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Input } from '../../components/ui/Input';
@@ -103,6 +104,7 @@ export function WatchlistScreen() {
   const naming = useNaming();
   const counts = list.data?.counts;
   const all = list.data && !list.isPlaceholderData ? list.data.entries : undefined;
+  const error = useHeldError({ error: list.error, data: all, isFetching: list.isFetching }, tab);
   const entries =
     all &&
     arrange(
@@ -180,8 +182,8 @@ export function WatchlistScreen() {
   const keyOf = (item: Named) => String(item.show.anilist_id);
 
   let shown;
-  if (list.error && !all) {
-    shown = <LoadError error={list.error} busy={list.isFetching} onAction={() => void list.refetch()} />;
+  if (error && !all) {
+    shown = <LoadError error={error} busy={list.isFetching} onAction={() => void list.refetch()} />;
   } else if (!all || !entries) {
     shown = (
       <Waiting on="computer">

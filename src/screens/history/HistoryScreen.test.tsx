@@ -13,6 +13,7 @@ import { homeShowFixture } from '../../api/mocks/catalog';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
+import { pressAndFail, unreadable } from '../../test/retry';
 
 /** Noon, so that a few hours either way stay within the day. */
 const NOW = new Date(2026, 8, 30, 12, 0);
@@ -114,26 +115,41 @@ it('reads further as the end of the list comes near, and each sitting once', asy
 });
 
 it('says why a further page could not be read, and asks again only on request', async () => {
+  const read = unreadable();
   let asked = 0;
   open(undefined, {
-    history_list: ({ range }): Promise<HistoryPage> | HistoryPage => {
+    history_list: ({ range }) => {
       if (!(range as HistoryRange).before) {
         return { items: [sitting(2, new Date(2026, 8, 30, 9, 0))], next: { started_at: 1, id: 2 } };
       }
       asked += 1;
-      return asked === 1
-        ? Promise.reject({ code: 'storage.io', retryable: true })
-        : { items: [sitting(1, new Date(2026, 8, 29, 9, 0))], next: null };
+      return read.answer();
     },
   });
   const user = userEvent.setup();
 
-  const alert = await screen.findByRole('alert');
+  await screen.findByRole('alert');
   expect(asked).toBe(1);
-  await user.click(within(alert).getByRole('button', { name: 'Retry' }));
+  await pressAndFail(user, read);
+  expect(asked).toBe(2);
+
+  read.recover(() => ({ items: [sitting(1, new Date(2026, 8, 29, 9, 0))], next: null }));
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
 
   await waitFor(async () => expect(await items()).toHaveLength(2));
   expect(screen.queryByRole('alert')).toBeNull();
+  // The button has gone: the focus goes on where the reading did.
+  const next = await row(1);
+  await waitFor(() => expect(document.activeElement).toBe(next));
+});
+
+it('keeps Retry while the history is asked for again', async () => {
+  const read = unreadable();
+  open(undefined, { history_list: read.answer });
+  const user = userEvent.setup();
+
+  await screen.findByRole('alert');
+  await pressAndFail(user, read);
 });
 
 it('plays a sitting again from where it was left, in its version', async () => {
