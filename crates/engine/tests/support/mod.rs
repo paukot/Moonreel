@@ -2,7 +2,6 @@
 
 //! For tests that run shell scripts.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use moonreel_engine::env::EngineEnv;
@@ -42,9 +41,12 @@ pub fn engine_folder() -> PathBuf {
 }
 
 pub fn environment(shell: &Shell, scratch: &TempDir) -> EngineEnv {
-    let path = std::env::var_os("PATH").unwrap();
+    let inherited = ["PATH", "TEMP"]
+        .into_iter()
+        .filter_map(|name| Some((name.to_owned(), std::env::var_os(name)?)))
+        .collect();
     EngineEnv {
-        inherited: BTreeMap::from([("PATH".to_owned(), path)]),
+        inherited,
         home: scratch.path().to_owned(),
         scratch: scratch.path().to_owned(),
         // Git for Windows keeps the other programs beside its shell, but not on PATH.

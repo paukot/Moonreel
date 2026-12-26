@@ -148,7 +148,8 @@ Every engine subprocess starts with a cleared environment and exactly these vari
 |---|---|---|
 | `PATH` | The `menu` folder of the run's own folder (fallback mode only) : `<managed tools>/curl-impersonate` (if installed) : `<runtime bin dir>` : the user's `PATH`, without empty entries, which would mean the working directory | The script picks the first curl-impersonate name it finds, then `curl` |
 | `HOME` | The user's home | curl and the shell expect it |
-| `TMPDIR` / `TEMP` | The scratch folder; in fallback mode the run's own folder in it | Keeps stray temp files inside Moonreel's cache |
+| `TMPDIR` | The scratch folder; in fallback mode the run's own folder in it | Keeps stray temp files inside Moonreel's cache |
+| `TEMP` | The user's value, or the scratch folder if unset | Git for Windows takes the `TEMP` of the first running shell as the `/tmp` of every shell of the user. A folder that is removed after the run would take `/tmp` away from the others, the user's own Git Bash included |
 | `LANG` | The user's value, or `C.UTF-8` if unset | Titles are UTF-8 |
 | `TERM` | `dumb` | Quiets `tput` |
 | `ANI_CLI_HIST_DIR` | The same folder | The user's real history is never touched; fallback mode reads this file |
