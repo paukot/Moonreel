@@ -3,4 +3,4 @@
 /**
  * What a search result is to AniList.
  */
-export type MatchOutcome = "matched" | "tentative" | "unmatched";
+export type MatchOutcome = "matched" | "tentative" | "unmatched" | "hidden";

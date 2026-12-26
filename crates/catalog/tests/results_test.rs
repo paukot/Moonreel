@@ -7,10 +7,11 @@ use std::time::Duration;
 
 use moonreel_catalog::{CatalogError, MatchOutcome, ResultGuess};
 use moonreel_common::ids::{AnilistId, LocalId, SourceRef, SourceRefKind, SourceShow, WantedShow};
+use moonreel_common::time::unix_now;
 use serde_json::{Value, json};
 use wiremock::ResponseTemplate;
 
-use common::{World, fallback_result, media, titled};
+use common::{World, fallback_result, media, stored_show, titled};
 
 fn bridge_result(id: u32) -> SourceShow {
     SourceShow {
@@ -66,9 +67,58 @@ async fn results_with_an_id_are_asked_about_in_one_request_and_then_kept() {
     assert_eq!(queries.len(), 1);
     assert_eq!(queries[0]["variables"]["ids"], json!([1, 2, 3]));
 
-    let again = world.catalog.match_results(&results[..2]).await;
+    // That AniList does not have the third is kept as well.
+    let again = world.catalog.match_results(&results).await;
     assert!(again.complete && again.results[0].show.is_some());
     assert_eq!(world.queries().await.len(), 1);
+}
+
+#[tokio::test]
+async fn an_adult_show_is_marked_and_nothing_of_it_stays() {
+    let world = World::new().await;
+    // Known from before AniList flagged it.
+    let old = stored_show(AnilistId(2), "Old");
+    world.database.put_show(&old, 1).await.unwrap();
+    let mut adult = media(2);
+    adult["isAdult"] = json!(true);
+    world
+        .answers(json!({ "Page": page(&[media(1), adult]) }))
+        .await;
+    let results = [bridge_result(1), bridge_result(2)];
+
+    // The second time from memory, although a search has stored a stub since.
+    for _ in 0..2 {
+        let matched = world.catalog.match_results(&results).await;
+        assert!(matched.complete);
+        assert_eq!(matched.results[0].outcome, MatchOutcome::Matched);
+        assert_eq!(matched.results[1].outcome, MatchOutcome::Hidden);
+        assert_eq!(matched.results[1].show, None);
+        let stub = world.database.show(AnilistId(2)).await.unwrap();
+        assert!(stub.is_none_or(|row| row.fetched_at == 0));
+        world.database.remember_shows(&results, 5).await.unwrap();
+    }
+    assert_eq!(world.queries().await.len(), 1);
+}
+
+#[tokio::test]
+async fn the_details_of_a_show_may_be_older_than_what_a_list_shows() {
+    let world = World::new().await;
+    world.answers(json!({ "Page": page(&[media(1)]) })).await;
+    let known = stored_show(AnilistId(1), "Any");
+    let two_days_ago = unix_now() - 2 * 24 * 3600;
+    let database = &world.database;
+    database.put_show(&known, two_days_ago).await.unwrap();
+
+    for _ in 0..2 {
+        let matched = world.catalog.match_results(&[bridge_result(1)]).await;
+        assert!(matched.complete);
+    }
+    assert_eq!(world.queries().await.len(), 1);
+    let row = database.show(AnilistId(1)).await.unwrap().unwrap();
+    assert_eq!(
+        row.fetched_at, two_days_ago,
+        "the show page is due as before"
+    );
 }
 
 #[tokio::test]
@@ -189,6 +239,27 @@ async fn while_anilist_wants_a_long_pause_nobody_waits_for_it() {
     assert!(!matched.complete);
     let searched = world.catalog.search_metadata("tou no hi").await;
     assert!(matches!(searched, Err(CatalogError::RateLimited { seconds }) if seconds > 10));
+    assert_eq!(world.queries().await.len(), 1);
+}
+
+/// The pause is asked for with the first of two answers.
+#[tokio::test]
+async fn a_long_pause_ends_a_wait_that_has_begun() {
+    let world = World::new().await;
+    let pages = (0..10).map(|at| (format!("q{at}"), page(&[])));
+    let pages = Value::Object(pages.collect());
+    let last = ResponseTemplate::new(200)
+        .set_body_json(json!({ "data": pages }))
+        .insert_header("x-ratelimit-remaining", "0");
+    world.answers_with(last).await;
+    let results: Vec<_> = (1..=15)
+        .map(|at| fallback_result("q", at, &format!("Show {at} of many")))
+        .collect();
+
+    // Far less than the wait for AniList, and far more than a local answer needs.
+    let matching = world.catalog.match_results(&results);
+    let matched = tokio::time::timeout(Duration::from_secs(5), matching).await;
+    assert!(!matched.unwrap().complete);
     assert_eq!(world.queries().await.len(), 1);
 }
 

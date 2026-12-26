@@ -11,10 +11,10 @@ use moonreel_common::ids::{AnilistId, LocalId, SourceRef, SourceRefKind, SourceS
 use moonreel_common::time::unix_now;
 use moonreel_storage::{Guess, ShowData, StorageError};
 use serde::{Deserialize, Serialize};
-use tokio::time::{Instant, timeout};
+use tokio::time::{Instant, timeout_at};
 use ts_rs::TS;
 
-use crate::anilist::Priority;
+use crate::anilist::{AnilistClient, Priority, ShowsById};
 use crate::shows::{LIST_LIFETIME, older_than};
 use crate::{Candidate, Catalog, CatalogError, Match, ShowInfo, find_match};
 
@@ -34,6 +34,8 @@ pub enum MatchOutcome {
     /// A guess the user should look at.
     Tentative,
     Unmatched,
+    /// AniList flags the show as adult, so the result is not shown.
+    Hidden,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -89,6 +91,35 @@ impl Offers {
         let now = Instant::now();
         let shows = shows.into_iter().map(|shows| (now, shows));
         self.entries().extend(titles.iter().cloned().zip(shows));
+    }
+}
+
+/// The IDs AniList has no show for that may be shown, and whether that is because it is flagged as
+/// adult. Kept as long as what a list shows, so that they are not asked about in every search.
+#[derive(Debug, Default)]
+pub(crate) struct Missing(Mutex<HashMap<AnilistId, (Instant, bool)>>);
+
+impl Missing {
+    fn entries(&self) -> MutexGuard<'_, HashMap<AnilistId, (Instant, bool)>> {
+        let mut entries = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        entries.retain(|_, (since, _)| since.elapsed() < LIST_LIFETIME);
+        entries
+    }
+
+    fn is_adult(&self, id: AnilistId) -> Option<bool> {
+        self.entries().get(&id).map(|(_, adult)| *adult)
+    }
+
+    fn learn(&self, asked: &[AnilistId], found: &ShowsById) {
+        let now = Instant::now();
+        let mut entries = self.entries();
+        for id in asked {
+            if found.shows.iter().any(|show| show.anilist_id == *id) {
+                entries.remove(id);
+            } else {
+                entries.insert(*id, (now, found.adult.contains(id)));
+            }
+        }
     }
 }
 
@@ -152,10 +183,11 @@ impl Catalog {
                 continue;
             }
             let stored = or_default(self.database.show(id).await);
-            if stored
+            // Not by the age of the whole row, which a list does not renew.
+            let old = stored
                 .as_ref()
-                .is_none_or(|stored| older_than(stored.fetched_at, LIST_LIFETIME, unix_now()))
-            {
+                .is_none_or(|stored| older_than(stored.seen_at, LIST_LIFETIME, unix_now()));
+            if old && self.missing.is_adult(id).is_none() {
                 unknown.push(id);
             }
             if let Some(stored) = stored {
@@ -174,9 +206,11 @@ impl Catalog {
         let now = &titles[..titles.len().min(TITLES_IN_A_CALL)];
         let mut shown = Vec::new();
         let asked = {
-            let asking = self.ask_about(&unknown, now, &mut shown);
+            let asking = self.within(RESULTS_WAIT, async |anilist| {
+                self.ask_about(&anilist, &unknown, now, &mut shown).await
+            });
             tokio::select! {
-                asked = self.within(RESULTS_WAIT, asking) => asked,
+                asked = asking => asked,
                 _ = newer.wait_for(|last| *last != this) => {
                     Err(CatalogError::Network("a newer search has begun".into()))
                 }
@@ -193,12 +227,18 @@ impl Catalog {
             .iter()
             .map(|result| {
                 if let Some(id) = result.anilist_id {
+                    let hidden = self.missing.is_adult(id) == Some(true);
+                    let show = cached.get(&id).filter(|_| !hidden);
                     return MatchedResult {
-                        outcome: MatchOutcome::Matched,
+                        outcome: if hidden {
+                            MatchOutcome::Hidden
+                        } else {
+                            MatchOutcome::Matched
+                        },
                         anilist_id: Some(id),
                         local_id: None,
                         confidence: None,
-                        show: cached.get(&id).cloned().map(ShowInfo::from),
+                        show: show.cloned().map(ShowInfo::from),
                     };
                 }
                 let offered = self.offers.of(&result.title).unwrap_or_default();
@@ -236,37 +276,34 @@ impl Catalog {
     /// Keeps what has come when the wait is over before the end.
     async fn ask_about(
         &self,
+        anilist: &AnilistClient,
         ids: &[AnilistId],
         titles: &[String],
         shows: &mut Vec<ShowData>,
     ) -> Result<(), CatalogError> {
-        shows.extend(self.anilist.by_ids(ids, Priority::Visible).await?);
+        let found = anilist.by_ids(ids, Priority::Visible).await?;
+        self.missing.learn(ids, &found);
+        shows.extend(found.shows);
+        for id in found.adult {
+            self.forget_adult(id).await?;
+        }
         for titles in titles.chunks(crate::anilist::TITLES_AT_ONCE) {
-            let found = self.anilist.by_titles(titles, Priority::Visible).await?;
+            let found = anilist.by_titles(titles, Priority::Visible).await?;
             self.offers.put(titles, found);
         }
         Ok(())
     }
 
-    /// Gives up after `wait`, and at once while AniList has asked for a longer pause.
+    /// Gives up after `wait`, and as soon as AniList asks for a pause that lasts longer. What is
+    /// asked has to use the client it is given.
     pub(crate) async fn within<T>(
         &self,
         wait: Duration,
-        asking: impl Future<Output = Result<T, CatalogError>>,
+        ask: impl AsyncFnOnce(AnilistClient) -> Result<T, CatalogError>,
     ) -> Result<T, CatalogError> {
-        if self.anilist.held_for() < wait
-            && let Ok(answer) = timeout(wait, asking).await
-        {
-            return answer;
-        }
-        let held = self.anilist.held_for();
-        Err(if held.is_zero() {
-            CatalogError::Network("no answer in time".into())
-        } else {
-            CatalogError::RateLimited {
-                seconds: held.as_secs().max(1),
-            }
-        })
+        let deadline = Instant::now() + wait;
+        let answer = timeout_at(deadline, ask(self.anilist.until(deadline))).await;
+        answer.unwrap_or_else(|_| Err(CatalogError::Network("no answer in time".into())))
     }
 
     /// Keeps the match of a result the user opens or plays, and says which page it has. A match
@@ -311,8 +348,10 @@ impl Catalog {
             return Ok(Vec::new());
         }
         let titles = [title.to_owned()];
-        let asking = self.anilist.by_titles(&titles, Priority::Visible);
-        let found = self.within(RESULTS_WAIT, asking).await?;
+        let asking = self.within(RESULTS_WAIT, async |anilist| {
+            anilist.by_titles(&titles, Priority::Visible).await
+        });
+        let found = asking.await?;
         let shows: Vec<_> = found.into_iter().flatten().collect();
         // The one that is chosen is needed right after.
         or_default(self.database.put_listed_shows(&shows, unix_now()).await);

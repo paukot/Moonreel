@@ -97,6 +97,10 @@ struct Node {
 }
 
 impl Media {
+    pub(crate) fn id(&self) -> AnilistId {
+        AnilistId(self.id)
+    }
+
     /// The show, or nothing for an adult entry: those are never kept or shown.
     pub(crate) fn into_show(self) -> Option<ShowData> {
         if self.is_adult {

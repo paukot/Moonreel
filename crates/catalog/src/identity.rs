@@ -73,7 +73,10 @@ impl Catalog {
         {
             return Some(stored.data.clone());
         }
-        if let Err(error) = self.within(SHOW_WAIT, self.refresh_show(id)).await {
+        let asking = self.within(SHOW_WAIT, async |anilist| {
+            self.refresh_show_from(&anilist, id).await
+        });
+        if let Err(error) = asking.await {
             tracing::info!(%error, "a show is used without fresh data of AniList");
             return stored.map(|stored| stored.data);
         }

@@ -106,12 +106,13 @@ async fn ids_go_fifty_to_a_request_and_adult_ones_are_dropped() {
         .await;
     let ids: Vec<_> = (1..=60).map(AnilistId).collect();
 
-    let shows = client(&world)
+    let found = client(&world)
         .by_ids(&ids, Priority::Visible)
         .await
         .unwrap();
 
-    let kept: Vec<_> = shows.iter().map(|show| show.anilist_id.0).collect();
+    assert_eq!(found.adult, [AnilistId(2), AnilistId(2)]);
+    let kept: Vec<_> = found.shows.iter().map(|show| show.anilist_id.0).collect();
     assert_eq!(kept, [1, 1]);
     let sent = world.queries().await;
     let lengths: Vec<_> = sent

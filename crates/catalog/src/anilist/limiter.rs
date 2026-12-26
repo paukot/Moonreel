@@ -54,8 +54,13 @@ impl Default for Limiter {
 }
 
 impl Limiter {
-    /// Returns when one request may be sent. Dropping the future gives up the place.
-    pub async fn acquire(&self, priority: Priority) {
+    /// Returns when one request may be sent. Dropping the future gives up the place. As soon as
+    /// it is clear that nothing goes out before `deadline`, it fails with how long that lasts.
+    pub async fn acquire(
+        &self,
+        priority: Priority,
+        deadline: Option<Instant>,
+    ) -> Result<(), Duration> {
         let _waiting = (priority == Priority::Visible).then(|| Waiting::new(self));
         loop {
             // Registered before the state is read, so that no change between the two is lost.
@@ -66,6 +71,9 @@ impl Limiter {
                 let mut state = self.state();
                 let now = Instant::now();
                 if state.stopped_until > now {
+                    if deadline.is_some_and(|deadline| state.stopped_until > deadline) {
+                        return Err(state.stopped_until - now);
+                    }
                     Some(state.stopped_until)
                 } else if priority == Priority::Background && state.visible_waiting > 0 {
                     None
@@ -75,7 +83,7 @@ impl Limiter {
                     let free_at = full_at - EARNS_ONE_IN * BURST;
                     if free_at <= now {
                         state.full_at = full_at;
-                        return;
+                        return Ok(());
                     }
                     Some(free_at)
                 }

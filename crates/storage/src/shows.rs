@@ -69,6 +69,8 @@ pub struct StoredShow {
     pub data: ShowData,
     /// When AniList last filled the row. 0 for a stub.
     pub fetched_at: i64,
+    /// When AniList last gave the fields a list shows. 0 for a stub.
+    pub seen_at: i64,
     /// Whether the fields of the show page are filled, not those of a list only.
     pub detail: bool,
 }
@@ -271,6 +273,7 @@ fn stored_show(id: AnilistId, row: &SqliteRow) -> Result<StoredShow, sqlx::Error
     Ok(StoredShow {
         data,
         fetched_at: row.try_get("fetched_at")?,
+        seen_at: row.try_get("seen_at")?,
         detail: row.try_get::<i64, _>("detail_level")? == 1,
     })
 }

@@ -40,7 +40,9 @@ Moonreel's limiter (one for all AniList traffic, catalog and tracker):
 Every listing and title search includes `isAdult: false` in its filter
 ([G9](17-decisions.md)). Lookups by ID cannot be filtered that way without losing the
 answer, so they read the `isAdult` flag instead: an adult-flagged entry is not stored,
-and a search result or watchlist import that points at one is dropped from what is shown.
+and a search result or watchlist import that points at one is dropped from what is shown. For
+a search result the answer is `hidden`. IDs that are flagged, or that AniList does not know, are
+remembered for 24 h in memory and not asked about again.
 A row that was stored before AniList flagged its show is removed, and its pictures with it. Of a show's relations,
 only anime that are not flagged are kept. One `Page` holds at most 50 entries, so a
 longer list of IDs is split over several requests.
@@ -97,8 +99,8 @@ Everything in Moonreel's library is keyed by AniList ID.
 
 The page has its results from the engine first and shows them; what this section finds
 arrives behind them, with `catalog_match_results`. That call always answers: after 10 s
-without AniList, at once when AniList has asked for a longer pause, and at once when a newer
-search takes over. It then gives the IDs and whatever the cache holds, and says that it is not
+without AniList, at once when AniList asks for a pause that lasts longer, also in the middle of
+the call, and at once when a newer search takes over. It then gives the IDs and whatever the cache holds, and says that it is not
 `complete`. Asking again goes on from there. One call asks about at most 20 titles, because
 AniList may count each title as a request.
 

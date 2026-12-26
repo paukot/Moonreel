@@ -28,7 +28,7 @@ use tokio::sync::{Mutex, watch};
 use crate::anilist::{AnilistClient, Limiter};
 use crate::aniskip::AniSkip;
 use crate::images::ImageCache;
-use crate::results::Offers;
+use crate::results::{Missing, Offers};
 
 pub use connection::Connection;
 pub use error::CatalogError;
@@ -64,6 +64,7 @@ pub struct Catalog {
     /// The number of the last call that matches results.
     matching: watch::Sender<u64>,
     offers: Offers,
+    missing: Missing,
     /// Held while a show gets another ID or address.
     moving: Mutex<()>,
     /// The shows without an ID that were named in this run.
@@ -88,6 +89,7 @@ impl Catalog {
             connection,
             matching: watch::Sender::new(0),
             offers: Offers::default(),
+            missing: Missing::default(),
             moving: Mutex::default(),
             identified: Mutex::default(),
         }

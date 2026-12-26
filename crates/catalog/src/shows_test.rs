@@ -54,6 +54,7 @@ fn a_full_row_lasts_six_hours_while_the_show_airs_and_a_week_otherwise() {
         let stored = StoredShow {
             data: show(status),
             fetched_at: now - age,
+            seen_at: now - age,
             detail,
         };
         assert_eq!(
