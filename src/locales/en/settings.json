@@ -17,7 +17,7 @@
     },
     "import": {
       "title": "Import library",
-      "body": "Add what an exported file holds. Nothing here is removed.",
+      "body": "Add what an exported file holds. It can update your lists and take shows out of Continue watching.",
       "open": "Import…",
       "done_title": "Library imported",
       "summary": "Imported: {{parts}}.",
