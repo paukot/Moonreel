@@ -98,6 +98,8 @@ Runs ani-cli. The only module that starts a shell.
 
 ```rust
 pub trait Engine {
+    async fn source_ref(&self, show: WantedShow, mode: Mode)   // where the page's show is
+        -> Result<SourceRef, EngineError>;
     async fn search(&self, query: &str, opts: SearchOpts) -> Result<Vec<SourceShow>, EngineError>;
     async fn episodes(&self, show: &SourceRef, mode: Mode) -> Result<Vec<EpisodeNumber>, EngineError>;
     async fn refresh_episodes(&self, show: &SourceRef, mode: Mode)   // past the kept list
@@ -113,14 +115,15 @@ pub struct SearchOpts { pub mode: Mode, pub exact: bool }
 
 pub struct Resolved {
     pub links: Vec<StreamLink>,           // best quality first, never empty
-    pub anilist_id: Option<AnilistId>,    // these two only in fallback mode, which learns
-    pub title: Option<String>,            // them from the script's history file
+    pub anilist_id: Option<AnilistId>,    // the ID the show is known by, or has just got
+    pub title: Option<String>,            // only in fallback mode, from the script's history file
 }
+
+pub enum WantedShow { Anilist(AnilistId), Local(LocalId) }
 ```
 
-`EngineService` implements it for the app. It also turns the ID the page holds (AniList ID or
-local ID) into a `SourceRef`, and offers the status and the health banner as values that can be
-watched.
+`EngineService` implements it for the app. It also offers the status and the health banner as
+values that can be watched.
 
 `mode` is always passed. Whether it changes a search or an episode list depends on the
 pack's `mode_scope` ([04](04-engine-ani-cli.md#the-engine-pack)); with ani-cli 5.2.4 it

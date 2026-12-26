@@ -11,9 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use moonreel_common::ids::{
-    AnilistId, EpisodeNumber, LocalId, Mode, SourceRef, SourceRefKind, SourceShow,
-};
+use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, SourceRef, SourceRefKind, SourceShow};
 use moonreel_engine::bundled::PackFolders;
 use moonreel_engine::env::EngineEnv;
 use moonreel_engine::pack::{Bundled, BundledBridge, BundledScript};
@@ -51,6 +49,8 @@ struct Site {
     broken_search: Option<&'static str>,
     /// The next search waits until it is cancelled.
     hangs: bool,
+    /// How the links begin.
+    scheme: &'static str,
 }
 
 impl Site {
@@ -176,7 +176,8 @@ fn fallback(site: &Site, args: &[&str], env: &HashMap<OsString, OsString>) -> Ou
     }
     let history = Path::new(&env[&OsString::from("ANI_CLI_HIST_DIR")]).join("ani-hsts");
     fs::write(history, format!("{episode}\tal:{id}\t{title}\n")).unwrap();
-    let link = format!("720p A >https://example.invalid/{id}/{episode}|||1||");
+    let scheme = site.scheme;
+    let link = format!("720p A >{scheme}://example.invalid/{id}/{episode}|||1||");
     exit(0, format!("All links:\n{link}\nSelected link:\nx\n"), "")
 }
 
@@ -262,6 +263,7 @@ impl Fixture {
                     broken: None,
                     broken_search: None,
                     hangs: false,
+                    scheme: "https",
                 }),
                 started: Mutex::default(),
                 proxy: Mutex::default(),
@@ -714,23 +716,67 @@ async fn an_unmatched_show_has_a_local_id_until_a_resolve_names_it() {
     let engine = fixture.start_in_fallback().await;
 
     let shows = engine.search("show", SUB).await.unwrap();
-    let id = shows[1].local_id.unwrap();
+    let local = WantedShow::Local(shows[1].local_id.unwrap());
     assert_eq!(shows[1].anilist_id, None);
     assert_eq!(engine.search("show", SUB).await.unwrap(), shows);
 
-    let address = engine.source_ref(WantedShow::Local(id), Mode::Sub).await;
-    assert_eq!(address.as_ref(), Ok(&shows[1].source_ref));
-    let resolved = engine
-        .resolve(&address.unwrap(), &episode("1"), Mode::Sub)
-        .await
-        .unwrap();
-    assert_eq!(resolved.anilist_id, Some(AnilistId(2)));
+    let address = engine.source_ref(local, Mode::Sub).await.unwrap();
+    assert_eq!(address, shows[1].source_ref);
+    let list = engine.episodes(&address, Mode::Sub).await.unwrap();
+    let resolved = engine.resolve(&address, &episode("1"), Mode::Sub).await;
+    assert_eq!(resolved.unwrap().anilist_id, Some(AnilistId(2)));
 
-    let unknown = WantedShow::Local(LocalId(id.0 + 100));
-    assert_eq!(
-        engine.source_ref(unknown, Mode::Sub).await,
-        Err(EngineError::ResultShifted)
-    );
+    let gone = engine.source_ref(local, Mode::Sub).await;
+    assert_eq!(gone, Err(EngineError::ResultShifted));
+    fixture.source.started();
+    let known = engine.source_ref(SECOND, Mode::Sub).await.unwrap();
+    assert_eq!(known, address);
+    assert_eq!(engine.episodes(&known, Mode::Sub).await, Ok(list));
+    let again = engine.search("show", SUB).await.unwrap();
+    assert_eq!(again[1].anilist_id, Some(AnilistId(2)));
+    assert_eq!(again[1].local_id, None);
+    assert_eq!(fixture.source.started(), [""; 0]);
+
+    let stored = fixture.database.source_of(AnilistId(2), "made-up").await;
+    assert!(stored.unwrap().unwrap().verified);
+    let title = fixture.database.show_title(AnilistId(2)).await;
+    assert_eq!(title.unwrap().as_deref(), Some("Second Show"));
+}
+
+#[tokio::test]
+async fn every_local_id_of_a_named_show_is_gone() {
+    let fixture = Fixture::new().await;
+    let engine = fixture.start_in_fallback().await;
+    let old = engine.search("show", SUB).await.unwrap()[1].clone();
+    fixture.site().shows.insert(0, (9, "New Show"));
+    let new = engine.search("Second Show", SUB).await.unwrap()[2].clone();
+    assert_ne!(old.local_id, new.local_id);
+
+    // It is found again where the second search has it already.
+    let resolved = engine
+        .resolve(&old.source_ref, &episode("1"), Mode::Sub)
+        .await;
+
+    assert_eq!(resolved.unwrap().anilist_id, Some(AnilistId(2)));
+    for show in [old, new] {
+        let local = WantedShow::Local(show.local_id.unwrap());
+        let gone = engine.source_ref(local, Mode::Sub).await;
+        assert_eq!(gone, Err(EngineError::ResultShifted));
+    }
+}
+
+#[tokio::test]
+async fn links_that_leave_the_web_are_no_links() {
+    let fixture = Fixture::new().await;
+    let engine = fixture.start_in_fallback().await;
+    let show = engine.search("show", SUB).await.unwrap()[0].clone();
+    fixture.site().scheme = "file";
+
+    let resolved = engine
+        .resolve(&show.source_ref, &episode("1"), Mode::Sub)
+        .await;
+
+    assert_eq!(resolved, Err(EngineError::NoValidSources));
 }
 
 #[tokio::test]
@@ -907,11 +953,11 @@ async fn a_show_without_an_id_keeps_the_address_it_was_found_at() {
     let mut fixture = Fixture::new().await;
     let engine = fixture.start_in_fallback().await;
     let shows = engine.search("show", SUB).await.unwrap();
-    let show = WantedShow::Local(shows[1].local_id.unwrap());
+    let [other, show] = [0, 1].map(|at| WantedShow::Local(shows[at].local_id.unwrap()));
     fixture.site().shows.insert(0, (9, "New Show"));
     fixture.source.started();
 
-    for _ in 0..2 {
+    for show in [show, SECOND] {
         let address = engine.source_ref(show, Mode::Sub).await.unwrap();
         let resolved = engine.resolve(&address, &episode("1"), Mode::Sub).await;
         assert_eq!(resolved.unwrap().anilist_id, Some(AnilistId(2)));
@@ -934,16 +980,23 @@ async fn a_show_without_an_id_keeps_the_address_it_was_found_at() {
     let engine = fixture.start().await;
     fixture.source.started();
     for _ in 0..2 {
-        let address = engine.source_ref(show, Mode::Sub).await.unwrap();
+        let address = engine.source_ref(other, Mode::Sub).await.unwrap();
         engine.episodes(&address, Mode::Sub).await.unwrap();
     }
     assert_eq!(
         fixture.source.started(),
         [
-            "bridge search Second Show sub",
-            "bridge episodes token-2 sub"
+            "bridge search First Show sub",
+            "bridge episodes token-1 sub"
         ]
     );
+
+    // The bridge has named it, and the resolve makes it an ordinary show.
+    let address = engine.source_ref(other, Mode::Sub).await.unwrap();
+    let resolved = engine.resolve(&address, &episode("1"), Mode::Sub).await;
+    assert_eq!(resolved.unwrap().anilist_id, Some(AnilistId(1)));
+    let gone = engine.source_ref(other, Mode::Sub).await;
+    assert_eq!(gone, Err(EngineError::ResultShifted));
 }
 
 #[tokio::test]

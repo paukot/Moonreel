@@ -2,7 +2,7 @@
 #![allow(clippy::unwrap_used)]
 
 use moonreel_common::ids::{QualityPref, StreamLink};
-use moonreel_engine::link_choice::{choose, qualities, sort};
+use moonreel_engine::link_choice::{choose, only_web, qualities, sort};
 
 /// "1080p a" or, with a subtitle, "1080p a+".
 fn links(list: &[&str]) -> Vec<StreamLink> {
@@ -81,4 +81,34 @@ fn each_preference_picks_its_link() {
 #[test]
 fn nothing_can_be_chosen_from_nothing() {
     assert_eq!(choose(&[], QualityPref::Best), None);
+}
+
+#[test]
+fn only_addresses_of_the_web_are_kept() {
+    let bad = [
+        "file:///etc/passwd",
+        "/etc/passwd",
+        "edl://a,b",
+        "ytdl://x",
+        "httpx://example.invalid/",
+        " https://example.invalid/",
+        "https:/example.invalid/",
+        "",
+    ];
+    for address in bad {
+        let mut list = links(&["1080p a", "720p b", "480p c+"]);
+        list[0].url = address.into();
+        list[1].audio_url = Some(address.into());
+        list[2].subtitle_url = Some(address.into());
+        only_web(&mut list);
+        assert_eq!(qualities(&list), ["480p"], "{address}");
+        assert_eq!(list[0].subtitle_url, None, "{address}");
+    }
+
+    let mut list = links(&["1080p a+", "720p b"]);
+    list[1].url = "HTTP://example.invalid/clip.mp4".into();
+    list[1].audio_url = Some("https://example.invalid/audio.m3u8".into());
+    let kept = list.clone();
+    only_web(&mut list);
+    assert_eq!(list, kept);
 }

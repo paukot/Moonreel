@@ -299,6 +299,29 @@ impl Database {
         Ok(())
     }
 
+    /// The show at this address has an AniList ID now. Several local IDs can lead to one.
+    pub async fn delete_unmatched(&self, address: &SourceRef) -> Result<(), StorageError> {
+        let SourceRefKind::Fallback {
+            query,
+            index,
+            title,
+        } = &address.kind
+        else {
+            return Ok(());
+        };
+        sqlx::query(
+            "DELETE FROM unmatched_shows
+             WHERE provider = ? AND query = ? AND result_index = ? AND source_title = ?",
+        )
+        .bind(&address.provider)
+        .bind(query)
+        .bind(index)
+        .bind(title)
+        .execute(self.writer()?)
+        .await?;
+        Ok(())
+    }
+
     /// Removes the rows that no search has given since `time`.
     pub async fn delete_unmatched_before(&self, time: i64) -> Result<(), StorageError> {
         sqlx::query("DELETE FROM unmatched_shows WHERE created_at < ?")
@@ -367,7 +390,7 @@ impl Database {
     }
 }
 
-fn mode_name(mode: Option<Mode>) -> &'static str {
+pub(crate) fn mode_name(mode: Option<Mode>) -> &'static str {
     match mode {
         None => "any",
         Some(Mode::Sub) => "sub",

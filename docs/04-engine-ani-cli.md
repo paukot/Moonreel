@@ -570,6 +570,11 @@ Both modes return the full list of links. Moonreel then applies the same rule an
 4. Subtitle preference: if the chosen link has no subtitle URL and another link of the
    same quality has one, take that one instead.
 
+A link whose video or audio address is not `http` or `https` is dropped before this rule, and
+such a subtitle address is taken out of its link: players and download tools open local files
+and protocols of their own through the same door. When no link is left, the resolve fails with
+`engine.no_valid_sources`.
+
 The player and download manager receive the chosen `StreamLink` and the list of
 qualities available, so "change quality" does not need another resolve.
 

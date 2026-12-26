@@ -15,6 +15,8 @@ use crate::error::EngineError;
 /// The engine as the rest of Moonreel sees it.
 #[async_trait]
 pub trait Engine: Send + Sync {
+    /// The address of a show that the page knows by its ID. `ResultShifted` when there is none.
+    async fn source_ref(&self, show: WantedShow, mode: Mode) -> Result<SourceRef, EngineError>;
     async fn search(&self, query: &str, opts: SearchOpts) -> Result<Vec<SourceShow>, EngineError>;
     async fn episodes(
         &self,
@@ -57,11 +59,13 @@ pub struct SearchOpts {
 /// What resolving an episode gives.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resolved {
-    /// Best quality first ([`crate::link_choice::sort`]). Never empty.
+    /// Best quality first ([`crate::link_choice::sort`]). Never empty, and only addresses of
+    /// the web ([`crate::link_choice::only_web`]).
     pub links: Vec<StreamLink>,
-    /// Fallback mode learns the real ID and title only here, from the history file. None in
-    /// bridge mode, where the search already gave them.
+    /// The ID the show is known by. A show that had none got it from this resolve, and is an
+    /// ordinary one from here on. None when the source did not name it.
     pub anilist_id: Option<AnilistId>,
+    /// Only fallback mode learns it here, from the history file.
     pub title: Option<String>,
 }
 

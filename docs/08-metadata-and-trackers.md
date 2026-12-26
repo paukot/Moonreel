@@ -122,8 +122,8 @@ A fallback-mode result that title matching left unmatched lives only in
 When the ID becomes known: a `shows` row is created (from AniList, or as a stub holding
 only the ID and the source's title, in `title_romaji` with `fetched_at = 0`, when AniList is
 unreachable, to be filled in later),
-the source ref is stored with `verified = true`, the `unmatched_shows` row is deleted,
-and the page replaces its route with `/show/:anilistId` without adding a history entry.
+the source ref is stored with `verified = true`, every `unmatched_shows` row that leads to
+the show is deleted, and the page replaces its route with `/show/:anilistId` without adding a history entry.
 The in-memory episode list moves with it.
 
 **Re-match ("Wrong show?")** on the show page offers two fixes: pick a different AniList

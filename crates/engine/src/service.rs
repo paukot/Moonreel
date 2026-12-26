@@ -27,6 +27,7 @@ use crate::fallback_parser::is_episode;
 use crate::health::{Entry, Health};
 use crate::launcher::{Launcher, Shell};
 use crate::limits::Limits;
+use crate::link_choice;
 use crate::pack::{Bundled, Trust, blocking};
 use crate::runner::Runner;
 use crate::select::{self, Active};
@@ -163,28 +164,6 @@ impl EngineService {
     /// Whether the banner "the source may have changed" is due, and every change of that.
     pub fn banner(&self) -> watch::Receiver<bool> {
         self.health.banner()
-    }
-
-    /// The address of a show that the page knows by its ID.
-    pub async fn source_ref(&self, show: WantedShow, mode: Mode) -> Result<SourceRef, EngineError> {
-        let database = &self.parts.database;
-        match show {
-            WantedShow::Local(id) => {
-                let address = or_default(database.unmatched_show(id).await);
-                address.ok_or(EngineError::ResultShifted)
-            }
-            WantedShow::Anilist(id) => {
-                let active = self.active()?;
-                let stored = or_default(database.source_of(id, active.provider()).await);
-                match stored.as_ref().and_then(|row| address(row, active.mode)) {
-                    Some(address) => Ok(address),
-                    None => Ok(self
-                        .search_again(Some(id), stored, None, mode)
-                        .await?
-                        .address),
-                }
-            }
-        }
     }
 
     fn active(&self) -> Result<Arc<Active>, EngineError> {
@@ -718,6 +697,47 @@ impl EngineService {
         }
     }
 
+    /// Gives the show of a resolved episode the ID it is known by. The first resolve of a show
+    /// without one names it. From then on it is an ordinary show, and the local IDs that lead to
+    /// it are gone. `asked` is where the resolve was asked for, which `place` may have left.
+    async fn identify(&self, place: &mut Place, asked: &SourceRef, resolved: &mut Resolved) {
+        let database = &self.parts.database;
+        if place.id.is_none() && resolved.anilist_id.is_some() {
+            let modes = [Mode::Sub, Mode::Dub];
+            let lists = modes.map(|mode| {
+                let list = self.cache.episodes(&place.key(), place.list_mode(mode));
+                (mode, list.unwrap_or_default())
+            });
+            let mut show = SourceShow {
+                source_ref: place.address.clone(),
+                title: resolved.title.clone().unwrap_or_default(),
+                anilist_id: resolved.anilist_id,
+                local_id: None,
+                mal_id: None,
+            };
+            if let SourceRefKind::Fallback { title, .. } = &mut show.source_ref.kind {
+                if title.is_empty() {
+                    title.clone_from(&show.title);
+                } else {
+                    // As the menu writes it, which is what a search is compared with.
+                    show.title.clone_from(title);
+                }
+            }
+            or_default(database.remember_shows(&[show], unix_now()).await);
+            place.id = resolved.anilist_id;
+            for (mode, list) in lists {
+                self.store_list(place, mode, &list).await;
+            }
+        }
+        if place.id.is_some() {
+            for address in [asked, &place.address] {
+                or_default(database.delete_unmatched(address).await);
+            }
+        }
+        // The user may have matched this address to another ID on purpose.
+        resolved.anilist_id = place.id;
+    }
+
     // Self-test
 
     async fn step<T>(
@@ -773,6 +793,27 @@ impl EngineService {
 
 #[async_trait]
 impl Engine for EngineService {
+    async fn source_ref(&self, show: WantedShow, mode: Mode) -> Result<SourceRef, EngineError> {
+        let database = &self.parts.database;
+        match show {
+            WantedShow::Local(id) => {
+                let address = or_default(database.unmatched_show(id).await);
+                address.ok_or(EngineError::ResultShifted)
+            }
+            WantedShow::Anilist(id) => {
+                let active = self.active()?;
+                let stored = or_default(database.source_of(id, active.provider()).await);
+                match stored.as_ref().and_then(|row| address(row, active.mode)) {
+                    Some(address) => Ok(address),
+                    None => Ok(self
+                        .search_again(Some(id), stored, None, mode)
+                        .await?
+                        .address),
+                }
+            }
+        }
+    }
+
     async fn search(&self, query: &str, opts: SearchOpts) -> Result<Vec<SourceShow>, EngineError> {
         let shows = self.find_shows(query, opts.mode, None).await?;
         Ok(if opts.exact {
@@ -832,6 +873,14 @@ impl Engine for EngineService {
             )
         {
             self.forget_list(&place).await;
+        }
+        if let Ok(resolved) = &mut result {
+            link_choice::only_web(&mut resolved.links);
+            if resolved.links.is_empty() {
+                result = Err(EngineError::NoValidSources.into());
+            } else {
+                self.identify(&mut place, show, resolved).await;
+            }
         }
         self.finish(
             Operation::Resolve,
