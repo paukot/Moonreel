@@ -38,6 +38,11 @@ export const EXCEPTIONS = [
     reason: 'Build only (below Tailwind’s Vite plugin). Approved on 2026-12-26.',
   },
   {
+    name: 'tslib',
+    license: '0BSD',
+    reason: 'Build only (bundled inside @tailwindcss/oxide-wasm32-wasi). Approved on 2026-12-26.',
+  },
+  {
     name: '@google/design.md',
     license: undefined,
     reason: 'Development only; the package states no licence. Approved on 2026-12-26.',

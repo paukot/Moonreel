@@ -120,6 +120,7 @@ approved on 2026-12-26. None of it is shipped.
 | `lru-cache` (npm, below jsdom) | BlueOak-1.0.0 | Build and test only |
 | `graceful-fs` (npm, below Tailwind's Vite plugin) | BlueOak-1.0.0 | Build only; arrives with Tailwind |
 | `@google/design.md` (npm) | None stated in the package | Development tool that lints `DESIGN.md`; arrives with the design checks |
+| `tslib` (npm, bundled inside `@tailwindcss/oxide-wasm32-wasi`) | 0BSD | Build only; arrives with Tailwind |
 
 ### Names and marks
 
