@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The score, the dates, the rewatches and the notes of a show on a list (docs/02,
 // Watchlist).
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LibraryPatch } from '../api/bindings/LibraryPatch';
 import type { LibraryState } from '../api/bindings/LibraryState';
+import { toIpcError } from '../api/ipc';
+import { errorText } from '../app/errorText';
 import { titleLang } from '../features/show/facts';
 import { Button } from './ui/Button';
 import { Checkbox } from './ui/Checkbox';
@@ -63,16 +65,26 @@ export function ScoreDatesDialog({
   entry: LibraryState;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Whether it was stored. Who calls says why not. */
-  onSave: (patch: LibraryPatch) => Promise<boolean>;
+  /**
+   * Nothing once it is stored. Else why not, which is said in the dialog, or by `tell` when
+   * there is no dialog any more.
+   */
+  onSave: (patch: LibraryPatch) => Promise<{ error: unknown; tell: () => void } | undefined>;
   returnFocus?: DialogProps['returnFocus'];
 }) {
   const { t, i18n } = useTranslation(['library', 'common']);
   const [draft, setDraft] = useState<Draft>({});
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
-  // A dialog that was left while it saved has nothing to close any more.
-  const left = useRef(false);
+  const [failed, setFailed] = useState<{ error: unknown }>();
+  // Whether there is still a dialog to close, or to say something in.
+  const shown = useRef(false);
+  useLayoutEffect(() => {
+    shown.current = open;
+    return () => {
+      shown.current = false;
+    };
+  }, [open]);
   const startedField = useRef<HTMLInputElement>(null);
   const finishedField = useRef<HTMLInputElement>(null);
   const rewatchesField = useRef<HTMLInputElement>(null);
@@ -92,6 +104,7 @@ export function ScoreDatesDialog({
   const rewatches = draft.rewatches ?? String(entry.rewatches);
 
   async function save() {
+    setFailed(undefined);
     const patch: LibraryPatch = {};
     const wrong: Errors = {};
     if (draft.score !== undefined) patch.score = draft.score;
@@ -114,22 +127,27 @@ export function ScoreDatesDialog({
     if (Object.keys(wrong).length) return;
     if (!Object.keys(patch).length) return onOpenChange(false);
     setSaving(true);
-    const stored = await onSave(patch);
+    const failure = await onSave(patch);
     setSaving(false);
-    if (stored && !left.current) onOpenChange(false);
+    if (!shown.current) failure?.tell();
+    else if (failure) setFailed(failure);
+    else onOpenChange(false);
   }
 
   return (
     <Dialog
       open={open}
-      onOpenChange={(next) => {
-        left.current = !next;
-        onOpenChange(next);
-      }}
+      onOpenChange={onOpenChange}
       title={t('score.title')}
       returnFocus={returnFocus}
       actions={
         <>
+          {/* With the buttons, which stay in view however far the fields are scrolled. */}
+          {failed && (
+            <p role="alert" className="w-full text-danger">
+              {errorText(toIpcError(failed.error)).body}
+            </p>
+          )}
           <DialogClose render={<Button />}>{t('common:cancel')}</DialogClose>
           <Button variant="primary" loading={saving} onClick={() => void save()}>
             {t('score.save')}

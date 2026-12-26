@@ -337,9 +337,35 @@ it('stays open with what was typed until the save has worked', async () => {
 
   await act(async () => fail());
 
-  expect(await screen.findAllByText('Data not accessible')).not.toEqual([]);
+  // In the dialog: a toast would lie under it, and a click to dismiss it there would close it.
+  expect(within(dialog).getByRole('alert').textContent).toBe("Could not read or write Moonreel's data.");
+  expect(screen.queryByText('Data not accessible')).toBeNull();
   expect(screen.getByRole('dialog')).toBe(dialog);
   expect([notes.value, save(dialog).getAttribute('aria-busy')]).toEqual(['The tide tables.', null]);
+
+  // The old failure says nothing of what is asked now.
+  await user.click(save(dialog));
+  expect(within(dialog).queryByRole('alert')).toBeNull();
+});
+
+it('says by a toast that a save failed when the dialog was left meanwhile', async () => {
+  let fail = () => {};
+  open(undefined, {
+    library_set_entry: () =>
+      new Promise((_, reject) => {
+        fail = () => reject({ code: 'storage.io', retryable: true });
+      }),
+  });
+  const user = userEvent.setup();
+  const dialog = await scoring(user, 'Salt Road');
+  await user.type(within(dialog).getByRole('textbox', { name: 'Notes' }), 'x');
+  await user.click(save(dialog));
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+  await act(async () => fail());
+
+  expect(await screen.findAllByText('Data not accessible')).not.toEqual([]);
 });
 
 it('can be left while a save is under way, which then leaves the next opening alone', async () => {

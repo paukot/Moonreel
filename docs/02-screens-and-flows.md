@@ -416,8 +416,9 @@ watched?" [Yes] [No] for 30 s.
 - **Score and dates dialog** (F-LIB-2): score slider 0–10 in half steps with "No score",
   started and finished date pickers, rewatch count, private notes (stored locally only).
   It is also on the show page, in the watchlist button's menu. Save writes only what was
-  changed. The dialog stays until that is stored, and stays with everything typed when it
-  could not be.
+  changed. The dialog stays until that is stored. When it could not be, the dialog stays with
+  everything typed and says why above its buttons, until Save is pressed again; a toast says
+  it only if the dialog was left meanwhile.
 - Removing asks first. "Also forget watched episodes and resume positions" is offered,
   unticked; history is not changed either way.
 - Empty tab: "Nothing here yet" and a link to Search.
