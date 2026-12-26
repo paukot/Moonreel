@@ -8,6 +8,8 @@ mod connection;
 mod error;
 mod home;
 mod images;
+mod matcher;
+mod normalize;
 mod shows;
 
 use std::path::PathBuf;
@@ -24,6 +26,7 @@ pub use connection::Connection;
 pub use error::CatalogError;
 pub use home::{CatalogHome, HomeList};
 pub use images::{Image, ImageRoute};
+pub use matcher::{Candidate, Match, find_match};
 pub use shows::{CachedShow, ShowInfo, display_title};
 
 /// What the catalog is made of.
