@@ -61,6 +61,9 @@ export const playingFixture: PlayerSnapshot = {
   quality: '1080p',
   qualities: ['1080p', '720p'],
   quality_fallback: false,
+  quality_wanted: 'best',
+  start: { seconds: 42 },
+  next_offer: null,
   has_next: true,
   has_previous: true,
   error: null,
@@ -118,14 +121,14 @@ export function playerMock(scene: PlayerScene = {}) {
   };
   const stop = () => {
     clearTimeout(timer);
-    change({ state: 'idle', capabilities: NOTHING });
+    change({ state: 'idle', capabilities: NOTHING, next_offer: null });
   };
 
   const run = () =>
     after(1000, () => {
       if (!session) return;
       const position = Math.min(session.position + session.speed, DURATION);
-      change({ position, buffered_until: Math.min(position + 20, DURATION) });
+      change({ position, start: { seconds: position }, buffered_until: Math.min(position + 20, DURATION) });
       if (position < DURATION) run();
       else end();
     });
@@ -135,7 +138,7 @@ export function playerMock(scene: PlayerScene = {}) {
     if (session.anilist_id !== null) tell('moonreel://library/changed', { anilist_id: session.anilist_id });
     const next = neighbour(session.episode, 1);
     if (next === undefined) return stop();
-    change({ state: 'ended' });
+    change({ state: 'ended', next_offer: { episode: next, seconds: COUNTDOWN } });
     tell('moonreel://player/next-offer', { episode: next, seconds: COUNTDOWN });
     after(COUNTDOWN * 1000, () => open(next, 0));
   };
@@ -145,6 +148,8 @@ export function playerMock(scene: PlayerScene = {}) {
       state: 'resolving',
       episode,
       position,
+      start: { seconds: position },
+      next_offer: null,
       duration: null,
       buffered_until: null,
       paused: false,
@@ -213,6 +218,7 @@ export function playerMock(scene: PlayerScene = {}) {
     else if ('set_muted' in wanted) change({ muted: wanted.set_muted });
     else if ('set_speed' in wanted) change({ speed: wanted.set_speed });
     else if ('set_subtitles_visible' in wanted) change({ subtitles_visible: wanted.set_subtitles_visible });
+    else if ('set_quality' in wanted) change({ quality_wanted: wanted.set_quality });
     else if ('play_episode' in wanted) open(wanted.play_episode, 0);
   };
 
@@ -220,7 +226,7 @@ export function playerMock(scene: PlayerScene = {}) {
     player_list_backends: () => backendsFixture,
     player_state: () => session,
     player_play: ({ request }: Record<string, unknown>) => {
-      const { show, title, episode, mode, start } = request as PlaybackRequest;
+      const { show, title, episode, mode, quality, start } = request as PlaybackRequest;
       sessions += 1;
       session = {
         session_id: sessions,
@@ -244,6 +250,9 @@ export function playerMock(scene: PlayerScene = {}) {
         quality: '',
         qualities: [],
         quality_fallback: false,
+        quality_wanted: quality,
+        start,
+        next_offer: null,
         has_next: false,
         has_previous: false,
         error: null,

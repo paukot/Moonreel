@@ -8,7 +8,6 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
 import { installMocks, type Answers } from '../../api/mocks';
 import { playingFixture } from '../../api/mocks/player';
-import { settingsFixture } from '../../api/mocks/settings';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 
@@ -134,6 +133,17 @@ it.each([
   expect(sent()).toEqual(['stop']);
 });
 
+it('shows the countdown that a reloaded page finds running', async () => {
+  const { sent, user } = await open({
+    player_state: () => ({ ...playingFixture, state: 'ended', next_offer: { episode: '3', seconds: 4 } }),
+  });
+
+  await screen.findByRole('region', { name: 'Now playing' });
+  expect(bar().textContent).toContain('Next: Episode 3 in 4');
+  await user.click(press('Cancel'));
+  expect(sent()).toEqual(['cancel_auto_next']);
+});
+
 it('counts down to the next episode', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const { sent } = await open();
@@ -150,26 +160,15 @@ it('counts down to the next episode', async () => {
   expect(sent()).toEqual(['next', 'cancel_auto_next']);
 });
 
-it('tries again from where it was saved after a stream that failed', async () => {
+it.each(['beginning', 'resume', { seconds: 1320 }] as const)('tries again with the start %j', async (start) => {
   const { user, play } = await open();
   await user.click(await screen.findByRole('button', { name: 'Continue Ep 2' }));
-  await failure('player.stream_failed');
+  await failure('player.stream_failed', { start });
 
   await user.click(press('Retry'));
 
   await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
-  expect(play.mock.calls[1][0].request).toMatchObject({ episode: '2', start: 'resume' });
-});
-
-it('goes on at the same position for a show that nothing is saved for', async () => {
-  const { user, play } = await open({}, '/show/local/7');
-  await user.click(await screen.findByRole('button', { name: 'Play Ep 1' }));
-  await failure('player.stream_failed', { anilist_id: null, episode: '1' });
-
-  await user.click(press('Retry'));
-
-  await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
-  expect(play.mock.calls[1][0].request).toMatchObject({ show: { local: 7 }, start: { seconds: 42 } });
+  expect(play.mock.calls[1][0].request).toMatchObject({ episode: '2', start });
 });
 
 it('moves to the show’s AniList address once a play has named it', async () => {
@@ -184,13 +183,13 @@ it('moves to the show’s AniList address once a play has named it', async () =>
 it('offers the other version where one is missing', async () => {
   const { user, play } = await open();
   await user.click(await screen.findByRole('button', { name: 'Continue Ep 2' }));
-  await failure('engine.no_sources', { mode: 'dub' }, { mode: 'dub' });
+  await failure('engine.no_sources', { mode: 'dub', start: 'beginning' }, { mode: 'dub' });
 
   expect(within(bar()).queryByRole('button', { name: 'Retry' })).toBeNull();
   await user.click(press('Play sub'));
 
   await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
-  expect(play.mock.calls[1][0].request).toMatchObject({ mode: 'sub' });
+  expect(play.mock.calls[1][0].request).toMatchObject({ mode: 'sub', start: 'beginning' });
 });
 
 it('leads back to search when the results have moved', async () => {
@@ -204,9 +203,11 @@ it('leads back to search when the results have moved', async () => {
 });
 
 it.each([
-  [{ command: 'sudo apt install mpv', family: 'debian' }, 'sudo apt install mpv'],
-  [undefined, 'Install mpv with your system’s software manager.'],
-])('says how to install a player when there is none', async (params, words) => {
+  [{ reason: 'not_installed', command: 'sudo apt install mpv', family: 'debian' }, 'sudo apt install mpv'],
+  [{ reason: 'not_installed' }, 'Install mpv with your system’s software manager.'],
+  [{ reason: 'too_old' }, 'The installed mpv is too old.'],
+  [{ reason: 'not_started' }, 'The installed mpv did not start.'],
+])('says what is wrong when no player starts: %j', async (params, words) => {
   await open();
   await failure('player.no_backend', {}, params);
 
@@ -223,20 +224,24 @@ it('can be dismissed after an error', async () => {
   expect(sent()).toEqual(['stop']);
 });
 
-it('asks for the episodes again when one was not among them', async () => {
-  const episodes = vi.fn<(args: Record<string, unknown>) => string[]>(() => ['1', '2']);
-  const { user } = await open({ engine_episodes: episodes });
-  await user.click(await screen.findByRole('button', { name: 'Continue Ep 2' }));
+it.each(['engine.invalid_episode', 'engine.episode_not_released'])(
+  'asks for the episodes again after %s',
+  async (code) => {
+    const episodes = vi.fn<(args: Record<string, unknown>) => string[]>(() => ['1', '2']);
+    const { user } = await open({ engine_episodes: episodes });
+    await user.click(await screen.findByRole('button', { name: 'Continue Ep 2' }));
 
-  await failure('engine.invalid_episode');
+    await failure(code);
 
-  await waitFor(() => expect(episodes.mock.calls.at(-1)?.[0]).toMatchObject({ refresh: true }));
-});
+    await waitFor(() => expect(episodes.mock.calls.at(-1)?.[0]).toMatchObject({ refresh: true }));
+  },
+);
 
-it('says once per episode that it plays another quality', async () => {
-  await open({ settings_get_all: () => ({ ...settingsFixture, 'playback.quality': '1080' }) });
-  await tell({ quality: '720p', quality_fallback: true });
-  await tell({ quality: '720p', quality_fallback: true, position: 43 });
+it('says once per episode that it plays another quality than the session wants', async () => {
+  // The setting says best: the user has picked another for this session.
+  await open();
+  await tell({ quality_wanted: '1080', quality: '720p', quality_fallback: true });
+  await tell({ quality_wanted: '1080', quality: '720p', quality_fallback: true, position: 43 });
 
   expect(await screen.findByText('1080p is not available. Playing 720p.')).toBeTruthy();
   expect(screen.getAllByText('Another quality')).toHaveLength(1);

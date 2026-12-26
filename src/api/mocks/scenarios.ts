@@ -83,7 +83,11 @@ export const scenarios = {
   'stream-error': { player: { fails: error('player.stream_failed', undefined, true) } },
   'no-player': {
     player: {
-      fails: error('player.no_backend', { command: 'sudo apt install mpv yt-dlp ffmpeg', family: 'debian' }),
+      fails: error('player.no_backend', {
+        reason: 'not_installed',
+        command: 'sudo apt install mpv yt-dlp ffmpeg',
+        family: 'debian',
+      }),
     },
   },
   quality: {

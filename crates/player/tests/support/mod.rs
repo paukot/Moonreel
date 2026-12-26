@@ -20,7 +20,7 @@ use moonreel_engine::{
 use moonreel_player::port::{Media, PlayerPort, PortCommand, PortError, PortEvent, PortEvents};
 use moonreel_player::{
     BackendInfo, Capabilities, PlaybackRequest, Player, PlayerCommand, PlayerEvent, PlayerParts,
-    PlayerSnapshot, PlayerState, SessionStore, Sitting, StartAt, backend_name,
+    PlayerSnapshot, PlayerState, SessionStore, Sitting, StartAt, Unavailable, backend_name,
 };
 use moonreel_storage::settings::{Backend, Settings, SettingsDefaults};
 use moonreel_storage::{EpisodeProgress, Position};
@@ -175,6 +175,8 @@ pub struct PortState {
     pub asked: Vec<String>,
     pub events: Option<mpsc::UnboundedSender<PortEvent>>,
     pub does_not_start: bool,
+    /// Why `info` says it cannot play here.
+    pub unavailable: Option<Unavailable>,
     pub start_hangs: bool,
     pub hangs: bool,
 }
@@ -199,12 +201,13 @@ impl PlayerPort for FakePort {
     }
 
     async fn info(&self) -> BackendInfo {
+        let reason = self.state.lock().unwrap().unavailable;
         BackendInfo {
             backend: self.backend,
-            available: true,
+            available: reason.is_none(),
             path: None,
             version: None,
-            reason: None,
+            reason,
         }
     }
 

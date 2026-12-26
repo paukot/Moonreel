@@ -3,15 +3,18 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import type { EngineStatus } from '../../api/bindings/EngineStatus';
+import type { NextOffer } from '../../api/bindings/NextOffer';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
 import { commands } from '../../api/commands';
 import { onHostEvent } from '../../api/events';
 import { noticeText } from '../../app/errorText';
-import { settingsQuery } from '../../app/queries';
 import { showToast } from '../../components/ui/toasts';
 import { episodesKey, showKey } from '../show/show';
 import { useShowStore } from '../show/store';
 import { usePlayerStore } from './store';
+
+/** An offer with the time at which it runs out. */
+const running = (offer: NextOffer | null) => offer && { ...offer, until: Date.now() + offer.seconds * 1000 };
 
 /** The wish of the session, if this page started it. */
 function wishOf(snapshot: PlayerSnapshot) {
@@ -45,7 +48,7 @@ function recover(client: QueryClient, snapshot: PlayerSnapshot): void {
   if (error.code === 'engine.no_sources' && error.params?.mode === 'dub') {
     useShowStore.getState().setDubMissing(showKey(wish.show), true);
   }
-  if (error.code === 'engine.invalid_episode') {
+  if (error.code === 'engine.invalid_episode' || error.code === 'engine.episode_not_released') {
     const scope = client.getQueryData<EngineStatus>(['engine_status']);
     commands
       .engine_episodes(wish.show, wish.mode, true)
@@ -55,8 +58,8 @@ function recover(client: QueryClient, snapshot: PlayerSnapshot): void {
   }
 }
 
-async function tellQuality(client: QueryClient, snapshot: PlayerSnapshot): Promise<void> {
-  const wanted = (await client.query({ ...settingsQuery, staleTime: 'static' }))['playback.quality'];
+function tellQuality(snapshot: PlayerSnapshot): void {
+  const wanted = snapshot.quality_wanted;
   // Only a height can be named: "worst" falls back when no link says how tall it is.
   if (!/^\d+$/.test(wanted)) return;
   const { title, body } = noticeText({
@@ -74,13 +77,17 @@ export function useSessionMirror(): void {
     let toldQuality = '';
     let told = false;
     const take = (snapshot: PlayerSnapshot) => {
-      usePlayerStore.setState(({ offer }) => ({ snapshot, offer: snapshot.state === 'ended' ? offer : null }));
+      usePlayerStore.setState(({ offer }) => ({
+        snapshot,
+        // A reloaded page has not heard of an offer: the snapshot holds it too.
+        offer: snapshot.state === 'ended' ? (offer ?? running(snapshot.next_offer)) : null,
+      }));
       follow(snapshot);
       if (snapshot.state === 'error') recover(client, snapshot);
       const file = `${snapshot.session_id}/${snapshot.episode}`;
       if (snapshot.quality_fallback && snapshot.quality && file !== toldQuality) {
         toldQuality = file;
-        tellQuality(client, snapshot).catch(() => undefined);
+        tellQuality(snapshot);
       }
     };
 
@@ -90,7 +97,7 @@ export function useSessionMirror(): void {
         take(snapshot);
       }),
       onHostEvent('moonreel://player/next-offer', (offer) => {
-        usePlayerStore.setState({ offer: { ...offer, until: Date.now() + offer.seconds * 1000 } });
+        usePlayerStore.setState({ offer: running(offer) });
       }),
       onHostEvent('moonreel://library/changed', () => {
         void client.invalidateQueries({ queryKey: ['catalog_show'] });

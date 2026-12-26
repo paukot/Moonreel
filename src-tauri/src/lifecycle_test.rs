@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use moonreel_common::ids::{EpisodeNumber, Mode};
-use moonreel_player::{Capabilities, PlayerSnapshot, PlayerState};
+use moonreel_common::ids::{EpisodeNumber, Mode, QualityPref};
+use moonreel_player::{Capabilities, PlayerSnapshot, PlayerState, StartAt};
 use moonreel_storage::settings::Backend;
 use tauri::async_runtime::block_on;
 use tokio::sync::watch;
@@ -35,6 +35,10 @@ fn session(state: PlayerState) -> Option<PlayerSnapshot> {
         quality: String::new(),
         qualities: Vec::new(),
         quality_fallback: false,
+        quality_wanted: QualityPref::Best,
+        start: StartAt::Beginning,
+        next_offer: None,
+        offer_due: None,
         has_next: false,
         has_previous: false,
         error: None,

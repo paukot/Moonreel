@@ -65,15 +65,12 @@ function Session({ snapshot }: { snapshot: PlayerSnapshot }) {
       onEpisodes={() => {
         if (path) void navigate(path, { state: { toEpisodes: true } });
       }}
-      onRetry={
-        canRetry
-          ? // Nothing is saved for a show without an ID, so it goes on where it was.
-            () => void start(client, wish, snapshot.anilist_id === null ? { seconds: snapshot.position } : 'resume')
-          : undefined
-      }
+      // The host says where it would go on: a new play repeats the start that was asked for, or
+      // takes up where this one got to.
+      onRetry={canRetry ? () => void start(client, wish, snapshot.start) : undefined}
       onOtherMode={
         wish && code === 'engine.no_sources'
-          ? { mode: otherMode, play: () => void start(client, { ...wish, mode: otherMode }, 'resume') }
+          ? { mode: otherMode, play: () => void start(client, { ...wish, mode: otherMode }, snapshot.start) }
           : undefined
       }
       onSearchAgain={

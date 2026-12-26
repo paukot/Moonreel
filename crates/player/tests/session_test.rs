@@ -14,6 +14,7 @@ use moonreel_engine::{EngineError, WantedShow};
 use moonreel_player::port::{PortCommand, PortEvent};
 use moonreel_player::{
     Capabilities, NextOffer, PlaybackRequest, PlayerCommand, PlayerEvent, PlayerState, StartAt,
+    Unavailable,
 };
 use moonreel_storage::EpisodeProgress;
 use moonreel_storage::settings::{Backend, ResumePolicy};
@@ -539,6 +540,45 @@ async fn an_end_in_the_middle_is_a_stream_that_broke_off() {
     }
 }
 
+/// What a Retry asks for, so that it repeats the request and loses no place.
+#[tokio::test(start_paused = true)]
+async fn the_snapshot_says_where_the_episode_would_start_again() {
+    // Not yet applied: the links never came.
+    for asked in [StartAt::Beginning, StartAt::Resume, StartAt::Seconds(642.0)] {
+        let stage = Stage::new();
+        let failure = EngineError::Network {
+            detail: "offline".into(),
+        };
+        stage.engine().failures.push_back(failure);
+        stage.player.play(starting_at(asked));
+        stage.settle().await;
+        assert_eq!(stage.state(), PlayerState::Error);
+        assert_eq!(stage.now().start, asked);
+    }
+
+    // Applied: where the episode got to, also past what counts as watched.
+    let stage = Stage::new();
+    stage.play(request("2")).await;
+    stage.pass(1.0).await;
+    stage.event(PortEvent::Position(95.0)).await;
+    assert_eq!(stage.now().start, StartAt::Seconds(95.0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_snapshot_says_which_quality_the_session_wants() {
+    let stage = Stage::new();
+    stage.play(request("1")).await;
+    assert_eq!(stage.now().quality_wanted, QualityPref::Best);
+
+    stage
+        .command(PlayerCommand::SetQuality(QualityPref::Height(480)))
+        .await;
+    stage.loaded().await;
+    stage.command(PlayerCommand::Next).await;
+
+    assert_eq!(stage.now().quality_wanted, QualityPref::Height(480));
+}
+
 // The next episode
 
 #[tokio::test(start_paused = true)]
@@ -577,6 +617,26 @@ async fn the_next_episode_starts_when_the_countdown_ends() {
     stage.loaded().await;
     // The list is asked for once.
     assert_eq!(stage.engine().lists, 1);
+}
+
+/// A reloaded page hears no offer: it reads it, with the time that is left.
+#[tokio::test(start_paused = true)]
+async fn the_snapshot_holds_the_countdown_while_it_runs() {
+    let stage = Stage::new();
+    stage.settings().auto_next_seconds = 7;
+    stage.play(request("2")).await;
+    assert_eq!(stage.player.snapshot().unwrap().next_offer, None);
+
+    stage.ends().await;
+    stage.pass(3.0).await;
+
+    let offer = NextOffer {
+        episode: episode("2.5"),
+        seconds: 4,
+    };
+    assert_eq!(stage.player.snapshot().unwrap().next_offer, Some(offer));
+    stage.command(PlayerCommand::CancelAutoNext).await;
+    assert_eq!(stage.player.snapshot().unwrap().next_offer, None);
 }
 
 #[tokio::test(start_paused = true)]
@@ -992,6 +1052,30 @@ async fn without_any_player_the_session_says_so() {
     stage.player.play(request("1"));
     stage.settle().await;
     assert_eq!(stage.error().as_deref(), Some("player.no_backend"));
+}
+
+/// A command to install mpv helps only where there is none.
+#[tokio::test(start_paused = true)]
+async fn only_a_missing_player_comes_with_a_way_to_install_it() {
+    let rows = [
+        (Some(Unavailable::NotInstalled), "not_installed"),
+        (Some(Unavailable::TooOld), "too_old"),
+        (Some(Unavailable::NotSupportedOnOs), "not_supported"),
+        (None, "not_started"),
+    ];
+    for (unavailable, reason) in rows {
+        let stage = Stage::new();
+        stage.port().does_not_start = true;
+        stage.port().unavailable = unavailable;
+        stage.player.play(request("1"));
+        stage.settle().await;
+
+        let params = stage.now().error.unwrap().params;
+        assert_eq!(params["reason"], ErrorParam::Text(reason.into()));
+        if unavailable != Some(Unavailable::NotInstalled) {
+            assert!(!params.contains_key("command"), "{reason}");
+        }
+    }
 }
 
 // Shows without an AniList ID

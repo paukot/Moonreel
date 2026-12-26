@@ -82,6 +82,9 @@ pub struct PlayerSnapshot {
     pub paused: bool, pub volume: u8, pub muted: bool, pub speed: f64,
     pub subtitles_available: bool, pub subtitles_visible: bool,
     pub quality: String, pub qualities: Vec<String>, pub quality_fallback: bool,
+    pub quality_wanted: QualityPref,       // what the session asks for; More > Quality changes it
+    pub start: StartAt,                    // what a Retry asks for: see Errors
+    pub next_offer: Option<NextOffer>,     // the countdown while it runs, with the seconds left
     pub segments: Vec<SkipSegment>,        // { kind: Op | Ed | Recap | MixedOp | MixedEd, start, end }
     pub has_next: bool, pub has_previous: bool,
     pub error: Option<CommandError>,
@@ -491,13 +494,20 @@ Windows, Now Playing on macOS. Only sessions with the `control` capability publi
 
 | Code | Cause | What the user sees |
 |---|---|---|
-| `player.no_backend` | Nothing playable is installed | Opens tools setup with the player row highlighted |
+| `player.no_backend` | Nothing playable is installed, or mpv does not start | Opens tools setup with the player row highlighted |
 | `player.backend_start_failed` | Process would not start, or socket never appeared | Toast with the back end name; falls back to the next one |
 | `player.embedded_init_failed` | libmpv or the surface failed | One-time explanation; default switches to external for this session |
 | `player.load_failed` | mpv reported an error loading the URL | Tries one re-resolve, then shows Retry and "Play with…" |
 | `player.stream_failed` | Network error mid-play, twice | Position is kept; Retry |
 | `player.file_missing` | Downloaded file was moved or deleted | Offers to stream instead and marks the file missing |
 | `player.ipc_lost` | Control socket closed while mpv still runs | Session continues as launch-only; controls grey out |
+
+Retry, and the offer of the other version, send the `start` of the snapshot: the one that was
+asked for while no link was there to apply it to, and the position reached after that. So a
+declined "Resume" stays declined, and a stream that dies past the watched threshold goes on
+where it was. `player.no_backend` says what is wrong with mpv in the param `reason`
+(`not_installed`, `too_old`, `not_supported`, `not_started`); the command that installs it
+comes with `not_installed` alone.
 
 Engine errors during `Resolving` are passed through unchanged
 ([04](04-engine-ani-cli.md#mapping-upstream-messages)).

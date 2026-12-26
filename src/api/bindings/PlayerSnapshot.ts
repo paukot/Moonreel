@@ -5,7 +5,10 @@ import type { Capabilities } from "./Capabilities";
 import type { CommandError } from "./CommandError";
 import type { EpisodeNumber } from "./EpisodeNumber";
 import type { Mode } from "./Mode";
+import type { NextOffer } from "./NextOffer";
 import type { PlayerState } from "./PlayerState";
+import type { QualityPref } from "./QualityPref";
+import type { StartAt } from "./StartAt";
 
 /**
  * The session as the page sees it. The last one stays, as `Idle` or `Error`, until another
@@ -23,7 +26,20 @@ anilist_id: AnilistId | null, title: string, episode: EpisodeNumber, mode: Mode,
 /**
  * Empty until a link is chosen.
  */
-quality: string, qualities: Array<string>, quality_fallback: boolean, has_next: boolean, has_previous: boolean, 
+quality: string, qualities: Array<string>, quality_fallback: boolean, 
+/**
+ * What the session asks for, which the user changes while it runs.
+ */
+quality_wanted: QualityPref, 
+/**
+ * What another `play` of this episode asks for to go on from here: the start of this one
+ * until the links are there, the position reached after that.
+ */
+start: StartAt, 
+/**
+ * The countdown to the next episode, while it runs.
+ */
+next_offer: NextOffer | null, has_next: boolean, has_previous: boolean, 
 /**
  * Why the session ended. With another state than `Error`: what does not work any more.
  */

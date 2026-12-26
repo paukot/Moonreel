@@ -231,7 +231,16 @@ function Failed(props: NowPlayingBarProps) {
   const { snapshot, onRetry, onOtherMode, onSearchAgain, onCommand } = props;
   if (!snapshot.error) return null;
   const { body, code } = errorText(snapshot.error);
-  const { command, family } = snapshot.error.params ?? {};
+  const { command, family, reason } = snapshot.error.params ?? {};
+  // A player that is there and does not play needs no command to install it.
+  const advice =
+    reason === 'not_installed'
+      ? t('install.not_installed')
+      : reason === 'too_old'
+        ? t('install.too_old')
+        : reason === 'not_started'
+          ? t('install.not_started')
+          : undefined;
 
   return (
     <>
@@ -247,7 +256,7 @@ function Failed(props: NowPlayingBarProps) {
               {family === 'fedora' && <span className="block">{t('install.fedora')}</span>}
             </p>
           ) : (
-            <p className="text-caption text-text-secondary">{t('install.by_hand')}</p>
+            advice && <p className="text-caption text-text-secondary">{advice}</p>
           ))}
       </div>
       {onOtherMode && (

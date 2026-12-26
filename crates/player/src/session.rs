@@ -30,7 +30,7 @@ use crate::progress::{SessionStore, Sitting};
 use crate::rules;
 use crate::types::{
     BackendInfo, Capabilities, NextOffer, PlaybackRequest, PlayerCommand, PlayerEvent,
-    PlayerSnapshot, PlayerState, StartAt, backend_name,
+    PlayerSnapshot, PlayerState, StartAt, Unavailable, backend_name,
 };
 
 const SAVE_EVERY: Duration = Duration::from_secs(5);
@@ -110,6 +110,15 @@ impl Player {
     }
 
     /// The session now, and every change of it. None before the first one.
+    /// The session as it is now: a countdown has the seconds that are left of it.
+    pub fn snapshot(&self) -> Option<PlayerSnapshot> {
+        let mut snapshot = self.snapshots.borrow().clone()?;
+        if let (Some(offer), Some(due)) = (&mut snapshot.next_offer, snapshot.offer_due) {
+            offer.seconds = seconds_left(due);
+        }
+        Some(snapshot)
+    }
+
     pub fn snapshots(&self) -> watch::Receiver<Option<PlayerSnapshot>> {
         self.snapshots.clone()
     }
@@ -358,6 +367,10 @@ impl Session {
         let file = &self.file;
         let link = file.link.as_ref();
         let qualities = link_choice::qualities(&file.links);
+        let offer = match &self.phase {
+            Phase::Ended(offer) => offer.as_ref(),
+            _ => None,
+        };
         PlayerSnapshot {
             session_id: self.id,
             backend: self.backend,
@@ -380,6 +393,13 @@ impl Session {
             quality: link.map_or_else(String::new, |link| link.quality.clone()),
             qualities: qualities.into_iter().map(String::from).collect(),
             quality_fallback: file.quality_fallback,
+            quality_wanted: self.quality,
+            start: file.start.unwrap_or(StartAt::Seconds(file.position)),
+            next_offer: offer.map(|offer| NextOffer {
+                episode: offer.next.clone(),
+                seconds: seconds_left(offer.due),
+            }),
+            offer_due: offer.map(|offer| offer.due),
             has_next: self.neighbour(rules::next).is_some(),
             has_previous: self.neighbour(rules::previous).is_some(),
             error: self.control_lost.then(|| PlayerError::IpcLost.into()),
@@ -931,6 +951,7 @@ impl Stage {
         self.ask_port(PortCommand::Countdown(Some(offer.clone())))
             .await;
         self.tell(PlayerEvent::NextOffer(offer));
+        self.publish();
     }
 
     async fn play_offer(&mut self) {
@@ -1199,6 +1220,8 @@ impl Stage {
             },
             error,
             capabilities: Capabilities::default(),
+            next_offer: None,
+            offer_due: None,
             ..session.snapshot()
         };
 
@@ -1281,7 +1304,11 @@ async fn start_first(
 ) -> Result<Started, CommandError> {
     let mut failed = None;
     let mut reasons = Vec::new();
+    let mut mpv = None;
     for (backend, port) in ports {
+        if backend == Backend::Mpv {
+            mpv.clone_from(&port);
+        }
         let reason = match port {
             Some(port) => match port.load(media.clone()).await {
                 Ok(events) => {
@@ -1305,11 +1332,29 @@ async fn start_first(
     }
     let detail = reasons.join("; ");
     let mut error = CommandError::from(PlayerError::NoBackend { detail });
-    // The page shows how to get one.
-    if let Some(install) = distro::install_command().await {
-        error = error
-            .with_param("command", install.command)
-            .with_param("family", install.family);
+    // What can be done about it is known for mpv alone.
+    if let Some(port) = mpv {
+        let reason = match port.info().await.reason {
+            Some(Unavailable::NotInstalled) => "not_installed",
+            Some(Unavailable::TooOld) => "too_old",
+            Some(Unavailable::NotSupportedOnOs) => "not_supported",
+            None => "not_started",
+        };
+        error = error.with_param("reason", reason);
+        // Installing changes nothing where a copy is there already.
+        if reason == "not_installed"
+            && let Some(install) = distro::install_command().await
+        {
+            error = error
+                .with_param("command", install.command)
+                .with_param("family", install.family);
+        }
     }
     Err(error)
+}
+
+/// Whole seconds until a countdown ends, rounded up.
+fn seconds_left(due: Instant) -> u8 {
+    let left = due.saturating_duration_since(Instant::now()).as_millis();
+    u8::try_from(left.div_ceil(1000)).unwrap_or(u8::MAX)
 }

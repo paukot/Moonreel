@@ -33,7 +33,7 @@ pub async fn player_command(
 pub async fn player_state(
     state: State<'_, AppState>,
 ) -> Result<Option<PlayerSnapshot>, CommandError> {
-    guarded(async { Ok(state.player()?.snapshots().borrow().clone()) }).await
+    guarded(async { Ok(state.player()?.snapshot()) }).await
 }
 
 #[tauri::command]

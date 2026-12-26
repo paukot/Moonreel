@@ -6,6 +6,7 @@ use moonreel_common::toast::Toast;
 use moonreel_engine::WantedShow;
 use moonreel_storage::settings::Backend;
 use serde::{Deserialize, Serialize};
+use tokio::time::Instant;
 use ts_rs::TS;
 
 #[derive(Debug, Clone, PartialEq, Deserialize, TS)]
@@ -23,7 +24,7 @@ pub struct PlaybackRequest {
 }
 
 /// The page has asked the user already, where the settings want that.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "snake_case")]
 pub enum StartAt {
@@ -117,6 +118,17 @@ pub struct PlayerSnapshot {
     pub quality: String,
     pub qualities: Vec<String>,
     pub quality_fallback: bool,
+    /// What the session asks for, which the user changes while it runs.
+    pub quality_wanted: QualityPref,
+    /// What another `play` of this episode asks for to go on from here: the start of this one
+    /// until the links are there, the position reached after that.
+    pub start: StartAt,
+    /// The countdown to the next episode, while it runs.
+    pub next_offer: Option<NextOffer>,
+    /// When it ends, for the seconds that are left whenever the snapshot is read.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub offer_due: Option<Instant>,
     pub has_next: bool,
     pub has_previous: bool,
     /// Why the session ended. With another state than `Error`: what does not work any more.

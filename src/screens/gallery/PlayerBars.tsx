@@ -41,6 +41,9 @@ export function PlayerBars({ data }: { data: (typeof DATA)['demo'] }) {
     quality: '1080p',
     qualities: ['1080p', '720p'],
     quality_fallback: false,
+    quality_wanted: 'best',
+    start: { seconds: 4324 },
+    next_offer: null,
     has_next: true,
     has_previous: false,
     error: null,
@@ -58,7 +61,11 @@ export function PlayerBars({ data }: { data: (typeof DATA)['demo'] }) {
     error: { snapshot: failed('player.stream_failed'), onRetry: () => {} },
     'no dub': { snapshot: failed('engine.no_sources', { mode: 'dub' }), onOtherMode: { mode: 'sub', play: () => {} } },
     'no player': {
-      snapshot: failed('player.no_backend', { command: 'sudo apt install mpv yt-dlp ffmpeg', family: 'debian' }),
+      snapshot: failed('player.no_backend', {
+        reason: 'not_installed',
+        command: 'sudo apt install mpv yt-dlp ffmpeg',
+        family: 'debian',
+      }),
     },
   };
   const names = Object.keys(states);
