@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Home (docs/02): four rails, each of which is there only when it has something.
-import { useQuery } from '@tanstack/react-query';
 import { useLayoutEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ShowInfo } from '../../api/bindings/ShowInfo';
@@ -16,7 +15,7 @@ import { useHeldFocus } from '../../components/useHeldFocus';
 import { Waiting } from '../../components/Waiting';
 import { ContinueItem, ShowItem } from '../../features/home/cards';
 import { useListFacts } from '../../features/home/facts';
-import { homeLocalQuery, useHomeStore, useListings } from '../../features/home/home';
+import { useContinuing, useHomeStore, useListings } from '../../features/home/home';
 import { ListingsFailed } from '../../features/home/ListingsFailed';
 
 /** Monday first, as `Date.getDay` numbers them. */
@@ -49,7 +48,7 @@ function Loading({ title, on }: { title: string; on: 'anilist' | 'computer' }) {
 export function HomeScreen() {
   const { t, i18n } = useTranslation(['home', 'nav']);
   const facts = useListFacts();
-  const local = useQuery(homeLocalQuery);
+  const local = useContinuing();
   const { data: listings, failed, asking, retrying, retry } = useListings();
   const season = listings?.season.shows ?? [];
   const trending = listings?.trending.shows ?? [];

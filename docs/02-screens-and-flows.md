@@ -167,6 +167,8 @@ Finish sets `setup.completed` and goes to Home.
 - "Ep N · new": the episode aired after the last watched one was finished. It is judged
   from AniList's stored airing time of the next episode, taking one episode a week, so a
   show that has finished airing never says it. The source is not asked.
+- When an airing that a card waits for is reached while Home is open, Home reads what is on
+  this computer again, and the card names the episode and moves up.
 - Poster card secondary menu (right click, long press, `Shift+F10` or the Menu key,
   controller X): every card has Open show and the watchlist statuses. A card of Continue
   watching adds Remove from Continue watching and, if it names an episode, Mark episode N as

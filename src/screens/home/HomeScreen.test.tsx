@@ -5,6 +5,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../../api/mocks';
+import type { ContinueCard } from '../../api/bindings/ContinueCard';
 import { continueFixture, listingsFixture } from '../../api/mocks/catalog';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
 import { commands } from '../../api/commands';
@@ -12,7 +13,10 @@ import { useShowStore } from '../../features/show/store';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 
-afterEach(() => clearMocks());
+afterEach(() => {
+  clearMocks();
+  vi.useRealTimers();
+});
 
 function open(name?: ScenarioName, more: Answers = {}) {
   const { answers, pictures } = scenario(name ? [name] : []);
@@ -77,6 +81,61 @@ it('goes on with a started episode as it was started, whatever the show page is 
     [{ request: expect.objectContaining({ show: { anilist: 2 }, mode: 'dub' }) }],
   ]);
   useShowStore.setState({ modes: {} });
+});
+
+/** Home with these as what is on this computer, and a count of how often it was read. */
+function openContinuing(continuing: () => ContinueCard[]) {
+  const read = vi.fn(continuing);
+  const router = open(undefined, {
+    catalog_home: ({ part }) => (part === 'local' ? { continue_watching: read(), planned: [] } : listingsFixture()),
+  });
+  return { read, router };
+}
+
+const inSeconds = (seconds: number) => Math.floor(Date.now() / 1000) + seconds;
+
+it('reads the computer again when a waited-for episode is due, so the card names it and moves up', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const [started, , waiting] = continueFixture();
+  // Further ahead than a browser timer reaches.
+  const at = inSeconds(40 * 86_400);
+  const { read } = openContinuing(() =>
+    Date.now() < at * 1000
+      ? [started, { ...waiting, awaited: { episode: 6, at } }]
+      : [{ ...waiting, episode: '6', new: true, awaited: null }, started],
+  );
+  const continuing = await rail('Continue watching');
+  await act(() => vi.advanceTimersByTimeAsync(3_600_000));
+  expect(read).toHaveBeenCalledTimes(1);
+
+  // The clock moved on while no timer ran, as with a computer that slept.
+  vi.setSystemTime(at * 1000);
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  await waitFor(() => expect(cards(continuing)[0].textContent).toContain('Ep 6 · new'));
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
+it('reads once for a time that has passed, not over and over', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const [, , waiting] = continueFixture();
+  const at = inSeconds(-60);
+  const { read } = openContinuing(() => [{ ...waiting, awaited: { episode: 6, at } }]);
+  await rail('Continue watching');
+
+  await act(() => vi.advanceTimersByTimeAsync(3_600_000));
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
+it('waits for no airing once Home is left', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const [, , waiting] = continueFixture();
+  const at = inSeconds(3600);
+  const { read, router } = openContinuing(() => [{ ...waiting, awaited: { episode: 6, at } }]);
+  await rail('Continue watching');
+
+  await act(() => router.navigate('/search'));
+  await act(() => vi.advanceTimersByTimeAsync(7_200_000));
+  expect(read).toHaveBeenCalledTimes(1);
 });
 
 it('does not play an episode the source was not seen to have, and opens the page', async () => {
