@@ -910,7 +910,10 @@ impl Stage {
             let (show, mode) = (session.show, session.mode);
             session.listing = Some(work(async move {
                 let address = engine.source_ref(show, mode).await.ok()?;
-                engine.episodes(&address, mode).await.ok()
+                engine
+                    .episodes(show.anilist_id(), &address, mode)
+                    .await
+                    .ok()
             }));
         }
         self.publish();
@@ -1329,7 +1332,9 @@ fn links_of(engine: &Arc<dyn Engine>, session: &Session) -> Work<Result<Resolved
     let episode = session.file.episode.clone();
     work(async move {
         let address = engine.source_ref(show, mode).await?;
-        Ok(engine.resolve(&address, &episode, mode).await?)
+        Ok(engine
+            .resolve(show.anilist_id(), &address, &episode, mode)
+            .await?)
     })
 }
 

@@ -101,11 +101,13 @@ pub trait Engine {
     async fn source_ref(&self, show: WantedShow, mode: Mode)   // where the page's show is
         -> Result<SourceRef, EngineError>;
     async fn search(&self, query: &str, opts: SearchOpts) -> Result<Vec<SourceShow>, EngineError>;
-    async fn episodes(&self, show: &SourceRef, mode: Mode) -> Result<Vec<EpisodeNumber>, EngineError>;
-    async fn refresh_episodes(&self, show: &SourceRef, mode: Mode)   // past the kept list
+    // `wanted` is the show the address was asked for: two shows can have one address.
+    async fn episodes(&self, wanted: Option<AnilistId>, show: &SourceRef, mode: Mode)
         -> Result<Vec<EpisodeNumber>, EngineError>;
-    async fn resolve(&self, show: &SourceRef, ep: &EpisodeNumber, mode: Mode)
-        -> Result<Resolved, EngineError>;
+    async fn refresh_episodes(&self, wanted: Option<AnilistId>, show: &SourceRef, mode: Mode)
+        -> Result<Vec<EpisodeNumber>, EngineError>;               // past the kept list
+    async fn resolve(&self, wanted: Option<AnilistId>, show: &SourceRef, ep: &EpisodeNumber,
+        mode: Mode) -> Result<Resolved, EngineError>;
     async fn self_test(&self) -> EngineHealth;
     fn status(&self) -> EngineStatus;   // active pack, mode (Bridge | Fallback), mode scope,
                                         // runtime paths, the script's user agent

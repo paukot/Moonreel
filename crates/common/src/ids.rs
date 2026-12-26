@@ -33,6 +33,15 @@ pub enum WantedShow {
     Local(LocalId),
 }
 
+impl WantedShow {
+    pub fn anilist_id(self) -> Option<AnilistId> {
+        match self {
+            Self::Anilist(id) => Some(id),
+            Self::Local(_) => None,
+        }
+    }
+}
+
 /// Upstream's text ("1", "12", "12.5"). Identity is the text, so it has no `Ord`: order by
 /// [`EpisodeNumber::sort_value`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]

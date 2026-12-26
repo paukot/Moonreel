@@ -150,9 +150,13 @@ async fn resolve_dub(engine: &EngineService, title: &str) -> Result<(), EngineEr
     };
     let shows = engine.search(title, opts).await?;
     let show = shows.first().ok_or(EngineError::NoEpisodes)?;
-    let episodes = engine.episodes(&show.source_ref, Mode::Sub).await?;
+    let episodes = engine
+        .episodes(show.anilist_id, &show.source_ref, Mode::Sub)
+        .await?;
     let first = episodes.first().ok_or(EngineError::NoEpisodes)?;
-    engine.resolve(&show.source_ref, first, Mode::Dub).await?;
+    engine
+        .resolve(show.anilist_id, &show.source_ref, first, Mode::Dub)
+        .await?;
     Ok(())
 }
 

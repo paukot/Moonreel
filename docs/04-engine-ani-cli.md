@@ -527,7 +527,8 @@ from the title Moonreel expected for `(query, index)`, the result order shifted 
 calls: that is `engine.result_shifted`. So is an `episodes` or resolve run that ends with
 `Invalid anime selection` or `No results found!`: the index came from a captured list, so the
 list has become shorter. So is a run for a show whose AniList ID is known when the history
-names another ID, unless the user chose that address in "Wrong show?". If the ID was only
+names another ID, unless the user chose that address in "Wrong show?". The known ID is that of
+the show that was asked for, also where another show has the same address. If the ID was only
 guessed from the title, the guess is wrong and not the list: the run succeeds, and the match is
 [corrected](08-metadata-and-trackers.md#matching-a-source-result-to-anilist).
 

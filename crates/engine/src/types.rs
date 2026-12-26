@@ -17,19 +17,24 @@ pub trait Engine: Send + Sync {
     /// The address of a show that the page knows by its ID. `ResultShifted` when there is none.
     async fn source_ref(&self, show: WantedShow, mode: Mode) -> Result<SourceRef, EngineError>;
     async fn search(&self, query: &str, opts: SearchOpts) -> Result<Vec<SourceShow>, EngineError>;
+    /// `wanted` is the show the address was asked for, here and below. Two shows can have one
+    /// address, and only one of them rightly.
     async fn episodes(
         &self,
+        wanted: Option<AnilistId>,
         show: &SourceRef,
         mode: Mode,
     ) -> Result<Vec<EpisodeNumber>, EngineError>;
     /// The same without the kept list.
     async fn refresh_episodes(
         &self,
+        wanted: Option<AnilistId>,
         show: &SourceRef,
         mode: Mode,
     ) -> Result<Vec<EpisodeNumber>, EngineError>;
     async fn resolve(
         &self,
+        wanted: Option<AnilistId>,
         show: &SourceRef,
         episode: &EpisodeNumber,
         mode: Mode,

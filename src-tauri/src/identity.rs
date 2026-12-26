@@ -114,7 +114,7 @@ impl Source for Naming<'_> {
         mode: Mode,
     ) -> Result<Vec<EpisodeNumber>, CommandError> {
         let address = self.0.source_ref(WantedShow::Local(show), mode).await?;
-        Ok(self.0.episodes(&address, mode).await?)
+        Ok(self.0.episodes(None, &address, mode).await?)
     }
 
     async fn resolve(
@@ -124,7 +124,11 @@ impl Source for Naming<'_> {
         mode: Mode,
     ) -> Result<Option<AnilistId>, CommandError> {
         let address = self.0.source_ref(WantedShow::Local(show), mode).await?;
-        Ok(self.0.resolve(&address, episode, mode).await?.anilist_id)
+        Ok(self
+            .0
+            .resolve(None, &address, episode, mode)
+            .await?
+            .anilist_id)
     }
 }
 

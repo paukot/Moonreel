@@ -104,7 +104,12 @@ impl Engine for FakeEngine {
         panic!("a session never searches");
     }
 
-    async fn episodes(&self, _: &SourceRef, _: Mode) -> Result<Vec<EpisodeNumber>, EngineError> {
+    async fn episodes(
+        &self,
+        _: Option<AnilistId>,
+        _: &SourceRef,
+        _: Mode,
+    ) -> Result<Vec<EpisodeNumber>, EngineError> {
         let mut hangs = {
             let mut state = self.0.lock().unwrap();
             state.lists += 1;
@@ -116,6 +121,7 @@ impl Engine for FakeEngine {
 
     async fn refresh_episodes(
         &self,
+        _: Option<AnilistId>,
         _: &SourceRef,
         _: Mode,
     ) -> Result<Vec<EpisodeNumber>, EngineError> {
@@ -124,6 +130,7 @@ impl Engine for FakeEngine {
 
     async fn resolve(
         &self,
+        wanted: Option<AnilistId>,
         show: &SourceRef,
         episode: &EpisodeNumber,
         mode: Mode,
@@ -131,6 +138,8 @@ impl Engine for FakeEngine {
         let SourceRefKind::Bridge { token } = &show.kind else {
             panic!("not an address of this engine");
         };
+        let known = Some(token).filter(|token| !token.starts_with("local"));
+        assert_eq!(wanted.map(|id| id.0.to_string()).as_ref(), known);
         let mut hangs = {
             let mut state = self.0.lock().unwrap();
             state

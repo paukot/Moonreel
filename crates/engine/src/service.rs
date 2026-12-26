@@ -401,13 +401,26 @@ impl EngineService {
 
     // Finding a show
 
-    /// Where `show` is asked for in the active mode.
-    async fn locate(&self, show: &SourceRef, mode: Mode) -> Result<Place, EngineError> {
+    /// Where `show` is asked for in the active mode. The address of the wanted show counts, also
+    /// when it has got another one since. Without it the address tells the show.
+    async fn locate(
+        &self,
+        wanted: Option<AnilistId>,
+        show: &SourceRef,
+        mode: Mode,
+    ) -> Result<Place, EngineError> {
         let database = &self.parts.database;
         let active = self.active()?;
-        let stored = or_default(database.source_by_address(show).await);
-        let id = stored.as_ref().map(|row| row.anilist_id);
-        if source_ref::fits(show, active.provider(), active.mode) {
+        let mut stored = None;
+        if let Some(id) = wanted {
+            stored = or_default(database.source_of(id, &show.provider).await);
+        }
+        if stored.is_none() {
+            stored = or_default(database.source_by_address(show).await);
+        }
+        let id = stored.as_ref().map(|row| row.anilist_id).or(wanted);
+        let is_current = stored.as_ref().is_none_or(|row| row.leads_to(show));
+        if is_current && source_ref::fits(show, active.provider(), active.mode) {
             return Ok(Place {
                 active,
                 address: show.clone(),
@@ -711,7 +724,7 @@ impl EngineService {
         match result {
             Err(BridgeFailure::Mismatch) => {
                 self.switch_to_fallback(&place.active).await;
-                self.locate(&place.address, mode).await.map(Some)
+                self.locate(place.id, &place.address, mode).await.map(Some)
             }
             Err(
                 BridgeFailure::Error(EngineError::ResultShifted)
@@ -744,11 +757,12 @@ impl EngineService {
 
     async fn list_episodes(
         &self,
+        wanted: Option<AnilistId>,
         show: &SourceRef,
         mode: Mode,
         refresh: bool,
     ) -> Result<Vec<EpisodeNumber>, EngineError> {
-        let mut place = self.locate(show, mode).await?;
+        let mut place = self.locate(wanted, show, mode).await?;
         if !refresh && let Some(episodes) = self.fresh_list(&place, mode).await {
             return released(episodes);
         }
@@ -1007,7 +1021,7 @@ impl EngineService {
         })
         .await?;
         let episode = Self::step(steps, Operation::Episodes, async {
-            let list = self.list_episodes(&show.source_ref, Mode::Sub, true);
+            let list = self.list_episodes(show.anilist_id, &show.source_ref, Mode::Sub, true);
             list.await?
                 .into_iter()
                 .next()
@@ -1015,7 +1029,9 @@ impl EngineService {
         })
         .await?;
         Self::step(steps, Operation::Resolve, async {
-            let resolved = self.resolve(&show.source_ref, &episode, Mode::Sub).await?;
+            let resolved = self
+                .resolve(show.anilist_id, &show.source_ref, &episode, Mode::Sub)
+                .await?;
             let playable = resolved
                 .links
                 .iter()
@@ -1060,22 +1076,25 @@ impl Engine for EngineService {
 
     async fn episodes(
         &self,
+        wanted: Option<AnilistId>,
         show: &SourceRef,
         mode: Mode,
     ) -> Result<Vec<EpisodeNumber>, EngineError> {
-        self.list_episodes(show, mode, false).await
+        self.list_episodes(wanted, show, mode, false).await
     }
 
     async fn refresh_episodes(
         &self,
+        wanted: Option<AnilistId>,
         show: &SourceRef,
         mode: Mode,
     ) -> Result<Vec<EpisodeNumber>, EngineError> {
-        self.list_episodes(show, mode, true).await
+        self.list_episodes(wanted, show, mode, true).await
     }
 
     async fn resolve(
         &self,
+        wanted: Option<AnilistId>,
         show: &SourceRef,
         episode: &EpisodeNumber,
         mode: Mode,
@@ -1083,7 +1102,7 @@ impl Engine for EngineService {
         if !is_episode(&episode.0) {
             return Err(EngineError::InvalidEpisode);
         }
-        let mut place = self.locate(show, mode).await?;
+        let mut place = self.locate(wanted, show, mode).await?;
         let started = Instant::now();
         let name = health_name(&place);
         let mut repeats = false;

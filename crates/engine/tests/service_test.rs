@@ -664,7 +664,7 @@ async fn an_address_of_bridge_mode_is_found_again_in_fallback_mode() {
     fixture.source.started();
 
     let resolved = engine
-        .resolve(&shows[1].source_ref, &episode("2"), Mode::Dub)
+        .resolve(None, &shows[1].source_ref, &episode("2"), Mode::Dub)
         .await
         .unwrap();
 
@@ -704,7 +704,7 @@ async fn a_shifted_result_is_searched_again_and_resolved() {
     fixture.source.started();
 
     let resolved = engine
-        .resolve(&shows[1].source_ref, &episode("1"), Mode::Sub)
+        .resolve(None, &shows[1].source_ref, &episode("1"), Mode::Sub)
         .await
         .unwrap();
 
@@ -731,7 +731,7 @@ async fn a_show_that_is_gone_is_not_searched_for_ever() {
     let gone = fallback_ref("show", 3, "Second Show");
 
     for searches in [1, 1, 1, 0] {
-        let list = engine.episodes(&gone, Mode::Sub).await;
+        let list = engine.episodes(None, &gone, Mode::Sub).await;
         assert_eq!(list, Err(EngineError::ResultShifted));
         let started = fixture.source.started();
         assert_eq!(started.len(), 1 + searches, "{started:?}");
@@ -753,7 +753,9 @@ async fn another_show_with_the_same_title_is_not_played() {
     let address = engine.source_ref(SECOND, Mode::Sub).await.unwrap();
     assert_eq!(address, fallback_ref("Second Show", 1, "Second Show"));
 
-    let resolved = engine.resolve(&address, &episode("1"), Mode::Sub).await;
+    let resolved = engine
+        .resolve(None, &address, &episode("1"), Mode::Sub)
+        .await;
     assert_eq!(resolved, Err(EngineError::ResultShifted));
 
     // From then on it is known, so it is not played again just to find that out.
@@ -780,7 +782,9 @@ async fn after_another_show_the_other_titles_get_their_turn() {
     let engine = fixture.start_in_fallback().await;
     let address = engine.source_ref(SECOND, Mode::Sub).await.unwrap();
 
-    let resolved = engine.resolve(&address, &episode("1"), Mode::Sub).await;
+    let resolved = engine
+        .resolve(None, &address, &episode("1"), Mode::Sub)
+        .await;
 
     assert_eq!(resolved.unwrap().anilist_id, Some(AnilistId(2)));
     assert_eq!(
@@ -835,6 +839,28 @@ async fn two_callers_share_the_search_for_a_show() {
     assert_eq!(fixture.source.started(), expected);
 }
 
+/// AniList has two shows of one title, and the source lists it once.
+#[tokio::test]
+async fn an_address_of_two_shows_is_judged_as_that_of_the_wanted_one() {
+    let fixture = Fixture::new().await;
+    *fixture.shows.titles.lock().unwrap() = vec!["Second Show"];
+    fixture.site().shows = vec![(8, "Second Show"), (1, "First Show")];
+    let engine = fixture.start_in_fallback().await;
+    let owner = AnilistId(8);
+    let address = engine.source_ref(SECOND, Mode::Sub).await.unwrap();
+    let same = engine.source_ref(WantedShow::Anilist(owner), Mode::Sub);
+    assert_eq!(same.await.unwrap(), address);
+
+    let (wanted, first) = (SECOND.anilist_id(), episode("1"));
+    let wrong = engine.resolve(wanted, &address, &first, Mode::Sub).await;
+    assert_eq!(wrong, Err(EngineError::ResultShifted));
+
+    let row = fixture.database.source_of(AnilistId(2), "made-up").await;
+    assert_eq!(row.unwrap().unwrap().fallback(), None);
+    let right = engine.resolve(Some(owner), &address, &first, Mode::Sub);
+    assert_eq!(right.await.unwrap().anilist_id, Some(owner));
+}
+
 // Guesses
 
 /// The page has opened the second result as this show, which is what its title looks like.
@@ -860,10 +886,12 @@ async fn a_wrong_guess_is_corrected_by_the_first_resolve() {
     let fixture = Fixture::new().await;
     let engine = fixture.start_in_fallback().await;
     let address = guess(&fixture, &engine).await;
-    let list = engine.episodes(&address, Mode::Sub).await.unwrap();
+    let list = engine.episodes(None, &address, Mode::Sub).await.unwrap();
     fixture.source.started();
 
-    let resolved = engine.resolve(&address, &episode("1"), Mode::Sub).await;
+    let resolved = engine
+        .resolve(None, &address, &episode("1"), Mode::Sub)
+        .await;
 
     assert_eq!(resolved.unwrap().anilist_id, Some(AnilistId(2)));
     let corrected = std::mem::take(&mut *fixture.shows.corrected.lock().unwrap());
@@ -876,9 +904,14 @@ async fn a_wrong_guess_is_corrected_by_the_first_resolve() {
     assert_eq!(fixture.source.started().len(), 1);
     // From here on it is an ordinary show, with the list it had.
     assert_eq!(engine.source_ref(SECOND, Mode::Sub).await.unwrap(), address);
-    assert_eq!(engine.episodes(&address, Mode::Sub).await.unwrap(), list);
+    assert_eq!(
+        engine.episodes(None, &address, Mode::Sub).await.unwrap(),
+        list
+    );
     assert_eq!(fixture.source.started(), [""; 0]);
-    let again = engine.resolve(&address, &episode("2"), Mode::Sub).await;
+    let again = engine
+        .resolve(None, &address, &episode("2"), Mode::Sub)
+        .await;
     assert_eq!(again.unwrap().anilist_id, Some(AnilistId(2)));
     assert!(fixture.shows.corrected.lock().unwrap().is_empty());
 }
@@ -890,7 +923,9 @@ async fn a_right_guess_is_confirmed_by_the_first_resolve() {
     let engine = fixture.start_in_fallback().await;
     let address = guess(&fixture, &engine).await;
 
-    let resolved = engine.resolve(&address, &episode("1"), Mode::Sub).await;
+    let resolved = engine
+        .resolve(None, &address, &episode("1"), Mode::Sub)
+        .await;
 
     assert_eq!(resolved.unwrap().anilist_id, Some(GUESSED));
     let source = fixture.database.source_of(GUESSED, "made-up").await;
@@ -907,7 +942,11 @@ async fn a_correction_goes_on_when_the_caller_gives_up() {
 
     let resolving = tokio::spawn({
         let engine = engine.clone();
-        async move { engine.resolve(&address, &episode("1"), Mode::Sub).await }
+        async move {
+            engine
+                .resolve(None, &address, &episode("1"), Mode::Sub)
+                .await
+        }
     });
     fixture.shows.began.notified().await;
     resolving.abort();
@@ -933,7 +972,9 @@ async fn a_match_of_the_users_is_left_alone() {
         .unwrap();
 
     let address = &shows[1].source_ref;
-    let resolved = engine.resolve(address, &episode("1"), Mode::Sub).await;
+    let resolved = engine
+        .resolve(None, address, &episode("1"), Mode::Sub)
+        .await;
 
     assert_eq!(resolved.unwrap().anilist_id, Some(GUESSED));
     assert!(fixture.shows.corrected.lock().unwrap().is_empty());
@@ -951,9 +992,33 @@ async fn a_match_of_the_users_is_left_alone() {
     third.await.unwrap();
     let again = engine.search("show", SUB).await.unwrap();
     assert_eq!(again[1].anilist_id, Some(GUESSED));
-    let resolved = engine.resolve(address, &episode("2"), Mode::Sub).await;
+    let resolved = engine
+        .resolve(None, address, &episode("2"), Mode::Sub)
+        .await;
     assert_eq!(resolved.unwrap().anilist_id, Some(GUESSED));
     assert!(fixture.shows.corrected.lock().unwrap().is_empty());
+}
+
+/// The user has chosen the result for the show it is, and an older guess leads there too.
+#[tokio::test]
+async fn a_guess_is_corrected_although_the_address_has_a_settled_show() {
+    let fixture = Fixture::new().await;
+    let engine = fixture.start_in_fallback().await;
+    let address = guess(&fixture, &engine).await;
+    let shows = engine.search("show", SUB).await.unwrap();
+    let right = AnilistId(2);
+    let chosen = StoredSource::chosen(right, &shows[1], 5);
+    let database = &fixture.database;
+    database.choose_source(right, &chosen).await.unwrap();
+
+    let first = episode("1");
+    let resolved = engine.resolve(Some(GUESSED), &address, &first, Mode::Sub);
+
+    assert_eq!(resolved.await.unwrap().anilist_id, Some(right));
+    let corrected = fixture.shows.corrected.lock().unwrap();
+    assert!(matches!(corrected[..], [(5, 2, _)]), "{corrected:?}");
+    let row = database.source_of(right, "made-up").await.unwrap().unwrap();
+    assert!(row.manual && row.leads_to(&address));
 }
 
 /// The page keeps lists by show, and two results can be guessed to be the same one.
@@ -967,7 +1032,7 @@ async fn a_list_that_comes_after_another_result_was_opened_is_not_kept() {
     fixture.site().hangs = true;
     let fetching = tokio::spawn({
         let engine = engine.clone();
-        async move { engine.episodes(&first, Mode::Sub).await }
+        async move { engine.episodes(None, &first, Mode::Sub).await }
     });
     fixture.source.waiting.notified().await;
 
@@ -982,7 +1047,7 @@ async fn a_list_that_comes_after_another_result_was_opened_is_not_kept() {
     fixture.source.go_on.notify_one();
     assert_eq!(fetching.await.unwrap().unwrap().len(), 3);
 
-    let list = engine.episodes(&shows[2].source_ref, Mode::Sub).await;
+    let list = engine.episodes(None, &shows[2].source_ref, Mode::Sub).await;
     assert_eq!(list.unwrap().len(), 5);
 }
 
@@ -1001,7 +1066,9 @@ async fn a_show_opened_by_its_id_is_searched_by_its_titles_in_order() {
     let source = fixture.database.source_of(AnilistId(2), "made-up").await;
     let source = source.unwrap().unwrap();
     assert!(!source.verified && !source.is_guess());
-    let resolved = engine.resolve(&address, &episode("1"), Mode::Sub).await;
+    let resolved = engine
+        .resolve(None, &address, &episode("1"), Mode::Sub)
+        .await;
     assert!(resolved.is_ok());
     let source = fixture.database.source_of(AnilistId(2), "made-up").await;
     assert!(source.unwrap().unwrap().verified);
@@ -1075,8 +1142,10 @@ async fn an_unmatched_show_has_a_local_id_until_a_resolve_names_it() {
 
     let address = engine.source_ref(local, Mode::Sub).await.unwrap();
     assert_eq!(address, shows[1].source_ref);
-    let list = engine.episodes(&address, Mode::Sub).await.unwrap();
-    let resolved = engine.resolve(&address, &episode("1"), Mode::Sub).await;
+    let list = engine.episodes(None, &address, Mode::Sub).await.unwrap();
+    let resolved = engine
+        .resolve(None, &address, &episode("1"), Mode::Sub)
+        .await;
     assert_eq!(resolved.unwrap().anilist_id, Some(AnilistId(2)));
 
     let gone = engine.source_ref(local, Mode::Sub).await;
@@ -1084,7 +1153,7 @@ async fn an_unmatched_show_has_a_local_id_until_a_resolve_names_it() {
     fixture.source.started();
     let known = engine.source_ref(SECOND, Mode::Sub).await.unwrap();
     assert_eq!(known, address);
-    assert_eq!(engine.episodes(&known, Mode::Sub).await, Ok(list));
+    assert_eq!(engine.episodes(None, &known, Mode::Sub).await, Ok(list));
     let again = engine.search("show", SUB).await.unwrap();
     assert_eq!(again[1].anilist_id, Some(AnilistId(2)));
     assert_eq!(again[1].local_id, None);
@@ -1107,7 +1176,7 @@ async fn every_local_id_of_a_named_show_is_gone() {
 
     // It is found again where the second search has it already.
     let resolved = engine
-        .resolve(&old.source_ref, &episode("1"), Mode::Sub)
+        .resolve(None, &old.source_ref, &episode("1"), Mode::Sub)
         .await;
 
     assert_eq!(resolved.unwrap().anilist_id, Some(AnilistId(2)));
@@ -1126,7 +1195,7 @@ async fn links_that_leave_the_web_are_no_links() {
     fixture.site().scheme = "file";
 
     let resolved = engine
-        .resolve(&show.source_ref, &episode("1"), Mode::Sub)
+        .resolve(None, &show.source_ref, &episode("1"), Mode::Sub)
         .await;
 
     assert_eq!(resolved, Err(EngineError::NoValidSources));
@@ -1141,7 +1210,7 @@ async fn an_episode_list_is_kept_until_it_is_refreshed_or_proves_old() {
         .clone();
     fixture.source.started();
     let count = async |engine: &EngineService| {
-        let list = engine.episodes(&show, Mode::Sub).await;
+        let list = engine.episodes(None, &show, Mode::Sub).await;
         list.unwrap().len()
     };
 
@@ -1149,12 +1218,15 @@ async fn an_episode_list_is_kept_until_it_is_refreshed_or_proves_old() {
     fixture.site().episodes = "1 2 2.5 3";
     assert_eq!(count(&engine).await, 3);
     assert_eq!(fixture.source.started(), ["fallback -S 1 show"]);
-    let list = engine.refresh_episodes(&show, Mode::Sub).await.unwrap();
+    let list = engine
+        .refresh_episodes(None, &show, Mode::Sub)
+        .await
+        .unwrap();
     assert_eq!(list.len(), 4);
     assert_eq!(count(&engine).await, 4);
 
     fixture.site().episodes = "1";
-    let gone = engine.resolve(&show, &episode("2"), Mode::Sub).await;
+    let gone = engine.resolve(None, &show, &episode("2"), Mode::Sub).await;
     assert_eq!(gone, Err(EngineError::InvalidEpisode));
     assert_eq!(count(&engine).await, 1);
 }
@@ -1164,17 +1236,17 @@ async fn a_stored_list_outlives_the_app_and_none_is_an_answer() {
     let fixture = Fixture::new().await;
     let engine = fixture.start().await;
     let shows = engine.search("show", SUB).await.unwrap();
-    let list = engine.episodes(&shows[0].source_ref, Mode::Sub).await;
+    let list = engine.episodes(None, &shows[0].source_ref, Mode::Sub).await;
     assert_eq!(list.unwrap().len(), 3);
 
     let engine = fixture.start().await;
     fixture.source.started();
-    let again = engine.episodes(&shows[0].source_ref, Mode::Dub).await;
+    let again = engine.episodes(None, &shows[0].source_ref, Mode::Dub).await;
     assert_eq!(again.unwrap().len(), 3);
     assert_eq!(fixture.source.started(), [""; 0]);
 
     fixture.site().episodes = "";
-    let none = engine.episodes(&shows[1].source_ref, Mode::Sub).await;
+    let none = engine.episodes(None, &shows[1].source_ref, Mode::Sub).await;
     assert_eq!(none, Err(EngineError::NoEpisodes));
 }
 
@@ -1184,7 +1256,7 @@ async fn a_text_that_is_no_episode_starts_nothing() {
     let engine = fixture.start_in_fallback().await;
     let show = fallback_ref("show", 1, "First Show");
     for text in ["-1", "1-3", "", "-U"] {
-        let result = engine.resolve(&show, &episode(text), Mode::Sub).await;
+        let result = engine.resolve(None, &show, &episode(text), Mode::Sub).await;
         assert_eq!(result, Err(EngineError::InvalidEpisode), "{text:?}");
     }
     assert_eq!(fixture.source.started(), [""; 0]);
@@ -1220,7 +1292,9 @@ async fn failures_are_logged_and_raise_the_banner() {
 
     for show in [0, 1, 1] {
         assert!(!banner.has_changed().unwrap());
-        let list = engine.episodes(&shows[show].source_ref, Mode::Sub).await;
+        let list = engine
+            .episodes(None, &shows[show].source_ref, Mode::Sub)
+            .await;
         assert_eq!(code(list), "engine.http_status");
     }
 
@@ -1312,7 +1386,9 @@ async fn a_show_without_an_id_keeps_the_address_it_was_found_at() {
 
     for show in [show, SECOND] {
         let address = engine.source_ref(show, Mode::Sub).await.unwrap();
-        let resolved = engine.resolve(&address, &episode("1"), Mode::Sub).await;
+        let resolved = engine
+            .resolve(None, &address, &episode("1"), Mode::Sub)
+            .await;
         assert_eq!(resolved.unwrap().anilist_id, Some(AnilistId(2)));
     }
     assert_eq!(
@@ -1334,7 +1410,7 @@ async fn a_show_without_an_id_keeps_the_address_it_was_found_at() {
     fixture.source.started();
     for _ in 0..2 {
         let address = engine.source_ref(other, Mode::Sub).await.unwrap();
-        engine.episodes(&address, Mode::Sub).await.unwrap();
+        engine.episodes(None, &address, Mode::Sub).await.unwrap();
     }
     assert_eq!(
         fixture.source.started(),
@@ -1346,7 +1422,9 @@ async fn a_show_without_an_id_keeps_the_address_it_was_found_at() {
 
     // The bridge has named it, and the resolve makes it an ordinary show.
     let address = engine.source_ref(other, Mode::Sub).await.unwrap();
-    let resolved = engine.resolve(&address, &episode("1"), Mode::Sub).await;
+    let resolved = engine
+        .resolve(None, &address, &episode("1"), Mode::Sub)
+        .await;
     assert_eq!(resolved.unwrap().anilist_id, Some(AnilistId(1)));
     let gone = engine.source_ref(other, Mode::Sub).await;
     assert_eq!(gone, Err(EngineError::ResultShifted));
@@ -1363,10 +1441,12 @@ async fn the_list_of_the_wrong_show_goes_with_its_address() {
     }
     let address = engine.source_ref(SECOND, Mode::Sub).await.unwrap();
     // Nothing in a list of several episodes says whose it is.
-    let wrong = engine.episodes(&address, Mode::Sub).await.unwrap();
+    let wrong = engine.episodes(None, &address, Mode::Sub).await.unwrap();
     assert_eq!(wrong.len(), 2);
 
-    let resolved = engine.resolve(&address, &episode("1"), Mode::Sub).await;
+    let resolved = engine
+        .resolve(None, &address, &episode("1"), Mode::Sub)
+        .await;
 
     assert_eq!(resolved.unwrap().anilist_id, Some(AnilistId(2)));
     let stored = fixture
@@ -1374,7 +1454,7 @@ async fn the_list_of_the_wrong_show_goes_with_its_address() {
         .source_episodes(AnilistId(2), "made-up", None);
     assert_eq!(stored.await.unwrap(), None);
     let address = engine.source_ref(SECOND, Mode::Sub).await.unwrap();
-    let right = engine.episodes(&address, Mode::Sub).await.unwrap();
+    let right = engine.episodes(None, &address, Mode::Sub).await.unwrap();
     assert_eq!(right.len(), 3);
 }
 
@@ -1389,7 +1469,7 @@ async fn a_film_in_the_place_of_a_series_is_not_its_episode_list() {
     }
     let address = engine.source_ref(SECOND, Mode::Sub).await.unwrap();
 
-    let episodes = engine.refresh_episodes(&address, Mode::Sub).await;
+    let episodes = engine.refresh_episodes(None, &address, Mode::Sub).await;
 
     assert_eq!(episodes.unwrap().len(), 3);
     assert_eq!(
@@ -1428,12 +1508,18 @@ async fn an_empty_answer_replaces_no_list_and_is_not_kept() {
     let engine = fixture.start().await;
     let shows = engine.search("show", SUB).await.unwrap();
     let show = &shows[1].source_ref;
-    assert_eq!(engine.episodes(show, Mode::Sub).await.unwrap().len(), 3);
+    assert_eq!(
+        engine.episodes(None, show, Mode::Sub).await.unwrap().len(),
+        3
+    );
     fixture.site().episodes = "";
-    let missing = engine.resolve(show, &episode("3"), Mode::Sub).await;
+    let missing = engine.resolve(None, show, &episode("3"), Mode::Sub).await;
     assert_eq!(missing, Err(EngineError::InvalidEpisode));
     fixture.source.started();
-    assert_eq!(engine.episodes(show, Mode::Sub).await.unwrap().len(), 3);
+    assert_eq!(
+        engine.episodes(None, show, Mode::Sub).await.unwrap().len(),
+        3
+    );
     assert_eq!(fixture.source.started(), [""; 0]);
 
     // A search with one result, which the script follows to its missing episodes.
@@ -1444,7 +1530,7 @@ async fn an_empty_answer_replaces_no_list_and_is_not_kept() {
     }
     let shows = engine.search("soon", SUB).await.unwrap();
     fixture.site().episodes = "1 2";
-    let list = engine.episodes(&shows[0].source_ref, Mode::Sub).await;
+    let list = engine.episodes(None, &shows[0].source_ref, Mode::Sub).await;
     assert_eq!(list.unwrap().len(), 2);
 }
 
@@ -1454,7 +1540,7 @@ async fn another_pack_asks_for_the_episodes_again() {
     let engine = fixture.start().await;
     let shows = engine.search("show", SUB).await.unwrap();
     let show = &shows[0].source_ref;
-    engine.episodes(show, Mode::Sub).await.unwrap();
+    engine.episodes(None, show, Mode::Sub).await.unwrap();
 
     fixture.bundled.id = "2-made-up-1".into();
     fixture.write_resource(SCRIPT, BRIDGE);
@@ -1463,9 +1549,12 @@ async fn another_pack_asks_for_the_episodes_again() {
     fixture.source.started();
 
     // Neither shown nor used to check a number.
-    let gone = engine.resolve(show, &episode("2.5"), Mode::Sub).await;
+    let gone = engine.resolve(None, show, &episode("2.5"), Mode::Sub).await;
     assert_eq!(gone, Err(EngineError::InvalidEpisode));
-    assert_eq!(engine.episodes(show, Mode::Sub).await.unwrap().len(), 5);
+    assert_eq!(
+        engine.episodes(None, show, Mode::Sub).await.unwrap().len(),
+        5
+    );
     assert_eq!(
         fixture.source.started(),
         ["bridge episodes token-1 sub"],
@@ -1480,7 +1569,7 @@ async fn a_shifted_search_is_dropped_however_it_was_typed() {
     let shows = engine.search("-show", SUB).await.unwrap();
     fixture.site().shows.insert(0, (9, "New Show"));
     engine
-        .resolve(&shows[1].source_ref, &episode("1"), Mode::Sub)
+        .resolve(None, &shows[1].source_ref, &episode("1"), Mode::Sub)
         .await
         .unwrap();
 
@@ -1502,7 +1591,7 @@ async fn one_failed_play_is_one_failure_of_one_show() {
     let banner = engine.banner();
     let play = async |show: usize| {
         let show = &shows[show].source_ref;
-        let result = engine.resolve(show, &episode("1"), Mode::Sub).await;
+        let result = engine.resolve(None, show, &episode("1"), Mode::Sub).await;
         assert_eq!(code(result), "engine.http_status");
     };
 
