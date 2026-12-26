@@ -16,7 +16,7 @@ use moonreel_player::{
     Capabilities, NextOffer, PlaybackRequest, PlayerCommand, PlayerEvent, PlayerState, StartAt,
 };
 use moonreel_storage::EpisodeProgress;
-use moonreel_storage::settings::Backend;
+use moonreel_storage::settings::{Backend, ResumePolicy};
 use support::{LOCAL, SHOW, Stage, episode, request};
 
 fn at(position: f64, watched: bool) -> EpisodeProgress {
@@ -944,4 +944,232 @@ async fn the_page_keeps_the_show_it_asked_for() {
     stage.engine().names_the_show = Some(AnilistId(99));
     stage.play(request("1")).await;
     assert_eq!(stage.now().anilist_id, Some(SHOW));
+}
+
+// What is left of the last file
+
+#[tokio::test(start_paused = true)]
+async fn a_player_that_was_about_to_start_is_stopped_with_its_episode() {
+    let stage = Stage::new();
+    stage.port().start_hangs = true;
+    stage.player.play(request("1"));
+    stage.settle().await;
+    stage.engine().hangs.send_replace(true);
+
+    stage
+        .command(PlayerCommand::PlayEpisode(episode("3")))
+        .await;
+
+    assert_eq!(stage.state(), PlayerState::Resolving);
+    assert_eq!(stage.asked(), ["stop"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn late_news_of_the_last_file_is_not_about_the_next_one() {
+    let stage = Stage::new();
+    stage.player.play(request("1"));
+    stage.settle().await;
+    stage.engine().hangs.send_replace(true);
+
+    // Told while the command is on its way.
+    stage
+        .player
+        .command(PlayerCommand::PlayEpisode(episode("3")));
+    for event in [
+        PortEvent::Duration(100.0),
+        PortEvent::Paused(true),
+        PortEvent::Loaded,
+        PortEvent::Position(90.0),
+        PortEvent::NextPressed,
+        PortEvent::Volume(30),
+    ] {
+        stage.event(event).await;
+    }
+
+    let now = stage.now();
+    assert_eq!(now.state, PlayerState::Resolving);
+    assert_eq!((now.episode, now.duration), (episode("3"), None));
+    // The player itself is the same one.
+    assert_eq!(now.volume, 30);
+    assert_eq!(stage.written(), [""; 0]);
+
+    stage.engine().hangs.send_replace(false);
+    stage.settle().await;
+    assert!(!stage.port().loads[1].paused);
+    stage.event(PortEvent::Loaded).await;
+    assert_eq!(stage.state(), PlayerState::Playing);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_player_closed_between_two_episodes_ends_the_session() {
+    let stage = Stage::new();
+    stage.play(request("1")).await;
+    stage.engine().hangs.send_replace(true);
+    stage.command(PlayerCommand::Next).await;
+
+    stage.event(PortEvent::Closed).await;
+
+    assert_eq!(stage.state(), PlayerState::Idle);
+    assert_eq!(stage.engine().cancelled, 1);
+}
+
+// Another quality with links that are too old
+
+/// Twelve minutes into an episode whose engine takes its time.
+async fn asked_for_another_quality() -> Stage {
+    let stage = Stage::new();
+    stage.play(request("1")).await;
+    stage.pass(12.0 * 60.0).await;
+    stage.event(PortEvent::Position(40.0)).await;
+    stage.engine().hangs.send_replace(true);
+    stage
+        .command(PlayerCommand::SetQuality(QualityPref::Height(720)))
+        .await;
+    stage
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_episode_plays_on_until_the_new_links_are_there() {
+    let stage = asked_for_another_quality().await;
+    assert_eq!(stage.engine().resolves.len(), 2);
+    assert_eq!(stage.state(), PlayerState::Playing);
+
+    stage.event(PortEvent::Position(60.0)).await;
+    stage.command(PlayerCommand::Pause).await;
+    assert_eq!(stage.asked(), ["Pause(true)"]);
+    stage.event(PortEvent::Paused(true)).await;
+    stage.engine().hangs.send_replace(false);
+    stage.settle().await;
+
+    let port = stage.port();
+    let media = &port.loads[1];
+    assert_eq!(media.url, "https://example.invalid/2/720p");
+    assert_eq!((media.start, media.paused), (60.0, true));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_episode_plays_on_without_new_links() {
+    let mut stage = asked_for_another_quality().await;
+    stage.told();
+    let failure = EngineError::NoValidSources;
+    stage.engine().failures.push_back(failure);
+
+    stage.engine().hangs.send_replace(false);
+    stage.settle().await;
+
+    assert_eq!(stage.state(), PlayerState::Playing);
+    assert_eq!(stage.port().loads.len(), 1);
+    let told = stage.told();
+    assert!(
+        matches!(&told[..], [PlayerEvent::Toast(toast)] if toast.code == "engine.no_valid_sources"),
+        "{told:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn new_links_are_of_no_use_to_the_next_episode() {
+    let stage = asked_for_another_quality().await;
+
+    stage.command(PlayerCommand::Next).await;
+
+    assert_eq!(stage.engine().cancelled, 1);
+    stage.engine().hangs.send_replace(false);
+    stage.settle().await;
+    assert_eq!(stage.port().loads.len(), 2);
+    assert_eq!(stage.now().episode, episode("2"));
+    assert_eq!(stage.now().quality, "720p");
+}
+
+// What must not get lost
+
+#[tokio::test(start_paused = true)]
+async fn an_episode_the_user_goes_to_starts_where_it_was_left() {
+    for (policy, start) in [
+        (ResumePolicy::Ask, 50.0),
+        (ResumePolicy::Always, 50.0),
+        (ResumePolicy::Never, 0.0),
+    ] {
+        for command in [
+            PlayerCommand::Previous,
+            PlayerCommand::Next,
+            PlayerCommand::PlayEpisode(episode("3")),
+        ] {
+            let stage = Stage::new();
+            stage.settings().resume = policy;
+            for number in ["1", "2.5", "3"] {
+                let mut progress = stage.store.progress.lock().unwrap();
+                progress.insert(number.into(), at(50.0, false));
+            }
+            stage.play(request("2")).await;
+
+            stage.command(command.clone()).await;
+
+            assert_eq!(stage.port().loads[1].start, start, "{policy:?} {command:?}");
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn next_marks_an_episode_whose_stream_is_replaced() {
+    let stage = Stage::new();
+    stage.play(request("1")).await;
+    stage.event(PortEvent::Position(70.0)).await;
+    stage.engine().hangs.send_replace(true);
+    stage.event(PortEvent::Failed("gone".into())).await;
+
+    stage.command(PlayerCommand::Next).await;
+
+    assert!(stage.written().contains(&"7 ep 1 watched".into()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_mark_that_was_not_stored_is_tried_again() {
+    let stage = Stage::new();
+    stage.play(request("1")).await;
+    *stage.store.refuses_a_mark.lock().unwrap() = true;
+    stage.event(PortEvent::Position(86.0)).await;
+    assert_eq!(stage.written(), [""; 0]);
+
+    stage.pass(11.0).await;
+
+    let written = stage.written();
+    let marks = written.iter().filter(|line| line.contains("watched"));
+    assert_eq!(marks.count(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_mark_waits_for_the_id_of_the_show() {
+    let stage = Stage::new();
+    stage
+        .play(PlaybackRequest {
+            show: WantedShow::Local(LOCAL),
+            ..request("1")
+        })
+        .await;
+    stage.event(PortEvent::Position(86.0)).await;
+    stage.engine().names_the_show = Some(SHOW);
+    stage.event(PortEvent::Failed("gone".into())).await;
+    stage.loaded().await;
+
+    stage.pass(6.0).await;
+
+    assert!(stage.written().contains(&"7 ep 1 watched".into()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_what_the_settings_take_is_kept_for_later() {
+    let stage = Stage::new();
+    stage.settings().volume = 40;
+    stage.settings().remember_speed = true;
+    stage.play(request("1")).await;
+    stage.event(PortEvent::Volume(110)).await;
+    stage.event(PortEvent::Speed(2.2)).await;
+
+    stage.event(PortEvent::Closed).await;
+
+    let written = stage.written();
+    assert!(
+        written.ends_with(&["volume 100".into(), "speed 2".into()]),
+        "{written:?}"
+    );
 }

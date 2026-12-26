@@ -338,7 +338,8 @@ Play was pressed:
 The dialog is skipped when the action already says which is wanted: a Continue watching
 card and "Continue Ep N" resume; "Play from the beginning" starts over; auto-next and
 range play start at the beginning. The page then calls `player_play` with
-`start = Resume` or `Beginning`; Rust never asks.
+`start = Resume` or `Beginning`; Rust never asks. A change of episode within a session follows
+[05](05-player.md#resume-watched-and-next-the-rules).
 
 ### External playback
 

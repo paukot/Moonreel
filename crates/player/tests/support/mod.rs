@@ -256,6 +256,8 @@ impl PlayerPort for FakePort {
 pub struct FakeStore {
     pub settings: Mutex<Settings>,
     pub progress: Mutex<HashMap<String, EpisodeProgress>>,
+    /// The next mark cannot be stored.
+    pub refuses_a_mark: Mutex<bool>,
     /// What was written, in order.
     pub written: Mutex<Vec<String>>,
 }
@@ -281,9 +283,12 @@ impl SessionStore for FakeStore {
         true
     }
 
-    async fn mark_watched(&self, id: AnilistId, episode: &EpisodeNumber, _: Mode) -> bool {
+    async fn mark_watched(&self, id: AnilistId, episode: &EpisodeNumber, _: Mode) -> Option<bool> {
+        if std::mem::take(&mut *self.refuses_a_mark.lock().unwrap()) {
+            return None;
+        }
         self.write(format!("{} ep {} watched", id.0, episode.0));
-        true
+        Some(true)
     }
 
     async fn end_sitting(&self, sitting: Sitting) -> bool {
@@ -348,6 +353,7 @@ impl Stage {
         let store = Arc::new(FakeStore {
             settings: Mutex::new(Settings::defaults(&defaults)),
             progress: Mutex::default(),
+            refuses_a_mark: Mutex::default(),
             written: Mutex::default(),
         });
         let (player, told) = Player::start(PlayerParts {

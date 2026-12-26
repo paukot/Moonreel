@@ -128,7 +128,11 @@ Only one session exists at a time. Starting a new one stops the current one firs
 (position saved). A session goes on through auto-next, Next, Previous and a chosen episode, and
 keeps its ID; only another `player_play` starts a new one. It also keeps its back end, volume,
 speed and quality preference. Volume is stored when it ends, speed only with
-`playback.remember_speed`.
+`playback.remember_speed`; a value beyond what the setting allows, set in the player's own
+window, is stored as the nearest one.
+
+Once an episode is left, what the player still says about its file is ignored, the Next key
+included, until the next file is loaded. What it says about itself (closed, volume, speed) counts.
 
 A sitting begins with the first picture and ends with the episode or the session. Nothing is
 recorded before it, so an episode that never loads does not touch a saved position. Each
@@ -152,6 +156,13 @@ not arrived.
 | Previous | The previous number in the episode list | |
 | After the last available episode | The card says when the next one airs if AniList knows | |
 
+Within a session, Next, Previous and a chosen episode resume at a saved position that
+qualifies, unless `playback.resume` is `never`: nobody can be asked at that point, and a start
+from the beginning would overwrite the position. Auto-next and Replay start at the beginning.
+
+A watched mark that could not be stored, or came before the show had its AniList ID, is tried
+again whenever the position is saved.
+
 Watched marks never go backwards through playback. Un-watching is a manual action on the
 show page. The only automatic un-watching is a tracker pull that reports lower progress
 ([08](08-metadata-and-trackers.md#sync)).
@@ -159,8 +170,9 @@ show page. The only automatic un-watching is a tracker pull that reports lower p
 ### Quality change during playback
 
 `SetQuality` picks from `qualities` in the session's link list if the links are less than
-10 minutes old; otherwise it resolves again. The back end loads the new URL at the
-previous position, paused if it was paused. The session ID stays the same.
+10 minutes old. Otherwise it resolves again while the episode plays on, with all its controls;
+if that fails, a toast says why and the old stream stays. The back end loads the new URL at the
+position reached by then, paused if it was paused. The session ID stays the same.
 
 ### When a stream dies mid-play
 

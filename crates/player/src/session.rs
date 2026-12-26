@@ -17,7 +17,7 @@ use moonreel_common::time::unix_now;
 use moonreel_common::toast::{Toast, ToastLevel};
 use moonreel_engine::{Engine, EngineError, Resolved, WantedShow, link_choice};
 use moonreel_storage::Position;
-use moonreel_storage::settings::{Backend, Settings};
+use moonreel_storage::settings::{Backend, ResumePolicy, Settings};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{Instant, sleep_until, timeout};
 use tokio_util::task::AbortOnDropHandle;
@@ -39,6 +39,7 @@ const LINKS_KEPT: Duration = Duration::from_secs(10 * 60);
 const FAILURES_APART: Duration = Duration::from_secs(2 * 60);
 /// A player that hangs must not take the session with it.
 const PORT_ANSWERS: Duration = Duration::from_secs(2);
+const LOUDEST: u8 = 100;
 
 pub struct PlayerParts {
     pub engine: Arc<dyn Engine>,
@@ -186,6 +187,9 @@ struct Session {
     backend: Backend,
     port: Option<Arc<dyn PlayerPort>>,
     events: Option<PortEvents>,
+    /// The events are still those of an episode that was left. Only what they say about the
+    /// player itself counts, until another file is loaded.
+    events_are_old: bool,
     control_lost: bool,
     volume: u8,
     muted: bool,
@@ -209,6 +213,8 @@ struct File {
     start: Option<StartAt>,
     links: Vec<StreamLink>,
     links_since: Instant,
+    /// Fresh ones, for another quality of a file that plays on meanwhile.
+    new_links: Option<Work<Result<Resolved, CommandError>>>,
     /// The chosen one of `links`.
     link: Option<StreamLink>,
     quality_fallback: bool,
@@ -219,7 +225,10 @@ struct File {
     buffering: bool,
     /// Since the first picture. Nothing is recorded before it.
     sitting: Option<Clock>,
+    /// It counts as watched.
     watched: bool,
+    /// The store knows.
+    watched_stored: bool,
     failure: Option<Failure>,
     save_at: Instant,
 }
@@ -239,6 +248,7 @@ impl File {
             start: Some(start),
             links: Vec::new(),
             links_since: now,
+            new_links: None,
             link: None,
             quality_fallback: false,
             position: 0.0,
@@ -248,6 +258,7 @@ impl File {
             buffering: false,
             sitting: None,
             watched: false,
+            watched_stored: false,
             failure: None,
             save_at: now + SAVE_EVERY,
         }
@@ -281,6 +292,7 @@ impl Session {
             backend: request.backend.unwrap_or(settings.default_backend),
             port: None,
             events: None,
+            events_are_old: false,
             control_lost: false,
             volume: settings.volume,
             muted: false,
@@ -394,6 +406,7 @@ enum Input {
     Resolved(Result<Resolved, CommandError>),
     Started(Result<Started, CommandError>),
     Listed(Option<Vec<EpisodeNumber>>),
+    NewLinks(Result<Resolved, CommandError>),
     Event(PortEvent),
     SaveDue,
     NextDue,
@@ -453,6 +466,7 @@ impl Stage {
                     self.finish(Some(error)).await;
                 }
                 Input::Listed(list) => self.on_listed(list).await,
+                Input::NewLinks(result) => self.on_new_links(result).await,
                 Input::Event(event) => self.on_event(event).await,
                 Input::SaveDue => {
                     self.save().await;
@@ -472,8 +486,10 @@ impl Stage {
             phase,
             events,
             listing,
+            file,
             ..
         } = session;
+        let new_links = &mut file.new_links;
         tokio::select! {
             // The user comes first.
             biased;
@@ -482,6 +498,8 @@ impl Stage {
             list = async { listing.as_mut()?.await.ok()? }, if listing.is_some() => {
                 Input::Listed(list)
             }
+            Some(result) = async { Some(result_of(new_links.as_mut()?).await) },
+                if new_links.is_some() => Input::NewLinks(result),
             event = async { events.as_mut()?.recv().await }, if events.is_some() => {
                 Input::Event(event.unwrap_or(PortEvent::Closed))
             }
@@ -538,23 +556,17 @@ impl Stage {
         self.resolve();
     }
 
-    /// Asks the engine for the links of the episode.
+    /// Nothing plays until the links of the episode are there.
     fn resolve(&mut self) {
         let Some(session) = &mut self.session else {
             return;
         };
-        let engine = self.parts.engine.clone();
-        let (show, mode) = (session.show, session.mode);
-        let episode = session.file.episode.clone();
-        session.phase = Phase::Resolving(work(async move {
-            let address = engine.source_ref(show, mode).await?;
-            Ok(engine.resolve(&address, &episode, mode).await?)
-        }));
+        session.file.new_links = None;
+        session.phase = Phase::Resolving(links_of(&self.parts.engine, session));
         self.publish();
     }
 
-    async fn on_resolved(&mut self, resolved: Resolved) {
-        let store = self.parts.store.clone();
+    fn take_links(&mut self, resolved: Resolved) {
         let Some(session) = &mut self.session else {
             return;
         };
@@ -572,6 +584,18 @@ impl Stage {
         file.links = resolved.links;
         file.links_since = Instant::now();
         file.choose(session.quality);
+        if tell_not_saved {
+            self.warn("player.progress_not_saved", None);
+        }
+    }
+
+    async fn on_resolved(&mut self, resolved: Resolved) {
+        self.take_links(resolved);
+        let store = &self.parts.store;
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let file = &mut session.file;
         match file.start.take() {
             Some(StartAt::Resume) => {
                 if let Some(id) = session.anilist_id
@@ -585,10 +609,21 @@ impl Stage {
             Some(StartAt::Seconds(seconds)) => file.position = seconds.max(0.0),
             Some(StartAt::Beginning) | None => {}
         }
-        if tell_not_saved {
-            self.warn("player.progress_not_saved", None);
-        }
         self.load().await;
+    }
+
+    /// For another quality. Without them the file plays on as it is.
+    async fn on_new_links(&mut self, result: Result<Resolved, CommandError>) {
+        if let Some(session) = &mut self.session {
+            session.file.new_links = None;
+        }
+        match result {
+            Ok(resolved) => {
+                self.take_links(resolved);
+                self.load().await;
+            }
+            Err(error) => self.warn(&error.code.clone(), Some(error)),
+        }
     }
 
     /// Hands the chosen link to a player, at the position of the session.
@@ -601,14 +636,16 @@ impl Stage {
             return self.finish(Some(EngineError::NoValidSources.into())).await;
         };
         let media = session.media(link);
+        let last = std::mem::replace(&mut session.phase, Phase::Loading(None));
+        self.abandon(last).await;
+        let Some(session) = &mut self.session else {
+            return;
+        };
         // What still comes from the last file is of no interest.
         session.events = None;
+        session.events_are_old = false;
         session.file.buffering = false;
         session.file.buffered_until = None;
-        let last = std::mem::replace(&mut session.phase, Phase::Loading(None));
-        if let Phase::Loading(Some(work)) = last {
-            end(work).await;
-        }
         let ports: Vec<_> = rules::backends_to_try(session.backend)
             .map(|backend| {
                 let mut ports = self.parts.ports.iter();
@@ -620,6 +657,18 @@ impl Stage {
             .collect();
         session.phase = Phase::Loading(Some(work(start_first(ports, media))));
         self.publish();
+    }
+
+    /// A player that was about to start may be there by now, with the wrong file. True when that
+    /// was so.
+    async fn abandon(&self, phase: Phase) -> bool {
+        let Phase::Loading(Some(work)) = phase else {
+            return false;
+        };
+        end(work).await;
+        // Any of them may have been the one.
+        stop(&self.parts.ports).await;
+        true
     }
 
     fn on_started(&mut self, started: Started) {
@@ -667,11 +716,23 @@ impl Stage {
         let Some(session) = &mut self.session else {
             return;
         };
+        let is_of_the_player = matches!(
+            event,
+            PortEvent::Closed
+                | PortEvent::ControlLost
+                | PortEvent::Volume(_)
+                | PortEvent::Muted(_)
+                | PortEvent::Speed(_)
+                | PortEvent::SubtitlesVisible(_)
+        );
+        if session.events_are_old && !is_of_the_player {
+            return;
+        }
         let is_playing = session.is_playing();
         let is_loaded = is_playing || matches!(session.phase, Phase::Loading(None));
         let file = &mut session.file;
         match event {
-            PortEvent::Loaded => return self.on_loaded(),
+            PortEvent::Loaded if is_loaded => return self.on_loaded(),
             PortEvent::EndOfFile if is_playing => {
                 return if rules::is_the_end(file.position, file.duration) {
                     self.on_end_of_file().await
@@ -724,7 +785,8 @@ impl Stage {
                 session.control_lost = true;
             }
             // Of a file that is over.
-            PortEvent::Position(_)
+            PortEvent::Loaded
+            | PortEvent::Position(_)
             | PortEvent::Seeked(_)
             | PortEvent::EndOfFile
             | PortEvent::Failed(_) => return,
@@ -774,6 +836,7 @@ impl Stage {
             return;
         };
         let file = &mut session.file;
+        file.new_links = None;
         // The last position told is a little older.
         let end = file.duration.unwrap_or_default().max(file.position);
         (file.position, file.duration) = (end, Some(end));
@@ -836,7 +899,7 @@ impl Stage {
         };
         let seconds = settings.auto_next_seconds;
         if seconds == 0 {
-            return self.change_episode(next).await;
+            return self.change_episode(next, StartAt::Beginning).await;
         }
         session.phase = Phase::Ended(Some(Offer {
             next: next.clone(),
@@ -856,12 +919,22 @@ impl Stage {
             && let Phase::Ended(Some(offer)) = &session.phase
         {
             let next = offer.next.clone();
-            self.change_episode(next).await;
+            self.change_episode(next, StartAt::Beginning).await;
         }
     }
 
-    /// Goes on to another episode in the same session, from its beginning.
-    async fn change_episode(&mut self, episode: EpisodeNumber) {
+    /// Goes on to an episode the user has picked. The page cannot be asked for a start here, and
+    /// one from the beginning would overwrite the position that is kept.
+    async fn go_to(&mut self, episode: EpisodeNumber) {
+        let start = match self.parts.store.settings().resume {
+            ResumePolicy::Never => StartAt::Beginning,
+            ResumePolicy::Ask | ResumePolicy::Always => StartAt::Resume,
+        };
+        self.change_episode(episode, start).await;
+    }
+
+    /// Goes on to another episode in the same session.
+    async fn change_episode(&mut self, episode: EpisodeNumber, start: StartAt) {
         self.end_sitting().await;
         let Some(session) = &mut self.session else {
             return;
@@ -869,14 +942,14 @@ impl Stage {
         tracing::debug!(session = session.id, episode = %episode.0, "another episode");
         let counts_down = matches!(session.phase, Phase::Ended(Some(_)));
         let last = std::mem::replace(&mut session.phase, Phase::Ended(None));
-        session.file = File::new(episode, StartAt::Beginning);
-        if let Phase::Loading(Some(work)) = last {
-            end(work).await;
-        }
+        session.file = File::new(episode, start);
+        session.events_are_old = true;
         if counts_down {
             self.ask_port(PortCommand::Countdown(None)).await;
         }
-        self.ask_port(PortCommand::Unload).await;
+        if !self.abandon(last).await {
+            self.ask_port(PortCommand::Unload).await;
+        }
         self.resolve();
     }
 
@@ -903,23 +976,25 @@ impl Stage {
             PlayerCommand::Next if is_offering => return self.play_offer().await,
             PlayerCommand::Next => {
                 if let Some(next) = session.neighbour(rules::next) {
-                    if is_playing && rules::next_means_watched(file.position, file.duration) {
+                    // Also while its stream is replaced.
+                    let was_seen = file.sitting.is_some();
+                    if was_seen && rules::next_means_watched(file.position, file.duration) {
                         self.mark_watched().await;
                     }
-                    self.change_episode(next).await;
+                    self.go_to(next).await;
                 }
                 return;
             }
             PlayerCommand::Previous => {
                 if let Some(previous) = session.neighbour(rules::previous) {
-                    self.change_episode(previous).await;
+                    self.go_to(previous).await;
                 }
                 return;
             }
-            PlayerCommand::PlayEpisode(episode) => return self.change_episode(episode).await,
+            PlayerCommand::PlayEpisode(episode) => return self.go_to(episode).await,
             PlayerCommand::Replay if matches!(session.phase, Phase::Ended(_)) => {
                 let episode = file.episode.clone();
-                return self.change_episode(episode).await;
+                return self.change_episode(episode, StartAt::Beginning).await;
             }
             PlayerCommand::SetQuality(quality) => return self.set_quality(quality).await,
 
@@ -938,9 +1013,9 @@ impl Stage {
             | PlayerCommand::SeekTo(_)
             | PlayerCommand::SeekBy(_) => return,
 
-            PlayerCommand::SetVolume(volume) => PortCommand::Volume(volume.min(100)),
+            PlayerCommand::SetVolume(volume) => PortCommand::Volume(volume.min(LOUDEST)),
             PlayerCommand::SetMuted(muted) => PortCommand::Muted(muted),
-            PlayerCommand::SetSpeed(speed) => PortCommand::Speed(speed.clamp(0.5, 2.0)),
+            PlayerCommand::SetSpeed(speed) => PortCommand::Speed(in_range(speed)),
             PlayerCommand::SetSubtitlesVisible(visible) => PortCommand::SubtitlesVisible(visible),
             PlayerCommand::SetSubtitleDelay(delay) => PortCommand::SubtitleDelay(delay),
             PlayerCommand::SetSubtitleScale(scale) => {
@@ -964,8 +1039,11 @@ impl Stage {
             return;
         }
         let file = &mut session.file;
-        if file.links_since.elapsed() >= LINKS_KEPT {
-            self.resolve();
+        if file.new_links.is_some() {
+            // They are chosen by it.
+        } else if file.links_since.elapsed() >= LINKS_KEPT {
+            let new_links = links_of(&self.parts.engine, session);
+            session.file.new_links = Some(new_links);
         } else if file.choose(quality) {
             self.load().await;
         } else {
@@ -1004,7 +1082,10 @@ impl Stage {
             mode,
         };
         let store = &self.parts.store;
-        store.save_position(id, &file.episode, position).await
+        let saved = store.save_position(id, &file.episode, position).await;
+        // It may have failed before, or had no ID to go under.
+        self.store_watched().await;
+        saved
     }
 
     /// Saves at a moment the page is told of.
@@ -1031,12 +1112,23 @@ impl Stage {
         let Some(session) = &mut self.session else {
             return;
         };
+        session.file.watched = true;
+        self.store_watched().await;
+    }
+
+    async fn store_watched(&mut self) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
         let file = &mut session.file;
-        let was_marked = std::mem::replace(&mut file.watched, true);
-        if let Some(id) = session.anilist_id.filter(|_| !was_marked) {
-            let store = &self.parts.store;
-            session.library_changed |= store.mark_watched(id, &file.episode, session.mode).await;
+        let Some(id) = session.anilist_id else { return };
+        if !file.watched || file.watched_stored {
+            return;
         }
+        let store = &self.parts.store;
+        let marked = store.mark_watched(id, &file.episode, session.mode).await;
+        file.watched_stored = marked.is_some();
+        session.library_changed |= marked == Some(true);
     }
 
     /// Saves the position and writes the sitting into the history.
@@ -1079,6 +1171,7 @@ impl Stage {
         };
 
         drop(session.listing);
+        drop(session.file.new_links);
         let ports = match session.phase {
             Phase::Loading(Some(work)) => {
                 end(work).await;
@@ -1091,18 +1184,16 @@ impl Stage {
                 Vec::from_iter(session.port)
             }
         };
-        for port in ports {
-            if timeout(PORT_ANSWERS, port.stop()).await.is_err() {
-                tracing::warn!("the player did not stop in time");
-            }
-        }
+        stop(&ports).await;
         let store = &self.parts.store;
         let settings = store.settings();
-        if session.volume != settings.volume {
-            store.remember_volume(session.volume).await;
+        // A player may go further in its own window than the settings do.
+        let (volume, speed) = (session.volume.min(LOUDEST), in_range(session.speed));
+        if volume != settings.volume {
+            store.remember_volume(volume).await;
         }
-        if settings.remember_speed && session.speed != settings.speed {
-            store.remember_speed(session.speed).await;
+        if settings.remember_speed && speed != settings.speed {
+            store.remember_speed(speed).await;
         }
 
         let code = snapshot.error.as_ref().map(|error| error.code.as_str());
@@ -1124,6 +1215,30 @@ impl Stage {
             }
             _ => false,
         });
+    }
+}
+
+/// As the settings allow it.
+fn in_range(speed: f64) -> f64 {
+    speed.clamp(0.5, 2.0)
+}
+
+/// Asks the engine for the links of the episode.
+fn links_of(engine: &Arc<dyn Engine>, session: &Session) -> Work<Result<Resolved, CommandError>> {
+    let engine = engine.clone();
+    let (show, mode) = (session.show, session.mode);
+    let episode = session.file.episode.clone();
+    work(async move {
+        let address = engine.source_ref(show, mode).await?;
+        Ok(engine.resolve(&address, &episode, mode).await?)
+    })
+}
+
+async fn stop(ports: &[Arc<dyn PlayerPort>]) {
+    for port in ports {
+        if timeout(PORT_ANSWERS, port.stop()).await.is_err() {
+            tracing::warn!("the player did not stop in time");
+        }
     }
 }
 

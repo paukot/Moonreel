@@ -30,15 +30,21 @@ pub struct Sitting {
 pub trait SessionStore: Send + Sync {
     fn settings(&self) -> Arc<Settings>;
     async fn progress(&self, id: AnilistId, episode: &EpisodeNumber) -> Option<EpisodeProgress>;
-    /// This and the next two say whether anything was stored.
+    /// Whether it was stored.
     async fn save_position(
         &self,
         id: AnilistId,
         episode: &EpisodeNumber,
         position: Position,
     ) -> bool;
-    /// Also false for an episode that was marked before.
-    async fn mark_watched(&self, id: AnilistId, episode: &EpisodeNumber, mode: Mode) -> bool;
+    /// False for an episode that was marked before, None when it could not be stored.
+    async fn mark_watched(
+        &self,
+        id: AnilistId,
+        episode: &EpisodeNumber,
+        mode: Mode,
+    ) -> Option<bool>;
+    /// Whether it was stored.
     async fn end_sitting(&self, sitting: Sitting) -> bool;
     async fn remember_volume(&self, volume: u8);
     async fn remember_speed(&self, speed: f64);
@@ -85,12 +91,17 @@ impl SessionStore for Progress {
         stored(saved).is_some()
     }
 
-    async fn mark_watched(&self, id: AnilistId, episode: &EpisodeNumber, mode: Mode) -> bool {
+    async fn mark_watched(
+        &self,
+        id: AnilistId,
+        episode: &EpisodeNumber,
+        mode: Mode,
+    ) -> Option<bool> {
         let marked = self
             .database
             .mark_watched(id, episode, mode, unix_now())
             .await;
-        stored(marked).unwrap_or(false)
+        stored(marked)
     }
 
     async fn end_sitting(&self, sitting: Sitting) -> bool {

@@ -43,8 +43,9 @@ async fn what_a_session_writes_is_there_after_a_restart() {
         backend: Backend::Mpv,
     };
     assert!(store.save_position(SHOW, &episode, position).await);
-    assert!(store.mark_watched(SHOW, &episode, Mode::Sub).await);
-    assert!(!store.mark_watched(SHOW, &episode, Mode::Sub).await);
+    let mark = || store.mark_watched(SHOW, &episode, Mode::Sub);
+    assert_eq!(mark().await, Some(true));
+    assert_eq!(mark().await, Some(false));
     assert!(store.end_sitting(sitting).await);
     store.remember_volume(35).await;
     store.remember_speed(1.5).await;
@@ -69,6 +70,6 @@ async fn a_database_that_is_gone_costs_nothing_but_the_record() {
         mode: Mode::Sub,
     };
     assert!(!store.save_position(SHOW, &episode, position).await);
-    assert!(!store.mark_watched(SHOW, &episode, Mode::Sub).await);
+    assert_eq!(store.mark_watched(SHOW, &episode, Mode::Sub).await, None);
     assert_eq!(store.progress(SHOW, &episode).await, None);
 }
