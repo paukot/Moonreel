@@ -10,7 +10,7 @@ use std::time::Duration;
 use jiff::ZonedDateTime;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use moonreel_common::time::unix_now;
-use moonreel_storage::ShowData;
+use moonreel_storage::{Airing, ShowData};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -64,10 +64,15 @@ pub struct ContinueCard {
     pub show: HomeShow,
     /// The episode to go on with. None while the show waits for one.
     pub episode: Option<EpisodeNumber>,
+    /// Whether the source has been seen to have that episode. A card of one it has not been
+    /// seen to have opens the show's page, which asks.
+    pub listed: bool,
     pub position: f64,
     pub duration: Option<f64>,
     pub mode: Option<Mode>,
     pub new: bool,
+    /// The airing the show waits for, when it has no episode to go on with.
+    pub awaited: Option<Airing>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -137,9 +142,11 @@ impl Catalog {
                 show: self.home_show(show.anilist_id).await?,
                 position: next.as_ref().map_or(0.0, |next| next.seconds),
                 duration: next.as_ref().and_then(|next| next.duration),
+                listed: next.as_ref().is_some_and(|next| next.listed),
                 episode: next.map(|next| next.episode),
                 mode: show.mode,
                 new: show.new,
+                awaited: show.awaited,
             });
         }
         let mut planned = Vec::new();

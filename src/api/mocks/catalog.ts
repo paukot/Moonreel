@@ -139,12 +139,18 @@ export const homeShowFixture = (anilist: number): HomeShow => {
 
 /** In the middle of a show, at a new episode of another, and waiting for one of a third. */
 export function continueFixture(): ContinueCard[] {
-  const card = { position: 0, duration: null, mode: 'sub' as const, new: false };
+  const card = { position: 0, duration: null, mode: 'sub' as const, new: false, listed: true, awaited: null };
   const waiting = listed(4, { episode: 6, in: 3 * DAY_S });
   return [
     { ...card, show: homeShowFixture(1), episode: '2', position: 42, duration: 90 },
     { ...card, show: homeShowFixture(2), episode: '4', new: true },
-    { ...card, show: { anilist_id: 4, title: waiting.title_english ?? '', info: waiting }, episode: null },
+    {
+      ...card,
+      show: { anilist_id: 4, title: waiting.title_english ?? '', info: waiting },
+      episode: null,
+      listed: false,
+      awaited: { episode: 6, at: waiting.next_airing_at! },
+    },
   ];
 }
 

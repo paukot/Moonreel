@@ -138,6 +138,8 @@ const longHome = home(
         duration: at % 2 ? null : 86_200,
         mode: 'sub',
         new: at % 2 === 1,
+        listed: true,
+        awaited: null,
       })),
       planned: shows,
     };

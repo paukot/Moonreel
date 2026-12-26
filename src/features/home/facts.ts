@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What a card of Home says about a show of a list.
 import { useTranslation } from 'react-i18next';
+import type { Airing } from '../../api/bindings/Airing';
 import type { ShowInfo } from '../../api/bindings/ShowInfo';
 import { timeUntil } from '../time';
+
+const passed = (at: number) => at * 1000 <= Date.now();
+
+/** The airing while it is still to come: what the host saw ahead may be behind by now. */
+export const ahead = (airing: Airing | null) => (airing && !passed(airing.at) ? airing : undefined);
 
 /** The next airing, while AniList has named one. */
 export function airing(info: ShowInfo | null) {
   const { next_airing_episode: episode, next_airing_at: at } = info ?? {};
-  return episode && at ? { episode, at, past: at * 1000 <= Date.now() } : undefined;
+  return episode && at ? { episode, at, past: passed(at) } : undefined;
 }
 
 export function useListFacts() {

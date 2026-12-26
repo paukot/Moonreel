@@ -153,7 +153,7 @@ Finish sets `setup.completed` and goes to Home.
 
 | Rail | Source | Card shows | Primary action |
 |---|---|---|---|
-| Continue watching (F-HOME-1) | Local progress ([07](07-data-and-storage.md#rules-the-schema-cannot-express)) | Poster, progress bar, "Ep N · M min left" or "Ep N" or "Ep N · new"; for a show that waits for its next episode, "Ep N in 2 d" | Play that episode, resuming; a show that waits opens its page |
+| Continue watching (F-HOME-1) | Local progress ([07](07-data-and-storage.md#rules-the-schema-cannot-express)) | Poster, progress bar, "Ep N · M min left" or "Ep N" or "Ep N · new"; for a show that waits for its next episode, "Ep N in 2 days", or "No date yet" when AniList names no date for it | Play that episode, resuming; a show that waits, and an episode the source was not seen to have, open the show page |
 | Airing this season (F-HOME-2) | AniList | Poster, title, "Ep N in 2 d" or "Ep N aired" | Open show page |
 | Trending now (F-HOME-3) | AniList | Poster, title, score | Open show page |
 | From your watchlist (F-HOME-4) | Local entries with status Planning of which nothing was watched | Poster, title | Open show page |
@@ -169,8 +169,9 @@ Finish sets `setup.completed` and goes to Home.
   show that has finished airing never says it. The source is not asked.
 - Poster card secondary menu (right click, long press, `Shift+F10` or the Menu key,
   controller X): every card has Open show and the watchlist statuses. A card of Continue
-  watching adds Remove from Continue watching and, if it names an episode, Play episode N,
-  Mark episode N as watched and, with downloads, Download….
+  watching adds Remove from Continue watching and, if it names an episode, Mark episode N as
+  watched; if the source was seen to have that episode, also Play episode N and, with
+  downloads, Download….
 - Day filter on the season rail filters by the weekday of the next airing time in the
   user's time zone.
 - AniList unreachable: one line "Could not load listings" with Retry. A rail shows what

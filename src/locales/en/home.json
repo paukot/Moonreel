@@ -10,7 +10,7 @@
   "new_episode": "Ep {{episode}} · new",
   "airs": "Ep {{episode}} {{when}}",
   "aired": "Ep {{episode}} aired",
-  "waiting": "Waiting for the next episode",
+  "waiting": "No date yet",
   "day": "Day of the week",
   "all_days": "All",
   "nothing_airs": "Nothing airs on {{day}}.",

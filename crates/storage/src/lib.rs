@@ -18,7 +18,7 @@ mod shows;
 mod skip_times;
 mod sources;
 
-pub use continue_watching::{ContinueEpisode, ContinueShow};
+pub use continue_watching::{Airing, ContinueEpisode, ContinueShow};
 pub use database::Database;
 pub use error::StorageError;
 pub use identity::Word;

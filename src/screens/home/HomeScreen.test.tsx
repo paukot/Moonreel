@@ -4,7 +4,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../../api/mocks';
-import { listingsFixture } from '../../api/mocks/catalog';
+import { continueFixture, listingsFixture } from '../../api/mocks/catalog';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
 import { commands } from '../../api/commands';
 import { openApp } from '../../test/app';
@@ -53,6 +53,39 @@ it('plays the episode of a card where it was left, and opens the page of one tha
 
   await user.click(card(continuing, 'Harbour Lights'));
   await waitFor(() => expect(router.state.location.pathname).toBe('/show/4'));
+});
+
+it('does not play an episode the source was not seen to have, and opens the page', async () => {
+  const play = vi.fn(() => 1);
+  const [, out] = continueFixture();
+  const router = open(undefined, {
+    player_play: play,
+    catalog_home: ({ part }) =>
+      part === 'local' ? { continue_watching: [{ ...out, listed: false }], planned: [] } : listingsFixture(),
+  });
+  const user = userEvent.setup();
+  const shown = card(await rail('Continue watching'), 'The Lantern Keeper: Second Watch');
+  expect(shown.textContent).toContain('Ep 4 · new');
+
+  fireEvent.contextMenu(shown);
+  await screen.findByRole('menuitem', { name: 'Mark episode 4 as watched' });
+  expect(screen.queryByRole('menuitem', { name: 'Play episode 4' })).toBeNull();
+  await user.keyboard('{Escape}');
+
+  await user.click(shown);
+  await waitFor(() => expect(router.state.location.pathname).toBe('/show/2'));
+  expect(play).not.toHaveBeenCalled();
+});
+
+it('names no episode to wait for unless the host says it is the next one', async () => {
+  const [, , waiting] = continueFixture();
+  open(undefined, {
+    catalog_home: ({ part }) =>
+      part === 'local' ? { continue_watching: [{ ...waiting, awaited: null }], planned: [] } : listingsFixture(),
+  });
+
+  // The listing still knows when the show airs next, and that is not the card's to say.
+  expect(card(await rail('Continue watching'), 'Harbour Lights').textContent).toContain('No date yet');
 });
 
 it('opens the menu of a card with the keys, and moves the card on without a reload', async () => {

@@ -16,7 +16,7 @@ import { showKey, showPath } from '../show/show';
 import { useShowStore } from '../show/store';
 import { timeUntil } from '../time';
 import { CardMenu } from './CardMenu';
-import { airing } from './facts';
+import { ahead } from './facts';
 
 /** The title in the chosen language, else what the source calls the show. */
 function useNamed(info: ShowInfo | null, stored: string) {
@@ -42,9 +42,9 @@ export function ContinueItem({ card }: { card: ContinueCard }) {
     episode && card.position > 0 && card.duration
       ? Math.max(1, Math.ceil((card.duration - card.position) / 60))
       : undefined;
-  const next = airing(info);
+  const next = ahead(card.awaited);
   const facts = !episode
-    ? next && !next.past
+    ? next
       ? t('airs', { episode: next.episode, when: timeUntil(next.at) })
       : t('waiting')
     : left !== undefined
@@ -52,7 +52,8 @@ export function ContinueItem({ card }: { card: ContinueCard }) {
       : card.new
         ? t('new_episode', { episode })
         : t('episode', { episode });
-  const start = () => episode && void play(client, { show, title, episode, mode }, 'resume');
+  // An episode that is only known to have aired is not played: the page asks the source.
+  const start = episode && card.listed ? () => void play(client, { show, title, episode, mode }, 'resume') : undefined;
 
   return (
     <ContextMenu menu={<CardMenu show={id} episode={episode} onPlay={start} continuing />}>
@@ -62,7 +63,7 @@ export function ContinueItem({ card }: { card: ContinueCard }) {
         facts={facts}
         image={poster(id, info)}
         progress={left !== undefined && card.duration ? card.position / card.duration : undefined}
-        onClick={episode ? start : () => void navigate(showPath(show))}
+        onClick={start ?? (() => void navigate(showPath(show)))}
       />
     </ContextMenu>
   );

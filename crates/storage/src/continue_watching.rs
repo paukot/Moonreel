@@ -4,7 +4,9 @@
 //! (docs/07-data-and-storage.md, Rules the schema cannot express).
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
+use serde::Serialize;
 use sqlx::{FromRow, SqliteConnection};
+use ts_rs::TS;
 
 use crate::{Database, StorageError};
 
@@ -15,14 +17,23 @@ const SECONDS_A_WEEK: i64 = 7 * SECONDS_A_DAY;
 #[derive(Debug, Clone, PartialEq)]
 pub struct ContinueShow {
     pub anilist_id: AnilistId,
-    /// None when the source has no episode after the last watched one yet.
+    /// None when no episode after the last watched one is known to be out.
     pub next: Option<ContinueEpisode>,
-    /// The mode the show was watched in, for the play button.
+    /// For the play button: the mode of the started episode, else the one the show was watched
+    /// in.
     pub mode: Option<Mode>,
     /// Whether the next episode came out after the last watched one was finished.
     pub new: bool,
-    pub next_airing_episode: Option<u32>,
-    pub next_airing_at: Option<i64>,
+    /// The airing a show without a next episode waits for, when AniList has named one.
+    pub awaited: Option<Airing>,
+}
+
+/// An episode that is still to air, and when it does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct Airing {
+    pub episode: u32,
+    pub at: i64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -31,6 +42,8 @@ pub struct ContinueEpisode {
     /// 0 for an episode that was not started.
     pub seconds: f64,
     pub duration: Option<f64>,
+    /// Whether the source has been seen to have it. One that is only known to have aired is not.
+    pub listed: bool,
 }
 
 #[derive(FromRow)]
@@ -98,21 +111,37 @@ impl Database {
                 Some(last) => mode(last, &rows),
                 None => rows.iter().find_map(|row| row.mode.as_deref()),
             };
-            let next = match (started(&rows, last), last) {
+            let begun = started(&rows, last);
+            // A started episode is gone on with as it was started.
+            let played_in = begun.and_then(|row| row.mode.as_deref()).or(watched_in);
+            let mut awaited = None;
+            let next = match (begun, last) {
                 (Some(row), _) => Some(ContinueEpisode {
                     episode: EpisodeNumber(row.episode.clone()),
                     seconds: row.position_s,
                     duration: row.duration_s,
+                    listed: true,
                 }),
                 // Nothing of it was watched, only opened.
                 (None, None) => continue,
                 (None, Some(last)) => {
                     let list = episode_list(&mut reader, id, watched_in).await?;
-                    after(&list, last, &rows).map(|episode| ContinueEpisode {
+                    let unstarted = |episode, listed| ContinueEpisode {
                         episode,
                         seconds: 0.0,
                         duration: None,
-                    })
+                        listed,
+                    };
+                    match after(&list, last, &rows) {
+                        Some(episode) => Some(unstarted(episode, true)),
+                        // The stored list may be older than what has aired since.
+                        None => {
+                            let number = following(last, &rows);
+                            awaited = show.awaits(number, now);
+                            show.is_out(number, now)
+                                .then(|| unstarted(EpisodeNumber(number.to_string()), false))
+                        }
+                    }
                 }
             };
             if next.is_none() && is_over(&show, &rows) {
@@ -130,14 +159,13 @@ impl Database {
             found.push(ContinueShow {
                 anilist_id: id,
                 next,
-                mode: match watched_in {
+                mode: match played_in {
                     Some("sub") => Some(Mode::Sub),
                     Some("dub") => Some(Mode::Dub),
                     _ => None,
                 },
                 new,
-                next_airing_episode: show.next_airing_episode,
-                next_airing_at: show.next_airing_at,
+                awaited,
             });
         }
         // Stable, so each part keeps its order.
@@ -218,6 +246,40 @@ fn after(list: &[EpisodeNumber], last: &Row, rows: &[Row]) -> Option<EpisodeNumb
     list.iter()
         .find(|episode| episode.sort_value() > last.episode_sort && !is_watched(episode))
         .cloned()
+}
+
+/// The first whole episode after the last watched one that is not watched itself.
+fn following(last: &Row, rows: &[Row]) -> u32 {
+    let is_watched = |number: u32| {
+        let number = number.to_string();
+        rows.iter().any(|row| row.watched && row.episode == number)
+    };
+    let mut number = last.episode_sort as u32 + 1;
+    while is_watched(number) {
+        number += 1;
+    }
+    number
+}
+
+impl Show {
+    /// The airing of the episode, while it is the next one AniList names and still to come.
+    fn awaits(&self, number: u32, now: i64) -> Option<Airing> {
+        let at = self.next_airing_at.filter(|at| *at > now)?;
+        (self.next_airing_episode? == number).then_some(Airing {
+            episode: number,
+            at,
+        })
+    }
+
+    /// Whether what is stored of AniList shows that the episode has come out.
+    fn is_out(&self, number: u32, now: i64) -> bool {
+        match self.next_airing_episode {
+            Some(next) => {
+                number < next || (number == next && self.next_airing_at.is_some_and(|at| at <= now))
+            }
+            None => self.is_finished && self.episodes_total.is_some_and(|all| number <= all),
+        }
+    }
 }
 
 /// When an episode came out, from the next airing that is stored. Earlier episodes are taken to

@@ -5,8 +5,8 @@ use moonreel_common::ids::{
     AnilistId, EpisodeNumber, MalId, Mode, SourceRef, SourceRefKind, SourceShow,
 };
 use moonreel_storage::{
-    ContinueShow, Database, HistoryEvent, HistoryScope, LibraryEntry, LibraryRules, LibraryStatus,
-    Position, SegmentKind, StoredSegment,
+    Airing, ContinueShow, Database, HistoryEvent, HistoryScope, LibraryEntry, LibraryRules,
+    LibraryStatus, Position, SegmentKind, StoredSegment,
 };
 use sqlx::ConnectOptions;
 use sqlx::sqlite::SqliteConnectOptions;
@@ -107,6 +107,17 @@ impl Fixture {
         let numbers = episodes(numbers);
         let stored = db.put_source_episodes(id, address, mode, &numbers, at);
         assert!(stored.await.unwrap());
+    }
+
+    /// The next airing AniList has named for the show.
+    async fn airs(&self, number: u32, at: i64) {
+        let mut plain = self.plain().await;
+        sqlx::query("UPDATE shows SET next_airing_episode = ?, next_airing_at = ?")
+            .bind(number)
+            .bind(at)
+            .execute(&mut plain)
+            .await
+            .unwrap();
     }
 
     async fn entry(&self) -> Option<LibraryEntry> {
@@ -399,8 +410,11 @@ async fn a_show_that_waits_for_an_episode_comes_after_the_others() {
     assert_eq!(fixture.rail_text(40).await, ["8:3", "7:-"]);
     let waiting = fixture.rail(40).await.remove(1);
     assert_eq!(
-        (waiting.next_airing_episode, waiting.next_airing_at),
-        (Some(2), Some(5000))
+        waiting.awaited,
+        Some(Airing {
+            episode: 2,
+            at: 5000
+        })
     );
 }
 
@@ -448,6 +462,87 @@ async fn an_episode_is_new_when_it_aired_after_the_last_one_was_watched() {
     let shows = fixture.rail(2 * WEEK + 3).await;
     let show = shows.into_iter().find(|show| show.anilist_id == late);
     assert!(!show.unwrap().new);
+}
+
+#[tokio::test]
+async fn a_started_episode_keeps_the_mode_it_was_started_in() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    let dub = Position {
+        seconds: 600.0,
+        duration: Some(1400.0),
+        mode: Mode::Dub,
+    };
+    fixture.watch("1", ON, 10).await;
+    db.put_position(SHOW, &episode("2"), dub, 20).await.unwrap();
+    assert_eq!(fixture.rail(30).await[0].mode, Some(Mode::Dub));
+
+    // Marks set by hand say nothing of the mode, and the started episode does.
+    let other = AnilistId(9);
+    let by_hand = episodes(&["1"]);
+    db.set_watched(other, &by_hand, true, ON, 40).await.unwrap();
+    db.put_position(other, &episode("2"), dub, 50)
+        .await
+        .unwrap();
+    assert_eq!(fixture.rail(60).await[0].mode, Some(Mode::Dub));
+}
+
+#[tokio::test]
+async fn an_episode_that_is_out_is_named_though_the_list_does_not_have_it() {
+    const WEEK: i64 = 7 * DAY;
+    let fixture = Fixture::new().await;
+    fixture
+        .run("INSERT INTO shows (anilist_id, status, episodes_total) VALUES (7, 'RELEASING', 12);")
+        .await;
+    fixture.list(SHOW, &["1", "2", "3", "4", "5"]).await;
+    // Something else was watched later, and waits.
+    fixture.watch("5", ON, WEEK).await;
+    let other = AnilistId(8);
+    fixture
+        .database
+        .mark_watched(other, &episode("1"), Mode::Sub, ON, WEEK + 1)
+        .await
+        .unwrap();
+
+    // What the card says: the episode, whether the list has it, whether it is new, and what
+    // the show waits for.
+    let card = |shows: Vec<ContinueShow>| {
+        let first = shows[0].anilist_id;
+        let show = shows
+            .into_iter()
+            .find(|show| show.anilist_id == SHOW)
+            .unwrap();
+        let next = show.next.map(|next| (next.episode.0, next.listed));
+        (first == SHOW, next, show.new, show.awaited)
+    };
+    let waits = |awaited| (false, None, false, awaited);
+    let out = |number: &str, new| (true, Some((number.to_owned(), false)), new, None);
+
+    // Nothing is known of what airs next.
+    assert_eq!(card(fixture.rail(2 * WEEK).await), waits(None));
+
+    // Episode 6 is still to come, then it is out.
+    fixture.airs(6, 2 * WEEK).await;
+    let awaited = Some(Airing {
+        episode: 6,
+        at: 2 * WEEK,
+    });
+    assert_eq!(card(fixture.rail(2 * WEEK - 1).await), waits(awaited));
+    assert_eq!(card(fixture.rail(2 * WEEK).await), out("6", true));
+
+    // What airs next is a later one, so 6 and 7 are out, and 6 is the one to go on with.
+    fixture.airs(8, 4 * WEEK).await;
+    assert_eq!(card(fixture.rail(3 * WEEK).await), out("6", true));
+
+    // Stored long ago: what it names was watched already, so it says nothing.
+    fixture.airs(4, WEEK).await;
+    assert_eq!(card(fixture.rail(2 * WEEK).await), waits(None));
+
+    // A show that is over has all its episodes out, and no airing to judge "new" by.
+    fixture
+        .run("UPDATE shows SET status = 'FINISHED', next_airing_episode = NULL, next_airing_at = NULL;")
+        .await;
+    assert_eq!(card(fixture.rail(2 * WEEK).await), out("6", false));
 }
 
 #[tokio::test]

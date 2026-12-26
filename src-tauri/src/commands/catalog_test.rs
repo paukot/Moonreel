@@ -260,6 +260,8 @@ fn home_lists_what_is_on_this_computer_without_anilist() {
             "duration": 1000.0,
             "mode": "sub",
             "new": false,
+            "listed": true,
+            "awaited": null,
         }])
     );
     assert_eq!(
