@@ -109,7 +109,6 @@ impl Player {
         self.send(Message::Command(command));
     }
 
-    /// The session now, and every change of it. None before the first one.
     /// The session as it is now: a countdown has the seconds that are left of it.
     pub fn snapshot(&self) -> Option<PlayerSnapshot> {
         let mut snapshot = self.snapshots.borrow().clone()?;
@@ -119,6 +118,7 @@ impl Player {
         Some(snapshot)
     }
 
+    /// The session now, and every change of it. None before the first one.
     pub fn snapshots(&self) -> watch::Receiver<Option<PlayerSnapshot>> {
         self.snapshots.clone()
     }
