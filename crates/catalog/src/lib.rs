@@ -120,4 +120,16 @@ impl Catalog {
     pub async fn image(&self, route: ImageRoute) -> Result<Image, CatalogError> {
         self.images.get(route).await
     }
+
+    /// The poster of a show as a file, for what cannot be handed its bytes. None when there is
+    /// none to be had.
+    pub async fn poster_file(&self, id: AnilistId) -> Option<PathBuf> {
+        match self.images.poster(id).await {
+            Ok(file) => Some(file),
+            Err(error) => {
+                tracing::debug!(%error, "there is no file for a poster");
+                None
+            }
+        }
+    }
 }

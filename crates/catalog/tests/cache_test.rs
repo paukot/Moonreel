@@ -209,6 +209,18 @@ async fn a_picture_is_fetched_once_and_then_comes_from_the_cache() {
 }
 
 #[tokio::test]
+async fn a_poster_is_handed_out_as_its_file_in_the_cache() {
+    let world = knowing_the_show().await;
+    assert_eq!(world.catalog.poster_file(AnilistId(99)).await, None);
+    serves(&world, "/covers/7-large.png", picture()).await;
+
+    let file = world.catalog.poster_file(SHOW).await.unwrap();
+
+    assert!(file.starts_with(world.folder.path().join("images")));
+    assert_eq!(std::fs::read(file).unwrap(), PNG);
+}
+
+#[tokio::test]
 async fn requests_for_one_picture_share_one_download() {
     let world = knowing_the_show().await;
     let slow = picture().set_delay(std::time::Duration::from_millis(100));

@@ -4,9 +4,11 @@
 
 use async_trait::async_trait;
 use moonreel_common::ids::StreamLink;
+use moonreel_storage::SegmentKind;
 use moonreel_storage::settings::Backend;
 use tokio::sync::mpsc;
 
+use crate::segments::SkipSegment;
 use crate::types::{BackendInfo, Capabilities, NextOffer};
 
 /// Why a back end did not start or did not do what it was asked. English, for the log.
@@ -102,6 +104,10 @@ pub enum PortCommand {
     AudioDelay(f64),
     /// Shows the countdown to the next episode, with a way to cancel it. None takes it away.
     Countdown(Option<NextOffer>),
+    /// Says that a segment can be skipped, with a way to do it. None takes that back.
+    SkipOffer(Option<SegmentKind>),
+    /// Marks the segments of the file that plays where the player shows its length.
+    Chapters(Vec<SkipSegment>),
     /// Stops the file. Another one follows, so the player stays.
     Unload,
 }
@@ -111,6 +117,7 @@ pub enum PortEvent {
     /// The file plays, or would if it were not paused. A launch-only player says so once it
     /// runs.
     Loaded,
+    /// How far playing has got. While a jump is under way, where it is going.
     Position(f64),
     Duration(f64),
     BufferedUntil(f64),
@@ -120,6 +127,8 @@ pub enum PortEvent {
     Muted(bool),
     Speed(f64),
     SubtitlesVisible(bool),
+    /// A jump has begun, whoever asked for it.
+    Seeking,
     /// A jump has ended, here.
     Seeked(f64),
     EndOfFile,
@@ -128,6 +137,7 @@ pub enum PortEvent {
     /// The user has pressed the key for it in the player's own window.
     NextPressed,
     CancelNextPressed,
+    SkipPressed,
     /// The player still runs, but cannot be reached. Only `Closed` follows.
     ControlLost,
     /// The player has ended. So has the session when the events end without it.

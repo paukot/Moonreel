@@ -11,14 +11,16 @@ use moonreel_common::error::ErrorParam;
 use moonreel_common::ids::{AnilistId, QualityPref};
 use moonreel_common::toast::{Toast, ToastLevel};
 use moonreel_engine::{EngineError, WantedShow};
+use moonreel_player::media_controls::MediaKey;
 use moonreel_player::port::{PortCommand, PortEvent};
+use moonreel_player::segments::SkipSegment;
 use moonreel_player::{
     Capabilities, NextOffer, PlaybackRequest, PlayerCommand, PlayerEvent, PlayerState, StartAt,
     Unavailable,
 };
-use moonreel_storage::EpisodeProgress;
 use moonreel_storage::settings::{Backend, ResumePolicy};
-use support::{LOCAL, SHOW, Stage, episode, request};
+use moonreel_storage::{EpisodeProgress, SegmentKind};
+use support::{LOCAL, SHOW, Stage, episode, request, segment};
 
 fn at(position: f64, watched: bool) -> EpisodeProgress {
     EpisodeProgress {
@@ -336,6 +338,7 @@ async fn a_dropped_player_saves_and_stops() {
         ports,
         store,
         told: _told,
+        ..
     } = {
         let stage = Stage::new();
         stage.play(request("1")).await;
@@ -1501,4 +1504,559 @@ async fn another_show_and_a_closed_player_are_left_alone() {
     stage.player.close().await;
     let from = WantedShow::Anilist(SHOW);
     stage.player.moved(from, RIGHT, None).await;
+}
+
+// Skip segments
+
+fn skippable(kind: SegmentKind, start: f64, end: f64) -> SkipSegment {
+    SkipSegment { kind, start, end }
+}
+
+/// The jumps that the player was asked for, since the last call.
+fn jumps_asked(stage: &Stage) -> Vec<String> {
+    let asked = stage.asked();
+    let is_a_jump = |line: &String| line.starts_with("SeekTo");
+    asked.into_iter().filter(is_a_jump).collect()
+}
+
+/// Episode 2 plays, with these times known.
+async fn playing_with(segments: &[moonreel_storage::StoredSegment]) -> Stage {
+    let stage = Stage::new();
+    stage.knows("2", segments);
+    stage.play(request("2")).await;
+    stage
+}
+
+fn skips_intros_by_itself(stage: &Stage) {
+    stage.settings().auto_skip_intro = true;
+}
+
+#[tokio::test(start_paused = true)]
+async fn times_are_asked_for_at_the_start_and_once_with_the_length() {
+    let stage = playing_with(&[]).await;
+    stage.event(PortEvent::Duration(100.0)).await;
+    stage.plays(3).await;
+
+    assert_eq!(stage.extras().asked, ["7 2", "7 2 of 100"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_segment_is_offered_while_playing_is_inside_it() {
+    let mut stage = playing_with(&[segment(SegmentKind::Op, 10.0, 30.0)]).await;
+    let intro = skippable(SegmentKind::Op, 10.0, 30.0);
+    assert_eq!(stage.now().segments, [intro]);
+    assert_eq!(stage.now().skip_offer, None);
+    assert!(
+        stage
+            .asked()
+            .contains(&format!("{:?}", PortCommand::Chapters(vec![intro])))
+    );
+    stage.told();
+
+    stage.event(PortEvent::Position(10.0)).await;
+
+    assert_eq!(stage.now().skip_offer, Some(intro));
+    assert!(stage.told().contains(&PlayerEvent::SkipOffer(intro)));
+    assert_eq!(stage.asked(), ["SkipOffer(Some(Op))"]);
+
+    stage.event(PortEvent::Position(29.5)).await;
+
+    assert_eq!(stage.now().skip_offer, None);
+    assert_eq!(stage.asked(), ["SkipOffer(None)"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_offer_is_taken_from_the_page_and_from_the_player() {
+    let stage = playing_with(&[segment(SegmentKind::Op, 10.0, 30.0)]).await;
+    stage.asked();
+    // Outside an offer neither does anything.
+    stage.command(PlayerCommand::SkipSegment).await;
+    stage.event(PortEvent::SkipPressed).await;
+    assert_eq!(stage.asked(), NOTHING);
+
+    stage.event(PortEvent::Position(12.0)).await;
+    stage.command(PlayerCommand::SkipSegment).await;
+
+    assert_eq!(stage.now().skip_offer, None);
+    assert_eq!(jumps_asked(&stage), ["SeekTo(30.0)"]);
+
+    // The user goes back to watch it after all, and skips with the key.
+    stage.jumps(30.0).await;
+    stage.jumps(11.0).await;
+    stage.event(PortEvent::SkipPressed).await;
+
+    assert_eq!(jumps_asked(&stage), ["SeekTo(30.0)"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_outro_that_reaches_the_end_ends_the_episode() {
+    let stage = playing_with(&[segment(SegmentKind::Ed, 60.0, 98.0)]).await;
+    stage.event(PortEvent::Position(61.0)).await;
+    stage.written();
+    stage.asked();
+
+    stage.command(PlayerCommand::SkipSegment).await;
+
+    let asked = stage.asked();
+    assert!(asked.contains(&"Unload".to_owned()), "{asked:?}");
+    assert!(!asked.iter().any(|line| line.starts_with("SeekTo")));
+    assert!(stage.written().contains(&"7 ep 2 watched".to_owned()));
+    let next = stage.now().next_offer.unwrap();
+    assert_eq!(next.episode, episode("2.5"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_outro_that_begins_late_marks_the_episode() {
+    let stage = playing_with(&[segment(SegmentKind::Ed, 75.0, 90.0)]).await;
+    stage.written();
+
+    stage.event(PortEvent::Position(74.0)).await;
+    assert_eq!(stage.written(), NOTHING);
+    stage.event(PortEvent::Position(75.5)).await;
+
+    assert!(stage.written().contains(&"7 ep 2 watched".to_owned()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_segment_is_skipped_by_itself_once() {
+    let stage = Stage::new();
+    skips_intros_by_itself(&stage);
+    stage.knows("2", &[segment(SegmentKind::Op, 10.0, 30.0)]);
+    stage.play(request("2")).await;
+    stage.asked();
+
+    stage.event(PortEvent::Position(10.0)).await;
+
+    assert_eq!(jumps_asked(&stage), ["SeekTo(30.0)"]);
+    assert_eq!(stage.now().skip_offer, None);
+    stage.jumps(30.0).await;
+
+    // Going back to watch it is possible, also by playing into it again.
+    stage.jumps(5.0).await;
+    stage.event(PortEvent::Position(11.0)).await;
+
+    assert_eq!(jumps_asked(&stage), NOTHING);
+    assert!(stage.now().skip_offer.is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_jump_of_the_user_into_a_segment_only_offers_it() {
+    let stage = Stage::new();
+    skips_intros_by_itself(&stage);
+    stage.knows("2", &[segment(SegmentKind::Op, 10.0, 30.0)]);
+    stage.play(request("2")).await;
+    stage.asked();
+
+    stage.jumps(15.0).await;
+    stage.event(PortEvent::Position(16.0)).await;
+
+    assert_eq!(jumps_asked(&stage), NOTHING);
+    assert!(stage.now().skip_offer.is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_segment_inside_another_is_skipped_by_itself() {
+    let stage = Stage::new();
+    skips_intros_by_itself(&stage);
+    let segments = [
+        segment(SegmentKind::Recap, 10.0, 60.0),
+        segment(SegmentKind::Op, 30.0, 50.0),
+    ];
+    stage.knows("2", &segments);
+    stage.play(request("2")).await;
+    stage.asked();
+
+    stage.event(PortEvent::Position(31.0)).await;
+
+    assert_eq!(jumps_asked(&stage), ["SeekTo(50.0)"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_jump_under_way_is_not_cut_short_by_a_segment_inside_it() {
+    let stage = Stage::new();
+    {
+        let mut settings = stage.settings();
+        settings.auto_skip_intro = true;
+        settings.auto_skip_recap = true;
+    }
+    let segments = [
+        segment(SegmentKind::Recap, 10.0, 60.0),
+        segment(SegmentKind::Op, 20.0, 40.0),
+    ];
+    stage.knows("2", &segments);
+    stage.play(request("2")).await;
+    stage.asked();
+    stage.event(PortEvent::Position(25.0)).await;
+    assert_eq!(jumps_asked(&stage), ["SeekTo(60.0)"]);
+
+    // The player has not begun to jump yet.
+    stage.event(PortEvent::Position(25.5)).await;
+
+    assert_eq!(jumps_asked(&stage), NOTHING);
+}
+
+/// Episode 2 plays with automatic intro skipping, and the times of 10 to 30 have not come.
+async fn playing_while_the_times_are_asked_for() -> Stage {
+    let stage = Stage::new();
+    skips_intros_by_itself(&stage);
+    stage.knows("2", &[segment(SegmentKind::Op, 10.0, 30.0)]);
+    stage.extras().hangs.send_replace(true);
+    stage.play(request("2")).await;
+    stage.asked();
+    stage
+}
+
+async fn times_come(stage: &Stage) {
+    stage.extras().hangs.send_replace(false);
+    stage.settle().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_jump_made_before_the_times_came_only_offers_the_segment() {
+    let stage = playing_while_the_times_are_asked_for().await;
+    stage.jumps(15.0).await;
+    // Playing goes on past where the jump landed.
+    stage.event(PortEvent::Position(19.0)).await;
+
+    times_come(&stage).await;
+
+    assert_eq!(jumps_asked(&stage), NOTHING);
+    assert!(stage.now().skip_offer.is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_the_last_jump_before_the_times_came_counts() {
+    // Into the segment and out again, or only to before it: playing has entered it.
+    for jumps in [&[15.0, 5.0][..], &[5.0]] {
+        let stage = playing_while_the_times_are_asked_for().await;
+        for to in jumps {
+            stage.jumps(*to).await;
+        }
+        stage.event(PortEvent::Position(12.0)).await;
+
+        times_come(&stage).await;
+
+        assert_eq!(jumps_asked(&stage), ["SeekTo(30.0)"], "{jumps:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_jump_made_before_the_length_was_known_only_offers_the_segment() {
+    let stage = Stage::new();
+    skips_intros_by_itself(&stage);
+    stage.knows("2", &[segment(SegmentKind::Op, 10.0, 30.0)]);
+    stage.player.play(request("2"));
+    stage.settle().await;
+    stage.event(PortEvent::Loaded).await;
+    stage.jumps(15.0).await;
+    stage.asked();
+
+    stage.event(PortEvent::Duration(100.0)).await;
+
+    assert_eq!(jumps_asked(&stage), NOTHING);
+    assert!(stage.now().skip_offer.is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn segments_that_touch_are_skipped_one_after_the_other() {
+    let stage = Stage::new();
+    {
+        let mut settings = stage.settings();
+        settings.auto_skip_intro = true;
+        settings.auto_skip_recap = true;
+    }
+    stage.knows(
+        "2",
+        &[
+            segment(SegmentKind::Recap, 10.0, 20.0),
+            segment(SegmentKind::Op, 20.0, 40.0),
+        ],
+    );
+    stage.play(request("2")).await;
+    stage.asked();
+
+    stage.event(PortEvent::Position(10.0)).await;
+    assert_eq!(jumps_asked(&stage), ["SeekTo(20.0)"]);
+    stage.jumps(20.0).await;
+
+    assert_eq!(jumps_asked(&stage), ["SeekTo(40.0)"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_resume_inside_a_segment_follows_the_setting() {
+    for by_itself in [false, true] {
+        let stage = Stage::new();
+        stage.settings().auto_skip_intro = by_itself;
+        stage.knows("2", &[segment(SegmentKind::Op, 10.0, 30.0)]);
+        stage.play(starting_at(StartAt::Seconds(15.0))).await;
+
+        stage.event(PortEvent::Position(15.0)).await;
+
+        let jumps = jumps_asked(&stage);
+        if by_itself {
+            assert_eq!(jumps, ["SeekTo(30.0)"]);
+        } else {
+            assert_eq!(jumps, NOTHING);
+            assert!(stage.now().skip_offer.is_some());
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_is_offered_until_the_length_of_the_file_is_known() {
+    let stage = Stage::new();
+    stage.knows("2", &[segment(SegmentKind::Op, 10.0, 30.0)]);
+    stage.player.play(request("2"));
+    stage.settle().await;
+    stage.event(PortEvent::Loaded).await;
+    stage.event(PortEvent::Position(12.0)).await;
+    assert_eq!(stage.now().segments, []);
+    assert_eq!(stage.now().skip_offer, None);
+
+    stage.event(PortEvent::Duration(100.0)).await;
+
+    assert!(stage.now().skip_offer.is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn playing_never_waits_for_the_times() {
+    let stage = Stage::new();
+    stage.extras().hangs.send_replace(true);
+    stage.knows("2", &[segment(SegmentKind::Op, 0.0, 30.0)]);
+    stage.play(request("2")).await;
+    stage.plays(3).await;
+    assert_eq!(stage.state(), PlayerState::Playing);
+    assert_eq!(stage.now().segments, []);
+
+    stage.extras().hangs.send_replace(false);
+    stage.settle().await;
+
+    assert!(stage.now().skip_offer.is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn times_of_the_episode_before_do_not_reach_the_next() {
+    let stage = Stage::new();
+    stage.extras().hangs.send_replace(true);
+    stage.knows("2", &[segment(SegmentKind::Op, 0.0, 30.0)]);
+    stage.play(request("2")).await;
+    stage.command(PlayerCommand::Next).await;
+    stage.loaded().await;
+
+    stage.extras().hangs.send_replace(false);
+    stage.settle().await;
+    stage.event(PortEvent::Position(5.0)).await;
+
+    assert_eq!(stage.now().episode, episode("2.5"));
+    assert_eq!(stage.now().segments, []);
+    assert_eq!(stage.now().skip_offer, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_answer_with_the_length_wins_unless_it_is_empty() {
+    for (second, start) in [
+        (vec![segment(SegmentKind::Op, 40.0, 60.0)], 40.0),
+        (vec![], 10.0),
+    ] {
+        let stage = Stage::new();
+        stage.extras().measured.insert("2".into(), second);
+        stage.knows("2", &[segment(SegmentKind::Op, 10.0, 30.0)]);
+
+        stage.play(request("2")).await;
+
+        let segments = stage.now().segments;
+        assert_eq!(segments.len(), 1);
+        assert!(
+            (segments[0].start - start).abs() < f64::EPSILON,
+            "{segments:?}"
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn another_quality_keeps_the_times_and_marks_them_again() {
+    let stage = playing_with(&[segment(SegmentKind::Op, 10.0, 30.0)]).await;
+    stage.asked();
+
+    let quality = QualityPref::Height(720);
+    stage.command(PlayerCommand::SetQuality(quality)).await;
+    stage.loaded().await;
+
+    let asked = stage.asked();
+    let marked = |line: &&String| line.starts_with("Chapters");
+    assert_eq!(asked.iter().filter(marked).count(), 1, "{asked:?}");
+    assert_eq!(stage.extras().asked, ["7 2", "7 2 of 100"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn with_skip_times_off_there_is_no_offer() {
+    let stage = Stage::new();
+    stage.settings().skip_times = false;
+    stage.knows("2", &[segment(SegmentKind::Op, 0.0, 30.0)]);
+
+    stage.play(request("2")).await;
+    stage.event(PortEvent::Position(5.0)).await;
+
+    assert_eq!(stage.now().segments, []);
+    assert_eq!(stage.now().skip_offer, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_offer_is_taken_back_before_its_file_is_left() {
+    enum Left {
+        By(PlayerCommand),
+        Told(PortEvent),
+    }
+    let ways = [
+        Left::By(PlayerCommand::Next),
+        Left::By(PlayerCommand::Previous),
+        Left::By(PlayerCommand::SetQuality(QualityPref::Height(720))),
+        Left::Told(PortEvent::Failed("network".into())),
+        Left::Told(PortEvent::EndOfFile),
+    ];
+    for (nth, way) in ways.into_iter().enumerate() {
+        let stage = playing_with(&[segment(SegmentKind::Op, 10.0, 30.0)]).await;
+        stage.event(PortEvent::Position(12.0)).await;
+        stage.asked();
+
+        match way {
+            Left::By(command) => stage.command(command).await,
+            Left::Told(event) => stage.event(event).await,
+        }
+
+        let asked = stage.asked();
+        let taken = asked.iter().position(|line| line == "SkipOffer(None)");
+        // Before whatever follows, which may have words of its own on the screen.
+        assert_eq!(taken, Some(0), "way {nth}: {asked:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn stopping_a_frozen_player_during_an_offer_waits_only_for_the_stop() {
+    let stage = playing_with(&[segment(SegmentKind::Op, 10.0, 30.0)]).await;
+    stage.event(PortEvent::Position(12.0)).await;
+    stage.asked();
+    stage.port().hangs = true;
+
+    stage.player.command(PlayerCommand::Stop);
+    stage.pass(2.1).await;
+
+    assert_eq!(stage.state(), PlayerState::Idle);
+    assert_eq!(stage.asked(), ["stop"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_question_for_times_that_fails_leaves_playing_alone() {
+    let stage = Stage::new();
+    stage.extras().breaks = true;
+    stage.play(request("2")).await;
+
+    stage.event(PortEvent::Position(5.0)).await;
+    stage.asked();
+
+    stage.command(PlayerCommand::Pause).await;
+
+    assert_eq!(stage.asked(), ["Pause(true)"]);
+}
+
+// Media controls
+
+#[tokio::test(start_paused = true)]
+async fn the_system_shows_the_session_from_its_start_to_its_end() {
+    let stage = Stage::new();
+    stage.extras().poster = Some("poster".into());
+    assert_eq!(stage.shown(), None);
+
+    stage.play(request("2")).await;
+    // A position that only moves is told once a second.
+    stage.pass(1.0).await;
+    stage.event(PortEvent::Position(12.0)).await;
+
+    let shown = stage.shown().unwrap();
+    assert_eq!((&*shown.title, shown.episode), ("Big Show", episode("2")));
+    assert_eq!(shown.cover, Some("poster".into()));
+    assert_eq!((shown.duration, shown.playing), (Some(100.0), true));
+    assert!((shown.position - 12.0).abs() < f64::EPSILON);
+
+    stage.event(PortEvent::Paused(true)).await;
+    assert!(!stage.shown().unwrap().playing);
+
+    stage.command(PlayerCommand::Stop).await;
+    assert_eq!(stage.shown(), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn media_keys_do_what_the_bar_does() {
+    let stage = Stage::new();
+    stage.play(request("2")).await;
+    stage.asked();
+
+    for key in [
+        MediaKey::Pause,
+        MediaKey::Play,
+        MediaKey::Toggle,
+        MediaKey::SeekTo(50.0),
+        MediaKey::SeekBy(-5.0),
+        MediaKey::SeekForward,
+        MediaKey::Volume(30),
+    ] {
+        stage.press(key).await;
+    }
+
+    assert_eq!(
+        stage.asked(),
+        [
+            "Pause(true)",
+            "Pause(false)",
+            "Pause(true)",
+            "SeekTo(50.0)",
+            "SeekBy(-5.0)",
+            "SeekBy(5.0)",
+            "Volume(30)",
+        ]
+    );
+
+    stage.press(MediaKey::Next).await;
+    assert_eq!(stage.now().episode, episode("2.5"));
+    stage.loaded().await;
+    stage.press(MediaKey::Previous).await;
+    assert_eq!(stage.now().episode, episode("2"));
+    stage.loaded().await;
+    stage.press(MediaKey::Stop).await;
+    assert_eq!(stage.state(), PlayerState::Idle);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_recovered_stream_marks_the_segments_again() {
+    let stage = playing_with(&[segment(SegmentKind::Op, 10.0, 30.0)]).await;
+    stage.event(PortEvent::Position(12.0)).await;
+    stage.asked();
+
+    stage.event(PortEvent::Failed("network".into())).await;
+    assert_eq!(stage.now().skip_offer, None);
+    stage.loaded().await;
+    stage.event(PortEvent::Position(12.0)).await;
+
+    let asked = stage.asked();
+    assert!(
+        asked.iter().any(|line| line.starts_with("Chapters")),
+        "{asked:?}"
+    );
+    assert!(stage.now().skip_offer.is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_show_under_another_id_is_asked_about_again() {
+    let stage = playing_with(&[segment(SegmentKind::Op, 10.0, 30.0)]).await;
+    let right = AnilistId(9);
+
+    let from = WantedShow::Anilist(SHOW);
+    stage.player.moved(from, right, None).await;
+    stage.settle().await;
+
+    let asked = stage.extras().asked.clone();
+    assert!(
+        asked.contains(&"9 2".to_owned()) || asked.contains(&"9 2 of 100".to_owned()),
+        "{asked:?}"
+    );
 }

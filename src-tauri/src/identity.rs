@@ -3,6 +3,7 @@
 //! engine asks the catalog about shows, and the catalog says when one gets another ID. The
 //! rules are theirs.
 
+use std::path::PathBuf;
 use std::sync::{Arc, OnceLock, Weak};
 
 use moonreel_catalog::{Catalog, Moves, Source};
@@ -11,7 +12,8 @@ use moonreel_common::ids::{AnilistId, EpisodeNumber, LocalId, Mode, SourceShow, 
 use moonreel_common::toast::{Toast, ToastLevel};
 use moonreel_engine::service::EngineService;
 use moonreel_engine::{Engine, Shows};
-use moonreel_player::Player;
+use moonreel_player::{Player, ShowExtras};
+use moonreel_storage::StoredSegment;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc;
 
@@ -72,6 +74,22 @@ impl Shows for Identity {
         if let Err(error) = self.catalog.correct(from, to, show, self).await {
             tracing::error!(%error, "a wrong match could not be corrected");
         }
+    }
+}
+
+#[async_trait::async_trait]
+impl ShowExtras for Identity {
+    async fn skip_times(
+        &self,
+        show: AnilistId,
+        episode: &EpisodeNumber,
+        duration: Option<f64>,
+    ) -> Vec<StoredSegment> {
+        self.catalog.skip_segments(show, episode, duration).await
+    }
+
+    async fn poster(&self, show: AnilistId) -> Option<PathBuf> {
+        self.catalog.poster_file(show).await
     }
 }
 

@@ -4,7 +4,16 @@
   "reload": "Reload",
   "host": {
     "mpv": {
-      "next_countdown": "Episode {{episode}} in {{seconds}} s · {{key}} to cancel"
+      "next_countdown": "Episode {{episode}} in {{seconds}} s · {{key}} to cancel",
+      "skip_intro": "Press {{key}} to skip the intro",
+      "skip_outro": "Press {{key}} to skip the outro",
+      "skip_recap": "Press {{key}} to skip the recap",
+      "chapter_intro": "Intro",
+      "chapter_outro": "Outro",
+      "chapter_recap": "Recap"
+    },
+    "media": {
+      "episode": "Episode {{episode}}"
     },
     "dialog": {
       "export": "Export library",

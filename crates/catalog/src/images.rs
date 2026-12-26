@@ -126,6 +126,18 @@ impl ImageCache {
         result
     }
 
+    /// The file of a show's cover, which is fetched first when it is not there.
+    pub(crate) async fn poster(&self, id: AnilistId) -> Result<PathBuf, CatalogError> {
+        let route = ImageRoute {
+            id,
+            picture: Picture::Cover,
+        };
+        self.get(route).await?;
+        let row = self.database.image(&route.key()).await?;
+        let row = row.ok_or_else(|| failed("it was not kept"))?;
+        Ok(self.folder.join(row.file))
+    }
+
     /// Removes the pictures of a show, with their rows. One that is being downloaded goes when
     /// the download ends, which the caller does not wait for.
     pub(crate) async fn forget(self: &Arc<Self>, id: AnilistId) -> Result<(), CatalogError> {

@@ -2,7 +2,7 @@
 // The now-playing bar, told of a session by the host and telling it what was pressed.
 import { emit } from '@tauri-apps/api/event';
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
@@ -269,4 +269,179 @@ it('says once per episode that it plays another quality than the session wants',
 
   expect(await screen.findByText('1080p is not available. Playing 720p.')).toBeTruthy();
   expect(screen.getAllByText('Another quality')).toHaveLength(1);
+});
+
+const intro = { kind: 'op', start: 20, end: 80 } as const;
+const outro = { kind: 'mixed_ed', start: 80, end: 90 } as const;
+
+/** The bar while the host offers to skip the intro. */
+async function offered(path?: string) {
+  const app = await open({}, path);
+  await tell({ segments: [intro, outro], skip_offer: intro });
+  await screen.findByRole('region', { name: 'Now playing' });
+  return app;
+}
+
+it('offers to skip for as long as the host does', async () => {
+  const { user, sent } = await open();
+  await tell({ segments: [intro] });
+  await screen.findByRole('region', { name: 'Now playing' });
+  const announced = () => within(bar()).getByRole('status').textContent;
+  expect(within(bar()).queryByRole('button', { name: 'Skip intro' })).toBeNull();
+  expect(announced()).toBe('');
+
+  await tell({ segments: [intro], skip_offer: intro });
+  expect(announced()).toBe('The intro can be skipped.');
+  await expectAccessible();
+  await user.click(press('Skip intro'));
+
+  expect(sent()).toEqual(['skip_segment']);
+  await tell({ segments: [intro, outro], skip_offer: outro });
+  expect(press('Skip outro')).toBeTruthy();
+  await tell({ segments: [intro, outro], skip_offer: { kind: 'recap', start: 0, end: 30 } });
+  expect(press('Skip recap')).toBeTruthy();
+});
+
+it('says where on the seek bar the segments are', async () => {
+  await offered();
+
+  const slider = within(bar()).getByRole('slider', { name: 'Seek' });
+  const described = document.getElementById(slider.getAttribute('aria-describedby') ?? '');
+  expect(described?.textContent).toBe(
+    'Intro from 20 seconds to 1 minute, 20 seconds. Outro from 1 minute, 20 seconds to 1 minute, 30 seconds.',
+  );
+});
+
+it('offers to skip in the menu of the other controls too', async () => {
+  const { user, sent } = await offered();
+
+  await user.click(press('More controls'));
+  const more = await screen.findByRole('dialog', { name: 'More controls' });
+  await expectAccessible(more);
+  await user.click(within(more).getByRole('button', { name: 'Skip intro' }));
+
+  expect(sent()).toEqual(['skip_segment']);
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+
+it('keeps the focus in the bar when the offer goes from under it', async () => {
+  await offered();
+
+  press('Skip intro').focus();
+  await tell({ segments: [intro] });
+
+  await waitFor(() => expect(document.activeElement).toBe(press('Pause')));
+});
+
+it('does not toggle pause with the key that skipped the intro and is still held', async () => {
+  const { sent } = await offered();
+  press('Skip intro').focus();
+  await tell({ segments: [intro] });
+  await waitFor(() => expect(document.activeElement).toBe(press('Pause')));
+
+  // A key that is not prevented clicks the button it is on.
+  expect(fireEvent.keyDown(press('Pause'), { key: 'Enter', repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(press('Pause'), { key: 'Enter' })).toBe(true);
+  // Quick clicks on Pause itself all count.
+  fireEvent.click(press('Pause'), { detail: 2 });
+  expect(sent()).toEqual(['toggle_pause']);
+});
+
+it('gives the focus to Play now when skipping has ended the episode', async () => {
+  await offered();
+
+  press('Skip intro').focus();
+  await tell({ state: 'ended' });
+  await act(() => emit('moonreel://player/next-offer', { episode: '3', seconds: 8 }));
+
+  await waitFor(() => expect(document.activeElement).toBe(press('Play now')));
+});
+
+/** The countdown, as it is after [Skip outro] has ended the episode. */
+async function countingDown() {
+  const app = await offered();
+  await tell({ state: 'ended' });
+  await act(() => emit('moonreel://player/next-offer', { episode: '3', seconds: 8 }));
+  return app;
+}
+
+it('starts nothing with the second click of the one that skipped the outro', async () => {
+  const { sent } = await countingDown();
+
+  fireEvent.click(press('Play now'), { detail: 2 });
+  expect(sent()).toEqual([]);
+
+  fireEvent.click(press('Play now'), { detail: 1 });
+  expect(sent()).toEqual(['next']);
+});
+
+it('starts nothing with a key that is still held', async () => {
+  await countingDown();
+
+  // A key that is not prevented clicks the button it is on.
+  expect(fireEvent.keyDown(press('Play now'), { key: 'Enter', repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(press('Play now'), { key: 'Enter' })).toBe(true);
+  // A held Tab goes on to the next control.
+  expect(fireEvent.keyDown(press('Play now'), { key: 'Tab', repeat: true })).toBe(true);
+});
+
+it('does not end the session with a second press of Enter on Next', async () => {
+  const { user, sent } = await offered();
+
+  press('Next episode').focus();
+  await user.keyboard('{Enter}');
+  await tell({ state: 'resolving' });
+  const words = within(bar()).getByText('Finding the episode…');
+  await waitFor(() => expect(document.activeElement).toBe(words));
+  await expectAccessible();
+  await user.keyboard('{Enter}');
+
+  expect(sent()).toEqual(['next']);
+  await tell({ state: 'loading' });
+  expect(document.activeElement?.textContent).toBe('Loading the stream…');
+  await tell();
+  await waitFor(() => expect(document.activeElement).toBe(press('Pause')));
+});
+
+it('leaves the focus where the user has taken it', async () => {
+  await offered();
+  press('Next episode').focus();
+  // Nothing in this state takes the focus, so the bar still waits to give it back.
+  await tell({ state: 'error', error: { code: 'player.stream_failed', retryable: true } });
+  const elsewhere = screen.getByRole('link', { name: 'Search' });
+  elsewhere.focus();
+  elsewhere.blur();
+
+  await tell();
+
+  expect(press('Pause')).toBeTruthy();
+  expect(document.activeElement).toBe(document.body);
+});
+
+it('keeps the place of the offer while the file has segments', async () => {
+  await open();
+  await tell({ segments: [intro, outro] });
+  await screen.findByRole('region', { name: 'Now playing' });
+  const kept = () => [...bar().querySelectorAll('button[aria-hidden="true"]')].map((button) => button.textContent);
+
+  expect(kept()).toEqual(['Skip intro', 'Skip outro']);
+  expect(within(bar()).queryByRole('button', { name: /^Skip/ })).toBeNull();
+
+  await tell({ segments: [intro, outro], skip_offer: intro });
+  expect(kept()).toEqual(['Skip intro', 'Skip outro']);
+  expect(press('Skip intro')).toBeTruthy();
+
+  await tell({ segments: [] });
+  expect(kept()).toEqual([]);
+});
+
+it('keeps the focus in the menu when the offer goes while it is open', async () => {
+  const { user } = await offered();
+  await user.click(press('More controls'));
+  const more = await screen.findByRole('dialog', { name: 'More controls' });
+
+  within(more).getByRole('button', { name: 'Skip intro' }).focus();
+  await tell({ segments: [intro] });
+
+  await waitFor(() => expect(more.contains(document.activeElement)).toBe(true));
 });

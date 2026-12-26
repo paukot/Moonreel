@@ -208,6 +208,7 @@ video, separate audio, a WebVTT subtitle) from a local server that logged reques
 | Removing a `keybind` | No way: binding `ignore` or `""` over it silences the key and hides the user's binding. An input section (`define-section`, `enable-section`, then empty contents) restores it, and two sections come and go independently. Later: binding the command that `input-bindings` gave before works as well, without the deprecated sections, for a user's, a built-in and an unbound key (0.35.1, 0.42.0) |
 | `keypress` | Delivers `client-message` with `args` `["moonreel", "skip"]`; `N` also triggers a `Shift+n` binding |
 | `show-text`, `chapter-list`, `observe_property` for the 11 names | All accepted. The next file starts with no chapters |
+| Order of events around a seek (0.42.0) | `seek`, then `time-pos` with the new position, then `playback-restart`, both while playing and while paused |
 | Errors | A missing file gives `end-file` with reason `error`, `file_error` `loading failed` |
 | Minimum version | 0.35 stays. 0.34.1 passed too, except that `start` put the HLS clip at 25 s when 10 s or 20 s was asked (also without the socket); nothing older was tried |
 

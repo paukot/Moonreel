@@ -7,6 +7,7 @@ export const EVENT_NAMES = [
   'moonreel://library/changed',
   'moonreel://notify/toast',
   'moonreel://player/next-offer',
+  'moonreel://player/skip-offer',
   'moonreel://player/state',
 ] as const;
 

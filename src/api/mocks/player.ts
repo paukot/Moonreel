@@ -64,12 +64,21 @@ export const playingFixture: PlayerSnapshot = {
   quality_wanted: 'best',
   start: { seconds: 42 },
   next_offer: null,
+  segments: [],
+  skip_offer: null,
   has_next: true,
   has_previous: true,
   error: null,
 };
 
 const DURATION = 90;
+/** What every episode of the mocks has to skip. */
+const SEGMENTS: PlayerSnapshot['segments'] = [
+  { kind: 'op', start: 5, end: 25 },
+  { kind: 'ed', start: 70, end: 90 },
+];
+const offered = (position: number) =>
+  SEGMENTS.find(({ start, end }) => position >= start && position < end - 1) ?? null;
 const STEP_MS = 700;
 const COUNTDOWN = 8;
 
@@ -117,8 +126,13 @@ export function playerMock(scene: PlayerScene = {}) {
 
   const change = (patch: Partial<PlayerSnapshot>) => {
     if (!session) return;
+    const before = session.skip_offer?.kind;
     session = { ...session, ...patch };
+    const plays = session.state === 'playing' || session.state === 'paused';
+    session.skip_offer = plays ? offered(session.position) : null;
     tell('moonreel://player/state', session);
+    if (session.skip_offer && session.skip_offer.kind !== before)
+      tell('moonreel://player/skip-offer', session.skip_offer);
   };
   const after = (ms: number, then: () => void) => {
     clearTimeout(timer);
@@ -159,6 +173,7 @@ export function playerMock(scene: PlayerScene = {}) {
       next_offer: null,
       duration: null,
       buffered_until: null,
+      segments: [],
       paused: false,
       error: null,
       has_next: neighbour(episode, 1) !== undefined,
@@ -177,7 +192,7 @@ export function playerMock(scene: PlayerScene = {}) {
         quality_fallback: scene.qualityFallback ?? false,
       });
       after(STEP_MS, () => {
-        change({ state: 'playing', capabilities: MPV, duration: DURATION });
+        change({ state: 'playing', capabilities: MPV, duration: DURATION, segments: SEGMENTS });
         run();
       });
     });
@@ -213,6 +228,12 @@ export function playerMock(scene: PlayerScene = {}) {
         next: () => openNeighbour(1),
         previous: () => openNeighbour(-1),
         replay: () => seek(0),
+        skip_segment: () => {
+          const offer = session?.skip_offer;
+          if (!offer) return;
+          if (offer.end >= DURATION - 5) end();
+          else seek(offer.end);
+        },
         cancel_auto_next: () => {
           if (session?.state === 'ended') stop();
         },
@@ -260,6 +281,8 @@ export function playerMock(scene: PlayerScene = {}) {
         quality_wanted: quality,
         start,
         next_offer: null,
+        segments: [],
+        skip_offer: null,
         has_next: false,
         has_previous: false,
         error: null,

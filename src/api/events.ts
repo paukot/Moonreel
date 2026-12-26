@@ -7,6 +7,7 @@ import type { HealthBanner } from './bindings/HealthBanner';
 import type { LibraryChanged } from './bindings/LibraryChanged';
 import type { NextOffer } from './bindings/NextOffer';
 import type { PlayerSnapshot } from './bindings/PlayerSnapshot';
+import type { SkipSegment } from './bindings/SkipSegment';
 import type { Toast } from './bindings/Toast';
 import type { EventName } from './events.generated';
 
@@ -17,6 +18,7 @@ interface Payloads {
   'moonreel://library/changed': LibraryChanged;
   'moonreel://notify/toast': Toast;
   'moonreel://player/next-offer': NextOffer;
+  'moonreel://player/skip-offer': SkipSegment;
   'moonreel://player/state': PlayerSnapshot;
 }
 

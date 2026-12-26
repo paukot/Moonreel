@@ -17,7 +17,9 @@ use moonreel_common::ids::EpisodeNumber;
 use moonreel_player::mpv::{Mpv, MpvParts, MpvSettings};
 use moonreel_player::port::{Media, PlayerPort, PortCommand, PortError, PortEvent, PortEvents};
 use moonreel_player::rules::is_the_end;
+use moonreel_player::segments::{BySort, SkipSegment};
 use moonreel_player::{NextOffer, Unavailable};
+use moonreel_storage::SegmentKind;
 use moonreel_tools::discovery::{Discovery, Tool};
 use moonreel_tools::process::Processes;
 use tempfile::TempDir;
@@ -49,6 +51,17 @@ impl Setup {
             extra_args: vec!["--fs".into()],
             key_next: "Shift+n".into(),
             key_cancel_next: "ESC".into(),
+            key_skip: "TAB".into(),
+            hints: BySort {
+                intro: Some("{{key}} skips the intro".into()),
+                outro: Some("{{key}} skips the outro".into()),
+                recap: Some("{{key}} skips the recap".into()),
+            },
+            chapter_names: BySort {
+                intro: Some("Intro".into()),
+                outro: Some("Outro".into()),
+                recap: Some("Recap".into()),
+            },
             countdown: Some("Episode {{episode}} in {{seconds}}. {{key}} cancels".into()),
         }));
         let processes = Processes::default();
@@ -170,7 +183,11 @@ async fn what_happens_in_mpv_is_told() {
         ("junk", vec![]),
         (
             "keys",
-            vec![PortEvent::NextPressed, PortEvent::CancelNextPressed],
+            vec![
+                PortEvent::NextPressed,
+                PortEvent::SkipPressed,
+                PortEvent::CancelNextPressed,
+            ],
         ),
         (
             "changes",
@@ -218,8 +235,112 @@ async fn a_jump_is_told_where_it_ends() {
     setup.mpv.command(PortCommand::SeekTo(42.0)).await.unwrap();
 
     assert_eq!(
-        some(&mut events, 2).await,
-        [PortEvent::Position(42.0), PortEvent::Seeked(42.0)]
+        some(&mut events, 3).await,
+        [
+            PortEvent::Seeking,
+            PortEvent::Position(42.0),
+            PortEvent::Seeked(42.0)
+        ]
+    );
+}
+
+#[tokio::test]
+async fn the_skip_key_is_taken_for_the_session_and_given_back() {
+    let setup = Setup::new();
+
+    setup.load("plays").await;
+
+    let told = setup.told();
+    assert!(told.contains(r#"["keybind","TAB","script-message moonreel skip"]"#));
+
+    setup.mpv.stop().await;
+
+    let told = setup.told();
+    assert!(told.contains(r#"["keybind","TAB","ignore"]"#), "{told}");
+}
+
+#[tokio::test]
+async fn an_offer_to_skip_is_shown_and_taken_away() {
+    let setup = Setup::new();
+    setup.load("plays").await;
+    setup.told();
+    let offer = |kind| setup.mpv.command(PortCommand::SkipOffer(kind));
+
+    offer(Some(SegmentKind::MixedEd)).await.unwrap();
+    assert_eq!(
+        setup.told(),
+        "[\"show-text\",\"TAB skips the outro\",5000]\n"
+    );
+
+    offer(None).await.unwrap();
+    assert_eq!(setup.told(), "[\"show-text\",\"\",1]\n");
+
+    // There is nothing of Moonreel's left to take away, and what mpv shows stays.
+    offer(None).await.unwrap();
+    assert_eq!(setup.told(), "");
+}
+
+#[tokio::test]
+async fn the_hint_names_the_key_that_is_bound() {
+    let setup = Setup::new();
+    setup.load("plays").await;
+    // Changed while the session holds its keys: the new one is bound from the next session on.
+    setup.settings.lock().unwrap().key_skip = "s".into();
+    setup.told();
+
+    let offer = PortCommand::SkipOffer(Some(SegmentKind::MixedEd));
+    setup.mpv.command(offer).await.unwrap();
+
+    assert_eq!(
+        setup.told(),
+        "[\"show-text\",\"TAB skips the outro\",5000]\n"
+    );
+}
+
+#[tokio::test]
+async fn there_is_no_hint_for_a_key_that_mpv_did_not_take() {
+    let setup = Setup::new();
+    setup.settings.lock().unwrap().key_skip = "Tabulator".into();
+    setup.load("plays").await;
+    setup.told();
+
+    let offer = PortCommand::SkipOffer(Some(SegmentKind::Op));
+    setup.mpv.command(offer).await.unwrap();
+
+    assert_eq!(setup.told(), "");
+}
+
+#[tokio::test]
+async fn segments_are_chapters_of_the_file() {
+    let setup = Setup::new();
+    setup.load("plays").await;
+    setup.told();
+    let segment = |kind, start, end| SkipSegment { kind, start, end };
+    let segments = vec![
+        segment(SegmentKind::Recap, 0.0, 10.0),
+        // It begins where the recap ends.
+        segment(SegmentKind::Op, 10.0, 30.0),
+        segment(SegmentKind::Ed, 80.0, 100.0),
+    ];
+
+    let chapters = PortCommand::Chapters(segments);
+    setup.mpv.command(chapters).await.unwrap();
+
+    let told: serde_json::Value = serde_json::from_str(setup.told().trim()).unwrap();
+    let chapter = |time: f64, title: &str| serde_json::json!({ "time": time, "title": title });
+    assert_eq!(
+        told,
+        serde_json::json!([
+            "set_property",
+            "chapter-list",
+            [
+                chapter(0.0, "Recap"),
+                chapter(10.0, "Intro"),
+                chapter(30.0, ""),
+                chapter(80.0, "Outro"),
+                chapter(100.0, ""),
+            ]
+        ])
     );
 }
 

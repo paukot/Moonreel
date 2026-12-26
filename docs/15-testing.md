@@ -232,7 +232,8 @@ host's tests once without `--all-features`.
 `node scripts/e2e-pack.mjs <scenario> [folder]` writes such a pack and prints how to start
 the app with it. `ok` runs in bridge mode: every query finds one show with three episodes,
 and it makes a 90-second clip and a poster with ffmpeg and serves them on 127.0.0.1 until
-stopped, together with a mock AniList that answers the query of the show page.
+stopped, together with a mock AniList that answers the query of the show page and, as AniSkip, an
+intro from 0:10 to 0:40 in every episode.
 `renamed-function` fails the bridge's self-test and can search in fallback mode. Any other
 folder of `engine/fixtures/fake-ani-cli/` gives a pack with that script.
 

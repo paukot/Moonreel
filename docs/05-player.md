@@ -86,6 +86,7 @@ pub struct PlayerSnapshot {
     pub start: StartAt,                    // what a Retry asks for: see Errors
     pub next_offer: Option<NextOffer>,     // the countdown while it runs, with the seconds left
     pub segments: Vec<SkipSegment>,        // { kind: Op | Ed | Recap | MixedOp | MixedEd, start, end }
+    pub skip_offer: Option<SkipSegment>,   // the one that can be skipped at this moment
     pub has_next: bool, pub has_previous: bool,
     pub error: Option<CommandError>,
 }
@@ -333,17 +334,24 @@ Moonreel owns no pixels in mpv's window, so it uses mpv's own facilities, with n
 script installed:
 
 - On entering a skippable segment: `["show-text", "<translated: Press Tab to skip intro>", 5000]`.
+  When the offer ends before the text does, the text is taken away, also when that is
+  because the episode, the quality or the stream changes.
 - At session start, `["keybind", "Shift+n", "script-message moonreel next"]`, and the same for
   `skip`. mpv delivers the keys to Moonreel as `client-message` events with `args`
   `["moonreel", "next"]`.
 - Automatic skipping: when `time-pos` enters a segment and the matching auto-skip setting
-  is on, `["seek", <segment end>, "absolute"]`.
+  is on, `["seek", <segment end>, "absolute"]`. mpv's `seek` event arrives before the new
+  position, which is how a jump is told apart from playing into a segment.
 - Auto-next countdown: `show-text` every second with the translated
   `host.mpv.next_countdown` ([14](14-i18n-and-accessibility.md#strings-used-outside-the-page)).
   For the length of the countdown only, `players.mpv_key_cancel_next` (default `ESC`) is bound
   to `script-message moonreel cancel-next`.
 - Segments are also written as chapters (`chapter-list` property) so they show on mpv's
-  seek bar.
+  seek bar, with their translated names, and a chapter without a name where no other segment
+  begins at the end of one. mpv starts each file without them.
+
+The skip hint names the key that is bound, also where the setting has been changed since;
+where mpv refused the name there is no hint.
 
 The three key bindings are configurable in settings ([09](09-settings.md#players)). Nothing
 removes what `keybind` binds. So the command the key had before is read from the property
@@ -473,7 +481,9 @@ Since nothing is reported back ([G18](17-decisions.md)):
 
 Source and caching: [08](08-metadata-and-trackers.md#aniskip). The player receives
 `segments` shortly after playback starts (they are fetched in parallel and may arrive
-late or never).
+late or never, and playing does not wait for them). It asks once when the episode is opened
+and once more with the file's duration; an empty second answer leaves the first in place.
+An answer for an episode that the session has left is dropped.
 
 | Kind | Button label key | Auto-skip setting (default) |
 |---|---|---|
@@ -481,20 +491,41 @@ late or never).
 | `Ed`, `MixedEd` | `player.skip.outro` | `playback.auto_skip_outro` (off) |
 | `Recap` | `player.skip.recap` | `playback.auto_skip_recap` (off) |
 
-- A segment is offered from its start until 1 s before its end. Skipping seeks to its
-  end.
+- A segment is offered from its start until 1 s before its end, while the episode plays or
+  is paused, by a session with `control`. Skipping seeks to its end.
+  Where segments overlap, the one that starts first is offered.
+- Nothing is offered or marked before the file's duration is known: whether the times are of
+  this cut cannot be told then.
 - A segment shorter than 5 s, or one that starts beyond the file's duration, is ignored.
 - If the file's duration differs from AniSkip's `episodeLength` by more than 5 s, shift
   every segment by the difference only when it is under 30 s; otherwise ignore the
   segments (they belong to a different cut).
-- Skipping an outro that ends within 5 s of the end of the file counts as end of file.
+- Skipping an outro that ends within 5 s of the end of the file counts as end of file: the
+  player drops the file, and the rule for its end applies.
+- Automatic skipping takes each kind once for each episode of a session, and never while
+  paused. It looks at every segment that holds the position, not only at the offered one,
+  and a jump that is under way is not cut short by one to an earlier place.
+  A jump of the user's into a segment only offers it, also
+  when the times arrive after the jump: what holds the place where the last jump ended is
+  not skipped by itself. And a segment that was skipped
+  by hand is not skipped again by itself, so going back to watch one is always possible.
 
 ## OS media controls
 
-The `souvlaki` crate (or equivalent) publishes now-playing metadata (show title,
-"Episode N", poster from the image cache, position) and handles play, pause, next,
-previous and seek from the OS: MPRIS on Linux, the system media transport controls on
-Windows, Now Playing on macOS. Only sessions with the `control` capability publish.
+The `souvlaki` crate, used by `crates/player`, publishes now-playing metadata (show title,
+"Episode N" from `host.media.episode`, the poster's file in the image cache, duration,
+position, and on Linux the volume) and handles play, pause, next, previous, stop, seek and
+volume from the OS: MPRIS on Linux, the system media transport controls on Windows, Now
+Playing on macOS. Requests to raise or to quit the app are ignored. Only sessions with the
+`control` capability publish, and the entry goes when the session ends, after the system has
+been told that playback has stopped and been given empty metadata: macOS keeps what it was
+told last. An update that the system refuses is logged once, and later ones are still sent.
+Metadata that is refused with a poster is sent again without it.
+
+Without a session bus, or without a window on Windows, playback goes on without them and one
+line is logged. Both are checked before `souvlaki` is started, which panics otherwise. The
+bus name ends in the process number, because a name that is taken panics too. Windows and
+macOS are unproven.
 
 ## Errors
 

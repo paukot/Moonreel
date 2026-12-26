@@ -44,6 +44,11 @@ export function PlayerBars({ data }: { data: (typeof DATA)['demo'] }) {
     quality_wanted: 'best',
     start: { seconds: 4324 },
     next_offer: null,
+    segments: [
+      { kind: 'op', start: 4200, end: 4900 },
+      { kind: 'ed', start: 7900, end: 8620 },
+    ],
+    skip_offer: null,
     has_next: true,
     has_previous: false,
     error: null,
@@ -55,6 +60,9 @@ export function PlayerBars({ data }: { data: (typeof DATA)['demo'] }) {
   });
   const states: Record<string, Partial<NowPlayingBarProps>> = {
     playing: {},
+    'in the intro': {
+      snapshot: { ...playing, skip_offer: { kind: 'op', start: 4200, end: 4900 } },
+    },
     resolving: { snapshot: { ...playing, state: 'resolving' } },
     countdown: { snapshot: { ...playing, state: 'ended' }, offer: { episode: data.number, seconds: 8 } },
     launched: { snapshot: { ...playing, capabilities: { ...playing.capabilities, control: false } } },
