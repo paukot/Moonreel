@@ -652,6 +652,36 @@ async fn what_an_import_brings_stays_when_a_guess_is_corrected() {
     );
 }
 
+#[tokio::test]
+async fn choosing_the_guessed_match_again_keeps_what_an_import_brought() {
+    let library = Library::new().await;
+    guessed(&library, 7).await;
+    let marks = json!([{"anilist_id": 7, "episode": "1", "watched": true, "updated_at": 2000}]);
+    library.import(&file(json!([]), marks)).await;
+    let database = &library.database;
+    let present = database.latest_source(AnilistId(7)).await.unwrap().unwrap();
+
+    database
+        .choose_source(AnilistId(7), &present)
+        .await
+        .unwrap();
+    let rules = LibraryRules {
+        auto_add: true,
+        auto_complete: true,
+    };
+    let moved = database
+        .move_show(AnilistId(7), AnilistId(8), "p", Word::User, rules, NOW)
+        .await
+        .unwrap();
+
+    assert!(moved);
+    let rows = library.export().await.progress;
+    assert_eq!(
+        rows.iter().map(|row| row.anilist_id).collect::<Vec<_>>(),
+        [7]
+    );
+}
+
 /// An import that brings nothing new says nothing about where a row came from: one's own export
 /// holds what was recorded under the guess.
 #[tokio::test]

@@ -608,9 +608,11 @@ pub(crate) async fn choose(
         "fallback"
     };
     sqlx::query(
+        // What an import has brought under the ID stays said, whatever the address is now.
         "INSERT OR REPLACE INTO source_refs (anilist_id, provider, kind, token, query,
-           result_index, source_title, verified, manual, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)",
+           result_index, source_title, verified, manual, updated_at, imported)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?,
+           coalesce((SELECT imported FROM source_refs WHERE anilist_id = ? AND provider = ?), 0))",
     )
     .bind(id.0)
     .bind(&source.provider)
@@ -622,6 +624,8 @@ pub(crate) async fn choose(
     // What the source said of another ID is no word for this one.
     .bind(source.verified && source.anilist_id == id)
     .bind(since)
+    .bind(id.0)
+    .bind(&source.provider)
     .execute(&mut *connection)
     .await?;
     delete_lists(connection, id, &source.provider).await
