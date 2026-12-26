@@ -315,6 +315,9 @@ it.each(['succeeds', 'fails'])('keeps a refresh to the version it was started fo
   await screen.findByText('1 available');
 
   await act(async () => settle());
+  // Its end is on the screen once the button is free again.
+  const again = screen.getByRole('button', { name: 'Refresh the episode list' });
+  await waitFor(() => expect(again.getAttribute('aria-busy')).toBeNull());
 
   expect(screen.getByText('1 available')).toBeTruthy();
   expect(screen.queryByRole('alert')).toBeNull();
