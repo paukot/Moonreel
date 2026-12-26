@@ -4,7 +4,7 @@
 //! optional: whatever goes wrong means that there is nothing to skip.
 
 use std::collections::HashSet;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use moonreel_common::http::{HttpError, StatusCode};
@@ -32,8 +32,8 @@ const SAME_CUT: f64 = 5.0;
 pub(crate) struct AniSkip {
     connection: Connection,
     endpoint: String,
-    /// The cuts, by their length in seconds, that were asked about in this run. AniSkip may know
-    /// none that is closer, and need not be asked again for that.
+    /// The cuts, by their length in seconds, that AniSkip has answered about since the stored
+    /// times came. It may know none that is closer, and is then not asked at every play.
     cuts: Mutex<HashSet<(MalId, u32, u64)>>,
 }
 
@@ -136,10 +136,22 @@ impl AniSkip {
         Ok(results.filter_map(Segment::stored).collect())
     }
 
-    /// Whether this cut is asked about for the first time.
-    fn is_new_cut(&self, show: MalId, episode: u32, length: u64) -> bool {
-        let mut cuts = self.cuts.lock().unwrap_or_else(PoisonError::into_inner);
-        cuts.insert((show, episode, length))
+    fn has_answered(&self, show: MalId, episode: u32, length: u64) -> bool {
+        self.cuts().contains(&(show, episode, length))
+    }
+
+    /// AniSkip has answered about this cut. Times that are stored now replace those of another,
+    /// for which it may know better ones than these.
+    fn answered(&self, show: MalId, episode: u32, length: u64, stored: bool) {
+        let mut cuts = self.cuts();
+        if stored {
+            cuts.retain(|(of, number, _)| (*of, *number) != (show, episode));
+        }
+        cuts.insert((show, episode, length));
+    }
+
+    fn cuts(&self) -> MutexGuard<'_, HashSet<(MalId, u32, u64)>> {
+        self.cuts.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -197,7 +209,7 @@ impl Catalog {
         let length = duration.round() as u64;
         if length > 0
             && segments.iter().any(is_of_another_cut)
-            && self.aniskip.is_new_cut(show, number, length)
+            && !self.aniskip.has_answered(show, number, length)
             && let Some(closer) = self.fetch(show, episode, number, length).await
             && !closer.is_empty()
         {
@@ -222,7 +234,9 @@ impl Catalog {
                 return None;
             }
         };
-        if length == 0 || !segments.is_empty() {
+        let stored = length == 0 || !segments.is_empty();
+        self.aniskip.answered(show, number, length, stored);
+        if stored {
             let kept = self
                 .database
                 .put_skip_times(show, episode, &segments, unix_now());

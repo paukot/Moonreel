@@ -254,7 +254,9 @@ GET /v2/skip-times/{malId}/{episodeNumber}
   answer and any HTTP error are both treated as "no segments", but an error is not cached.
 - `episodeLength` is 0 when a session starts, because the length is not known yet. When the
   file's duration is known and a returned `episodeLength` is more than 5 s off, Moonreel asks
-  once more with that duration, in whole seconds, and uses the answer if it is not empty.
+  once more with that duration, in whole seconds, and uses the answer if it is not empty. It
+  asks once for each length until the stored times are replaced. A request that failed does not
+  count.
 - With `playback.skip_times` off nothing is asked.
 - Timeout 5 s. Fetched when a session starts, in parallel with loading; never delays
   playback.

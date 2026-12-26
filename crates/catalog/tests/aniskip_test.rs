@@ -136,6 +136,39 @@ async fn times_of_another_cut_are_asked_for_once_more() {
     assert_eq!(asked(&world).await, ["0", "1500", "1300"]);
 }
 
+/// There is room for the times of one cut only.
+#[tokio::test]
+async fn times_that_were_replaced_can_be_asked_for_again() {
+    let world = world().await;
+    answers(&world, "0", found(&[segment("op", 60.0, 1420.0)])).await;
+    answers(&world, "1500", found(&[segment("op", 95.0, 1500.0)])).await;
+    answers(&world, "1300", found(&[segment("op", 20.0, 1300.0)])).await;
+    for _ in 0..2 {
+        let long = segments(&world, Some(1500.0)).await;
+        assert_eq!(long, [(SegmentKind::Op, 95.0)]);
+        let short = segments(&world, Some(1300.0)).await;
+        assert_eq!(short, [(SegmentKind::Op, 20.0)]);
+    }
+}
+
+#[tokio::test]
+async fn a_cut_whose_question_failed_is_asked_about_again() {
+    let world = world().await;
+    answers(&world, "0", found(&[segment("op", 60.0, 1420.0)])).await;
+    Mock::given(method("GET"))
+        .and(query_param("episodeLength", "1500"))
+        .respond_with(ResponseTemplate::new(500))
+        .up_to_n_times(1)
+        .mount(&world.server)
+        .await;
+    answers(&world, "1500", found(&[segment("op", 95.0, 1500.0)])).await;
+
+    let first = segments(&world, Some(1500.0)).await;
+    assert_eq!(first, [(SegmentKind::Op, 60.0)]);
+    let second = segments(&world, Some(1500.0)).await;
+    assert_eq!(second, [(SegmentKind::Op, 95.0)]);
+}
+
 #[tokio::test]
 async fn no_times_are_kept_for_a_day_and_found_ones_for_thirty() {
     let world = world().await;
