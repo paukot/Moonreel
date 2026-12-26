@@ -122,7 +122,8 @@ export function AnicliImportDialog() {
     enabled: open,
     gcTime: 0,
   });
-  const error = useHeldError(preview);
+  // An opening is its own reading: what failed at another says nothing about it.
+  const error = useHeldError(preview, String(opening));
   const closing = useRef<HTMLButtonElement>(null);
   // Retry goes away with its box once the file could be read.
   const holding = useFocusAfter(() => closing.current);

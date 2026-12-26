@@ -245,6 +245,23 @@ it('offers an import only for what was read since the dialog was opened', async 
   expect(within(again).queryByRole('button', { name: /^Import/ })).toBeNull();
 });
 
+it('shows no failure of an earlier opening while it reads again', async () => {
+  let read: () => unknown = () => Promise.reject({ code: 'storage.io', retryable: true });
+  open(undefined, { history_import_anicli: () => read() });
+  const user = await press('Import history…');
+  const box = await dialog();
+  await within(box).findByRole('button', { name: 'Retry' });
+  await user.click(within(box).getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Import ani-cli history' })).toBeNull());
+
+  read = () => new Promise(() => {});
+  await user.click(screen.getByRole('button', { name: 'Import history…' }));
+
+  const again = await dialog();
+  expect(within(again).getByRole('status').textContent).toBe('Reading the history…');
+  expect(within(again).queryByRole('button', { name: 'Retry' })).toBeNull();
+});
+
 const nothing = { added: 0, updated: 0, episodes: 0 };
 
 it.each([
