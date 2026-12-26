@@ -239,7 +239,7 @@ All shortcuts work in keyboard and pointer modes. They are not remappable in 1.0
 | `Ctrl+K` or `/` | Focus search |
 | `Ctrl+1` … `Ctrl+5` | Home, Search, Watchlist, Downloads, History |
 | `Ctrl+,` | Settings |
-| `Alt+Left`, `Alt+Right` | History back, forward |
+| `Alt+Left`, `Alt+Right` | History back, forward. Not while a text field has focus: there, Alt (Option on macOS) and the arrows move the caret. Under an open dialog or menu, back closes it and forward does nothing |
 | `Shift+F10` or the Menu key | Options menu of the focused item |
 | `F11` | Fullscreen window |
 | `Ctrl+Q` | Quit (with the downloads prompt if needed) |

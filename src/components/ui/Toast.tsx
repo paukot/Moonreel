@@ -24,6 +24,10 @@ function ToastList() {
       <BaseToast.Root
         key={toast.id}
         toast={toast}
+        // Base UI closes the toast and lets the key go on, to Back.
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') event.preventDefault();
+        }}
         // A toast is a dialog, and a dialog needs a name: without a title, its text is one.
         aria-label={toast.title === undefined && typeof toast.description === 'string' ? toast.description : undefined}
         className="pointer-events-auto w-full rounded-md bg-surface-4 px-4 py-3 text-body text-text shadow-raised transition-opacity duration-(--duration-base) ease-standard data-ending-style:opacity-0 data-ending-style:ease-exit data-limited:hidden data-starting-style:opacity-0 light:border light:border-border"

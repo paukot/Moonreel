@@ -10,6 +10,12 @@ if (typeof document !== 'undefined') await startI18n('en');
 if (typeof window !== 'undefined') {
   window.matchMedia ??= (media) =>
     ({ media, matches: false, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList;
+  // Nor any layout, so nothing ever changes size.
+  window.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
 }
 
 // Testing Library only unmounts by itself when Vitest exposes its globals.

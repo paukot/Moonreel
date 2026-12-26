@@ -28,7 +28,11 @@ export function TopBar() {
         onSubmit={(event) => {
           event.preventDefault();
           const q = text.trim();
-          void navigate({ pathname: '/search', search: q ? `?${new URLSearchParams({ q })}` : '' });
+          void navigate(
+            { pathname: '/search', search: q ? `?${new URLSearchParams({ q })}` : '' },
+            // The same search again takes its own place in the history, or Back would seem dead.
+            { replace: pathname === '/search' && q === query },
+          );
         }}
       >
         <Input

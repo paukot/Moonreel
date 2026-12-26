@@ -195,6 +195,8 @@ it('searches from the field, and Back returns with the field as it was', async (
   await user.type(search(), 'sea & sky{Enter}');
   await waitFor(() => expect(router.state.location.search).toBe('?q=sea+%26+sky'));
 
+  // The keys belong to the field until it is left.
+  await user.keyboard('{Escape}');
   await user.keyboard('{Alt>}{ArrowLeft}{/Alt}');
   await waitFor(() => expect(router.state.location.search).toBe(''));
   expect((search() as HTMLInputElement).value).toBe('');

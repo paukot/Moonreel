@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { expectAccessible } from '../../test/axe';
 import { Button } from './Button';
 import { Dialog, DialogClose } from './Dialog';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 function open(props: { busy?: boolean; onOpenChange?: (open: boolean) => void } = {}) {
   render(
@@ -67,4 +72,40 @@ it('stays open on Escape while its work is in flight', async () => {
 
   expect(screen.getByRole('dialog')).toBeDefined();
   expect(onOpenChange).not.toHaveBeenCalledWith(false);
+});
+
+it('lets the keyboard scroll a text that does not fit, and still starts on a button', async () => {
+  // jsdom lays nothing out: say that the text is taller than its box.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      resized: () => void;
+      constructor(resized: () => void) {
+        this.resized = resized;
+      }
+      observe() {
+        this.resized();
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(900);
+  const user = userEvent.setup();
+  open();
+
+  await user.click(opener());
+
+  const description = await screen.findByText('Watched marks are kept.');
+  await waitFor(() => expect(description.getAttribute('tabindex')).toBe('0'));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Keep' })));
+});
+
+it('adds no tab stop for a text that fits', async () => {
+  const user = userEvent.setup();
+  open();
+
+  await user.click(opener());
+
+  expect((await screen.findByText('Watched marks are kept.')).getAttribute('tabindex')).toBeNull();
 });

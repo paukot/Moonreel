@@ -13,6 +13,17 @@ export function useHeadingFocus(): void {
     const sentOn = previous.current === '/' && navigation === 'REPLACE';
     previous.current = pathname;
     if (sentOn) return;
-    document.querySelector<HTMLElement>('h1')?.focus();
+    const focus = () => {
+      const heading = document.querySelector<HTMLElement>('h1');
+      heading?.focus();
+      return heading !== null;
+    };
+    if (focus()) return;
+    // A screen whose words are still loading has no heading yet.
+    const observer = new MutationObserver(() => {
+      if (focus()) observer.disconnect();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
   }, [pathname, navigation]);
 }

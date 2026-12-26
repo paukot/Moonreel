@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Back and "focus search" (docs/14-i18n-and-accessibility.md, Keyboard shortcuts). Layers
-// close themselves on Escape and keep the event, so what arrives here is Back.
+// come first: they close themselves on Escape and keep the event, and while a dialog or a
+// menu is open nothing here acts on the screen under it.
 import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { RAIL } from './rail';
@@ -19,6 +20,22 @@ const HISTORY_BUTTONS = new Map([
   [4, 1],
 ]);
 
+/** With Alt. */
+const HISTORY_KEYS = new Map([
+  ['ArrowLeft', -1],
+  ['ArrowRight', 1],
+]);
+
+// Toasts are dialogs too, but they are never marked open and block nothing.
+const layerIsOpen = () =>
+  document.querySelector(':is([role="dialog"], [role="alertdialog"], [role="menu"])[data-open]') !== null;
+
+/** Back, for the topmost layer: the Escape it closes on, so that a busy one stays. */
+const dismissTopLayer = () =>
+  (document.activeElement ?? document.body).dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+  );
+
 export function useShortcuts(): void {
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -28,13 +45,22 @@ export function useShortcuts(): void {
       if (event.defaultPrevented) return;
       const command = event.ctrlKey || event.metaKey;
       const typing = isTextField(event.target);
+      // In a text field, Alt (Option) and the arrows move the caret.
+      const step = event.altKey && !typing ? HISTORY_KEYS.get(event.key) : undefined;
+      // Caps Lock makes the key a capital.
+      const searchKey =
+        !event.altKey &&
+        ((command && !event.shiftKey && event.key.toLowerCase() === 'k') || (!command && !typing && event.key === '/'));
 
-      if (!event.altKey && ((command && event.key === 'k') || (!command && !typing && event.key === '/'))) {
-        if (focusSearch()) event.preventDefault();
-      } else if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      if (step !== undefined) {
         // A browser would move through its history a second time.
         event.preventDefault();
-        void navigate(event.key === 'ArrowLeft' ? -1 : 1);
+        if (!layerIsOpen()) void navigate(step);
+        else if (step === -1) dismissTopLayer();
+      } else if (layerIsOpen()) {
+        return;
+      } else if (searchKey) {
+        if (focusSearch()) event.preventDefault();
       } else if (event.key === 'Escape') {
         event.preventDefault();
         if (typing) event.target.blur();
@@ -43,18 +69,25 @@ export function useShortcuts(): void {
         } else void navigate(-1);
       }
     };
+    // Read on the way down too: the press itself may close a menu.
+    let pressedOverLayer = false;
     const onMouse = (event: MouseEvent) => {
       const step = HISTORY_BUTTONS.get(event.button);
       if (step === undefined) return;
       event.preventDefault();
-      if (event.type === 'mouseup') void navigate(step);
+      const layered = layerIsOpen();
+      if (event.type === 'mousedown') pressedOverLayer = layered;
+      else if (layered) {
+        if (step === -1) dismissTopLayer();
+      } else if (!pressedOverLayer) void navigate(step);
     };
 
     const events = new AbortController();
     const options = { signal: events.signal };
     window.addEventListener('keydown', onKey, options);
-    window.addEventListener('mousedown', onMouse, options);
-    window.addEventListener('mouseup', onMouse, options);
+    // Before the layers' own listeners.
+    window.addEventListener('mousedown', onMouse, { ...options, capture: true });
+    window.addEventListener('mouseup', onMouse, { ...options, capture: true });
     return () => events.abort();
   }, [navigate, pathname]);
 }
