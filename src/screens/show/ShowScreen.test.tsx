@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { emit } from '@tauri-apps/api/event';
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CatalogShow } from '../../api/bindings/CatalogShow';
@@ -15,10 +15,7 @@ import { usePlayerStore } from '../../features/player/store';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 
-afterEach(() => {
-  clearMocks();
-  vi.useRealTimers();
-});
+afterEach(() => clearMocks());
 
 const title = (name: string) => screen.findByRole('heading', { level: 1, name });
 const rows = async () => within(await screen.findByRole('list', { name: 'Episodes' })).getAllByRole('listitem');
@@ -353,6 +350,45 @@ it('stays where it is when a play gives the show its name', async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe('/show/1'));
   expect(area.scrollTop).toBe(900);
   expect(document.activeElement).toBe(row);
+});
+
+it('follows a play that finds another show, and keeps what is done there', async () => {
+  const kept = vi.fn(() => null);
+  // A session that tells nothing by itself: the mock's own would go on to name the old show.
+  installMocks({ player_play: () => 1, library_set_entry: kept });
+  const user = userEvent.setup();
+  const router = openApp('/show/1');
+  await user.click(playButton((await rows())[2]));
+
+  const found = { ...playingFixture, session_id: 1, anilist_id: 2, episode: '2.5' };
+  await act(() => emit('moonreel://player/state', found));
+
+  await title('The Lantern Keeper: Second Watch');
+  expect(router.state.location.pathname).toBe('/show/2');
+  expect(router.state.historyAction).toBe('REPLACE');
+  await user.click(screen.getByRole('button', { name: 'Add to watchlist' }));
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Planning' }));
+  await waitFor(() => expect(kept).toHaveBeenCalledWith({ anilistId: 2, patch: { status: 'planning' } }));
+  expect(usePlayerStore.getState().asked?.wish.show).toEqual({ anilist: 2 });
+
+  // The show it was taken for is still one to open.
+  await act(() => router.navigate('/show/1'));
+  await title('The Lantern Keeper');
+  expect(router.state.location.pathname).toBe('/show/1');
+});
+
+const pictures = () => document.querySelectorAll<HTMLImageElement>('header img');
+
+it('lets a picture that fails stay away, whichever fails after it', async () => {
+  installMocks({}, {}, scenario(['no-pictures']).pictures);
+  openApp('/show/1');
+  await title('The Lantern Keeper');
+  const [banner, art] = pictures();
+
+  fireEvent.error(banner);
+  fireEvent.error(art);
+
+  expect(pictures()).toHaveLength(0);
 });
 
 const poster = () => document.querySelector<HTMLImageElement>('header img');

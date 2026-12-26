@@ -13,6 +13,8 @@ import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
 import { showToast } from '../../components/ui/toasts';
 import { adoptShow } from './adopt';
+import { showKey } from './show';
+import { useShowStore } from './store';
 
 export function useShowActions(show: WantedShow) {
   const client = useQueryClient();
@@ -54,6 +56,10 @@ export function useShowActions(show: WantedShow) {
     remove: (forgetProgress: boolean) =>
       void keep((id) => commands.library_remove(id, { forget_progress: forgetProgress })),
     mark: (episodes: EpisodeNumber[], watched: boolean) =>
-      void keep((id) => commands.progress_set(id, episodes, watched)),
+      void keep((id) => {
+        // What the user takes the mark from is not offered back.
+        if (!watched) useShowStore.getState().decline(showKey({ anilist: id }), episodes);
+        return commands.progress_set(id, episodes, watched);
+      }),
   };
 }

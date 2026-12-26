@@ -16,6 +16,7 @@ import { settingsFixture } from './settings';
 interface Scenario {
   answers?: Answers;
   player?: PlayerScene;
+  pictures?: false;
 }
 
 const error = (code: string, params?: CommandError['params'], retryable = false): CommandError => ({
@@ -189,6 +190,7 @@ export const scenarios = {
       }),
     },
   },
+  'no-pictures': { pictures: false },
   quality: {
     answers: { settings_get_all: () => ({ ...settingsFixture, 'playback.quality': '1080' }) },
     player: { qualityFallback: true },
@@ -198,10 +200,11 @@ export const scenarios = {
 export type ScenarioName = keyof typeof scenarios;
 
 /** The parts of the named scenarios, those of a later one over those of an earlier one. */
-export function scenario(names: readonly string[]): { answers: Answers; player: PlayerScene } {
+export function scenario(names: readonly string[]): { answers: Answers; player: PlayerScene; pictures: boolean } {
   const chosen = names.map((name) => (scenarios as Record<string, Scenario>)[name] ?? {});
   return {
     answers: Object.assign({}, ...chosen.map((one) => one.answers)) as Answers,
     player: Object.assign({}, ...chosen.map((one) => one.player)) as PlayerScene,
+    pictures: chosen.every((one) => one.pictures !== false),
   };
 }

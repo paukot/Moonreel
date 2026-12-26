@@ -21,7 +21,12 @@ export type Answers = Record<string, (args: Record<string, unknown>) => unknown>
  * Puts a host in place that keeps its settings until the page is reloaded. A test replaces
  * single answers with `answers`, such as those of a scenario.
  */
-export function installMocks(answers: Answers = {}, player: PlayerScene = {}): void {
+export function installMocks(
+  answers: Answers = {},
+  player: PlayerScene = {},
+  /** False for pictures that do not load. */
+  pictures = true,
+): void {
   let settings = settingsFixture;
   const host = {
     app_bootstrap: (): Bootstrap => ({ version: '0.0.0-mock', settings, engine: engineStatusFixture }),
@@ -63,10 +68,11 @@ export function installMocks(answers: Answers = {}, player: PlayerScene = {}): v
   } satisfies Record<CommandName | 'plugin:window|show', (args: Record<string, unknown>) => unknown>;
 
   mockWindows('main');
-  // A browser has nothing that answers the image protocol: every picture is this one.
-  const internals = (window as unknown as { __TAURI_INTERNALS__: { convertFileSrc: () => string } })
+  // A browser has nothing that answers the image protocol: every picture is this one, or one
+  // of its own that nothing can draw.
+  const internals = (window as unknown as { __TAURI_INTERNALS__: { convertFileSrc: (path: string) => string } })
     .__TAURI_INTERNALS__;
-  internals.convertFileSrc = () => poster;
+  internals.convertFileSrc = (path) => (pictures ? poster : `data:,${encodeURIComponent(path)}`);
   const all: Answers = { ...host, ...answers };
   mockIPC((command, args) => all[command]((args ?? {}) as Record<string, unknown>), { shouldMockEvents: true });
 }

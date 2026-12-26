@@ -2,7 +2,7 @@
 // The episode list of a show page with what is done to it (docs/02, Show page, Episode
 // list).
 import { EllipsisVertical, Eye, EyeOff, ListChecks, Play, RotateCcw } from 'lucide-react';
-import { useState, type ReactNode, type Ref, type SubmitEvent } from 'react';
+import { useRef, useState, type ReactNode, type Ref, type SubmitEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CatalogEpisode } from '../../api/bindings/CatalogEpisode';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
@@ -40,6 +40,7 @@ export function EpisodesSection({
   episodes,
   instead,
   saved,
+  settled,
   progress,
   onPlay,
   onMark,
@@ -56,6 +57,8 @@ export function EpisodesSection({
   /** What stands where the list would be, while there is none. */
   instead: ReactNode;
   saved: readonly CatalogEpisode[];
+  /** Whether `saved` has come, so that what follows from it can be decided. */
+  settled: boolean;
   /** Of the list entry. Undefined for a show that is on no list. */
   progress: number | undefined;
 }) {
@@ -65,19 +68,24 @@ export function EpisodesSection({
   const listed = instead ? undefined : episodes;
   const picked = listed?.filter((episode) => chosen?.has(episode)) ?? [];
 
+  const select = useRef<HTMLButtonElement>(null);
+
   const markPicked = (watched: boolean) => {
     onMark(picked, watched);
     setChosen(null);
+    // The bar goes, with the button that has the focus.
+    select.current?.focus();
   };
 
   return (
     <section ref={ref} aria-labelledby="episodes" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-4">
-        <h2 id="episodes" className="text-title">
+        <h2 id="episodes" tabIndex={-1} className="text-title">
           {t('episodes')}
         </h2>
         {version}
         <Button
+          ref={select}
           variant="ghost"
           icon={<ListChecks />}
           disabled={!listed?.length}
@@ -103,16 +111,13 @@ export function EpisodesSection({
         </div>
       )}
 
-      {listed && progress !== undefined && (
-        <Offer show={show} episodes={listed} saved={saved} progress={progress} onMark={onMark} />
-      )}
-
       {instead ||
         (listed && (
           <List
             show={show}
             episodes={listed}
             saved={saved}
+            settled={settled}
             chosen={chosen}
             onChoose={(episode) => {
               const next = new Set(chosen);
@@ -123,6 +128,10 @@ export function EpisodesSection({
             onMark={onMark}
           />
         ))}
+
+      {listed && progress !== undefined && (
+        <Offer show={show} episodes={listed} saved={saved} progress={progress} onMark={onMark} />
+      )}
     </section>
   );
 }
@@ -143,19 +152,28 @@ function Offer({
 }) {
   const { t } = useTranslation('show');
   const declined = useShowStore((state) => state.declined[show]);
-  const missing = unwatchedBelow(episodes, saved, progress);
-  const asked = missing.join(' ');
-  if (missing.length === 0 || asked === declined) return null;
+  const offered = unwatchedBelow(episodes, saved, progress).filter((episode) => !declined?.has(episode));
+  if (offered.length === 0) return null;
 
+  // The question goes with its answer, and its buttons with it.
+  const answer = (change: () => void) => {
+    document.getElementById('episodes')?.focus();
+    change();
+  };
+
+  // Under the list and held in view, so that no row moves from under the pointer as it comes.
   return (
-    <div role="status" className="flex flex-wrap items-center gap-2 rounded-md bg-surface-2 p-3">
+    <div
+      role="status"
+      className="sticky bottom-4 flex flex-wrap items-center gap-2 rounded-md bg-surface-4 p-3 shadow-raised light:border light:border-border"
+    >
       <p className="me-auto">
-        {missing.length === 1
-          ? t('offer.one', { number: missing[0] })
-          : t('offer.many', { from: missing[0], to: missing[missing.length - 1] })}
+        {offered.length === 1
+          ? t('offer.one', { number: offered[0] })
+          : t('offer.many', { from: offered[0], to: offered[offered.length - 1] })}
       </p>
-      <Button onClick={() => onMark(missing, true)}>{t('offer.accept')}</Button>
-      <Button variant="ghost" onClick={() => useShowStore.getState().decline(show, asked)}>
+      <Button onClick={() => answer(() => onMark(offered, true))}>{t('offer.accept')}</Button>
+      <Button variant="ghost" onClick={() => answer(() => useShowStore.getState().decline(show, offered))}>
         {t('offer.dismiss')}
       </Button>
     </div>
@@ -166,6 +184,7 @@ function List({
   show,
   episodes,
   saved,
+  settled,
   chosen,
   onChoose,
   onPlay,
@@ -174,6 +193,7 @@ function List({
   show: string;
   episodes: EpisodeNumber[];
   saved: readonly CatalogEpisode[];
+  settled: boolean;
   chosen: ReadonlySet<EpisodeNumber> | null;
   onChoose: (episode: EpisodeNumber) => void;
 }) {
@@ -182,9 +202,13 @@ function List({
   const range = useShowStore((state) => state.ranges[show]);
   const [reveal, setReveal] = useState<{ key: string }>();
   const groups = Math.ceil(episodes.length / RANGE);
-  // Until one is chosen: the group that holds what would be played next.
+  // Until one is chosen: the group that held what would be played next as the list came. It
+  // stays, or a mark would take the list away from under the user.
+  const [first, setFirst] = useState<number>();
   const next = nextUp(episodes, saved)?.episode;
-  const current = Math.min(range ?? Math.floor(Math.max(0, episodes.indexOf(next ?? '')) / RANGE), groups - 1);
+  const ofNext = Math.floor(Math.max(0, episodes.indexOf(next ?? '')) / RANGE);
+  if (first === undefined && settled) setFirst(ofNext);
+  const current = Math.min(range ?? first ?? ofNext, groups - 1);
   const group = episodes.slice(current * RANGE, (current + 1) * RANGE);
 
   const row = (episode: EpisodeNumber) => {

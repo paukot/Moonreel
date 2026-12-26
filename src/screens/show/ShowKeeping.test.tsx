@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What the show page keeps about a show, and what it says of one in each of its states.
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
+import { commands } from '../../api/commands';
 import { installMocks } from '../../api/mocks';
 import { scenario } from '../../api/mocks/scenarios';
 import { openApp } from '../../test/app';
@@ -75,9 +76,75 @@ it('asks about earlier episodes once a later one is marked, and takes no for an 
   await user.click(within(await row(3)).getByRole('button', { name: 'Options for episode 3' }));
   await user.click(await screen.findByRole('menuitem', { name: 'Mark as watched' }));
 
-  expect(await screen.findByText('Mark episode 2 as watched too?')).toBeTruthy();
+  const offer = await screen.findByText('Mark episode 2 as watched too?');
+  // Under the list, so that no row moves from under the pointer as it comes.
+  const list = screen.getByRole('list', { name: 'Episodes' });
+  expect(list.compareDocumentPosition(offer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   await user.click(screen.getByRole('button', { name: 'Not now' }));
   expect(screen.queryByText('Mark episode 2 as watched too?')).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Episodes' }));
+});
+
+it('does not ask again about what it was told to leave, nor offer back an episode marked unwatched', async () => {
+  const { answers } = scenario(['long']);
+  installMocks(answers);
+  await commands.progress_set(1, ['1', '2', '3'], true);
+  await commands.progress_set(1, ['9'], true);
+  const user = userEvent.setup();
+  openApp('/show/1');
+  await screen.findByText('Mark episodes 4–8 as watched too?');
+  await user.click(screen.getByRole('button', { name: 'Not now' }));
+
+  await act(() => commands.progress_set(1, ['4'], true));
+  await waitFor(async () => expect((await row(3)).textContent).toContain('Watched'));
+  expect(screen.queryByText(/as watched too/)).toBeNull();
+
+  await user.click(within(await row(2)).getByRole('button', { name: 'Options for episode 3' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Mark as unwatched' }));
+  await waitFor(async () => expect((await row(2)).textContent).not.toContain('Watched'));
+  expect(screen.queryByText(/as watched too/)).toBeNull();
+});
+
+it('gives the focus to Select when a mark ends the select mode', async () => {
+  installMocks();
+  const user = userEvent.setup();
+  openApp('/show/1');
+  await rows();
+
+  await user.click(screen.getByRole('button', { name: 'Select' }));
+  await user.click(within(await row(1)).getByRole('checkbox'));
+  await user.click(screen.getByRole('button', { name: 'Mark watched' }));
+
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Select' }));
+});
+
+it('keeps the range it began with while episodes are marked', async () => {
+  const { answers } = scenario(['long']);
+  installMocks(answers);
+  openApp('/show/1');
+  await rows();
+
+  await act(() => commands.progress_set(1, ['100'], true));
+
+  expect(await screen.findByRole('button', { name: /Ep 101$/ })).toBeTruthy();
+  expect(screen.getByRole('tab', { name: '1–100' }).getAttribute('aria-selected')).toBe('true');
+});
+
+it.each(['the list is there', 'the list is still loading'])('runs one refresh at a time, while %s', async (when) => {
+  const loading = when !== 'the list is there';
+  const asked = vi.fn(({ refresh }: Record<string, unknown>) =>
+    refresh || loading ? new Promise(() => {}) : ['1', '2'],
+  );
+  installMocks({ engine_episodes: asked });
+  const user = userEvent.setup();
+  openApp('/show/1');
+  await title('The Lantern Keeper');
+  if (!loading) await user.click(screen.getByRole('button', { name: 'Refresh the episode list' }));
+
+  await user.click(screen.getByRole('button', { name: 'More' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Refresh' }));
+
+  expect(asked).toHaveBeenCalledTimes(loading ? 1 : 2);
 });
 
 it('puts a show on a list, and takes it off after asking', async () => {
@@ -168,6 +235,14 @@ it('says when a show that has not aired starts, in the place of the list', async
   expect(screen.getByRole('button', { name: 'Play' }).hasAttribute('disabled')).toBe(true);
   expect(screen.getByText('OVA · 2027 · Not yet aired · 1 episode · 24 min')).toBeTruthy();
   await expectAccessible();
+});
+
+it('says when it starts also where the source does not list it yet', async () => {
+  installMocks({ engine_episodes: () => Promise.reject({ code: 'engine.result_shifted', retryable: false }) });
+  openApp('/show/3');
+
+  expect(await screen.findByText(/^Starts on .*5/)).toBeTruthy();
+  expect(screen.queryByText('Not available from the current source.')).toBeNull();
 });
 
 it('says what is known of a show, and leads to those beside it', async () => {

@@ -137,13 +137,19 @@ function Show({ show }: { show: WantedShow }) {
   const unnamed = catalog.data && !info && !catalog.data.title && catalog.data.stale && !listing.isFetchedAfterMount;
   const notRefreshed = scope !== 'all' || refresh.variables === mode ? refresh.error : null;
   const failed = notRefreshed ?? (episodes.data ? null : episodes.error);
+  // One run against the source at a time, whichever control asks.
+  const refreshList = () => {
+    if (!refresh.isPending && !episodes.isFetching) refresh.mutate(mode);
+  };
   const start = (episode: EpisodeNumber, intent: Intent) => void play(client, { show, title, episode, mode }, intent);
   // The host answers with an error where there is no list. After a search of its own, a shifted
   // result is a show that the source does not have.
   const code = failed ? toIpcError(failed).code : undefined;
   const dubless = code === 'engine.no_episodes' && scope === 'all' && mode === 'dub';
-  // AniList says when, and the source has nothing yet.
-  const unaired = info?.status === 'NOT_YET_RELEASED' && (code === 'engine.no_episodes' || episodes.data?.length === 0);
+  // AniList says when, and the source has nothing yet: no episode of it, or not the show.
+  const unaired =
+    info?.status === 'NOT_YET_RELEASED' &&
+    (code === 'engine.no_episodes' || code === 'engine.result_shifted' || episodes.data?.length === 0);
   // The catalog is asked without the source, so it is told apart.
   const gone = catalog.error && toIpcError(catalog.error).code === 'engine.result_shifted';
   const searchAgain = () => void navigate(`/search?${new URLSearchParams({ q: catalog.data?.title ?? '' })}`);
@@ -167,15 +173,14 @@ function Show({ show }: { show: WantedShow }) {
     />
   ) : dubless ? (
     <p className="text-text-secondary">{t('no_dub')}</p>
+  ) : code === 'engine.no_episodes' ? (
+    // Nothing has failed: there is nothing yet.
+    <p className="text-text-secondary">{errorText(toIpcError(failed)).body}</p>
   ) : failed ? (
     <LoadError
       error={failed}
-      onAction={
-        code === 'engine.no_episodes'
-          ? undefined
-          : // What failed is what is done again, a refresh past the cache too.
-            () => (notRefreshed ? refresh.mutate(mode) : void episodes.refetch())
-      }
+      // What failed is what is done again, a refresh past the cache too.
+      onAction={() => (notRefreshed ? refresh.mutate(mode) : void episodes.refetch())}
     />
   ) : !episodes.data ? (
     <Waiting>
@@ -250,7 +255,7 @@ function Show({ show }: { show: WantedShow }) {
               anilist={catalog.data?.anilist_id ?? null}
               onRefresh={() => {
                 if ('anilist' in show) void listing.refetch();
-                refresh.mutate(mode);
+                refreshList();
               }}
             />
           </div>
@@ -285,12 +290,13 @@ function Show({ show }: { show: WantedShow }) {
             icon={<RefreshCw />}
             loading={refresh.isPending}
             disabled={!loaded && !episodes.isError}
-            onClick={() => refresh.mutate(mode)}
+            onClick={refreshList}
           />
         }
         episodes={episodes.data}
         instead={instead}
         saved={catalog.data?.episodes ?? []}
+        settled={!catalog.isPending}
         progress={catalog.data?.library?.progress}
         onPlay={start}
         onMark={actions.mark}

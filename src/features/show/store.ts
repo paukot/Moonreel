@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What was chosen or found out about a show while the app runs.
 import { create } from 'zustand';
+import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
 import type { Mode } from '../../api/bindings/Mode';
 
 interface ShowState {
@@ -10,12 +11,20 @@ interface ShowState {
   dubMissing: Partial<Record<string, boolean>>;
   /** The group of episodes of a long list that was chosen, by show. */
   ranges: Partial<Record<string, number>>;
-  /** The earlier episodes that were asked about and left as they are, by show. */
-  declined: Partial<Record<string, string>>;
+  /** The episodes that are not asked about: left as they are, or marked unwatched. By show. */
+  declined: Partial<Record<string, ReadonlySet<EpisodeNumber>>>;
   setMode: (show: string, mode: Mode) => void;
   setDubMissing: (show: string, missing: boolean) => void;
   setRange: (show: string, range: number) => void;
-  decline: (show: string, episodes: string) => void;
+  decline: (show: string, episodes: readonly EpisodeNumber[]) => void;
+  /** A show goes on under another name: what was kept under the old one moves there. */
+  rename: (from: string, to: string) => void;
+}
+
+function moved<T>(by: Partial<Record<string, T>>, from: string, to: string): Partial<Record<string, T>> {
+  if (!(from in by)) return by;
+  const { [from]: kept, ...others } = by;
+  return { ...others, [to]: kept };
 }
 
 export const useShowStore = create<ShowState>()((set) => ({
@@ -26,5 +35,15 @@ export const useShowStore = create<ShowState>()((set) => ({
   setMode: (show, mode) => set(({ modes }) => ({ modes: { ...modes, [show]: mode } })),
   setDubMissing: (show, missing) => set(({ dubMissing }) => ({ dubMissing: { ...dubMissing, [show]: missing } })),
   setRange: (show, range) => set(({ ranges }) => ({ ranges: { ...ranges, [show]: range } })),
-  decline: (show, episodes) => set(({ declined }) => ({ declined: { ...declined, [show]: episodes } })),
+  decline: (show, episodes) =>
+    set(({ declined }) => ({
+      declined: { ...declined, [show]: new Set([...(declined[show] ?? []), ...episodes]) },
+    })),
+  rename: (from, to) =>
+    set(({ modes, dubMissing, ranges, declined }) => ({
+      modes: moved(modes, from, to),
+      dubMissing: moved(dubMissing, from, to),
+      ranges: moved(ranges, from, to),
+      declined: moved(declined, from, to),
+    })),
 }));

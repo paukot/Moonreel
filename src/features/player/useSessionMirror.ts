@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Follows the host's session and does what a change in it asks of the page.
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+import type { AnilistId } from '../../api/bindings/AnilistId';
 import type { EngineStatus } from '../../api/bindings/EngineStatus';
 import type { NextOffer } from '../../api/bindings/NextOffer';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
@@ -10,7 +12,7 @@ import { onHostEvent } from '../../api/events';
 import { noticeText } from '../../app/errorText';
 import { showToast } from '../../components/ui/toasts';
 import { adoptShow } from '../show/adopt';
-import { episodesKey, showKey } from '../show/show';
+import { episodesKey, showKey, showPath } from '../show/show';
 import { useShowStore } from '../show/store';
 import { usePlayerStore } from './store';
 
@@ -24,16 +26,20 @@ function wishOf(snapshot: PlayerSnapshot) {
 }
 
 /**
- * A resolve gives a show without an AniList ID one, and its local ID is gone from then on. The
- * session keeps the request's show, so the page moves it.
+ * A resolve gives a show without an AniList ID one, or corrects a match that was wrong
+ * (docs/08). The session keeps the request's show, so the page moves it.
  */
-function follow(client: QueryClient, snapshot: PlayerSnapshot): void {
+function follow(client: QueryClient, snapshot: PlayerSnapshot, corrected: (from: AnilistId, to: AnilistId) => void) {
   const wish = wishOf(snapshot);
   const id = snapshot.anilist_id;
-  if (!wish || id === null || !('local' in wish.show)) return;
-  const local = wish.show.local;
-  adoptShow(client, local, id);
+  if (!wish || id === null) return;
+  // The local ID is gone from then on.
+  if ('local' in wish.show) return adoptShow(client, wish.show.local, id);
+  const from = wish.show.anilist;
+  if (from === id) return;
   usePlayerStore.setState({ asked: { session: snapshot.session_id, wish: { ...wish, show: { anilist: id } } } });
+  useShowStore.getState().rename(showKey(wish.show), showKey({ anilist: id }));
+  corrected(from, id);
 }
 
 /** What 10 asks of the page for an error of a play. */
@@ -67,8 +73,20 @@ function tellQuality(snapshot: PlayerSnapshot): void {
 
 export function useSessionMirror(): void {
   const client = useQueryClient();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const address = useRef(pathname);
+  useEffect(() => {
+    address.current = pathname;
+  }, [pathname]);
 
   useEffect(() => {
+    // Only the page that is open goes over to the other show: the one it was taken for is a
+    // show of its own, which a later visit may want.
+    const corrected = (from: AnilistId, to: AnilistId) => {
+      if (address.current !== showPath({ anilist: from })) return;
+      void navigate(showPath({ anilist: to }), { replace: true, state: { sameShow: showKey({ anilist: from }) } });
+    };
     // The toast comes once for an episode.
     let toldQuality = '';
     let told = false;
@@ -78,7 +96,7 @@ export function useSessionMirror(): void {
         // A reloaded page has not heard of an offer: the snapshot holds it too.
         offer: snapshot.state === 'ended' ? (offer ?? running(snapshot.next_offer)) : null,
       }));
-      follow(client, snapshot);
+      follow(client, snapshot, corrected);
       if (snapshot.state === 'error') recover(client, snapshot);
       const file = `${snapshot.session_id}/${snapshot.episode}`;
       if (snapshot.quality_fallback && snapshot.quality && file !== toldQuality) {
@@ -115,5 +133,5 @@ export function useSessionMirror(): void {
     return () => {
       for (const listener of listening) listener.then((stop) => stop()).catch(() => undefined);
     };
-  }, [client]);
+  }, [client, navigate]);
 }

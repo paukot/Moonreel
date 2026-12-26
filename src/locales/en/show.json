@@ -55,6 +55,7 @@
   "score": "★ {{score}}",
   "airs": "Episode {{episode}} airs {{when}}",
   "starts_on": "Starts on {{date}}",
+  "starts_in": "Starts in {{date}}",
   "not_aired": "Not yet aired",
   "genres": "Genres",
   "synopsis": "Synopsis",

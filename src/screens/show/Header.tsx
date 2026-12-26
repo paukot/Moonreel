@@ -18,15 +18,16 @@ export function Header({
   color?: string;
   children: ReactNode;
 }) {
-  // Which address failed, so that a new one is tried again.
-  const [failed, setFailed] = useState<string>();
-  const shown = poster === failed ? undefined : poster;
+  // The addresses that failed, so that a new one is tried and no old one again.
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
+  const fail = (address: string) => setFailed((before) => new Set(before).add(address));
+  const shown = poster && failed.has(poster) ? undefined : poster;
   return (
     <header className="flex flex-col gap-4">
       {/* Above the text, not behind it: nothing is written on a picture. */}
-      {banner && banner !== failed && (
+      {banner && !failed.has(banner) && (
         <div aria-hidden="true" className="h-40 overflow-hidden rounded-lg bg-surface-2">
-          <img src={banner} alt="" className="size-full object-cover opacity-60" onError={() => setFailed(banner)} />
+          <img src={banner} alt="" className="size-full object-cover opacity-60" onError={() => fail(banner)} />
         </div>
       )}
       <div className="flex gap-6">
@@ -37,7 +38,7 @@ export function Header({
           style={shown ? { backgroundColor: color } : undefined}
         >
           {shown ? (
-            <img src={shown} alt="" className="size-full object-cover" onError={() => setFailed(shown)} />
+            <img src={shown} alt="" className="size-full object-cover" onError={() => fail(shown)} />
           ) : (
             art && <span className="line-clamp-4 p-3 text-center text-label wrap-anywhere">{art}</span>
           )}

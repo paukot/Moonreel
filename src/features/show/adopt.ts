@@ -19,8 +19,14 @@ export function adoptShow(client: QueryClient, localId: LocalId, anilistId: Anil
   }
   const catalog = client.getQueryData(catalogQuery(from).queryKey);
   if (catalog) client.setQueryData(catalogQuery(to).queryKey, catalog);
-  const mode = useShowStore.getState().modes[showKey(from)];
-  if (mode) useShowStore.getState().setMode(showKey(to), mode);
-  // The show page follows this to the new address.
-  usePlayerStore.setState(({ named }) => ({ named: { ...named, [localId]: anilistId } }));
+  useShowStore.getState().rename(showKey(from), showKey(to));
+  usePlayerStore.setState(({ named, asked }) => ({
+    // The show page follows this to the new address.
+    named: { ...named, [localId]: anilistId },
+    // The player bar plays what was asked again, and by now the local ID is gone.
+    asked:
+      asked && 'local' in asked.wish.show && asked.wish.show.local === localId
+        ? { ...asked, wish: { ...asked.wish, show: to } }
+        : asked,
+  }));
 }

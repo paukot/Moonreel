@@ -90,5 +90,8 @@ export function startsOn(info: ShowInfo): string {
     timeZone: 'UTC',
   };
   const date = new Date(Date.UTC(from, (month || 1) - 1, day || 1));
-  return i18next.t('show:starts_on', { date: new Intl.DateTimeFormat(i18next.language, format).format(date) });
+  // A day is started "on", a month or a year "in": a sentence of its own for a translator.
+  return i18next.t(day ? 'show:starts_on' : 'show:starts_in', {
+    date: new Intl.DateTimeFormat(i18next.language, format).format(date),
+  });
 }
