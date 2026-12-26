@@ -1,0 +1,256 @@
+# 11. Platforms and packaging
+
+Decisions: platforms [D4](17-decisions.md), distribution [D3](17-decisions.md), Windows
+shell [G10](17-decisions.md), managed tools [G11](17-decisions.md).
+
+Tauri packaging facts below were read from Tauri 2's documentation on 2026-12-25. Facts
+about third-party download pages (which builds exist, their file names) are from memory
+and must be checked when the manifest is first written; they are marked **check**.
+
+## Support matrix
+
+| Platform | Tier | Shipped as | WebView | In-window player phase |
+|---|---|---|---|---|
+| Linux x86-64 (glibc 2.35+) | 1 | AppImage, `.deb`, `.rpm`, AUR | WebKitGTK 4.1 (bundled in the AppImage, system for packages) | 6b |
+| Windows 10 21H2+ and 11, x64 | 1 | NSIS installer, portable zip | WebView2 (bootstrapper embedded in the installer) | 6a |
+| macOS 12+, Apple Silicon and Intel | 1 | Universal `.dmg` | WKWebView | 6c |
+| Steam Deck (SteamOS 3) | 1, as a named target of the Linux build | AppImage | bundled | 6b |
+| Linux arm64 | 2 | AppImage, `.deb` when CI allows | as x86-64 | 6b |
+| FreeBSD, NetBSD | 3: builds from source, untested | none | WebKitGTK from ports | none planned |
+
+Tier 1 means: built by CI for every release, the release checklist
+([15](15-testing.md#release-checklist)) is run on it, and bugs block a release. Tier 2:
+built by CI, bugs do not block. Tier 3: documented, patches welcome.
+
+## What each platform needs at run time
+
+| Need | Linux | Windows | macOS |
+|---|---|---|---|
+| POSIX shell, sed, grep and friends | System | Git for Windows: found, or downloaded by Moonreel | System |
+| curl | System (`curl` package) | From Git for Windows, else `System32\curl.exe` | System |
+| curl-impersonate (optional) | Managed download or system | Managed download (**check** that a Windows build with the names ani-cli looks for exists) | Managed download |
+| mpv (external player) | System package, Flatpak, or the copy inside the AppImage | Managed download or found | Managed download, found, or IINA |
+| libmpv (in-window player) | System `libmpv.so.2` for packages; bundled in the AppImage | Bundled `libmpv-2.dll` | Bundled `libmpv.2.dylib` |
+| yt-dlp | System or managed | Managed or found | Managed or found |
+| ffmpeg (and ffprobe) | System or managed | Managed or found | Managed or found |
+| VLC, Syncplay, IINA | Found only; never installed by Moonreel | Same | Same |
+| Keychain | Secret Service (optional) | Credential Manager | Keychain |
+
+## Tools
+
+How `crates/tools` finds, installs and checks external programs.
+
+### Discovery
+
+For each tool, in this order; the first that passes the version check wins:
+
+1. The path set by the user in settings.
+2. The system: `PATH`, then the known places in the table below.
+3. Moonreel's managed copy in `<data>/tools/<tool>/<version>/`.
+4. A copy bundled inside the app (AppImage: the `mpv` executable).
+
+System copies come before managed ones ([G11](17-decisions.md)) so that a tool the user
+keeps up to date is the one used. `libmpv` for the in-window player is not discovered
+this way: it is always the library the app was linked against or carries (the row in the
+table above).
+
+Known places:
+
+| Tool | Extra places checked |
+|---|---|
+| sh (Windows) | Registry `HKLM\SOFTWARE\GitForWindows` → `InstallPath`, then `HKCU`; `%ProgramFiles%\Git`, `%LocalAppData%\Programs\Git`; Scoop (`%USERPROFILE%\scoop\apps\git\current`). Within an install: `usr\bin\sh.exe`, then `bin\sh.exe` |
+| mpv | Windows: `%ProgramFiles%\mpv`, Scoop and Chocolatey shims. macOS: `/opt/homebrew/bin`, `/usr/local/bin`, `/Applications/mpv.app/Contents/MacOS/mpv`. Linux: Flatpak `io.mpv.Mpv` (system and user installs) |
+| IINA | `/Applications/IINA.app/Contents/MacOS/iina-cli` |
+| VLC | Windows: `%ProgramFiles%\VideoLAN\VLC\vlc.exe`. macOS: `/Applications/VLC.app/Contents/MacOS/VLC` |
+| Syncplay | See [05](05-player.md#launch-only-back-ends-vlc-syncplay-custom) |
+| yt-dlp, ffmpeg, ffprobe | Homebrew paths on macOS; Scoop and Chocolatey shims on Windows |
+| curl-impersonate | The names ani-cli 5.2.4 looks for: `curl_firefox135`, `curl_chrome136`, `curl_chrome116`, `curl_ff117` |
+
+A macOS app started from Finder does not inherit the shell's `PATH`, so the known places
+matter there.
+
+Version checks: run `<tool> --version` (5-second limit) and parse the first line.
+
+| Tool | Minimum | Why |
+|---|---|---|
+| mpv | 0.35 | JSON IPC features used in [05](05-player.md#protocol). Spike S4 passed them on 0.34.1 to 0.42; nothing older was tried |
+| libmpv | client API 2.0 (`libmpv.so.2`) | Render API |
+| yt-dlp | 2024.01.01 | `--progress-template` and stable HLS fragment retry behaviour |
+| ffmpeg | 5.0 | `-extension_picky` exists only from 7.1; Moonreel passes it only when the version has it |
+| Git for Windows | 2.40 | Arbitrary recent floor |
+
+Results are cached for the session and refreshed when the Tools page opens, when a tool
+fails to start, and at app start.
+
+### Managed installs
+
+[G11](17-decisions.md): a missing tool is offered as a per-user download.
+
+1. The signed engine manifest ([12](12-updates.md#the-manifest)) lists, per tool, OS and
+   architecture: version, URLs, SHA-256, size, archive type, and the path of the
+   executable inside the archive.
+2. Moonreel downloads to `<data>/tools/.partial/`, verifies the SHA-256, unpacks into
+   `<data>/tools/<tool>/<version>/`, marks files executable (Unix), runs the version
+   check, then records the tool.
+3. A failed checksum deletes the file and tries the next URL.
+4. Old versions are removed after the new one passes its check.
+5. Nothing is installed system-wide, nothing needs administrator rights, and "Remove" on
+   the Tools page deletes the folder.
+
+Moonreel never runs a tool's own self-updater (`yt-dlp -U` is never called).
+
+| Tool | Windows | macOS | Linux |
+|---|---|---|---|
+| Shell runtime | Git for Windows' portable build from its official releases (**check**: whether the smaller "MinGit" has everything ani-cli needs, spike S3) | not needed | not needed |
+| mpv | A build linked from mpv's own installation page (**check** which, and pin by checksum) | Same (**check**) | Not managed: package manager command shown; AppImage carries its own |
+| yt-dlp | `yt-dlp.exe` from yt-dlp's releases | `yt-dlp_macos` | `yt-dlp_linux` (and `yt-dlp_linux_aarch64`) |
+| ffmpeg + ffprobe | A static GPL build linked from ffmpeg.org's download page (**check** which) | Same (**check**) | Same (**check**), or the package manager |
+| curl-impersonate | Release archive of the fork that ships the names above (**check**) | Same | Same |
+
+Archive handling: `.zip`, `.tar.gz` and `.tar.xz` are unpacked in-process with the crates
+in [19](19-stack.md#rust); `.7z` needs one more crate, which 19 adds when a pinned tool
+ships as 7z. Entries with absolute paths or `..` are rejected. The Git for Windows
+portable build is a self-extracting 7-Zip archive; Moonreel unpacks it as an archive and
+does not run it (if the library cannot read it, the fallback is to run the extractor
+with its documented silent flags; spike S3 decides).
+
+### Linux package commands
+
+Shown on the setup and Tools pages instead of an Install button when the system package
+manager is the right source. Detection reads `/etc/os-release` (`ID`, `ID_LIKE`).
+
+| Family | Command shown |
+|---|---|
+| Arch, CachyOS, Manjaro, SteamOS desktop | `sudo pacman -S --needed mpv yt-dlp ffmpeg` |
+| Debian, Ubuntu, Mint | `sudo apt install mpv yt-dlp ffmpeg` |
+| Fedora | `sudo dnf install mpv yt-dlp ffmpeg` (ffmpeg may need RPM Fusion; the page says so) |
+| openSUSE | `sudo zypper install mpv yt-dlp ffmpeg` |
+| Other | The three program names and a link to each project's install page |
+
+On SteamOS the root file system is read-only by default, so the AppImage and managed
+downloads are the supported path there; the pacman line is not shown.
+
+## Packages
+
+### Linux
+
+| Package | Built by | Updated by | Notes |
+|---|---|---|---|
+| AppImage | CI, on the oldest supported Ubuntu LTS runner (glibc baseline) | The in-app updater | Self-contained for playback: carries WebKitGTK, libmpv and an `mpv` executable with their libraries. Downloads still need yt-dlp and ffmpeg (managed). |
+| `.deb` | CI | The user (`apt`); the app only announces new versions | Depends: `libwebkit2gtk-4.1-0`, `libgtk-3-0`, `libmpv2`, `curl`. Recommends: `mpv`, `yt-dlp`, `ffmpeg`. |
+| `.rpm` | CI | The user | Requires: `webkit2gtk4.1`, `gtk3`, `mpv-libs`, `curl`. Recommends: `mpv`, `yt-dlp`, `ffmpeg`. |
+| AUR `moonreel` | PKGBUILD building from the release tag | AUR helper | depends: `webkit2gtk-4.1 gtk3 mpv curl`; optdepends: `yt-dlp`, `ffmpeg`, `syncplay`, `vlc`; makedepends: `rust nodejs npm` |
+| AUR `moonreel-bin` | PKGBUILD repackaging the release `.deb` | AUR helper | Same run-time dependencies |
+
+The tray icon ([G16](17-decisions.md)) also needs the distribution's appindicator library
+at run time. Add it to each package's dependencies (**check** the package name per
+distribution; the build package is `libayatana-appindicator3-dev`).
+
+- Bundling `mpv` and its libraries into the AppImage is done at build time from the build
+  image's packages with the AppImage tooling Tauri uses; the size cost (tens of MB) is
+  accepted for "one file, works on a Steam Deck" (design decision G21).
+- The AppImage sets no global state. The `moonreel://` scheme is registered at first run
+  ([08](08-metadata-and-trackers.md#sign-in-flow-in-the-app)) by the deep-link plugin's
+  `register_all()` ([19](19-stack.md#rust)), which writes a desktop file under
+  `~/.local/share/applications/` with `MimeType=x-scheme-handler/moonreel;` pointing at
+  the AppImage's current path. It is run again when the path changes. The file's exact
+  name is the plugin's (**check**).
+- Wayland and X11 are both supported. No `GDK_BACKEND` is forced. Known WebKitGTK
+  problems with some GPU drivers are handled by documenting
+  `WEBKIT_DISABLE_DMABUF_RENDERER=1` in troubleshooting, not by setting it for everyone.
+
+### Windows
+
+| Package | Notes |
+|---|---|
+| NSIS installer (`Moonreel_<version>_x64-setup.exe`) | Per-user install (Tauri's default: no administrator prompt, installs under `%LOCALAPPDATA%`). WebView2 bootstrapper embedded (`webviewInstallMode: embedBootstrapper`). Registers the `moonreel://` scheme and an uninstaller. Updated by the in-app updater. |
+| Portable zip | The executable, `libmpv-2.dll` (from P6 on), resources and an empty file `moonreel.portable`. When that file sits beside the executable, data, cache and logs live in `.\data\` instead of `%APPDATA%`. Needs WebView2 already present (true on Windows 11 and updated Windows 10). No in-app updater: it announces new versions with a link. Registers the deep-link scheme for the current user at first run. |
+
+- Unsigned ([D3](17-decisions.md)): SmartScreen shows "Windows protected your PC". The
+  download page and README show the two clicks ("More info" → "Run anyway") and publish
+  SHA-256 sums for every file.
+- No MSI is produced.
+- All subprocesses start without a console window ([03](03-architecture.md#process-and-threading-model)).
+
+### macOS
+
+| Package | Notes |
+|---|---|
+| Universal `.dmg` | One app for Apple Silicon and Intel (`--target universal-apple-darwin`). Ad-hoc signed (`bundle.macOS.signingIdentity: "-"`), which Apple Silicon requires for any code to run; not notarised. Updated by the in-app updater. |
+
+- Gatekeeper blocks the first launch. The README shows the steps: open the app once,
+  then System Settings → Privacy & Security → "Open Anyway". (On macOS 15 and later the
+  older right-click → Open shortcut no longer works; **check** at release time.)
+- `Info.plist` declares the `moonreel` URL scheme.
+- Managed tools downloaded by the app are not quarantined, because Moonreel does not opt
+  in to file quarantine; they are still checked against the manifest's checksums.
+- Bundled `libmpv.2.dylib` and its dependent libraries are copied into
+  `Contents/Frameworks` with their install names rewritten, for both architectures
+  (P6, part c).
+
+### Steam Deck
+
+- Install: download the AppImage in Desktop Mode, make it executable, "Add to Steam" as
+  a non-Steam game. The README has pictures for these four steps.
+- In Gaming Mode the app runs under gamescope at 1280×800, fullscreen, with Steam Input
+  presenting a standard gamepad. Controller mode starts automatically
+  ([02](02-screens-and-flows.md#controller-mode)). Detection: environment variable
+  `SteamDeck=1` or `SteamGamepadUI=1` (**check** in spike S18).
+- No Secret Service in Gaming Mode: tokens use the file fallback
+  ([07](07-data-and-storage.md#secrets)).
+- Browser sign-in for trackers needs a browser, which Gaming Mode lacks. The tracker page
+  detects this and says "Connect trackers in Desktop Mode"; Kitsu's form works anywhere.
+- Default download folder is on the internal drive; the folder picker can choose an SD
+  card.
+
+### BSD
+
+Not packaged. `docs/` will carry a short build note in P9: install Rust, Node, the
+WebKitGTK 4.1 port, mpv, yt-dlp, ffmpeg; `npm ci && npm run tauri build`. The
+updater and managed tool downloads are disabled at build time on these targets (Cargo
+feature `managed-downloads` off), because no prebuilt tools exist for them. Whether Tauri
+builds cleanly on FreeBSD is spike S14.
+
+## Build
+
+| | |
+|---|---|
+| Toolchain | Rust (pinned in `rust-toolchain.toml`), Node 24 (pinned in `.nvmrc`), npm. Versions: [19](19-stack.md#toolchain) |
+| Linux build packages | Debian family: `libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libayatana-appindicator3-dev librsvg2-dev libudev-dev pkg-config`, plus `libmpv-dev`. `libssl-dev` from Tauri's usual list is left out: no crate links OpenSSL ([19](19-stack.md#dependencies-and-the-supply-chain)) |
+| Windows build needs | MSVC build tools, WebView2 (present on CI runners), the libmpv development files fetched by a build script by checksum |
+| macOS build needs | Xcode command-line tools, both Rust targets, libmpv for both architectures |
+| Commands | `npm ci`, `npm run tauri dev`, `npm run tauri build`. Cargo runs with `--locked` |
+
+Identifiers read at build time ([08](08-metadata-and-trackers.md#client-identifiers)):
+
+| Variable | Needed for | If absent |
+|---|---|---|
+| `MOONREEL_ANILIST_CLIENT_ID` | Built-in AniList sign-in | The committed default is used |
+| `MOONREEL_MAL_CLIENT_ID` | Built-in MyAnimeList sign-in (CI secret) | MyAnimeList offers only "Use my own client ID". This is the case for source builds, including the AUR source package |
+| `MOONREEL_DISCORD_APP_ID` | Discord presence | The committed default is used |
+
+Cargo features of `moonreel-desktop`:
+
+| Feature | Default | Effect |
+|---|---|---|
+| `embedded-player` | on from the phase that ships it per OS | Links libmpv and builds the in-window back end |
+| `managed-downloads` | on | Compiles in the app updater and managed tool installs. Off for BSD builds, and available to any packager who wants a build that downloads no programs. What the updater actually does is decided at run time by the install kind (below), because the `.deb`, `.rpm` and AppImage carry the same binary. |
+| `bundled-engine` | on | Includes one engine pack in the app resources, fetched at build time by commit and checksum ([G12](17-decisions.md)) |
+
+CI (public GitHub Actions) builds every package on tags and runs the checks in
+[15](15-testing.md#ci). The app updater's signing key is a CI secret; the engine
+manifest key never touches CI ([12](12-updates.md#keys)).
+
+## Install kinds
+
+The app must know how it was installed, because update behaviour differs.
+
+| Kind | Detected by | Updater | Managed tools |
+|---|---|---|---|
+| `appimage` | `APPIMAGE` environment variable | in-app | yes |
+| `nsis` | Uninstall registry key for the running path | in-app | yes |
+| `portable` | `moonreel.portable` beside the executable | announce only | yes |
+| `dmg` | macOS bundle | in-app | yes |
+| `system` (deb, rpm, AUR, source) | None of the above | announce only | Package-manager command shown first; a managed download is the second choice for yt-dlp, ffmpeg and curl-impersonate, and is never offered for mpv |
+
+The kind is shown in Settings → About and written into the diagnostics bundle.

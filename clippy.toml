@@ -1,0 +1,15 @@
+# The lints in [workspace.lints] also fire in test code; these switch them off there.
+allow-dbg-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-print-in-tests = true
+allow-unwrap-in-tests = true
+
+# Every request goes through the allow-list in crates/common/src/http.rs (docs/15-testing.md).
+disallowed-types = [
+    { path = "reqwest::Client", reason = "use moonreel_common::http::HttpClient" },
+    { path = "reqwest::ClientBuilder", reason = "use moonreel_common::http::HttpClient" },
+]
+disallowed-methods = [
+    { path = "reqwest::get", reason = "use moonreel_common::http::HttpClient" },
+]

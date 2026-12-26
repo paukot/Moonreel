@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// One wrapper per command of the host, under the command's own name, written by hand.
+import type { CommandName } from '../commands.generated';
+import { appCommands } from './app';
+import { settingsCommands } from './settings';
+
+// Fails the type check when a command has no wrapper. A wrapper without a command fails in
+// its own file, which may hold command names only.
+export const commands = { ...appCommands, ...settingsCommands } satisfies Record<CommandName, unknown>;

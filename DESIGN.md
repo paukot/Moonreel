@@ -1,0 +1,544 @@
+---
+version: alpha
+name: Moonlit
+description: >
+  Moonreel's design system. A quiet night-sky interface: blue-black surfaces, one pale
+  moon-gold accent, soft corners, cover art as the only strong colour. Built for a mouse,
+  a keyboard and a controller on a sofa.
+colors:
+  canvas: "#0C1018"
+  surface-1: "#121722"
+  surface-2: "#151B26"
+  surface-3: "#182030"
+  surface-4: "#1F2A3D"
+  selected: "#24304A"
+  border: "#263247"
+  border-strong: "#3A4A66"
+  control-border: "#5B6B88"
+  text: "#E6EAF2"
+  text-secondary: "#A7B1C4"
+  text-muted: "#8B98AE"
+  text-disabled: "#5E6A80"
+  accent: "#E9D8A6"
+  accent-hover: "#F3E6BF"
+  accent-pressed: "#D9C68F"
+  accent-subtle: "#E9D8A61F"
+  on-accent: "#231D0B"
+  info: "#8FB4FF"
+  success: "#7BD8A8"
+  warning: "#F2C063"
+  danger: "#FF8A8A"
+  on-danger: "#2B0B0B"
+  focus: "#E9D8A6"
+  scrim: "#05070CB8"
+  video: "#000000"
+  light:
+    canvas: "#F5F6F9"
+    surface-1: "#EEF0F5"
+    surface-2: "#FFFFFF"
+    surface-3: "#E9ECF2"
+    surface-4: "#FFFFFF"
+    selected: "#E3E7F0"
+    border: "#D5DAE3"
+    border-strong: "#B8C0CE"
+    control-border: "#7C8799"
+    text: "#151A24"
+    text-secondary: "#4A5568"
+    text-muted: "#5E6A7E"
+    text-disabled: "#9AA3B2"
+    accent: "#7A5F12"
+    accent-hover: "#6A520E"
+    accent-pressed: "#5A450B"
+    accent-subtle: "#7A5F121F"
+    on-accent: "#FFFFFF"
+    info: "#1F5FD1"
+    success: "#17794A"
+    warning: "#8A5A00"
+    danger: "#B3261E"
+    on-danger: "#FFFFFF"
+    focus: "#7A5F12"
+    scrim: "#151A2466"
+typography:
+  display:
+    fontFamily: Manrope
+    fontSize: 32px
+    fontWeight: 700
+    lineHeight: 40px
+    letterSpacing: -0.01em
+  title-lg:
+    fontFamily: Manrope
+    fontSize: 24px
+    fontWeight: 700
+    lineHeight: 32px
+    letterSpacing: -0.01em
+  title:
+    fontFamily: Manrope
+    fontSize: 20px
+    fontWeight: 600
+    lineHeight: 28px
+  heading:
+    fontFamily: Manrope
+    fontSize: 16px
+    fontWeight: 600
+    lineHeight: 24px
+  body:
+    fontFamily: Manrope
+    fontSize: 14px
+    fontWeight: 500
+    lineHeight: 20px
+  body-lg:
+    fontFamily: Manrope
+    fontSize: 16px
+    fontWeight: 500
+    lineHeight: 24px
+  label:
+    fontFamily: Manrope
+    fontSize: 14px
+    fontWeight: 600
+    lineHeight: 20px
+  caption:
+    fontFamily: Manrope
+    fontSize: 12px
+    fontWeight: 500
+    lineHeight: 16px
+  numeric:
+    fontFamily: Manrope
+    fontSize: 14px
+    fontWeight: 600
+    lineHeight: 20px
+    fontFeature: tnum
+rounded:
+  none: 0px
+  sm: 6px
+  md: 10px
+  lg: 14px
+  xl: 20px
+  full: 9999px
+spacing:
+  "0": 0px
+  "1": 4px
+  "2": 8px
+  "3": 12px
+  "4": 16px
+  "5": 20px
+  "6": 24px
+  "8": 32px
+  "10": 40px
+  "12": 48px
+  "16": 64px
+motion:
+  duration-fast: 120ms
+  duration-base: 180ms
+  duration-slow: 260ms
+  easing-standard: cubic-bezier(0.2, 0, 0, 1)
+  easing-exit: cubic-bezier(0.4, 0, 1, 1)
+components:
+  button-primary:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.on-accent}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    padding: 0 16px
+    height: 36px
+  button-primary-hover:
+    backgroundColor: "{colors.accent-hover}"
+    textColor: "{colors.on-accent}"
+  button-primary-pressed:
+    backgroundColor: "{colors.accent-pressed}"
+    textColor: "{colors.on-accent}"
+  button-secondary:
+    backgroundColor: "{colors.surface-3}"
+    textColor: "{colors.text}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    padding: 0 16px
+    height: 36px
+  button-secondary-hover:
+    backgroundColor: "{colors.surface-4}"
+    textColor: "{colors.text}"
+  button-ghost:
+    backgroundColor: transparent
+    textColor: "{colors.text-secondary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    padding: 0 12px
+    height: 36px
+  button-ghost-hover:
+    backgroundColor: "{colors.surface-3}"
+    textColor: "{colors.text}"
+  button-danger:
+    backgroundColor: "{colors.danger}"
+    textColor: "{colors.on-danger}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    padding: 0 16px
+    height: 36px
+  button-large:
+    typography: "{typography.body-lg}"
+    padding: 0 24px
+    height: 48px
+  icon-button:
+    backgroundColor: transparent
+    textColor: "{colors.text-secondary}"
+    rounded: "{rounded.md}"
+    size: 36px
+  input:
+    backgroundColor: "{colors.surface-1}"
+    textColor: "{colors.text}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    padding: 0 12px
+    height: 36px
+  chip:
+    backgroundColor: "{colors.surface-3}"
+    textColor: "{colors.text-secondary}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.full}"
+    padding: 0 10px
+    height: 24px
+  chip-selected:
+    backgroundColor: "{colors.accent-subtle}"
+    textColor: "{colors.accent}"
+  poster-card:
+    backgroundColor: "{colors.surface-2}"
+    textColor: "{colors.text}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    width: 148px
+  poster-card-large:
+    typography: "{typography.body-lg}"
+    width: 184px
+  episode-row:
+    backgroundColor: transparent
+    textColor: "{colors.text}"
+    typography: "{typography.body}"
+    rounded: "{rounded.sm}"
+    padding: 0 12px
+    height: 44px
+  episode-row-hover:
+    backgroundColor: "{colors.surface-3}"
+    textColor: "{colors.text}"
+  dialog:
+    backgroundColor: "{colors.surface-4}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.lg}"
+    padding: 24px
+    width: 480px
+  menu:
+    backgroundColor: "{colors.surface-4}"
+    textColor: "{colors.text}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    padding: 4px
+  toast:
+    backgroundColor: "{colors.surface-4}"
+    textColor: "{colors.text}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    padding: 12px 16px
+  banner:
+    backgroundColor: "{colors.surface-2}"
+    textColor: "{colors.text}"
+    typography: "{typography.body}"
+    padding: 8px 16px
+    height: 40px
+  nav-rail-item:
+    backgroundColor: transparent
+    textColor: "{colors.text-muted}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.md}"
+    size: 56px
+  nav-rail-item-current:
+    backgroundColor: "{colors.accent-subtle}"
+    textColor: "{colors.accent}"
+  tooltip:
+    backgroundColor: "{colors.surface-4}"
+    textColor: "{colors.text}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.sm}"
+    padding: 4px 8px
+---
+
+# Moonlit: Moonreel's design system
+
+This file is the source of truth for how Moonreel looks and speaks. The front matter
+holds the tokens; the text below says how to use them. It follows the DESIGN.md format
+(an open, alpha specification), so coding agents and the format's tools can read it. How
+it turns into code is in [docs/18-design-workflow.md](docs/18-design-workflow.md).
+
+Decision: this direction was chosen over two others
+([docs/17-decisions.md](docs/17-decisions.md), D13).
+
+## Overview
+
+Moonreel is used in the evening, often from a sofa, often full screen. The interface
+should feel like a dim room with a lit screen in it: calm, dark, and out of the way. The
+loud colours belong to the cover art, never to the chrome.
+
+Three ideas hold the system together:
+
+1. **Night, not black.** Surfaces are blue-black, stepping lighter as they come forward.
+   Pure black is reserved for the video itself.
+2. **One moon.** A single pale gold accent marks the one most important action on a
+   view, the current place in navigation, and keyboard or controller focus. If gold is
+   everywhere, it means nothing.
+3. **Art first.** Posters carry the colour and the personality. Everything around them
+   is neutral and quiet.
+
+The dark theme is the default and the reference. The light theme mirrors it token for
+token under `colors.light` and is a full citizen: every component must work in both.
+
+**What Moonlit must never look like:** a licensed streaming service. No red on black, no
+logo-shaped letterforms from other brands, no hero carousel with an autoplaying trailer,
+no copied layouts.
+
+## Colors
+
+### Roles
+
+| Token | Role |
+|---|---|
+| `canvas` | The window background behind everything |
+| `surface-1` | Fixed chrome: rail, top bar, input wells |
+| `surface-2` | Resting cards and panels |
+| `surface-3` | Hover on rows and cards; secondary buttons |
+| `surface-4` | Raised layers: menus, dialogs, toasts, tooltips |
+| `selected` | A selected row or tab that is not the primary action |
+| `border` | Hairlines between regions. Decorative only |
+| `border-strong` | Dividers that need to read as dividers. Still decorative |
+| `control-border` | The outline of inputs, checkboxes, switches: the boundary a person needs to see to use the control |
+| `text` | Titles and body |
+| `text-secondary` | Facts lines, descriptions |
+| `text-muted` | Captions, timestamps, placeholders |
+| `text-disabled` | Disabled labels only |
+| `accent`, `accent-hover`, `accent-pressed` | Primary buttons and their states; current navigation item; progress fill |
+| `accent-subtle` | Tinted background behind something current or selected |
+| `on-accent` | Text and icons on an accent fill |
+| `info` | Links in running text; segment marks on the seek bar; neutral notices |
+| `success`, `warning`, `danger` | Status only, always with an icon and words |
+| `on-danger` | Text on a danger fill |
+| `focus` | The focus ring |
+| `scrim` | Dims the page behind a dialog; the gradient behind text on images |
+| `video` | Letterbox bars and the player backdrop |
+
+### Measured contrast
+
+Ratios computed with the WCAG formula. Only the pairs in this table may be used for text
+or for the parts of a control a person must see.
+
+| Pair (dark) | Ratio | Passes |
+|---|---|---|
+| `text` on `canvas` / `surface-2` / `surface-4` | 15.8 / 14.3 / 12.0 | AAA |
+| `text-secondary` on `canvas` / `surface-2` / `surface-4` | 8.8 / 8.0 / 6.7 | AA (AAA on the first two) |
+| `text-muted` on `canvas` / `surface-2` / `surface-3` / `surface-4` | 6.5 / 5.9 / 5.6 / 4.9 | AA |
+| `accent` on `canvas` / `surface-2` / `surface-4` / `selected` | 13.5 / 12.2 / 10.2 / 9.3 | AAA |
+| `on-accent` on `accent` / `accent-hover` / `accent-pressed` | 11.9 / 13.5 / 9.9 | AAA |
+| `info` / `success` / `warning` / `danger` on `surface-2` | 8.3 / 10.1 / 10.3 / 7.6 | AA or better |
+| `on-danger` on `danger` | 8.0 | AAA |
+| `control-border` on `canvas` / `surface-2` | 3.5 / 3.2 | 3:1 for control boundaries |
+| `border` and `border-strong` on any surface | under 3 | Decorative only; never the sole boundary of a control |
+
+| Pair (light) | Ratio | Passes |
+|---|---|---|
+| `text` on `canvas` / `surface-2` | 16.1 / 17.4 | AAA |
+| `text-secondary` on `canvas` | 6.9 | AA |
+| `text-muted` on `canvas` / `surface-2` | 5.1 / 5.5 | AA |
+| `accent` on `canvas` / `surface-2` / `surface-3` | 5.6 / 6.1 / 5.1 | AA |
+| `on-accent` on `accent` | 6.1 | AA |
+| `info` / `success` / `warning` / `danger` on `canvas` | 5.4 / 5.0 / 5.5 / 6.1 | AA |
+| `control-border` on `canvas` / `surface-2` | 3.4 / 3.6 | 3:1 for control boundaries |
+
+`text-disabled` is exempt from contrast rules, so it may only ever label something that
+is truly disabled.
+
+When a token changes, recompute this table. A change that drops a pair below its level
+is not allowed.
+
+### Using colour
+
+- One primary (gold) button per view. A second important action is `button-secondary`.
+- Status colours never appear without an icon and text.
+- Text over an image sits on a `scrim` gradient (bottom third of banners, bottom of
+  poster cards when a label overlaps).
+- Cover-art colour (AniList's `color` field) may tint a poster's loading placeholder and
+  nothing else.
+
+## Typography
+
+**Manrope** for everything, bundled with the app (SIL Open Font License), weights 500,
+600 and 700. No second typeface. Fallback stack for scripts Manrope lacks:
+
+```
+"Manrope", "Noto Sans", "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "PingFang SC",
+"Microsoft YaHei", "Noto Sans CJK JP", "Noto Sans CJK SC", system-ui, sans-serif
+```
+
+| Style | Use |
+|---|---|
+| `display` | Show title on the show page |
+| `title-lg` | Screen titles |
+| `title` | Rail titles, dialog titles |
+| `heading` | Section headings, card titles in list view |
+| `body` | Default text |
+| `body-lg` | Default text in controller mode; synopsis |
+| `label` | Buttons, tabs, poster-card titles |
+| `caption` | Facts lines, chips, timestamps |
+| `numeric` | Times, counts and progress: tabular figures so digits do not jitter |
+
+Rules:
+
+- Sizes are written in px here and exported as rem (16 px = 1 rem), so the text-scale
+  setting scales everything.
+- Sentence case everywhere: "Continue watching", not "Continue Watching". No all-caps
+  labels.
+- Body weight is 500, not 400: Manrope at 400 looks thin on dark backgrounds.
+- Lines of running text (synopsis, dialogs) are at most 72 characters wide.
+- Titles clamp to two lines on cards and one line in rows, with the full title in a
+  tooltip.
+- In controller mode every style steps up one size: `caption` → 14 px, `body` →
+  `body-lg`, `label` → 16 px, `title` → 24 px.
+
+## Layout
+
+- **Grid unit:** 4 px. Use the `spacing` tokens only.
+- **Window:** minimum 960×600, designed at 1280×800.
+- **Shell:** rail 72 px wide; top bar 56 px tall; content padding 24 px (32 px at widths
+  over 1600 px); now-playing bar 64 px; hint bar 40 px.
+- **Poster cards:** 2:3 images. Width 148 px (184 px in controller mode), 16 px gaps.
+  Grids fill the row with as many whole cards as fit and distribute the remainder as
+  extra gap, never stretched cards.
+- **Rails:** title, 12 px, a single row of cards that scrolls horizontally with a 24 px
+  fade at the cut edge. 32 px between rails.
+- **Lists:** rows 44 px tall (56 px in controller mode), 12 px inner padding.
+- **Dialogs:** 480 px wide (640 px for the two-column conflict dialog), centred, at most
+  80 % of the window height with an inner scroll.
+- **Density:** one density. Controller mode is the only size change.
+- **Targets:** at least 36×36 px for pointer controls, never below 24×24; 48 px tall in
+  controller mode.
+
+## Elevation & Depth
+
+Depth is shown by lighter surfaces, not by heavy shadows.
+
+| Level | Surface | Shadow | Used for |
+|---|---|---|---|
+| 0 | `canvas` | none | Window |
+| 1 | `surface-1`, `surface-2` | none | Chrome, cards |
+| 2 | `surface-3` | none | Hover, secondary buttons |
+| 3 | `surface-4` | `0 8px 24px rgba(0, 0, 0, 0.45)` | Menus, toasts, tooltips, the mini player |
+| 4 | `surface-4` over `scrim` | `0 16px 48px rgba(0, 0, 0, 0.55)` | Dialogs |
+
+In the light theme the shadows are `0 8px 24px rgba(21, 26, 36, 0.12)` and
+`0 16px 48px rgba(21, 26, 36, 0.18)`, and raised layers also get a `border` hairline.
+
+No blur effects (`backdrop-filter`) anywhere. They are expensive on a Steam Deck and
+break the transparent player region
+([docs/05-player.md](docs/05-player.md#player-ui)).
+
+## Shapes
+
+- `rounded.md` (10 px) is the default for buttons, inputs, cards, posters and menus.
+- `rounded.sm` (6 px) for small things inside other things: rows, tooltips, thumbnails
+  in lists.
+- `rounded.lg` (14 px) for dialogs and the mini player.
+- `rounded.full` for chips, switches, sliders' thumbs and avatar images.
+- Icons: Lucide, 20 px in controls and 24 px in the rail, 1.75 px stroke, never filled.
+  An icon alone always has an accessible name and a tooltip.
+- **Focus ring:** 2 px solid `focus`, offset 2 px from the element, following its radius.
+  In controller mode: 3 px, and the focused card scales to 1.04.
+- The moon motif (a crescent) appears only in the app icon, the empty states and the
+  first-run screen. It is not a pattern or a background.
+
+## Motion & Micro-interaction
+
+| Token | Use |
+|---|---|
+| `duration-fast` (120 ms) | Hover, press, focus ring, toggles |
+| `duration-base` (180 ms) | Menus, tooltips, toasts, tab changes, card scale on focus |
+| `duration-slow` (260 ms) | Dialogs, drawers, the mini player shrinking, route cross-fades |
+| `easing-standard` | Things entering or moving |
+| `easing-exit` | Things leaving |
+
+- Motion explains where something came from. It never decorates.
+- Animate `opacity` and `transform` only.
+- Nothing loops except loading skeletons (a slow 1.6 s shimmer) and the buffering
+  spinner.
+- With reduced motion: no slides, scales, shimmer or bump; cross-fades of at most 100 ms.
+- Player controls fade in 120 ms and out in 260 ms.
+- A blocked navigation move (no element in that direction) gives a 4 px "bump" in that
+  direction and back.
+
+## Voice & Content Strategy
+
+- Plain words a non-technical person uses. "Player", "episode", "show", "download".
+  Never "backend", "resolve", "IPC", "manifest" in the UI; the Engine page may say
+  "ani-cli" and "engine".
+- Say what happened and what to do next. "Could not reach the source. Check your
+  connection." with a Retry button.
+- Sentence case. No exclamation marks. No jokes in errors.
+- Buttons are verbs: "Play", "Download 21", "Keep mine". Never "OK" where a verb fits.
+- Numbers are specific: "12 min left", "3 already downloaded".
+- "Sub" and "Dub" are accepted terms and stay as they are.
+- Never promise what Moonreel does not control: not "always available", not "free".
+- Empty states say what goes there and offer one way to fill it.
+- The source site is never named.
+
+## Components
+
+Each primitive lives in `src/components/ui/`, each composed component (PosterCard,
+EpisodeRow and the like) in `src/components/`. All of them support: both themes, pointer,
+keyboard and controller, the states listed, and a controller size.
+
+| Component | Variants | States | Notes |
+|---|---|---|---|
+| Button | primary, secondary, ghost, danger; md (36 px), large (48 px) | rest, hover, pressed, focus, disabled, loading | Loading keeps the width and swaps the label for a spinner. An icon may lead the label. |
+| Icon button | ghost, on-video | as Button | On-video uses white at 90 % on a 40 % black disc |
+| Input, search field | | rest, hover, focus, invalid, disabled | 1 px `control-border`; focus adds the ring; invalid adds `danger` border, icon and message below |
+| Select, menu | | open, item hover, item current, item disabled | Menus are `surface-4`, 4 px padding, items 36 px tall |
+| Switch, checkbox, radio | | off, on, focus, disabled | On = `accent` fill with `on-accent` mark |
+| Slider | plain, seek bar | rest, hover, dragging, focus | Seek bar: 4 px track that grows to 6 px on hover; played `accent`, buffered `text-muted` at 50 %, segments `info` |
+| Tabs | underline (in-page), pill (status filters) | rest, hover, current, focus | Current underline is `accent`, 2 px |
+| Chip, badge | neutral, selected, status | | Status badges: icon plus word |
+| Poster card | default, large; with progress bar; with corner badge | rest, hover, focus, loading, missing art | Hover raises to `surface-3` and shows a play affordance; missing art shows the title on `surface-3` |
+| Episode row | | rest, hover, focus, watched (60 % opacity on the number, tick icon), in progress (thin bar under the row), downloading, downloaded | Whole row is the hit target |
+| List row | one line, two lines | rest, hover, focus, selected | |
+| Rail | | loading (skeleton cards), scrolled | Arrow buttons appear on pointer hover only |
+| Dialog | | open | Title, body, actions right-aligned with the primary last; Escape closes unless destructive work is in flight |
+| Toast | info, success, warning, danger | | Icon, text, optional single action |
+| Banner | info, warning, blocking | | One line, one primary action, at most one secondary text link, optional dismiss |
+| Tooltip | | | 500 ms delay for pointer; shown immediately on keyboard focus |
+| Progress bar, spinner, skeleton | | | Skeletons use `surface-3` on `surface-2` |
+| Nav rail item | | rest, hover, current, focus | Icon over a caption label |
+| Now-playing bar, mini player | | | Level 3 elevation |
+| Player controls | | visible, hidden | White on a bottom `scrim` gradient; the only place text sits directly on video |
+| Hint bar | | | Button glyph plus verb, `caption` style, on `surface-1` |
+| On-screen keyboard key | letter, wide, action | rest, focus, pressed | 48 px square minimum |
+| Empty state | | | Crescent mark, one sentence, one action |
+
+## Do's and Don'ts
+
+**Do**
+
+- Keep gold for the primary action, the current place and focus.
+- Let cover art provide the colour.
+- Use lighter surfaces for depth.
+- Show skeletons in the shape of what is loading.
+- Test every screen at 1280×800, at 150 % text scale, in both themes and with a
+  controller.
+- Take every colour, size, radius, space and duration from the tokens.
+
+**Don't**
+
+- Don't use red as a brand or accent colour, or pure black as a surface.
+- Don't put two gold buttons on one view.
+- Don't draw glows or patterns on chrome. A slight gradient is allowed on a surface:
+  two neighbouring surface tokens of the same hue, no accent colour, no more than one
+  step apart, and never behind body text without the contrast pair still passing. Strong,
+  multi-colour or animated gradients stay out.
+- Don't use blur.
+- Don't put text on an image without the scrim.
+- Don't rely on hover: everything a hover reveals must also be reachable by focus and by
+  a menu.
+- Don't use colour alone to show a state.
+- Don't write a raw hex value, pixel size or millisecond count in a component.
+- Don't add a typeface, an icon set or a corner radius that is not listed here.

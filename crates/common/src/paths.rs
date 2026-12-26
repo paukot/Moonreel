@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// Where Moonreel keeps its files (docs/07-data-and-storage.md, Where things live).
+///
+/// The host finds the base folders; everything below them is named here and nowhere else.
+#[derive(Debug, Clone)]
+pub struct AppPaths {
+    data: PathBuf,
+    cache: PathBuf,
+    logs: PathBuf,
+    videos: PathBuf,
+}
+
+impl AppPaths {
+    pub fn new(data: PathBuf, cache: PathBuf, logs: PathBuf, videos: PathBuf) -> Self {
+        Self {
+            data,
+            cache,
+            logs,
+            videos,
+        }
+    }
+
+    /// Creates the data, cache and log folders. The download folder is made by the first
+    /// download, so that a user who never downloads finds no empty folder.
+    pub fn create(&self) -> io::Result<()> {
+        for folder in [&self.data, &self.cache, &self.logs] {
+            std::fs::create_dir_all(folder)?;
+        }
+        Ok(())
+    }
+
+    pub fn data(&self) -> &Path {
+        &self.data
+    }
+
+    pub fn logs(&self) -> &Path {
+        &self.logs
+    }
+
+    pub fn database(&self) -> PathBuf {
+        self.data.join("moonreel.db")
+    }
+
+    pub fn engine(&self) -> PathBuf {
+        self.data.join("engine")
+    }
+
+    pub fn tools(&self) -> PathBuf {
+        self.data.join("tools")
+    }
+
+    pub fn images(&self) -> PathBuf {
+        self.cache.join("images")
+    }
+
+    /// The engine's scratch folder, emptied at start.
+    pub fn scratch(&self) -> PathBuf {
+        self.cache.join("scratch")
+    }
+
+    /// The default of `downloads.folder`.
+    pub fn default_downloads(&self) -> PathBuf {
+        self.videos.join("Moonreel")
+    }
+}

@@ -1,0 +1,327 @@
+# 15. Test strategy
+
+What must be tested, how, and what cannot be automated. Conventions: Rust tests in each crate's `tests/` folder or a `_test.rs`
+companion file, never inline modules; frontend tests beside their source as
+`*.test.ts(x)`; no Python.
+
+## Principles
+
+1. **Everything that talks to the outside is behind a seam that a test can replace:**
+   the engine's shell, the player's control socket, the download tools, every HTTP
+   service, the clock, the file system root.
+2. **Automated tests never touch the source site, AniList, a tracker or AniSkip.** They
+   run offline. The one live check is run by hand
+   ([G13](17-decisions.md)).
+3. **Rules that are written as tables in these documents are tested as tables:** resume
+   and watched rules, sync decisions, quality choice, file-name sanitising, error
+   mapping.
+4. **The scripts Moonreel owns are code:** the bridge and the menu stand-ins get static
+   checks and real runs under every supported shell.
+
+## Layers
+
+| Layer | Tool | Runs in CI |
+|---|---|---|
+| Rust unit and integration tests | `cargo nextest` | Yes, on Linux, Windows, macOS |
+| Shell checks for the bridge and stand-ins | `sh -n`, ShellCheck, runs under each shell | Yes |
+| Frontend unit and component tests | Vitest, Testing Library, axe | Yes |
+| Static checks | `cargo fmt --check`, `cargo clippy -D warnings`, oxlint, `tsc`, `npm run format:check`, `npm run i18n:check`, DESIGN.md lint and `npm run design:check`, generated IPC types and command names unchanged, `cargo deny check`, `npm run licenses:check`, `npm run skills:check` ([19](19-stack.md#checks-before-a-change-is-done)) | Yes |
+| End-to-end on a built app | `tauri-driver` with WebDriver | Linux and Windows (macOS has no driver for its WebView) |
+| Live engine check | `npm run canary` | **No.** By hand only |
+| Manual release checklist | People | Per release |
+
+## Engine fixtures
+
+All in `engine/fixtures/`. Three kinds, from cheapest to most faithful.
+
+**1. Recorded outputs.** Text files captured from each supported ani-cli version:
+
+```
+engine/fixtures/outputs/5.2.4/
+  bridge-search-ok.tsv          what the bridge prints
+  bridge-links-ok.tsv
+  fallback-search-capture.txt   what the menu stand-in captures
+  fallback-debug-links.txt      the "All links:" block from the debug player
+  stderr-cloudflare.txt  stderr-no-results.txt  stderr-not-released.txt  …
+```
+
+Parsers are tested against every file, including cut-off output, wrong record counts,
+titles containing tabs and quotes, empty MAL IDs, fractional episodes, a stream URL
+containing `|` or `>`, CRLF line endings (Git Bash), and 2 MB of noise.
+
+Captured files hold stream URLs and titles. Before a capture is committed, URLs are
+rewritten to `https://example.invalid/…` with the same shape, so the repository carries
+no working links.
+
+**2. A fake ani-cli.** `engine/fixtures/fake-ani-cli/<scenario>/ani-cli`: small scripts
+with the same structure the bridge depends on (a `version_number` line, functions with
+the provider's names and a `dep_ch_failover` above the `# MAIN` marker; the
+`miruro_base`, `agent` and `curl_exe` lines below it) that print
+canned data and never use the network. Scenarios: `ok`, `no-results`, `cloudflare`,
+`renamed-function` (must produce exit 70), `no-marker` (70), `missing-curl` (69),
+`slow` (sleeps, for timeouts), `huge-output`, `dub-missing` (exit 3), and a
+`fallback` family that imitates the real script's command-line behaviour: `-S`, `-e`,
+`--dub`, the non-TTY menu rule, the debug player output and the history line.
+
+With these, the **real bridge file** and the **real stand-in scripts** are executed in
+CI by:
+
+| OS | Shells |
+|---|---|
+| Linux | `dash`, `bash --posix`, `busybox sh` |
+| macOS | `/bin/sh` |
+| Windows | Git for Windows `sh.exe` |
+
+Each run asserts the exact protocol output and exit code. This is the test that catches
+a bridge that works only in bash.
+
+**3. The real script with a fake network** (maintainer only, not in the public
+repository). The pinned upstream script runs unmodified with a fake `curl` first on
+`PATH` that serves recorded pages by URL. This exercises upstream's real parsing through
+Moonreel's real bridge, offline. The recorded pages belong to a third-party site and are
+kept in a private folder, not committed. It is run before every pack release
+([12](12-updates.md#publishing-an-engine-pack-when-upstream-changes)).
+
+**Engine behaviour tests** (with a fake runner in place of a shell): pack hash checks
+refuse a tampered file; mode selection and the switch to fallback on exit 70 with one
+retry; timeouts kill the process group; the 1-second spacing and concurrency limits
+(paused Tokio clock); the error-mapping table row by row; the health banner rule
+(three failures, two shows, ten minutes, cleared by a success); source-ref lookup order
+and the three-searches-per-hour limit; link choice for every quality preference
+including the subtitle preference and the fallback flag.
+
+## Player
+
+- **State machine and rules** against a mock `PlayerPort`: the session steps, resume
+  thresholds, each of the four ways an episode becomes watched, never un-watching through playback,
+  auto-next and its cancellation, range play, quality change inside and outside the
+  10-minute window, re-resolve once on stream death, back-end fallback order.
+- **mpv IPC client** against a **fake mpv**: a test helper binary that opens the socket
+  (Unix socket and Windows named pipe), follows a script of expected commands and
+  replies, and can misbehave (never create the socket, close mid-session, send malformed
+  JSON, reply out of order). Covers property observation, the load sequence, list-valued
+  options sent as arrays, key-binding messages, and degradation to launch-only.
+- **Argument builders** for mpv, IINA, VLC, Syncplay and the custom command, as tables
+  from `StreamLink` to argument vectors, including URLs with spaces, quotes, `%`, `:` and
+  `,`; dropped empty placeholders; no shell involved.
+- **Skip segments:** offer window, the 5-second minimum, the duration-shift rule, the
+  outro-near-end rule.
+- **In-window back end:** a smoke test that creates a libmpv handle with `vo=null`,
+  loads a generated two-second test clip and observes position and end of file. Drawing,
+  transparency, resize and fullscreen are manual (release checklist), per OS.
+- **Real mpv** (optional job, where mpv is installed on the runner): start external mpv
+  with `--vo=null --ao=null`, play the generated clip over the real socket.
+
+## Downloads
+
+- **Fake tools:** helper binaries named `yt-dlp` and `ffmpeg` that parse the arguments
+  Moonreel sends, print realistic progress lines, create output files, and take a
+  scenario from an environment variable: `ok`, `slow`, `stall`, `fail:<code>`,
+  `no-space`, `partial-then-resume`.
+- **State machine:** every transition in [06](06-downloads.md#states), restart recovery
+  from each persisted state, parallel limit, reorder, queue-wide pause, duplicate
+  refusal, automatic retries and the codes that must not retry, the three-in-a-row rule.
+- **Progress parsing** for both tools, including unknown totals and fragment counts.
+- **Naming:** table tests for every token, and property tests for the sanitiser (output
+  never contains forbidden characters, never exceeds 120 bytes per segment, never splits
+  a UTF-8 character, is never empty, never equals a Windows reserved name, and is the
+  same on every OS).
+- **Finish step:** subtitle embed, fall back to sidecar, verification failure keeps the
+  file, repeatable after a simulated crash.
+- **Disk-space check** against a fake free-space provider.
+
+## Storage
+
+- Each migration: start from the previous schema with sample rows, migrate, assert.
+- The backup-before-migrate rule and the newer-schema read-only rule.
+- Repository tests on a temporary database: the progress-count rule, automatic status
+  changes, Continue watching derivation, history clear scopes, export and import
+  round-trip and merge.
+- Secrets: keychain path with a mock store; file fallback with permission check;
+  migration back into the keychain.
+
+## Catalog and trackers
+
+HTTP is mocked with a local mock server in tests.
+
+- **AniList client:** each query's shape; alias batching; rate limiter (20 per minute,
+  burst 5, back-off on low remaining, full stop on 429) with a paused clock; cache
+  lifetimes; adult entries dropped.
+- **Title matcher:** a corpus file `tests/data/title-pairs.tsv` (source title, candidate
+  titles, expected outcome: matched, tentative, unmatched) with at least 200 rows
+  covering season markers, punctuation, romaji against English, and near-identical
+  sequels. Thresholds change only together with this file.
+- **AniSkip client:** found, not found, HTTP error, timeout; cache lifetimes.
+- **Sync engine:** the decision table in
+  [08](08-metadata-and-trackers.md#sync) row by row; safe-merge cases; conflicts; the
+  "applying a remote change is a local change for the other trackers, without loops"
+  property with three mock trackers; retry schedule; first-sync merge.
+- **Each tracker client:** status and score mapping round-trips (including MAL's
+  rounding rule); sign-in flows with state and PKCE checks; token refresh; 401 handling;
+  MAL client revocation.
+- **Deep-link handler:** accepts only known paths with a matching pending state.
+
+## Updates
+
+With test keys generated in the test: valid manifest accepted; bad signature, lower
+`sequence`, unknown schema, oversized file each refused and the stored manifest kept;
+spare key accepted; pack install table (new passes or fails against current working or
+not); revocation; pinning; checksum mismatch; escape-hatch sanity checks; untested pack
+replaced by a signed one.
+
+## Frontend
+
+- **Spatial navigation** as pure functions: scoring, section policies, memory, traps,
+  back handling, on rectangle fixtures for every screen layout at 1280×800.
+- **Components:** each `components/ui` primitive in every state listed in `DESIGN.md`,
+  with axe checks.
+- **Screens:** rendered against a mocked `src/api` in each state from
+  [02](02-screens-and-flows.md): loading, loaded, empty, error, offline, limited mode.
+- **Player overlay:** controls map to the right `player_command` calls; capability flags
+  hide what a back end cannot do.
+- **i18n:** `npm run i18n:check`; a test that renders each screen with the pseudo-locale
+  and fails on any visible string that is not bracketed.
+- **Development gallery:** a `/dev/gallery` route (development builds only) showing every
+  primitive and composed component in both themes and in controller size, used for
+  design review against `DESIGN.md`.
+- **Browser mode without a host:** `npm run dev:mock` serves the whole interface in an
+  ordinary browser against the fixtures in `src/api/mocks/`
+  ([19](19-stack.md#running-the-interface-without-the-host)). The "mocked `src/api`" above
+  uses the same fixtures, so a screen and its test cannot drift apart.
+- **Accessibility checks** call `axe-core` directly from a small test helper, with the
+  `color-contrast` rule off: it cannot be computed in jsdom, and contrast is covered by
+  the design checks.
+- **Virtualised lists in tests:** jsdom has no layout, so a virtualised list measures an
+  empty viewport and renders nothing. The shared list and grid components take their
+  initial size from a test provider, so screen tests see rows.
+
+## End-to-end
+
+A built app started with test overrides (environment variables read only in builds with
+the `e2e` feature): data folder in a temp directory, a fake engine pack, fake mpv, fake
+download tools, catalog and trackers pointed at a local mock server.
+
+| Flow | Asserts |
+|---|---|
+| First run | Setup completes with fakes; Home renders |
+| Search → show → play | Fake mpv receives the right load sequence; the episode becomes watched; the library entry appears |
+| Resume | Second play starts at the saved position |
+| Download two episodes | Files exist with the expected names; Library tab lists them; offline play uses the file |
+| Engine failure and pack update | Banner appears after scripted failures; a pack from a locally signed test manifest installs and clears it |
+| Tracker connect and sync | Mock AniList receives the expected mutations |
+| Keyboard-only walk | Every rail item reachable; player controls operable |
+
+Whether `tauri-driver` is stable enough on CI is spike S23; if not, these become scripted
+manual checks and the same flows are covered at the Rust integration level in `src-tauri/tests/`.
+
+## Network allow-list
+
+A test reads the hosts from the rows of
+[13](13-legal-and-distribution.md#network-endpoints) that say "Moonreel", compares them with
+the list in `crates/common`, and asserts that Moonreel's HTTP client refuses any other host, also as the target of a redirect. Hosts
+that come from the signed manifest or the mirror setting are not in that list and are added
+with the phase that needs them. The client is the only
+way Rust code makes requests (a clippy lint bans direct use of the HTTP library outside
+`crates/common`). Requests made by ani-cli, players and download tools are outside this
+check by nature; they go where the script and the stream point.
+
+## Live check (run by hand)
+
+`npm run canary` runs the engine self-test and one resolve per mode against the real
+source with the active pack, in both bridge and fallback modes, and prints a table. It
+makes fewer than ten page loads. It is run by hand before a pack release and when a
+problem is reported. It is never scheduled on shared infrastructure
+([G13](17-decisions.md)).
+
+## CI
+
+Public GitHub Actions, on every push to `dev` or `main` and on pull requests:
+
+| Job | Runs on | Contains |
+|---|---|---|
+| `lint` | Linux | fmt, clippy, lint, typecheck, format check, i18n check, DESIGN.md lint, `design:check` and `design:contrast`, skills check, ShellCheck |
+| `generated` | Linux | `npm run gen:types` and `npm run gen:commands`, then fail if a committed file differs ([19](19-stack.md#typed-ipc)) |
+| `supply-chain` | Linux | `cargo deny check`, `npm run licenses:check`, `npm audit --omit=dev` ([19](19-stack.md#dependencies-and-the-supply-chain)) |
+| `rust` | Linux, Windows, macOS | `cargo nextest run --workspace --all-features --locked` including the shell-fixture runs |
+| `frontend` | Linux | Vitest |
+| `e2e` | Linux, Windows | Build with fakes, run the flows |
+| `bundle` (tags only) | Linux, Windows, macOS | Packages, updater artifacts, checksums, draft release |
+
+No job has network access to anything but package registries and GitHub; none holds the
+manifest key.
+
+## Performance checks
+
+Measured by hand on the release checklist with the numbers written down, not gated in
+CI.
+
+| Measure | Budget | Where |
+|---|---|---|
+| Launch to interactive Home (cached) | under 2 s on a mid-range laptop, under 4 s on a Steam Deck | All |
+| Scrolling a 500-poster grid | No dropped frames visible; memory stays flat | All |
+| Idle memory, Home open | under 300 MB including the WebView | All |
+| Idle CPU with nothing playing | under 1 % | All |
+| Position updates while playing | At most one IPC event per second reaches the page | All |
+
+## Release checklist
+
+Run on each tier 1 platform and on a Steam Deck, on the draft release's actual files.
+Record the result in the release issue.
+
+**Install and start**
+
+- [ ] Fresh install on a machine (or VM) that never had Moonreel; the OS warning is as
+      documented
+- [ ] First-run setup: every missing tool installs; self-test passes
+- [ ] Upgrade from the previous release keeps data; migration backup exists
+- [ ] Uninstall leaves the data folder; "Delete all data" removes it
+
+**Core**
+
+- [ ] Search, open a show, play episode 1 in the default player
+- [ ] Sub and dub; a show with no dub gives the right message
+- [ ] Resume prompt; watched mark at the threshold; auto-next; previous and next
+- [ ] Quality change during playback
+- [ ] Skip intro button; auto-skip when turned on
+- [ ] External mpv: now-playing bar controls work; closing mpv ends the session cleanly
+- [ ] VLC and Syncplay launch (where installed); the watched question appears
+- [ ] In-window player (where shipped): resize, fullscreen, mini player, second monitor,
+      display scaling other than 100 %, sleep and wake, and no crash on quit while playing
+- [ ] Media keys and OS now-playing
+
+**Library and trackers**
+
+- [ ] Watchlist statuses, score dialog, history, clear history scopes
+- [ ] Export, wipe, import restores
+- [ ] Connect each tracker on a test account; first-sync dialog numbers are right; a
+      change on the tracker's website arrives; a conflict can be created and resolved
+
+**Downloads**
+
+- [ ] One episode; a range of five; pause, resume, cancel, retry, reorder
+- [ ] Embedded subtitles show in an outside player; sidecar option writes the file
+- [ ] Close the window with downloads running: each `downloads.on_close` choice
+- [ ] Offline (network off): downloaded episode plays; the rest of the app degrades as
+      documented
+
+**Engine and updates**
+
+- [ ] Self-test passes in bridge mode; forced fallback mode (developer switch) also plays
+- [ ] A test manifest with a newer pack installs automatically
+- [ ] Escape hatch: dialog texts, fetch, sanity checks, activation, removal
+- [ ] App update from the previous version through the in-app updater (not on `system`
+      or portable kinds, which must show the announce-only banner)
+
+**Input and accessibility**
+
+- [ ] Whole app keyboard-only, including the player
+- [ ] Whole app controller-only, including search with the on-screen keyboard
+- [ ] Screen reader pass over Home, a show page, the player controls and one dialog
+- [ ] Text scale 150 %; reduced motion; light theme
+- [ ] A second language selected: no English left on the main screens, no clipped text
+
+**Steam Deck only**
+
+- [ ] Added as a non-Steam game; starts in controller mode at 1280×800 in Gaming Mode
+- [ ] Playback and downloads work in Gaming Mode; tokens file fallback notice appears
+- [ ] Desktop Mode: tracker sign-in through the browser returns to the app

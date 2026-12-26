@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The core types of docs/03-architecture.md.
+
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use ts_rs::TS;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct AnilistId(pub u32);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct MalId(pub u32);
+
+/// Upstream's text ("1", "12", "12.5"). Identity is the text, so it has no `Ord`: order by
+/// [`EpisodeNumber::sort_value`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct EpisodeNumber(pub String);
+
+impl EpisodeNumber {
+    /// The number to sort by. Text that is not a number sorts last.
+    pub fn sort_value(&self) -> f64 {
+        self.0
+            .trim()
+            .parse()
+            .ok()
+            .filter(|value: &f64| value.is_finite())
+            .unwrap_or(f64::MAX)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum Mode {
+    Sub,
+    Dub,
+}
+
+/// Written as text everywhere: "best", "worst" or a height such as "1080".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, TS)]
+// It crosses IPC as text.
+#[ts(as = "String")]
+pub enum QualityPref {
+    Best,
+    Worst,
+    Height(u16),
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("not a quality: {0:?}")]
+pub struct InvalidQuality(String);
+
+impl TryFrom<String> for QualityPref {
+    type Error = InvalidQuality;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        match text.as_str() {
+            "best" => Ok(Self::Best),
+            "worst" => Ok(Self::Worst),
+            height => match height.parse() {
+                Ok(height) => Ok(Self::Height(height)),
+                Err(_) => Err(InvalidQuality(text)),
+            },
+        }
+    }
+}
+
+// By hand, not `#[serde(try_from, into)]`: ts-rs cannot read those and warns on every build.
+impl Serialize for QualityPref {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&String::from(*self))
+    }
+}
+
+impl<'de> Deserialize<'de> for QualityPref {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Self::try_from(text).map_err(serde::de::Error::custom)
+    }
+}
+
+impl From<QualityPref> for String {
+    fn from(quality: QualityPref) -> Self {
+        match quality {
+            QualityPref::Best => "best".into(),
+            QualityPref::Worst => "worst".into(),
+            QualityPref::Height(height) => height.to_string(),
+        }
+    }
+}
+
+/// How the engine addresses a show.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct SourceRef {
+    /// Changes when upstream switches its source.
+    pub provider: String,
+    pub kind: SourceRefKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum SourceRefKind {
+    /// An opaque string the bridge got from a search.
+    Bridge { token: String },
+    Fallback {
+        query: String,
+        index: u32,
+        title: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SourceShow {
+    pub source_ref: SourceRef,
+    pub title: String,
+    /// Always there in bridge mode.
+    pub anilist_id: Option<AnilistId>,
+    pub mal_id: Option<MalId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StreamLink {
+    /// "1080", "720" or "default".
+    pub quality: String,
+    pub server: String,
+    pub url: String,
+    pub referer: Option<String>,
+    pub origin: Option<String>,
+    pub hls: bool,
+    pub audio_url: Option<String>,
+    pub subtitle_url: Option<String>,
+}

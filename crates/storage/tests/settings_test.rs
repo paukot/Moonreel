@@ -1,0 +1,333 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// clippy.toml reaches only `#[test]` functions, not the helpers beside them.
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+
+use moonreel_common::error::CommandError;
+use moonreel_storage::Database;
+use moonreel_storage::settings::{
+    InternalSettings, Page, Settings, SettingsDefaults, SettingsStore, Theme, UpdateChannel,
+};
+use serde_json::{Value, json};
+use sqlx::ConnectOptions;
+use sqlx::sqlite::SqliteConnectOptions;
+use tempfile::TempDir;
+
+fn an_absolute_path() -> &'static str {
+    if cfg!(windows) {
+        r"C:\videos\Moonreel"
+    } else {
+        "/videos/Moonreel"
+    }
+}
+
+fn defaults() -> SettingsDefaults {
+    SettingsDefaults {
+        downloads_folder: an_absolute_path().into(),
+        pre_release: false,
+    }
+}
+
+struct Fixture {
+    _folder: TempDir,
+    file: PathBuf,
+    store: SettingsStore,
+}
+
+impl Fixture {
+    async fn new() -> Self {
+        let folder = TempDir::new().unwrap();
+        let file = folder.path().join("moonreel.db");
+        let store = Self::open(&file).await;
+        Self {
+            _folder: folder,
+            file,
+            store,
+        }
+    }
+
+    async fn open(file: &std::path::Path) -> SettingsStore {
+        let database = Database::open(file).await.unwrap();
+        SettingsStore::load(database, defaults()).await.unwrap()
+    }
+
+    async fn rows(&self) -> Vec<(String, String)> {
+        let mut connection = SqliteConnectOptions::new()
+            .filename(&self.file)
+            .connect()
+            .await
+            .unwrap();
+        sqlx::query_as("SELECT key, value FROM settings ORDER BY key")
+            .fetch_all(&mut connection)
+            .await
+            .unwrap()
+    }
+
+    async fn insert(&self, key: &str, value: &str) {
+        let mut connection = SqliteConnectOptions::new()
+            .filename(&self.file)
+            .connect()
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO settings VALUES (?, ?)")
+            .bind(key)
+            .bind(value)
+            .execute(&mut connection)
+            .await
+            .unwrap();
+    }
+}
+
+fn keys(value: &impl serde::Serialize) -> BTreeSet<String> {
+    let Value::Object(map) = serde_json::to_value(value).unwrap() else {
+        panic!("not an object");
+    };
+    map.into_iter().map(|(key, _)| key).collect()
+}
+
+/// The keys and the raw default cell of every table in docs/09-settings.md.
+fn documented() -> (Vec<(String, String)>, BTreeSet<String>) {
+    let document = include_str!("../../../docs/09-settings.md");
+    let (pages, rest) = document.split_once("## Internal keys").unwrap();
+    let (internal, _) = rest.split_once("\n## ").unwrap();
+
+    let rows = |text: &str| -> Vec<Vec<String>> {
+        text.lines()
+            .filter(|line| line.starts_with("| `"))
+            .map(|line| line.split('|').map(|cell| cell.trim().into()).collect())
+            .collect()
+    };
+    let settings = rows(pages)
+        .into_iter()
+        .map(|cells| (cells[1].trim_matches('`').into(), cells[3].clone()))
+        .collect();
+    let internal = rows(internal)
+        .into_iter()
+        .flat_map(|cells| {
+            let names = cells[1].split('`').skip(1).step_by(2);
+            names.map(String::from).collect::<Vec<_>>()
+        })
+        .collect();
+    (settings, internal)
+}
+
+#[test]
+fn the_registry_has_every_documented_key_and_no_other() {
+    let (settings, internal) = documented();
+    let settings: BTreeSet<String> = settings.into_iter().map(|(key, _)| key).collect();
+
+    assert_eq!(keys(&Settings::defaults(&defaults())), settings);
+    assert_eq!(keys(&InternalSettings::defaults(&defaults())), internal);
+}
+
+#[test]
+fn the_defaults_are_the_documented_ones() {
+    let actual = serde_json::to_value(Settings::defaults(&defaults())).unwrap();
+    let mut compared = 0;
+    for (key, cell) in documented().0 {
+        let expected = match cell.as_str() {
+            "empty" => json!(""),
+            // Depends on the platform or the folder of the user.
+            text if text.starts_with("Per platform") || text.starts_with("OS videos") => continue,
+            // `stable` (`beta` in pre-1.0 builds)
+            text if text.starts_with('`') => {
+                let text = text.split('`').nth(1).unwrap();
+                serde_json::from_str(text).unwrap_or_else(|_| json!(text))
+            }
+            text => serde_json::from_str(text).unwrap(),
+        };
+        if let (Some(actual), Some(expected)) = (actual[&key].as_f64(), expected.as_f64()) {
+            assert!((actual - expected).abs() < f64::EPSILON, "{key}");
+        } else {
+            assert_eq!(actual[&key], expected, "{key}");
+        }
+        compared += 1;
+    }
+    assert!(compared > 60, "only {compared} defaults were compared");
+}
+
+#[test]
+fn a_version_before_one_follows_the_beta_channel() {
+    let defaults = SettingsDefaults {
+        pre_release: true,
+        ..defaults()
+    };
+    assert_eq!(
+        Settings::defaults(&defaults).updates_channel,
+        UpdateChannel::Beta
+    );
+}
+
+#[tokio::test]
+async fn every_default_is_a_valid_value() {
+    let fixture = Fixture::new().await;
+    let settings = serde_json::to_value(Settings::defaults(&defaults())).unwrap();
+    let internal = serde_json::to_value(InternalSettings::defaults(&defaults())).unwrap();
+    for map in [settings, internal] {
+        for (key, value) in map.as_object().unwrap() {
+            fixture.store.set(key, value).await.expect(key);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_change_is_seen_at_once_and_after_opening_again() {
+    let fixture = Fixture::new().await;
+    fixture
+        .store
+        .set_from_page("ui.theme", &json!("light"))
+        .await
+        .unwrap();
+
+    assert_eq!(fixture.store.current().theme, Theme::Light);
+    let again = Fixture::open(&fixture.file).await;
+    assert_eq!(again.current().theme, Theme::Light);
+}
+
+#[tokio::test]
+async fn bad_values_are_refused_and_change_nothing() {
+    let fixture = Fixture::new().await;
+    let before = fixture.store.current();
+    for (key, value) in [
+        ("ui.theme", json!("blue")),
+        ("ui.theme", json!(null)),
+        ("ui.language", json!("en_US")),
+        ("ui.language", json!("")),
+        ("ui.text_scale", json!(95)),
+        ("ui.text_scale", json!(160)),
+        ("ui.text_scale", json!(-10)),
+        ("ui.text_scale", json!("100")),
+        ("search.exact", json!(1)),
+        ("playback.quality", json!("144")),
+        ("playback.watched_threshold", json!(49)),
+        ("playback.subtitle_scale", json!(2.1)),
+        ("playback.subtitle_color", json!("white")),
+        ("playback.subtitle_color", json!("#FFF")),
+        ("players.mpv_extra_args", json!("--fs")),
+        ("players.mpv_extra_args", json!(["a\0b"])),
+        ("players.mpv_key_skip", json!("")),
+        ("players.mpv_key_skip", json!("a quit")),
+        ("downloads.template", json!("{title}.mp4")),
+        ("downloads.template", json!("{episode}.mkv")),
+        ("network.proxy", json!("ftp://proxy.example")),
+        ("network.proxy", json!("proxy.example:8080")),
+        ("no.such_key", json!(true)),
+    ] {
+        let error = fixture.store.set_from_page(key, &value).await.unwrap_err();
+        let error = serde_json::to_value(CommandError::from(error)).unwrap();
+        assert_eq!(error["code"], "app.setting_invalid", "{key} = {value}");
+        assert_eq!(error["params"]["key"], key);
+    }
+    assert_eq!(fixture.store.current(), before);
+    assert_eq!(fixture.rows().await, []);
+}
+
+#[tokio::test]
+async fn good_values_at_the_limits_are_taken() {
+    let fixture = Fixture::new().await;
+    for (key, value) in [
+        ("ui.language", json!("pt-BR")),
+        ("ui.text_scale", json!(90)),
+        ("ui.text_scale", json!(150)),
+        ("playback.quality", json!("1080")),
+        ("playback.subtitle_scale", json!(2)),
+        ("playback.subtitle_color", json!("#ffcc00")),
+        ("trackers.pull_interval_min", json!(240)),
+        ("downloads.template", json!("{title}/{episode:02}.mp4")),
+        ("network.proxy", json!("socks5://user:pass@127.0.0.1:1080")),
+        ("network.proxy", json!("")),
+        ("storage.image_cache_mb", json!(5000)),
+    ] {
+        let set = fixture.store.set_from_page(key, &value).await;
+        assert!(set.is_ok(), "{key} = {value}: {set:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_refusal_never_repeats_the_value() {
+    let fixture = Fixture::new().await;
+    let error = fixture
+        .store
+        .set_from_page("network.proxy", &json!("ftp://user:hunter2@proxy.example"))
+        .await
+        .unwrap_err();
+    let error = format!("{:?} {:?}", error.to_string(), CommandError::from(error));
+    assert!(!error.contains("hunter2"), "{error}");
+}
+
+#[tokio::test]
+async fn the_page_cannot_name_a_path_or_change_what_the_host_keeps() {
+    let fixture = Fixture::new().await;
+    let store = &fixture.store;
+    let path = json!(an_absolute_path());
+    for (key, value) in [
+        ("players.mpv_path", &path),
+        ("downloads.folder", &path),
+        ("downloads.folder", &json!("")),
+        ("engine.pinned_pack", &json!("pack")),
+        ("engine.manifest_sequence", &json!(0)),
+        ("ui.host_strings", &json!({})),
+    ] {
+        assert!(store.set_from_page(key, value).await.is_err(), "{key}");
+    }
+
+    store.set("players.mpv_path", &path).await.unwrap();
+    assert_eq!(store.current().mpv_path, an_absolute_path());
+    store
+        .set_from_page("players.mpv_path", &json!(""))
+        .await
+        .unwrap();
+    assert_eq!(store.current().mpv_path, "");
+}
+
+#[tokio::test]
+async fn stored_rows_that_make_no_sense_are_ignored_and_kept() {
+    let fixture = Fixture::new().await;
+    fixture.insert("future.key", "{\"a\":1}").await;
+    fixture.insert("ui.theme", "\"sepia\"").await;
+    fixture.insert("ui.text_scale", "not json").await;
+    fixture.insert("search.exact", "true").await;
+
+    let store = Fixture::open(&fixture.file).await;
+
+    assert_eq!(store.current().theme, Theme::Dark);
+    assert_eq!(store.current().text_scale, 100);
+    assert!(store.current().search_exact);
+    assert_eq!(fixture.rows().await.len(), 4);
+}
+
+#[tokio::test]
+async fn a_reset_reaches_its_page_only_and_never_internal_or_unknown_rows() {
+    let fixture = Fixture::new().await;
+    let store = &fixture.store;
+    fixture.insert("future.key", "1").await;
+    for (key, value) in [
+        ("ui.theme", json!("light")),
+        ("playback.volume", json!(30)),
+        ("engine.manifest_sequence", json!(7)),
+    ] {
+        store.set(key, &value).await.unwrap();
+    }
+    let stored = |rows: Vec<(String, String)>| -> Vec<String> {
+        rows.into_iter().map(|(key, _)| key).collect()
+    };
+
+    store.reset(Some(Page::General)).await.unwrap();
+    assert_eq!(store.current().theme, Theme::Dark);
+    assert_eq!(store.current().volume, 30);
+    assert_eq!(
+        stored(fixture.rows().await),
+        ["engine.manifest_sequence", "future.key", "playback.volume"]
+    );
+
+    store.reset(None).await.unwrap();
+    assert_eq!(*store.current(), Settings::defaults(&defaults()));
+    assert_eq!(store.internal().manifest_sequence, 7);
+    assert_eq!(
+        stored(fixture.rows().await),
+        ["engine.manifest_sequence", "future.key"]
+    );
+}

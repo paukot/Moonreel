@@ -1,0 +1,431 @@
+# 5. Player
+
+Decision [D6](17-decisions.md): Moonreel plays video in its own window by default, and
+any play can go to an external player instead. Decision [D9](17-decisions.md): the
+in-window player arrives one operating system at a time, so the external path must be
+complete on its own.
+
+Facts about mpv, IINA and libmpv in this document come from general knowledge of those
+programs and from recent projects' write-ups, not from tests on Moonreel. The exception
+is external mpv's control socket on Linux, which spike S4 tested on mpv 0.34.1 to 0.42.
+The points that still need an experiment before code depends on them are listed in
+[appendix B](appendix-b-open-spikes.md).
+
+## Back ends
+
+| ID | Kind | What Moonreel can do |
+|---|---|---|
+| `embedded` | libmpv inside the Moonreel window | Everything |
+| `mpv` | External mpv, controlled over its JSON control socket | Everything except drawing its own controls over the video |
+| `iina` | External IINA (macOS), same control socket | Same as `mpv` |
+| `vlc` | External VLC, launch-only | Start; nothing is reported back |
+| `syncplay` | Syncplay, launch-only | Start; nothing is reported back |
+| `custom` | A user-defined command, launch-only | Start; nothing is reported back |
+
+`player_list_backends()` returns each back end with `available`, `path`, `version` and,
+when unavailable, a reason code (`not_installed`, `not_supported_on_os`,
+`init_failed`).
+
+### Which back end a play uses
+
+1. The back end named in the play request (the "Play with…" menu), if given.
+2. Otherwise the setting `playback.default_backend`.
+3. If that back end is unavailable or fails to start, fall back in this order:
+   `embedded` → `mpv` → `iina` → `vlc`. The first that starts is used, and a toast says
+   which and why. If none starts, the error `player.no_backend` opens the tools setup.
+
+Default value of `playback.default_backend`: `embedded` on a platform where the embedded
+back end has shipped and passes its start-up check; otherwise `mpv` (`iina` on macOS when
+IINA is installed and mpv is not).
+
+## The interface
+
+```rust
+pub struct PlaybackRequest {
+    pub anilist_id: Option<AnilistId>,     // None only for search results not yet matched
+    pub source_ref: Option<SourceRef>,     // None for local files
+    pub title: String,                     // display title of the show
+    pub episode: EpisodeNumber,
+    pub mode: Mode,
+    pub quality: QualityPref,
+    pub start: StartAt,                    // Resume | Beginning | Seconds(f64)
+    pub backend: Option<BackendId>,
+    pub queue: Vec<EpisodeNumber>,         // further episodes for range play; may be empty
+}
+
+pub enum PlayerCommand {
+    Pause, Resume, TogglePause,
+    SeekTo(f64), SeekBy(f64),
+    SetVolume(u8), SetMuted(bool),
+    SetSpeed(f32),
+    SetSubtitlesVisible(bool), SetSubtitleDelay(f32), SetSubtitleScale(f32),
+    SetAudioDelay(f32),
+    SetQuality(QualityPref),
+    SkipSegment,                           // jump to the end of the current skippable segment
+    Next, Previous, Replay, PlayEpisode(EpisodeNumber),
+    CancelAutoNext,
+    SetFullscreen(bool), SetMiniPlayer(bool),   // embedded only
+    Stop,
+}
+
+pub struct PlayerSnapshot {
+    pub session_id: u64,
+    pub backend: BackendId,
+    pub capabilities: Capabilities,        // what the UI may offer for this back end
+    pub state: PlayerState,
+    pub anilist_id: Option<AnilistId>,
+    pub title: String,
+    pub episode: EpisodeNumber,
+    pub mode: Mode,
+    pub is_local_file: bool,
+    pub position: f64, pub duration: Option<f64>, pub buffered_until: Option<f64>,
+    pub paused: bool, pub volume: u8, pub muted: bool, pub speed: f32,
+    pub subtitles_available: bool, pub subtitles_visible: bool,
+    pub quality: String, pub qualities: Vec<String>, pub quality_fallback: bool,
+    pub segments: Vec<SkipSegment>,        // { kind: Op | Ed | Recap | MixedOp | MixedEd, start, end }
+    pub has_next: bool, pub has_previous: bool,
+    pub error: Option<CommandError>,
+}
+
+pub enum PlayerState { Idle, Resolving, Loading, Playing, Paused, Buffering, Ended, Error }
+```
+
+`Capabilities` is a set of flags (`control`, `position`, `seek`, `volume`, `speed`,
+`subtitles`, `quality_switch`, `overlay_ui`, `mini_player`). Launch-only back ends have
+none of them; the UI hides what a back end cannot do.
+
+## A playback session, step by step
+
+```
+player_play(request)
+  │
+  ├─ 1. If the episode is downloaded and the file exists → source = local file. Skip to 4.
+  ├─ 2. state = Resolving
+  │     engine.resolve(source_ref, episode, mode)        (find a source_ref first if needed, see 04)
+  │     choose a link by the quality rule in 04
+  ├─ 3. In parallel, without blocking playback:
+  │     catalog.skip_segments(mal_id, episode, duration)  (AniSkip, cached)
+  ├─ 4. state = Loading
+  │     start or reuse the back end; pass the stream and its headers
+  │     the start position is given to the back end before the load
+  ├─ 5. state = Playing / Paused / Buffering
+  │     position saved every 5 s and on pause, seek, stop
+  │     skip offers and auto-skip as segments are entered
+  │     watched mark when the rule below is met
+  └─ 6. End of file, Stop, or player closed
+        persist final position; write a history event
+        if auto-next applies → countdown → step 1 for the next episode
+        else state = Idle
+```
+
+Only one session exists at a time. Starting a new one stops the current one first
+(position saved).
+
+### Resume, watched and next: the rules
+
+| Rule | Value | Setting |
+|---|---|---|
+| Position is saved | Every 5 s while playing, and on pause, seek, stop, error | fixed |
+| Resume is offered | When a saved position is over 30 s and under the watched threshold. The page decides (asking the user when the setting is `ask`) **before** it calls `player_play`, for every back end, and passes the answer as `start` ([02](02-screens-and-flows.md#resume-prompt)). The player module never prompts | `playback.resume` = `ask` (default), `always`, `never` |
+| An episode becomes **watched** | At the first of: position ≥ 85 % of duration; position reaches the start of an outro segment that begins after 70 % of duration; the user presses Next after 50 % of duration; end of file | `playback.watched_threshold` (50–95 %, default 85) |
+| On watched | `watch_progress.watched = true`; the library entry's progress rises to this episode if it is the next one in order; a tracker update is queued ([08](08-metadata-and-trackers.md)) | |
+| **Auto-next** | At end of file (or when the outro is skipped to the end) a 10-second countdown card offers the next episode; it starts unless cancelled | `playback.auto_next` (default on), `playback.auto_next_seconds` (0–30) |
+| Next episode is | The next number in the engine's episode list for the same mode, not `n + 1` | fixed |
+| Range play | The request's `queue` is played in order with the same countdown | |
+| Previous | The previous number in the episode list | |
+| After the last available episode | The card says when the next one airs if AniList knows | |
+
+Watched marks never go backwards through playback. Un-watching is a manual action on the
+show page. The only automatic un-watching is a tracker pull that reports lower progress
+([08](08-metadata-and-trackers.md#sync)).
+
+### Quality change during playback
+
+`SetQuality` picks from `qualities` in the session's link list if the links are less than
+10 minutes old; otherwise it resolves again. The back end loads the new URL at the
+previous position. The session ID stays the same.
+
+### When a stream dies mid-play
+
+Stream links expire. If the back end reports a load or network error after playback
+started, Moonreel resolves again once and reloads at the same position. A second failure within
+two minutes ends the session with `player.stream_failed`.
+
+## Arguments Moonreel passes
+
+Moonreel builds the same arguments ani-cli 5.2.4 builds
+([appendix A](appendix-a-ani-cli-reference.md#players-lines-403452-498509-534551)), so a
+stream that plays in the terminal plays here.
+
+For mpv-family back ends, as mpv option names (over the socket, set as properties before
+`loadfile` except where the row says otherwise; in the embedded back end, as libmpv
+options):
+
+| Option | Value | When |
+|---|---|---|
+| `referrer` | `link.referer` | If present |
+| `http-header-fields` | `Origin: <link.origin>` | If an origin is present |
+| `demuxer-lavf-format` | `hls` | Only if `link.hls` and there is **no** subtitle URL (ani-cli's exact condition). Passed as an option of `loadfile`, **never** as a property |
+| `audio-files` | `link.audio_url` | If present |
+| `sub-files` | `link.subtitle_url` | If present |
+| `force-media-title` | `<title> Episode <n>` (untranslated, as ani-cli does) | Always |
+| `start` | Seconds, else `none` | Always |
+| `resume-playback` | `no` | Always: otherwise a position saved by the user's mpv (watch later) wins over `start` |
+| `sub-visibility` | From the setting | Always |
+| `user-agent` | Not set | ani-cli does not set one for the player |
+
+List-valued options (`audio-files`, `sub-files`, `http-header-fields`) are set through
+the list-typed property API (a JSON array over the socket; in the embedded back end each item is appended with mpv's `change-list` command, because `libmpv2` 7 has no node-array type), never
+by joining with the separator character, so URLs containing `:` or `,` are safe.
+
+The forced format also applies to the files in `audio-files`: under `hls`, a separate
+audio URL loads only if it is itself an HLS playlist, and otherwise is dropped without an
+error. ani-cli's arguments behave the same way. In 5.2.4 it always is one: the script takes
+the audio URL only from an HLS master playlist
+([S1](appendix-b-open-spikes.md#s1-bridge-loading)).
+
+For local files: the file path, `force-media-title`, `start`, and `sub-files` when a
+sidecar `.vtt` exists.
+
+## External mpv and IINA (`mpv`, `iina`)
+
+### Starting
+
+```
+mpv --idle=yes --force-window=immediate --keep-open=no --no-terminal
+    --input-ipc-server=<socket>
+    [--config-dir is left alone: the user's mpv.conf and scripts apply]
+    <user's extra flags from settings>
+```
+
+- Socket path: `$XDG_RUNTIME_DIR/moonreel/mpv-<pid>.sock` on Linux and BSD;
+  `<cache>/moonreel/mpv-<pid>.sock` on macOS; `\\.\pipe\moonreel-mpv-<pid>` on Windows.
+- IINA: `iina-cli --no-stdin --keep-running --mpv-input-ipc-server=<socket>`
+  plus the same options with the `--mpv-` prefix. IINA is started fresh for each session
+  because options are only accepted at launch.
+- Flatpak mpv on Linux (`flatpak run io.mpv.Mpv`): supported as a launch path; the socket
+  must be in a directory the sandbox can reach, so the runtime directory is passed with
+  `--filesystem=xdg-run/moonreel`. If the socket does not appear within 5 s, the back end
+  degrades to launch-only for that session.
+- Moonreel waits up to 5 s for the socket, then connects. The mpv process is reused
+  between episodes of one sitting and quits when Moonreel quits or after 10 minutes idle.
+- Closing Moonreel's window during a session does not quit Moonreel: the window hides and
+  the process stays until the session ends, so tracking continues
+  ([02](02-screens-and-flows.md#window-and-os-behaviour)).
+- What the app shows for an external session (starting, playing, error, the remote
+  popover): [02](02-screens-and-flows.md#external-playback).
+
+### Protocol
+
+mpv's JSON IPC: one JSON object per line in each direction.
+
+- Requests carry a `request_id`; replies echo it with `error: "success"` or an error
+  string.
+- At connect: `observe_property` for `time-pos`, `duration`, `pause`, `volume`, `mute`,
+  `speed`, `eof-reached`, `paused-for-cache`, `demuxer-cache-time`, `sub-visibility`,
+  `idle-active`. `time-pos` updates are throttled to one per second before they reach the
+  frontend.
+- Loading an episode: set the per-file options as properties, send `loadfile`, then wait
+  for the `file-loaded` event. Resuming uses `start`, not a seek after loading.
+- **Properties carry over to the next file**, so every per-file property is written before
+  every load. A file with no value of its own gets the one mpv reported at connect (the
+  user's `mpv.conf` applies), except: `start` is `none`, `pause` is `false`, and `aid` and
+  `sid` are `auto`. Speed and volume are meant to carry over.
+- **Never write `demuxer-lavf-format` as a property, not even to `""`.** On mpv 0.34 to
+  0.37 an empty string does not unset it: once anything has written the property, a later
+  forced load leaves it broken and every load after that fails with "Unknown lavf
+  format". Passed only as an option of `loadfile`, mpv restores it itself. Use named arguments, because
+  the positions of `loadfile`'s arguments changed in mpv 0.38:
+  `{"command": {"name": "loadfile", "url": "<url>", "flags": "replace", "options": {"demuxer-lavf-format": "hls"}}}`.
+  The embedded back end must not leave it set either.
+- Commands map directly: `["set_property", "pause", true]`, `["seek", 734.2, "absolute"]`,
+  `["set_property", "volume", 80]`, and so on.
+- Events used: `file-loaded`, `end-file` (with `reason`: `eof`, `stop`, `quit`, `error`
+  and, for errors, `file_error`), `seek`, `playback-restart`, `client-message`. A
+  `loadfile` over a playing file first sends `end-file` with reason `stop` for the old one,
+  which is not the user stopping.
+- The user closing mpv's window ends the session normally (position is already saved).
+
+### Skipping and next inside mpv's own window
+
+Moonreel owns no pixels in mpv's window, so it uses mpv's own facilities, with no Lua
+script installed:
+
+- On entering a skippable segment: `["show-text", "<translated: Press Tab to skip intro>", 5000]`.
+- At session start, an input section of Moonreel's own:
+  `["define-section", "moonreel", "TAB script-message moonreel skip\nShift+n script-message moonreel next\n", "force"]`,
+  then `["enable-section", "moonreel"]`. mpv delivers the keys to Moonreel as
+  `client-message` events with `args` `["moonreel", "skip"]`.
+- Automatic skipping: when `time-pos` enters a segment and the matching auto-skip setting
+  is on, `["seek", <segment end>, "absolute"]`.
+- Auto-next countdown: `show-text` with the remaining seconds. For the length of the
+  countdown only, `players.mpv_key_cancel_next` (default `ESC`) is bound to
+  `script-message moonreel cancel-next` in a second section, `moonreel-countdown`.
+- Segments are also written as chapters (`chapter-list` property) so they show on mpv's
+  seek bar.
+
+The three key bindings are configurable in settings ([09](09-settings.md#players)). A
+section is removed by defining it again with empty contents, which gives the user's own
+binding back: the countdown's when the countdown ends, the other when the session ends.
+`keybind` is not used because nothing removes what it binds. mpv's manual calls
+`define-section` deprecated outside mpv itself; it works up to 0.42, and a newer mpv is
+where to look first if the keys stop working.
+
+## In-window back end (`embedded`)
+
+libmpv runs inside the Moonreel process (Rust crate `libmpv2`, with its render-API
+support). The WebView is made transparent where the video should show, and Moonreel's
+React player controls are drawn above it.
+
+```
+┌──────────────── Moonreel window ────────────────┐
+│  WebView (transparent in the player region)     │   React: controls, episode drawer,
+│  ─────────────────────────────────────────────  │   skip button, next-episode card
+│  native video surface, drawn by libmpv          │
+└──────────────────────────────────────────────────┘
+```
+
+libmpv options for every platform: `vo=libmpv` (or `gpu`/`gpu-next` where a window handle
+is used), `hwdec=auto-safe`, `config=no` unless `playback.embedded_load_mpv_conf` is on
+([G19](17-decisions.md)), `osc=no`, `input-default-bindings=no`,
+`input-vo-keyboard=no`, `cursor-autohide=no`, `keep-open=yes`, `idle=yes`,
+`ytdl=no`, `sub-auto=fuzzy` for local files, `audio-client-name=Moonreel`.
+
+### Per platform
+
+| OS | Surface | Status (from research) | Phase |
+|---|---|---|---|
+| Windows | A child window below WebView2; libmpv gets its handle through the `wid` option; WebView2's background is transparent | Proven by an existing Tauri plugin that calls Windows "fully tested" | 6a |
+| Linux (X11 and Wayland) | Re-parent the Tauri window's content into a `GtkOverlay`: a `GtkGLArea` at the bottom, the WebKitGTK view on top with a transparent background. libmpv draws into the GL area's framebuffer through the OpenGL render API on GTK's `render` signal; libmpv's update callback queues a redraw | Built by several projects in late 2026, with reported problems (below) | 6b |
+| macOS | A layer-backed `NSView` under the `WKWebView` (which has `drawsBackground = false`); libmpv draws through the OpenGL render API into a `CAOpenGLLayer` | No working Tauri example found; highest risk | 6c |
+
+Reported Linux problems to design around (each is a spike item):
+
+- With a transparent WebKitGTK layer the video was sometimes invisible; one project fell
+  back to native GTK controls. Mitigation to test: make only the player route
+  transparent, and turn WebKit's accelerated compositing mode to the value that works.
+- Redrawing only the GL area gave black frames on X11; the whole overlay had to be queued
+  for drawing.
+- Under an EGL/GLES context the GL symbol lookup callback needed explicit loading of
+  `libGLESv2`, `libGL` and `libEGL`.
+- `LC_NUMERIC` must be reset to `C` after GTK initialises, or libmpv refuses to start.
+- libmpv's update callback must be throttled into the GTK main loop (one pending redraw
+  at most).
+
+Start-up check: at app start the embedded back end creates a libmpv handle and a render
+context without loading a file. If that fails, `embedded` is reported unavailable with
+`init_failed` and the next back end is used. A setting
+`playback.embedded_disabled_reason` remembers a crash during the previous session's
+embedded start, so a broken driver does not cause a crash loop.
+
+Where libmpv comes from: bundled with the app on Windows and macOS and in the AppImage;
+the system library (`libmpv.so.2`, from the `mpv` package) for deb, rpm and AUR builds.
+See [11](11-platforms-and-packaging.md).
+
+### Player UI
+
+Sketches are in [02-screens-and-flows.md](02-screens-and-flows.md#player). The controls
+are React components drawn over the video:
+
+- Top bar: back, show title and episode, "Play with…" menu.
+- Bottom bar: play/pause, previous, next, seek bar with buffered range and segment marks,
+  time, volume, subtitles, quality, speed, episode drawer, mini-player, fullscreen.
+- Skip button (bottom right) while inside a segment; next-episode card at the end.
+- Controls hide after 3 s without input while playing; any input shows them.
+- **Mini player:** leaving the player route while playing shrinks the video to a
+  320×180 corner tile with play/pause, close and "expand". The video surface is resized,
+  not recreated.
+- **Fullscreen:** the Moonreel window goes fullscreen and the shell chrome hides.
+
+Because the page above the video is transparent, the player route must not paint an
+opaque background, and no CSS `backdrop-filter` may sit over the video region (it forces
+an opaque intermediate surface on some platforms).
+
+### Things mpv normally does that the host must do
+
+| Need | How |
+|---|---|
+| Keep the screen awake while playing | Linux: `org.freedesktop.ScreenSaver.Inhibit` over D-Bus, falling back to the portal; Windows: `SetThreadExecutionState`; macOS: an IOKit power assertion. Released on pause after 2 minutes and on stop. |
+| Keyboard shortcuts | Handled in the WebView ([14](14-i18n-and-accessibility.md#keyboard-shortcuts)); libmpv's own bindings are off. |
+| Subtitle styling | libmpv options `sub-scale`, `sub-color`, `sub-border-size` from settings. |
+| Screenshots | Not in 1.0. |
+
+## Launch-only back ends (`vlc`, `syncplay`, `custom`)
+
+Commands (from [appendix A](appendix-a-ani-cli-reference.md#players-lines-403452-498509-534551)):
+
+```
+vlc --http-referrer=<referer> --play-and-exit --meta-title="<title> Episode <n>" <url>
+    ":input-slave=<subtitle url>#<audio url>"
+
+syncplay <url> -- --referrer=<referer> [--http-header-fields=Origin: <origin>]
+    [--demuxer-lavf-format=hls] [--audio-file=<audio url>] [--sub-file=<subtitle url>]
+    --force-media-title="<title> Episode <n>"
+```
+
+Syncplay's executable: `syncplay` on Linux and BSD,
+`/Applications/Syncplay.app/Contents/MacOS/syncplay` on macOS,
+`C:\Program Files (x86)\Syncplay\Syncplay.exe` on Windows, or the path in settings.
+Syncplay shows its own room dialog; Moonreel does not configure rooms.
+
+**Custom command.** A template stored as an argument list, with placeholders replaced per
+argument (never through a shell): `{url}`, `{referer}`, `{origin}`, `{audio}`,
+`{subtitle}`, `{title}`, `{episode}`. Example for Chromecast: `catt`, `cast`, `{url}`.
+An argument that consists only of an empty placeholder is dropped.
+
+Launch-only players are started detached, outside the process group Moonreel kills on
+exit, so quitting Moonreel leaves them running.
+
+Since nothing is reported back ([G18](17-decisions.md)):
+
+- The session state is `Playing` while the process runs and `Ended` when it exits.
+- If the process ran for at least 70 % of the episode's length (AniSkip's episode length,
+  else AniList's `duration`, else 24 minutes), the episode is marked watched.
+- Otherwise the now-playing bar asks "Mark Episode N as watched?" with Yes and No for
+  30 s; no answer means no.
+- If Moonreel quits while the player is still running, the 70 % rule is applied to the
+  time elapsed so far and nothing is asked.
+- No resume position is stored. No auto-next: the show page simply highlights the next
+  episode.
+
+## Skip segments (AniSkip)
+
+Source and caching: [08](08-metadata-and-trackers.md#aniskip). The player receives
+`segments` shortly after playback starts (they are fetched in parallel and may arrive
+late or never).
+
+| Kind | Button label key | Auto-skip setting (default) |
+|---|---|---|
+| `Op`, `MixedOp` | `player.skip.intro` | `playback.auto_skip_intro` (off) |
+| `Ed`, `MixedEd` | `player.skip.outro` | `playback.auto_skip_outro` (off) |
+| `Recap` | `player.skip.recap` | `playback.auto_skip_recap` (off) |
+
+- A segment is offered from its start until 1 s before its end. Skipping seeks to its
+  end.
+- A segment shorter than 5 s, or one that starts beyond the file's duration, is ignored.
+- If the file's duration differs from AniSkip's `episodeLength` by more than 5 s, shift
+  every segment by the difference only when it is under 30 s; otherwise ignore the
+  segments (they belong to a different cut).
+- Skipping an outro that ends within 5 s of the end of the file counts as end of file.
+
+## OS media controls
+
+The `souvlaki` crate (or equivalent) publishes now-playing metadata (show title,
+"Episode N", poster from the image cache, position) and handles play, pause, next,
+previous and seek from the OS: MPRIS on Linux, the system media transport controls on
+Windows, Now Playing on macOS. Only sessions with the `control` capability publish.
+
+## Errors
+
+| Code | Cause | What the user sees |
+|---|---|---|
+| `player.no_backend` | Nothing playable is installed | Opens tools setup with the player row highlighted |
+| `player.backend_start_failed` | Process would not start, or socket never appeared | Toast with the back end name; falls back to the next one |
+| `player.embedded_init_failed` | libmpv or the surface failed | One-time explanation; default switches to external for this session |
+| `player.load_failed` | mpv reported an error loading the URL | Tries one re-resolve, then shows Retry and "Play with…" |
+| `player.stream_failed` | Network error mid-play, twice | Position is kept; Retry |
+| `player.file_missing` | Downloaded file was moved or deleted | Offers to stream instead and marks the file missing |
+| `player.ipc_lost` | Control socket closed while mpv still runs | Session continues as launch-only; controls grey out |
+
+Engine errors during `Resolving` are passed through unchanged
+([04](04-engine-ani-cli.md#mapping-upstream-messages)).

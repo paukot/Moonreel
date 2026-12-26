@@ -1,0 +1,60 @@
+{
+  "version": 2,
+  "skills": {
+    "break-ui": {
+      "source": "emilkowalski/skills",
+      "ref": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
+      "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
+      "sourceType": "github",
+      "skillPath": "skills/break-ui/SKILL.md",
+      "computedHash": "90992bd71726c52f6c5e06291c8784c13e52f048519b82666fe1350b6b233767"
+    },
+    "deslop-ui": {
+      "source": "gwevans/skills",
+      "commit": "bccaa78faec6bbc4ea8eb2b726323bed6b570739",
+      "sourceType": "github",
+      "skillPath": "skills/deslop-ui/SKILL.md",
+      "computedHash": "6553325893c3019e49206d2d343ff8c6398cae132b87bef7fc6e7b3dc0a76583"
+    },
+    "github-actions-hardening": {
+      "source": "github/awesome-copilot",
+      "ref": "72b50b3a8e3730d0d4f715cb8202740894414f74",
+      "commit": "72b50b3a8e3730d0d4f715cb8202740894414f74",
+      "sourceType": "github",
+      "skillPath": "skills/github-actions-hardening/SKILL.md",
+      "computedHash": "ce7df8e90622480a41ffae4a81c78dbf4de3a6965cc21a91693efdf15fb3284c"
+    },
+    "react-router": {
+      "source": "remix-run/react-router",
+      "ref": "be57755bccfb62233f3dbf456317a30ceadbe2b0",
+      "commit": "be57755bccfb62233f3dbf456317a30ceadbe2b0",
+      "sourceType": "github",
+      "skillPath": ".agents/skills/react-router/SKILL.md",
+      "computedHash": "06bbe1a320650078d6ad064c38ebe71589bde0775fe2d4417c38929a198c4d60"
+    },
+    "review-animations": {
+      "source": "emilkowalski/skills",
+      "ref": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
+      "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
+      "sourceType": "github",
+      "skillPath": "skills/review-animations/SKILL.md",
+      "computedHash": "8215466a2b0eda64c03974209488d6e084623e7e867d59180f63cc4f0f794338"
+    },
+    "rust-best-practices": {
+      "source": "apollographql/skills",
+      "ref": "7bb6475737811c4e20d6cee177d582b091ad44e0",
+      "commit": "7bb6475737811c4e20d6cee177d582b091ad44e0",
+      "sourceType": "github",
+      "skillPath": "skills/rust-best-practices/SKILL.md",
+      "computedHash": "7e12e68aa50152eb7ba9ea1f88ca5380c846ea0175f8ab6788bb79b7faf12ca0"
+    },
+    "vercel-composition-patterns": {
+      "source": "vercel-labs/agent-skills",
+      "ref": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "sourceType": "github",
+      "skillPath": "skills/composition-patterns/SKILL.md",
+      "computedHash": "b65525acaa709f7565aefd21d5def822cb4169cb1e78cd0e4fef630f084ff088"
+    }
+  }
+}

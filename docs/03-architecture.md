@@ -1,0 +1,418 @@
+# 3. Architecture
+
+## One picture
+
+```
+┌────────────────────────── Moonreel process ──────────────────────────┐
+│                                                                       │
+│  WebView (React 19 + TypeScript)                                      │
+│    screens, design system, i18n, spatial navigation                   │
+│        │  invoke(command)            ▲  events (moonreel://…)         │
+│  ──────┼─────────────────────────────┼──────────────────────────────  │
+│        ▼                             │                                │
+│  Tauri host (Rust, crate moonreel-desktop)                            │
+│    commands, app state, window, tray, deep links, gamepad             │
+│        │                                                              │
+│   ┌────┴─────┬──────────┬───────────┬──────────┬──────────┬────────┐  │
+│   ▼          ▼          ▼           ▼          ▼          ▼        ▼  │
+│ engine    catalog     player    downloads   trackers   storage  tools │
+│                                                         updates       │
+└───┬──────────┬──────────┬───────────┬──────────┬──────────────────────┘
+    │          │          │           │          │
+    ▼          ▼          ▼           ▼          ▼
+ sh + ani-cli  AniList   libmpv     yt-dlp     AniList, MAL,
+ + bridge      AniSkip   (in-proc)  ffmpeg     Kitsu APIs
+ (subprocess)  (HTTPS)   or mpv/    (sub-      (HTTPS)
+    │                    IINA/VLC   process)
+    ▼                    (subprocess
+ source site             + socket)
+ (via curl)
+```
+
+Rules that hold everywhere:
+
+1. **All network traffic originates in Rust** or in a subprocess Rust started. The
+   WebView's content security policy allows no remote origins except image loads through
+   the app's own `moonreel-img://` protocol (see [Images](#images)).
+2. **The source site is only ever contacted by ani-cli's own code**, running in the
+   engine subprocess, or by the player and download tools fetching a stream URL the
+   engine returned.
+3. **The frontend never sees a file path it can write to** and never builds a shell
+   command. It sends IDs and typed options.
+4. **Each module owns its tables.** Other modules go through its API, not its tables.
+
+## Repository layout
+
+The plan for the whole build. A folder appears with the phase that first needs it.
+
+```
+moonreel/
+  README.md  DESIGN.md  AGENTS.md  LICENSE
+  docs/                         these documents
+  skills/<area>/<name>/         project skills for coding agents (AGENTS.md lists them)
+  skills-lock.json              third-party skills, pinned by commit and hash
+  package.json                  one package, npm
+  src/                          React frontend
+    app/                        routing, providers, shell layout
+    screens/                    one folder per screen in 02-screens-and-flows.md
+    components/ui/              design-system primitives (DESIGN.md components)
+    components/                 composed components (PosterCard, EpisodeRow, …)
+    features/                   player overlay, downloads, trackers, setup
+    api/                        typed wrappers over invoke() and events
+    api/bindings/               TypeScript types generated from the Rust types (19-stack.md)
+    api/mocks/                  fixtures for the browser mode without a host, and for tests
+    nav/                        spatial navigation and input-mode handling
+    locales/<lang>/*.json       translations (14-i18n-and-accessibility.md)
+    styles/theme.generated.css  Tailwind v4 @theme generated from DESIGN.md
+  src-tauri/                    crate moonreel-desktop: commands, state, window
+    capabilities/               Tauri permission files
+    tests/                      cross-crate integration tests
+  crates/
+    engine/                     ani-cli runner: active pack, modes, self-test
+    catalog/                    AniList client, AniSkip client, image cache
+    player/                     PlayerPort and its back ends
+    downloads/                  queue, tool drivers, naming
+    trackers/                   Tracker trait, three clients, sync engine
+    storage/                    SQLite, migrations, repositories
+    tools/                      tool discovery, version checks, managed installs
+    updates/                    manifest, signatures, verified downloads, pack install
+    common/                     ids, error type, time, paths, the one HTTP client
+  engine/
+    bridges/<provider>-<n>/moonreel-bridge.sh   bridge files, one folder per bridge
+    shims/                      menu stand-in used by fallback mode
+    manifest/                   tooling that builds and signs the manifest
+    fixtures/                   fake ani-cli scripts and captured outputs for tests
+```
+
+Conventions: npm only, no Python, Rust tests in
+`tests/` or `_test.rs` companions, frontend tests beside the source as `*.test.ts(x)`,
+`thiserror` enums per crate, commands return `Result<T, CommandError>`.
+
+## Modules
+
+Each module has one job, a small API and named dependencies.
+
+### engine (`crates/engine`)
+
+Runs ani-cli. The only module that starts a shell.
+
+```rust
+pub trait Engine {
+    async fn search(&self, query: &str, opts: SearchOpts) -> Result<Vec<SourceShow>, EngineError>;
+    async fn episodes(&self, show: &SourceRef, mode: Mode) -> Result<Vec<EpisodeNumber>, EngineError>;
+    async fn resolve(&self, show: &SourceRef, ep: &EpisodeNumber, mode: Mode)
+        -> Result<Vec<StreamLink>, EngineError>;
+    async fn self_test(&self) -> EngineHealth;
+    fn status(&self) -> EngineStatus;   // active pack, mode (Bridge | Fallback), mode scope,
+                                        // runtime paths, the script's user agent
+}
+
+pub struct SearchOpts { pub mode: Mode, pub exact: bool }
+```
+
+`mode` is always passed. Whether it changes a search or an episode list depends on the
+pack's `mode_scope` ([04](04-engine-ani-cli.md#the-engine-pack)); with ani-cli 5.2.4 it
+only matters for `resolve`.
+
+Types, modes, pack handling and failure modes: [04-engine-ani-cli.md](04-engine-ani-cli.md).
+Depends on: `tools` (shell and curl paths), `storage` (pack table, health log). It does
+not depend on `updates`: it runs whichever pack is marked active, checks that pack's
+hashes before every start, decides the mode and runs the self-test.
+
+### catalog (`crates/catalog`)
+
+Metadata that is not ani-cli's: AniList (search by title, media details, trending,
+seasonal, airing schedule, relations) and AniSkip (skip segments by MAL ID and episode).
+Owns the metadata cache and the image cache. Detail:
+[08-metadata-and-trackers.md](08-metadata-and-trackers.md).
+
+### player (`crates/player`)
+
+One interface, `PlayerPort`, with three kinds of back end: in-window libmpv, external
+mpv/IINA over the control socket, and launch-only players. Owns the playback session
+state machine and the rules for resume, watched and auto-next. Detail:
+[05-player.md](05-player.md).
+
+### downloads (`crates/downloads`)
+
+The queue, its workers, the yt-dlp and ffmpeg drivers, naming and the offline file index.
+Detail: [06-downloads.md](06-downloads.md).
+
+### trackers (`crates/trackers`)
+
+`Tracker` trait, AniList, MyAnimeList and Kitsu clients, the sync queue and conflict
+rules. Detail: [08-metadata-and-trackers.md](08-metadata-and-trackers.md).
+
+### storage (`crates/storage`)
+
+One SQLite database, migrations and typed repositories. Also the settings registry: the
+type, default, limits and allowed writer of every key in [09](09-settings.md). Detail:
+[07-data-and-storage.md](07-data-and-storage.md).
+
+### tools (`crates/tools`)
+
+Finds or installs the external programs Moonreel needs: a POSIX shell with sed and grep,
+curl and curl-impersonate, mpv, yt-dlp, ffmpeg, and optionally VLC, IINA and Syncplay.
+Owns discovery, version checks and the managed-install folders; the downloading itself
+goes through `updates`' verified download. Depends on: `updates`, `storage`. Detail: [11-platforms-and-packaging.md](11-platforms-and-packaging.md#tools).
+
+### updates (`crates/updates`)
+
+Fetches the engine manifest and verifies its signature; offers one verified download
+(URL, expected SHA-256, size limit) that packs and managed tools both use; installs packs
+and chooses the active one by the rules in [12](12-updates.md#checking-and-installing).
+It runs a new pack's self-test through a small trait the host wires to `engine`, so the
+two crates do not depend on each other. Depends on: `storage`. The app's own updater is
+the Tauri updater plugin, wired in the host. Detail:
+[12-updates.md](12-updates.md).
+
+### host (`src-tauri`, crate `moonreel-desktop`)
+
+Glue only: registers commands, holds `AppState`, forwards module events to the WebView,
+owns the window, tray, deep links, single-instance lock, gamepad polling, OS media
+controls and sleep inhibition. No business rules live here, and no crate in `crates/`
+depends on `tauri` ([G51](17-decisions.md)).
+
+## Core types (`crates/common`)
+
+```rust
+pub struct AnilistId(pub u32);
+pub struct MalId(pub u32);
+pub struct EpisodeNumber(pub String);     // "1", "12", "12.5": upstream's text, never parsed to float for identity
+pub enum Mode { Sub, Dub }
+pub enum QualityPref { Best, Worst, Height(u16) }
+
+pub struct SourceRef {                    // how the engine addresses a show
+    pub provider: String,                 // "miruro"; changes when upstream switches source
+    pub kind: SourceRefKind,
+}
+pub enum SourceRefKind {
+    Bridge { token: String },             // opaque string the bridge got from search
+    Fallback { query: String, index: u32, title: String },
+}
+
+pub struct SourceShow {
+    pub source_ref: SourceRef,
+    pub title: String,
+    pub anilist_id: Option<AnilistId>,    // always Some in bridge mode
+    pub mal_id: Option<MalId>,
+}
+
+pub struct StreamLink {
+    pub quality: String,                  // "1080", "720", "default"
+    pub server: String,
+    pub url: String,
+    pub referer: Option<String>,
+    pub origin: Option<String>,
+    pub hls: bool,
+    pub audio_url: Option<String>,
+    pub subtitle_url: Option<String>,
+}
+```
+
+`EpisodeNumber` sorts by its numeric value for display and "next episode", but is compared
+and stored as text.
+
+## Process and threading model
+
+- **Async runtime:** Tokio, started by Tauri. Module APIs are `async`.
+- **Blocking work** (file hashing, archive extraction) runs through `spawn_blocking`.
+- **SQLite** is reached through `sqlx`, which is async: a pool of one connection for
+  writes and a small read-only pool, both in WAL mode
+  ([07](07-data-and-storage.md#database)).
+- **Subprocesses** are spawned with a cleared, explicitly built environment
+  ([04](04-engine-ani-cli.md#environment)), their own process group (Unix) or job object
+  (Windows) so a timeout or app exit kills the whole tree, piped stdio, and no console
+  window on Windows (`CREATE_NO_WINDOW`).
+- **Engine calls** are serialised per kind: at most one `search`, two `episodes` and two
+  `resolve` calls run at once, with a 1-second minimum gap between process starts. This
+  protects the source site and avoids tripping its rate limits.
+- **libmpv** runs its own threads. Its event loop is drained on a dedicated thread that
+  forwards events into a Tokio channel. Render callbacks are marshalled to the UI thread
+  of the platform toolkit ([05](05-player.md#in-window-back-end-embedded)).
+- **Startup order:** logging → storage → settings → tools discovery → engine status → host window
+  shown → (background) manifest check, catalog warm-up, tracker sync, download queue
+  resume. The window must be interactive before any network call returns. The host creates
+  the window itself (`"create": false` in `tauri.conf.json`), because Tauri makes the
+  windows of its configuration before the setup function runs. A database that cannot be
+  opened does not stop the start: `app_bootstrap` carries the storage error.
+- **Shutdown order:** stop accepting commands → pause downloads (or hand over to tray
+  mode) → persist the playback position and stop the in-window player or tell a
+  controlled external player to quit → flush storage → kill remaining subprocess groups.
+  Launch-only players (VLC, Syncplay, custom command) are started detached and are not
+  killed. Closing the window is not always a shutdown: with a controlled external player
+  running the process stays alive without a window until the session ends
+  ([02](02-screens-and-flows.md#window-and-os-behaviour)).
+
+## Frontend
+
+| Concern | Choice | Note |
+|---|---|---|
+| Build | Vite | |
+| UI | React 19, TypeScript strict | |
+| Styling | Tailwind CSS v4, tokens from `DESIGN.md` | [18](18-design-workflow.md) |
+| Routing | React Router in data mode, with a hash router created once outside the React tree | One route per screen in [02](02-screens-and-flows.md). No route loaders or actions for host data: TanStack Query owns it ([G43](17-decisions.md)) |
+| Server-state cache | TanStack Query over `invoke()` | Query keys mirror command names |
+| Local UI state | Zustand, one small store per feature | No global mega-store |
+| Lists and grids | TanStack Virtual | Poster grids and long episode lists must virtualise |
+| i18n | i18next + react-i18next | [14](14-i18n-and-accessibility.md) |
+| Icons | Lucide | |
+| Accessible building blocks | Base UI (dialog, menu, select, combobox, tooltip and the like), unstyled | Wrapped once in `src/components/ui/` and styled with the theme |
+| Spatial navigation | Own focus manager in `src/nav/` | Rules in [14](14-i18n-and-accessibility.md#spatial-navigation) |
+
+Package names, versions and what each was chosen over are fixed in
+[19-stack.md](19-stack.md), which also says which picks the builder may swap. The rules
+that may not change:
+typed IPC only through `src/api/`, tokens only from the theme, and strings only from
+`src/locales/`.
+
+## IPC contract
+
+Commands are named `<module>_<verb>` in snake case. Events are named
+`moonreel://<module>/<topic>`. Two things keep the two sides from drifting
+([19](19-stack.md#typed-ipc)): the TypeScript types for everything that crosses IPC are
+generated from the Rust types, and the list of command names is generated from the
+handler list and checked by a test. The wrappers in
+`src/api/` are written by hand against those types.
+
+Every command returns `Result<T, CommandError>`:
+
+```ts
+type CommandError = {
+  code: string;                 // "engine.cloudflare_blocked" — catalogue in 10-errors-and-recovery.md
+  params?: Record<string, string | number>;   // values for the translated message
+  retryable: boolean;
+  detail?: string;              // English, for logs and the diagnostics view; never shown as the main message
+};
+```
+
+### Commands
+
+Arguments and results are abbreviated; the documents named in the last column define the
+types.
+
+| Command | Purpose | Detail |
+|---|---|---|
+| `app_bootstrap()` | Everything the shell needs at start: settings, engine status, setup state, tracker accounts, version | 02 |
+| `app_open_external(url)` | Open a link in the browser (allow-listed hosts only) | 13 |
+| `app_export_diagnostics(options)` | Write a diagnostics bundle, return its path | 10 |
+| `app_log(level, message)` | Forward a frontend error to the log file | 10 |
+| `app_open_logs_folder()` | Open the logs folder in the OS file manager | 10 |
+| `app_set_host_strings(map)` | Hand the host the translated strings it needs for the tray, notifications and mpv hints | 14 |
+| `app_reset(scope)` | Clear caches, reset settings or delete all data | 07 |
+| `settings_get_all()` / `settings_set(key, value)` / `settings_reset(page?)` | Read, write and reset settings | 09 |
+| `settings_choose_path(key)` | Opens the OS folder or file dialog in Rust for a path setting (download folder, temp folder, player paths) and stores the result; returns the new value or `null` if cancelled | 09 |
+| `setup_status()` / `setup_install(tool)` / `setup_choose_path(tool)` / `setup_remove(tool)` | First-run and tools page. `setup_choose_path` opens the OS file dialog in Rust, checks the chosen program and stores it | 11 |
+| `engine_status()` | Active pack, mode, runtime, last health | 04 |
+| `engine_search(query, opts)` | Search the source | 04 |
+| `engine_episodes(anilist_id \| source_ref, mode)` | Episode list | 04 |
+| `engine_self_test()` | Run the health check | 04 |
+| `engine_check_updates()` / `engine_install_pack(id)` / `engine_use_pack(id \| null)` / `engine_remove_pack(id)` | Pack management; `null` unpins | 12 |
+| `engine_fetch_untested()` / `engine_accept_untested(sha256)` / `engine_discard_untested()` | The escape hatch: fetch and check, then activate or drop | 12 |
+| `catalog_home()` | Rails for Home | 08 |
+| `catalog_show(anilist_id)` | Show page data, merged with local state | 08 |
+| `catalog_search_metadata(title)` | AniList lookup for re-matching | 08 |
+| `catalog_rematch(anilist_id, source_ref \| new_anilist_id)` | Fix a wrong match | 08 |
+| `player_play(request)` | Start a playback session | 05 |
+| `player_command(cmd)` | pause, seek, volume, speed, subtitle, quality, next, previous, stop | 05 |
+| `player_state()` | Current session snapshot | 05 |
+| `player_list_backends()` | Which back ends are available on this machine | 05 |
+| `library_list(filter)` / `library_set_entry(anilist_id, patch)` / `library_remove(anilist_id)` | Watchlist | 07 |
+| `history_list(range)` / `history_clear(scope)` / `progress_set(anilist_id, ep, patch)` | History and watched marks | 07 |
+| `library_export()` / `library_import()` / `history_import_anicli()` | Backup and import. Export and import open the OS save or open dialog in Rust | 07 |
+| `downloads_enqueue(items)` | Add jobs | 06 |
+| `downloads_list()` / `downloads_command(id \| all, cmd)` / `downloads_reorder(ids)` | Queue control | 06 |
+| `downloads_files(anilist_id?)` / `downloads_delete_file(id)` / `downloads_rescan()` | Offline files | 06 |
+| `downloads_reveal_file(id)` | Show a downloaded file in the OS file manager. Rust finds the path from the ID | 06 |
+| `trackers_accounts()` / `trackers_begin_login(tracker)` / `trackers_finish_login(tracker, payload)` / `trackers_logout(tracker)` | Accounts | 08 |
+| `trackers_sync_now(tracker?)` / `trackers_conflicts()` / `trackers_resolve_conflict(id, choice)` | Sync | 08 |
+| `updates_check_app()` / `updates_install_app()` | App updater | 12 |
+
+### Events
+
+| Event | Payload | Emitted when |
+|---|---|---|
+| `moonreel://engine/status` | `EngineStatus` | Pack, mode or health changes |
+| `moonreel://engine/health-banner` | `{ level, code }` | The "source may have changed" heuristic trips or clears |
+| `moonreel://player/state` | `PlayerSnapshot` | Any state change; position at most once a second |
+| `moonreel://player/skip-offer` | `{ kind, start, end }` | Playback enters a skippable segment |
+| `moonreel://player/next-offer` | `{ episode, seconds }` | Auto-next countdown starts |
+| `moonreel://downloads/changed` | `{ id, patch }` | Job state or progress (throttled to 2 per second per job) |
+| `moonreel://downloads/queue` | `QueueSummary` | Counts or order change |
+| `moonreel://library/changed` | `{ anilist_id }` | Entry or progress changed (local or from a tracker) |
+| `moonreel://trackers/status` | `{ tracker, state, pending, last_error? }` | Sync starts, ends, fails |
+| `moonreel://trackers/conflict` | `Conflict` | A conflict needs the user |
+| `moonreel://setup/progress` | `{ tool, phase, received, total }` | Tool download progress |
+| `moonreel://updates/available` | `{ kind: "app" \| "engine", version }` | A newer app or pack exists |
+| `moonreel://input/mode` | `"pointer" \| "keyboard" \| "controller"` | Input mode switches |
+| `moonreel://input/gamepad` | `{ button \| axis, value }` | Gamepad input read by the host |
+| `moonreel://notify/toast` | `{ code, params, level }` | Host-originated toast |
+
+## Images
+
+The WebView never loads remote images directly. Poster and banner URLs from AniList are
+fetched by `catalog`, stored in the image cache, and served through a custom protocol:
+
+```
+moonreel-img://cover/<anilist_id>?size=large
+moonreel-img://banner/<anilist_id>
+```
+
+The protocol handler returns the cached file, fetching it first if needed. This keeps the
+CSP closed, makes offline browsing work, and prevents the image host from seeing a
+WebView user agent.
+
+The browser mode ([19](19-stack.md#running-the-interface-without-the-host)) has no host
+to answer `moonreel-img://`. Components therefore never write that URL themselves: one
+helper in `src/api/` builds it, and under `VITE_MOCK_IPC` the helper returns fixture
+images from `src/api/mocks/`.
+
+## Security model
+
+- **CSP:** `default-src 'self'; img-src 'self' moonreel-img: http://moonreel-img.localhost; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost`.
+  No remote scripts, fonts or frames. Fonts are bundled. `http://moonreel-img.localhost` is
+  the form a custom protocol takes on Windows. Tauri adds nonces to `style-src`, which
+  makes browsers ignore `'unsafe-inline'`, so `dangerousDisableAssetCspModification` is
+  `["style-src"]`; this shows only in a built app. `devCsp` also allows inline scripts and
+  the dev server's socket, for Vite's hot reload.
+- **Tauri capabilities:** the main window gets Moonreel's own commands and the minimum
+  core permissions (window controls, event listen). `src-tauri/build.rs` lists the commands
+  (`AppManifest::commands`), which closes them to every window whose capability does not
+  grant `allow-<command>`; without that list Tauri opens every registered command to every
+  window. It gets no plugin permission at all:
+  no `@tauri-apps/plugin-*` package is installed, and dialogs, updates, notifications and
+  opening links or folders are Rust commands ([G44](17-decisions.md)). The `shell`, `fs`
+  and `http` plugins are not in the build ([19](19-stack.md#rust)).
+- **Untrusted input:** search queries, titles from the source and from AniList, file
+  names and tracker responses. Titles and queries reach the shell only as separate
+  arguments to the bridge or, in fallback mode, to the script (never interpolated into a
+  command string), reach file names only through the
+  sanitiser in [06](06-downloads.md#naming), and reach the DOM only as text.
+- **Paths:** the only user-chosen paths are the download folder, temp folder, tool and
+  player paths, and the files written or read by library export, library import and the
+  diagnostics export. All are picked through the OS dialog opened in Rust; no command
+  takes a path from the frontend. The frontend refers to files by database ID. Two
+  settings are text the user types and are the exception: `players.custom_command` and
+  `players.mpv_extra_args` ([09](09-settings.md)). Rust passes them to the player as
+  separate arguments and never opens what they name itself.
+- **Subprocess arguments** are always passed as an argument vector, never through a shell
+  string. The only shell Moonreel starts is `sh <bridge> <args…>` in bridge mode or
+  `sh <ani-cli> <args…>` in fallback mode, with fixed script paths inside Moonreel's data
+  folder.
+- **Engine code** is only executed if its SHA-256 matches a signed manifest entry, or the
+  user explicitly fetched it as untested ([12](12-updates.md)).
+- **Secrets:** tracker tokens in the OS keychain ([07](07-data-and-storage.md#secrets));
+  never in the database, logs, diagnostics bundle or events.
+- **Deep links** (`moonreel://`) accept exactly the OAuth callback paths in
+  [08](08-metadata-and-trackers.md) and are validated against a pending login state;
+  anything else is ignored.
+
+## Logging
+
+`tracing` in Rust, written to one file per day in the logs folder, the newest seven kept. Levels:
+error, warn, info (default), debug. The level applies to Moonreel's own crates; libraries only log warnings and errors. The log
+writer itself shortens URLs and the home folder in every line, whoever wrote it. Every
+subprocess start is logged with its argument vector, with URLs truncated to scheme, host and the first path segment so signed stream
+URLs never land in logs, and with search queries and show titles replaced by `<query>`
+and `<title>` below the debug level. Frontend errors are forwarded to the same log through a
+`app_log(level, message)` command. Detail: [10-errors-and-recovery.md](10-errors-and-recovery.md).

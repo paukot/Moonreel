@@ -1,0 +1,429 @@
+# 7. Data and storage
+
+## Where things live
+
+Paths come from Tauri's path API with the bundle identifier `dev.moonreel.app`
+([D1](17-decisions.md)).
+
+| Kind | Linux | Windows | macOS |
+|---|---|---|---|
+| Data | `~/.local/share/dev.moonreel.app/` | `%APPDATA%\dev.moonreel.app\` | `~/Library/Application Support/dev.moonreel.app/` |
+| Cache | `~/.cache/dev.moonreel.app/` | `%LOCALAPPDATA%\dev.moonreel.app\` | `~/Library/Caches/dev.moonreel.app/` |
+| Logs | `<data>/logs/` | `<data>\logs\` | `~/Library/Logs/dev.moonreel.app/` |
+| Downloads (default) | `$XDG_VIDEOS_DIR/Moonreel` | `%USERPROFILE%\Videos\Moonreel` | `~/Movies/Moonreel` |
+
+```
+<data>/
+  moonreel.db                 SQLite database (WAL mode)
+  engine/
+    manifest.json             last verified engine manifest
+    manifest.json.minisig
+    packs/<pack_id>/          ani-cli, moonreel-bridge.sh, pack.json
+    shims/                    rofi, dmenu stand-ins (copied from app resources)
+  tools/<tool>/<version>/     managed tools (see 11)
+  secrets.json                only when no OS keychain exists (0600)
+  logs/moonreel.log.<date>    one file per day, the newest seven kept
+  WebKitCache/, storage/, …   what the WebView keeps for itself (seen on Linux)
+<cache>/
+  images/<2 hex>/<sha256>     posters and banners
+  scratch/                    engine scratch folder; emptied at startup
+  downloads-tmp/              only if the user points the temp folder here
+```
+
+Nothing is written outside these folders and the download folder, with five exceptions:
+
+- the window-state file of `tauri-plugin-window-state` ([19](19-stack.md#rust)), which
+  the plugin keeps in the app's own config folder as `.window-state.json`
+  (`~/.config/dev.moonreel.app/` on Linux). "Delete all" has to include it;
+- files saved through an OS dialog the user confirmed (library export, diagnostics);
+- the control socket for external players on Linux and BSD, in
+  `$XDG_RUNTIME_DIR/moonreel/` (on macOS it sits in the cache folder, and Windows uses a
+  named pipe; [05](05-player.md#starting));
+- the registration of the `moonreel://` link scheme, which the installer or the first
+  start writes where the OS keeps such things (a desktop file on Linux, the per-user
+  registry on Windows, the app bundle's own `Info.plist` on macOS);
+- ani-cli's own history file, only when the write-back setting is on
+  (`library.anicli_writeback`, [G7](17-decisions.md)).
+
+## Database
+
+SQLite through `sqlx` ([D15](17-decisions.md)), with the SQLite library compiled in:
+`journal_mode = WAL`, `foreign_keys = ON`, `synchronous = NORMAL`, a busy timeout of 5 s.
+Writes go through a pool of one connection and reads through a small read-only pool.
+Queries use sqlx's runtime functions (`query`, `query_as`, `query_scalar`), not its
+compile-time macros, so building needs no database ([19](19-stack.md#rust)). Times are UTC, stored as integer Unix seconds unless noted.
+JSON columns hold UTF-8 JSON text.
+
+### Migrations
+
+- Numbered SQL files `crates/storage/migrations/NNNN_name.sql`, applied in order inside
+  one transaction each; the current number is stored in `PRAGMA user_version`. A small
+  runner in `crates/storage` does this; sqlx's own migrator, which keeps a table of its own, is not used.
+- Before applying any migration to an existing database, write a copy with
+  `VACUUM INTO`, which gives one consistent file whatever the state of the write-ahead
+  log. The target is the full path `<data>/moonreel.db.bak-<old version>`, because SQLite
+  resolves a bare file name against the working directory. It runs outside any
+  transaction, writes to a temporary name first and is then renamed, so a copy left by a
+  failed attempt is replaced. Keep the two most recent.
+- A migration cannot switch `PRAGMA foreign_keys` (SQLite ignores it inside a
+  transaction). One that rebuilds a table is marked so the runner switches it off before
+  the transaction, runs `PRAGMA foreign_key_check` before the commit, and switches it on
+  again.
+- A database with a version **higher** than the app knows is opened read-only and the app
+  shows "This data was written by a newer Moonreel" with a link to the releases page; it
+  never downgrades data.
+- Every migration has a test that starts from the previous schema with sample rows.
+
+### Schema (version 1)
+
+This is the whole schema as it stands at 1.0, not the content of the first migration.
+The tables arrive over several migrations in roadmap order ([16](16-roadmap.md)).
+
+```sql
+-- Catalog cache: one row per AniList entry Moonreel has seen.
+CREATE TABLE shows (
+  anilist_id      INTEGER PRIMARY KEY,
+  mal_id          INTEGER,
+  kitsu_id        INTEGER,
+  title_romaji    TEXT,                            -- a stub keeps the source's title here
+  title_english   TEXT,
+  title_native    TEXT,
+  synonyms        TEXT NOT NULL DEFAULT '[]',     -- JSON array
+  format          TEXT,                            -- TV, MOVIE, OVA, ONA, SPECIAL, TV_SHORT
+  status          TEXT,                            -- FINISHED, RELEASING, NOT_YET_RELEASED, CANCELLED, HIATUS
+  episodes_total  INTEGER,
+  duration_min    INTEGER,
+  season          TEXT, season_year INTEGER,
+  start_date      TEXT, end_date TEXT,             -- ISO dates, may be partial
+  genres          TEXT NOT NULL DEFAULT '[]',
+  score           INTEGER,                         -- AniList averageScore, 0-100
+  synopsis        TEXT,                            -- plain text, HTML stripped
+  cover_url       TEXT, cover_color TEXT, banner_url TEXT,
+  next_airing_episode INTEGER, next_airing_at INTEGER,
+  relations       TEXT NOT NULL DEFAULT '[]',      -- JSON: [{anilist_id, relation, title, format}]
+  is_adult        INTEGER NOT NULL DEFAULT 0,
+  fetched_at      INTEGER NOT NULL DEFAULT 0,      -- for cache TTL; 0 = never fetched (a stub)
+  detail_level    INTEGER NOT NULL DEFAULT 0       -- 0 = list fields only, 1 = full
+);
+CREATE INDEX shows_mal ON shows(mal_id);
+
+-- How the engine addresses a show, per provider.
+CREATE TABLE source_refs (
+  anilist_id   INTEGER NOT NULL,
+  provider     TEXT    NOT NULL,
+  kind         TEXT    NOT NULL,                   -- 'bridge' | 'fallback'
+  token        TEXT,                               -- bridge
+  query        TEXT, result_index INTEGER, source_title TEXT,   -- fallback
+  verified     INTEGER NOT NULL DEFAULT 0,         -- 1 once a resolve confirmed the AniList id
+  confidence   REAL,                               -- title-match score when not verified
+  manual       INTEGER NOT NULL DEFAULT 0,         -- set by "Wrong show?"
+  updated_at   INTEGER NOT NULL,
+  PRIMARY KEY (anilist_id, provider)
+);
+
+-- Episode lists from the engine (cache with a timestamp).
+CREATE TABLE source_episodes (
+  anilist_id   INTEGER NOT NULL,
+  provider     TEXT    NOT NULL,
+  mode         TEXT    NOT NULL,                   -- 'any' when the pack's mode_scope is 'links' (ani-cli 5.2.4); else 'sub' | 'dub'
+  episodes     TEXT    NOT NULL,                   -- JSON array of episode-number strings, in order
+  fetched_at   INTEGER NOT NULL,
+  PRIMARY KEY (anilist_id, provider, mode)
+);
+
+-- Search results that have no AniList match yet (fallback mode) get a local id.
+CREATE TABLE unmatched_shows (
+  local_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+  provider     TEXT NOT NULL, query TEXT NOT NULL, result_index INTEGER NOT NULL,
+  source_title TEXT NOT NULL,
+  created_at   INTEGER NOT NULL
+);
+
+-- Per-episode progress. The source of truth for resume and watched marks.
+CREATE TABLE watch_progress (
+  anilist_id   INTEGER NOT NULL,
+  episode      TEXT    NOT NULL,                   -- '7', '12.5'
+  episode_sort REAL    NOT NULL,
+  position_s   REAL    NOT NULL DEFAULT 0,
+  duration_s   REAL,
+  watched      INTEGER NOT NULL DEFAULT 0,
+  watched_at   INTEGER,
+  mode         TEXT,
+  updated_at   INTEGER NOT NULL,
+  PRIMARY KEY (anilist_id, episode)
+);
+CREATE INDEX watch_progress_recent ON watch_progress(updated_at DESC);
+
+-- One row per sitting, for the History screen.
+CREATE TABLE history_events (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  anilist_id   INTEGER NOT NULL,
+  episode      TEXT    NOT NULL,
+  started_at   INTEGER NOT NULL,
+  ended_at     INTEGER,
+  seconds_watched REAL NOT NULL DEFAULT 0,
+  backend      TEXT    NOT NULL,
+  was_local    INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX history_events_time ON history_events(started_at DESC);
+
+-- The watchlist. One row per show the user has put on a list.
+CREATE TABLE library_entries (
+  anilist_id   INTEGER PRIMARY KEY,
+  status       TEXT    NOT NULL,                   -- watching | planning | completed | paused | dropped
+  progress     INTEGER NOT NULL DEFAULT 0,         -- count of episodes watched, as trackers define it
+  score        INTEGER,                            -- 0-100 internal scale, NULL = unscored
+  started_on   TEXT, finished_on TEXT,             -- ISO dates
+  rewatches    INTEGER NOT NULL DEFAULT 0,
+  notes        TEXT,
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL                    -- last LOCAL change; drives sync
+);
+
+CREATE TABLE tracker_accounts (
+  tracker      TEXT PRIMARY KEY,                   -- 'anilist' | 'mal' | 'kitsu'
+  user_id      TEXT NOT NULL, user_name TEXT NOT NULL, avatar_url TEXT,
+  expires_at   INTEGER,                            -- access token expiry, if known
+  client_id    TEXT,                               -- user-supplied client id (MAL fallback), else NULL
+  score_format TEXT,                               -- the account's scoring scale
+  connected_at INTEGER NOT NULL
+  -- tokens are NOT here; see Secrets
+);
+
+-- What Moonreel last knew about the remote side, per tracker and show.
+CREATE TABLE tracker_links (
+  tracker         TEXT    NOT NULL,
+  anilist_id      INTEGER NOT NULL,
+  remote_media_id TEXT    NOT NULL,
+  remote_entry_id TEXT,
+  remote_status   TEXT, remote_progress INTEGER, remote_score INTEGER,
+  remote_updated_at INTEGER,
+  synced_local_updated_at INTEGER,                 -- library_entries.updated_at at last successful sync
+  last_synced_at  INTEGER,
+  local_removed   INTEGER NOT NULL DEFAULT 0,      -- 1: removed from the watchlist here but kept on the tracker; sync skips it
+  PRIMARY KEY (tracker, anilist_id)
+);
+
+CREATE TABLE sync_queue (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  tracker      TEXT    NOT NULL,
+  anilist_id   INTEGER NOT NULL,
+  op           TEXT    NOT NULL,                   -- 'upsert' | 'delete'
+  attempts     INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at INTEGER NOT NULL,
+  last_error   TEXT,
+  created_at   INTEGER NOT NULL,
+  UNIQUE (tracker, anilist_id)                     -- newer intent replaces older
+);
+
+CREATE TABLE sync_conflicts (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  tracker      TEXT    NOT NULL,
+  anilist_id   INTEGER NOT NULL,
+  local_json   TEXT    NOT NULL, remote_json TEXT NOT NULL,
+  created_at   INTEGER NOT NULL,
+  UNIQUE (tracker, anilist_id)
+);
+
+CREATE TABLE downloads (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  anilist_id   INTEGER NOT NULL,
+  title        TEXT    NOT NULL,
+  episode      TEXT    NOT NULL, episode_sort REAL NOT NULL,
+  mode         TEXT    NOT NULL,
+  quality_pref TEXT    NOT NULL,                   -- 'best' | 'worst' | '1080' …
+  subtitles    TEXT    NOT NULL,                   -- 'embed' | 'sidecar' | 'none'
+  state        TEXT    NOT NULL,
+  tool         TEXT,
+  received_bytes INTEGER NOT NULL DEFAULT 0, total_bytes INTEGER,
+  quality_actual TEXT,
+  attempts     INTEGER NOT NULL DEFAULT 0,
+  error_code   TEXT, error_params TEXT,
+  target_path  TEXT    NOT NULL,
+  order_index  INTEGER NOT NULL,
+  created_at   INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE INDEX downloads_state ON downloads(state, order_index);
+
+CREATE TABLE download_files (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  anilist_id   INTEGER NOT NULL,
+  episode      TEXT    NOT NULL, episode_sort REAL NOT NULL,
+  mode         TEXT    NOT NULL,
+  path         TEXT    NOT NULL UNIQUE,
+  size_bytes   INTEGER NOT NULL,
+  quality      TEXT,
+  subtitles    TEXT    NOT NULL,                   -- 'embedded' | 'sidecar' | 'none'
+  missing      INTEGER NOT NULL DEFAULT 0,
+  added_at     INTEGER NOT NULL,
+  UNIQUE (anilist_id, episode, mode)
+);
+
+CREATE TABLE skip_times (
+  mal_id       INTEGER NOT NULL,
+  episode      TEXT    NOT NULL,
+  segments     TEXT    NOT NULL,                   -- JSON: [{kind, start, end, episode_length}]
+  fetched_at   INTEGER NOT NULL,
+  PRIMARY KEY (mal_id, episode)
+);
+
+CREATE TABLE engine_packs (
+  id           TEXT PRIMARY KEY,
+  ani_cli_version TEXT NOT NULL, ani_cli_sha256 TEXT NOT NULL,
+  provider     TEXT NOT NULL,
+  bridge_protocol INTEGER, bridge_sha256 TEXT,
+  origin       TEXT NOT NULL,                      -- 'bundled' | 'signed' | 'untested'
+  state        TEXT NOT NULL,                      -- 'installed' | 'active' | 'revoked'
+  fallback_only INTEGER NOT NULL DEFAULT 0,        -- 1: no bridge, or its self-test reported a mismatch
+  mode_scope   TEXT,                               -- 'links' | 'all'; NULL without a bridge
+  installed_at INTEGER NOT NULL
+);
+
+CREATE TABLE engine_health (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  at           INTEGER NOT NULL,
+  op           TEXT NOT NULL, pack_id TEXT NOT NULL, mode TEXT NOT NULL,
+  outcome      TEXT NOT NULL,                      -- 'ok' or an error code
+  show_key     TEXT,                               -- hashed show identity, for the "different shows" rule
+  duration_ms  INTEGER NOT NULL
+);                                                 -- trimmed to the newest 500 rows
+
+CREATE TABLE images (
+  key          TEXT PRIMARY KEY,                   -- 'cover:<id>:large', 'banner:<id>'
+  url          TEXT NOT NULL,
+  file         TEXT NOT NULL,                      -- relative path in the image cache
+  bytes        INTEGER NOT NULL,
+  fetched_at   INTEGER NOT NULL, last_used_at INTEGER NOT NULL
+);
+
+CREATE TABLE recent_searches (
+  query        TEXT PRIMARY KEY,
+  used_at      INTEGER NOT NULL
+);                                                 -- newest 20 kept
+
+CREATE TABLE settings (
+  key          TEXT PRIMARY KEY,
+  value        TEXT NOT NULL                       -- JSON
+);
+```
+
+### Rules the schema cannot express
+
+- **Progress count.** `library_entries.progress` is the number trackers show: the highest
+  whole-numbered episode N such that the user has watched it, counted the way the tracker
+  counts (episode numbers, not rows). Fractional episodes (`12.5`) never change
+  `progress`. When an episode is marked watched and its integer value is `progress + 1`,
+  progress rises; watching episode 9 when progress is 3 does not jump progress to 9, but
+  the show page offers "Mark 4–8 as watched too?".
+- **Automatic status changes** on watched: no entry → create with `watching` and
+  `started_on = today` (only if `library.auto_add` is on, default on); `planning` or
+  `paused` → `watching`; progress reaches `episodes_total` for a `FINISHED` show →
+  `completed` with `finished_on = today` (only if `library.auto_complete` is on). `dropped` is never changed automatically.
+- **Continue watching** (Home rail) is derived, not stored: for each show with any
+  `watch_progress` row updated in the last `library.continue_days` days, the target is the in-progress
+  episode if one exists, else the first unwatched episode after the last watched one
+  according to `source_episodes`. Shows whose last watched episode is the last available
+  one are listed after the others with their next airing time, and shows with status
+  `completed` or `dropped` are left out.
+- **Deleting a show from the library** removes `library_entries`. If the user ticks "also
+  remove from trackers", a tracker delete is queued and the `tracker_links` row goes when
+  it succeeds. If not, each `tracker_links` row for the show is kept with
+  `local_removed = 1`, so the next pull does not bring the show back
+  ([08](08-metadata-and-trackers.md#sync)). Adding the show again clears the flag.
+  Progress rows are kept unless the user also chooses "forget progress".
+- **Shows without an AniList ID** have no rows anywhere except `unmatched_shows`. Nothing
+  is recorded for them until they are identified
+  ([08](08-metadata-and-trackers.md#shows-that-are-not-identified-yet)).
+- **Clearing history** (`history_clear`) scopes: `events` (History screen only),
+  `progress` (resume positions and watched marks; the user is warned that trackers keep
+  their own record), `searches`, `all`.
+
+## Settings storage
+
+The registry in `crates/storage` holds the type, default and limits of every key. Settings
+are rows in `settings`, keyed by the dotted names in
+[09-settings.md](09-settings.md), values as JSON. A missing row means the default. So does a
+stored value that is not valid; the row stays and a warning is logged. The
+host keeps a typed in-memory copy and emits nothing on change; the frontend refetches
+through the query cache after `settings_set`.
+
+## Secrets
+
+Tracker access and refresh tokens are stored through the `keyring` crate: Secret Service
+(GNOME Keyring, KWallet) on Linux, Credential Manager on Windows, Keychain on macOS.
+Service name `dev.moonreel.app`, account `tracker:<name>`, value a JSON object
+`{access, refresh, expires_at}`.
+
+If the keychain is unavailable (no Secret Service running, as can happen in Steam Deck's
+Gaming Mode), Moonreel writes `secrets.json` in the data folder with file mode 0600 and
+shows a one-time notice in the tracker settings ("Tokens are stored in a file on this
+device because no system keychain is available"). On the next start with a keychain
+present, the file's contents move into the keychain and the file is deleted
+([G17](17-decisions.md)).
+
+Tokens never appear in the database, logs, events or diagnostics.
+
+## Caches and their limits
+
+| Cache | Lifetime | Limit | Eviction |
+|---|---|---|---|
+| `shows` list-level rows | 24 h before a background refresh | none | Rows not in the library, history or downloads and unused for 90 days are deleted weekly |
+| `shows` full detail | 6 h for `RELEASING`, 7 days otherwise | | |
+| Home rails | 1 h (trending), 6 h (season) | | Stored as settings-like rows with a timestamp |
+| Images | No expiry | `storage.image_cache_mb`, default 500 MB | Least recently used |
+| `skip_times` | 30 days when segments were found, 24 h when none | | |
+| `source_episodes` | 30 min fresh, shown stale while refreshing | | |
+
+These lifetimes are also how Moonreel honours AniList's "no mass collection" rule: it
+stores only what the user has looked at.
+
+## Import and export
+
+### ani-cli history ([G7](17-decisions.md))
+
+At first run, and from Settings → Library, Moonreel looks for
+`${XDG_STATE_HOME:-$HOME/.local/state}/ani-cli/ani-hsts` (on Windows: the same path under
+the Git Bash home, which is `%USERPROFILE%`). Each line is
+`<episode>\tal:<AniList id>\t<title>`.
+
+- Lines whose second field is not `al:<number>` (legacy provider IDs) are listed as
+  "could not import" with their titles.
+- For each valid line: fetch the show from AniList, mark every integer episode from 1 to
+  `<episode>` as watched (without history events), create a `watching` library entry.
+- Nothing is imported silently: the first-run screen shows the count and asks.
+- **Write-back** (`library.anicli_writeback`, default off): after an episode is marked
+  watched, rewrite the user's `ani-hsts` so `ani-cli -c` in a terminal continues from the
+  same place: read the file, drop any line with the same AniList ID, append
+  `<episode>\tal:<id>\t<title>`, write to a temp file, rename over the original. This is
+  the same update ani-cli performs.
+
+### Moonreel's own export
+
+`library_export` writes one JSON file:
+
+```json
+{
+  "format": "moonreel-library",
+  "version": 1,
+  "exported_at": "2026-12-25T18:00:00Z",
+  "entries":  [ { "anilist_id": 154587, "mal_id": 52991, "status": "watching", "progress": 12,
+                  "score": 85, "started_on": "2026-10-03", "finished_on": null,
+                  "rewatches": 0, "notes": "" } ],
+  "progress": [ { "anilist_id": 154587, "episode": "13", "position_s": 734.2,
+                  "duration_s": 1420.0, "watched": false, "updated_at": 1766685600 } ],
+  "history":  [ { "anilist_id": 154587, "episode": "12", "started_at": 1766600000,
+                  "seconds_watched": 1390 } ]
+}
+```
+
+`library_import` reads the same format and merges: for each entry the side with the
+higher progress wins, ties keep local; progress rows are merged by newest `updated_at`.
+Settings, tokens, downloads and caches are not part of the export.
+
+## Reset and uninstall
+
+Settings → Advanced offers: clear image cache; clear metadata cache; reset settings;
+"Delete all Moonreel data" (database, engine, tools, caches, keychain entries; not the
+download folder), each behind a confirmation that names what will be removed. The
+uninstallers remove the program only; the data folder's location is documented in the
+README.

@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The host for `npm run dev:mock` and for component tests (docs/19-stack.md). Imported
+// only dynamically by the page, so that no build carries it.
+import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
+import type { Bootstrap } from '../bindings/Bootstrap';
+import type { CommandName } from '../commands.generated';
+import { settingsFixture } from './settings';
+
+/** Puts a host in place that keeps its settings until the page is reloaded. */
+export function installMocks(): void {
+  let settings = settingsFixture;
+  const host = {
+    app_bootstrap: (): Bootstrap => ({ version: '0.0.0-mock', settings }),
+    app_log: ({ level, message }) => {
+      console.info(`app_log ${String(level)}: ${String(message)}`);
+      return null;
+    },
+    app_set_host_strings: () => null,
+    settings_get_all: () => settings,
+    // Which keys a page holds is known to the host only, so this resets all of them.
+    settings_reset: () => {
+      settings = settingsFixture;
+      return null;
+    },
+    settings_set: ({ key, value }) => {
+      settings = { ...settings, [String(key)]: value };
+      return null;
+    },
+  } satisfies Record<CommandName, (args: Record<string, unknown>) => unknown>;
+
+  mockWindows('main');
+  mockIPC((command, args) => host[command as CommandName]((args ?? {}) as Record<string, unknown>), {
+    shouldMockEvents: true,
+  });
+}

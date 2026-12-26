@@ -1,0 +1,9 @@
+# cargo-nextest configuration (https://nexte.st/docs/configuration/).
+
+[profile.default]
+slow-timeout = "60s"
+
+[profile.ci]
+fail-fast = false
+failure-output = "immediate-final"
+slow-timeout = { period = "30s", terminate-after = 4 }

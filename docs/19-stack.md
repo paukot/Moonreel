@@ -1,0 +1,284 @@
+# 19. Stack
+
+The other documents say what each part of Moonreel does. This one says exactly what it is
+built with: every package, the version line, why it was chosen and what was turned down.
+It is the only place where package names and versions are decided. If another document
+and this one disagree about a library, this one is right.
+
+Versions are the newest stable releases on the npm and crates.io registries on
+2026-12-25. A version here is a floor for the first `package.json` and `Cargo.toml`, not
+a promise that nothing newer exists by the time code is written.
+
+## How to read the tables
+
+| Word | Meaning |
+|---|---|
+| **Fixed** | Part of the design. Changing it needs a new entry in [17](17-decisions.md) |
+| **Default** | The pick to start with. The builder may swap it for an equivalent and note why in the pull request |
+| **Checked** | Its API was read in current documentation while this document was written (the list is at the end). Everything else was checked for version, licence and upkeep only |
+
+One rule outranks every row:
+
+**Look the API up before using it.** Versions here are newer than most written material
+about them. Use the live documentation tool (Context7) with the version from the lock
+file, not memory and not a skill's examples.
+
+## Toolchain
+
+| Tool | Pin | Where it is pinned | Note |
+|---|---|---|---|
+| Rust | 1.100.1 | `rust-toolchain.toml`, with `rustfmt` and `clippy`, `profile = "minimal"` | The highest declared minimum among the crates below is 1.94; `cargo-deny` 0.22 needs 1.95 when built from source. Bumped by hand in its own commit, never as a side effect |
+| Rust edition | 2024, resolver 3 | Workspace `Cargo.toml` | |
+| Node.js | 24 | `.nvmrc`; `engines.node >= 24.15` | The file stops a version manager from guessing |
+| npm | The one shipped with Node 24 | `package-lock.json` committed | npm only: no pnpm, yarn or bun |
+| TypeScript | `~7.1.2` | `package.json` | `strict`, checked with `tsc -b` |
+| Tauri | 2.13 line | `Cargo.toml`, `package.json` | Tauri 3 exists only as an alpha (3.0.0-alpha.7, 2026-12-13). It is on the [watch list](#watch-list), not in the plan |
+
+## Frontend
+
+Runtime packages:
+
+| Package | Version | Role | Status | Why this one, and what was turned down |
+|---|---|---|---|---|
+| `react`, `react-dom` | `^19.3` | UI | Fixed | |
+| `vite`, `@vitejs/plugin-react` | `^8.4`, `^6.4` | Build and dev server | Fixed | |
+| `tailwindcss`, `@tailwindcss/vite` | `~4.3.5` | Styling | Fixed | Tokens come from the generated theme ([18](18-design-workflow.md#the-generated-theme)). No CSS-in-JS |
+| `react-router` | `^8.5` | Routes, history, back and forward | Fixed, **checked** | **Data mode** with `createHashRouter` (from `react-router`), created once outside the React tree and handed to `<RouterProvider>` (from `react-router/dom`). `react-router-dom` is never installed. Hash history works under Tauri's custom protocol without a server fallback. Framework mode, server rendering and route loaders are not used: data comes from TanStack Query. Turned down: TanStack Router (typed search parameters are attractive, but it adds a code generator for ten routes); no router at all (Moonreel needs a history stack, a Back button for the controller, route parameters and deep links) |
+| `@tanstack/react-query` | `^5.108` | Cache for everything read from the host | Fixed | Query keys mirror command names. Host events invalidate queries. `networkMode` is `'always'` for queries and mutations: the host is local, and the default would pause them when the machine is offline |
+| `@tanstack/react-virtual` | `^3.15` | Long lists and poster grids | Fixed | |
+| `zustand` | `^5.1` | Small UI stores (input mode, the mirror of the playback session). Toasts live in Base UI's toast manager | Default | One store per feature. Server data never lives here |
+| `i18next`, `react-i18next` | `^27.2`, `^18.0` | Translations | Fixed | [14](14-i18n-and-accessibility.md). Keys are typed through the resource type declaration |
+| `@base-ui/react` | `^1.10` | Unstyled, accessible building blocks for Button, Input, Select, Menu, Switch, Checkbox, Radio, Slider, Tabs, Dialog, Toast, Tooltip, Progress, Popover, Combobox and Scroll area. Base UI has no part for Chip, Banner, Spinner, Skeleton, the nav rail item, the hint bar or the empty state, nor for a button's loading state or the seek bar's buffered range: those are built by hand in `src/components/ui/` | Fixed, **checked** | [D16](17-decisions.md). Imported per component (`@base-ui/react/dialog`). It ships no styles, takes `className` on every part, and exposes state as `data-*` attributes (`data-highlighted`, `data-starting-style`, `data-ending-style`), so enter and exit motion stays plain CSS transitions, as `DESIGN.md` requires. Turned down: writing every primitive by hand (focus traps, typeahead and screen-reader behaviour are where hand-written dialogs and menus go wrong, and Moonreel promises WCAG 2.2 AA); Radix (same shape, slower upkeep); React Aria Components (the most thorough, but its own focus and press handling is the hardest to combine with the spatial navigation in `src/nav/`) |
+| `class-variance-authority`, `clsx`, `tailwind-merge` | `^0.7.1`, `^2.1.1`, `^3.7` | Variants and the `cn()` helper | Fixed | The first two have had no release since 2024; they are small, finished helpers, so that is accepted |
+| `lucide-react` | `^1.96` | Icons | Default | ISC. Imported one icon at a time |
+| `@fontsource-variable/manrope` | `^6.0` | The interface font, bundled | Fixed | OFL-1.1. No font is ever fetched from the network |
+| `@tauri-apps/api` | `^2.13` | `invoke`, events, window | Fixed | **No `@tauri-apps/plugin-*` package is installed.** Dialogs, updates, notifications and links are driven from Rust commands, so the WebView needs no plugin permissions ([G44](17-decisions.md)) |
+
+Development packages:
+
+| Package | Version | Role | Status | Note |
+|---|---|---|---|---|
+| `vitest` | `^5.1` | Unit and component tests | Fixed | |
+| `jsdom` | `^31.3` | Test DOM | Fixed | |
+| `@testing-library/react`, `@testing-library/dom`, `@testing-library/user-event`, `@testing-library/jest-dom` | `^16.3`, `^10.4`, `^14.6`, `^8.0` | Component tests through the accessibility tree | Fixed | `@testing-library/dom` is a required peer of the other three |
+| `@types/react`, `@types/react-dom`, `@types/node` | match React 19 and Node 24 | Type declarations | Fixed | Exact lines are taken from the registry when `package.json` is written |
+| `axe-core` | `^4.14` | Accessibility checks inside component tests | Fixed | Called directly from a small helper, with the `color-contrast` rule off: it cannot be computed in jsdom, and contrast is covered by the design checks. The usual wrapper (`vitest-axe`) has had no stable release since 2022. MPL-2.0, development only |
+| `oxlint`, `oxlint-tsgolint` | `^1.99`, `~7.1.2000` | Lint, including type-aware rules | Fixed | The two packages are versioned apart: tsgolint's number follows the TypeScript line it is built on |
+| `prettier`, `prettier-plugin-tailwindcss` | `^3.10`, `^0.8` | Formatting for TypeScript, CSS, JSON and Markdown; class order | Default | Not run over `docs/`, `skills/` and `DESIGN.md`: it pads their long table cells until nobody can read them. A new codebase written mostly by agents has no "surrounding code" to match, so the format is fixed by a tool from the first commit ([G45](17-decisions.md)). On Tailwind 4 the plugin has to be told the stylesheet (`tailwindStylesheet`), or Moonreel's own tokens are unknown to it |
+| `@tauri-apps/cli` | `^2.13` | `tauri dev`, `tauri build` | Fixed | |
+| `webdriverio` (with the `tauri-driver` crate, 2.2) | `^10.2` | End-to-end runs on a built app | Default | Only if spike S23 passes ([15](15-testing.md)). It needs Node 24.22.1 or newer: raise `engines.node` when it is adopted |
+
+Deliberately absent: a component workshop (Storybook, Ladle), because the gallery is a
+route in the app ([15](15-testing.md)); an animation library; a form library; a date
+library (`Intl` is enough); any HTTP client, because the WebView makes no network calls.
+
+## Rust
+
+Workspace dependencies. Crate versions are written as `major.minor`.
+
+| Crate | Version | Used by | Status | Note |
+|---|---|---|---|---|
+| `tauri`, `tauri-build` | 2.13, 2.8 | host | Fixed | Features `tray-icon`, `image-png`, added with the tray; the scaffold needs neither |
+| `tokio` | 1.55 | all | Fixed | |
+| `tokio-util`, `futures` | 0.7, 0.3 | engine, player, downloads | Fixed | Cancellation tokens, line framing for subprocess output |
+| `serde`, `serde_json` | 1.0 | all | Fixed | |
+| `thiserror` | 2.0 | all | Fixed | One error enum per crate ([03](03-architecture.md)) |
+| `async-trait` | 0.1 | player, trackers, engine | Fixed | For traits used as `dyn` (`PlayerPort`, `Tracker`) |
+| `tracing`, `tracing-subscriber`, `tracing-appender` | 0.1, 0.3, 0.2 | all, host | Fixed, **checked** | The appender rotates by time only, so logs are one file per day ([10](10-errors-and-recovery.md#logs)) |
+| `sqlx` | 0.9 | storage | Fixed | [D15](17-decisions.md). `default-features = false`, features `sqlite-bundled`, `runtime-tokio`, `derive` (feature names read from the registry). `sqlite-bundled` compiles SQLite in and, unlike the wider `sqlite` feature, leaves run-time extension loading out. `derive` gives `#[derive(sqlx::FromRow)]` for row types. Queries use the runtime functions (`sqlx::query`, `query_as`, `query_scalar`), not the compile-time macros, so no database is needed to build. Migrations are run by Moonreel's own runner over `PRAGMA user_version` ([07](07-data-and-storage.md#migrations)), so sqlx's `migrate` and `macros` features stay off. Migration files are run with `sqlx::raw_sql` inside a transaction. In 0.9 SQL text must be a static string or be wrapped in `AssertSqlSafe`; the only such case is setting `PRAGMA user_version`, with a number the runner owns. Turned down: `rusqlite` (simpler and synchronous, but every call would need a blocking thread) |
+| `reqwest` | 0.13 | common (the one client, with the host allow-list of [15](15-testing.md#network-allow-list)); catalog, trackers, updates and tools call it | Fixed | `default-features = false`, features `json`, `query`, `form`, `rustls-no-provider`, `stream`, `socks`. One TLS stack, no system OpenSSL, which matters inside the AppImage. The crypto provider is ring, not aws-lc (see the next row). Certificates are checked against the system's own store. `socks` serves the `network.proxy` setting ([09](09-settings.md#advanced)) |
+| `rustls` | 0.23 | common | Fixed | `default-features = false`, features `ring`, `std`, `tls12`. Direct dependency only to install the provider, first thing in `run()`: building a client without one panics. ring, because the updater plugin installs it as well, so aws-lc would mean a second crypto library, a C compiler and NASM on Windows. **Known cost:** rustls marks its ring provider as deprecated since 0.23.48, because it has no post-quantum key exchange. The one call carries an `expect(deprecated)`; to change the choice, swap that call and the feature |
+| `url`, `semver`, `chrono` | 2.5, 1.0, 0.4 | several | Fixed | `chrono` with `default-features = false`, feature `clock` |
+| `sha2`, `hex` | 0.11, 0.4 | engine, updates, tools | Fixed | `hex` has had no release since 2021; it is a finished crate, so that is accepted |
+| `minisign-verify` | 0.3 | updates | Fixed | Verification only; signing happens on the maintainer's machine ([12](12-updates.md#keys)) |
+| `keyring` | 4.2 | trackers | Fixed | The default feature set: Keychain on macOS, Credential Manager on Windows, Secret Service on Linux. 4.x has no per-platform switches; if spike S15 ([appendix B](appendix-b-open-spikes.md)) shows another Linux store is needed, the crate is replaced |
+| `process-wrap` | 11.1 | engine, player, downloads | Fixed | Features `tokio1`, `process-group`, `job-object`, `kill-on-drop`, `creation-flags`. A timeout calls `kill()` on the wrapped child, which kills the process group on Linux and macOS and the job on Windows. Dropping the child kills the whole job on Windows but only the group leader on Unix, so timeout and shutdown paths call `kill()` themselves. Replaces `command-group`, which has had no release since 2023 |
+| `which` | 8.0 | tools | Fixed | Finding programs on `PATH` |
+| `zip`, `tar`, `flate2`, `liblzma` | 9.10, 0.4, 1.1, 0.4 | tools | Default | Unpacking managed tools. `zip` with `default-features = false` and only the deflate feature the pinned archives need: its default set pulls in bzip2, whose licence is not on the allowed list. `liblzma` replaces `xz2` (no release since 2022). 7z is needed as well if spike S3 keeps the Git for Windows portable build, which is a self-extracting 7-Zip archive ([11](11-platforms-and-packaging.md)), or if the pinned mpv build for Windows is one: then add `sevenz-rust2` 0.30 in P5 |
+| `libmpv2` | 7.0 | player | Fixed | Feature `render` for the in-window back end. The crate links libmpv at build time and bundles nothing: every build machine needs the libmpv link library, and a missing library at run time is prevented by packaging, not by the start-up check. LGPL-2.1, compatible with GPL-3.0-or-later. The only crate that needs `unsafe` at its edge |
+| `souvlaki` | 0.9 | player | Fixed | OS media keys and now-playing data. `default-features = false`, feature `use_zbus`, the D-Bus library `keyring` already brings |
+| `gilrs` | 0.11 | host | Fixed | Gamepads ([14](14-i18n-and-accessibility.md)) |
+| `discord-rich-presence` | 1.2 | host | Default | Behind the off-by-default setting |
+| `governor` | 0.10 | catalog | Default | The AniList rate limiter. A hand-written token bucket of thirty lines is an acceptable swap |
+| `strsim`, `unicode-normalization` | 0.11, 0.1 | catalog | Fixed | Title matching ([08](08-metadata-and-trackers.md)) |
+| `windows` | 0.62 | player (Windows) | Fixed | The same version Tauri uses, because window handles are shared with it. It is not the newest line, and `process-wrap` brings a newer copy of its own, so `deny.toml` allows that one duplicate |
+| `ts-rs` | 12.0 | every crate with types that cross IPC | Fixed, **checked** | [D17](17-decisions.md). See [Typed IPC](#typed-ipc) |
+
+Tauri plugins (crates only):
+
+| Plugin | Version | Why |
+|---|---|---|
+| `tauri-plugin-single-instance` | 2.5; feature `deep-link` added with the tracker sign-in | Registered first. A second start hands its arguments, including a `moonreel://` link, to the running app (**checked**) |
+| `tauri-plugin-deep-link` | 2.6 | The `moonreel://` scheme for tracker sign-in. `register_all()` on every start on Linux and Windows covers AppImage and portable builds; it rewrites the entry only when the executable path changed, and on Linux it needs `xdg-mime` (a failure is logged and the paste fallback applies). It is not called on macOS, where it returns an error and the bundle's `Info.plist` is used (**checked**) |
+| `tauri-plugin-updater` | 2.14 | App updates ([12](12-updates.md#the-app)). The restart afterwards is Tauri core's (`AppHandle::request_restart()`); the process plugin is not used, because it only exposes commands to the page |
+| `tauri-plugin-dialog` | 2.9 | Folder and file pickers, opened from Rust |
+| `tauri-plugin-opener` | 2.7 | Open a web page or a folder in the OS, from Rust only. Built with `open_js_links_on_click(false)`, so the plugin injects no script into the page |
+| `tauri-plugin-notification` | 2.8 | Download finished, new episode |
+| `tauri-plugin-window-state` | 2.5 | Remember window size and position |
+
+Development and test crates: `wiremock` 0.6 (fake HTTP servers), `insta` 1.49 (snapshots
+of parsed engine output and generated command lines), `proptest` 1.12 (the title
+normaliser and the file-name sanitiser), `tempfile` 3.27. Tools installed in CI:
+`cargo-nextest` 0.9, `cargo-deny` 0.22, ShellCheck.
+
+Workspace lint rules, set once in `[workspace.lints]`:
+
+- `unsafe_code = "deny"`. It is allowed back, with a comment saying why, only in
+  `crates/player/src/embedded/` and the per-OS window glue.
+- Clippy: `unwrap_used`, `expect_used`, `panic`, `dbg_macro` and `print_stdout` are
+  denied outside tests. The lints alone also fire in test code, so the root `clippy.toml`
+  sets the matching `allow-…-in-tests` keys. They reach only `#[test]` functions: a file in
+  `tests/` with helper functions allows the lints at its top.
+- Every crate has `[lints] workspace = true`.
+
+## Typed IPC
+
+Both the list of command names and the payload types are generated, so a changed Rust
+struct breaks the TypeScript build.
+
+1. Every type that crosses IPC (arguments, results, event payloads, `CommandError`)
+   derives `serde` traits and `ts_rs::TS` with `#[ts(export)]`. Optional fields are marked
+   optional for both serde and ts-rs, so TypeScript sees `field?: T`. Exported type names
+   are unique across the workspace.
+2. `.cargo/config.toml` sets `TS_RS_EXPORT_DIR` to `src/api/bindings` (relative) and
+   `TS_RS_LARGE_INT` to `number`. Times are Unix seconds, which fit.
+3. `npm run gen:types` runs the export tests (`cargo test export_bindings`). The files
+   are committed. CI regenerates them and fails on a difference.
+4. `npm run gen:commands` reads `tauri::generate_handler![…]` and writes
+   `src/api/commands.generated.ts`; a Rust test asserts it is current.
+5. `src/api/commands/<module>.ts` holds one hand-written wrapper per command, typed with
+   the generated types. A type-level check (`satisfies Record<CommandName, …>`) fails the
+   build when a command has no wrapper or a wrapper has no command.
+6. Event names and payloads follow the same two steps.
+
+Turned down: `tauri-specta`, which would generate the wrappers too. Its version 2 is
+still a release candidate (2.0.0-rc.30 on 2026-12-09; the last stable release, 1.0.2, is
+from 2023), and the IPC contract is not the place for an API that still changes between
+candidates ([D17](17-decisions.md)).
+
+## Running the interface without the host
+
+`npm run dev:mock` serves the frontend in an ordinary browser with a mock transport
+behind `src/api/`. It is built on `mockIPC` with its `shouldMockEvents` option, and
+`mockWindows`, from `@tauri-apps/api/mocks` (**checked**), and answers every command from
+fixture files in `src/api/mocks/`. Images come from fixtures too
+([03](03-architecture.md#images)).
+
+- It is how an agent, a design review or a contributor without the system packages sees
+  every screen and state.
+- The same fixtures feed component tests, so a screen and its test cannot drift apart.
+- It is chosen by `import.meta.env.DEV && import.meta.env.VITE_MOCK_IPC === '1'`, set only
+  by the `dev:mock` script. The mock transport and the fixtures are loaded through a
+  dynamic `import()` inside that branch, so a release build drops them. A test asserts
+  that no fixture ends up in `dist/`.
+
+## Checks before a change is done
+
+Each is run once, after the last edit, for the areas the change touched.
+
+| Changed | Run |
+|---|---|
+| Rust | `cargo fmt --all`, then `cargo clippy --workspace --all-targets --all-features -- -D warnings`, then the affected tests; the whole workspace with `cargo nextest run --workspace --all-features` |
+| Types that cross IPC, or a command | `npm run gen:types`, `npm run gen:commands` |
+| `src/`, scripts, frontend configuration | `npm run lint`, `npm run typecheck`, `npm test`, `npm run format:check` |
+| `engine/` shell files | `sh -n`, ShellCheck, the shell-fixture tests ([15](15-testing.md)) |
+| `src/locales/` | `npm run i18n:check` |
+| `DESIGN.md` | `npm run design:check`, `npm run design:contrast` ([18](18-design-workflow.md)) |
+| `skills/` or `skills-lock.json` | `npm run skills:check` |
+| A dependency | `cargo deny check`, `npm run licenses:check` |
+
+## Dependencies and the supply chain
+
+- **Lock files are committed** and honoured: `cargo … --locked`, `npm ci`.
+- **Licences.** `cargo deny check` and `npm run licenses:check` allow only licences
+  compatible with GPL-3.0-or-later: MIT, Apache-2.0 (also with the LLVM exception),
+  BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0, MPL-2.0, LGPL-2.1, CC0-1.0,
+  Unlicense, and OFL-1.1 for fonts. Known on 2026-12-26 to need an answer in 13 before the
+  first build: BlueOak-1.0.0 (two small npm packages below Tailwind's Vite plugin and
+  jsdom) and `@google/design.md`, whose package states no licence. Both were approved
+  ([13](13-legal-and-distribution.md#licence-exceptions)). Anything else stops the build
+  until 13 has an answer. The npm check is the project's own `scripts/licenses-check.mjs`,
+  with named exceptions; `deny.toml` skips Moonreel's own unpublished crates.
+- **One TLS stack.** `cargo-deny` bans `openssl-sys` and `native-tls`. `deny.toml` lists
+  the five shipped targets, so crates for other platforms are not checked.
+- **Sources.** Crates come from crates.io only; no Git dependencies.
+- **Advisories.** `cargo deny check advisories` and `npm audit --omit=dev` run in CI.
+- **Updates.** Dependabot opens grouped weekly pull requests for cargo, npm and GitHub
+  Actions. The Rust toolchain is bumped by hand.
+- **CI.** Actions are pinned by commit, each job states its `permissions`, and the
+  release job runs in a protected environment ([12](12-updates.md#keys)).
+- **Adding or upgrading a dependency** follows the `dependency-change` skill: licence,
+  upkeep, a look at the live documentation, then this document.
+- **Skills are dependencies too.** They are pinned and checked the same way
+  ([Agent skills](#agent-skills)).
+
+## Agent skills
+
+Skills are part of the stack: an agent follows them the way a build follows a
+configuration file ([D18](17-decisions.md)).
+
+- **Project skills** live in `skills/<area>/<name>/SKILL.md` and are committed.
+- **Pinned skills** from outside are listed in `skills-lock.json` with their source,
+  their commit and one hash over the path and content of every file. Their content is not committed.
+- `node scripts/skills.mjs install` restores missing pinned skills with the `skills` tool
+  (pinned at 1.9.0; the newest is 1.12.2, which renames
+  the restore command, so a bump needs a change in the script; telemetry off; lock file
+  frozen) and links every skill into `.agents/skills/` and `.claude/skills/`, which Git ignores.
+  It also writes `CLAUDE.md`, a one-line pointer to `AGENTS.md`, when that file is missing.
+- **Git tracks no other agent file** (decided on 2026-12-26): only `AGENTS.md`, `skills/` and
+  `skills-lock.json`. `.gitignore` ignores every hidden folder except `.github/` and
+  `.cargo/`, so a new agent tool's folder is ignored without a new rule. A tool that needs
+  another hidden folder committed adds it there by name.
+- `node scripts/skills.mjs check` works offline. It fails when a skill is missing, when a
+  skill folder is in neither `skills/` nor the lock file, when a link points at the wrong
+  place, when a pinned skill is not tied to a full commit, and when a pinned skill differs
+  from the hash in the lock file. To restore a changed one, delete its folder and run
+  install.
+
+Adding or updating a pinned skill ([G49](17-decisions.md), and the `dependency-change`
+skill):
+
+1. Read every file of the skill at the commit to be pinned. Turn it down for any reason
+   listed in D18.
+2. Install from that commit, not from the default branch:
+   `DISABLE_TELEMETRY=1 npx --yes skills@1.9.0 add https://github.com/<owner>/<repo>/tree/<commit> -s <skill> -a claude-code -a antigravity -y`
+3. Write down in D18 what it is for and where it does not apply.
+4. Run `node scripts/skills.mjs check`.
+
+The script has no dependencies, so it runs on a fresh clone before `npm ci`. It is also
+`npm run skills:check` and `npm run skills:install`.
+
+## What checking the registries changed
+
+| Found | Consequence |
+|---|---|
+| `tauri-specta` 2 is still a release candidate; its last stable release is from 2023 | Generated types with `ts-rs`, hand-written wrappers |
+| `vitest-axe` has had no stable release since 2022 | `axe-core` used directly |
+| `command-group` has had no release since 2023 | `process-wrap` |
+| `xz2` has had no release since 2022 | `liblzma` |
+| Ladle is a year without a release; Storybook is large for one app | The gallery stays a route in the app |
+| `tracing-appender` cannot rotate by size | Logs are daily files, seven kept, instead of "5 files of 2 MB" |
+| `libmpv2` is maintained (7.0.1, 2026-11) and LGPL-2.1 | The open licence question in [13](13-legal-and-distribution.md) is closed |
+| Tauri 3 is in alpha | Stay on 2; revisit after 1.0 |
+| The DESIGN.md tool is on npm as `@google/design.md` (0.5.0) | Used for `design:lint` only; the theme export is the project's own script (S17) |
+
+## Watch list
+
+Looked at again at the start of each roadmap phase:
+
+- Tauri 3 reaching a stable release.
+- `tauri-specta` 2.0 leaving release-candidate status (it would replace step 5 above).
+- `keyring` 5 (alpha on 2026-12-24).
+- `oxfmt` reaching 1.0 (it would replace Prettier and keep lint and format in one tool).
+- The React Compiler, once it is proven with this Vite and React plugin line.
+
+## What "checked" covered
+
+Read in current documentation on 2026-12-25: React Router's data-mode routers
+(`createHashRouter`, `createMemoryRouter`, `RouterProvider`); Base UI's package name,
+per-component imports and Tailwind styling through `className` and `data-*` attributes;
+Tauri 2's single-instance plugin with its `deep-link` feature, runtime scheme
+registration, and `mockIPC`; `ts-rs` export settings; `tracing-appender` rotation and
+`max_log_files`. Feature names for `reqwest`, `process-wrap` and `libmpv2` were read
+from the registry. The skills commands in [Agent skills](#agent-skills) were run on
+2026-12-25. Nothing else here has been compiled or run.

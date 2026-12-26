@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::collections::BTreeMap;
+
+use moonreel_common::error::CommandError;
+use moonreel_storage::settings::{LogLevel, Settings};
+use serde::Serialize;
+use serde_json::json;
+use tauri::State;
+use ts_rs::TS;
+
+use crate::error::guarded;
+use crate::state::AppState;
+
+/// A page stuck in a loop must not fill the disk with one message.
+const LONGEST_MESSAGE: usize = 8 * 1024;
+
+/// What the shell needs before it can draw anything.
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub struct Bootstrap {
+    version: String,
+    settings: Settings,
+    /// Set when the data cannot be read, or can be read but not changed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    storage_error: Option<CommandError>,
+}
+
+pub fn bootstrap(state: &AppState) -> Bootstrap {
+    Bootstrap {
+        version: state.version().into(),
+        settings: (*state.settings()).clone(),
+        storage_error: state.storage_error(),
+    }
+}
+
+#[tauri::command]
+pub async fn app_bootstrap(state: State<'_, AppState>) -> Result<Bootstrap, CommandError> {
+    guarded(async { Ok(bootstrap(&state)) }).await
+}
+
+#[tauri::command]
+pub async fn app_log(level: LogLevel, message: String) -> Result<(), CommandError> {
+    guarded(async {
+        let message = log_line(&message);
+        match level {
+            LogLevel::Error => tracing::error!("page: {message}"),
+            LogLevel::Warn => tracing::warn!("page: {message}"),
+            LogLevel::Info => tracing::info!("page: {message}"),
+            LogLevel::Debug => tracing::debug!("page: {message}"),
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// One line, so that a message cannot pass for a log line of the host.
+fn log_line(message: &str) -> String {
+    let end = message.floor_char_boundary(LONGEST_MESSAGE);
+    message[..end].replace('\r', "").replace('\n', "\\n")
+}
+
+#[tauri::command]
+pub async fn app_set_host_strings(
+    state: State<'_, AppState>,
+    map: BTreeMap<String, String>,
+) -> Result<(), CommandError> {
+    guarded(async {
+        let store = state.settings_store()?;
+        Ok(store.set("ui.host_strings", &json!(map)).await?)
+    })
+    .await
+}
+
+#[cfg(test)]
+#[path = "app_test.rs"]
+mod app_test;

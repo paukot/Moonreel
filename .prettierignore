@@ -1,0 +1,15 @@
+# Prettier pads table cells to the widest one, which makes these long tables unreadable.
+docs/
+skills/
+DESIGN.md
+
+*.generated.*
+src/api/bindings/
+src-tauri/gen/
+package-lock.json
+skills-lock.json
+.agents/
+.claude/
+.spikes/
+dist/
+target/

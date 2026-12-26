@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What every Moonreel crate shares. Nothing here depends on `tauri`.
+
+pub mod error;
+pub mod http;
+pub mod ids;
+pub mod paths;
+pub mod redact;
+pub mod time;
+
+/// The application identifier (D1). It names the per-user data folders.
+pub const APP_ID: &str = "dev.moonreel.app";

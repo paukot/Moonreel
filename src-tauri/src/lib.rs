@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+mod commands;
+mod error;
+// Public: its names are the contract with the page, whether or not anything raises them yet.
+pub mod events;
+mod logging;
+mod state;
+
+use moonreel_common::paths::AppPaths;
+use moonreel_storage::settings::SettingsDefaults;
+use tauri::webview::PageLoadEvent;
+use tauri::{App, Manager, RunEvent, WebviewWindowBuilder};
+use tauri_plugin_window_state::StateFlags;
+
+use crate::logging::Logging;
+use crate::state::AppState;
+
+pub fn run() -> tauri::Result<()> {
+    moonreel_common::http::install_tls_provider();
+    tauri::Builder::default()
+        // First, so that a second start ends before it opens the database or a log file.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _folder| {
+            if let Some(window) = app.get_webview_window("main") {
+                // Each fails only if the window is already gone.
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                // The window is shown once its page has loaded, not when it is restored.
+                .with_state_flags(StateFlags::all() - StateFlags::VISIBLE)
+                .build(),
+        )
+        .invoke_handler(tauri::generate_handler![
+            commands::app::app_bootstrap,
+            commands::app::app_log,
+            commands::app::app_set_host_strings,
+            commands::settings::settings_get_all,
+            commands::settings::settings_reset,
+            commands::settings::settings_set,
+        ])
+        // The window starts hidden so no blank frame is seen. The host shows it, not the
+        // page, so that a script that fails still leaves a window to look at.
+        .on_page_load(|webview, payload| {
+            if payload.event() == PageLoadEvent::Finished {
+                // Fails only if the window is already gone.
+                let _ = webview.window().show();
+            }
+        })
+        .setup(|app| Ok(start(app)?))
+        .build(tauri::generate_context!())?
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                let state = app.state::<AppState>();
+                tauri::async_runtime::block_on(state.close());
+            }
+        });
+    Ok(())
+}
+
+/// The start-up order of docs/03-architecture.md: storage, settings, then the window. An
+/// error returned here ends the app without a window, so a storage failure is kept in the
+/// state for the page to show.
+fn start(app: &mut App) -> tauri::Result<()> {
+    let paths = app_paths(app)?;
+    // A folder that cannot be made shows up as the storage error below.
+    let folders = paths.create();
+    let logging = Logging::start(paths.logs(), app.path().home_dir().ok().as_deref());
+    let version = app.package_info().version.to_string();
+    tracing::info!(
+        version,
+        os = std::env::consts::OS,
+        arch = std::env::consts::ARCH,
+        "Moonreel started"
+    );
+    if let Err(error) = folders {
+        tracing::error!(%error, "could not create the app folders");
+    }
+
+    let defaults = SettingsDefaults {
+        downloads_folder: paths.default_downloads().to_string_lossy().into_owned(),
+        pre_release: app.package_info().version.major == 0,
+    };
+    let state = tauri::async_runtime::block_on(AppState::open(
+        &paths.database(),
+        defaults,
+        version,
+        logging,
+    ));
+    app.manage(state);
+
+    // `create` is false in the configuration, because Tauri makes such windows before this
+    // function runs, and a page must not call a command before the state is there.
+    let windows = app.config().app.windows.clone();
+    for window in &windows {
+        WebviewWindowBuilder::from_config(app.handle(), window)?.build()?;
+    }
+    Ok(())
+}
+
+fn app_paths(app: &App) -> tauri::Result<AppPaths> {
+    let path = app.path();
+    let data = path.app_data_dir()?;
+    let logs = if cfg!(target_os = "macos") {
+        path.app_log_dir()?
+    } else {
+        data.join("logs")
+    };
+    // A minimal Linux system has no videos folder configured.
+    let videos = match path.video_dir() {
+        Ok(folder) => folder,
+        Err(_) => path.home_dir()?.join("Videos"),
+    };
+    Ok(AppPaths::new(data, path.app_cache_dir()?, logs, videos))
+}

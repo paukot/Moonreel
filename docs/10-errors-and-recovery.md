@@ -1,0 +1,220 @@
+# 10. Errors and recovery
+
+## Principles
+
+1. **Rust returns codes, the page shows words.** Every failure crossing IPC is a
+   `CommandError { code, params, retryable, detail }`
+   ([03](03-architecture.md#ipc-contract)). The page looks up
+   `errors.<code>.title`, `errors.<code>.body` and, if present, `errors.<code>.action` in
+   the translation files. `detail` is English, for logs and the diagnostics view only.
+2. **An unknown code is not a crash.** The page falls back to the module's generic text
+   (`errors.<module>.generic`) and shows the code in small print.
+3. **Say what happened, what it means, what to do.** No raw exit codes, no stack traces,
+   no "Error: undefined".
+4. **Never lose the user's place.** A failed play keeps its position; a failed download
+   keeps its queue slot; a failed sync keeps its queue entry.
+5. **Do not retry blindly against the source.** Each engine attempt costs the site several
+   requests. Automatic retries are listed below and nowhere else.
+6. **One error, one surface.** An error shows where the user was looking, not also as a
+   toast and a banner.
+
+## Where errors appear
+
+| Surface | Used for | Example |
+|---|---|---|
+| Inline, in the area that failed | Loading a list, a show, an episode list | "Could not reach the source" with Retry in the episode list |
+| Player overlay (in-window player) or the now-playing bar's error state (external players) | Anything during a play | "This episode has no dub" with [Play sub] |
+| Row state | A download job, a sync entry | Failed row with reason and actions |
+| Toast | Background events and soft failures | "1080p not available, playing 720p" |
+| Banner | Conditions that affect the whole app | Engine health, offline, update available |
+| Dialog | Only when a decision is needed before anything else can happen | Sync conflict, first-sync summary |
+
+## Automatic recovery
+
+| Situation | What Moonreel does by itself |
+|---|---|
+| Bridge reports a mismatch (exit 70) | Marks the pack fallback-only, repeats the operation once in fallback mode |
+| Stream fails to load or dies mid-play | Resolves again once, reloads, seeks back |
+| Preferred back end will not start | Falls back embedded → mpv → IINA → VLC, with a toast |
+| In-window player crashed at start last time | Uses an external back end and explains once |
+| Download job fails | Retries per `downloads.retries` with growing waits, except for the codes marked "no" below |
+| Three download jobs in a row fail on engine errors | Pauses the queue. The engine banner follows only the health rule in [04](04-engine-ani-cli.md#health), which these failures count towards |
+| Tracker push fails | Retries after 1 min, 5 min, 30 min, 2 h, then daily for 7 days |
+| AniList or tracker answers 429 | Waits for `Retry-After`, then continues |
+| Managed tool download fails its checksum | Deletes the file, tries the next URL in the manifest, then fails |
+| Subtitle fetch or mux fails in a download | Completes without embedded subtitles, with a warning badge |
+| Keychain unavailable | Uses the secrets file and says so once |
+| Subprocess outlives its timeout | Kills the whole process group or job object |
+
+## Catalogue
+
+"Retry" in the action column means a Retry button that repeats the same request. Codes
+are stable; never rename one, add a new one instead.
+
+### engine
+
+| Code | Params | Message (English source) | Action |
+|---|---|---|---|
+| `engine.no_pack` | | The engine is missing. | [Repair] reinstalls the bundled pack |
+| `engine.pack_invalid` | `pack` | The engine files were changed or damaged. | [Repair]; the pack is not run |
+| `engine.runtime_missing` | | Moonreel needs a shell runtime to find streams. | Opens Tools |
+| `engine.dependency_missing` | `program` | A program the engine needs is missing: {program}. | Opens Tools |
+| `engine.cloudflare_blocked` | | The site's protection blocked the request. | [Install protection helper] (curl-impersonate) if absent; otherwise "Try again later" and Retry |
+| `engine.network` | | Could not reach the source. Check your connection. | Retry |
+| `engine.http_status` | `status` | The source answered with an error ({status}). | Retry; counts toward the health banner |
+| `engine.timeout` | `seconds` | The source took too long to answer. | Retry |
+| `engine.no_episodes` | | No episodes are out yet. | None |
+| `engine.no_sources` | `mode` | There is no {mode} version from the current source. | [Play sub] or [Play dub], whichever exists |
+| `engine.no_valid_sources` | | This episode is out but not playable yet. Try again later. | Retry; counts toward the health banner |
+| `engine.episode_not_released` | | This episode is not out yet. | Refreshes the episode list |
+| `engine.invalid_episode` | | That episode is not in the list any more. | Refreshes the episode list |
+| `engine.result_shifted` | | The source's results changed. Finding the show again… | Automatic re-search; shown only if that fails |
+| `engine.parse_failed` | | Moonreel could not understand the source's answer. The source may have changed. | Retry; [Check for engine update]; counts toward the health banner |
+| `engine.upstream_failed` | | Something went wrong in the source script. | Retry; counts toward the health banner |
+| `engine.internal` | | Something went wrong inside Moonreel. | [Export diagnostics] |
+
+### player
+
+| Code | Params | Message | Action |
+|---|---|---|---|
+| `player.no_backend` | | No video player was found. | Opens Tools |
+| `player.backend_start_failed` | `backend` | {backend} did not start. | Automatic fallback; toast names the one used |
+| `player.embedded_init_failed` | | The built-in player could not start on this system. Moonreel will use {backend} instead. | [Try again] in Settings → Players |
+| `player.load_failed` | | The stream could not be loaded. | Retry; [Play with…] |
+| `player.stream_failed` | | The stream stopped. Your position is saved. | Retry |
+| `player.file_missing` | | The downloaded file is gone. | [Stream instead]; marks the file missing |
+| `player.ipc_lost` | | Lost the connection to the player. Controls are unavailable for this episode. | None; session continues as launch-only |
+
+### downloads
+
+| Code | Params | Message | Auto-retry | Action |
+|---|---|---|---|---|
+| `downloads.tool_missing` | `tool` | {tool} is needed for downloads. | no | [Install download tools] |
+| `downloads.disk_full` | `free`, `needed` | Not enough free space ({free} free, {needed} needed). Downloads are paused. | no | [Open settings], [Resume] |
+| `downloads.file_exists` | `path` | A file with this name already exists. | no | [Add to library], [Replace] |
+| `downloads.duplicate` | | Already downloaded or in the queue. | no | None |
+| `downloads.permission_denied` | `path` | Moonreel cannot write to this folder. | no | [Choose another folder] |
+| `downloads.tool_failed` | `tool`, `exit_code` | The download stopped unexpectedly. | yes | Retry |
+| `downloads.stalled` | | The download stopped making progress. | yes | Retry |
+| `downloads.output_invalid` | | The downloaded file looks broken. | once | Retry |
+| `downloads.pause_restarts` | | This download starts over when resumed. | | Informational, shown on pause of an ffmpeg job |
+| `downloads.batch_too_large` | `count` | Confirmation needed for {count} episodes. | | Confirm dialog |
+
+### catalog
+
+| Code | Params | Message | Action |
+|---|---|---|---|
+| `catalog.network` | | Could not load listings. | Retry; cached data is shown where it exists |
+| `catalog.rate_limited` | `seconds` | AniList asked Moonreel to slow down. Trying again in {seconds} s. | Automatic |
+| `catalog.not_found` | | This show is not on AniList any more. | Remove or re-match |
+| `catalog.bad_response` | | AniList sent something unexpected. | Retry; logged with the response shape |
+| `catalog.image_failed` | | (none; placeholder shown) | Refetched next time |
+
+### tracker
+
+| Code | Params | Message | Action |
+|---|---|---|---|
+| `tracker.auth_expired` | `tracker` | Sign in to {tracker} again to keep syncing. | [Sign in] |
+| `tracker.auth_cancelled` | `tracker` | Sign-in was not completed. | [Try again] |
+| `tracker.auth_state_mismatch` | | The sign-in answer did not match a request from this app. It was ignored. | [Try again] |
+| `tracker.client_revoked` | | MyAnimeList no longer accepts this app's ID. | Guidance to the own-ID field |
+| `tracker.rate_limited` | `tracker`, `seconds` | {tracker} asked Moonreel to slow down. | Automatic |
+| `tracker.network` | `tracker` | Could not reach {tracker}. Changes will sync later. | Automatic retries; [Sync now] |
+| `tracker.not_on_service` | `tracker` | This show is not listed on {tracker}. | None |
+| `tracker.rejected` | `tracker` | {tracker} did not accept the change. | [Export diagnostics]; entry stays marked |
+| `tracker.keychain_unavailable` | | No system keychain is available, so sign-in details are kept in a file on this device. | One-time notice |
+
+### setup (tools)
+
+| Code | Params | Message | Action |
+|---|---|---|---|
+| `setup.download_failed` | `tool` | Could not download {tool}. | Retry; [Choose a file instead…] |
+| `setup.checksum_mismatch` | `tool` | The downloaded {tool} did not pass its integrity check and was deleted. | Retry |
+| `setup.extract_failed` | `tool` | Could not unpack {tool}. | Retry; free-space hint if that was the cause |
+| `setup.path_invalid` | `tool` | That file is not a working {tool}. | Choose again |
+| `setup.unsupported_platform` | `tool` | Moonreel cannot install {tool} on this system. Install it with your package manager. | Shows the command |
+| `setup.version_too_old` | `tool`, `found`, `needed` | {tool} {found} is too old; {needed} or newer is needed. | [Install a newer copy for Moonreel] |
+
+### updates
+
+| Code | Params | Message | Action |
+|---|---|---|---|
+| `updates.manifest_unreachable` | | Could not check for engine updates. | Retry; mirrors are tried automatically first |
+| `updates.signature_invalid` | | The engine update list failed its signature check and was ignored. | None; logged; the last good list stays in use |
+| `updates.manifest_rollback` | | An older engine update list was offered and ignored. | None; logged |
+| `updates.pack_checksum_mismatch` | `pack` | An engine update failed its integrity check and was not installed. | Retry |
+| `updates.pack_needs_newer_app` | `pack`, `version` | A newer engine needs Moonreel {version} or later. | [Update Moonreel] |
+| `updates.untested_fetch_failed` | | Could not download the newest ani-cli. | Retry |
+| `updates.untested_rejected` | | The downloaded file does not look like ani-cli and was not used. | None |
+| `updates.app_check_failed` | | Could not check for app updates. | Silent unless the user pressed "Check now" |
+| `updates.app_install_failed` | | The update could not be installed. | [Open download page] |
+| `updates.app_unsupported_install` | | This copy of Moonreel is updated by your package manager. | Shows the new version only |
+
+### storage and app
+
+| Code | Params | Message | Action |
+|---|---|---|---|
+| `storage.newer_schema` | | This data was written by a newer Moonreel. | [Open download page]; app is read-only |
+| `storage.migration_failed` | `backup`, if a copy was made | Moonreel could not update its data. Your previous data was kept. | [Export diagnostics]; the backup file is named |
+| `storage.corrupt` | | Moonreel's database is damaged. | [Restore backup], [Start fresh] (the damaged file is kept beside it) |
+| `storage.io` | | Could not read or write Moonreel's data. | Free-space and permission hints |
+| `library.import_invalid` | | That file is not a Moonreel library export. | None |
+| `library.export_failed` | `path` | Could not write the export file. | Choose another place |
+| `app.setting_invalid` | `key` | That value is not allowed. | Inline, next to the control |
+| `app.internal` | | Something went wrong inside Moonreel. | [Export diagnostics] |
+
+## Crashes
+
+| What crashes | Handling |
+|---|---|
+| A Rust task panics | Caught at the task boundary; the command fails with `app.internal`; logged with a backtrace. The app keeps running. |
+| The host process crashes | On next start: jobs in active states return to Queued; the last saved position (at most 5 s old) is used; if the crash happened during in-window player start, `playback.embedded_disabled_reason` is set. |
+| The WebView's content process crashes | The host reloads the page; state is rebuilt from `app_bootstrap()`, `player_state()` and `downloads_list()`. A running playback session survives because it lives in Rust. |
+| An engine, download or player subprocess crashes | Treated as that operation's failure, with the exit status in `detail`. |
+
+No crash reports are sent anywhere. The user can export diagnostics and attach them to an
+issue by hand.
+
+## Logs
+
+- Files: `<logs>/moonreel.log.YYYY-MM-DD`, one per day (UTC), the newest seven kept
+  ([03](03-architecture.md#logging)).
+- Each line: UTC time, level, module, message, key-value fields.
+- Always logged at `info`: app start with version and OS; every engine operation with
+  pack, mode, outcome code and duration; every subprocess start, with queries and titles
+  in its arguments replaced by `<query>` and `<title>`; back end selection;
+  download state changes; sync runs with counts; update checks.
+- Never logged: tokens, the Kitsu password, full stream URLs (only scheme, host and first
+  path segment), search queries at `info` level (they are logged at `debug` only), file
+  paths outside Moonreel's own folders (the home directory prefix is replaced by `~`).
+- Settings → Advanced has a log viewer: the newest 500 lines with a level filter and
+  Copy.
+
+## Diagnostics bundle
+
+`app_export_diagnostics()` writes `moonreel-diagnostics-<date>.zip` to a place the user
+picks. Contents:
+
+| File | Content |
+|---|---|
+| `summary.txt` | App version, install kind, OS and version, WebView version, display server, GPU renderer string, locale |
+| `engine.json` | Packs, active pack, mode, runtime paths and versions, last 100 health rows |
+| `tools.json` | Each tool: found or not, path (home shortened), version, managed or system |
+| `players.json` | Each back end: available, reason, version |
+| `settings.json` | All settings except paths under the home folder (shortened) and `trackers.mal_client_id` (replaced by "set" or "empty") |
+| `downloads.json` | Job states and error codes; no titles |
+| `trackers.json` | Per tracker: connected or not, queue length, last error code; no user names |
+| `logs/` | Today's and the previous day's log file |
+
+Before saving, the dialog shows the file list and says: "This file contains no passwords
+or sign-in tokens. It may contain show titles from the log. Look through it before
+sharing." A checkbox "Remove show titles" replaces titles in the logs with their AniList
+IDs.
+
+## Reporting a problem
+
+Settings → About → "Report a problem" opens the project's issue page in the browser. The
+template asks for the diagnostics bundle, what was clicked and what happened. The app
+never files anything by itself. The issue tracker's rules
+([13](13-legal-and-distribution.md#the-projects-public-face)) are linked from the same
+page.

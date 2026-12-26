@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[env]
+# Where the export tests of ts-rs write (npm run gen:types).
+TS_RS_EXPORT_DIR = { value = "src/api/bindings", relative = true }
+# Times are Unix seconds, which a JavaScript number holds exactly.
+TS_RS_LARGE_INT = "number"

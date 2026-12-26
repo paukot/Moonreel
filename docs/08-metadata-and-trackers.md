@@ -1,0 +1,416 @@
+# 8. Metadata and trackers
+
+Moonreel talks to four services besides the source site. None of them is contacted by
+ani-cli; all requests come from Rust.
+
+| Service | Used for | Account needed | Status of the facts below |
+|---|---|---|---|
+| AniList | Catalog (posters, show data, trending, season, airing), and tracker | Only for tracking | Terms, rate limit and sign-in flows read from AniList's docs repository on 2026-12-25 |
+| AniSkip | Intro, outro and recap times | No | Endpoints read from its OpenAPI file on 2026-12-25 |
+| MyAnimeList | Tracker | Yes | Sign-in details read from MAL's authorisation page and API agreement on 2026-12-25; list endpoints from memory |
+| Kitsu | Tracker | Yes | **From memory**; Kitsu's docs could not be fetched. Verify before building ([appendix B](appendix-b-open-spikes.md)) |
+
+## AniList as the catalog
+
+Endpoint: `POST https://graphql.anilist.co` with a JSON body `{query, variables}`.
+Public data needs no token.
+
+### Rate limit
+
+AniList's documented limit is 90 requests per minute, but its docs currently state a
+degraded limit of **30 per minute**. Responses carry `X-RateLimit-Limit` and
+`X-RateLimit-Remaining`; a 429 carries `Retry-After` and `X-RateLimit-Reset`. Clients that
+ignore 429s may be blocked.
+
+Moonreel's limiter (one for all AniList traffic, catalog and tracker):
+
+- A token bucket of **20 requests per minute**, burst 5.
+- If a response shows `X-RateLimit-Remaining` ≤ 3, pause until the minute rolls over.
+- On 429: stop all AniList requests for `Retry-After` seconds, then continue.
+- Requests triggered by what the user is looking at jump ahead of background refreshes.
+- Several lookups are combined into one request with GraphQL aliases wherever possible.
+
+### What is fetched
+
+Every listing and title search includes `isAdult: false` in its filter
+([G9](17-decisions.md)). Lookups by ID cannot be filtered that way without losing the
+answer, so they read the `isAdult` flag instead: an adult-flagged entry is not stored,
+and a search result or watchlist import that points at one is dropped from what is shown.
+List-level fields: `id idMal title{romaji english native} synonyms format status episodes
+duration season seasonYear averageScore genres coverImage{large extraLarge color}
+nextAiringEpisode{episode airingAt} isAdult`. Detail-level adds: `description(asHtml:false)
+bannerImage startDate{year month day} endDate{…} relations{edges{relationType
+node{id type format title{romaji english}}}}`.
+
+| Need | Query |
+|---|---|
+| Home: trending | `Page(perPage: 20) { media(type: ANIME, sort: TRENDING_DESC, isAdult: false) {…} }` |
+| Home: this season | `Page(perPage: 50) { media(type: ANIME, season: $season, seasonYear: $year, sort: POPULARITY_DESC, isAdult: false) {…} }` |
+| Home rails together | One request with both selections aliased |
+| Show page | `Media(id: $id, type: ANIME) { …detail }` |
+| Bridge-mode search results | `Page { media(id_in: $ids, type: ANIME) {…} }` in one request |
+| Title lookups (fallback mode, re-match) | `Page(perPage: 8) { media(search: $title, type: ANIME, isAdult: false) {…} }`, up to 10 aliased per request |
+| Airing day filter | Derived from `nextAiringEpisode.airingAt` of the season list; no extra request |
+
+Season: winter is January–March, spring April–June, summer July–September, fall
+October–December, from the user's local date.
+
+Descriptions come as text with occasional HTML tags and "(Source: …)" lines; strip tags,
+convert `<br>` to newlines, and render as plain text only.
+
+### Images
+
+`coverImage.extraLarge` is used on show pages, `large` on cards, `color` as the
+placeholder background while loading. Images are fetched by Rust, cached, and served to
+the page through `moonreel-img://` ([03](03-architecture.md#images)).
+
+### When AniList is unreachable
+
+- Cached shows render from the database.
+- Search results render as text rows with a neutral placeholder poster and remain
+  playable.
+- Home shows the Continue watching rail (local) and an inline note in place of the other
+  rails, with Retry.
+- Nothing blocks playback.
+
+## Matching a source result to AniList
+
+Everything in Moonreel's library is keyed by AniList ID.
+
+**Bridge mode:** search results carry the AniList ID. No matching. The show data is
+fetched by ID.
+
+**Fallback mode:** results carry a title only.
+
+1. Normalise both sides: Unicode NFKC, lower case, replace punctuation with spaces,
+   collapse spaces, drop a trailing `(tv)`, `(dub)`, `(sub)` or year in brackets, and
+   rewrite season markers to one form (`2nd season`, `second season`, `s2`, `part 2` →
+   `season 2`).
+2. Ask AniList for candidates by title (query above).
+3. Score each candidate as the best of: exact equality with any of its romaji, English or
+   synonym titles (1.0), otherwise the token-set similarity ratio (0–1).
+4. Decide:
+
+   | Best score | Result |
+   |---|---|
+   | ≥ 0.92 and at least 0.05 ahead of the runner-up | Matched, `verified = false`, `confidence = score` |
+   | 0.75–0.92, or a near tie | Tentative match: shown with a small "Check match" mark that opens the re-match dialog |
+   | < 0.75, or AniList unreachable | Unmatched: a row in `unmatched_shows`, shown with the source title and a placeholder poster, still playable |
+
+5. **Self-correction.** The first resolve of any episode reveals the true AniList ID
+   through ani-cli's history file ([04](04-engine-ani-cli.md#fallback-mode)). If it
+   differs from the guess, Moonreel replaces the match, sets `verified = true`, moves any
+   progress recorded under the wrong ID to the right one, and shows a toast ("Matched to
+   <title>").
+
+By the time a playback session reaches the Loading state, the AniList ID is known in both
+modes. If it is not (a history line without an `al:` ID), playback continues, nothing is
+recorded, and a toast says progress cannot be saved for this show.
+
+### Shows that are not identified yet
+
+A fallback-mode result that title matching left unmatched lives only in
+`unmatched_shows`, under a local ID, and its page is `/show/local/:localId`.
+
+| The user wants to | What happens |
+|---|---|
+| See the episode list | Works. The list is held in memory for the session, keyed by the local ID; it is not stored |
+| Play an episode | Works. The resolve reveals the AniList ID (step 5 above); from then on the show is an ordinary one |
+| Download, add to the watchlist, mark watched | Moonreel **identifies the show first**: it resolves the first listed episode (one engine call, links discarded) to learn the AniList ID, then carries on with the action. The button shows "Identifying…" meanwhile |
+| Any of these when no ID can be learned | The action is refused with "This show could not be identified, so it can be played but not tracked or downloaded", and [Match to AniList] opens the re-match dialog |
+
+When the ID becomes known: a `shows` row is created (from AniList, or as a stub holding
+only the ID and the source's title, in `title_romaji` with `fetched_at = 0`, when AniList is
+unreachable, to be filled in later),
+the source ref is stored with `verified = true`, the `unmatched_shows` row is deleted,
+and the page replaces its route with `/show/:anilistId` without adding a history entry.
+The in-memory episode list moves with it.
+
+**Re-match ("Wrong show?")** on the show page offers two fixes: pick a different AniList
+entry (search by title), or pick a different source result (engine search). Either sets
+`manual = 1` on the source ref, which stops automatic changes to it.
+
+## AniSkip
+
+Base URL `https://api.aniskip.com`. Community-run; treat it as optional.
+
+```
+GET /v2/skip-times/{malId}/{episodeNumber}
+      ?types=op&types=ed&types=mixed-op&types=mixed-ed&types=recap
+      &episodeLength={seconds, or 0 if unknown}
+```
+
+- `malId` is AniList's `idMal`. A show without one gets no skip times.
+- `episodeNumber` is the integer episode number; fractional episodes are not asked for.
+- Expected answer: `found` and a `results` array whose items have
+  `interval.startTime`, `interval.endTime`, `skipType`, `episodeLength`. A "not found"
+  answer and any HTTP error are both treated as "no segments".
+- Timeout 5 s. Fetched when a session starts, in parallel with loading; never delays
+  playback.
+- Cached in `skip_times` ([07](07-data-and-storage.md#caches-and-their-limits)).
+- How segments are used: [05](05-player.md#skip-segments-aniskip).
+- Moonreel does not submit or vote on skip times.
+
+## Trackers
+
+### The interface
+
+```rust
+#[async_trait]
+pub trait Tracker {
+    fn id(&self) -> TrackerId;                       // Anilist | Mal | Kitsu
+    fn begin_login(&self) -> LoginStart;             // URL to open, or a form to show
+    async fn finish_login(&self, payload: LoginPayload) -> Result<Account, TrackerError>;
+    async fn refresh(&self) -> Result<(), TrackerError>;
+    async fn fetch_list(&self) -> Result<Vec<RemoteEntry>, TrackerError>;
+    async fn resolve_media(&self, show: &ShowIds) -> Result<Option<String>, TrackerError>;
+    async fn upsert(&self, media_id: &str, entry: &EntryPatch) -> Result<RemoteEntry, TrackerError>;
+    async fn delete(&self, entry: &RemoteEntryRef) -> Result<(), TrackerError>;
+}
+
+pub struct RemoteEntry {
+    pub media_id: String, pub entry_id: Option<String>,
+    pub anilist_id: Option<AnilistId>, pub mal_id: Option<MalId>,
+    pub status: Status, pub progress: u32, pub score: Option<u8>,   // score on Moonreel's 0-100 scale
+    pub started_on: Option<Date>, pub finished_on: Option<Date>,
+    pub rewatches: u32, pub rewatching: bool,
+    pub updated_at: Option<i64>,
+}
+```
+
+### Status and score mapping
+
+| Moonreel | AniList | MyAnimeList | Kitsu |
+|---|---|---|---|
+| `watching` | `CURRENT` | `watching` | `current` |
+| `planning` | `PLANNING` | `plan_to_watch` | `planned` |
+| `completed` | `COMPLETED` | `completed` | `completed` |
+| `paused` | `PAUSED` | `on_hold` | `on_hold` |
+| `dropped` | `DROPPED` | `dropped` | `dropped` |
+| (rewatching) | `REPEATING` | `watching` with `is_rewatching` | `current` with `reconsuming` |
+
+Moonreel has no rewatching status. A remote "rewatching" entry is read as `watching` with
+`rewatching = true`, and a push that would only turn it back into plain watching is
+skipped.
+
+| Score | Moonreel stores | To AniList | To MyAnimeList | To Kitsu |
+|---|---|---|---|---|
+| Scale | 0–100, `NULL` = unscored | `scoreRaw` 0–100 | 0–10 integer, 0 = unscored | `ratingTwenty` 2–20, `null` = unscored |
+| Convert | | as is | `round(score / 10)` | `max(2, round(score / 5))` |
+| Read back | | `score(format: POINT_100)` | `score × 10` | `ratingTwenty × 5` |
+
+The UI shows scores as 0–10 in half steps. Because MyAnimeList holds whole numbers only, a
+score that was pushed and reads back within the rounding error of the local value is not
+treated as a remote change.
+
+### Service details
+
+**AniList**
+
+- Register an API client in AniList's developer settings to get a client ID.
+- Sign-in, primary: the implicit grant. Open
+  `https://anilist.co/api/v2/oauth/authorize?client_id=<id>&response_type=token` in the
+  browser; AniList redirects to the client's registered redirect URI with the access
+  token in the URL fragment. Redirect URI: `moonreel://auth/anilist`.
+- Sign-in, fallback: if the deep link does not arrive within 2 minutes (or the OS drops
+  the fragment), show a field "Paste the token shown by AniList" and register a second
+  client whose redirect URI is AniList's own token-display page. Whether both paths work
+  as described is spike S9.
+- The authorisation-code grant needs a client secret and is not used; a desktop app
+  cannot keep one.
+- Tokens are long-lived and there is no refresh flow (from memory: one year). On a 401,
+  mark the account as "needs sign-in".
+- Calls (header `Authorization: Bearer <token>`):
+  - Who am I: `Viewer { id name avatar { medium } mediaListOptions { scoreFormat } }`.
+  - List: `MediaListCollection(userId: $id, type: ANIME) { lists { entries { id mediaId
+    status progress score(format: POINT_100) repeat updatedAt startedAt{year month day}
+    completedAt{year month day} media { idMal } } } }`.
+  - Write: `SaveMediaListEntry(mediaId:, status:, progress:, scoreRaw:, startedAt:,
+    completedAt:, repeat:)`.
+  - Delete: `DeleteMediaListEntry(id:)`.
+- `media_id` is the AniList ID itself.
+
+**MyAnimeList**
+
+- Authorisation: `https://myanimelist.net/v1/oauth2/authorize` with `response_type=code`,
+  `client_id`, `state`, `code_challenge` (43–128 characters), `redirect_uri`
+  (`moonreel://auth/mal`). MAL supports only the `plain` PKCE method, so the challenge
+  equals the verifier.
+- Whether MAL accepts a custom-scheme redirect is not confirmed (spike S11). The fallback
+  is a loopback redirect, `http://127.0.0.1:<port>/callback`: during sign-in only, the
+  host listens on that port for one request, checks `state`, answers with a page that
+  says "You can close this tab", and stops listening.
+- Token: `POST https://myanimelist.net/v1/oauth2/token` with `grant_type=authorization_code`,
+  `code`, `code_verifier`, `client_id`, `redirect_uri`. A client registered without a
+  secret sends none.
+- Refresh: `grant_type=refresh_token`. MAL's page is inconsistent about the access-token
+  lifetime (one hour in a table, about 28 days in its example); use the `expires_in`
+  value from the response and refresh when under a day remains or on a 401. Refresh
+  tokens last about a month, so an account unused for a month must sign in again.
+- Calls (from memory; verify): `GET https://api.myanimelist.net/v2/users/@me`;
+  `GET /v2/users/@me/animelist?fields=list_status&limit=1000&nsfw=true` (paged through
+  `paging.next`); `PUT /v2/anime/{id}/my_list_status` (form fields `status`, `score`,
+  `num_watched_episodes`, `start_date`, `finish_date`, `num_times_rewatched`,
+  `is_rewatching`); `DELETE /v2/anime/{id}/my_list_status`.
+- `media_id` is the MAL ID, which AniList supplies as `idMal`. A show without `idMal`
+  cannot be synced to MAL and is listed under "Not on MyAnimeList".
+- **Client ID risk and fallback.** MAL's agreement says the client ID must not be shared
+  with third parties, the API must not be used with anything that infringes intellectual
+  property, and the ID can be revoked at any time. Therefore:
+  - The MAL client ID is not committed to the repository; it is injected at build time.
+  - Settings → Trackers → MyAnimeList has an advanced field "Use my own client ID", with
+    a link to MAL's API page. When filled, it replaces the built-in ID
+    (`tracker_accounts.client_id`).
+  - A 401 or 403 whose body names an invalid client marks the built-in ID as revoked:
+    MAL sync pauses, the settings page explains why and points at the own-ID field, and
+    everything else keeps working.
+  - A build without a MAL client ID hides the built-in sign-in and offers only the
+    own-ID path.
+
+**Kitsu** (from memory; verify every line)
+
+- API base `https://kitsu.app/api/edge` (formerly `kitsu.io`), JSON:API format
+  (`application/vnd.api+json`).
+- Sign-in uses the OAuth2 **password grant**:
+  `POST https://kitsu.app/api/oauth/token` with `grant_type=password`, `username` (email)
+  and `password`. So Moonreel shows an email and password form for Kitsu. The password is
+  sent once over HTTPS and never stored; only the returned access and refresh tokens are
+  kept. The form says this in one line.
+- Refresh: `grant_type=refresh_token`.
+- Calls: `GET /users?filter[self]=true`; list with
+  `GET /library-entries?filter[userId]=<id>&filter[kind]=anime&include=anime,anime.mappings&page[limit]=500`;
+  create with `POST /library-entries`; update with `PATCH /library-entries/<entry id>`
+  (attributes `status`, `progress`, `ratingTwenty`, `startedAt`, `finishedAt`,
+  `reconsumeCount`, `reconsuming`); delete with `DELETE /library-entries/<entry id>`.
+- `media_id` is Kitsu's own anime ID. Resolve it from AniList or MAL IDs with
+  `GET /mappings?filter[externalSite]=anilist/anime&filter[externalId]=<AniList id>&include=item`
+  (or `myanimelist/anime` with the MAL ID). Cache the result in `shows.kitsu_id`. A show
+  with no mapping is listed under "Not on Kitsu".
+
+### Client identifiers
+
+| Service | Identifier | Confidential? | Where it comes from |
+|---|---|---|---|
+| AniList | Client ID | No. It is visible in the sign-in URL every user opens | Committed in `crates/trackers/identifiers.toml`; overridable at build time with `MOONREEL_ANILIST_CLIENT_ID` |
+| MyAnimeList | Client ID | Yes, by MAL's agreement | Build-time only: `MOONREEL_MAL_CLIENT_ID`, a CI secret. Never committed |
+| Kitsu | Whatever spike S12 finds is required | Unknown | Decided with S12 |
+| Discord presence | Application ID | No | Committed in the same file; `MOONREEL_DISCORD_APP_ID` overrides |
+
+- A build without an identifier for a service hides that service's built-in sign-in. This
+  is the normal state of MyAnimeList in source builds, including the AUR source package.
+- AniList and MyAnimeList both offer an advanced field "Use my own client ID"
+  (`trackers.anilist_client_id`, `trackers.mal_client_id`), with the redirect URI the
+  user must register shown beside it. A filled field replaces the built-in identifier.
+- The maintainer registers the built-in clients before P7
+  ([16](16-roadmap.md#p7-trackers-m)).
+
+### Sign-in flow in the app
+
+1. `trackers_begin_login(tracker)` returns `{ kind: "browser", url, state }` or
+   `{ kind: "form", fields }` (Kitsu).
+2. For browser flows the host opens the URL in the default browser and stores the pending
+   `state` (and PKCE verifier) in memory for 10 minutes.
+3. The browser redirects to `moonreel://auth/<tracker>…`. The OS starts Moonreel with the
+   URL; the single-instance plugin hands it to the running app; the host checks the path
+   and `state`, then calls `finish_login`.
+4. On success: tokens go to the keychain, the account row is written, and the first sync
+   starts.
+
+Deep links are registered by the installer (Windows registry, macOS `Info.plist`, Linux
+`.desktop` file with `x-scheme-handler/moonreel`). AppImage and portable builds register
+at first run. Where registration fails, the paste-token fallback (AniList) or own-ID
+instructions apply; MAL has no paste fallback, so its settings page shows the manual
+step of copying the `code` parameter from the browser's address bar into a field.
+
+### Sync
+
+Trackers mirror `library_entries`: status, progress, score, dates, rewatch count.
+Per-episode positions never leave the machine.
+
+**When**
+
+| Trigger | Action |
+|---|---|
+| A library entry changes locally | Queue a push for each connected tracker, delayed 10 s so rapid changes collapse |
+| App start, every 30 minutes (`trackers.pull_interval_min`), "Sync now" | Pull the full list from each tracker, then run the push queue |
+| Just after sign-in | First sync (below) |
+
+Failed pushes retry after 1 min, 5 min, 30 min, 2 h, then daily for 7 days, then stay in
+the queue marked failed until "Sync now".
+
+**First sync after connecting.** A summary dialog shows: entries only in Moonreel, only
+on the tracker, in both and equal, in both and different. One button, "Merge", applies:
+
+- Only local → created on the tracker.
+- Only remote → created locally (show data is fetched in the background; episodes 1 to
+  `progress` are marked watched without history events).
+- Different → the higher progress wins with its status; ties keep local; a score present
+  on one side only is kept; two different scores keep local.
+
+A second button, "Not now", connects the account without syncing; sync can be started
+later from settings. Nothing is deleted on either side during a first sync.
+
+**Every later sync, per show and tracker.** Let `local_changed` mean
+`library_entries.updated_at > tracker_links.synced_local_updated_at`, and
+`remote_changed` mean the fetched status, progress or score differs from the values
+stored in `tracker_links`.
+
+| Local changed | Remote changed | Action |
+|---|---|---|
+| no | no | Nothing |
+| yes | no | Push local |
+| no | yes | Apply remote to local. If remote progress rose, mark the new episodes watched. If it fell, lower `progress` and clear the watched flag on integer episodes above it (positions are kept). |
+| yes | yes | **Merge if safe**, else conflict |
+| entry gone remotely, link exists | | Conflict of kind "removed on tracker": choices are "Remove here too" and "Put it back" |
+| link has `local_removed = 1` | any | Nothing: the user removed the show here and chose to keep it on the tracker. The stored remote values are still refreshed, so the first-sync and conflict views stay truthful |
+| no link, entry exists remotely | | Create locally |
+| no link, entry exists locally | | Create remotely |
+
+A merge is safe when both sides agree after taking the higher progress, and no score is
+overwritten: progress = max of both; status = the side with the higher progress (equal
+progress and different status is not safe); score = whichever side has one (two different
+scores is not safe). Anything else writes a `sync_conflicts` row (both versions as JSON;
+a remote entry that no longer exists is stored as `null`), emits
+`moonreel://trackers/conflict`, and waits. The conflict dialog shows both versions side
+by side with "Keep mine" and "Keep <tracker>'s". Unresolved conflicts block sync for that
+show on that tracker only.
+
+Applying a remote change updates the local entry and therefore counts as a local change
+for the **other** trackers, which is how an edit made on AniList's website reaches
+MyAnimeList and Kitsu. It cannot loop: after each push the link stores what was pushed,
+so the next pull sees no remote change.
+
+**Deleting.** Removing a show from the watchlist deletes remotely only when the user
+ticks "Also remove from connected trackers" in the confirmation. Otherwise each tracker
+link for the show is marked `local_removed`
+([07](07-data-and-storage.md#rules-the-schema-cannot-express)), and sync leaves that show
+alone on that tracker until the user adds it to the watchlist again. Adding it again
+clears the mark and the next sync treats it as "exists on both sides". The confirmation
+says which will happen: "It stays on AniList and will not come back here unless you add
+it again."
+
+### Tracker errors
+
+| Code | Cause | Behaviour |
+|---|---|---|
+| `tracker.auth_expired` | 401, or refresh failed | Account shows "Sign in again"; queue is kept |
+| `tracker.client_revoked` | MAL rejects the client ID | Sync pauses for MAL; own-ID guidance shown |
+| `tracker.rate_limited` | 429 | Wait as told, continue |
+| `tracker.network` | No connection, timeout, 5xx | Retry with the schedule above |
+| `tracker.not_on_service` | No media ID on that tracker | Listed in the tracker's "not synced" list; not retried |
+| `tracker.rejected` | 4xx on a write | Logged with the response body; entry marked failed; surfaced in sync status |
+
+## Terms Moonreel must respect
+
+| Service | Rule | How Moonreel complies |
+|---|---|---|
+| AniList | Free for non-commercial use | Moonreel is free ([D2](17-decisions.md)) |
+| AniList | No hoarding or mass collection | Only what the user views is fetched and cached, with the lifetimes in [07](07-data-and-storage.md#caches-and-their-limits) |
+| AniList | No use in competing list or tracker services | Moonreel is a client that syncs to AniList; it runs no list service of its own |
+| AniList | Apps with "AniList" in their name must say "unofficial" or "for AniList" | The name is Moonreel; UI text says "Sign in with AniList" |
+| MyAnimeList | Client ID confidential; revocable; not with infringing use | Build-time injection, own-ID fallback, graceful loss of MAL sync |
+| MyAnimeList | Their marks only for attribution | Plain text "MyAnimeList", no logo in the app icon or name |
+| AniSkip | Community service | Cached, optional, never required for playback |
+
+This reading of these terms is not legal advice; see
+[13-legal-and-distribution.md](13-legal-and-distribution.md).

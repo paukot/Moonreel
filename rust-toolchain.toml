@@ -1,0 +1,5 @@
+# Bumped by hand, in its own commit (docs/19-stack.md, Toolchain).
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

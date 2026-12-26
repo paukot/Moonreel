@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Removes from a log line what must never be written down (docs/10-errors-and-recovery.md,
+//! Logs): the rest of a URL after its first path segment, credentials in a URL, and the
+//! home folder.
+
+use std::path::Path;
+
+#[derive(Debug, Clone, Default)]
+pub struct Redactor {
+    /// The home folder as it can appear in a line, longest form first.
+    home: Vec<String>,
+}
+
+impl Redactor {
+    pub fn new(home: Option<&Path>) -> Self {
+        let home = home
+            .map(|path| path.to_string_lossy())
+            .map(|path| path.trim_end_matches(['/', '\\']).to_owned())
+            .filter(|path| !path.is_empty());
+        let mut forms = Vec::new();
+        if let Some(path) = home {
+            // `{:?}` doubles the backslashes of a Windows path.
+            let escaped = path.replace('\\', "\\\\");
+            if escaped != path {
+                forms.push(escaped);
+            }
+            forms.push(path);
+        }
+        Self { home: forms }
+    }
+
+    pub fn redact(&self, line: &str) -> String {
+        let mut line = shorten_urls(line);
+        for home in &self.home {
+            line = replace_folder(&line, home);
+        }
+        line
+    }
+}
+
+/// Replaces `folder` with `~`, but not inside a longer name: `/home/al` is not `/home/alice`.
+fn replace_folder(line: &str, folder: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(at) = rest.find(folder) {
+        let after = &rest[at + folder.len()..];
+        let ends_here = !after
+            .chars()
+            .next()
+            .is_some_and(|next| next.is_alphanumeric() || matches!(next, '_' | '-' | '.'));
+        out.push_str(&rest[..at]);
+        out.push_str(if ends_here { "~" } else { folder });
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Cuts every URL to scheme, host and first path segment.
+fn shorten_urls(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(colon) = rest.find("://") {
+        let (before, from_colon) = rest.split_at(colon);
+        let address = &from_colon[3..];
+        // Only characters that never stand unescaped in a URL end it. Cutting too much is
+        // harmless; stopping early would leave the tail of a signed address in the log.
+        let end = address
+            .find(|c: char| c.is_whitespace() || matches!(c, '"' | '<' | '>' | '`'))
+            .unwrap_or(address.len());
+        let (address, after) = address.split_at(end);
+
+        out.push_str(before);
+        out.push_str("://");
+        out.push_str(&shorten_address(address));
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
+fn shorten_address(address: &str) -> String {
+    let host_end = address.find(['/', '?', '#']).unwrap_or(address.len());
+    let (authority, tail) = address.split_at(host_end);
+    let host = authority.rsplit('@').next().unwrap_or(authority);
+
+    let mut short = host.to_owned();
+    let mut hidden = tail;
+    if let Some(path) = tail.strip_prefix('/') {
+        let segment_end = path.find(['/', '?', '#']).unwrap_or(path.len());
+        short.push('/');
+        short.push_str(&path[..segment_end]);
+        hidden = &path[segment_end..];
+    }
+    if !matches!(hidden, "" | "/") {
+        short.push_str("/…");
+    }
+    short
+}

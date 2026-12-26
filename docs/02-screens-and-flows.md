@@ -1,0 +1,678 @@
+# 2. Screens and flows
+
+Every screen, what is on it, what each control does, and what it looks like in every
+state. Sketches are text; exact sizes, colours and type come from
+[`DESIGN.md`](../DESIGN.md). Wording in sketches is the English source text; real strings
+live in the translation files ([14](14-i18n-and-accessibility.md)).
+
+## Conventions
+
+- **Window:** default 1280×800, minimum 960×600. All layouts must work at 1280×800 (Steam
+  Deck) with nothing cut off.
+- **Input modes:** pointer, keyboard, controller. A screen is not done until it works in
+  all three. Controller mode enlarges targets and shows a hint bar
+  ([controller mode](#controller-mode)).
+- **Titles** are shown in the user's title language (`ui.title_language`), falling back
+  in the order English → romaji → native.
+- **Loading** is shown with skeleton shapes in the layout of the real content, never a
+  full-screen spinner. Anything that takes over 400 ms shows a skeleton; anything that
+  takes over 8 s adds a line of text saying what is being waited for.
+- **Sketch notation:** `[Button]`, `(•) radio`, `[x] checkbox`, `▸` focus, `░` skeleton,
+  `…` truncated text.
+
+## Routes
+
+| Route | Screen |
+|---|---|
+| `/setup` | [First-run setup](#first-run-setup) |
+| `/` | [Home](#home) |
+| `/search?q=` | [Search](#search) |
+| `/show/:anilistId` | [Show page](#show-page) |
+| `/show/local/:localId` | Show page for an unmatched result |
+| `/watch` | [Player](#player) (in-window back end only) |
+| `/watchlist` | [Watchlist](#watchlist) |
+| `/downloads/queue`, `/downloads/library` | [Downloads](#downloads) |
+| `/history` | [History](#history) |
+| `/settings/:page` | [Settings](#settings) |
+
+Back (mouse back button, `Alt+Left`, controller B) follows the navigation history. The
+player route is never left in history: leaving it returns to the screen it was opened
+from.
+
+## App shell
+
+```
+┌────┬───────────────────────────────────────────────────────────────────────────┐
+│ ☾  │  [ 🔍 Search anime…                         ]        ⟳ sync   ↓ 2   ⚙      │  top bar
+│    ├───────────────────────────────────────────────────────────────────────────┤
+│ ⌂  │  ⚠ The source may have changed. [Check for engine update]            [×]  │  banner slot
+│ 🔍 ├───────────────────────────────────────────────────────────────────────────┤
+│ ☰  │                                                                           │
+│ ↓  │                         screen content                                    │
+│ ◷  │                                                                           │
+│    │                                                                           │
+│    ├───────────────────────────────────────────────────────────────────────────┤
+│ ⚙  │  ▶ Frieren · Episode 7    ────●──────────    ⏮ ⏯ ⏭   12:04 / 23:40    ⤢  │  now-playing bar
+└────┴───────────────────────────────────────────────────────────────────────────┘
+ rail
+```
+
+| Part | Content | Behaviour |
+|---|---|---|
+| Rail | Home, Search, Watchlist, Downloads, History; Settings at the bottom | 72 px wide with icons and labels under them. The current item has the accent mark. |
+| Top bar | Search field; sync indicator (only when a tracker is connected); downloads indicator with the active count (only when jobs exist); the "Untested engine" chip while an untested script is active ([Engine page](#engine-page)); nothing else | Search field: Enter goes to `/search?q=`; focus shows recent searches. Sync indicator opens the sync status popover. Downloads indicator opens `/downloads/queue`. |
+| Banner slot | At most one banner, by priority: data written by a newer version → engine health → project notice ([12](12-updates.md#the-manifest)) → app update available → tracker needs sign-in → offline | Each has one primary action, at most one secondary text link and, unless it blocks use, a dismiss button. Dismissed banners return when the condition next changes. |
+| Now-playing bar | Shown while a session exists on an **external** back end | See [External playback](#external-playback). |
+| Mini player | Shown instead of the now-playing bar for the **in-window** back end when the user leaves `/watch` while playing | 320×180 tile, bottom right, above content. Play/pause, close, expand. |
+| Toasts | Bottom centre, above the now-playing bar; at most three stacked | 5 s; 10 s when the toast carries an action; errors stay until dismissed. Each may carry one action. |
+
+The shell hides entirely on `/setup` and on `/watch` (fullscreen or not).
+
+## First-run setup
+
+Shown when `setup.completed` is false. Four steps, one screen each, with Back and
+Continue. Nothing is downloaded without a click.
+
+**1. Welcome**
+
+```
+            ☾ Moonreel
+
+   Watch, track and download anime.
+   Moonreel is free. It hosts no video; it finds streams with ani-cli,
+   an open-source script, from a third-party site.
+
+   Language   [ English            ▾ ]
+
+   [x] I understand that the streams come from a third-party site that
+       Moonreel does not control.                     What does this mean?
+
+                                              [ Continue ]
+```
+
+Continue is disabled until the box is ticked. "What does this mean?" opens the text in
+[13](13-legal-and-distribution.md#in-app-notices).
+
+**2. Tools.** Runs `setup_status()` and lists what Moonreel needs on this OS.
+
+```
+   What Moonreel needs
+
+   ✓ Shell runtime         Git for Windows 2.47 found
+   ✓ Player                mpv 0.39 found
+   ! Download tools        yt-dlp missing, ffmpeg missing        [ Install (86 MB) ]
+   ○ Site protection help  curl-impersonate, optional            [ Install (9 MB) ]
+
+   Tools are downloaded from their official release pages into Moonreel's own
+   folder. Nothing is installed system-wide.          [ Choose a file instead… ]
+
+                                     [ Back ]   [ Install missing ]  [ Continue ]
+```
+
+- Rows: required rows show ✓ or !; optional rows show ○. Each missing row offers Install
+  (managed download, [11](11-platforms-and-packaging.md#tools)) or "Choose a file
+  instead…" (OS file dialog, `setup_choose_path`).
+- Linux packages that the system should provide are shown as a copyable command for the
+  detected distribution instead of an Install button.
+- Progress per row from `moonreel://setup/progress`: "Downloading 34 of 86 MB", "Checking",
+  "Unpacking".
+- Continue is allowed when the shell runtime and at least one player are present.
+  Missing download tools only disable downloads (with a notice on the Downloads screen).
+
+**3. Check.** Runs the engine self-test ([04](04-engine-ani-cli.md#health)) and shows its
+three steps turning green. On failure: the mapped error, Retry, and "Continue anyway".
+
+**4. Your library.** Offered only when something applies:
+
+- ani-cli history found: "Import 14 shows from your ani-cli history?" [Import] [Skip]
+- "Connect a tracker" with three buttons (AniList, MyAnimeList, Kitsu) and "Later".
+
+Finish sets `setup.completed` and goes to Home.
+
+## Home
+
+```
+  Continue watching
+  ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐
+  │ poster │ │ poster │ │ poster │ │ poster │   ›
+  │▓▓▓▓░░░░│ │▓░░░░░░░│ │        │ │        │
+  └────────┘ └────────┘ └────────┘ └────────┘
+  Frieren      Dandadan    Orb         Apothecary…
+  Ep 7 · 12 min left   Ep 3       Ep 15 · new      Ep 9
+
+  Airing this season      [All] Mon Tue Wed Thu Fri Sat Sun
+  ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐   ›
+  …
+
+  Trending now
+  …
+
+  From your watchlist
+  …
+```
+
+| Rail | Source | Card shows | Primary action |
+|---|---|---|---|
+| Continue watching (F-HOME-1) | Local progress ([07](07-data-and-storage.md#rules-the-schema-cannot-express)) | Poster, progress bar, "Ep N · M min left" or "Ep N" or "Ep N · new" | Play that episode, resuming |
+| Airing this season (F-HOME-2) | AniList | Poster, title, "Ep N in 2 d" or "Ep N aired" | Open show page |
+| Trending now (F-HOME-3) | AniList | Poster, title, score | Open show page |
+| From your watchlist (F-HOME-4) | Local entries with status Planning | Poster, title | Open show page |
+
+- A rail with no items is not shown. If all rails are empty (fresh install, offline):
+  an empty state with the search field and "Search for a show to start".
+- Each rail scrolls horizontally; the rail title is a link to the full grid for the three
+  catalog rails (`/search?list=season` and so on reuse the Search grid).
+- Poster card secondary menu (right click, long press, controller X): Play next episode,
+  Open show, Add to / move in watchlist, Download…, Mark as watched, Remove from Continue
+  watching.
+- Day filter on the season rail filters by the weekday of the next airing time in the
+  user's time zone.
+- AniList unreachable: catalog rails are replaced by one line "Could not load listings"
+  with Retry. Continue watching still works.
+
+## Search
+
+```
+  Results for "frieren"                                          [ ] Exact match
+
+  ┌────────┐ ┌────────┐ ┌────────┐
+  │ poster │ │ poster │ │ poster │
+  └────────┘ └────────┘ └────────┘
+  Frieren: Beyond     Frieren: Beyond     Frieren Mini…
+  Journey's End       Journey's End S2
+  TV · 2023 · 28 ep   TV · 2026 · 12 ep   ONA · 2023
+```
+
+- The query runs through the engine (`engine_search`), not AniList: results are what can
+  actually be played.
+- **Exact match** (F-SRCH-3, default from `search.exact`) keeps only titles equal to the
+  query, by ani-cli's own rule ([04](04-engine-ani-cli.md#exact-match)). It filters the
+  results already fetched; it does not search again.
+- A **Sub / Dub** toggle appears beside it only when the active engine pack's source
+  lists different shows per version (`mode_scope` is `all`). With ani-cli 5.2.4 results
+  are the same for both, so the toggle is absent and the choice is made on the show page.
+- States: skeleton grid while searching (with "Asking the source…" after 8 s); results;
+  "No results for …" with the suggestions "check spelling", "try the Japanese title",
+  "turn off Exact match"; engine error with the mapped message and Retry.
+- A result without an AniList match shows a placeholder poster and the source's title; a
+  tentative match shows a small "Check match" mark ([Wrong show?](#wrong-show)).
+- Limited mode (engine in fallback mode) shows the one-line notice from
+  [04](04-engine-ani-cli.md#which-pack-and-mode-is-used) above the grid.
+- With an empty query the screen shows recent searches (F-SRCH-2), each removable, and
+  "Clear all".
+- A newer search cancels the one in flight.
+
+## Show page
+
+```
+┌───────────────────────────────────────────────────────────────────────────────┐
+│ banner image (dimmed)                                                         │
+│  ┌────────┐  Frieren: Beyond Journey's End                                    │
+│  │ poster │  葬送のフリーレン                                                   │
+│  │        │  TV · 2023 · Finished · 28 episodes · 24 min · ★ 9.1              │
+│  └────────┘  Adventure  Drama  Fantasy                                        │
+│              [ ▶ Continue Ep 7 ]  [ + Watching ▾ ]  [ ↓ Download ]  [ ⋯ ]      │
+├───────────────────────────────────────────────────────────────────────────────┤
+│ Synopsis (3 lines)                                              [ Show more ] │
+├───────────────────────────────────────────────────────────────────────────────┤
+│ Episodes   (•) Sub ( ) Dub        [ Select ]            28 available   ⟳      │
+│  ✓  1                                                              ↓          │
+│  ✓  2                                                                         │
+│  …                                                                            │
+│  ◐  7    12:04 of 23:40                                            ↓          │
+│     8                                                                         │
+├───────────────────────────────────────────────────────────────────────────────┤
+│ Related    Season 2 (Sequel)   ●●● Mini Anime (Side story)                    │
+└───────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Header**
+
+- Primary button: "Play Ep 1" (nothing watched), "Continue Ep N" (in progress or next
+  unwatched), "Watch again" (all watched). Its menu arrow offers "Play with…" (each
+  available back end), "Play from the beginning", "Play a range…" (F-PLAY-13).
+- Watchlist button: "+ Add to watchlist" or the current status; menu with the five
+  statuses, "Score and dates…", "Remove from watchlist".
+- Download opens the [download dialog](#download-dialog) with "all unwatched" preselected.
+- `⋯` menu: Wrong show?, Open on AniList, Refresh, Copy title.
+- Facts line: format, year, status, episode count, length, AniList score. For a show
+  still airing: "Episode 12 airs in 2 days" (F-SHOW-1).
+
+**Episode list** (F-SHOW-2)
+
+- Numbers come from the engine for the selected mode; there are no episode titles or
+  thumbnails (ani-cli provides none, and Moonreel does not add another source for them).
+- Row marks: ✓ watched, ◐ in progress with position, ↓ downloaded, a spinner while that
+  episode is downloading.
+- Click, Enter or A plays the episode. Row menu: Play, Play with…, Play from the
+  beginning, Download, Mark watched / unwatched, Mark all up to here as watched.
+- Lists over 100 episodes show range tabs (1–100, 101–200, …) and a "Jump to episode"
+  field. The list is virtualised.
+- "Select" turns on checkboxes for batch download or batch mark.
+- The sub/dub switch (default from `playback.mode`, remembered per show for the session)
+  sets the version for Play and Download. With ani-cli 5.2.4 the episode list is the same
+  for both, so the list does not reload, and a missing dub is discovered when an episode
+  is first resolved: the error offers [Play sub], and the switch then reads "Dub (not
+  found)" for that show until the list is refreshed. When the pack's `mode_scope` is
+  `all`, the switch reloads the list, and an empty dub list says "No dub available from
+  the current source."
+- `⟳` refreshes the list from the source (it is otherwise cached for 30 minutes).
+
+**States**
+
+| State | What shows |
+|---|---|
+| Metadata loading | Skeleton header; episode list loads independently |
+| Episode list loading | Skeleton rows; "Asking the source…" after 8 s |
+| Not available from the source | Header and synopsis as usual; the list area says "Not available from the current source" with [Search the source manually] |
+| Engine error | Mapped message with Retry in the list area; header stays usable |
+| AniList unreachable, show cached | Everything from cache with "Last updated 3 days ago" |
+| Unmatched show | Source title, placeholder poster, episode list, [Match to AniList]. Play works; Download and the watchlist button identify the show first ([08](08-metadata-and-trackers.md#shows-that-are-not-identified-yet)) |
+| Not yet aired | "Starts on 5 January" and no list |
+
+## Player
+
+The in-window player (`/watch`). External back ends have no screen of their own; see
+[External playback](#external-playback).
+
+```
+┌───────────────────────────────────────────────────────────────────────────────┐
+│ ←  Frieren: Beyond Journey's End · Episode 7                    Play with… ▾  │
+│                                                                               │
+│                                                                               │
+│                              (video)                                          │
+│                                                                               │
+│                                                          ┌──────────────────┐ │
+│                                                          │  Skip intro  ⏭   │ │
+│                                                          └──────────────────┘ │
+│  ──────────■■■■■■■■■■■■■■■■■■■●────────────░░░░░░──────────────────────────   │
+│  ⏮  ⏯  ⏭   12:04 / 23:40        🔊 ───●──   CC   1080p   1×   ☰   ▣   ⛶       │
+└───────────────────────────────────────────────────────────────────────────────┘
+```
+
+| Control | Behaviour |
+|---|---|
+| ← | Leave the player. While playing, the video continues in the mini player. |
+| Play with… | Hand this episode to another back end at the current position. |
+| Seek bar | Played part, buffered part, segment marks (intro, outro, recap) in a second colour. Hover shows the time. Click or drag seeks. |
+| ⏮ ⏭ | Previous and next episode in the list; disabled when there is none. |
+| Volume | Slider and mute. Scroll wheel over the video changes volume. |
+| CC | Subtitles on/off; menu with size and delay (±0.1 s steps). Greyed with "No subtitles for this stream" when none exist. |
+| Quality | The qualities in the session's link list; "1080p not available, playing 720p" appears as a toast when the preference could not be met. |
+| Speed | 0.5×, 0.75×, 1×, 1.25×, 1.5×, 2×. |
+| ☰ | Episode drawer: the show's episode list, sliding in from the right; choosing one plays it. |
+| ▣ | Mini player. |
+| ⛶ | Fullscreen. Double click on the video also toggles it. |
+| Skip button | Appears while inside a skippable segment ([05](05-player.md#skip-segments-aniskip)). |
+
+Overlays, one at a time:
+
+- **Loading:** poster, title, and the step in words: "Finding the episode…", "Loading
+  the stream…". Cancel returns to the previous screen.
+- **Buffering:** a small spinner in the centre after 500 ms.
+- **Next episode card** (bottom right, at end of file, or when the outro is skipped to
+  the end; [05](05-player.md#resume-watched-and-next-the-rules)):
+  "Next: Episode 8 in 7" [Play now] [Cancel]. After the last available episode:
+  "Episode 13 airs on Friday" or "You are up to date".
+- **Error:** the mapped message, [Retry], [Play with…], [Back]. The position is kept.
+
+Controls hide after 3 s without input while playing; the cursor hides with them.
+Keyboard and controller mappings: [14](14-i18n-and-accessibility.md#keyboard-shortcuts).
+
+### Resume prompt
+
+The same for every back end, and shown **before** a session starts, on the screen where
+Play was pressed:
+
+```
+  Frieren · Episode 7
+  Resume from 12:04?            [ Start over ]   [ Resume ]      (Resume in 10…)
+```
+
+| `playback.resume` | Behaviour |
+|---|---|
+| `ask` | The dialog appears when the episode has a saved position that qualifies ([05](05-player.md#resume-watched-and-next-the-rules)). Resume is chosen automatically after 10 s. Escape cancels the play |
+| `always` | Resumes without asking |
+| `never` | Starts from the beginning |
+
+The dialog is skipped when the action already says which is wanted: a Continue watching
+card and "Continue Ep N" resume; "Play from the beginning" starts over; auto-next and
+range play start at the beginning. The page then calls `player_play` with
+`start = Resume` or `Beginning`; Rust never asks.
+
+### External playback
+
+When an episode plays in an external player there is no player screen. The now-playing
+bar at the bottom of the shell is the whole interface, and it has four states:
+
+```
+ starting  │ ◌ Frieren · Episode 7     Finding the episode…                    [ Cancel ]
+ playing   │ ▶ Frieren · Episode 7   ────●──────────   ⏮ ⏯ ⏭  12:04 / 23:40   ⋯   ⤢   ■
+ launched  │ ▶ Frieren · Episode 7     Playing in VLC                          [ Stop ]
+ error     │ ! Frieren · Episode 7     The stream could not be loaded.  [ Retry ] [ Play with… ] [×]
+```
+
+| State | When | Controls |
+|---|---|---|
+| Starting | Session is Resolving or Loading | The step in words ("Finding the episode…", "Loading the stream…", "Starting mpv…") and Cancel |
+| Playing (mpv, IINA) | Session has the `control` capability | Title (opens the show page), previous, play/pause, next, seek bar with segment marks, time, `⋯` More, `⤢` Bring player to front, `■` Stop |
+| Launched (VLC, Syncplay, custom) | Launch-only back end | Title, "Playing in <player>", Stop |
+| Error | The session failed | The mapped message and its actions; dismiss returns the bar to hidden. This is the one surface for playback errors of external sessions |
+
+**More (`⋯`)** opens a popover above the bar with what the bar has no room for: volume
+and mute, subtitles on/off, quality (the session's list), speed, "Skip intro" while a
+segment is offered, and "Episodes" (opens the show page scrolled to the list).
+
+Offers that the in-window player shows as overlays appear, for external sessions, both in
+the player's own window as text ([05](05-player.md#skipping-and-next-inside-mpvs-own-window))
+and in the bar: a skip segment turns the bar's right side into [Skip intro]; the
+auto-next countdown turns it into "Next: Episode 8 in 7" [Play now] [Cancel]. After a
+launch-only player exits without a clear result, the bar asks "Mark Episode 7 as
+watched?" [Yes] [No] for 30 s.
+
+## Watchlist
+
+```
+  Watchlist     [Watching 12] [Planning 31] [Completed 140] [Paused 3] [Dropped 5]
+
+  Sort [ Last watched ▾ ]    View [ Grid | List ]              [ Filter by title ]
+
+  ┌────────┐ ┌────────┐ ┌────────┐
+  │ poster │ │ poster │ │ poster │
+  │▓▓▓▓▓░░░│ │▓▓░░░░░░│ │▓▓▓▓▓▓▓▓│
+  └────────┘ └────────┘ └────────┘
+  Frieren        Dandadan       Orb
+  7 / 28         3 / 12         15 / 25 · new episode
+```
+
+- Tabs are the five statuses with counts (F-LIB-1). LB/RB or `Ctrl+Tab` switch tabs.
+- Sort: last watched, title, score, progress, date added. List view adds columns for
+  score, progress, started and finished dates.
+- Card menu: Play next episode, Open show, Change status, Score and dates…, Remove.
+- **Score and dates dialog** (F-LIB-2): score slider 0–10 in half steps with "No score",
+  started and finished date pickers, rewatch count, private notes (stored locally only).
+- Empty tab: "Nothing here yet" and a link to Search.
+- A sync problem for an entry shows a small warning mark; hovering names the tracker and
+  reason.
+
+## Downloads
+
+Two tabs.
+
+**Queue** (`/downloads/queue`)
+
+```
+  Downloads   [Queue 5] [Library]                 [ Pause all ]  [ Clear finished ]
+
+  ≡ Frieren · Episode 8       1080p · sub     ▓▓▓▓▓▓░░░░  61 %   4.2 MB/s   2 min   ⏸ ✕
+  ≡ Frieren · Episode 9       1080p · sub     Finding the episode…                 ⏸ ✕
+  ≡ Frieren · Episode 10      Best · sub      Waiting                              ⏸ ✕
+  ≡ Dandadan · Episode 4      720p · dub      Paused                               ▶ ✕
+  ! Orb · Episode 16          Best · sub      No dub available     [ Retry ] [ Use sub ] ✕
+```
+
+- Row states follow [06](06-downloads.md#states): Waiting, Finding the episode,
+  Downloading (percent, or "fragment 120 of 340" when the size is unknown, speed, time
+  left), Finishing, Paused, Failed (message and actions), Done.
+- `≡` drags to reorder; row menu has Move to top. Keyboard: `Alt+Up`/`Alt+Down`.
+- Queue-wide: Pause all / Resume all, Clear finished. A queue paused for disk space shows
+  a banner row with the free space and [Open settings].
+- Missing download tools: the tab shows the explanation and [Install download tools].
+- Empty: "No downloads. Use the Download button on a show page."
+
+**Library** (`/downloads/library`, F-DL-7)
+
+```
+  Frieren: Beyond Journey's End                      8 episodes · 4.6 GB    [ ⋯ ]
+     1  1080p · sub · subtitles embedded   580 MB                    ▶  📁  🗑
+     2  …
+  Dandadan                                           3 episodes · 1.1 GB    [ ⋯ ]
+```
+
+- Grouped by show, collapsed by default beyond the first three shows.
+- Per file: play (offline), reveal in file manager, delete (with confirmation). Per show:
+  Play next unwatched, Delete all, Open show.
+- Missing files are greyed with "File not found" and [Remove from list].
+- Footer: total size, the download folder path with [Change…], [Rescan] and
+  [Clean up missing].
+
+### Download dialog
+
+```
+  Download · Frieren: Beyond Journey's End
+
+  Episodes   ( ) Episode 8
+             ( ) Selected (3)
+             ( ) Range  [ 8 ] to [ 28 ]
+             ( ) All (28)
+             (•) All unwatched (21)
+
+  Version    (•) Sub  ( ) Dub
+  Quality    [ Best ▾ ]
+  Subtitles  [ Inside the video file ▾ ]
+
+  21 episodes · about 12 GB · 148 GB free in /home/…/Videos/Moonreel
+
+                                                  [ Cancel ]  [ Download 21 ]
+```
+
+- Options and defaults: [06](06-downloads.md#enqueueing-from-the-ui).
+- The summary line updates live. Already-downloaded and already-queued episodes are
+  subtracted and named: "3 already downloaded".
+- Over 50 episodes: the button becomes "Download 120…" and asks once more.
+- Not enough space: the summary turns into a warning and the button is disabled.
+
+## History
+
+```
+  History                                         [ Clear… ]
+
+  Today
+    21:40   Frieren · Episode 7          24 min     in-window        ▶
+    20:10   Dandadan · Episode 3         12 min     mpv              ▶
+  Yesterday
+    …
+```
+
+- Grouped by day, newest first, infinite scroll (F-LIB-3). One row per sitting
+  (`history_events`).
+- Row action: play again (resumes); row menu: Open show, Remove from history.
+- "Clear…" opens a dialog with the scopes from
+  [07](07-data-and-storage.md#rules-the-schema-cannot-express): history list only;
+  watched marks and resume positions too; recent searches; everything. Each option says
+  what is kept.
+
+## Settings
+
+Left column of pages, content on the right. Every setting, its default and range:
+[09-settings.md](09-settings.md). Changes apply at once; there is no Save button. A
+setting that needs a restart says so beside it.
+
+| Page | Contents |
+|---|---|
+| General | Language, theme, title language, text size, reduced motion, controller mode, start screen, exact match, remember searches |
+| Playback | Default player, sub or dub, quality, resume, watched threshold, auto-next, skipping, subtitles |
+| Players | Detected players with paths and versions, extra mpv flags, custom command editor, in-window player options |
+| Downloads | Folder, naming template with live example, parallel jobs, speed limit, free-space floor, subtitles, close behaviour |
+| Library | Auto-add, ani-cli history import and write-back, export, import |
+| Trackers | One card per tracker: connect or account, last sync, pending count, Sync now, Sign out; open conflicts |
+| Notifications | Download finished, new episodes, Discord presence |
+| Engine | [Engine page](#engine-page) |
+| Tools | Same rows as setup step 2, with versions, paths, Update and Remove |
+| Privacy | The list of hosts Moonreel contacts and why; clear history |
+| Advanced | Proxy, image cache size, log level, log viewer, open logs folder, export diagnostics, clear image cache, clear metadata cache, reset settings, delete all data |
+| About | Version, check for updates with channel and auto-check ([09](09-settings.md#updates)), licences, source link, the notices from [13](13-legal-and-distribution.md) |
+
+### Engine page
+
+```
+  Engine
+
+  Status        ● Working            last checked 2 minutes ago        [ Test now ]
+  ani-cli       5.2.4 (signed pack 5.2.4-miruro-1)
+  Mode          Full
+  Runtime       /bin/sh · curl 8.11 · curl-impersonate not installed
+
+  Updates       [x] Install signed engine updates automatically
+                Last checked today 18:02 · up to date            [ Check now ]
+
+  Installed     ● 5.2.4-miruro-1    signed     active
+                ○ 5.2.3-hianime-2   signed     [ Use ]  [ Remove ]
+
+  Having trouble?
+     [ Try newest ani-cli (untested) ]   Downloads the newest script straight from
+                                         its authors, before it has been checked.
+```
+
+- Status values: Working, Limited (fallback mode, with the reason), Not working (last
+  error), Untested engine in use.
+- "Test now" runs the self-test and expands a three-row result with durations.
+- "Use" pins a pack (`engine.pinned_pack`) and shows "Pinned: automatic updates will not
+  switch away" with [Unpin].
+- The untested button opens the warning dialog in
+  [12](12-updates.md#the-escape-hatch). While an untested pack is active, a persistent
+  "Untested engine" chip sits in the top bar and links here.
+
+## Tracker sign-in, first sync and conflicts
+
+**Sign-in.** From Settings → Trackers or setup step 4.
+
+- AniList and MyAnimeList: a dialog says "Your browser will open. Approve Moonreel there
+  and come back." with a spinner, [Open browser again] and [Cancel]. On return the dialog
+  shows the account name and avatar. If nothing returns in 2 minutes the fallback field
+  from [08](08-metadata-and-trackers.md#sign-in-flow-in-the-app) appears.
+- Kitsu: email and password form, with the line "Your password is sent to Kitsu once and
+  is not stored."
+
+**First sync dialog**
+
+```
+  Connect AniList · signed in as moonwatcher
+
+     In Moonreel only            4 shows     → will be added to AniList
+     On AniList only           212 shows     → will be added to Moonreel
+     Same on both               31 shows
+     Different                   6 shows     → higher progress wins      [ Review ]
+
+  Nothing is deleted on either side.
+
+                                   [ Not now ]   [ Merge ]
+```
+
+"Review" lists the differing shows with both versions.
+
+**Conflict dialog** (from the banner, the sync popover or Settings → Trackers)
+
+```
+  Frieren: Beyond Journey's End · AniList
+
+                     Moonreel              AniList
+     Status          Watching              Completed
+     Progress        20 / 28               28 / 28
+     Score           9                     8.5
+     Changed         today 21:40           yesterday 09:12
+
+                [ Keep mine ]   [ Keep AniList's ]            1 of 3   ›
+```
+
+**Sync popover** (top-bar indicator): per tracker, state (Up to date, Syncing, 3 pending,
+Needs sign-in, Paused), last sync time, last error in words, [Sync now].
+
+## Wrong show?
+
+Opened from the show page menu or a "Check match" mark.
+
+```
+  Is this the right show?
+
+  The source calls it:   "Sousou no Frieren 2nd Season"
+  Moonreel matched it to:  Frieren: Beyond Journey's End (TV, 2023)
+
+  ( ) Pick a different AniList entry      [ search field ]  → result list with posters
+  ( ) Pick a different source result      [ search field ]  → engine results as text
+
+                                              [ Cancel ]   [ Save ]
+```
+
+Saving re-keys progress to the chosen entry (after a confirmation when progress exists)
+and marks the match as manual ([08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist)).
+
+## Controller mode
+
+Active when the last input came from a gamepad, or always when `ui.controller_mode` is
+`on` (default `auto`; on a Steam Deck in Gaming Mode `auto` starts in controller mode).
+
+- Base text size rises one step; poster cards, rows and buttons use the large sizes in
+  `DESIGN.md`; the rail shows labels.
+- The focused element has the thick focus ring and a slight scale.
+- A hint bar replaces the bottom 40 px of the shell:
+  `Ⓐ Select   Ⓑ Back   Ⓧ Options   Ⓨ Search   LB/RB Tabs`. Hints change per screen.
+- Text fields open Moonreel's on-screen keyboard on Ⓐ
+  ([14](14-i18n-and-accessibility.md#on-screen-keyboard)).
+- Menus and dialogs trap focus; Ⓑ closes the topmost layer.
+- Moving the mouse or pressing a key leaves controller mode at once (unless forced on).
+
+Navigation rules and the full mapping: [14](14-i18n-and-accessibility.md#spatial-navigation).
+
+## Shared states
+
+| Situation | Behaviour everywhere |
+|---|---|
+| Offline | Banner "You are offline". Home shows Continue watching only; downloaded episodes play; Search explains that it needs a connection. Checked by failure of real requests, not by an OS "online" flag. |
+| Engine not working | Engine banner; search and streaming show the mapped error; downloaded episodes still play; library, history and settings work. |
+| No player found | Play buttons open the tools page with the player row highlighted. |
+| Data from a newer version | Blocking banner; the app is read-only ([07](07-data-and-storage.md#migrations)). |
+| Long lists | Virtualised; scroll position is restored on Back. |
+| Destructive actions | Always a confirmation naming the thing and what is kept. Delete uses the OS trash where it exists. |
+
+## Window and OS behaviour
+
+- **Single instance.** A second launch focuses the first window and passes its arguments
+  (deep links).
+- **Close** with downloads running follows `downloads.on_close`
+  ([06](06-downloads.md#closing-the-window-with-downloads-running)).
+- **Close while an external player is running:**
+
+  | Player | Closing the window | Quit (`Ctrl+Q`, tray Quit) |
+  |---|---|---|
+  | mpv or IINA under Moonreel's control | The window hides and Moonreel keeps running without a window, so position saving, skipping and auto-next keep working. It quits by itself when the session ends. Starting Moonreel again shows the window | Position is saved, the player is told to quit, Moonreel exits |
+  | VLC, Syncplay, custom command | Moonreel exits; the player keeps running, because Moonreel has nothing more to do with it. The elapsed-time rule for "watched" is applied with the time so far | Same |
+  | In-window player | Playback stops, position is saved, Moonreel exits | Same |
+- **Window state** (size, position, maximised) is restored. A window restored off-screen
+  is moved onto the primary display.
+- **Deep links:** only `moonreel://auth/<tracker>` is handled.
+- **Tray icon:** only while downloads continue with the window hidden.
+- **OS notifications:** download batch finished; new episode (if enabled). Clicking one
+  focuses the window on the related screen.
+
+## Flows
+
+**A. First launch to first episode**
+
+1. Setup: welcome → tools (install missing) → self-test → skip library step.
+2. Home shows trending and seasonal rails.
+3. Type a title, Enter → Search → click a result → Show page.
+4. "Play Ep 1" → player: "Finding the episode…" → "Loading the stream…" → playing.
+5. At 85 % the episode is marked watched; the show is added to Watching; the next-episode
+   card counts down.
+
+**B. Continue from Home.** Click a Continue watching card → the player opens at the saved
+position, without a prompt (the card already says "continue").
+
+**C. Download a season for a trip.** Show page → Download → "All unwatched", 720p →
+Download 21 → the queue trickles through → later, offline: Downloads → Library → play.
+
+**D. The source broke.** Plays fail on several shows → the engine banner appears →
+"Check for engine update" → a signed pack is found, installed, self-tested → banner
+clears with the toast "Engine updated". If no signed pack exists: the banner offers the
+untested path with its warning.
+
+**E. Connect AniList.** Settings → Trackers → Connect → browser → back in the app → first
+sync dialog → Merge → the watchlist fills in, posters load in the background.
+
+**F. Watch with friends.** Show page → Play menu → Play with… → Syncplay → Syncplay's own
+window opens → afterwards Moonreel asks whether to mark the episode watched if it could
+not tell.
+
+**G. Sofa with a controller.** Launch from Steam → controller mode → D-pad to Continue
+watching → Ⓐ → player; LT/RT seek, Ⓐ pause, Ⓑ back.
