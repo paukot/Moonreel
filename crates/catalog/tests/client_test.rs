@@ -6,6 +6,9 @@
 
 mod common;
 
+use std::sync::mpsc::{Sender, channel};
+use std::time::Duration;
+
 use moonreel_catalog::anilist::{AnilistClient, Limiter, Priority};
 use moonreel_catalog::{CatalogError, Connection};
 use moonreel_common::error::{CommandError, ErrorParam};
@@ -18,9 +21,28 @@ use wiremock::{Mock, ResponseTemplate};
 use common::{World, media};
 
 fn client(world: &World) -> AnilistClient {
+    client_behind(world, Limiter::default())
+}
+
+fn client_behind(world: &World, limiter: Limiter) -> AnilistClient {
     let http = HttpClient::for_tests(&world.server.address().to_string()).unwrap();
     let endpoint = format!("{}/graphql", world.server.uri());
-    AnilistClient::new(Connection::new(Some(http)), endpoint, Limiter::default())
+    AnilistClient::new(Connection::new(Some(http)), endpoint, limiter)
+}
+
+/// A paused clock moves on by itself when everything waits, and waiting for the mock server
+/// looks just like that. It stands still while a blocking task runs, here until this is
+/// dropped, and then moves only when a test says so.
+struct StillClock {
+    _release: Sender<()>,
+}
+
+impl StillClock {
+    fn new() -> Self {
+        let (release, held) = channel();
+        tokio::task::spawn_blocking(move || held.recv());
+        Self { _release: release }
+    }
 }
 
 fn text(query: &Value) -> &str {
@@ -188,6 +210,64 @@ async fn one_429_is_waited_out_and_a_second_one_is_told() {
     let error = CommandError::from(error);
     assert_eq!(error.code, "catalog.rate_limited");
     assert_eq!(error.params["seconds"], ErrorParam::Number(0.0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_429_holds_every_request_for_as_long_as_it_names() {
+    let _still = StillClock::new();
+    // What the header says, and how long nothing is sent then.
+    for (named, seconds) in [(Some("30"), 30), (None, 60), (Some("7200"), 3600)] {
+        let world = World::new().await;
+        let mut refusal = ResponseTemplate::new(429);
+        if let Some(named) = named {
+            refusal = refusal.insert_header("retry-after", named);
+        }
+        Mock::given(method("POST"))
+            .respond_with(refusal)
+            .up_to_n_times(1)
+            .mount(&world.server)
+            .await;
+        world.answers(json!({ "Media": media(7) })).await;
+        let limiter = Limiter::default();
+        let client = client_behind(&world, limiter.clone());
+        let held = Duration::from_secs(seconds);
+
+        let call =
+            tokio::spawn(async move { client.detail(AnilistId(7), Priority::Visible).await });
+        while limiter.held_for().is_zero() && !call.is_finished() {
+            tokio::task::yield_now().await;
+        }
+
+        assert_eq!(limiter.held_for(), held, "{named:?}");
+        // Timers are kept to the millisecond.
+        tokio::time::advance(held + Duration::from_millis(1)).await;
+        assert!(call.await.unwrap().unwrap().is_some());
+        assert_eq!(world.queries().await.len(), 2);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn few_requests_left_hold_the_next_ones_for_a_minute() {
+    let _still = StillClock::new();
+    for (left, seconds) in [("4", 0), ("3", 60)] {
+        let world = World::new().await;
+        let answer = ResponseTemplate::new(200)
+            .insert_header("x-ratelimit-remaining", left)
+            .set_body_json(json!({ "data": { "Media": media(7) } }));
+        world.answers_with(answer).await;
+        let limiter = Limiter::default();
+
+        let show = client_behind(&world, limiter.clone())
+            .detail(AnilistId(7), Priority::Visible)
+            .await;
+
+        assert!(show.unwrap().is_some());
+        assert_eq!(
+            limiter.held_for(),
+            Duration::from_secs(seconds),
+            "{left} left"
+        );
+    }
 }
 
 #[tokio::test]

@@ -98,6 +98,12 @@ impl Limiter {
         self.0.changed.notify_waiters();
     }
 
+    /// How long no request goes out. Zero when nothing stops them.
+    pub fn held_for(&self) -> Duration {
+        let stopped_until = self.state().stopped_until;
+        stopped_until.saturating_duration_since(Instant::now())
+    }
+
     fn state(&self) -> MutexGuard<'_, State> {
         self.0.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
