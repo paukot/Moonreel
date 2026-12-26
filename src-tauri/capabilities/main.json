@@ -27,6 +27,7 @@
     "allow-history-forget-search",
     "allow-history-hide-continue",
     "allow-history-recent-searches",
+    "allow-history-record-search",
     "allow-library-remove",
     "allow-library-set-entry",
     "allow-player-command",

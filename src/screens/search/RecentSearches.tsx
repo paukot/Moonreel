@@ -12,11 +12,12 @@ import { Button } from '../../components/ui/Button';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
 import { IconButton } from '../../components/ui/IconButton';
 import { showToast } from '../../components/ui/toasts';
-import { recentSearchesQuery, searchFor } from '../../features/search/recent';
+import { recentSearchesQuery, searchFor, useKeepSearch } from '../../features/search/recent';
 
 export function RecentSearches({ queries }: { queries: string[] }) {
   const { t } = useTranslation(['search', 'common']);
   const client = useQueryClient();
+  const keep = useKeepSearch();
   const [clearing, setClearing] = useState(false);
   const forget = async (change: () => Promise<unknown>) => {
     try {
@@ -43,6 +44,7 @@ export function RecentSearches({ queries }: { queries: string[] }) {
           <li key={query} className="flex items-center gap-1">
             <Link
               to={searchFor(query)}
+              onClick={() => keep(query)}
               className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-sm px-3 wrap-anywhere text-text hover:bg-surface-3 controller:min-h-14"
             >
               <History className="shrink-0 text-text-muted" />

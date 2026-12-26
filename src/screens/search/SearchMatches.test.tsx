@@ -111,3 +111,63 @@ it('takes a suggestion with the keyboard', async () => {
 
   await screen.findByRole('heading', { level: 1, name: 'Results for “lantern”' });
 });
+
+const recentLinks = async () =>
+  within(await screen.findByRole('region', { name: 'Recent searches' }))
+    .getAllByRole('link')
+    .map((link) => link.textContent);
+
+const clearAll = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(await screen.findByRole('button', { name: 'Clear all' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Clear searches' }));
+  await screen.findByText('Type a title in the search field to find a show.');
+};
+
+it('keeps a search when the user makes it, not when its results are fetched again', async () => {
+  installMocks();
+  const user = userEvent.setup();
+  const router = openApp('/search');
+
+  await user.type(await screen.findByRole('combobox', { name: 'Search' }), 'frieren{Enter}');
+  await cards();
+  await act(() => router.navigate('/search'));
+  await waitFor(async () => expect((await recentLinks())[0]).toBe('frieren'));
+  await clearAll(user);
+
+  // Back to the results, which are fetched again, and on to the empty search.
+  await act(() => router.navigate(-1));
+  await cards();
+  await act(() => router.navigate('/search'));
+
+  expect(await screen.findByText('Type a title in the search field to find a show.')).toBeTruthy();
+  expect(screen.queryByRole('region', { name: 'Recent searches' })).toBeNull();
+});
+
+it('keeps a search picked from the recent ones as the newest', async () => {
+  installMocks();
+  const user = userEvent.setup();
+  const router = openApp('/search');
+  await waitFor(async () => expect(await recentLinks()).toEqual(['lantern', 'paper harbour']));
+
+  await user.click(screen.getByRole('link', { name: 'paper harbour' }));
+  await cards();
+  await act(() => router.navigate('/search'));
+
+  await waitFor(async () => expect(await recentLinks()).toEqual(['paper harbour', 'lantern']));
+});
+
+it('lets the same search picked again take its own place in the history', async () => {
+  installMocks();
+  const user = userEvent.setup();
+  const router = openApp('/history');
+  await screen.findByRole('heading', { level: 1, name: 'History' });
+
+  const field = screen.getByRole('combobox', { name: 'Search' });
+  await user.type(field, 'lantern{Enter}');
+  await screen.findByRole('heading', { level: 1, name: 'Results for “lantern”' });
+  await user.click(field);
+  await user.click(await screen.findByRole('option', { name: 'lantern' }));
+  await act(() => router.navigate(-1));
+
+  expect(await screen.findByRole('heading', { level: 1, name: 'History' })).toBeTruthy();
+});

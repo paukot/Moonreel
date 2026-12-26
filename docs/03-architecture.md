@@ -360,7 +360,8 @@ types.
 | `library_list(filter)` | Watchlist | 07 |
 | `library_set_entry(anilist_id, patch)` / `library_remove(anilist_id, options)` | Put a show on a list or on another one (`patch`: `status`), or take it off; `options.forget_progress` forgets what was watched too | 07 |
 | `progress_set(anilist_id, episodes, watched)` | Mark one episode or a list of them as watched, or take the marks away | 07 |
-| `history_recent_searches()` / `history_forget_search(query)` | What was searched before, newest first, and forgetting one. `engine_search` records a search while `search.remember` is on | 07 |
+| `history_record_search(query)` | Keep a search the user made in the search field or picked from the recent ones, while `search.remember` is on. `engine_search` keeps nothing: it also runs when a list of results is fetched again | 07 |
+| `history_recent_searches()` / `history_forget_search(query)` | What was searched before, newest first, and forgetting one | 07 |
 | `history_hide_continue(anilist_id)` | Take a show out of Continue watching until it is watched again | 07 |
 | `history_list(range)` / `history_clear(scope)` | History. `scope` is `searches` so far | 07 |
 | `library_export()` / `library_import()` / `history_import_anicli()` | Backup and import. Export and import open the OS save or open dialog in Rust | 07 |

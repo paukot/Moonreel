@@ -70,6 +70,7 @@ pub fn run() -> tauri::Result<()> {
             commands::history::history_forget_search,
             commands::history::history_hide_continue,
             commands::history::history_recent_searches,
+            commands::history::history_record_search,
             commands::library::library_remove,
             commands::library::library_set_entry,
             commands::player::player_command,

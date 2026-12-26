@@ -23,6 +23,7 @@ const COMMANDS: &[&str] = &[
     "history_forget_search",
     "history_hide_continue",
     "history_recent_searches",
+    "history_record_search",
     "library_remove",
     "library_set_entry",
     "player_command",

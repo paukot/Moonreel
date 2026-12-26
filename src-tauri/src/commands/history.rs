@@ -63,6 +63,20 @@ pub async fn hide_continue(state: &AppState, id: AnilistId) -> Result<(), Comman
     Ok(state.database()?.hide_from_continue(id, unix_now()).await?)
 }
 
+/// Keeps a search the user made. Fetching its results is no reason to: the page does that on
+/// the way back to them as well.
+#[tauri::command]
+pub async fn history_record_search(
+    state: State<'_, AppState>,
+    query: String,
+) -> Result<(), CommandError> {
+    guarded(async {
+        remember_search(&state, &query).await;
+        Ok(())
+    })
+    .await
+}
+
 /// The newest first.
 #[tauri::command]
 pub async fn history_recent_searches(

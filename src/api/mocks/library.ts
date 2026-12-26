@@ -13,7 +13,6 @@ import type { RemoveOptions } from '../bindings/RemoveOptions';
 import type { Settings } from '../bindings/Settings';
 import type { WantedShow } from '../bindings/WantedShow';
 import { catalogFixture, progressFixture } from './catalog';
-import { searchFixture } from './engine';
 
 export const recentSearchesFixture = ['lantern', 'paper harbour'];
 
@@ -68,6 +67,11 @@ export function libraryMock(settings: () => Settings) {
       changed(id);
       return null;
     },
+    history_record_search: ({ query }: Record<string, unknown>) => {
+      const made = String(query);
+      if (settings()['search.remember']) searches = [made, ...searches.filter((one) => one !== made)];
+      return null;
+    },
     history_recent_searches: () => searches,
     history_forget_search: ({ query }: Record<string, unknown>) => {
       searches = searches.filter((one) => one !== query);
@@ -80,11 +84,6 @@ export function libraryMock(settings: () => Settings) {
     history_hide_continue: ({ anilistId }: Record<string, unknown>) => {
       changed(anilistId as AnilistId);
       return null;
-    },
-    engine_search: ({ query }: Record<string, unknown>) => {
-      const made = String(query);
-      if (settings()['search.remember']) searches = [made, ...searches.filter((one) => one !== made)];
-      return searchFixture;
     },
     // A browser tab opens no other on its own.
     app_open_external: ({ url }: Record<string, unknown>) => {

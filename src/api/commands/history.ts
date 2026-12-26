@@ -5,6 +5,7 @@ import type { CommandName } from '../commands.generated';
 import { invoke } from '../ipc';
 
 export const historyCommands = {
+  history_record_search: (query: string) => invoke<null>('history_record_search', { query }),
   /** The newest first. */
   history_recent_searches: () => invoke<string[]>('history_recent_searches'),
   history_forget_search: (query: string) => invoke<null>('history_forget_search', { query }),

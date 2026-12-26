@@ -16,7 +16,6 @@ export function SearchField({
   suggestions,
   suggestionsLabel,
   onPick,
-  onFocus,
 }: {
   id: string;
   label: string;
@@ -26,7 +25,6 @@ export function SearchField({
   suggestions: readonly string[];
   suggestionsLabel: string;
   onPick: (suggestion: string) => void;
-  onFocus?: () => void;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -48,10 +46,7 @@ export function SearchField({
           aria-label={label}
           placeholder={placeholder}
           autoComplete="off"
-          onFocus={() => {
-            onFocus?.();
-            setOpen(true);
-          }}
+          onFocus={() => setOpen(true)}
           onClick={() => setOpen(true)}
           className="h-9 w-full rounded-md border border-control-border bg-surface-1 ps-10 pe-3 text-body text-text placeholder:text-text-muted hover:border-text-muted controller:h-12"
         />
