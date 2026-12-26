@@ -99,6 +99,29 @@ impl Bundled {
             .map_err(|error| EngineError::internal(&format!("bundled.json: {error}")))
     }
 
+    /// The list of a pack that no list of this build names, from what its pack.json says.
+    /// None unless that describes a bundled pack with a bridge. The files still have to
+    /// pass against it, which says nothing about where they came from.
+    pub fn describing(info: &PackInfo, selftest_title: String) -> Option<Self> {
+        let list = Self {
+            id: info.id.clone(),
+            ani_cli_version: info.ani_cli_version.clone(),
+            ani_cli_commit: info.ani_cli_commit.clone()?,
+            provider: info.provider.clone(),
+            mode_scope: info.mode_scope,
+            ani_cli: BundledScript {
+                sha256: info.ani_cli_sha256.clone(),
+            },
+            bridge: BundledBridge {
+                protocol: info.bridge_protocol?,
+                sha256: info.bridge_sha256.clone()?,
+            },
+            min_app_version: info.min_app_version.clone()?,
+            selftest_title,
+        };
+        list.is_described_by(info).then_some(list)
+    }
+
     pub fn trusted(&self) -> TrustedPack {
         TrustedPack {
             id: self.id.clone(),

@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Puts the engine of `crates/engine` together from what the host knows, and hands its
+//! changes to the page. The rules are the crate's.
+
+use std::collections::{BTreeMap, HashMap};
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use moonreel_common::paths::AppPaths;
+use moonreel_engine::EngineError;
+use moonreel_engine::bundled::PackFolders;
+use moonreel_engine::env::EngineEnv;
+use moonreel_engine::pack::Bundled;
+use moonreel_engine::runner::ProcessRunner;
+use moonreel_engine::service::{EngineParts, EngineService};
+use moonreel_storage::Database;
+use moonreel_tools::discovery::Discovery;
+use tauri::{AppHandle, Emitter};
+use tokio::sync::watch;
+
+use crate::events::{BannerLevel, ENGINE_STATUS_EVENT, HEALTH_BANNER_EVENT, HealthBanner};
+use crate::overrides::Overrides;
+
+/// The folders of this run that the engine needs.
+pub struct Places {
+    pub paths: AppPaths,
+    pub home: PathBuf,
+    /// The app's resource folder `engine/bundled`.
+    pub resources: PathBuf,
+}
+
+/// Contacts nothing. Fails only when there is no pack this build may run; a pack that turns
+/// out to be damaged is reported by each operation.
+pub async fn start(
+    database: Database,
+    places: Places,
+    proxy: String,
+    overrides: &Overrides,
+) -> Result<Arc<EngineService>, EngineError> {
+    let (bundled, resources) = pack_of_this_run(places.resources, overrides).await?;
+    let paths = places.paths;
+    let inherited: BTreeMap<String, OsString> = std::env::vars_os()
+        .filter_map(|(name, value)| Some((name.into_string().ok()?, value)))
+        .collect();
+    let env = EngineEnv {
+        inherited,
+        home: places.home,
+        scratch: paths.scratch(),
+        proxy,
+        ..EngineEnv::default()
+    };
+    // Fails only for a folder that cannot be part of a PATH, and none is added here.
+    let checks = env.build(None).map_err(|error| EngineError::Internal {
+        detail: error.to_string(),
+    })?;
+    let discovery = Discovery::new(
+        std::env::var_os("PATH").unwrap_or_default(),
+        checks,
+        paths.scratch(),
+        HashMap::new(),
+    );
+    let engine = EngineService::start(EngineParts {
+        runner: Arc::new(ProcessRunner),
+        database,
+        discovery: Arc::new(discovery),
+        env,
+        folders: PackFolders {
+            resources,
+            installed: paths.engine().join("packs"),
+        },
+        bundled,
+        shims: paths.engine().join("shims"),
+    })
+    .await;
+    Ok(Arc::new(engine))
+}
+
+/// The list of the pack this build brings, and the folder it is copied from.
+#[cfg(not(feature = "e2e"))]
+async fn pack_of_this_run(
+    resources: PathBuf,
+    _overrides: &Overrides,
+) -> Result<(Bundled, PathBuf), EngineError> {
+    Ok((Bundled::read()?, resources))
+}
+
+/// An `e2e` build never looks at the pack of the app: it runs the made-up one it was given,
+/// with a data folder of its own, or none.
+#[cfg(feature = "e2e")]
+async fn pack_of_this_run(
+    _resources: PathBuf,
+    overrides: &Overrides,
+) -> Result<(Bundled, PathBuf), EngineError> {
+    use moonreel_engine::pack::{Pack, Trust};
+
+    let refused = |reason: &str| {
+        tracing::error!(reason, "there is no test pack to run");
+        EngineError::NoPack
+    };
+    let (Some(_), Some(folder)) = (&overrides.data, &overrides.pack) else {
+        return Err(refused("the data folder or the pack folder is not set"));
+    };
+    let real = Bundled::read()?;
+    let pack = Pack::load(folder.clone())
+        .await
+        .map_err(|error| refused(&error.to_string()))?;
+    let info = &pack.info;
+    let parent = folder.parent().filter(|_| folder.ends_with(&info.id));
+    let (Some(parent), true) = (parent, is_a_test_pack(info, &real)) else {
+        return Err(refused("not a pack of scripts/e2e-pack.mjs"));
+    };
+    let Some(bundled) = Bundled::describing(info, real.selftest_title) else {
+        return Err(refused("its description is not complete"));
+    };
+    let trust = Trust {
+        packs: vec![bundled.trusted()],
+        accepted: Vec::new(),
+    };
+    pack.verify(&trust)
+        .await
+        .map_err(|error| refused(&error.to_string()))?;
+    Ok((bundled, parent.to_owned()))
+}
+
+/// The made-up packs name a provider of their own. A real script is refused even so.
+#[cfg(feature = "e2e")]
+pub fn is_a_test_pack(info: &moonreel_engine::pack::PackInfo, real: &Bundled) -> bool {
+    info.provider == "e2e" && info.ani_cli_sha256 != real.ani_cli.sha256
+}
+
+/// The banner of docs/04-engine-ani-cli.md, Health, or nothing when it is not due.
+pub fn health_banner(due: bool) -> Option<HealthBanner> {
+    due.then(|| HealthBanner {
+        level: BannerLevel::Warning,
+        code: "engine.source_changed".into(),
+    })
+}
+
+/// Hands every later value to `emit`, until the engine is gone.
+pub async fn forward<T>(mut changes: watch::Receiver<T>, emit: impl Fn(&T)) {
+    while changes.changed().await.is_ok() {
+        emit(&changes.borrow_and_update());
+    }
+}
+
+/// The two engine events (docs/03-architecture.md, Events).
+pub fn forward_events(app: &AppHandle, engine: &EngineService) {
+    let status = engine.status_changes();
+    let banner = engine.banner();
+    let (first, second) = (app.clone(), app.clone());
+    // An event that cannot be sent has no page to reach.
+    tauri::async_runtime::spawn(forward(status, move |status| {
+        let _ = first.emit(ENGINE_STATUS_EVENT, status);
+    }));
+    tauri::async_runtime::spawn(forward(banner, move |due| {
+        let _ = second.emit(HEALTH_BANNER_EVENT, health_banner(*due));
+    }));
+}
+
+#[cfg(test)]
+#[path = "engine_test.rs"]
+mod engine_test;

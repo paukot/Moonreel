@@ -2234,15 +2234,20 @@ dependencies = [
 name = "moonreel-desktop"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "moonreel-common",
+ "moonreel-engine",
  "moonreel-storage",
+ "moonreel-tools",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-single-instance",
  "tauri-plugin-window-state",
  "tempfile",
+ "tokio",
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
@@ -2267,6 +2272,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "ts-rs",
  "which",
 ]
 

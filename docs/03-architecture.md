@@ -318,10 +318,10 @@ types.
 | `settings_get_all()` / `settings_set(key, value)` / `settings_reset(page?)` | Read, write and reset settings | 09 |
 | `settings_choose_path(key)` | Opens the OS folder or file dialog in Rust for a path setting (download folder, temp folder, player paths) and stores the result; returns the new value or `null` if cancelled | 09 |
 | `setup_status()` / `setup_install(tool)` / `setup_choose_path(tool)` / `setup_remove(tool)` | First-run and tools page. `setup_choose_path` opens the OS file dialog in Rust, checks the chosen program and stores it | 11 |
-| `engine_status()` | Active pack, mode, runtime, last health | 04 |
-| `engine_search(query, opts)` | Search the source | 04 |
-| `engine_episodes(anilist_id \| source_ref, mode)` | Episode list | 04 |
-| `engine_self_test()` | Run the health check | 04 |
+| `engine_status()` | `EngineStatus`: pack, mode, mode scope, runtime paths, user agent; empty without a pack. Also part of `app_bootstrap` | 04 |
+| `engine_search(query, opts)` | Search the source. A result without an AniList ID carries a `local_id` | 04 |
+| `engine_episodes(show, mode, refresh?)` | Episode list of a show named by `{ anilist }` or `{ local }`. `refresh` skips the kept list | 04 |
+| `engine_self_test()` | Run the health check: each step with its duration and, if it failed, its `CommandError` | 04 |
 | `engine_check_updates()` / `engine_install_pack(id)` / `engine_use_pack(id \| null)` / `engine_remove_pack(id)` | Pack management; `null` unpins | 12 |
 | `engine_fetch_untested()` / `engine_accept_untested(sha256)` / `engine_discard_untested()` | The escape hatch: fetch and check, then activate or drop | 12 |
 | `catalog_home()` | Rails for Home | 08 |
@@ -347,8 +347,8 @@ types.
 
 | Event | Payload | Emitted when |
 |---|---|---|
-| `moonreel://engine/status` | `EngineStatus` | Pack, mode or health changes |
-| `moonreel://engine/health-banner` | `{ level, code }` | The "source may have changed" heuristic trips or clears |
+| `moonreel://engine/status` | `EngineStatus` | Pack or mode changes |
+| `moonreel://engine/health-banner` | `{ level, code }`, or `null` once it is no longer due | The "source may have changed" heuristic trips or clears |
 | `moonreel://player/state` | `PlayerSnapshot` | Any state change; position at most once a second |
 | `moonreel://player/skip-offer` | `{ kind, start, end }` | Playback enters a skippable segment |
 | `moonreel://player/next-offer` | `{ episode, seconds }` | Auto-next countdown starts |

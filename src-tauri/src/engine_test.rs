@@ -1,0 +1,288 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The engine as the host puts it together. The packs are made up: a script of
+//! `engine/fixtures/` beside the real bridge.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use moonreel_common::paths::AppPaths;
+use moonreel_storage::settings::SettingsDefaults;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use tauri::async_runtime::block_on;
+use tempfile::TempDir;
+use tokio::sync::watch;
+
+use super::{Places, forward, health_banner};
+use crate::commands::app::bootstrap;
+use crate::commands::engine::search;
+use crate::logging::Logging;
+use crate::overrides::Overrides;
+use crate::state::AppState;
+
+const ID: &str = "5.2.4-e2e-1";
+
+fn engine_folder() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../engine")
+}
+
+/// Writes the test pack into `<root>/<ID>` and returns that folder. `edit` changes what
+/// `pack.json` says.
+fn fake_pack(root: &Path, edit: impl FnOnce(&mut Value)) -> PathBuf {
+    let folder = root.join(ID);
+    fs::create_dir_all(&folder).unwrap();
+    let script = fs::read_to_string(engine_folder().join("fixtures/fake-ani-cli/e2e/ani-cli"))
+        .unwrap()
+        .replace("@CLIP@", "http://127.0.0.1:1/clip.mp4");
+    let bundled: Value = serde_json::from_str(
+        &fs::read_to_string(engine_folder().join("manifest/bundled.json")).unwrap(),
+    )
+    .unwrap();
+    let bridge = fs::read_to_string(
+        engine_folder()
+            .join("..")
+            .join(bundled["bridge"]["path"].as_str().unwrap()),
+    )
+    .unwrap();
+    let hash = |text: &str| hex::encode(Sha256::digest(text));
+    let mut description = json!({
+        "id": ID, "ani_cli_version": "5.2.4",
+        "ani_cli_commit": "0000000000000000000000000000000000000000",
+        "ani_cli_sha256": hash(&script), "provider": "e2e", "bridge_protocol": 1,
+        "bridge_sha256": hash(&bridge), "mode_scope": "links", "min_app_version": "0.1.0",
+        "origin": "bundled", "installed_at": "2026-12-26T00:00:00Z"
+    });
+    edit(&mut description);
+    fs::write(folder.join("ani-cli"), script).unwrap();
+    fs::write(folder.join("moonreel-bridge.sh"), bridge).unwrap();
+    fs::write(folder.join("pack.json"), description.to_string()).unwrap();
+    folder
+}
+
+struct Host {
+    folder: TempDir,
+}
+
+impl Host {
+    fn new() -> Self {
+        Self {
+            folder: TempDir::new().unwrap(),
+        }
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.folder.path().join(name)
+    }
+
+    fn overrides(&self, pack: Option<PathBuf>) -> Overrides {
+        Overrides {
+            data: Some(self.path("data")),
+            pack,
+        }
+    }
+
+    /// The host after its start, with an app that brings no pack of its own.
+    fn start(&self, overrides: &Overrides) -> AppState {
+        let paths = AppPaths::new(
+            self.path("data"),
+            self.path("cache"),
+            self.path("logs"),
+            self.path("videos"),
+        );
+        paths.create().unwrap();
+        let logging = Logging::start(paths.logs(), None);
+        let defaults = SettingsDefaults {
+            downloads_folder: "/videos/Moonreel".into(),
+            pre_release: true,
+        };
+        let database = paths.database();
+        let mut state = block_on(AppState::open(&database, defaults, "1.2.3".into(), logging));
+        let places = Places {
+            paths,
+            home: self.path("home"),
+            resources: self.path("resources"),
+        };
+        block_on(state.start_engine(places, overrides));
+        state
+    }
+
+    fn installed_packs(&self) -> usize {
+        fs::read_dir(self.path("data/engine/packs")).map_or(0, Iterator::count)
+    }
+}
+
+fn code_of_a_search(state: &AppState) -> String {
+    let opts = serde_json::from_value(json!({ "mode": "sub", "exact": false })).unwrap();
+    block_on(search(state, "one piece", opts)).unwrap_err().code
+}
+
+#[test]
+fn without_a_pack_the_app_starts_and_says_so() {
+    let host = Host::new();
+
+    let state = host.start(&Overrides::default());
+
+    assert_eq!(code_of_a_search(&state), "engine.no_pack");
+    let answer = serde_json::to_value(bootstrap(&state)).unwrap();
+    assert_eq!(answer["engine"]["pack"], Value::Null);
+}
+
+#[test]
+fn without_a_database_the_engine_commands_give_the_reason() {
+    let host = Host::new();
+    fs::create_dir_all(host.path("data")).unwrap();
+    fs::write(host.path("data/moonreel.db"), "rubbish ".repeat(200)).unwrap();
+
+    let state = host.start(&Overrides::default());
+
+    assert_eq!(code_of_a_search(&state), "storage.corrupt");
+}
+
+#[test]
+fn the_banner_is_raised_with_a_code_and_cleared_with_nothing() {
+    let raised = serde_json::to_value(health_banner(true)).unwrap();
+
+    assert_eq!(
+        raised,
+        json!({ "level": "warning", "code": "engine.source_changed" })
+    );
+    assert_eq!(
+        serde_json::to_value(health_banner(false)).unwrap(),
+        Value::Null
+    );
+}
+
+#[test]
+fn every_later_change_is_handed_on() {
+    let (changes, receiver) = watch::channel(1);
+    let seen = std::sync::Mutex::new(Vec::new());
+
+    block_on(async {
+        let forwarding = forward(receiver, |value| seen.lock().unwrap().push(*value));
+        let changing = async {
+            changes.send(2).unwrap();
+            drop(changes);
+        };
+        tokio::join!(forwarding, changing);
+    });
+
+    assert_eq!(*seen.lock().unwrap(), [2]);
+}
+
+#[cfg(not(feature = "e2e"))]
+#[test]
+fn a_normal_build_runs_no_pack_from_a_test_folder() {
+    let host = Host::new();
+    let pack = fake_pack(&host.path("fake"), |_| {});
+
+    let state = host.start(&host.overrides(Some(pack)));
+
+    assert_eq!(code_of_a_search(&state), "engine.no_pack");
+    assert_eq!(host.installed_packs(), 0);
+}
+
+/// An `e2e` build runs a made-up pack and nothing else (docs/15-testing.md, End-to-end).
+#[cfg(feature = "e2e")]
+mod e2e {
+    use moonreel_common::ids::{AnilistId, Mode};
+    use moonreel_engine::pack::{Bundled, PackInfo};
+    use moonreel_engine::{EngineMode, WantedShow};
+
+    use super::*;
+    use crate::commands::engine::{episodes, self_test};
+    use crate::engine::is_a_test_pack;
+
+    /// The script runs need a POSIX shell, which not every Windows machine has on its path.
+    #[cfg(unix)]
+    #[test]
+    fn the_test_pack_answers_search_episodes_and_the_self_test() {
+        let host = Host::new();
+        let pack = fake_pack(&host.path("fake"), |_| {});
+
+        let state = host.start(&host.overrides(Some(pack)));
+
+        let status = state.engine_status();
+        assert_eq!(status.pack.as_deref(), Some(ID));
+        assert_eq!(status.mode, Some(EngineMode::Bridge));
+        let opts = serde_json::from_value(json!({ "mode": "sub", "exact": true })).unwrap();
+        let shows = block_on(search(&state, "one piece", opts)).unwrap();
+        assert_eq!(shows[0].title, "one piece");
+        let show = WantedShow::Anilist(AnilistId(1));
+        for refresh in [false, true] {
+            let list = block_on(episodes(&state, show, Mode::Sub, refresh)).unwrap();
+            let numbers: Vec<_> = list.iter().map(|number| number.0.as_str()).collect();
+            assert_eq!(numbers, ["1", "2", "3"]);
+        }
+        let report = serde_json::to_value(block_on(self_test(&state)).unwrap()).unwrap();
+        assert_eq!(report["mode"], "bridge");
+        let steps = report["steps"].as_array().unwrap();
+        assert_eq!(steps.len(), 3);
+        assert!(
+            steps.iter().all(|step| step.get("error").is_none()),
+            "{report}"
+        );
+        let answer = serde_json::to_value(bootstrap(&state)).unwrap();
+        assert_eq!(answer["engine"]["mode"], "bridge");
+    }
+
+    #[test]
+    fn without_a_fake_pack_nothing_is_installed_or_run() {
+        let host = Host::new();
+        // What a normal build would install from here is not looked at.
+        fake_pack(&host.path("resources"), |_| {});
+
+        let state = host.start(&host.overrides(None));
+
+        // No engine at all, so there is nothing that could install or run a pack.
+        assert!(state.engine().is_err());
+        assert_eq!(code_of_a_search(&state), "engine.no_pack");
+        assert_eq!(host.installed_packs(), 0);
+    }
+
+    #[test]
+    fn a_pack_is_not_run_without_a_data_folder_of_its_own() {
+        let host = Host::new();
+        let pack = fake_pack(&host.path("fake"), |_| {});
+        let overrides = Overrides {
+            data: None,
+            pack: Some(pack),
+        };
+
+        let state = host.start(&overrides);
+
+        assert_eq!(code_of_a_search(&state), "engine.no_pack");
+        assert_eq!(host.installed_packs(), 0);
+    }
+
+    #[test]
+    fn a_folder_that_is_not_a_test_pack_is_refused() {
+        let host = Host::new();
+        let missing = host.path("fake/nothing");
+        let real = fake_pack(&host.path("real"), |description| {
+            description["provider"] = "another".into();
+        });
+        let tampered = fake_pack(&host.path("tampered"), |_| {});
+        fs::write(tampered.join("ani-cli"), "#!/bin/sh\n").unwrap();
+
+        for pack in [missing, real, tampered] {
+            let state = host.start(&host.overrides(Some(pack.clone())));
+
+            assert_eq!(code_of_a_search(&state), "engine.no_pack", "{pack:?}");
+            assert_eq!(host.installed_packs(), 0);
+        }
+    }
+
+    #[test]
+    fn the_script_of_this_build_is_never_a_test_pack() {
+        let real = Bundled::read().unwrap();
+        let folder = TempDir::new().unwrap();
+        let pack = fake_pack(folder.path(), |_| {});
+        let text = fs::read_to_string(pack.join("pack.json")).unwrap();
+        let mut info: PackInfo = serde_json::from_str(&text).unwrap();
+        assert!(is_a_test_pack(&info, &real));
+
+        info.ani_cli_sha256 = real.ani_cli.sha256.clone();
+
+        assert!(!is_a_test_pack(&info, &real));
+    }
+}

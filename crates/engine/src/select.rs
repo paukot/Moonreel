@@ -116,7 +116,11 @@ pub(crate) async fn activate(
                     active.mode_scope = ModeScope::All;
                 }
             }
-            Err(BridgeFailure::Mismatch) => active.mode = EngineMode::Fallback,
+            Err(BridgeFailure::Mismatch) => {
+                let pack = &active.pack.info.id;
+                tracing::warn!(%pack, "the bridge does not fit the script, switching to fallback mode");
+                active.mode = EngineMode::Fallback;
+            }
             // A missing program or a slow machine. The next operation tells the user.
             Err(BridgeFailure::Error(error)) => {
                 tracing::warn!(%error, "the bridge's self-test did not finish");

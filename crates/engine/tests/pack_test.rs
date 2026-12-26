@@ -3,7 +3,7 @@
 
 use std::fs;
 
-use moonreel_engine::pack::{Pack, Trust, TrustedPack};
+use moonreel_engine::pack::{Bundled, Pack, PackOrigin, Trust, TrustedPack};
 use moonreel_engine::{EngineError, ModeScope};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -151,4 +151,23 @@ async fn an_unreadable_description_is_an_invalid_pack() {
 
     fixture.write("pack.json", "{");
     assert!(is_invalid(Pack::load(folder).await.map(|_| ())));
+}
+
+/// For a pack that no list of this build names: a made-up one, or one about to be released.
+#[tokio::test]
+async fn a_list_can_be_made_from_what_a_bundled_pack_says_about_itself() {
+    let mut fixture = Fixture::new();
+    fixture.description["origin"] = "bundled".into();
+    let mut info = fixture.load().await.unwrap().info;
+
+    let list = Bundled::describing(&info, "a title".into()).unwrap();
+
+    assert!(list.is_described_by(&info));
+    assert_eq!(list.selftest_title, "a title");
+    assert_eq!(list.trusted().bridge_sha256, Some(hash(BRIDGE)));
+    info.origin = PackOrigin::Signed;
+    assert_eq!(Bundled::describing(&info, String::new()), None);
+    info.origin = PackOrigin::Bundled;
+    info.bridge_sha256 = None;
+    assert_eq!(Bundled::describing(&info, String::new()), None);
 }

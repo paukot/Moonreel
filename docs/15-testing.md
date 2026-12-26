@@ -207,6 +207,25 @@ A built app started with test overrides (environment variables read only in buil
 the `e2e` feature): data folder in a temp directory, a fake engine pack, fake mpv, fake
 download tools, catalog and trackers pointed at a local mock server.
 
+| Variable | Holds |
+|---|---|
+| `MOONREEL_E2E_DATA_DIR` | Everything the app would otherwise keep in the user's folders: data, cache, logs, videos |
+| `MOONREEL_E2E_PACK` | The folder of a made-up engine pack |
+
+An `e2e` build never installs or runs the pack of the app. It runs the pack of
+`MOONREEL_E2E_PACK` only when both variables are set, the pack names the provider `e2e` and
+its files pass their checksums; otherwise every engine operation is `engine.no_pack`. The
+test that a build without the feature ignores both variables is compiled without the
+feature, so CI and the checks of [19](19-stack.md#checks-before-a-change-is-done) run the
+host's tests once without `--all-features`.
+
+`node scripts/e2e-pack.mjs <scenario> [folder]` writes such a pack and prints how to start
+the app with it. `ok` runs in bridge mode: every query finds one show with three episodes,
+and it makes a 90-second clip with ffmpeg and serves it on 127.0.0.1 until stopped.
+`renamed-function` fails the bridge's self-test and can search in fallback mode. Any other
+folder of `engine/fixtures/fake-ani-cli/` gives a pack with that script.
+
+
 | Flow | Asserts |
 |---|---|
 | First run | Setup completes with fakes; Home renders |
@@ -233,11 +252,13 @@ check by nature; they go where the script and the stream point.
 
 ## Live check (run by hand)
 
-`npm run canary` runs the engine self-test and one resolve per mode against the real
-source with the active pack, in both bridge and fallback modes, and prints a table. It
-makes fewer than ten page loads. It is run by hand before a pack release and when a
-problem is reported. It is never scheduled on shared infrastructure
-([G13](17-decisions.md)).
+`npm run canary [-- <pack folder>]` runs, against the real source, the engine self-test and
+a second resolve for dub, in bridge mode and in fallback mode, and prints a table of mode,
+step, outcome and duration. Without a folder it takes the pack of this build from
+`engine/bundled/`. That is eight engine operations. A resolve alone asks the source 8 to 11
+times ([04](04-engine-ani-cli.md#timeouts-and-limits)), so a run makes about 40 requests.
+It is run by hand before a pack release and when a problem is reported. It is never
+scheduled on shared infrastructure ([G13](17-decisions.md)).
 
 ## CI
 
@@ -248,7 +269,7 @@ Public GitHub Actions, on every push to `dev` or `main` and on pull requests:
 | `lint` | Linux | fmt, clippy, lint, typecheck, format check, i18n check, DESIGN.md lint, `design:check` and `design:contrast`, skills check, ShellCheck |
 | `generated` | Linux | `npm run gen:types` and `npm run gen:commands`, then fail if a committed file differs ([19](19-stack.md#typed-ipc)) |
 | `supply-chain` | Linux | `cargo deny check`, `npm run licenses:check`, `npm audit --omit=dev` ([19](19-stack.md#dependencies-and-the-supply-chain)) |
-| `rust` | Linux, Windows, macOS | `cargo nextest run --workspace --all-features --locked` including the shell-fixture runs |
+| `rust` | Linux, Windows, macOS | `cargo nextest run --workspace --all-features --locked` including the shell-fixture runs; `cargo nextest run -p moonreel-desktop --locked` without features |
 | `frontend` | Linux | Vitest |
 | `e2e` | Linux, Windows | Build with fakes, run the flows |
 | `bundle` (tags only) | Linux, Windows, macOS | Packages, updater artifacts, checksums, draft release |

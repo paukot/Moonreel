@@ -679,7 +679,9 @@ operations on at least two different shows failed with `engine.parse_failed`,
 operation succeeded in between. The banner offers "Check for engine update" and, if none
 is available, "Try newest ani-cli (untested)" ([12](12-updates.md#the-escape-hatch)). It
 clears on the next success; a show without episodes is an answer and counts as one. The
-failures are counted in memory, so a new start begins without a banner.
+failures are counted in memory, so a new start begins without a banner. The host tells the
+page with `moonreel://engine/health-banner`: level `warning` and code
+`engine.source_changed`, then `null`.
 
 ## What changes when upstream changes
 

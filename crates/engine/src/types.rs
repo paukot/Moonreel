@@ -8,6 +8,7 @@ use moonreel_common::ids::{
     AnilistId, EpisodeNumber, LocalId, Mode, SourceRef, SourceShow, StreamLink,
 };
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use crate::error::EngineError;
 
@@ -38,13 +39,16 @@ pub trait Engine: Send + Sync {
 }
 
 /// A show as the page names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
 pub enum WantedShow {
     Anilist(AnilistId),
     Local(LocalId),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[ts(export)]
 pub struct SearchOpts {
     pub mode: Mode,
     pub exact: bool,
@@ -62,7 +66,8 @@ pub struct Resolved {
 }
 
 /// How an operation reaches ani-cli. Not [`Mode`], which is sub or dub.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[ts(export)]
 #[serde(rename_all = "snake_case")]
 pub enum EngineMode {
     Bridge,
@@ -70,7 +75,8 @@ pub enum EngineMode {
 }
 
 /// Where sub or dub makes a difference for a provider.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
 #[serde(rename_all = "snake_case")]
 pub enum ModeScope {
     /// Only when resolving.
@@ -80,7 +86,8 @@ pub enum ModeScope {
     All,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[ts(export)]
 #[serde(rename_all = "snake_case")]
 pub enum Operation {
     /// The bridge's own check of the script. No network.
@@ -105,7 +112,8 @@ impl Operation {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, TS)]
+#[ts(export)]
 pub struct EngineStatus {
     /// None without a pack.
     pub pack: Option<String>,

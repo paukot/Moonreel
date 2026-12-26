@@ -4,16 +4,22 @@ use std::path::Path;
 use std::sync::Arc;
 
 use moonreel_common::error::CommandError;
+use moonreel_engine::service::EngineService;
+use moonreel_engine::{Engine, EngineError, EngineStatus};
 use moonreel_storage::settings::{Settings, SettingsDefaults, SettingsStore};
 use moonreel_storage::{Database, StorageError};
 
+use crate::engine::{self, Places};
 use crate::logging::Logging;
+use crate::overrides::Overrides;
 
 /// Everything the commands work on. Made once at start and never replaced.
 pub struct AppState {
     version: String,
     storage: Storage,
     logging: Logging,
+    /// Or why there is none.
+    engine: Result<Arc<EngineService>, CommandError>,
 }
 
 enum Storage {
@@ -49,9 +55,35 @@ impl AppState {
             version,
             storage,
             logging,
+            engine: Err(EngineError::NoPack.into()),
         };
         state.apply_settings();
         state
+    }
+
+    /// The engine's place in the start-up order: after the settings, before the window.
+    pub async fn start_engine(&mut self, places: Places, overrides: &Overrides) {
+        let database = match &self.storage {
+            Storage::Open { database, .. } => database.clone(),
+            Storage::Failed { error, .. } => {
+                self.engine = Err(error.clone());
+                return;
+            }
+        };
+        let proxy = self.settings().proxy.clone();
+        let started = engine::start(database, places, proxy, overrides).await;
+        self.engine = started.map_err(Into::into);
+    }
+
+    pub fn engine(&self) -> Result<&EngineService, CommandError> {
+        self.engine.as_deref().map_err(Clone::clone)
+    }
+
+    /// Empty without an engine.
+    pub fn engine_status(&self) -> EngineStatus {
+        self.engine()
+            .map(|engine| engine.status())
+            .unwrap_or_default()
     }
 
     pub fn version(&self) -> &str {
@@ -83,7 +115,11 @@ impl AppState {
 
     /// Hands changed settings to the parts of the host that keep a copy.
     pub fn apply_settings(&self) {
-        self.logging.set_level(self.settings().log_level);
+        let settings = self.settings();
+        self.logging.set_level(settings.log_level);
+        if let Ok(engine) = self.engine() {
+            engine.set_proxy(settings.proxy.clone());
+        }
     }
 
     /// The end of the shutdown order in docs/03-architecture.md.

@@ -127,6 +127,8 @@ jobs:
         env:
           # A shell that is not installed fails the engine tests instead of skipping them.
           MOONREEL_REQUIRE_SHELLS: 1
+      # Without features: a normal build has to ignore the overrides of an `e2e` build.
+      - run: cargo nextest run -p moonreel-desktop --locked --profile ci
 
   frontend:
     runs-on: ubuntu-24.04

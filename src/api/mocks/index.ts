@@ -4,6 +4,7 @@
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import type { Bootstrap } from '../bindings/Bootstrap';
 import type { CommandName } from '../commands.generated';
+import { engineStatusFixture, episodesFixture, searchFixture, selfTestFixture } from './engine';
 import { settingsFixture } from './settings';
 
 type Answers = Record<string, (args: Record<string, unknown>) => unknown>;
@@ -15,12 +16,16 @@ type Answers = Record<string, (args: Record<string, unknown>) => unknown>;
 export function installMocks(answers: Answers = {}): void {
   let settings = settingsFixture;
   const host = {
-    app_bootstrap: (): Bootstrap => ({ version: '0.0.0-mock', settings }),
+    app_bootstrap: (): Bootstrap => ({ version: '0.0.0-mock', settings, engine: engineStatusFixture }),
     app_log: ({ level, message }) => {
       console.info(`app_log ${String(level)}: ${String(message)}`);
       return null;
     },
     app_set_host_strings: () => null,
+    engine_episodes: () => episodesFixture,
+    engine_search: () => searchFixture,
+    engine_self_test: () => selfTestFixture,
+    engine_status: () => engineStatusFixture,
     settings_get_all: () => settings,
     // Which keys a page holds is known to the host only, so this resets all of them.
     settings_reset: () => {

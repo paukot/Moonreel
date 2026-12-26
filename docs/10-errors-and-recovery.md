@@ -77,6 +77,9 @@ are stable; never rename one, add a new one instead.
 One more code has no row because it is never shown: `engine.cancelled` ends an operation that
 the app itself stopped, such as a search replaced by a newer one.
 
+`engine.source_changed` is no error either: it is the code of the health banner
+([04](04-engine-ani-cli.md#health)).
+
 ### player
 
 | Code | Params | Message | Action |

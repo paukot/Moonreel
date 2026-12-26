@@ -10,6 +10,10 @@
     "allow-app-bootstrap",
     "allow-app-log",
     "allow-app-set-host-strings",
+    "allow-engine-episodes",
+    "allow-engine-search",
+    "allow-engine-self-test",
+    "allow-engine-status",
     "allow-settings-get-all",
     "allow-settings-reset",
     "allow-settings-set"

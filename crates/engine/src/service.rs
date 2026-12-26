@@ -58,6 +58,8 @@ pub struct EngineService {
     cache: Cache,
     lookups: Lookups,
     health: Health,
+    /// The setting `network.proxy`, which can change while the app runs.
+    proxy: RwLock<String>,
     active: RwLock<Result<Arc<Active>, EngineError>>,
     status: watch::Sender<EngineStatus>,
 }
@@ -117,6 +119,7 @@ impl EngineService {
             cache: Cache::default(),
             lookups: Lookups::default(),
             health: Health::new(parts.database.clone()),
+            proxy: RwLock::new(parts.env.proxy.clone()),
             active: RwLock::new(Err(EngineError::NoPack)),
             status: watch::Sender::new(EngineStatus::default()),
             parts,
@@ -147,6 +150,11 @@ impl EngineService {
         self.cache.clear();
         *self.active.write().unwrap_or_else(PoisonError::into_inner) = active;
         self.publish_status().await;
+    }
+
+    /// Takes the setting `network.proxy` from the next run on.
+    pub fn set_proxy(&self, proxy: String) {
+        *self.proxy.write().unwrap_or_else(PoisonError::into_inner) = proxy;
     }
 
     /// The status now, and every change of it.
@@ -227,7 +235,14 @@ impl EngineService {
                 program: program.clone(),
                 args: Vec::new(),
             },
-            env: self.parts.env.clone(),
+            env: EngineEnv {
+                proxy: self
+                    .proxy
+                    .read()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone(),
+                ..self.parts.env.clone()
+            },
             trust: trust.clone(),
             typed,
         })

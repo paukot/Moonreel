@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod commands;
+mod engine;
 mod error;
 // Public: its names are the contract with the page, whether or not anything raises them yet.
 pub mod events;
 mod logging;
+mod overrides;
 mod state;
 
 use std::time::Duration;
@@ -15,7 +17,9 @@ use tauri::webview::PageLoadEvent;
 use tauri::{App, Manager, RunEvent, WebviewWindowBuilder, Window};
 use tauri_plugin_window_state::StateFlags;
 
+use crate::engine::Places;
 use crate::logging::Logging;
+use crate::overrides::Overrides;
 use crate::state::AppState;
 
 /// Longer than a slow machine needs to draw the first screen.
@@ -41,6 +45,10 @@ pub fn run() -> tauri::Result<()> {
             commands::app::app_bootstrap,
             commands::app::app_log,
             commands::app::app_set_host_strings,
+            commands::engine::engine_episodes,
+            commands::engine::engine_search,
+            commands::engine::engine_self_test,
+            commands::engine::engine_status,
             commands::settings::settings_get_all,
             commands::settings::settings_reset,
             commands::settings::settings_set,
@@ -75,11 +83,12 @@ fn show_if_the_page_does_not(window: Window) {
     });
 }
 
-/// The start-up order of docs/03-architecture.md: storage, settings, then the window. An
-/// error returned here ends the app without a window, so a storage failure is kept in the
+/// The start-up order of docs/03-architecture.md: storage, settings, the engine, then the
+/// window. An error returned here ends the app without a window, so a storage failure is kept in the
 /// state for the page to show.
 fn start(app: &mut App) -> tauri::Result<()> {
-    let paths = app_paths(app)?;
+    let overrides = overrides::read(|name| std::env::var_os(name));
+    let paths = app_paths(app, &overrides)?;
     // A folder that cannot be made shows up as the storage error below.
     let folders = paths.create();
     let logging = Logging::start(paths.logs(), app.path().home_dir().ok().as_deref());
@@ -98,12 +107,21 @@ fn start(app: &mut App) -> tauri::Result<()> {
         downloads_folder: paths.default_downloads().to_string_lossy().into_owned(),
         pre_release: app.package_info().version.major == 0,
     };
-    let state = tauri::async_runtime::block_on(AppState::open(
+    let places = Places {
+        home: app.path().home_dir()?,
+        resources: app.path().resource_dir()?.join("engine/bundled"),
+        paths: paths.clone(),
+    };
+    let mut state = tauri::async_runtime::block_on(AppState::open(
         &paths.database(),
         defaults,
         version,
         logging,
     ));
+    tauri::async_runtime::block_on(state.start_engine(places, &overrides));
+    if let Ok(engine) = state.engine() {
+        engine::forward_events(app.handle(), engine);
+    }
     app.manage(state);
 
     // `create` is false in the configuration, because Tauri makes such windows before this
@@ -115,7 +133,16 @@ fn start(app: &mut App) -> tauri::Result<()> {
     Ok(())
 }
 
-fn app_paths(app: &App) -> tauri::Result<AppPaths> {
+fn app_paths(app: &App, overrides: &Overrides) -> tauri::Result<AppPaths> {
+    if let Some(root) = &overrides.data {
+        let under = |name| root.join(name);
+        return Ok(AppPaths::new(
+            root.clone(),
+            under("cache"),
+            under("logs"),
+            under("videos"),
+        ));
+    }
     let path = app.path();
     let data = path.app_data_dir()?;
     let logs = if cfg!(target_os = "macos") {

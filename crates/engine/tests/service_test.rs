@@ -52,6 +52,8 @@ struct Site {
 struct FakeSource {
     site: Mutex<Site>,
     started: Mutex<Vec<String>>,
+    /// What the last run got as `all_proxy`.
+    proxy: Mutex<Option<OsString>>,
     waiting: Notify,
 }
 
@@ -167,6 +169,11 @@ impl Runner for FakeSource {
             .map(|arg| &**arg)
             .collect();
         let name = if is_bridge { "bridge" } else { "fallback" };
+        *self.proxy.lock().unwrap() = process
+            .env
+            .iter()
+            .find(|(name, _)| name == "all_proxy")
+            .map(|(_, value)| value.clone());
         self.started
             .lock()
             .unwrap()
@@ -216,6 +223,7 @@ impl Fixture {
                     hangs: false,
                 }),
                 started: Mutex::default(),
+                proxy: Mutex::default(),
                 waiting: Notify::new(),
             }),
             bundled: Bundled {
@@ -823,4 +831,18 @@ async fn the_self_test_stops_at_the_first_failed_step() {
         steps(&health),
         [(Operation::Search, true), (Operation::Episodes, false)]
     );
+}
+
+#[tokio::test]
+async fn a_changed_proxy_setting_reaches_the_next_run() {
+    let fixture = Fixture::new().await;
+    let engine = fixture.start().await;
+    engine.search("first", SUB).await.unwrap();
+    assert_eq!(*fixture.source.proxy.lock().unwrap(), None);
+
+    engine.set_proxy("http://127.0.0.1:8080".into());
+    engine.search("second", SUB).await.unwrap();
+
+    let proxy = fixture.source.proxy.lock().unwrap().clone();
+    assert_eq!(proxy, Some("http://127.0.0.1:8080".into()));
 }

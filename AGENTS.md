@@ -107,6 +107,7 @@ npm run tauri dev                              # the app, with hot reload
 npm run dev:mock                               # the interface in a browser, no host
 npm run gen:types && npm run gen:commands      # after a change to what crosses IPC
 npm run tauri build -- --debug --no-bundle     # the shipped CSP, with dev tools
+node scripts/e2e-pack.mjs ok                   # try the real app on a made-up engine (docs/15)
 npm run lint && npm run typecheck && npm test
 npm run format:check                           # `npm run format` writes
 npm run i18n:check                             # after a change to src/locales/
@@ -114,6 +115,7 @@ npm run design:lint && npm run design:check && npm run design:contrast   # after
 cargo fmt --all
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo nextest run --workspace --all-features --locked
+cargo nextest run -p moonreel-desktop --locked   # a normal build ignores the test overrides
 cargo deny check && npm run licenses:check
 npm run skills:check                           # `skills:install` after cloning
 ```

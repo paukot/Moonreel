@@ -1,0 +1,40 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The made-up ani-cli of the app's test pack (scripts/e2e-pack.mjs): every query finds one
+# show of that name with three episodes, and every episode is the same local clip. It has the
+# structure the bridge depends on and never uses the network.
+# shellcheck disable=SC2034,SC2154  # the variables are shared with the bridge
+
+version_number="5.2.4"
+
+die() {
+    printf "\33[2K\r\033[1;31m%s\033[0m\n" "$*" >&2
+    exit 1
+}
+
+dep_ch_failover() {
+    prog="${1%%,*}"
+    if command -v "$prog" >/dev/null 2>&1; then
+        printf "%s" "$prog"
+        return 0
+    fi
+    [ "$1" != "$prog" ] && dep_ch_failover "${1#*,}"
+}
+
+miruro_search() {
+    printf "1:e2e:1\t%s\n" "$(printf "%s" "$1" | tr '+' ' ')"
+}
+
+miruro_episodes() {
+    printf "1\n2\n3\n"
+}
+
+miruro_media() {
+    links="720p Local >@CLIP@|||0||"
+}
+
+# MAIN
+
+miruro_base="https://example.invalid"
+agent="Fake/1.0 (made-up user agent)"
+curl_exe=$(dep_ch_failover "sh") || die "Program curl not found"
