@@ -99,9 +99,9 @@ fn show_if_the_page_does_not(window: Window) {
     });
 }
 
-/// The start-up order of docs/03-architecture.md: storage, settings, the engine and
-/// the player, then the window. An error returned here ends the app without a window, so a storage failure is kept in the
-/// state for the page to show.
+/// The start-up order of docs/03-architecture.md: storage, settings, the catalog, the engine and
+/// the player, then the window. An error returned here ends the app without a window, so a storage
+/// failure is kept in the state for the page to show.
 fn start(app: &mut App) -> tauri::Result<()> {
     let overrides = overrides::read(|name| std::env::var_os(name));
     let paths = app_paths(app, &overrides)?;

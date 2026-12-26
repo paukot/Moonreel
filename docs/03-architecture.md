@@ -262,7 +262,7 @@ and stored as text.
 - **libmpv** runs its own threads. Its event loop is drained on a dedicated thread that
   forwards events into a Tokio channel. Render callbacks are marshalled to the UI thread
   of the platform toolkit ([05](05-player.md#in-window-back-end-embedded)).
-- **Startup order:** logging → storage → settings → tools discovery → engine status → player → host window
+- **Startup order:** logging → storage → settings → catalog → tools discovery → engine status → player → host window
   shown → (background) manifest check, catalog tidy-up and warm-up, tracker sync, download queue
   resume. The window must be interactive before any network call returns. The host creates
   the window itself (`"create": false` in `tauri.conf.json`), because Tauri makes the
