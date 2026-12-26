@@ -60,14 +60,15 @@ export function Slider(props: SliderProps) {
             />
           )}
           <BaseSlider.Indicator className="rounded-full bg-accent" />
-          {/* Over what was played, so that they stay to be seen. */}
+          {/* Over what was played, and taller than the track: the hue alone would not tell them
+              from it. */}
           {max > 0 &&
             marks.map(({ start, end }) => (
               <span
                 key={start}
                 aria-hidden="true"
                 data-mark=""
-                className="absolute inset-y-0 bg-info"
+                className="absolute -inset-y-0.5 bg-info"
                 style={{ insetInlineStart: share(start), width: share(end - start) }}
               />
             ))}
