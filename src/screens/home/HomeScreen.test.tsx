@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { emit } from '@tauri-apps/api/event';
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -243,4 +244,44 @@ it('names each show on a card whose picture does not load', async () => {
 
   expect(within(first).queryByRole('img', { hidden: true })).toBeNull();
   expect(within(first).getAllByText('The Lantern Keeper')).toHaveLength(2);
+});
+
+it('reads what is on this computer again once the listings are fetched, which change it too', async () => {
+  const [, waiting] = continueFixture();
+  const local = vi.fn(() => ({ continue_watching: [waiting], planned: [] }));
+  const { season, trending } = listingsFixture();
+  open(undefined, {
+    catalog_home: ({ part, refresh }) => {
+      if (part === 'local') return local();
+      return { season: { ...season, stale: !refresh }, trending };
+    },
+  });
+
+  await rail('Continue watching');
+
+  await waitFor(() => expect(local).toHaveBeenCalledTimes(2));
+});
+
+it('says that AniList is waited for, and not the source', async () => {
+  vi.useFakeTimers();
+  open('slow');
+
+  await act(() => vi.advanceTimersByTimeAsync(8000));
+
+  expect(screen.getAllByText('Asking AniList…').length).toBeGreaterThan(0);
+  expect(screen.queryByText('Asking the source…')).toBeNull();
+});
+
+it('does not scroll the page when the heading takes the focus of a card that went', async () => {
+  let planned = [continueFixture()[0]];
+  open(undefined, {
+    catalog_home: ({ part }) => (part === 'local' ? { continue_watching: planned, planned: [] } : listingsFixture()),
+  });
+  card(await rail('Continue watching'), 'The Lantern Keeper').focus();
+  const focus = vi.spyOn(screen.getByRole('heading', { level: 1 }), 'focus');
+
+  planned = [];
+  await act(() => emit('moonreel://library/changed', { anilist_id: 1 }));
+
+  await waitFor(() => expect(focus).toHaveBeenCalledWith({ preventScroll: true }));
 });

@@ -38,7 +38,7 @@ export function Listing({ list }: { list: ListName }) {
       ) : (
         asking &&
         !failed && (
-          <Waiting>
+          <Waiting on="anilist">
             <div className="flex flex-wrap gap-4">
               {Array.from({ length: 5 }, (_, at) => (
                 <PosterCardSkeleton key={at} />

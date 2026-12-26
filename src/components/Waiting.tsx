@@ -15,8 +15,14 @@ function useAfter(ms: number): boolean {
   return passed;
 }
 
-/** Drawn while something of the source is loading. `children` are the shapes of what comes. */
-export function Waiting({ children }: { children: ReactNode }) {
+// Named in full, so that the check of the translation files finds them.
+const WAITING = { source: 'asking_source', anilist: 'asking_anilist', computer: 'loading' } as const;
+
+/**
+ * Drawn while something is loading. `children` are the shapes of what comes, `on` what is
+ * waited for.
+ */
+export function Waiting({ on = 'source', children }: { on?: keyof typeof WAITING; children: ReactNode }) {
   const { t } = useTranslation();
   const shapes = useAfter(SKELETON_AFTER_MS);
   const words = useAfter(WORDS_AFTER_MS);
@@ -24,7 +30,7 @@ export function Waiting({ children }: { children: ReactNode }) {
   return (
     <div aria-busy="true" className="flex flex-col gap-4">
       {shapes && children}
-      {words && <p className="text-text-muted">{t('asking_source')}</p>}
+      {words && <p className="text-text-muted">{t(WAITING[on])}</p>}
     </div>
   );
 }

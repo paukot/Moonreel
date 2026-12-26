@@ -5,6 +5,8 @@ import { defaultRangeExtractor, useVirtualizer, type Range, type Rect } from '@t
 import { useContext, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ListSize } from './listSize';
 import { useHeldFocus } from './useHeldFocus';
+import { bringIntoView, CARD_MARGIN } from './intoView';
+import { cn } from './ui/cn';
 
 /** Rows drawn beyond the view in each direction, so that focus always has where to go. */
 const OVERSCAN = 3;
@@ -145,7 +147,11 @@ export function VirtualRows<T>({
               role="listitem"
               aria-setsize={items.length}
               aria-posinset={row.index * columns + column + 1}
-              onFocus={() => setFocused(keyOf(item))}
+              className={cn(cardWidth && CARD_MARGIN)}
+              onFocus={(event) => {
+                setFocused(keyOf(item));
+                if (cardWidth) bringIntoView(event);
+              }}
             >
               {children(item)}
             </div>

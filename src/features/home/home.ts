@@ -28,7 +28,8 @@ export function useListings() {
     id: 'home',
     due,
     ask: () => commands.catalog_home('listings', true),
-    cached: homeListingsQuery.queryKey,
+    // Both halves: what a list says of a show is also on the cards of what is on this computer.
+    cached: ['catalog_home'],
   });
   const failed = refresh.failed ?? (data ? null : listings.error);
   return {

@@ -281,10 +281,10 @@ function Thumb({ src }: { src: string }) {
   );
 }
 
-function Searching() {
+function Searching({ on }: { on: 'source' | 'anilist' }) {
   const { t } = useTranslation('search');
   return (
-    <Waiting>
+    <Waiting on={on}>
       <p className="text-text-muted">{t('searching')}</p>
     </Waiting>
   );
@@ -331,7 +331,7 @@ function Entries({ show, catalog, pick, onPick, onSearch }: Side) {
       {entries.isError && !entries.isFetching ? (
         <LoadError error={entries.error} onAction={() => void entries.refetch()} />
       ) : entries.isFetching ? (
-        <Searching />
+        <Searching on="anilist" />
       ) : choices.length > 0 ? (
         <Choices label={t('wrong_show.entries')} choices={choices} pick={pick} onPick={onPick} />
       ) : (
@@ -380,7 +380,7 @@ function Results({ show, catalog, pick, onPick, onSearch }: Side) {
       {found.isError && !found.isFetching ? (
         <LoadError error={found.error} onAction={() => void found.refetch()} />
       ) : searching ? (
-        <Searching />
+        <Searching on="source" />
       ) : choices.length > 0 ? (
         <Choices label={t('wrong_show.results')} choices={choices} pick={pick} onPick={onPick} />
       ) : (

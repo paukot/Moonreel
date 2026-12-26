@@ -7,6 +7,7 @@ import { useContext, useEffectEvent, useId, useLayoutEffect, useRef, useState, t
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
 import { CARD } from './card';
+import { bringIntoView, CARD_MARGIN } from './intoView';
 import { ListSize } from './listSize';
 import { useRailStore } from './railStore';
 import { cn } from './ui/cn';
@@ -101,7 +102,7 @@ export function Rail<T>({
         // Room for the ring and the growth of a focused card. No scrollbar: the arrows are
         // the pointer's way along, and a key moves the row by moving the focus.
         className={cn(
-          '-m-2 scrollbar-none overflow-x-auto p-2',
+          '-m-3 scrollbar-none overflow-x-auto p-3',
           before && 'mask-l-from-[calc(100%-(--spacing(6)))]',
           after && 'mask-r-from-[calc(100%-(--spacing(6)))]',
         )}
@@ -129,9 +130,12 @@ export function Rail<T>({
                 aria-posinset={card.index + 1}
                 data-index={card.index}
                 ref={size ? undefined : virtualizer.measureElement}
-                className="shrink-0"
+                className={cn('shrink-0', CARD_MARGIN)}
                 style={{ marginInlineStart: gap }}
-                onFocus={() => setFocused(keyOf(item))}
+                onFocus={(event) => {
+                  setFocused(keyOf(item));
+                  bringIntoView(event);
+                }}
               >
                 {children(item)}
               </div>
@@ -139,13 +143,15 @@ export function Rail<T>({
           })}
         </div>
       </div>
-      {/* For the pointer only: a key moves the row by moving the focus. */}
+      {/* For the pointer only: a key moves the row by moving the focus. So a press gives them
+          none, which would be lost as the arrow goes at the end of the row. */}
       {before && (
         <IconButton
           label={t('scroll_back')}
           icon={<ChevronLeft />}
           variant="on-video"
           tabIndex={-1}
+          onMouseDown={(event) => event.preventDefault()}
           onClick={() => page(-1)}
           className="absolute start-1 top-24 opacity-0 group-hover/rail:opacity-100"
         />
@@ -156,6 +162,7 @@ export function Rail<T>({
           icon={<ChevronRight />}
           variant="on-video"
           tabIndex={-1}
+          onMouseDown={(event) => event.preventDefault()}
           onClick={() => page(1)}
           className="absolute end-1 top-24 opacity-0 group-hover/rail:opacity-100"
         />
@@ -165,10 +172,11 @@ export function Rail<T>({
   const body = items.length === 0 && empty ? <p className="text-text-secondary">{empty}</p> : row;
 
   return (
-    <section className="flex min-w-0 flex-col gap-3">
-      <h2 id={heading} className="text-title wrap-anywhere">
+    // A title that leads somewhere is as tall as a target, and takes that from the room below it.
+    <section className={cn('flex min-w-0 flex-col', to ? 'gap-2 controller:gap-1' : 'gap-3')}>
+      <h2 id={heading} className="flex text-title wrap-anywhere">
         {to ? (
-          <Link to={to} className="rounded-sm hover:underline">
+          <Link to={to} className="inline-flex min-h-9 items-center rounded-sm hover:underline controller:min-h-12">
             {title}
           </Link>
         ) : (

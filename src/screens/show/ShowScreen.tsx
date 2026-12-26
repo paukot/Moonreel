@@ -195,7 +195,7 @@ function Show({ show }: { show: WantedShow }) {
   return (
     <div className="flex flex-col gap-6">
       {catalog.isPending || unnamed ? (
-        <Waiting>
+        <Waiting on="anilist">
           <Header title={<Skeleton className="h-10 w-64" />}>
             <Skeleton className="h-12 w-40" />
           </Header>

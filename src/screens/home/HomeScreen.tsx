@@ -31,11 +31,11 @@ const airsOn = (info: ShowInfo) =>
 
 const byId = (info: ShowInfo) => String(info.anilist_id);
 
-function Loading({ title }: { title: string }) {
+function Loading({ title, on }: { title: string; on: 'anilist' | 'computer' }) {
   return (
     <section className="flex flex-col gap-3">
       <h2 className="text-title">{title}</h2>
-      <Waiting>
+      <Waiting on={on}>
         <div className="flex gap-4 overflow-hidden">
           {Array.from({ length: 6 }, (_, at) => (
             <PosterCardSkeleton key={at} />
@@ -68,11 +68,14 @@ export function HomeScreen() {
   // it to a neighbour itself. With the rail gone, the heading has it.
   const [held, holding] = useHeldFocus();
   useLayoutEffect(() => {
-    if (held.current && document.activeElement === document.body) document.querySelector<HTMLElement>('h1')?.focus();
+    if (held.current && document.activeElement === document.body) {
+      // The heading is unseen at the top, and the page stays where it was read.
+      document.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+    }
   });
 
   const listing = (title: string, id: 'season' | 'trending', list: readonly ShowInfo[], rail: ReactNode) =>
-    list.length ? rail : asking && !failed ? <Loading key={id} title={title} /> : null;
+    list.length ? rail : asking && !failed ? <Loading key={id} title={title} on="anilist" /> : null;
 
   return (
     <div className="flex flex-col gap-8" {...holding}>
@@ -81,7 +84,7 @@ export function HomeScreen() {
       {local.error && !local.data ? (
         <LoadError error={local.error} busy={local.isFetching} onAction={() => void local.refetch()} />
       ) : local.isPending ? (
-        <Loading title={t('continue')} />
+        <Loading title={t('continue')} on="computer" />
       ) : (
         continuing.length > 0 && (
           <Rail id="continue" title={t('continue')} items={continuing} keyOf={(card) => String(card.show.anilist_id)}>
