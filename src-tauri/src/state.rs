@@ -11,7 +11,7 @@ use moonreel_engine::service::EngineService;
 use moonreel_engine::{Engine, EngineError, EngineStatus};
 use moonreel_player::Player;
 use moonreel_storage::settings::{Settings, SettingsDefaults, SettingsStore};
-use moonreel_storage::{Database, StorageError};
+use moonreel_storage::{AnicliHistory, Database, StorageError};
 use moonreel_tools::discovery::Discovery;
 use moonreel_tools::process::Processes;
 use tokio::time::timeout;
@@ -38,6 +38,8 @@ pub struct AppState {
     services: Result<Services, CommandError>,
     /// None without a database, and before `start_catalog`.
     listings: Option<Listings>,
+    /// None without a database, and before `start_history`.
+    history: Option<Arc<AnicliHistory>>,
     pub background: Background,
 }
 
@@ -91,6 +93,7 @@ impl AppState {
             processes: Processes::default(),
             services: Err(EngineError::NoPack.into()),
             listings: None,
+            history: None,
             background: Background::default(),
         };
         state.apply_settings().await;
@@ -107,6 +110,15 @@ impl AppState {
                 &self.version,
                 overrides,
             ));
+        }
+    }
+
+    /// ani-cli's history file, which the library reads and may write. It needs the database
+    /// and the settings, not the engine.
+    pub fn start_history(&mut self, file: PathBuf) {
+        if let Storage::Open { database, settings } = &self.storage {
+            let history = AnicliHistory::new(file, database.clone(), settings.clone());
+            self.history = Some(Arc::new(history));
         }
     }
 
@@ -142,6 +154,10 @@ impl AppState {
             Some(listings) => listings.catalog.clone(),
             None => return Err(CommandError::internal("the catalog has not started")),
         };
+        let history = match &self.history {
+            Some(history) => history.clone(),
+            None => return Err(CommandError::internal("the history has not started")),
+        };
         let (identity, changes) = Identity::new(catalog);
         let processes = self.processes.clone();
         let (engine, discovery) = engine::start(
@@ -159,6 +175,7 @@ impl AppState {
             processes,
             database,
             settings,
+            history,
             for_player,
         );
         let player = Arc::new(player);
@@ -208,6 +225,15 @@ impl AppState {
             None => Err(self
                 .storage_error()
                 .unwrap_or_else(|| CommandError::internal("the catalog has not started"))),
+        }
+    }
+
+    pub fn anicli_history(&self) -> Result<&AnicliHistory, CommandError> {
+        match &self.history {
+            Some(history) => Ok(history),
+            None => Err(self
+                .storage_error()
+                .unwrap_or_else(|| CommandError::internal("the history has not started"))),
         }
     }
 

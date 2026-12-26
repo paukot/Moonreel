@@ -43,11 +43,6 @@ export function DownloadLibraryScreen() {
   return <Placeholder title={t('downloads')} message={t('downloads:library_empty')} />;
 }
 
-export function SettingsScreen() {
-  const { t } = useTranslation(['nav', 'settings']);
-  return <Placeholder title={t('settings')} message={t('settings:empty')} />;
-}
-
 export function SetupScreen() {
   const { t } = useTranslation(['nav', 'setup']);
   return <Placeholder title={t('setup')} message={t('setup:empty')} />;

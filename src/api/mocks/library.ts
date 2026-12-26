@@ -3,6 +3,7 @@
 // the history and the recent searches, until the page is reloaded. It keeps to what the
 // pages show, not to every rule of the database (docs/07).
 import { emit } from '@tauri-apps/api/event';
+import type { AnicliImport } from '../bindings/AnicliImport';
 import type { AnilistId } from '../bindings/AnilistId';
 import type { CatalogEpisode } from '../bindings/CatalogEpisode';
 import type { CatalogShow } from '../bindings/CatalogShow';
@@ -13,6 +14,8 @@ import type { HistoryItem } from '../bindings/HistoryItem';
 import type { HistoryPage } from '../bindings/HistoryPage';
 import type { HistoryRange } from '../bindings/HistoryRange';
 import type { HomeLocal } from '../bindings/HomeLocal';
+import type { ImportSummary } from '../bindings/ImportSummary';
+import type { LibraryExport } from '../bindings/LibraryExport';
 import type { LibraryFilter } from '../bindings/LibraryFilter';
 import type { LibraryItem } from '../bindings/LibraryItem';
 import type { LibraryList } from '../bindings/LibraryList';
@@ -133,7 +136,22 @@ function movedOn(card: ContinueCard, marks: readonly CatalogEpisode[]): Continue
   return next === undefined ? [] : [{ ...card, episode: next, position: 0, duration: null, new: false }];
 }
 
-const changed = (anilist_id: AnilistId) => void emit('moonreel://library/changed', { anilist_id });
+/** With null, of many shows at once. */
+const changed = (anilist_id: AnilistId | null) => void emit('moonreel://library/changed', { anilist_id });
+
+export const anicliFixture: AnicliImport = {
+  file: '/home/user/.local/state/ani-cli/ani-hsts',
+  found: true,
+  shows: 14,
+  added: 11,
+  updated: 2,
+  unchanged: 1,
+  episodes: 203,
+  skipped: [
+    { title: 'Tide of Lanterns (12 episodes)', reason: 'legacy_id' },
+    { title: 'Paper Harbour', reason: 'episode' },
+  ],
+};
 
 export function libraryMock(settings: () => Settings) {
   const start = listed();
@@ -237,6 +255,19 @@ export function libraryMock(settings: () => Settings) {
       }
       changed(id);
       return null;
+    },
+    history_import_anicli: ({ preview }: Record<string, unknown>): AnicliImport => {
+      if (!preview) changed(null);
+      return anicliFixture;
+    },
+    library_export: (): LibraryExport => ({
+      file: '/home/user/Documents/moonreel-library-2026-12-26.json',
+      shows: entries.size,
+      history: history.length,
+    }),
+    library_import: (): ImportSummary => {
+      changed(null);
+      return { added: 2, updated: 1, episodes: 14, history: 30, hidden: 0 };
     },
     history_record_search: ({ query }: Record<string, unknown>) => {
       const made = String(query);

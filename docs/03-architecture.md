@@ -367,7 +367,8 @@ types.
 | `history_hide_continue(anilist_id)` | Take a show out of Continue watching until it is watched again | 07 |
 | `history_list(range)` / `history_remove(id)` | Sittings, newest first, `range.limit` at a time from `range.before` on; taking one out | 07 |
 | `history_clear(scope)` | Clear `events`, `progress`, `searches` or `all` | 07 |
-| `library_export()` / `library_import()` / `history_import_anicli()` | Backup and import. Export and import open the OS save or open dialog in Rust | 07 |
+| `library_export()` / `library_import()` | The library as one file. Rust opens the OS save or open dialog; null when the user closes it | 07 |
+| `history_import_anicli(preview)` | Take ani-cli's history into the library, or with `preview` only say what that would do | 07 |
 | `downloads_enqueue(items)` | Add jobs | 06 |
 | `downloads_list()` / `downloads_command(id \| all, cmd)` / `downloads_reorder(ids)` | Queue control | 06 |
 | `downloads_files(anilist_id?)` / `downloads_delete_file(id)` / `downloads_rescan()` | Offline files | 06 |
@@ -387,7 +388,7 @@ types.
 | `moonreel://player/next-offer` | `{ episode, seconds }` | Auto-next countdown starts |
 | `moonreel://downloads/changed` | `{ id, patch }` | Job state or progress (throttled to 2 per second per job) |
 | `moonreel://downloads/queue` | `QueueSummary` | Counts or order change |
-| `moonreel://library/changed` | `{ anilist_id }` | Entry or progress changed (local or from a tracker) |
+| `moonreel://library/changed` | `{ anilist_id }`, null when many shows changed at once | Entry or progress changed (local, imported or from a tracker) |
 | `moonreel://app/connection` | `{ service, online }`, with `service` `source` or `anilist` | A request to that service got there, or did not. An answer from a cache says nothing |
 | `moonreel://trackers/status` | `{ tracker, state, pending, last_error? }` | Sync starts, ends, fails |
 | `moonreel://trackers/conflict` | `Conflict` | A conflict needs the user |
@@ -435,8 +436,10 @@ images from `src/api/mocks/`.
   grant `allow-<command>`; without that list Tauri opens every registered command to every
   window. It gets no plugin permission at all:
   no `@tauri-apps/plugin-*` package is installed, and dialogs, updates, notifications and
-  opening links or folders are Rust commands ([G44](17-decisions.md)). The `shell`, `fs`
-  and `http` plugins are not in the build ([19](19-stack.md#rust)).
+  opening links or folders are Rust commands ([G44](17-decisions.md)). The `shell` and
+  `http` plugins are not in the build. The `fs` plugin's crate is compiled as a part of
+  the dialog plugin, but it is not registered and nothing is granted to it
+  ([19](19-stack.md#rust)).
 - **Untrusted input:** search queries, titles from the source and from AniList, file
   names and tracker responses. Titles and queries reach the shell only as separate
   arguments to the bridge or, in fallback mode, to the script (never interpolated into a

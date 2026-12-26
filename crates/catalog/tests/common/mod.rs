@@ -5,6 +5,7 @@
 #![allow(clippy::unwrap_used)]
 #![allow(dead_code, reason = "each test binary uses its own part of this")]
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 
 use moonreel_catalog::{Catalog, CatalogParts};
@@ -43,14 +44,7 @@ impl World {
             .await
             .unwrap();
         let settings = Arc::new(settings);
-        let catalog = Catalog::new(CatalogParts {
-            database: database.clone(),
-            settings: settings.clone(),
-            http: Some(HttpClient::for_tests(&server.address().to_string()).unwrap()),
-            endpoint: format!("{}/graphql", server.uri()),
-            aniskip: server.uri(),
-            images: folder.path().join("images"),
-        });
+        let catalog = catalog(&database, &settings, &folder, *server.address());
         Self {
             server,
             database,
@@ -58,6 +52,16 @@ impl World {
             catalog,
             folder,
         }
+    }
+
+    /// The catalog of a later run: what it keeps in memory is gone.
+    pub fn restarted(&self) -> Catalog {
+        catalog(
+            &self.database,
+            &self.settings,
+            &self.folder,
+            *self.server.address(),
+        )
     }
 
     /// Every query gets this `data`.
@@ -134,6 +138,23 @@ impl Held {
 }
 
 /// The same show under other titles.
+/// A catalog that asks the server at `address` and nobody else.
+pub fn catalog(
+    database: &Database,
+    settings: &Arc<SettingsStore>,
+    folder: &TempDir,
+    address: SocketAddr,
+) -> Catalog {
+    Catalog::new(CatalogParts {
+        database: database.clone(),
+        settings: settings.clone(),
+        http: Some(HttpClient::for_tests(&address.to_string()).unwrap()),
+        endpoint: format!("http://{address}/graphql"),
+        aniskip: format!("http://{address}"),
+        images: folder.path().join("images"),
+    })
+}
+
 pub fn titled(id: u32, romaji: &str) -> Value {
     let mut show = media(id);
     show["title"] = json!({ "romaji": romaji, "english": null, "native": null });

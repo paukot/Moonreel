@@ -24,7 +24,7 @@ use moonreel_common::http::HttpClient;
 use moonreel_common::ids::{AnilistId, LocalId};
 use moonreel_storage::Database;
 use moonreel_storage::settings::SettingsStore;
-use tokio::sync::{Mutex, watch};
+use tokio::sync::{Mutex, Notify, watch};
 
 use crate::anilist::{AnilistClient, Limiter};
 use crate::aniskip::AniSkip;
@@ -68,6 +68,8 @@ pub struct Catalog {
     matching: watch::Sender<u64>,
     offers: Offers,
     missing: Missing,
+    /// Told that the library names more shows.
+    added: Notify,
     /// Held while a show gets another ID or address.
     moving: Mutex<()>,
     /// The shows without an ID that were named in this run.
@@ -103,6 +105,7 @@ impl Catalog {
             matching: watch::Sender::new(0),
             offers: Offers::default(),
             missing: Missing::default(),
+            added: Notify::new(),
             moving: Mutex::default(),
             identified: Mutex::default(),
         }

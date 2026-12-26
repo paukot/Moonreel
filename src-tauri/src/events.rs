@@ -71,11 +71,13 @@ pub(crate) fn forward_connection(
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct LibraryChanged {
-    pub anilist_id: AnilistId,
+    /// None when it is of many shows at once, as after an import.
+    pub anilist_id: Option<AnilistId>,
 }
 
-/// Tells the page to read again what is stored about a show.
-pub(crate) fn library_changed(app: &AppHandle, anilist_id: AnilistId) {
+/// Tells the page to read again what is stored about a show, or with None about all of them.
+pub(crate) fn library_changed(app: &AppHandle, anilist_id: impl Into<Option<AnilistId>>) {
+    let anilist_id = anilist_id.into();
     // An event that cannot be sent has no page to reach.
     let _ = app.emit(LIBRARY_CHANGED_EVENT, LibraryChanged { anilist_id });
 }

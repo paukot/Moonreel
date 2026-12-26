@@ -83,6 +83,7 @@ function Show({ show }: { show: WantedShow }) {
   const mode = useShowStore((state) => state.modes[id]) ?? settings.data?.['playback.mode'] ?? 'sub';
   const dubMissing = useShowStore((state) => state.dubMissing[id]);
   const catalog = useQuery(catalogQuery(show));
+  const unread = useHeldError(catalog, id);
   const listing = useCatalogRefresh({
     id,
     due: catalog.data?.stale === true,
@@ -177,14 +178,16 @@ function Show({ show }: { show: WantedShow }) {
     info?.status === 'NOT_YET_RELEASED' &&
     (code === 'engine.no_episodes' || code === 'engine.result_shifted' || episodes.data?.length === 0);
   // The catalog is asked without the source, so it is told apart.
-  const gone = catalog.error && toIpcError(catalog.error).code === 'engine.result_shifted';
+  const gone = unread && toIpcError(unread).code === 'engine.result_shifted';
+  const page = useRef<HTMLDivElement>(null);
+  const holdingUnread = useFocusAfter(() => page.current?.querySelector<HTMLElement>('h1'));
   const searchAgain = () => void navigate(`/search?${new URLSearchParams({ q: catalog.data?.title ?? '' })}`);
 
   if (gone) {
     return (
       <div className="flex flex-col gap-4">
         <ScreenHeading>{t('nav:show')}</ScreenHeading>
-        <LoadError error={catalog.error} action={t('search_again')} onAction={() => void navigate(-1)} />
+        <LoadError error={unread} action={t('search_again')} onAction={() => void navigate(-1)} />
       </div>
     );
   }
@@ -223,8 +226,8 @@ function Show({ show }: { show: WantedShow }) {
   const airing = info && nextAiring(info);
 
   return (
-    <div className="flex flex-col gap-6">
-      {catalog.isPending || unnamed ? (
+    <div ref={page} className="flex flex-col gap-6">
+      {(catalog.isPending && !unread) || unnamed ? (
         <Waiting on="anilist">
           <Header title={<Skeleton className="h-10 w-64" />}>
             <Skeleton className="h-12 w-40" />
@@ -269,7 +272,11 @@ function Show({ show }: { show: WantedShow }) {
               <Badge icon={<CircleHelp />}>{t('common:check_match')}</Badge>
             </button>
           )}
-          {catalog.error && <LoadError error={catalog.error} onAction={() => void catalog.refetch()} />}
+          {unread && (
+            <div {...holdingUnread}>
+              <LoadError error={unread} busy={catalog.isFetching} onAction={() => void catalog.refetch()} />
+            </div>
+          )}
           {unlisted && (
             <LoadError
               error={unlisted}

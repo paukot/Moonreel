@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { AnilistId } from '../bindings/AnilistId';
+import type { AnicliImport } from '../bindings/AnicliImport';
 import type { ClearScope } from '../bindings/ClearScope';
 import type { HistoryPage } from '../bindings/HistoryPage';
 import type { HistoryRange } from '../bindings/HistoryRange';
@@ -18,4 +19,6 @@ export const historyCommands = {
   history_remove: (id: number) => invoke<null>('history_remove', { id }),
   /** Takes a show out of Continue watching until it is watched again. */
   history_hide_continue: (anilistId: AnilistId) => invoke<null>('history_hide_continue', { anilistId }),
+  /** Takes ani-cli's history into the library, or with `preview` only says what that would do. */
+  history_import_anicli: (preview: boolean) => invoke<AnicliImport>('history_import_anicli', { preview }),
 } satisfies Partial<Record<CommandName, unknown>>;

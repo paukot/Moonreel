@@ -39,11 +39,17 @@ Moonreel's limiter (one for all AniList traffic, catalog and tracker):
 
 Every listing and title search includes `isAdult: false` in its filter
 ([G9](17-decisions.md)). Lookups by ID cannot be filtered that way without losing the
-answer, so they read the `isAdult` flag instead: an adult-flagged entry is not stored,
-and a search result or watchlist import that points at one is dropped from what is shown. For
-a search result the answer is `hidden`. IDs that are flagged, or that AniList does not know, are
-remembered for 24 h in memory and not asked about again.
-A row that was stored before AniList flagged its show is removed, and its pictures with it. Of a show's relations,
+answer, so they read the `isAdult` flag instead: nothing AniList says of an adult-flagged
+entry is stored, and a search result or watchlist import that points at one is dropped from what
+is shown. For a search result the answer is `hidden`. IDs that are flagged, or that AniList does
+not know, are remembered for 24 h in memory and not asked about again.
+A row that was stored before AniList flagged its show is removed, and its pictures with it.
+A row that holds the ID and the flag takes its place, so that Watchlist and its counts, Home and
+History leave the show out, also when the library names it only later (an entry, a mark or a
+sitting). Where the library names it already, the row keeps its name too. Nothing of the user's
+is deleted, and an export still holds the show. The show comes back when AniList answers about it
+without the flag. A flagged row that nothing of the user's refers to goes after 90 days, as other
+rows do. Of a show's relations,
 only anime that are not flagged are kept. One `Page` holds at most 50 entries, so a
 longer list of IDs is split over several requests.
 List-level fields: `id idMal title{romaji english native} synonyms format status episodes
@@ -212,9 +218,10 @@ fetched by ID.
    [07](07-data-and-storage.md#rules-the-schema-cannot-express) ([G56](17-decisions.md)).
 
    What does not move: anything under an ID that the user knew before the guess. If a row in
-   the library, the history or the progress is older than the guess, or the ID has a verified
-   address at any source or a chosen one at another source, it is a show in its own right, and
-   only the address moves ([G57](17-decisions.md)).
+   the library, the history or the progress is older than the guess, the ID has a verified
+   address at any source or a chosen one at another source, or an import has brought rows
+   under it (it names its shows by AniList ID, whatever their dates), it is a show in its own
+   right, and only the address moves ([G57](17-decisions.md)).
 
    AniList's data of the right show comes first, because it can take a while. Then the running
    playback session is told, and the rows and the confirmed address change in one transaction,

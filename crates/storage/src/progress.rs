@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, Row, SqliteConnection};
 use ts_rs::TS;
 
+use crate::export::FileProgress;
+use crate::shows::not_flagged;
 use crate::sources::{mode_name, mode_named};
 use crate::{Database, StorageError};
 
@@ -185,15 +187,16 @@ impl Database {
             started_at: i64::MAX,
             id: i64::MAX,
         });
-        let rows = sqlx::query(
+        let rows = sqlx::query(concat!(
             "SELECT h.id, h.anilist_id, h.episode, h.started_at, h.seconds_watched, h.backend,
                     coalesce(h.mode, p.mode) AS mode
              FROM history_events AS h
              LEFT JOIN watch_progress AS p
                ON p.anilist_id = h.anilist_id AND p.episode = h.episode
-             WHERE (h.started_at, h.id) < (?, ?)
-             ORDER BY h.started_at DESC, h.id DESC LIMIT ?",
-        )
+             WHERE (h.started_at, h.id) < (?, ?) AND ",
+            not_flagged!("h.anilist_id"),
+            " ORDER BY h.started_at DESC, h.id DESC LIMIT ?"
+        ))
         .bind(before.started_at)
         .bind(before.id)
         .bind(limit)
@@ -243,6 +246,83 @@ impl Database {
         transaction.commit().await?;
         Ok(())
     }
+}
+
+/// What a row of `watch_progress` becomes when another row of the same episode is put on it:
+/// the newer one says where the episode stands, a watched mark is never lost and keeps the
+/// earlier time, and what only one of the two knows is kept. A row that adds nothing changes
+/// nothing.
+macro_rules! merged_on_conflict {
+    () => {
+        " ON CONFLICT (anilist_id, episode) DO UPDATE SET
+           position_s = CASE WHEN excluded.updated_at > updated_at
+                             THEN excluded.position_s ELSE position_s END,
+           duration_s = CASE WHEN excluded.updated_at > updated_at
+                             THEN coalesce(excluded.duration_s, duration_s)
+                             ELSE coalesce(duration_s, excluded.duration_s) END,
+           mode = CASE WHEN excluded.updated_at > updated_at
+                       THEN coalesce(excluded.mode, mode)
+                       ELSE coalesce(mode, excluded.mode) END,
+           watched = max(watched, excluded.watched),
+           watched_at = min(coalesce(watched_at, excluded.watched_at),
+                            coalesce(excluded.watched_at, watched_at)),
+           updated_at = max(updated_at, excluded.updated_at)
+         WHERE excluded.updated_at > updated_at
+            OR excluded.watched > watched
+            OR excluded.watched_at < watched_at
+            OR (watched_at IS NULL AND excluded.watched_at IS NOT NULL)
+            OR (duration_s IS NULL AND excluded.duration_s IS NOT NULL)
+            OR (mode IS NULL AND excluded.mode IS NOT NULL)"
+    };
+}
+pub(crate) use merged_on_conflict;
+
+/// Puts a row of an export on what is here. Whether anything changed, and whether the episode
+/// is watched only since.
+pub(crate) async fn merge_progress(
+    connection: &mut SqliteConnection,
+    row: &FileProgress,
+    now: i64,
+) -> Result<(bool, bool), sqlx::Error> {
+    let episode = EpisodeNumber(row.episode.clone());
+    let was_watched: Option<bool> = sqlx::query_scalar(
+        "SELECT watched FROM watch_progress WHERE anilist_id = ? AND episode = ?",
+    )
+    .bind(row.anilist_id)
+    .bind(&episode.0)
+    .fetch_optional(&mut *connection)
+    .await?;
+    // A time that has not come yet is from a clock that runs ahead: what is new here counts
+    // as of now, and nothing that is here gives way to it.
+    let updated_at = match row.updated_at {
+        at if at <= now => at,
+        _ if was_watched.is_none() => now,
+        _ => 0,
+    };
+    // A mark without its time was set when the row was last changed.
+    let watched_at = row
+        .watched
+        .then(|| row.watched_at.unwrap_or(row.updated_at).min(now));
+    let result = sqlx::query(concat!(
+        "INSERT INTO watch_progress
+           (anilist_id, episode, episode_sort, position_s, duration_s, watched, watched_at, mode,
+            updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        merged_on_conflict!()
+    ))
+    .bind(row.anilist_id)
+    .bind(&episode.0)
+    .bind(episode.sort_value())
+    .bind(row.position_s)
+    .bind(row.duration_s)
+    .bind(row.watched)
+    .bind(watched_at)
+    .bind(row.mode.map(|mode| mode_name(Some(mode))))
+    .bind(updated_at)
+    .execute(connection)
+    .await?;
+    let newly_watched = row.watched && was_watched != Some(true);
+    Ok((result.rows_affected() > 0, newly_watched))
 }
 
 /// Whether the mark is new. A second time keeps the time of the first. `mode` is None for a

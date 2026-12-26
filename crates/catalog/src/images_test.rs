@@ -135,7 +135,7 @@ async fn a_request_that_waited_while_its_show_was_removed_stores_nothing() {
         while Arc::strong_count(&download) < 3 {
             tokio::task::yield_now().await;
         }
-        database.remove_show(id).await.unwrap();
+        database.forget_flagged(id, 2).await.unwrap();
         drop(held);
     };
     let (picture, ()) = tokio::join!(images.get(route), removal);

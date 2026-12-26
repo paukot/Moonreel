@@ -27,6 +27,8 @@ fn open(folder: &Path) -> AppState {
     // The lists are the catalog's to name. A test asks nobody.
     state.start_catalog(folder.join("images"), &Overrides::default());
     state.catalog().unwrap().set_http(None);
+    // Never the history of the one who runs the tests.
+    state.start_history(folder.join("ani-hsts"));
     state
 }
 
@@ -130,4 +132,74 @@ fn an_entry_is_changed_field_by_field_and_listed_with_it() {
         list.entries[0].entry.started_on.as_deref(),
         Some("2026-03-04")
     );
+}
+
+#[test]
+fn a_mark_set_by_hand_reaches_the_history_of_ani_cli() {
+    let folder = TempDir::new().unwrap();
+    let state = open(folder.path());
+    let settings = state.settings_store().unwrap();
+    block_on(settings.set("library.anicli_writeback", &json!(true))).unwrap();
+    let file = folder.path().join("ani-hsts");
+    std::fs::write(&file, "1\tal:7\tPaper Harbour\n").unwrap();
+    // The show has no source and no name from AniList but the title of an import.
+    let history = state.anicli_history().unwrap();
+    block_on(history.import(true, 2_000_000_000)).unwrap();
+
+    let next = episodes(&["2", "3"]);
+    assert!(block_on(super::set_watched(&state, SHOW, &next, true)).unwrap());
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "3\tal:7\tPaper Harbour\n"
+    );
+
+    // A mark that is taken away leaves the history as it is.
+    block_on(super::set_watched(&state, SHOW, &next, false)).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "3\tal:7\tPaper Harbour\n"
+    );
+}
+
+#[test]
+fn a_mark_set_by_hand_never_takes_the_history_of_ani_cli_back() {
+    let folder = TempDir::new().unwrap();
+    let state = open(folder.path());
+    let settings = state.settings_store().unwrap();
+    block_on(settings.set("library.anicli_writeback", &json!(true))).unwrap();
+    let file = folder.path().join("ani-hsts");
+    std::fs::write(&file, "10\tal:7\tPaper Harbour\n").unwrap();
+    let history = state.anicli_history().unwrap();
+    block_on(history.import(true, 2_000_000_000)).unwrap();
+    block_on(super::set_watched(&state, SHOW, &episodes(&["4"]), false)).unwrap();
+
+    // Episode 4 was left out, and is marked afterwards.
+    assert!(block_on(super::set_watched(&state, SHOW, &episodes(&["4"]), true)).unwrap());
+
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "10\tal:7\tPaper Harbour\n"
+    );
+}
+
+#[test]
+fn a_library_written_to_a_file_is_read_into_another_one() {
+    let folder = TempDir::new().unwrap();
+    let from = open(folder.path());
+    block_on(super::set_watched(&from, SHOW, &episodes(&["1"]), true)).unwrap();
+    let file = folder.path().join("library.json");
+
+    let written = block_on(super::export(&from, file.clone())).unwrap();
+    assert_eq!((written.shows, written.history), (1, 0));
+    assert_eq!(written.file, file.display().to_string());
+
+    let other = TempDir::new().unwrap();
+    let into = open(other.path());
+    let summary = block_on(super::import(&into, file)).unwrap();
+    assert_eq!((summary.added, summary.episodes), (1, 1));
+    assert_eq!(entry(&into).unwrap().progress, 1);
+
+    let gone = folder.path().join("nothing.json");
+    let refused = block_on(super::import(&into, gone)).unwrap_err();
+    assert_eq!(refused.code, "library.import_unreadable");
 }

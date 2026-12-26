@@ -10,6 +10,7 @@ use ts_rs::TS;
 
 use crate::progress::{put_mark, remove_mark};
 use crate::settings::Settings;
+use crate::shows::not_flagged;
 use crate::{Database, StorageError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, sqlx::Type)]
@@ -133,14 +134,16 @@ impl Database {
 
     /// The shows on the Planning list of which nothing was watched, the last changed first.
     pub async fn planned_shows(&self) -> Result<Vec<AnilistId>, StorageError> {
-        let ids: Vec<u32> = sqlx::query_scalar(
+        let ids: Vec<u32> = sqlx::query_scalar(concat!(
             "SELECT l.anilist_id FROM library_entries AS l
-             WHERE l.status = 'planning' AND l.progress = 0
-               AND NOT EXISTS (SELECT 1 FROM watch_progress AS p
-                               WHERE p.anilist_id = l.anilist_id
-                                 AND (p.watched OR p.position_s > 0))
-             ORDER BY l.updated_at DESC, l.anilist_id",
-        )
+                 WHERE l.status = 'planning' AND l.progress = 0
+                   AND NOT EXISTS (SELECT 1 FROM watch_progress AS p
+                                   WHERE p.anilist_id = l.anilist_id
+                                     AND (p.watched OR p.position_s > 0))
+                   AND ",
+            not_flagged!("l.anilist_id"),
+            " ORDER BY l.updated_at DESC, l.anilist_id"
+        ))
         .fetch_all(self.reader())
         .await?;
         Ok(ids.into_iter().map(AnilistId).collect())
@@ -224,10 +227,13 @@ impl Database {
         // One state of the database for both.
         let mut reader = self.reader().begin().await?;
         let mut counts = LibraryCounts::default();
-        let counted: Vec<(LibraryStatus, u32)> =
-            sqlx::query_as("SELECT status, count(*) FROM library_entries GROUP BY status")
-                .fetch_all(&mut *reader)
-                .await?;
+        let counted: Vec<(LibraryStatus, u32)> = sqlx::query_as(concat!(
+            "SELECT status, count(*) FROM library_entries WHERE ",
+            not_flagged!("anilist_id"),
+            " GROUP BY status"
+        ))
+        .fetch_all(&mut *reader)
+        .await?;
         for (status, count) in counted {
             *match status {
                 LibraryStatus::Watching => &mut counts.watching,
@@ -237,13 +243,14 @@ impl Database {
                 LibraryStatus::Dropped => &mut counts.dropped,
             } = count;
         }
-        let rows = sqlx::query(
+        let rows = sqlx::query(concat!(
             "SELECT l.*, (SELECT max(p.updated_at) FROM watch_progress AS p
                           WHERE p.anilist_id = l.anilist_id
                             AND (p.watched OR p.position_s > 0)) AS last_watched_at
-             FROM library_entries AS l WHERE l.status = ?
-             ORDER BY l.created_at DESC, l.anilist_id",
-        )
+             FROM library_entries AS l WHERE l.status = ? AND ",
+            not_flagged!("l.anilist_id"),
+            " ORDER BY l.created_at DESC, l.anilist_id"
+        ))
         .bind(status)
         .fetch_all(&mut *reader)
         .await?;
@@ -474,9 +481,49 @@ pub(crate) async fn is_complete(
     })
 }
 
+/// Two entries of one show as one, as a change of its ID and an import of a library need it.
+/// The first one says what both say differently; what it does not say comes from the other.
+pub(crate) fn merged(first: LibraryEntry, other: LibraryEntry) -> LibraryEntry {
+    LibraryEntry {
+        status: first.status,
+        progress: first.progress.max(other.progress),
+        score: first.score.or(other.score),
+        // Text, but ISO dates sort like dates.
+        started_on: match (first.started_on, other.started_on) {
+            (Some(one), Some(two)) => Some(one.min(two)),
+            (one, two) => one.or(two),
+        },
+        finished_on: first.finished_on.or(other.finished_on),
+        rewatches: first.rewatches.max(other.rewatches),
+        notes: match (first.notes, other.notes) {
+            (Some(one), Some(two)) => Some(joined(one, two)),
+            (one, two) => one.or(two),
+        },
+        created_at: first.created_at.min(other.created_at),
+        updated_at: first.updated_at,
+    }
+}
+
+/// Both were written by the user, so neither is thrown away. A note that already holds the
+/// other as paragraphs of its own stays as it is, so that joining again adds nothing.
+fn joined(one: String, two: String) -> String {
+    let holds =
+        |whole: &str, part: &str| format!("\n\n{whole}\n\n").contains(&format!("\n\n{part}\n\n"));
+    if holds(&one, &two) {
+        one
+    } else if holds(&two, &one) {
+        two
+    } else {
+        format!("{one}\n\n{two}")
+    }
+}
+
 /// Whether the text is a date of the calendar, written as YYYY-MM-DD: SQLite gives a day
 /// that does not exist as another one.
-async fn is_date(connection: &mut SqliteConnection, text: &str) -> Result<bool, sqlx::Error> {
+pub(crate) async fn is_date(
+    connection: &mut SqliteConnection,
+    text: &str,
+) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar("SELECT date(?1) IS ?1")
         .bind(text)
         .fetch_one(connection)

@@ -2,7 +2,7 @@
 // The app as a whole: what the shell shows, where it goes and what it tells the host.
 import { emit } from '@tauri-apps/api/event';
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18next from 'i18next';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -203,7 +203,13 @@ it('gives the host its texts once the language is known', async () => {
   openApp();
 
   // As they are written: the host fills the placeholders.
-  const map = { 'host.mpv.next_countdown': expect.stringContaining('{{seconds}}') as string };
+  const map = {
+    'host.mpv.next_countdown': expect.stringContaining('{{seconds}}') as string,
+    'host.dialog.export': 'Export library',
+    'host.dialog.import': 'Import library',
+    'host.dialog.library_file': 'Moonreel library',
+    'host.dialog.all_files': 'All files',
+  };
   await waitFor(() => expect(sent).toHaveBeenCalledWith({ map }));
 });
 
@@ -253,7 +259,7 @@ it('reaches the rail, the search field and the action of the screen with Tab, in
   openApp('/downloads/queue');
   await heading('Downloads');
 
-  for (const name of ['Home', 'Search', 'Watchlist', 'History']) {
+  for (const name of ['Home', 'Search', 'Watchlist', 'History', 'Settings']) {
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole('link', { name }));
   }
@@ -403,4 +409,21 @@ it('holds the chosen theme and size in the gallery, and gives them back on leavi
 
   await act(() => router.navigate('/search'));
   await waitFor(() => expect([root.theme, root.input]).toEqual(['dark', undefined]));
+});
+
+it('adds nothing to the history for a click on the rail at a page of that screen', async () => {
+  installMocks();
+  const user = userEvent.setup();
+  const router = openApp('/');
+  await heading('Home');
+  const rail = screen.getByRole('navigation', { name: 'Main' });
+  await user.click(within(rail).getByRole('link', { name: 'Settings' }));
+  const page = await screen.findByRole('heading', { level: 2, name: 'Library' });
+
+  await user.click(within(rail).getByRole('link', { name: 'Settings' }));
+
+  // The page is not built anew, and one step back leaves Settings.
+  expect(screen.getByRole('heading', { level: 2, name: 'Library' })).toBe(page);
+  await act(() => router.navigate(-1));
+  expect(router.state.location.pathname).toBe('/');
 });

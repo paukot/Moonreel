@@ -8,8 +8,8 @@ use std::sync::Arc;
 use moonreel_engine::service::EngineService;
 use moonreel_player::mpv::{Mpv, MpvParts, MpvSettings};
 use moonreel_player::{Player, PlayerEvent, PlayerParts, Progress};
-use moonreel_storage::Database;
 use moonreel_storage::settings::SettingsStore;
+use moonreel_storage::{AnicliHistory, Database};
 use moonreel_tools::discovery::Discovery;
 use moonreel_tools::process::Processes;
 use moonreel_tools::users_env::users_env;
@@ -36,6 +36,7 @@ pub fn start(
     processes: Processes,
     database: Database,
     settings: Arc<SettingsStore>,
+    history: Arc<AnicliHistory>,
     places: Places,
 ) -> (Player, Events) {
     let for_mpv = settings.clone();
@@ -50,7 +51,11 @@ pub fn start(
     Player::start(PlayerParts {
         engine,
         ports: vec![Arc::new(mpv)],
-        store: Arc::new(Progress { database, settings }),
+        store: Arc::new(Progress {
+            database,
+            settings,
+            history,
+        }),
     })
 }
 
@@ -68,7 +73,10 @@ pub fn forward_events(app: &AppHandle, player: &Player, mut told: Events) {
             let _ = match event {
                 PlayerEvent::NextOffer(offer) => second.emit(NEXT_OFFER_EVENT, offer),
                 PlayerEvent::LibraryChanged(anilist_id) => {
-                    second.emit(LIBRARY_CHANGED_EVENT, LibraryChanged { anilist_id })
+                    let changed = LibraryChanged {
+                        anilist_id: Some(anilist_id),
+                    };
+                    second.emit(LIBRARY_CHANGED_EVENT, changed)
                 }
                 PlayerEvent::Toast(toast) => second.emit(TOAST_EVENT, toast),
             };

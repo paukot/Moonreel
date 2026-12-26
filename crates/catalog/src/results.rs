@@ -109,11 +109,11 @@ impl Missing {
         entries
     }
 
-    fn is_adult(&self, id: AnilistId) -> Option<bool> {
+    pub(crate) fn is_adult(&self, id: AnilistId) -> Option<bool> {
         self.entries().get(&id).map(|(_, adult)| *adult)
     }
 
-    fn learn(&self, asked: &[AnilistId], found: &ShowsById) {
+    pub(crate) fn learn(&self, asked: &[AnilistId], found: &ShowsById) {
         let now = Instant::now();
         let mut entries = self.entries();
         for id in asked {
@@ -195,6 +195,8 @@ impl Catalog {
 
         let mut cached = HashMap::new();
         let mut unknown = Vec::new();
+        // Flagged in an earlier run: it stays hidden until AniList says otherwise.
+        let mut flagged = HashSet::new();
         for id in results.iter().filter_map(|result| result.anilist_id) {
             if cached.contains_key(&id) || unknown.contains(&id) {
                 continue;
@@ -209,6 +211,8 @@ impl Catalog {
             }
             if let Some(stored) = stored {
                 cached.insert(id, stored.data);
+            } else if or_default(self.database.is_flagged(id).await) {
+                flagged.insert(id);
             }
         }
         let mut seen = HashSet::new();
@@ -253,7 +257,8 @@ impl Catalog {
             .iter()
             .map(|result| {
                 if let Some(id) = result.anilist_id {
-                    let hidden = self.missing.is_adult(id) == Some(true);
+                    let hidden = self.missing.is_adult(id) == Some(true)
+                        || (flagged.contains(&id) && !cached.contains_key(&id));
                     let show = cached.get(&id).filter(|_| !hidden);
                     return MatchedResult {
                         outcome: if hidden {

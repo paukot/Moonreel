@@ -192,6 +192,32 @@ async fn old_rows_go_except_stubs_and_shows_of_the_user() {
 }
 
 #[tokio::test]
+async fn a_flagged_show_that_nothing_names_keeps_its_flag_until_it_is_old() {
+    let (_folder, database) = database().await;
+    // No list loses a show that none had.
+    assert!(!database.forget_flagged(SHOW, 100).await.unwrap());
+    assert!(database.is_flagged(SHOW).await.unwrap());
+    assert_eq!(database.show_title(SHOW).await.unwrap(), None);
+    // The source names it later, and nothing of the user's does yet.
+    let found = SourceShow {
+        source_ref: SourceRef {
+            provider: "made-up".into(),
+            kind: SourceRefKind::Bridge { token: "t".into() },
+        },
+        title: "Stub".into(),
+        anilist_id: Some(SHOW),
+        local_id: None,
+        mal_id: None,
+    };
+    database.remember_shows(&[found], 1).await.unwrap();
+    assert!(database.is_flagged(SHOW).await.unwrap());
+
+    assert_eq!(database.prune_shows(100).await.unwrap(), 0);
+    assert_eq!(database.prune_shows(101).await.unwrap(), 1);
+    assert!(!database.is_flagged(SHOW).await.unwrap());
+}
+
+#[tokio::test]
 async fn a_row_that_a_list_brought_again_is_not_old() {
     let (_folder, database) = database().await;
     database.put_show(&show(SHOW), 100).await.unwrap();

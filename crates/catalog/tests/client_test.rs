@@ -365,3 +365,33 @@ async fn a_check_sends_one_small_request_that_says_whether_anilist_is_reached() 
 
     assert!(reach.has_changed().unwrap() && *reach.borrow_and_update());
 }
+
+/// Whether the client has said that AniList answers again, and nobody has heard it yet.
+async fn woken(client: &AnilistClient) -> bool {
+    tokio::select! {
+        biased;
+        () = client.recovered() => true,
+        () = std::future::ready(()) => false,
+    }
+}
+
+#[tokio::test]
+async fn the_first_answer_after_a_failure_is_told_once_and_a_failure_never() {
+    let world = World::new().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(500))
+        .up_to_n_times(2)
+        .mount(&world.server)
+        .await;
+    world.answers(json!({ "GenreCollection": [] })).await;
+    let client = client(&world);
+
+    for _ in 0..2 {
+        client.check().await.unwrap_err();
+        assert!(!woken(&client).await);
+    }
+    client.check().await.unwrap();
+    assert!(woken(&client).await);
+    client.check().await.unwrap();
+    assert!(!woken(&client).await);
+}

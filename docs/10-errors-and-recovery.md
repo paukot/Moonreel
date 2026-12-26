@@ -167,7 +167,10 @@ the app itself stopped, such as a search replaced by a newer one.
 | `storage.corrupt` | | Moonreel's database is damaged. | [Restore backup], [Start fresh] (the damaged file is kept beside it) |
 | `storage.io` | | Could not read or write Moonreel's data. | Free-space and permission hints |
 | `library.import_invalid` | | That file is not a Moonreel library export. | None |
-| `library.export_failed` | `path` | Could not write the export file. | Choose another place |
+| `library.import_newer` | | That file is from a newer Moonreel. Update Moonreel to import it. | None |
+| `library.import_unreadable` | | That file could not be read. | None |
+| `library.export_failed` | `path` | Could not write {path}. Choose another place. | Choose another place |
+| `library.anicli_unreadable` | `path` | Could not read ani-cli's history at {path}. | Retry |
 | `app.setting_invalid` | `key` | That value is not allowed. | Inline, next to the control |
 | `app.internal` | | Something went wrong inside Moonreel. | [Export diagnostics] |
 

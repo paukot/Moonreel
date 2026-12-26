@@ -30,6 +30,11 @@ needs mpv.
   private notes.
 - History lists what you watched by day. Play an episode again from there in the version you
   watched it in, remove a single row, or clear it and choose what is kept.
+- The Settings screen has its first page, Library. Save your library to a file, and import it on
+  another computer. An import only adds: what is already there stays, and importing the same file
+  twice changes nothing.
+- Import what you watched with ani-cli. Moonreel shows first what it would add, and leaves
+  ani-cli's own history as it is.
 - Mark episodes as watched or unwatched, one at a time, several together or all up to one.
 - Long episode lists are split into ranges, and you can jump to an episode by its number.
 - When Moonreel took a result for the wrong show, the first play corrects it, says so, and

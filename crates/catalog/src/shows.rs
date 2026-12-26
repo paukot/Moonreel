@@ -11,7 +11,7 @@ use moonreel_storage::{ShowData, StoredShow, StoredSource};
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::anilist::{AnilistClient, Priority};
+use crate::anilist::{AnilistClient, PAGE, Priority};
 use crate::{Catalog, CatalogError};
 
 const HOUR: Duration = Duration::from_secs(3600);
@@ -137,16 +137,69 @@ impl Catalog {
         }
         match anilist.detail(id, Priority::Visible).await? {
             Some(show) => self.database.put_show(&show, unix_now()).await?,
-            None => self.forget_adult(id).await?,
+            None => {
+                self.forget_adult(id).await?;
+            }
         }
         Ok(())
     }
 
-    /// Of a show that is flagged as adult nothing is kept, also not what was there before.
-    pub(crate) async fn forget_adult(&self, id: AnilistId) -> Result<(), CatalogError> {
-        self.database.remove_show(id).await?;
-        self.images.forget(id).await?;
+    /// Says that the library may name shows that are not described yet.
+    pub fn shows_added(&self) {
+        self.added.notify_one();
+    }
+
+    /// Asks about the shows that are not described: at once, after shows have been added, and
+    /// when AniList answers again after a request that failed. It does not end, and it is for one task, so that the same
+    /// is never asked twice at once. `told` is called when the lists show something else.
+    pub async fn keep_described(&self, told: impl Fn()) {
+        loop {
+            if self.fetch_missing().await {
+                told();
+            }
+            tokio::select! {
+                () = self.added.notified() => {}
+                () = self.anilist.recovered() => {}
+            }
+        }
+    }
+
+    /// Asks AniList, in the background, for the shows the library names that it has not
+    /// described: an import brings them in with a title at most. Whether the lists show
+    /// something else by this. What cannot be asked now stays to be asked.
+    pub async fn fetch_missing(&self) -> bool {
+        let mut changed = false;
+        if let Err(error) = self.ask_for_missing(&mut changed).await {
+            tracing::info!(%error, "shows of the library are not described yet");
+        }
+        changed
+    }
+
+    async fn ask_for_missing(&self, changed: &mut bool) -> Result<(), CatalogError> {
+        let mut unknown = self.database.shows_to_fetch().await?;
+        // A flagged one has its marked row already.
+        unknown.retain(|id| self.missing.is_adult(*id).is_none());
+        // A page at a time, so that what has come stays when a later request fails.
+        for ids in unknown.chunks(PAGE) {
+            let found = self.anilist.by_ids(ids, Priority::Background).await?;
+            self.missing.learn(ids, &found);
+            self.database
+                .put_listed_shows(&found.shows, unix_now())
+                .await?;
+            *changed |= !found.shows.is_empty();
+            for id in found.adult {
+                *changed |= self.forget_adult(id).await?;
+            }
+        }
         Ok(())
+    }
+
+    /// What is done wherever AniList is found to flag a show as adult. Whether the lists have
+    /// lost a show by it.
+    pub(crate) async fn forget_adult(&self, id: AnilistId) -> Result<bool, CatalogError> {
+        let left = self.database.forget_flagged(id, unix_now()).await?;
+        self.images.forget(id).await?;
+        Ok(left)
     }
 
     /// What is done at start: rows and files that nothing uses are removed.

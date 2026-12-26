@@ -9,8 +9,17 @@ use moonreel_catalog::{Catalog, CatalogParts};
 use moonreel_common::http::HttpClient;
 use moonreel_storage::Database;
 use moonreel_storage::settings::SettingsStore;
+use tauri::{AppHandle, Manager};
 
 use crate::overrides::Overrides;
+use crate::state::AppState;
+
+/// Has AniList asked about the shows that an import left with a title at most.
+pub fn describe_new_shows(app: &AppHandle) {
+    if let Ok(catalog) = app.state::<AppState>().catalog() {
+        catalog.shows_added();
+    }
+}
 
 /// The catalog, and where this run may ask.
 pub struct Listings {

@@ -6,11 +6,12 @@ use moonreel_catalog::HistoryPage;
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::AnilistId;
 use moonreel_common::time::unix_now;
-use moonreel_storage::{HistoryCursor, HistoryScope};
+use moonreel_storage::{AnicliImport, HistoryCursor, HistoryScope};
 use serde::Deserialize;
 use tauri::{AppHandle, State};
 use ts_rs::TS;
 
+use crate::catalog::describe_new_shows;
 use crate::error::guarded;
 use crate::events::library_changed;
 use crate::state::AppState;
@@ -162,6 +163,25 @@ pub async fn history_clear(
     scope: ClearScope,
 ) -> Result<(), CommandError> {
     guarded(clear(&state, scope)).await
+}
+
+/// Takes ani-cli's history into the library, or with `preview` only says what that would do.
+#[tauri::command]
+pub async fn history_import_anicli(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    preview: bool,
+) -> Result<AnicliImport, CommandError> {
+    guarded(async {
+        let history = state.anicli_history()?;
+        let done = history.import(!preview, unix_now()).await?;
+        if !preview {
+            library_changed(&app, None);
+            describe_new_shows(&app);
+        }
+        Ok(done)
+    })
+    .await
 }
 
 /// Takes a show out of Continue watching until it is watched again.
