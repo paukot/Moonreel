@@ -23,16 +23,19 @@ function isDay(text: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(day.getTime()) && day.toISOString().startsWith(text);
 }
 
+/**
+ * Whether a field holds text it cannot give, such as half a date. It is asked for each field,
+ * touched or not: one that was empty stays empty, and so tells of no change.
+ */
+const unreadable = (field: HTMLInputElement | null) => field?.validity.badInput === true;
+
 /** What was typed into a date field: the day, null for none, or undefined for neither. */
-function day(field: HTMLInputElement | null, text: string): string | null | undefined {
-  // A date field gives no text for half a date, and says so here.
-  if (field?.validity.badInput) return undefined;
+function day(text: string): string | null | undefined {
   if (text === '') return null;
   return isDay(text) ? text : undefined;
 }
 
-function times(field: HTMLInputElement | null, text: string): number | undefined {
-  if (field?.validity.badInput) return undefined;
+function times(text: string): number | undefined {
   const count = Number(text);
   return /^\d*$/.test(text) && count <= MOST_REWATCHES ? count : undefined;
 }
@@ -60,12 +63,16 @@ export function ScoreDatesDialog({
   entry: LibraryState;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSave: (patch: LibraryPatch) => void;
+  /** Whether it was stored. Who calls says why not. */
+  onSave: (patch: LibraryPatch) => Promise<boolean>;
   returnFocus?: DialogProps['returnFocus'];
 }) {
   const { t, i18n } = useTranslation(['library', 'common']);
   const [draft, setDraft] = useState<Draft>({});
   const [errors, setErrors] = useState<Errors>({});
+  const [saving, setSaving] = useState(false);
+  // A dialog that was left while it saved has nothing to close any more.
+  const left = useRef(false);
   const startedField = useRef<HTMLInputElement>(null);
   const finishedField = useRef<HTMLInputElement>(null);
   const rewatchesField = useRef<HTMLInputElement>(null);
@@ -84,42 +91,47 @@ export function ScoreDatesDialog({
   const finished = draft.finished ?? entry.finished_on ?? '';
   const rewatches = draft.rewatches ?? String(entry.rewatches);
 
-  function save() {
+  async function save() {
     const patch: LibraryPatch = {};
     const wrong: Errors = {};
     if (draft.score !== undefined) patch.score = draft.score;
-    if (draft.started !== undefined) {
-      const typed = day(startedField.current, draft.started);
-      if (typed === undefined) wrong.started = true;
-      else patch.started_on = typed;
+    const dates = [
+      ['started', 'started_on', startedField],
+      ['finished', 'finished_on', finishedField],
+    ] as const;
+    for (const [name, key, field] of dates) {
+      const drafted = draft[name];
+      const typed = unreadable(field.current) ? undefined : drafted === undefined ? undefined : day(drafted);
+      if (typed !== undefined) patch[key] = typed;
+      else if (unreadable(field.current) || drafted !== undefined) wrong[name] = true;
     }
-    if (draft.finished !== undefined) {
-      const typed = day(finishedField.current, draft.finished);
-      if (typed === undefined) wrong.finished = true;
-      else patch.finished_on = typed;
-    }
-    if (draft.rewatches !== undefined) {
-      const typed = times(rewatchesField.current, draft.rewatches);
-      if (typed === undefined) wrong.rewatches = true;
-      else patch.rewatches = typed;
-    }
+    const count = draft.rewatches === undefined ? undefined : times(draft.rewatches);
+    if (unreadable(rewatchesField.current) || (draft.rewatches !== undefined && count === undefined)) {
+      wrong.rewatches = true;
+    } else if (count !== undefined) patch.rewatches = count;
     if (draft.notes !== undefined) patch.notes = draft.notes.trim() ? draft.notes : null;
     setErrors(wrong);
     if (Object.keys(wrong).length) return;
-    onOpenChange(false);
-    if (Object.keys(patch).length) onSave(patch);
+    if (!Object.keys(patch).length) return onOpenChange(false);
+    setSaving(true);
+    const stored = await onSave(patch);
+    setSaving(false);
+    if (stored && !left.current) onOpenChange(false);
   }
 
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => {
+        left.current = !next;
+        onOpenChange(next);
+      }}
       title={t('score.title')}
       returnFocus={returnFocus}
       actions={
         <>
           <DialogClose render={<Button />}>{t('common:cancel')}</DialogClose>
-          <Button variant="primary" onClick={save}>
+          <Button variant="primary" loading={saving} onClick={() => void save()}>
             {t('score.save')}
           </Button>
         </>

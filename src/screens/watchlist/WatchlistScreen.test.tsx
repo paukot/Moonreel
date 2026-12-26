@@ -113,7 +113,7 @@ it('draws the shapes of the view that is loading', async () => {
   });
   open(undefined, {
     library_list: (args) =>
-      (args as Parameters<typeof library_list>[0]).filter.status === 'watching'
+      (args as { filter: { status: string } }).filter.status === 'watching'
         ? library_list(args)
         : new Promise(() => {}),
   });
@@ -290,6 +290,77 @@ it('takes a score away, and says which field it cannot read', async () => {
   await user.click(within(dialog).getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(saved.mock.calls).toEqual([[31, { score: null, started_on: null, rewatches: 2 }]]);
+});
+
+/** Opens "Score and dates" of a show of the list. */
+const scoring = async (user: ReturnType<typeof userEvent.setup>, title: string) => {
+  await user.click(within(await menu(title)).getByRole('menuitem', { name: 'Score and dates…' }));
+  return screen.findByRole('dialog', { name: 'Score and dates' });
+};
+const save = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Save' });
+
+it.each(['Started', 'Finished'])('says that half a date in an empty "%s" is not one', async (label) => {
+  const saved = vi.spyOn(commands, 'library_set_entry');
+  open();
+  const user = userEvent.setup();
+  const dialog = await scoring(user, 'Salt Road');
+  const field = within(dialog).getByLabelText<HTMLInputElement>(label);
+  expect(field.value).toBe('');
+  // Some parts of a date filled in: the field still gives no text, and so tells of no change.
+  Object.defineProperty(field, 'validity', { value: { badInput: true } });
+
+  await user.click(save(dialog));
+
+  expect(within(dialog).getByRole('alert').textContent).toContain('Write a full date, or clear the field.');
+  expect(saved).not.toHaveBeenCalled();
+});
+
+it('stays open with what was typed until the save has worked', async () => {
+  let fail = () => {};
+  const saved = vi.fn(
+    () =>
+      new Promise((_, reject) => {
+        fail = () => reject({ code: 'storage.io', retryable: true });
+      }),
+  );
+  open(undefined, { library_set_entry: saved });
+  const user = userEvent.setup();
+  const dialog = await scoring(user, 'Salt Road');
+  const notes = within(dialog).getByRole<HTMLTextAreaElement>('textbox', { name: 'Notes' });
+  await user.type(notes, 'The tide tables.');
+
+  save(dialog).focus();
+  await user.keyboard('{Enter}{Enter}');
+
+  await waitFor(() => expect(save(dialog).getAttribute('aria-busy')).toBe('true'));
+  expect(saved).toHaveBeenCalledTimes(1);
+
+  await act(async () => fail());
+
+  expect(await screen.findAllByText('Data not accessible')).not.toEqual([]);
+  expect(screen.getByRole('dialog')).toBe(dialog);
+  expect([notes.value, save(dialog).getAttribute('aria-busy')]).toEqual(['The tide tables.', null]);
+});
+
+it('can be left while a save is under way, which then leaves the next opening alone', async () => {
+  let finish = () => {};
+  open(undefined, {
+    library_set_entry: () =>
+      new Promise<null>((resolve) => {
+        finish = () => resolve(null);
+      }),
+  });
+  const user = userEvent.setup();
+  const first = await scoring(user, 'Salt Road');
+  await user.type(within(first).getByRole('textbox', { name: 'Notes' }), 'x');
+  await user.click(save(first));
+
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  const second = await scoring(user, 'Salt Road');
+  await act(async () => finish());
+
+  expect(screen.getByRole('dialog')).toBe(second);
 });
 
 it('says of an empty list that nothing is there, and leads to Search', async () => {

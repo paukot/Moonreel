@@ -52,7 +52,7 @@
     "rewatches": "Times rewatched",
     "notes": "Notes",
     "notes_hint": "Kept only on this computer.",
-    "wrong_date": "Write a full date, as year-month-day.",
+    "wrong_date": "Write a full date, or clear the field.",
     "wrong_count": "Write a whole number from 0 to {{most}}.",
     "save": "Save"
   }

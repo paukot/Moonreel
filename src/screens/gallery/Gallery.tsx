@@ -74,7 +74,7 @@ function ScoreDates({ title }: { title: string }) {
         }}
         open={open}
         onOpenChange={setOpen}
-        onSave={() => {}}
+        onSave={() => Promise.resolve(true)}
       />
     </>
   );

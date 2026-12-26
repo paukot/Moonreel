@@ -53,9 +53,11 @@ export function useShowActions(show: WantedShow) {
     else void navigate(showPath(show), { state: { checkMatch: true } });
   }
 
-  async function keep(change: (id: AnilistId) => Promise<unknown>): Promise<void> {
+  /** Whether it was kept. The user is told why not. */
+  async function keep(change: (id: AnilistId) => Promise<unknown>): Promise<boolean> {
     try {
       await change(await identified());
+      return true;
     } catch (error) {
       const failed = toIpcError(error);
       const { title, body } = errorText(failed);
@@ -71,15 +73,16 @@ export function useShowActions(show: WantedShow) {
             }
           : undefined;
       const toast: string = showToast({ level: 'danger', title, message: body, action });
+      return false;
     }
   }
 
-  const change = (patch: LibraryPatch) => void keep((id) => commands.library_set_entry(id, patch));
+  const change = (patch: LibraryPatch) => keep((id) => commands.library_set_entry(id, patch));
 
   return {
     identifying,
     change,
-    setStatus: (status: LibraryStatus) => change({ status }),
+    setStatus: (status: LibraryStatus) => void change({ status }),
     remove: (forgetProgress: boolean) =>
       void keep((id) => commands.library_remove(id, { forget_progress: forgetProgress })),
     mark: (episodes: EpisodeNumber[], watched: boolean) =>
