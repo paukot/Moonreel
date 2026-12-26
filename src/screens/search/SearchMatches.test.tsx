@@ -8,6 +8,7 @@ import type { MatchedResults } from '../../api/bindings/MatchedResults';
 import type { SourceShow } from '../../api/bindings/SourceShow';
 import { installMocks } from '../../api/mocks';
 import { matchFixture } from '../../api/mocks/catalog';
+import { searchFixture } from '../../api/mocks/engine';
 import { scenario } from '../../api/mocks/scenarios';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
@@ -300,4 +301,26 @@ it('moves nobody who has gone elsewhere while a guess is confirmed', async () =>
   await answer();
 
   expect(router.state.location.pathname).toBe('/history');
+});
+
+it('counts the tries anew when a list comes back on the same screen', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const asked = vi.fn(({ results }: Record<string, unknown>) => partly(results as SourceShow[]));
+  // Each query has a list of its own.
+  installMocks({
+    catalog_match_results: asked,
+    engine_search: ({ query }) => searchFixture.map((show) => ({ ...show, title: `${show.title} (${String(query)})` })),
+  });
+  const router = openApp('/search?q=lantern');
+  const visit = async (go: () => void | Promise<void>) => {
+    await act(go);
+    await cards();
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+  };
+  await visit(() => {});
+  await visit(() => router.navigate('/search?q=other'));
+  await visit(() => router.navigate(-1));
+
+  // Twice for each of the three visits.
+  expect(asked).toHaveBeenCalledTimes(6);
 });

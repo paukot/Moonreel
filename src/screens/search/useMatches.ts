@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What AniList has for each result of a search (docs/02, Search; docs/08, Rate limit).
 import { hashKey, type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { MatchedResult } from '../../api/bindings/MatchedResult';
 import type { SourceShow } from '../../api/bindings/SourceShow';
 import { commands } from '../../api/commands';
@@ -50,13 +50,17 @@ export function useMatches(results: SourceShow[] | undefined): (MatchedResult | 
   const asked = results?.map(about) ?? [];
   const queryKey = [NAME, asked];
   const hash = hashKey(queryKey);
-  // The calls of this visit, for each list it has shown.
-  const [visit] = useState(() => new Map<string, { made: number; paused: number }>());
+  // The calls made for the list on screen, and the pauses it waited out.
+  const [counted] = useState(() => new Map<string, { made: number; paused: number }>());
   const callsOf = () => {
-    const own = visit.get(hash) ?? { made: 0, paused: 0 };
-    visit.set(hash, own);
+    const own = counted.get(hash) ?? { made: 0, paused: 0 };
+    counted.set(hash, own);
     return own;
   };
+  // Only the list on screen is counted: one that comes back starts from none.
+  useEffect(() => {
+    for (const other of counted.keys()) if (other !== hash) counted.delete(other);
+  }, [counted, hash]);
 
   const { data } = useQuery({
     queryKey,
