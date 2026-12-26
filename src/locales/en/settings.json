@@ -39,9 +39,10 @@
     "reading": "Reading the history…",
     "missing": "There is no ani-cli history at {{file}}.",
     "empty": "The history at {{file}} has nothing in it.",
-    "nothing": "Everything in it is here already.",
+    "nothing": "These shows are all here already.",
+    "unusable": "Nothing in {{file}} could be imported.",
     "done_title": "History imported",
-    "line": "{{title}}: {{reason}}",
+    "none_title": "Nothing was imported",
     "found_one": "{{count, number}} show in {{file}}.",
     "found_other": "{{count, number}} shows in {{file}}.",
     "added_one": "{{count, number}} show will be added to your watchlist.",
@@ -59,9 +60,9 @@
     "confirm_one": "Import {{count, number}} show",
     "confirm_other": "Import {{count, number}} shows",
     "reason": {
-      "legacy_id": "from another source",
-      "episode": "the episode number cannot be read",
-      "malformed": "not a line of the history"
+      "legacy_id": "From another source",
+      "episode": "The episode number cannot be read",
+      "malformed": "Not a line of the history"
     }
   }
 }

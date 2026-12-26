@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../../api/mocks';
@@ -127,8 +127,8 @@ it('shows what the history holds and imports it only when told to', async () => 
     '2 shows on your lists will get more watched episodes.',
     '1 show is here already.',
     '203 episodes will be marked as watched.',
-    'Tide of Lanterns (12 episodes): from another source',
-    'Paper Harbour: the episode number cannot be read',
+    'Tide of Lanterns (12 episodes)From another source',
+    'Paper HarbourThe episode number cannot be read',
   ]);
   expect(asked.mock.calls.map(([args]) => args.preview)).toEqual([true]);
   await expectAccessible();
@@ -142,7 +142,7 @@ it('shows what the history holds and imports it only when told to', async () => 
 
 it.each([
   ['history-missing', `There is no ani-cli history at ${anicliFixture.file}.`],
-  ['history-known', 'Everything in it is here already.'],
+  ['history-known', 'These shows are all here already.'],
 ] as const)('offers no import for %s', async (name, words) => {
   open(name);
 
@@ -191,6 +191,86 @@ it('names only so many of the lines it cannot take', async () => {
   open('worst');
 
   await press('Import history…');
+  const box = await dialog();
 
-  await within(await dialog()).findByText('And 4,950 more lines.');
+  await within(box).findByText('And 4,950 more lines.');
+  // Fifty lines, and the four of what the import would do.
+  expect(within(box).getAllByRole('listitem')).toHaveLength(54);
+});
+
+it('cuts a long title short and never the reason, in the title’s own language', async () => {
+  const title = '葬送のフリーレン (28 episodes)';
+  open(undefined, {
+    history_import_anicli: () => ({ ...anicliFixture, skipped: [{ title, reason: 'legacy_id' }] }),
+  });
+
+  await press('Import history…');
+
+  const named = await within(await dialog()).findByText(title);
+  expect(named.getAttribute('lang')).toBe('ja');
+  expect(named.className).toContain('line-clamp');
+  const reason = within(named.closest('li')!).getByText('From another source');
+  expect(reason.closest('[class*="line-clamp"]')).toBeNull();
+});
+
+it('says that it reads the history, and then what it found, where it is announced', async () => {
+  let answer: (preview: typeof anicliFixture) => void = () => {};
+  open(undefined, { history_import_anicli: () => new Promise((resolve) => (answer = resolve)) });
+  await press('Import history…');
+  const status = within(await dialog()).getByRole('status');
+  expect(status.textContent).toBe('Reading the history…');
+
+  answer(anicliFixture);
+
+  await waitFor(() => expect(status.textContent).toBe(`14 shows in ${anicliFixture.file}.`));
+});
+
+it('offers an import only for what was read since the dialog was opened', async () => {
+  let fail = () => {};
+  const held = () => new Promise((_, reject) => (fail = () => reject({ code: 'storage.io', retryable: true })));
+  let read: () => unknown = () => anicliFixture;
+  open(undefined, { history_import_anicli: () => read() });
+  const user = await press('Import history…');
+  await user.click(await within(await dialog()).findByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Import ani-cli history' })).toBeNull());
+
+  read = held;
+  await user.click(screen.getByRole('button', { name: 'Import history…' }));
+  const again = await dialog();
+  within(again).getByText('Reading the history…');
+  expect(within(again).queryByRole('button', { name: /^Import/ })).toBeNull();
+
+  await act(async () => fail());
+  await within(again).findByRole('button', { name: 'Retry' });
+  expect(within(again).queryByRole('button', { name: /^Import/ })).toBeNull();
+});
+
+const nothing = { added: 0, updated: 0, episodes: 0 };
+
+it.each([
+  [{ ...nothing, unchanged: 14 }, 'History imported', 'These shows are all here already.'],
+  [
+    { ...nothing, found: false, shows: 0, unchanged: 0, skipped: [] },
+    'Nothing was imported',
+    `There is no ani-cli history at ${anicliFixture.file}.`,
+  ],
+  [
+    { ...nothing, shows: 0, unchanged: 0, skipped: [] },
+    'Nothing was imported',
+    `The history at ${anicliFixture.file} has nothing in it.`,
+  ],
+  [
+    { ...nothing, shows: 0, unchanged: 0 },
+    'Nothing was imported',
+    `Nothing in ${anicliFixture.file} could be imported.`,
+  ],
+])('says what was done when the file has changed since the preview: %#', async (changed, title, message) => {
+  open(undefined, { history_import_anicli: history(() => ({ ...anicliFixture, ...changed })) });
+  const user = await press('Import history…');
+
+  await user.click(await within(await dialog()).findByRole('button', { name: 'Import 13 shows' }));
+
+  // A toast that is announced is in the page twice.
+  await screen.findAllByText(title);
+  await screen.findAllByText(message);
 });

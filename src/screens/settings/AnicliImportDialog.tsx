@@ -15,7 +15,7 @@ import { Dialog, DialogClose } from '../../components/ui/Dialog';
 import { showToast } from '../../components/ui/toasts';
 import { useFocusAfter } from '../../components/useHeldFocus';
 import { useHeldError } from '../../components/useHeldError';
-import { Waiting } from '../../components/Waiting';
+import { titleLang } from '../../features/show/facts';
 import { listed } from './listed';
 
 /** A history holds a few hundred lines. A file of something else must not freeze the page. */
@@ -28,25 +28,33 @@ const REASONS = {
   malformed: 'anicli.reason.malformed',
 } as const;
 
-function Preview({ preview }: { preview: AnicliImport }) {
+/** What was read, in a sentence or two. A screen reader is told this much. */
+function Headline({ preview: { file, found, shows, added, updated, episodes, skipped } }: { preview: AnicliImport }) {
   const { t } = useTranslation('settings');
-  const { file, found, shows, added, updated, unchanged, episodes, skipped } = preview;
   if (!found) return <p>{t('anicli.missing', { file })}</p>;
   if (!shows && !skipped.length) return <p>{t('anicli.empty', { file })}</p>;
+
+  return (
+    <>
+      <p>{t('anicli.found', { count: shows, file })}</p>
+      {shows > 0 && !added && !updated && !episodes && <p>{t('anicli.nothing')}</p>}
+    </>
+  );
+}
+
+function Details({ preview: { added, updated, unchanged, episodes, skipped } }: { preview: AnicliImport }) {
+  const { t } = useTranslation('settings');
   const more = skipped.length - LINES_SHOWN;
 
   return (
-    <div className="flex flex-col gap-3">
-      <p>{t('anicli.found', { count: shows, file })}</p>
-      {added || updated || episodes ? (
+    <div className="mt-3 flex flex-col gap-3 empty:hidden">
+      {(added > 0 || updated > 0 || episodes > 0) && (
         <ul className="list-disc pl-5">
           {added > 0 && <li>{t('anicli.added', { count: added })}</li>}
           {updated > 0 && <li>{t('anicli.updated', { count: updated })}</li>}
           {unchanged > 0 && <li>{t('anicli.unchanged', { count: unchanged })}</li>}
           {episodes > 0 && <li>{t('anicli.episodes', { count: episodes })}</li>}
         </ul>
-      ) : (
-        shows > 0 && <p>{t('anicli.nothing')}</p>
       )}
       {skipped.length > 0 && (
         <div className="flex flex-col gap-1">
@@ -55,7 +63,10 @@ function Preview({ preview }: { preview: AnicliImport }) {
             {skipped.slice(0, LINES_SHOWN).map(({ title, reason }, at) => (
               // The lines have nothing else to tell them apart, and never move.
               <li key={at}>
-                <span className="line-clamp-2">{t('anicli.line', { title, reason: t(REASONS[reason]) })}</span>
+                <span lang={titleLang(title)} className="line-clamp-2">
+                  {title}
+                </span>
+                <span className="block text-text-muted">{t(REASONS[reason])}</span>
               </li>
             ))}
           </ul>
@@ -66,14 +77,49 @@ function Preview({ preview }: { preview: AnicliImport }) {
   );
 }
 
+/** What the import did, which is not what was shown if the file has changed since. */
+function toastOf({
+  file,
+  found,
+  shows,
+  added,
+  updated,
+  episodes,
+  skipped,
+}: AnicliImport): Parameters<typeof showToast>[0] {
+  const parts = [
+    added && i18next.t('settings:library.import.shows', { count: added }),
+    updated && i18next.t('settings:library.import.updated', { count: updated }),
+    episodes && i18next.t('settings:library.import.episodes', { count: episodes }),
+  ].filter((part) => part !== 0);
+  const done = (message: string) => ({
+    level: 'success' as const,
+    title: i18next.t('settings:anicli.done_title'),
+    message,
+  });
+  const nothing = (message: string) => ({
+    level: 'info' as const,
+    title: i18next.t('settings:anicli.none_title'),
+    message,
+  });
+
+  if (parts.length) return done(i18next.t('settings:library.import.summary', { parts: listed(parts) }));
+  if (!found) return nothing(i18next.t('settings:anicli.missing', { file }));
+  if (shows) return done(i18next.t('settings:anicli.nothing'));
+  return nothing(
+    skipped.length ? i18next.t('settings:anicli.unusable', { file }) : i18next.t('settings:anicli.empty', { file }),
+  );
+}
+
 export function AnicliImportDialog() {
   const { t } = useTranslation(['settings', 'common']);
   const [open, setOpen] = useState(false);
+  const [opening, setOpening] = useState(0);
   const preview = useQuery({
-    queryKey: ['history_import_anicli'],
+    // Read anew at each opening: the file is another program's, and no earlier answer is offered.
+    queryKey: ['history_import_anicli', opening],
     queryFn: () => commands.history_import_anicli(true),
     enabled: open,
-    // Read anew each time: the file is another program's.
     gcTime: 0,
   });
   const error = useHeldError(preview);
@@ -82,31 +128,24 @@ export function AnicliImportDialog() {
   const holding = useFocusAfter(() => closing.current);
   const commit = useMutation({
     mutationFn: () => commands.history_import_anicli(false),
-    onSuccess: ({ added, updated, episodes }) => {
+    onSuccess: (done) => {
       setOpen(false);
-      const parts = [
-        added && i18next.t('settings:library.import.shows', { count: added }),
-        updated && i18next.t('settings:library.import.updated', { count: updated }),
-        episodes && i18next.t('settings:library.import.episodes', { count: episodes }),
-      ].filter((part) => part !== 0);
-      showToast({
-        level: 'success',
-        title: i18next.t('settings:anicli.done_title'),
-        message: parts.length
-          ? i18next.t('settings:library.import.summary', { parts: listed(parts) })
-          : i18next.t('settings:anicli.nothing'),
-      });
+      showToast(toastOf(done));
     },
   });
-  const shows = preview.data ? preview.data.added + preview.data.updated : 0;
+  const read = error ? undefined : preview.data;
+  const shows = read ? read.added + read.updated : 0;
 
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        // Not what failed the time before.
-        if (next) commit.reset();
+        // Not what was read, or what failed, the time before.
+        if (next) {
+          setOpening((count) => count + 1);
+          commit.reset();
+        }
       }}
       trigger={<Button>{t('library.anicli.open')}</Button>}
       title={t('anicli.title')}
@@ -130,15 +169,12 @@ export function AnicliImportDialog() {
       }
     >
       <div {...holding}>
-        {error ? (
-          <LoadError error={error} busy={preview.isFetching} onAction={() => void preview.refetch()} />
-        ) : preview.data ? (
-          <Preview preview={preview.data} />
-        ) : (
-          <Waiting on="computer">
-            <p className="text-text-muted">{t('anicli.reading')}</p>
-          </Waiting>
-        )}
+        {/* There from the start, so that what comes into it is announced. */}
+        <div role="status" className="flex flex-col gap-3">
+          {read ? <Headline preview={read} /> : !error && <p className="text-text-muted">{t('anicli.reading')}</p>}
+        </div>
+        {error && <LoadError error={error} busy={preview.isFetching} onAction={() => void preview.refetch()} />}
+        {read && <Details preview={read} />}
       </div>
     </Dialog>
   );
