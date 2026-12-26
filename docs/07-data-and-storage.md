@@ -416,8 +416,9 @@ CREATE TABLE settings (
 - **Clearing history** (`history_clear`) scopes: `events` (History screen only),
   `progress` (that, and resume positions and watched marks; the user is warned that trackers
   keep their own record), `searches`, `all`. None of them touches `library_entries`. An episode
-  that plays meanwhile and counts as watched is marked again at its next save, and the rules
-  of watching apply to that mark, also after "forget progress" on its show
+  that plays meanwhile and counts as watched is marked again at its next save, also after
+  "forget progress" on its show. That mark keeps a watchlist entry in step and never creates
+  one, so a show that was removed stays removed; an episode watched later adds it as usual
   ([05](05-player.md)).
 
 ## Settings storage

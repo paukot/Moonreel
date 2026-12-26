@@ -298,11 +298,18 @@ impl SessionStore for FakeStore {
         true
     }
 
-    async fn mark_watched(&self, id: AnilistId, episode: &EpisodeNumber, _: Mode) -> Option<bool> {
+    async fn mark_watched(
+        &self,
+        id: AnilistId,
+        episode: &EpisodeNumber,
+        _: Mode,
+        forgotten: bool,
+    ) -> Option<bool> {
         if std::mem::take(&mut *self.refuses_a_mark.lock().unwrap()) {
             return None;
         }
-        self.write(format!("{} ep {} watched", id.0, episode.0));
+        let again = if forgotten { " again" } else { "" };
+        self.write(format!("{} ep {} watched{again}", id.0, episode.0));
         Some(true)
     }
 

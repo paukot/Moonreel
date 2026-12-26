@@ -174,7 +174,8 @@ from the beginning would overwrite the position. Auto-next and Replay start at t
 A watched mark that could not be stored, or came before the show had its AniList ID, is tried
 again whenever the position is saved. So is one that was forgotten while its episode is still
 loaded, by clearing the history with what was watched or by taking the show off the watchlist
-with "forget progress": the episode on screen keeps counting as watched.
+with "forget progress": the episode on screen keeps counting as watched. A forgotten mark that
+is written again keeps a watchlist entry in step and never creates one.
 
 Watched marks never go backwards through playback. Un-watching is a manual action on the
 show page. The only automatic un-watching is a tracker pull that reports lower progress

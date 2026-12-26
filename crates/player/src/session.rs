@@ -269,6 +269,8 @@ struct File {
     watched: bool,
     /// The store knows.
     watched_stored: bool,
+    /// The user had the mark cleared after it counted.
+    forgotten: bool,
     /// The seconds of the episode that have played since the stream last failed.
     played_since_failure: Option<f64>,
     save_at: Instant,
@@ -300,6 +302,7 @@ impl File {
             sitting: None,
             watched: false,
             watched_stored: false,
+            forgotten: false,
             played_since_failure: None,
             save_at: now + SAVE_EVERY,
         }
@@ -657,6 +660,7 @@ impl Stage {
             && (show.is_none() || session.anilist_id == show)
         {
             // The next save stores it again, if the episode on screen still counts as watched.
+            session.file.forgotten |= session.file.watched;
             session.file.watched_stored = false;
         }
     }
@@ -1243,7 +1247,9 @@ impl Stage {
             return;
         }
         let store = &self.parts.store;
-        let marked = store.mark_watched(id, &file.episode, session.mode).await;
+        let marked = store
+            .mark_watched(id, &file.episode, session.mode, file.forgotten)
+            .await;
         file.watched_stored = marked.is_some();
         session.library_changed |= marked == Some(true);
     }

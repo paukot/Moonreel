@@ -42,12 +42,14 @@ pub trait SessionStore: Send + Sync {
         position: Position,
     ) -> bool;
     /// Marks the episode and brings the watchlist in step. False when neither changed, None when
-    /// it could not be stored.
+    /// it could not be stored. A mark that the user has had forgotten since it was first made is
+    /// written again, but does not put the show on the watchlist: what was removed stays removed.
     async fn mark_watched(
         &self,
         id: AnilistId,
         episode: &EpisodeNumber,
         mode: Mode,
+        forgotten: bool,
     ) -> Option<bool>;
     /// Whether it was stored.
     async fn end_sitting(&self, sitting: Sitting) -> bool;
@@ -101,8 +103,10 @@ impl SessionStore for Progress {
         id: AnilistId,
         episode: &EpisodeNumber,
         mode: Mode,
+        forgotten: bool,
     ) -> Option<bool> {
-        let rules = LibraryRules::from(&*self.settings.current());
+        let mut rules = LibraryRules::from(&*self.settings.current());
+        rules.auto_add &= !forgotten;
         let marked = self
             .database
             .mark_watched(id, episode, mode, rules, unix_now())

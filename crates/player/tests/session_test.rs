@@ -1374,8 +1374,13 @@ async fn a_mark_that_was_cleared_is_stored_again() {
     for show in [None, Some(SHOW)] {
         stage.player.marks_cleared(show);
         stage.pass(5.0).await;
-        assert_eq!(stage.written(), ["7 ep 1 at 86", "7 ep 1 watched"]);
+        assert_eq!(stage.written(), ["7 ep 1 at 86", "7 ep 1 watched again"]);
     }
+
+    // What another episode brings is a mark like any other.
+    stage.play(request("2")).await;
+    stage.event(PortEvent::Position(86.0)).await;
+    assert!(stage.written().contains(&"7 ep 2 watched".into()));
 }
 
 #[tokio::test(start_paused = true)]
