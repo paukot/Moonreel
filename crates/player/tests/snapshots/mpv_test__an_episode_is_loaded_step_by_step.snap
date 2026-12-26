@@ -27,6 +27,7 @@ started ["--fs","--idle=yes","--force-window=immediate","--keep-open=no","--no-t
 ["get_property","mute"]
 ["get_property","speed"]
 ["get_property","pause"]
+["get_property","reset-on-next-file"]
 ["set_property","referrer","https://referer.invalid/"]
 ["set_property","http-header-fields","the user's http-header-fields"]
 ["set_property","audio-files","the user's audio-files"]

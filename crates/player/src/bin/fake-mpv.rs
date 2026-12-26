@@ -28,6 +28,8 @@ mod fake {
         window: Value,
         entry: i64,
         plays: bool,
+        /// Has the option `reset-on-next-file`.
+        resets: bool,
         /// An answer that has to wait until another one went first.
         held: Option<Value>,
         has_held: bool,
@@ -38,12 +40,18 @@ mod fake {
         if args == ["--version"] {
             return writeln!(io::stdout(), "mpv v0.42.0 (fake)");
         }
+        // After one dash mpv takes the next argument, and after two it misses the value.
+        if args.iter().any(|arg| arg == "-vo" || arg == "--vo") {
+            return Ok(());
+        }
         let mode = std::env::var("FAKE_MPV").unwrap_or_default();
         if mode == "ends at once" {
             return Ok(());
         }
         let path = std::env::var_os("FAKE_MPV_LOG").unwrap_or_default();
         let mut log = OpenOptions::new().create(true).append(true).open(path)?;
+        // Held until the end of the process, which a test can see.
+        log.lock_shared()?;
         let socket = args
             .iter()
             .rev()
@@ -70,6 +78,7 @@ mod fake {
             window: json!("immediate"),
             entry: 0,
             plays: false,
+            resets: mode == "resets",
             held: None,
             has_held: false,
         };
@@ -116,6 +125,9 @@ mod fake {
                     .iter()
                     .map(|(key, cmd, priority)| json!({"key": key, "cmd": cmd, "priority": priority}))
                     .collect(),
+                ("get_property", "reset-on-next-file") if self.resets => json!(["all"]),
+                ("get_property", "reset-on-next-file") => json!([]),
+                ("get_property", "idle-active") => json!(!self.plays),
                 ("get_property", "vo-configured") => json!(self.window != json!(false)),
                 ("get_property", name) => json!(format!("the user's {name}")),
                 ("set_property", "force-window") => {
@@ -211,6 +223,9 @@ mod fake {
                     self.end("quit")?;
                     std::process::exit(0)
                 }
+                "hangs" => loop {
+                    park();
+                },
                 "hangs up" => {
                     self.stream.shutdown(std::net::Shutdown::Both)?;
                     loop {

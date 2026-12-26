@@ -241,8 +241,10 @@ mpv <user's extra flags from settings>
 
 - The user's flags come first, because mpv takes the last value of an option: none of them can
   take away what Moonreel needs. An entry that is not an option (a file name, `--`, `--{`,
-  `--}`) is left out with a warning in the log. A changed path or flag starts another mpv for
-  the next episode.
+  `--}`) is left out with a warning in the log. An entry with one dash gets two: after
+  `-vo` mpv would take the next argument as the value, after `--vo` it never does. When mpv ends
+  at once with the user's flags, it is started once more without them, with a warning in the
+  log. A changed path or flag starts another mpv for the next episode.
 - Socket path: `$XDG_RUNTIME_DIR/moonreel/mpv-<pid>-<n>.sock` on Linux and BSD, or
   `<cache>/sockets/` without a runtime folder, as on macOS; `<pid>` is Moonreel's own and `<n>`
   counts the players it started. On Windows `\\.\pipe\moonreel-mpv-<pid>-<n>`; until that is
@@ -260,7 +262,9 @@ mpv <user's extra flags from settings>
   between episodes of one sitting and quits when Moonreel quits or after 10 minutes idle.
 - After `Stop` or the last episode the window goes and the process stays:
   `force-window` is set to `no`, then `stop` is sent. mpv 0.35 keeps the window when nothing
-  was playing any more, so an mpv that still has one after 500 ms is told to quit.
+  was playing any more. An mpv that has not done all of this within 700 ms is told to quit, and
+  killed after another second: together less than the 2 s a session waits for a stop. When
+  nobody waits for the stop any more, mpv is killed at once.
 - A crash of Moonreel, or killing it, leaves mpv running: nothing is there to stop it.
 - Closing Moonreel's window during a session does not quit Moonreel: the window hides and
   the process stays until the session ends, so tracking continues
@@ -283,6 +287,9 @@ mpv's JSON IPC: one JSON object per line in each direction.
   every load. A file with no value of its own gets the one mpv reported at connect (the
   user's `mpv.conf` applies), except: `start` is `none`, `pause` is `false`, and `aid` and
   `sid` are `auto`. Speed and volume are meant to carry over.
+- With `reset-on-next-file` in the user's `mpv.conf`, mpv undoes at the end of a file what was
+  written while it played, and `loadfile` ends the old file after the properties are written. So
+  when that option is set, Moonreel first sends `stop` and waits for `idle-active`.
 - **Never write `demuxer-lavf-format` as a property, not even to `""`.** On mpv 0.34 to
   0.37 an empty string does not unset it: once anything has written the property, a later
   forced load leaves it broken and every load after that fails with "Unknown lavf

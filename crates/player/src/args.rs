@@ -23,10 +23,10 @@ pub struct MpvOptions {
 /// The arguments that start mpv. The user's own come first: of two that set the same option
 /// mpv takes the last, so none of them can take away what Moonreel needs to control it.
 pub fn mpv_command_line(users: &[String], socket: &Path) -> Vec<Arg> {
-    let (options, others): (Vec<_>, Vec<_>) = users.iter().partition(|entry| is_option(entry));
-    if !others.is_empty() {
+    let options: Vec<_> = users.iter().filter_map(|entry| option(entry)).collect();
+    if options.len() < users.len() {
         tracing::warn!(
-            count = others.len(),
+            count = users.len() - options.len(),
             "extra mpv arguments that are no options are left out"
         );
     }
@@ -40,15 +40,18 @@ pub fn mpv_command_line(users: &[String], socket: &Path) -> Vec<Arg> {
     ];
     options
         .into_iter()
-        .map(|entry| Arg::User(entry.clone()))
+        .map(Arg::User)
         .chain(own.map(Arg::plain))
         .chain([Arg::Plain(control)])
         .collect()
 }
 
-/// Anything else is a file to play, or changes how mpv reads the arguments after it.
-fn is_option(entry: &str) -> bool {
-    entry.starts_with('-') && !matches!(entry, "-" | "--" | "--{" | "--}")
+/// With two dashes: after a single one mpv may take the next argument as the value, which would
+/// be one of Moonreel's. None for a file to play, and for what changes how mpv reads the
+/// arguments after it.
+fn option(entry: &str) -> Option<String> {
+    let name = entry.strip_prefix("--").or(entry.strip_prefix('-'))?;
+    (!matches!(name, "" | "{" | "}")).then(|| format!("--{name}"))
 }
 
 pub fn mpv_options(media: &Media) -> MpvOptions {

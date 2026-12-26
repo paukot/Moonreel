@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -88,6 +88,18 @@ impl Setup {
         let log = fs::read_to_string(self.folder.path().join("log")).unwrap();
         let known = self.known.replace(log.len());
         log[known..].into()
+    }
+
+    /// Waits until no mpv runs any more.
+    async fn mpv_is_gone(&self) {
+        let log = fs::File::open(self.folder.path().join("log")).unwrap();
+        let gone = async {
+            while log.try_lock().is_err() {
+                tokio::task::yield_now().await;
+            }
+        };
+        let gone = tokio::time::timeout(Duration::from_secs(20), gone).await;
+        assert!(gone.is_ok(), "mpv still runs");
     }
 
     fn starts(&self) -> usize {
@@ -390,6 +402,54 @@ async fn an_mpv_that_is_missing_is_looked_for_again() {
     setup.load("plays").await;
 }
 
+#[tokio::test]
+async fn a_file_ends_before_the_next_is_prepared_when_mpv_resets_options() {
+    let setup = Setup::with("resets", env!("CARGO_BIN_EXE_fake-mpv").into());
+    let mut events = setup.load("plays").await;
+    some(&mut events, 3).await;
+    setup.told();
+
+    // Another quality: nothing has unloaded the file.
+    let mut events = setup.load("plays").await;
+
+    let told = setup.told();
+    let place = |what: &str| told.find(what).unwrap();
+    assert!(place(r#"["stop"]"#) < place(r#"["get_property","idle-active"]"#));
+    assert!(place(r#"["get_property","idle-active"]"#) < place("set_property"));
+    assert_eq!(some(&mut events, 3).await, beginning());
+}
+
+#[tokio::test]
+async fn an_mpv_that_hangs_is_killed_within_the_time_of_a_stop() {
+    // The second one is given up long before.
+    for (seconds, in_time) in [(2.0, true), (0.1, false)] {
+        let setup = Setup::new();
+        let mut events = setup.load("hangs").await;
+        some(&mut events, 3).await;
+        tokio::time::pause();
+
+        let patience = Duration::from_secs_f64(seconds);
+        let stopped = tokio::time::timeout(patience, setup.mpv.stop()).await;
+
+        assert_eq!(stopped.is_ok(), in_time);
+        tokio::time::resume();
+        setup.mpv_is_gone().await;
+    }
+}
+
+#[tokio::test]
+async fn arguments_that_mpv_cannot_start_with_are_given_up() {
+    let setup = Setup::new();
+    setup.settings.lock().unwrap().extra_args = vec!["-vo".into(), "gpu".into()];
+
+    let mut events = setup.load("plays").await;
+    assert_eq!(some(&mut events, 3).await, beginning());
+
+    // They have not changed, so there is no reason for another one.
+    setup.load("plays").await;
+    assert_eq!(setup.starts(), 1);
+}
+
 /// Answers every request with the first half of the file, and then drops the connection.
 async fn serve_half(file: PathBuf) -> String {
     let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -415,6 +475,23 @@ async fn serve_half(file: PathBuf) -> String {
         }
     });
     format!("http://{address}/clip.mp4")
+}
+
+fn make_clip(file: &Path) {
+    let made = std::process::Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=320x180:rate=24",
+        ])
+        .args(["-t", "40", "-c:v", "mpeg4", "-movflags", "+faststart"])
+        .arg(file)
+        .status()
+        .unwrap();
+    assert!(made.success());
 }
 
 /// What a session keeps of the events.
@@ -464,20 +541,7 @@ async fn a_real_mpv_plays_what_the_fake_one_pretends_to() {
     .map(String::from)
     .to_vec();
     let clip = setup.folder.path().join("a clip.mp4");
-    let made = std::process::Command::new("ffmpeg")
-        .args([
-            "-v",
-            "error",
-            "-f",
-            "lavfi",
-            "-i",
-            "testsrc2=size=320x180:rate=24",
-        ])
-        .args(["-t", "40", "-c:v", "mpeg4", "-movflags", "+faststart"])
-        .arg(&clip)
-        .status()
-        .unwrap();
-    assert!(made.success());
+    make_clip(&clip);
     let local = Media {
         // Data, whatever it looks like.
         title: "--quit ${path} \"; quit".into(),
@@ -511,4 +575,59 @@ async fn a_real_mpv_plays_what_the_fake_one_pretends_to() {
     setup.mpv.stop().await;
     setup.mpv.quit().await;
     setup.processes.shutdown().await;
+}
+
+/// Run by hand, like the one above.
+#[tokio::test]
+#[ignore = "needs mpv and ffmpeg"]
+async fn a_real_mpv_takes_another_quality_whatever_the_user_has_set() {
+    let clip = TempDir::new().unwrap();
+    let file = clip.path().join("clip.mp4");
+    make_clip(&file);
+    for extra_args in [
+        vec!["--no-config", "--vo=null", "--ao=null"],
+        vec![
+            "--no-config",
+            "--vo=null",
+            "--ao=null",
+            "--reset-on-next-file=all",
+        ],
+    ] {
+        let search_path = std::env::var_os("PATH").unwrap();
+        let setup = Setup::finding(HashMap::new(), search_path, "");
+        let extra_args = extra_args.into_iter().map(String::from).collect();
+        setup.settings.lock().unwrap().extra_args = extra_args;
+        let local = Media {
+            url: file.to_str().unwrap().into(),
+            hls: false,
+            ..media("")
+        };
+        let mut first = setup.mpv.load(local.clone()).await.unwrap();
+        let plays = |event: &PortEvent| matches!(event, PortEvent::Position(at) if *at > 5.0);
+        Followed::default().until(&mut first, plays).await;
+
+        let there = Media {
+            start: 30.0,
+            paused: true,
+            ..local
+        };
+        let mut second = setup.mpv.load(there).await.unwrap();
+
+        let mut followed = Followed::default();
+        let is_there = |event: &PortEvent| matches!(event, PortEvent::Position(_));
+        followed.until(&mut second, is_there).await;
+        assert!(
+            (29.0..31.0).contains(&followed.position),
+            "{}",
+            followed.position
+        );
+        // Told with the position it stands at, and not taken back.
+        setup.mpv.command(PortCommand::SeekTo(35.0)).await.unwrap();
+        let jumped = |event: &PortEvent| {
+            assert_ne!(*event, PortEvent::Paused(false));
+            matches!(event, PortEvent::Seeked(_))
+        };
+        followed.until(&mut second, jumped).await;
+        setup.mpv.quit().await;
+    }
 }

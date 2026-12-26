@@ -155,6 +155,9 @@ fn the_users_arguments_cannot_take_away_the_control() {
         "",
         "--script=/home/someone/a b.lua",
         "-v",
+        "-vo",
+        "gpu",
+        "-{",
     ]
     .map(String::from);
 
@@ -168,7 +171,8 @@ fn the_users_arguments_cannot_take_away_the_control() {
             user("--input-ipc-server=/tmp/mine"),
             user("--idle=no"),
             user("--script=/home/someone/a b.lua"),
-            user("-v"),
+            user("--v"),
+            user("--vo"),
             Arg::plain("--idle=yes"),
             Arg::plain("--force-window=immediate"),
             Arg::plain("--keep-open=no"),

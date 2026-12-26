@@ -34,8 +34,10 @@ use crate::types::{BackendInfo, Capabilities, NextOffer, Unavailable};
 
 const SOCKET_APPEARS: Duration = Duration::from_secs(5);
 const LOOK_AGAIN: Duration = Duration::from_millis(25);
-const WINDOW_CLOSES: Duration = Duration::from_millis(500);
+/// Together with `ENDS` less than the 2 s a session waits for a stop.
+const PUT_AWAY: Duration = Duration::from_millis(700);
 const ENDS: Duration = Duration::from_secs(1);
+const FILE_ENDS: Duration = Duration::from_secs(5);
 const IDLE: Duration = Duration::from_secs(10 * 60);
 /// The key of the countdown's text (docs/14-i18n-and-accessibility.md, Strings used outside
 /// the page).
@@ -139,26 +141,14 @@ impl Mpv {
     }
 
     async fn start(&self, launch: Launch) -> Result<Instance, PortError> {
-        let folder = &self.parts.sockets;
-        let not_private = |error| PortError(format!("no folder for the control socket: {error}"));
-        transport::private_folder(folder)
-            .await
-            .map_err(not_private)?;
-        // A name of its own for each: an mpv that ends slowly removes its socket late.
-        let number = self.sockets_made.fetch_add(1, Ordering::Relaxed);
-        let socket = Socket(folder.join(format!("mpv-{}-{number}.sock", std::process::id())));
-        // Left by an earlier Moonreel that had the same process number.
-        let _ = tokio::fs::remove_file(&socket.0).await;
-
-        let program = Program {
-            program: launch.program.clone(),
-            args: mpv_command_line(&launch.extra_args, &socket.0),
-            env: self.parts.env.clone(),
-            folder: self.parts.home.clone(),
+        let mut running = self.run(&launch.program, &launch.extra_args).await?;
+        if running.is_none() && !launch.extra_args.is_empty() {
+            tracing::warn!("mpv ended at once, trying it without the extra arguments");
+            running = self.run(&launch.program, &[]).await?;
+        }
+        let Some((process, socket, stream)) = running else {
+            return Err(PortError("mpv ended at once".into()));
         };
-        let started = self.parts.processes.start(program).await;
-        let process = started.map_err(|error| PortError(error.to_string()))?;
-        let stream = connect(&socket.0, &process).await?;
         let client = Arc::new(Client::new(stream, process.ended().clone()));
         for (number, name) in OBSERVED.iter().enumerate() {
             client
@@ -176,21 +166,50 @@ impl Mpv {
             idle: None,
         })
     }
+
+    /// None when mpv ended before it could be reached.
+    async fn run(
+        &self,
+        program: &Path,
+        extra_args: &[String],
+    ) -> Result<Option<(Running, Socket, Box<dyn transport::Stream>)>, PortError> {
+        let folder = &self.parts.sockets;
+        let not_private = |error| PortError(format!("no folder for the control socket: {error}"));
+        transport::private_folder(folder)
+            .await
+            .map_err(not_private)?;
+        // A name of its own for each: an mpv that ends slowly removes its socket late.
+        let number = self.sockets_made.fetch_add(1, Ordering::Relaxed);
+        let socket = Socket(folder.join(format!("mpv-{}-{number}.sock", std::process::id())));
+        // Left by an earlier Moonreel that had the same process number.
+        let _ = tokio::fs::remove_file(&socket.0).await;
+
+        let program = Program {
+            program: program.to_owned(),
+            args: mpv_command_line(extra_args, &socket.0),
+            env: self.parts.env.clone(),
+            folder: self.parts.home.clone(),
+        };
+        let started = self.parts.processes.start(program).await;
+        let process = started.map_err(|error| PortError(error.to_string()))?;
+        let stream = connect(&socket.0, &process).await?;
+        Ok(stream.map(|stream| (process, socket, stream)))
+    }
 }
 
-/// Waits until mpv has made its socket.
+/// Waits until mpv has made its socket. None when mpv ends instead.
 async fn connect(
     socket: &Path,
     process: &Running,
-) -> Result<Box<dyn transport::Stream>, PortError> {
+) -> Result<Option<Box<dyn transport::Stream>>, PortError> {
     let give_up = Instant::now() + SOCKET_APPEARS;
     loop {
         let error = match transport::connect(socket).await {
-            Ok(stream) => return Ok(stream),
+            Ok(stream) => return Ok(Some(stream)),
             Err(error) => error,
         };
         if process.ended().is_cancelled() {
-            return Err(PortError("mpv ended at once".into()));
+            return Ok(None);
         }
         if Instant::now() >= give_up {
             return Err(PortError(format!("no control socket: {error}")));
@@ -216,6 +235,11 @@ impl Instance {
                 users_own.insert(*name, self.client.get(name).await?);
             }
             self.users_own = users_own;
+        }
+        // With this option of the user's, mpv undoes at the end of a file what was written while
+        // it played.
+        if self.client.get("reset-on-next-file").await? != json!([]) {
+            self.end_file().await?;
         }
         for (name, value) in &options.properties {
             let Some(value) = value.as_ref().or_else(|| self.users_own.get(name)) else {
@@ -245,6 +269,19 @@ impl Instance {
                 "name": "loadfile", "url": media.url, "flags": "replace", "options": load,
             }))
             .await
+    }
+
+    async fn end_file(&self) -> Result<(), AskError> {
+        let ended = async {
+            self.client.ask(json!(["stop"])).await?;
+            while self.client.get("idle-active").await? != json!(true) {
+                sleep(LOOK_AGAIN).await;
+            }
+            Ok(())
+        };
+        timeout(FILE_ENDS, ended)
+            .await
+            .unwrap_or(Err(AskError::Lost))
     }
 
     async fn start_countdown(&mut self, offer: &NextOffer, settings: &MpvSettings) {
@@ -277,11 +314,11 @@ impl Instance {
     /// Takes the file and the window away. False when mpv itself has to go.
     async fn put_away(&mut self) -> bool {
         self.client.forget();
-        self.end_countdown().await;
-        if let Some(key) = self.next_key.take() {
-            key.give_back(&self.client).await;
-        }
         let closed = async {
+            self.end_countdown().await;
+            if let Some(key) = self.next_key.take() {
+                key.give_back(&self.client).await;
+            }
             self.client.set("force-window", &json!(false)).await?;
             self.client.ask(json!(["stop"])).await?;
             while self.client.get("vo-configured").await? == json!(true) {
@@ -289,8 +326,8 @@ impl Instance {
             }
             Ok::<_, AskError>(())
         };
-        // mpv 0.35 keeps the window when nothing played any more.
-        if !matches!(timeout(WINDOW_CLOSES, closed).await, Ok(Ok(()))) {
+        // An mpv that hangs, or 0.35, which keeps the window when nothing played any more.
+        if !matches!(timeout(PUT_AWAY, closed).await, Ok(Ok(()))) {
             return false;
         }
         let client = self.client.clone();
@@ -457,10 +494,14 @@ impl PlayerPort for Mpv {
 
     async fn stop(&self) {
         let mut instance = self.instance.lock().await;
-        if let Some(mpv) = instance.as_mut()
-            && !mpv.put_away().await
-            && let Some(mpv) = instance.take()
-        {
+        // Out of its place meanwhile: when nobody waits for this any more, mpv is dropped, and
+        // killed with it.
+        let Some(mut mpv) = instance.take() else {
+            return;
+        };
+        if mpv.put_away().await {
+            *instance = Some(mpv);
+        } else {
             mpv.quit().await;
         }
     }
