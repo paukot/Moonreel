@@ -219,7 +219,21 @@ builds cleanly on FreeBSD is spike S14.
 | Linux build packages | Debian family: `libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libayatana-appindicator3-dev librsvg2-dev libudev-dev pkg-config`, plus `libmpv-dev`. `libssl-dev` from Tauri's usual list is left out: no crate links OpenSSL ([19](19-stack.md#dependencies-and-the-supply-chain)) |
 | Windows build needs | MSVC build tools, WebView2 (present on CI runners), the libmpv development files fetched by a build script by checksum |
 | macOS build needs | Xcode command-line tools, both Rust targets, libmpv for both architectures |
+| C code for TLS | `aws-lc-sys` compiles AWS-LC ([19](19-stack.md#rust)); see the next table |
 | Commands | `npm ci`, `npm run tauri dev`, `npm run tauri build`. Cargo runs with `--locked` |
+
+What `aws-lc-sys` needs, read from the documentation and the build script of 0.48.0. Only
+the first target has been built so far:
+
+| Target | Needs |
+|---|---|
+| `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` | A C compiler (`build-essential`); a cross compiler when not built on the same architecture |
+| `x86_64-pc-windows-msvc` | The MSVC build tools. NASM is used if it is installed; otherwise the crate's prebuilt objects are, because `rustls` switches on `prebuilt-nasm` |
+| `x86_64-apple-darwin`, `aarch64-apple-darwin` | Xcode command-line tools |
+
+No target needs CMake, Go or bindgen: the bindings are included. If `pkg-config` or the
+`OPENSSL_*` variables point at an installed AWS-LC, the build links that one instead;
+`AWS_LC_SYS_USE_SYSTEM=0` prevents it.
 
 Identifiers read at build time ([08](08-metadata-and-trackers.md#client-identifiers)):
 

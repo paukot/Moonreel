@@ -17,7 +17,6 @@ use crate::logging::Logging;
 use crate::state::AppState;
 
 pub fn run() -> tauri::Result<()> {
-    moonreel_common::http::install_tls_provider();
     tauri::Builder::default()
         // First, so that a second start ends before it opens the database or a log file.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _folder| {

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use moonreel_common::http::{ALLOWED_HOSTS, HttpClient, HttpError, install_tls_provider};
+use moonreel_common::http::{ALLOWED_HOSTS, HttpClient, HttpError};
 use wiremock::matchers::{header, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -27,7 +27,6 @@ fn the_list_is_the_table_in_the_documents() {
 
 #[test]
 fn only_listed_hosts_over_tls_are_accepted() {
-    install_tls_provider();
     let client = HttpClient::new("1.2.3", "").unwrap();
 
     for host in ALLOWED_HOSTS {
@@ -57,7 +56,6 @@ fn only_listed_hosts_over_tls_are_accepted() {
 
 #[test]
 fn a_bad_proxy_is_an_error() {
-    install_tls_provider();
     assert!(HttpClient::new("1.2.3", "socks5://127.0.0.1:1080").is_ok());
     assert!(matches!(
         HttpClient::new("1.2.3", "http://"),
