@@ -6,6 +6,7 @@ import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../api/mocks';
+import { engineStatusFixture } from '../api/mocks/engine';
 import { openApp } from '../test/app';
 
 afterEach(() => clearMocks());
@@ -49,21 +50,42 @@ it('stays put away until the connection has come back and gone again', async () 
   expect(banner()).not.toBeNull();
 });
 
-it('asks AniList on Retry, also when all on screen is fresh, and leaves the source alone', async () => {
-  const check = vi.fn(() => {
-    void emit('moonreel://app/connection', { service: 'anilist', online: true });
-    return null;
-  });
-  const search = vi.fn(() => []);
+const reached = () => {
+  void emit('moonreel://app/connection', { service: 'anilist', online: true });
+  return null;
+};
+
+it('asks AniList on Retry, also when all on screen is fresh', async () => {
+  const check = vi.fn(reached);
   const user = userEvent.setup();
-  await open({ catalog_check_connection: check, engine_search: search });
+  await open({ catalog_check_connection: check });
   await report('anilist', false);
 
   await user.click(screen.getByRole('button', { name: 'Retry' }));
 
   await waitFor(() => expect(banner()).toBeNull());
   expect(check).toHaveBeenCalledTimes(1);
-  expect(search).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['a failed search', '/search?q=keeper', 'engine_search'],
+  ['a show whose episodes failed', '/show/1', 'engine_episodes'],
+])('loads what is on screen again on Retry, but not %s', async (_, path, command) => {
+  const source = vi.fn(() => Promise.reject({ code: 'engine.network', retryable: true }));
+  const status = vi.fn(() => engineStatusFixture);
+  installMocks({ catalog_check_connection: reached, engine_status: status, [command]: source });
+  const user = userEvent.setup();
+  openApp(path);
+  await waitFor(() => expect(source).toHaveBeenCalledTimes(1));
+  await report('source', false);
+
+  // The page has a Retry of its own for the source; the banner's is the one outside it.
+  const retry = screen.getAllByRole('button', { name: 'Retry' }).filter((it) => !screen.getByRole('main').contains(it));
+  expect(retry).toHaveLength(1);
+  await user.click(retry[0]);
+
+  await waitFor(() => expect(status).toHaveBeenCalledTimes(2));
+  expect(source).toHaveBeenCalledTimes(1);
 });
 
 it('gives the heading the focus that goes with the banner', async () => {

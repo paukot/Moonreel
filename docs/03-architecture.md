@@ -353,7 +353,7 @@ types.
 | `catalog_open_result(result, guess)` | Keeps the guess for a result that is opened or played, unless the source or the user has said already which show it is. Answers with the `{ anilist }` or `{ local }` to go on with | 08 |
 | `catalog_identify(local_id)` | Learns the AniList ID of a show that has none, by one resolve | 08 |
 | `catalog_search_metadata(title)` | AniList lookup for re-matching | 08 |
-| `catalog_check_connection()` | Retry of the offline banner: one small request to AniList, never to the source. The connection event tells what it found | 02 |
+| `catalog_check_connection()` | Retry of the offline banner: one small request to AniList, never to the source, and the page asks for no search or episode list after it. The connection event tells what it found | 02 |
 | `catalog_rematch(show, to)` | Fix a wrong match. `show` is `{ anilist }` or `{ local }`, `to` is another `{ anilist }` or a result, `{ source }`. Answers with the show to go on with; `engine.result_shifted` for another `{ anilist }` when no address leads to the show any more | 08 |
 | `player_play(request)` | Start a playback session. Answers with its ID at once; how it goes is told by `player/state` | 05 |
 | `player_command(cmd)` | pause, seek, volume, speed, subtitle, quality, next, previous, stop | 05 |

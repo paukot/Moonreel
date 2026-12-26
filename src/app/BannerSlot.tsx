@@ -11,6 +11,9 @@ import { offline, useConnectionStore } from './connection';
 import { errorText } from './errorText';
 import { useBootstrap } from './queries';
 
+// The queries whose command runs the engine, and so asks the source.
+const ASKS_SOURCE = ['engine_search', 'engine_episodes'];
+
 /**
  * At most one banner. docs/02 (App shell) ranks them, and data that cannot be used comes
  * first: a newer Moonreel wrote it, or it cannot be read at all. Being offline comes last.
@@ -35,10 +38,15 @@ function Offline() {
   const client = useQueryClient();
   const shown = useConnectionStore((state) => offline(state) && !state.dismissed);
   // All on screen may be answered from this computer, so AniList is asked for itself. What it
-  // finds ends the banner, and then all on screen is asked for again.
+  // finds ends the banner, and then what is on screen is asked for again, but for what would
+  // ask the source: a search and an episode list have a Retry of their own.
   const check = useMutation({
     mutationFn: () => commands.catalog_check_connection(),
-    onSuccess: () => client.refetchQueries({ type: 'active' }),
+    onSuccess: () =>
+      client.refetchQueries({
+        type: 'active',
+        predicate: ({ queryKey }) => !ASKS_SOURCE.includes(String(queryKey[0])),
+      }),
   });
 
   // The banner's buttons go with it, however it went, and the focus one had goes to the heading.
