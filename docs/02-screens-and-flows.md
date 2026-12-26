@@ -379,8 +379,9 @@ segment is offered, and "Episodes" (opens the show page scrolled to the list).
 
 Offers that the in-window player shows as overlays appear, for external sessions, both in
 the player's own window as text ([05](05-player.md#skipping-and-next-inside-mpvs-own-window))
-and in the bar: a skip segment adds [Skip intro] to the bar's right side and is marked on the seek bar; the
-auto-next countdown turns it into "Next: Episode 8 in 7" [Play now] [Cancel]; the second click of a double click and a held key do not press Play now. After a
+and in the bar: a skip segment adds [Skip intro] to the bar's right side and is marked on the seek bar. The
+place of the button is held while the file has segments, so that nothing moves when it comes
+or goes. The auto-next countdown turns the bar into "Next: Episode 8 in 7" [Play now] [Cancel]; the second click of a double click and a held key do not press Play now. After a
 launch-only player exits without a clear result, the bar asks "Mark Episode 7 as
 watched?" [Yes] [No] for 30 s.
 

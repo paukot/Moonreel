@@ -205,17 +205,41 @@ function Controls(props: NowPlayingBarProps) {
         {snapshot.skip_offer && t(WORDS[snapshot.skip_offer.kind].offered)}
       </p>
       <div className="ms-auto flex items-center">
-        {snapshot.skip_offer && (
-          <Button className="me-2" onClick={() => onCommand('skip_segment')}>
-            {t(WORDS[snapshot.skip_offer.kind].skip)}
-          </Button>
-        )}
+        <SkipSlot {...props} />
         <Popover label={t('more.label')} trigger={<IconButton label={t('more.label')} icon={<Ellipsis />} />}>
           <More {...props} />
         </Popover>
         <Stop {...props} />
       </div>
     </>
+  );
+}
+
+/**
+ * The place of [Skip …], held for as long as the file has segments, so that neither the seek bar
+ * nor the transport buttons move when an offer comes or goes, and a press that comes too late
+ * meets nothing.
+ */
+function SkipSlot({ snapshot, onCommand }: NowPlayingBarProps) {
+  const { t } = useTranslation('player');
+  const { segments, skip_offer: offer } = snapshot;
+  if (segments.length === 0) return null;
+  const labels = new Set(segments.map(({ kind }) => WORDS[kind].skip));
+
+  return (
+    <div className="me-2 grid">
+      {/* Neither seen, pressed nor said: they give the place the width of the longest. */}
+      {[...labels].map((label) => (
+        <Button key={label} aria-hidden="true" tabIndex={-1} className="invisible [grid-area:1/1]">
+          {t(label)}
+        </Button>
+      ))}
+      {offer && (
+        <Button className="[grid-area:1/1]" onClick={() => onCommand('skip_segment')}>
+          {t(WORDS[offer.kind].skip)}
+        </Button>
+      )}
+    </div>
   );
 }
 

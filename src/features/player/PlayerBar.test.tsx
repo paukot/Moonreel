@@ -369,6 +369,23 @@ it('starts nothing with a key that is still held', async () => {
   expect(fireEvent.keyDown(press('Play now'), { key: 'Enter' })).toBe(true);
 });
 
+it('keeps the place of the offer while the file has segments', async () => {
+  await open();
+  await tell({ segments: [intro, outro] });
+  await screen.findByRole('region', { name: 'Now playing' });
+  const kept = () => [...bar().querySelectorAll('button[aria-hidden="true"]')].map((button) => button.textContent);
+
+  expect(kept()).toEqual(['Skip intro', 'Skip outro']);
+  expect(within(bar()).queryByRole('button', { name: /^Skip/ })).toBeNull();
+
+  await tell({ segments: [intro, outro], skip_offer: intro });
+  expect(kept()).toEqual(['Skip intro', 'Skip outro']);
+  expect(press('Skip intro')).toBeTruthy();
+
+  await tell({ segments: [] });
+  expect(kept()).toEqual([]);
+});
+
 it('keeps the focus in the menu when the offer goes while it is open', async () => {
   const { user } = await offered();
   await user.click(press('More controls'));
