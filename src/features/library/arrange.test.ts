@@ -42,9 +42,8 @@ it.each<[Sort, string[]]>([
 
 it('finds a title without regard to case also where I is lowered as in Turkish', () => {
   // What a WebKit view does on a system set to Turkish, which the engine of a test does not.
-  const lower = String.prototype.toLocaleLowerCase;
   vi.spyOn(String.prototype, 'toLocaleLowerCase').mockImplementation(function (this: string) {
-    return lower.call(this, 'tr');
+    return this.replaceAll('I', 'ı').toLowerCase();
   });
 
   expect(arrange([entry('Initial D')], 'title', 'initial', 'en')).toHaveLength(1);
