@@ -39,7 +39,7 @@ export function EpisodeRow({ number, title, facts, watched, progress, download, 
           {watched && <Check />}
           {watched && <span className="sr-only">{t('episode.watched')}</span>}
         </span>
-        <span className={cn('w-12 shrink-0 truncate text-numeric', watched && 'opacity-60')}>
+        <span className={cn('max-w-20 min-w-12 shrink-0 truncate text-numeric', watched && 'opacity-60')}>
           <span aria-hidden="true">{number}</span>
           <span className="sr-only">{t('episode.number', { number })}</span>
         </span>
