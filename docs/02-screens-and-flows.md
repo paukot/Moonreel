@@ -547,7 +547,8 @@ first one. The Library page's actions:
   Nothing is written before its button, which names the number of shows. With no file, or
   nothing new, the dialog says so and only closes.
 - **Export…** and **Import…** open the system's file dialog. The result, or why it failed,
-  is a toast; closing the dialog does nothing.
+  is a toast; closing the dialog does nothing. The open dialog shows library files, or every
+  file: a file saved under a name of the user's own need not end in `.json`.
 
 ### Engine page
 

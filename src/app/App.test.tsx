@@ -208,6 +208,7 @@ it('gives the host its texts once the language is known', async () => {
     'host.dialog.export': 'Export library',
     'host.dialog.import': 'Import library',
     'host.dialog.library_file': 'Moonreel library',
+    'host.dialog.all_files': 'All files',
   };
   await waitFor(() => expect(sent).toHaveBeenCalledWith({ map }));
 });
