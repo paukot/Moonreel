@@ -16,3 +16,5 @@ needs mpv.
 - Control playback from a bar below every screen: pause, seek, volume, subtitles, speed and
   quality.
 - When a stream breaks off, Moonreel looks it up again and goes on at the same place.
+- A show's page has its poster and its title from AniList. Both are kept, so they are there
+  without a connection too, and the page says how old they are when they could not be renewed.
