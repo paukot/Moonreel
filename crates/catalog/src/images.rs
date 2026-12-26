@@ -110,10 +110,16 @@ impl ImageCache {
         let download = self.download_of(&key);
         let result = {
             let _one = download.lock().await;
-            // Another request may have fetched it while this one waited.
-            match self.kept(&key, &url).await? {
-                Some(image) => Ok(image),
-                None => self.fetch(&key, &url).await,
+            // Read again: while this one waited, another request may have fetched the picture,
+            // or the show may have been removed with all that was stored of it.
+            let now = self.database.picture_url(route.id, route.picture).await?;
+            if now.as_ref() != Some(&url) {
+                Err(failed("its address is gone or has changed"))
+            } else {
+                match self.kept(&key, &url).await? {
+                    Some(image) => Ok(image),
+                    None => self.fetch(&key, &url).await,
+                }
             }
         };
         self.done_with(&key, &download);

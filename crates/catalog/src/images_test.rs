@@ -1,9 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use moonreel_common::ids::AnilistId;
-use moonreel_storage::Picture;
+use std::sync::Arc;
 
-use super::{ImageRoute, sniff};
+use moonreel_common::http::HttpClient;
+use moonreel_common::ids::AnilistId;
+use moonreel_storage::settings::{SettingsDefaults, SettingsStore};
+use moonreel_storage::{Database, Picture, ShowData};
+use tempfile::TempDir;
+use wiremock::matchers::method;
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+use super::{ImageCache, ImageRoute, sniff};
+use crate::connection::Connection;
 
 #[test]
 fn a_route_holds_an_id_and_a_size_only() {
@@ -59,4 +67,80 @@ fn a_picture_is_known_by_how_it_begins() {
     ] {
         assert_eq!(sniff(bytes), mime, "{bytes:?}");
     }
+}
+
+#[tokio::test]
+async fn a_request_that_waited_while_its_show_was_removed_stores_nothing() {
+    let id = AnilistId(7);
+    let server = MockServer::start().await;
+    let png = ResponseTemplate::new(200).set_body_bytes(b"\x89PNG\r\n\x1a\n");
+    Mock::given(method("GET"))
+        .respond_with(png)
+        .mount(&server)
+        .await;
+    let folder = TempDir::new().unwrap();
+    let database = Database::open(&folder.path().join("moonreel.db"))
+        .await
+        .unwrap();
+    let defaults = SettingsDefaults {
+        downloads_folder: "/videos".into(),
+        pre_release: true,
+    };
+    let settings = SettingsStore::load(database.clone(), defaults)
+        .await
+        .unwrap();
+    let client = HttpClient::for_tests(&server.address().to_string()).unwrap();
+    let images = ImageCache::new(
+        database.clone(),
+        Arc::new(settings),
+        Connection::new(Some(client)),
+        folder.path().join("images"),
+    );
+    let show = ShowData {
+        anilist_id: id,
+        mal_id: None,
+        title_romaji: None,
+        title_english: None,
+        title_native: None,
+        synonyms: Vec::new(),
+        format: None,
+        status: None,
+        episodes_total: None,
+        duration_min: None,
+        season: None,
+        season_year: None,
+        start_date: None,
+        end_date: None,
+        genres: Vec::new(),
+        score: None,
+        synopsis: None,
+        cover_url: Some(format!("{}/cover.png", server.uri())),
+        cover_url_extra_large: None,
+        cover_color: None,
+        banner_url: None,
+        next_airing_episode: None,
+        next_airing_at: None,
+        relations: Vec::new(),
+    };
+    database.put_show(&show, 1).await.unwrap();
+    let route = ImageRoute {
+        id,
+        picture: Picture::Cover,
+    };
+
+    let download = images.download_of(&route.key());
+    let held = download.lock().await;
+    let removal = async {
+        // The request has read the address and waits for its turn.
+        while Arc::strong_count(&download) < 3 {
+            tokio::task::yield_now().await;
+        }
+        database.remove_show(id).await.unwrap();
+        drop(held);
+    };
+    let (picture, ()) = tokio::join!(images.get(route), removal);
+
+    assert!(picture.is_err());
+    assert_eq!(database.image(&route.key()).await.unwrap(), None);
+    assert!(server.received_requests().await.unwrap().is_empty());
 }

@@ -254,10 +254,11 @@ and stored as text.
   ([04](04-engine-ani-cli.md#environment)), their own process group (Unix) or job object
   (Windows) so a timeout or app exit kills the whole tree, piped stdio, and no console
   window on Windows (`CREATE_NO_WINDOW`).
-- **The environment of a player** is the user's own: it needs their display, sound and theme
-  settings. When Moonreel runs from an AppImage, what the image added goes first: `APPDIR`,
-  `APPIMAGE`, `ARGV0`, `OWD`, and every path into the image in any other variable, so that the
-  player does not load the image's libraries.
+- **The environment of a program of the user's**, a player or the browser, is the user's own: it
+  needs their display, sound and theme settings. When Moonreel runs from an AppImage, what the
+  image added goes first: `APPDIR`, `APPIMAGE`, `ARGV0`, `OWD`, and every path into the image in
+  any other variable, so that the program does not load the image's libraries. Such a program is
+  left running when Moonreel ends.
 - **Engine calls** are serialised per kind: at most one `search`, two `episodes` and two
   `resolve` calls run at once, with a 1-second minimum gap between process starts. This
   protects the source site and avoids tripping its rate limits.

@@ -238,7 +238,7 @@ same table is shown in Settings → Privacy. Nothing else is ever contacted
 | `github.com`, `raw.githubusercontent.com`, `codeload.github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` (the last three are where GitHub redirects downloads; from general knowledge, **check** before P4) | Moonreel | App update check, engine manifest, pack files, tool downloads | That a copy of Moonreel checked for updates |
 | Other tool download hosts (from the signed manifest) | Moonreel | Only when the user installs a tool | That a file was downloaded |
 | The mirror host, if configured | Moonreel | When the primary manifest location fails | Same as GitHub |
-| The user's browser → `anilist.co`, `myanimelist.net` | The browser | Tracker sign-in | Whatever the user enters there |
+| The user's browser → `anilist.co`, `myanimelist.net` | The browser | Tracker sign-in, and when the user opens a show's page there | Whatever the user enters there, and which show was opened |
 | Discord (local socket, no network from Moonreel) | Moonreel | Only when Discord presence is on | Title and episode being watched |
 
 Moonreel's own requests send the user agent `Moonreel/<version>`. Requests made by

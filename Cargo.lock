@@ -2342,12 +2342,12 @@ dependencies = [
  "moonreel-player",
  "moonreel-storage",
  "moonreel-tools",
+ "open",
  "serde",
  "serde_json",
  "sha2",
  "tauri",
  "tauri-build",
- "tauri-plugin-opener",
  "tauri-plugin-single-instance",
  "tauri-plugin-window-state",
  "tempfile",
@@ -4187,28 +4187,6 @@ dependencies = [
  "serde_json",
  "tauri-utils",
  "walkdir",
-]
-
-[[package]]
-name = "tauri-plugin-opener"
-version = "2.7.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "54592c6718b42ab198bf11bda6a428a3553ca2f2f8e506df56f6a063ec328331"
-dependencies = [
- "dunce",
- "glob",
- "objc2-app-kit",
- "objc2-foundation",
- "open",
- "schemars",
- "serde",
- "serde_json",
- "tauri",
- "tauri-plugin",
- "thiserror 2.0.24",
- "url",
- "windows 0.62.2",
- "zbus",
 ]
 
 [[package]]
