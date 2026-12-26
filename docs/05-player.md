@@ -140,9 +140,10 @@ window, is stored as the nearest one.
 Once an episode is left, what the player still says about its file is ignored, the Next key
 included, until the next file is loaded. What it says about itself (closed, volume, speed) counts.
 
-A player that hangs holds up nothing for long. Commands that queued up behind one it did not
-answer within 2 s are left out. Quitting Moonreel overtakes every queued command: the position
-and the sitting are saved first, and only then is the player waited for.
+A player that hangs holds up nothing for long. The user's commands that queued up behind one it
+did not answer within 2 s are left out; what the session sends itself, such as dropping the
+last episode's file, is still sent. Quitting Moonreel overtakes every queued command: the
+position and the sitting are saved first, and only then is the player waited for.
 
 A sitting begins with the first picture and ends with the episode or the session. Nothing is
 recorded before it, so an episode that never loads does not touch a saved position. Each

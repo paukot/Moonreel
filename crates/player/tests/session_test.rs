@@ -275,6 +275,20 @@ async fn a_frozen_player_holds_up_the_commands_behind_only_once() {
     assert_eq!(stage.asked(), ["Volume(50)"]);
 }
 
+// Only the user's commands are left out: the file of the last episode has to go.
+#[tokio::test(start_paused = true)]
+async fn a_frozen_player_is_still_told_to_drop_the_last_episode() {
+    let stage = Stage::new();
+    stage.play(request("1")).await;
+    stage.loaded().await;
+    stage.asked();
+    stage.port().hangs = true;
+    stage.player.command(PlayerCommand::SetVolume(40));
+    stage.player.command(PlayerCommand::Next);
+    stage.pass(4.1).await;
+    assert_eq!(stage.asked(), ["Volume(40)", "Unload"]);
+}
+
 #[tokio::test(start_paused = true)]
 async fn closing_ends_a_run_of_the_engine() {
     let stage = Stage::new();

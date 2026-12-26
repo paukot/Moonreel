@@ -1066,6 +1066,11 @@ impl Stage {
             }
             PlayerCommand::SetAudioDelay(delay) => PortCommand::AudioDelay(delay),
         };
+        // Only what the user queued is left out: what the session itself sends has to arrive.
+        if self.player_hangs {
+            tracing::warn!("a command is left out, the player did not answer the one before");
+            return;
+        }
         self.ask_port(to_port).await;
     }
 
@@ -1092,10 +1097,6 @@ impl Stage {
     }
 
     async fn ask_port(&mut self, command: PortCommand) {
-        if self.player_hangs {
-            tracing::warn!("a command is left out, the player did not answer the one before");
-            return;
-        }
         let Some(session) = &self.session else { return };
         let Some(port) = session.port.as_ref().filter(|_| !session.control_lost) else {
             return;
