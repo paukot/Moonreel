@@ -11,6 +11,8 @@ use moonreel_common::ids::{AnilistId, SourceRef, SourceRefKind, SourceShow, Want
 use moonreel_common::time::unix_now;
 use moonreel_storage::StoredSource;
 use serde_json::{Value, json};
+use sqlx::ConnectOptions;
+use sqlx::sqlite::SqliteConnectOptions;
 use wiremock::ResponseTemplate;
 
 use common::{World, fallback_result, media, stored_show, titled};
@@ -130,6 +132,39 @@ async fn an_adult_show_is_marked_and_nothing_of_it_stays() {
         world.database.remember_shows(&results, 5).await.unwrap();
     }
     assert_eq!(world.queries().await.len(), 1);
+}
+
+/// They are known from then on, so no later search would come back to them.
+#[tokio::test]
+async fn every_flagged_show_is_removed_although_one_cannot_be() {
+    let world = World::new().await;
+    for id in [1, 2] {
+        let old = stored_show(AnilistId(id), "Old");
+        world.database.put_show(&old, 1).await.unwrap();
+    }
+    let file = world.folder.path().join("moonreel.db");
+    let plain = SqliteConnectOptions::new().filename(file).connect().await;
+    sqlx::raw_sql(
+        "CREATE TRIGGER stays BEFORE DELETE ON shows WHEN old.anilist_id = 1
+         BEGIN SELECT RAISE(ABORT, 'for the test'); END",
+    )
+    .execute(&mut plain.unwrap())
+    .await
+    .unwrap();
+    let flagged = [1, 2].map(|id| {
+        let mut show = media(id);
+        show["isAdult"] = json!(true);
+        show
+    });
+    world.answers(json!({ "Page": page(&flagged) })).await;
+
+    let results = [bridge_result(1), bridge_result(2)];
+    let matched = world.catalog.match_results(&results).await;
+
+    assert!(matched.complete);
+    let row = async |id| world.database.show(AnilistId(id)).await.unwrap();
+    assert!(row(1).await.is_some());
+    assert_eq!(row(2).await, None);
 }
 
 #[tokio::test]
@@ -384,6 +419,20 @@ async fn an_address_that_is_settled_opens_its_show_whatever_the_guess() {
         assert_eq!(show, WantedShow::Anilist(chosen));
         assert_eq!(database.source_of(SHOW, "made-up").await.unwrap(), None);
     }
+}
+
+/// The script shows no title for a result that came alone.
+#[tokio::test]
+async fn two_results_without_a_title_are_not_one_show() {
+    let world = World::new().await;
+    let results = [("tou no hi", 1), ("tower tales", 1)];
+    let results = results.map(|(query, at)| fallback_result(query, at, ""));
+    let results = stored(&world, results.to_vec()).await;
+    let choice = StoredSource::chosen(SHOW, &results[0], 1);
+    world.database.choose_source(SHOW, &choice).await.unwrap();
+
+    let show = open(&world, &results[1], &Changed::default()).await;
+    assert_eq!(show, WantedShow::Local(results[1].local_id.unwrap()));
 }
 
 /// The engine keeps episode lists by show, so it has to hear of another address.

@@ -188,7 +188,8 @@ fetched by ID.
    2. The guessed show has another address at this source that is verified or chosen. If the
       result has the same title and comes from another search, it is that show, found again. If
       not, one of the two is wrong: the result opens under its local ID, and the first resolve
-      decides. Two results of one search are two shows, however alike their titles.
+      decides. Two results of one search are two shows, however alike their titles, and a title
+      that is not known is like no other.
    3. Otherwise the guess is kept. A new address for a guessed show starts anew: its episode
       list goes, and only what is recorded from then on came with it.
 5. **Self-correction.** The first resolve of any episode reveals the true AniList ID

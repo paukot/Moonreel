@@ -174,8 +174,9 @@ fn is_found_again(settled: &StoredSource, show: &SourceShow) -> bool {
     };
     let same_search = query(settled.fallback())
         .is_some_and(|of| Some(of) == query(Some(show.source_ref.clone())));
-    let known = settled.source_title.as_deref().unwrap_or_default();
-    !same_search && known.trim().to_lowercase() == show.title.trim().to_lowercase()
+    let known = settled.source_title.as_deref().unwrap_or_default().trim();
+    // A result that came alone has no title, and two of them need not be one show.
+    !same_search && !known.is_empty() && known.to_lowercase() == show.title.trim().to_lowercase()
 }
 
 impl Catalog {
@@ -218,9 +219,11 @@ impl Catalog {
 
         let now = &titles[..titles.len().min(TITLES_IN_A_CALL)];
         let mut shown = Vec::new();
+        let mut adult = Vec::new();
         let asked = {
             let asking = self.within(RESULTS_WAIT, async |anilist| {
-                self.ask_about(&anilist, &unknown, now, &mut shown).await
+                self.ask_about(&anilist, &unknown, now, &mut shown, &mut adult)
+                    .await
             });
             tokio::select! {
                 asked = asking => asked,
@@ -233,6 +236,13 @@ impl Catalog {
             tracing::info!(%error, "results are shown without all of AniList's data");
         }
 
+        // Not a part of the wait, which can end at any point: from now on they are known, and no
+        // later search comes back to them.
+        for id in adult {
+            if let Err(error) = self.forget_adult(id).await {
+                tracing::error!(%error, "a flagged show was not removed");
+            }
+        }
         for show in &shown {
             cached.insert(show.anilist_id, show.clone());
         }
@@ -286,20 +296,20 @@ impl Catalog {
         }
     }
 
-    /// Keeps what has come when the wait is over before the end.
+    /// Keeps what has come when the wait is over before the end. The shows of `adult` are to be
+    /// removed.
     async fn ask_about(
         &self,
         anilist: &AnilistClient,
         ids: &[AnilistId],
         titles: &[String],
         shows: &mut Vec<ShowData>,
+        adult: &mut Vec<AnilistId>,
     ) -> Result<(), CatalogError> {
         let found = anilist.by_ids(ids, Priority::Visible).await?;
         self.missing.learn(ids, &found);
         shows.extend(found.shows);
-        for id in found.adult {
-            self.forget_adult(id).await?;
-        }
+        adult.extend(found.adult);
         for titles in titles.chunks(crate::anilist::TITLES_AT_ONCE) {
             let found = anilist.by_titles(titles, Priority::Visible).await?;
             self.offers.put(titles, found);
