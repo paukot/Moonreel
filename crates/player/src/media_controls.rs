@@ -133,17 +133,47 @@ impl MediaPort for SystemMedia {
     }
 }
 
+/// What is done to the system's controls once they are open. `souvlaki` does it; a test stands
+/// in for it.
+trait Panel {
+    fn metadata(&mut self, metadata: MediaMetadata<'_>) -> Result<(), String>;
+    fn playback(&mut self, playback: MediaPlayback) -> Result<(), String>;
+    /// Only MPRIS has a volume of the player's own. In parts of one.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    fn volume(&mut self, volume: f64) -> Result<(), String>;
+}
+
+impl Panel for MediaControls {
+    fn metadata(&mut self, metadata: MediaMetadata<'_>) -> Result<(), String> {
+        self.set_metadata(metadata)
+            .map_err(|error| format!("{error:?}"))
+    }
+
+    fn playback(&mut self, playback: MediaPlayback) -> Result<(), String> {
+        self.set_playback(playback)
+            .map_err(|error| format!("{error:?}"))
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    fn volume(&mut self, volume: f64) -> Result<(), String> {
+        self.set_volume(volume)
+            .map_err(|error| format!("{error:?}"))
+    }
+}
+
 /// The controls while something is shown in them.
-struct Shown {
-    controls: MediaControls,
+struct Shown<P> {
+    controls: P,
     last: Option<NowPlaying>,
+    /// A refused call has been said once. A position is told every second.
+    complained: bool,
 }
 
 fn run(inbox: &Receiver<Update>, episode_text: &dyn Fn() -> Option<String>) {
     let mut keys = None;
     let mut window = None;
-    let mut shown: Option<Shown> = None;
-    // Once they have failed, they are not tried again: what was missing does not come.
+    let mut shown: Option<Shown<MediaControls>> = None;
+    // Once they could not be opened, that is not tried again: what was missing does not come.
     let mut failed = false;
     for update in inbox {
         let now = match update {
@@ -162,23 +192,17 @@ fn run(inbox: &Receiver<Update>, episode_text: &dyn Fn() -> Option<String>) {
             shown = None;
             continue;
         };
-        if failed {
-            continue;
+        if shown.is_none() && !failed {
+            match open(keys.clone(), window) {
+                Ok(controls) => shown = Some(Shown::new(controls)),
+                Err(why) => {
+                    tracing::info!(why, "no media controls, playback goes on without them");
+                    failed = true;
+                }
+            }
         }
-        let published = match &mut shown {
-            Some(shown) => publish(shown, now, episode_text),
-            None => open(keys.clone(), window).and_then(|controls| {
-                let controls = Shown {
-                    controls,
-                    last: None,
-                };
-                publish(shown.insert(controls), now, episode_text)
-            }),
-        };
-        if let Err(why) = published {
-            tracing::info!(why, "no media controls, playback goes on without them");
-            shown = None;
-            failed = true;
+        if let Some(shown) = &mut shown {
+            shown.publish(now, episode_text);
         }
     }
 }
@@ -211,56 +235,72 @@ fn open(keys: Option<MediaKeys>, window: Option<isize>) -> Result<MediaControls,
     Ok(controls)
 }
 
-/// Says what has changed since the last time.
-fn publish(
-    shown: &mut Shown,
-    now: NowPlaying,
-    episode_text: &dyn Fn() -> Option<String>,
-) -> Result<(), String> {
-    let last = shown.last.as_ref();
-    if last == Some(&now) {
-        return Ok(());
+impl<P: Panel> Shown<P> {
+    fn new(controls: P) -> Self {
+        Self {
+            controls,
+            last: None,
+            complained: false,
+        }
     }
-    let is_new = last.is_none_or(|last| {
-        (&last.title, &last.episode, &last.cover, last.duration)
-            != (&now.title, &now.episode, &now.cover, now.duration)
-    });
-    if is_new {
-        let episode = episode_text()
-            .map(|text| host_text::fill(&text, &[("episode", now.episode.0.as_str())]));
-        let cover = now.cover.as_deref().and_then(address_of);
-        let metadata = MediaMetadata {
-            title: Some(&now.title),
-            artist: episode.as_deref(),
-            album: None,
-            cover_url: cover.as_deref(),
-            duration: now.duration.and_then(length),
+
+    /// Says what has changed since the last time. A call that the system refuses costs what it
+    /// carried and nothing else: the next change is told as any other.
+    fn publish(&mut self, now: NowPlaying, episode_text: &dyn Fn() -> Option<String>) {
+        let last = self.last.as_ref();
+        if last == Some(&now) {
+            return;
+        }
+        let is_new = last.is_none_or(|last| {
+            (&last.title, &last.episode, &last.cover, last.duration)
+                != (&now.title, &now.episode, &now.cover, now.duration)
+        });
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let is_louder = last.is_none_or(|last| last.volume != now.volume);
+        let mut refused = Vec::new();
+        if is_new {
+            let episode = episode_text()
+                .map(|text| host_text::fill(&text, &[("episode", now.episode.0.as_str())]));
+            let cover = now.cover.as_deref().and_then(address_of);
+            let metadata = MediaMetadata {
+                title: Some(&now.title),
+                artist: episode.as_deref(),
+                album: None,
+                cover_url: cover.as_deref(),
+                duration: now.duration.and_then(length),
+            };
+            if let Err(why) = self.controls.metadata(metadata.clone()) {
+                refused.push(why);
+                // The system may refuse a poster, such as a file that is gone. The rest is told
+                // without it.
+                if metadata.cover_url.is_some() {
+                    let bare = MediaMetadata {
+                        cover_url: None,
+                        ..metadata
+                    };
+                    refused.extend(self.controls.metadata(bare).err());
+                }
+            }
+        }
+        let progress = length(now.position).map(MediaPosition);
+        let playback = if now.playing {
+            MediaPlayback::Playing { progress }
+        } else {
+            MediaPlayback::Paused { progress }
         };
-        shown
-            .controls
-            .set_metadata(metadata)
-            .map_err(|error| format!("{error:?}"))?;
+        refused.extend(self.controls.playback(playback).err());
+        #[cfg(all(unix, not(target_os = "macos")))]
+        if is_louder {
+            let volume = f64::from(now.volume) / 100.0;
+            refused.extend(self.controls.volume(volume).err());
+        }
+        if let Some(why) = refused.first()
+            && !std::mem::replace(&mut self.complained, true)
+        {
+            tracing::info!(why, "the system's media controls refused an update");
+        }
+        self.last = Some(now);
     }
-    let progress = length(now.position).map(MediaPosition);
-    let playback = if now.playing {
-        MediaPlayback::Playing { progress }
-    } else {
-        MediaPlayback::Paused { progress }
-    };
-    shown
-        .controls
-        .set_playback(playback)
-        .map_err(|error| format!("{error:?}"))?;
-    // Only MPRIS has a volume of the player's own.
-    #[cfg(all(unix, not(target_os = "macos")))]
-    if last.is_none_or(|last| last.volume != now.volume) {
-        shown
-            .controls
-            .set_volume(f64::from(now.volume) / 100.0)
-            .map_err(|error| format!("{error:?}"))?;
-    }
-    shown.last = Some(now);
-    Ok(())
 }
 
 /// Nothing for a number that is no length of time.
@@ -272,8 +312,10 @@ fn length(seconds: f64) -> Option<Duration> {
 
 /// How souvlaki takes a picture's file.
 fn address_of(file: &Path) -> Option<String> {
-    // Its Windows half takes what follows the scheme as a path.
+    // Its Windows half takes what follows the scheme as a path, and the system takes none with a
+    // forward slash, which the name of a file in the image cache has.
     if cfg!(windows) {
+        let file: PathBuf = file.components().collect();
         return Some(format!("file://{}", file.display()));
     }
     url::Url::from_file_path(file).ok().map(String::from)

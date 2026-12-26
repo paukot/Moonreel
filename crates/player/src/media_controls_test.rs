@@ -4,9 +4,9 @@ use std::path::Path;
 use std::time::Duration;
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref};
-use souvlaki::{MediaControlEvent, MediaPosition, SeekDirection};
+use souvlaki::{MediaControlEvent, MediaMetadata, MediaPlayback, MediaPosition, SeekDirection};
 
-use super::{MediaKey, address_of, key_of, length, now_playing};
+use super::{MediaKey, NowPlaying, Panel, Shown, address_of, key_of, length, now_playing};
 use crate::types::{Capabilities, PlayerSnapshot, PlayerState, StartAt};
 use moonreel_storage::settings::Backend;
 
@@ -46,6 +46,99 @@ fn snapshot() -> PlayerSnapshot {
         has_previous: false,
         error: None,
     }
+}
+
+/// Writes down what it is told, and refuses what it is made to.
+#[derive(Default)]
+struct FakePanel {
+    told: Vec<String>,
+    refuses_posters: bool,
+    /// So many positions are refused before one is taken.
+    refuses_positions: u8,
+}
+
+impl Panel for FakePanel {
+    fn metadata(&mut self, metadata: MediaMetadata<'_>) -> Result<(), String> {
+        let title = metadata.title.unwrap_or("-");
+        let has_cover = metadata.cover_url.is_some();
+        self.told
+            .push(format!("metadata {title}, cover {has_cover}"));
+        match has_cover && self.refuses_posters {
+            true => Err("no such file".into()),
+            false => Ok(()),
+        }
+    }
+
+    fn playback(&mut self, playback: MediaPlayback) -> Result<(), String> {
+        self.told.push(match playback {
+            MediaPlayback::Playing { progress } | MediaPlayback::Paused { progress } => {
+                format!("at {}", progress.map_or(0, |of| of.0.as_secs()))
+            }
+            MediaPlayback::Stopped => "stopped".into(),
+        });
+        let refused = self.refuses_positions > 0;
+        self.refuses_positions = self.refuses_positions.saturating_sub(1);
+        match refused {
+            true => Err("busy".into()),
+            false => Ok(()),
+        }
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    fn volume(&mut self, _: f64) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+/// The temporary folder, because the address of a poster needs a whole path on every system.
+fn playing_at(position: f64) -> NowPlaying {
+    let poster = std::env::temp_dir().join("poster");
+    NowPlaying {
+        position,
+        ..now_playing(&snapshot(), Some(&poster)).unwrap()
+    }
+}
+
+#[test]
+fn a_refused_poster_is_left_out_and_the_rest_is_told() {
+    let mut shown = Shown::new(FakePanel {
+        refuses_posters: true,
+        ..FakePanel::default()
+    });
+
+    shown.publish(playing_at(1.0), &|| None);
+
+    assert_eq!(
+        shown.controls.told,
+        [
+            "metadata Big Show, cover true",
+            "metadata Big Show, cover false",
+            "at 1"
+        ]
+    );
+}
+
+#[test]
+fn a_refused_update_does_not_end_the_ones_that_follow() {
+    let mut shown = Shown::new(FakePanel {
+        refuses_positions: 1,
+        ..FakePanel::default()
+    });
+    shown.publish(playing_at(1.0), &|| None);
+    shown.controls.told.clear();
+
+    shown.publish(playing_at(2.0), &|| None);
+
+    assert_eq!(shown.controls.told, ["at 2"]);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_poster_is_named_without_a_forward_slash() {
+    // As the image cache joins its folder and the name of a file in it.
+    let file = Path::new(r"C:\cache").join("ab/1f");
+
+    assert_eq!(address_of(&file).unwrap(), r"file://C:\cache\ab\1f");
 }
 
 #[test]
