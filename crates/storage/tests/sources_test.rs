@@ -4,7 +4,7 @@
 use moonreel_common::ids::{
     AnilistId, EpisodeNumber, LocalId, MalId, Mode, SourceRef, SourceRefKind, SourceShow,
 };
-use moonreel_storage::{Database, Guess, HealthRow, PackRow, StoredSource};
+use moonreel_storage::{Database, Guess, GuessOutcome, HealthRow, PackRow, StoredSource};
 use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{ConnectOptions, SqliteConnection};
 use tempfile::TempDir;
@@ -119,11 +119,25 @@ async fn one_row_holds_an_address_for_each_mode() {
         assert_eq!(row.fallback().as_ref(), Some(&by_query.source_ref));
     }
 
-    db.forget_fallback_source(SHOW, "made-up").await.unwrap();
+    let address = &by_query.source_ref;
+    let forget = async |address, wrong_title| {
+        let forgotten = db.forget_fallback_source(SHOW, address, wrong_title).await;
+        forgotten.unwrap();
+    };
+    // Not when the show has got another address since.
+    let old = fallback("q", 99, "Show").source_ref;
+    forget(&old, false).await;
+    let source = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
+    assert!(source.fallback().is_some());
+    forget(address, false).await;
     let row = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
     assert_eq!(row.fallback(), None);
     assert!(row.bridge().is_some());
     assert_eq!(row.source_title.as_deref(), Some("Show"));
+    db.replace_source(SHOW, &by_query, 3).await.unwrap();
+    forget(address, true).await;
+    let row = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
+    assert_eq!(row.source_title, None, "it was that of another show");
     assert_eq!(db.source_of(SHOW, "another").await.unwrap(), None);
 }
 
@@ -282,7 +296,8 @@ async fn a_tentative_guess_asks_to_be_checked_until_the_source_confirms_it() {
         needs_check: true,
     };
     let found = fallback("q", 1, "Title");
-    assert!(db.remember_guess(SHOW, &found, near_tie, 10).await.unwrap());
+    let kept = db.remember_guess(SHOW, &found, near_tie, 10).await;
+    assert_eq!(kept.unwrap(), GuessOutcome::Kept);
     let source = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
     assert_eq!((source.confidence, source.verified), (Some(0.97), false));
     assert!(source.needs_check);
@@ -301,7 +316,8 @@ async fn a_tentative_guess_asks_to_be_checked_until_the_source_confirms_it() {
     assert!(source.verified && !source.needs_check);
     // From here on no guess replaces it.
     let other = fallback("q", 5, "Other");
-    assert!(!db.remember_guess(SHOW, &other, near_tie, 13).await.unwrap());
+    let kept = db.remember_guess(SHOW, &other, near_tie, 13).await;
+    assert_eq!(kept.unwrap(), GuessOutcome::Refused);
     let kept = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
     assert_eq!(kept, source);
 }
@@ -321,7 +337,8 @@ async fn a_guess_never_replaces_what_the_user_chose() {
     };
     let db = &fixture.database;
     let found = fallback("q", 1, "Title");
-    assert!(!db.remember_guess(SHOW, &found, guess, 10).await.unwrap());
+    let kept = db.remember_guess(SHOW, &found, guess, 10).await;
+    assert_eq!(kept.unwrap(), GuessOutcome::Refused);
     let source = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
     assert!(source.manual && source.fallback().is_none());
 }
@@ -389,45 +406,31 @@ async fn a_choice_replaces_the_addresses_and_lists_of_its_provider() {
         db.source_of(SHOW, "made-up").await.unwrap(),
         Some(source.clone())
     );
-
-    db.forget_source(SHOW, "made-up").await.unwrap();
-    assert_eq!(db.source_of(SHOW, "made-up").await.unwrap(), None);
 }
 
+/// Whatever order the rows were written in.
 #[tokio::test]
-async fn what_was_recorded_before_a_guess_did_not_come_with_it() {
+async fn an_address_answers_with_the_users_word_then_the_sources_then_a_guess() {
     let fixture = Fixture::new().await;
     let db = &fixture.database;
-    let came = async || db.came_with_source(SHOW, "made-up").await.unwrap();
     let found = fallback("q", 1, "Title");
-    assert!(!came().await, "there is no address");
-
-    db.remember_guess(SHOW, &found, GUESS, 10).await.unwrap();
-    assert!(came().await);
-    fixture
-        .run(
-            "INSERT INTO library_entries (anilist_id, status, created_at, updated_at)
-             VALUES (7, 'planning', 20, 20)",
-        )
-        .await;
-    // Opening the result again is no new guess.
-    db.remember_guess(SHOW, &found, GUESS, 30).await.unwrap();
-    assert!(came().await);
-
-    fixture
-        .run("UPDATE library_entries SET created_at = 5")
-        .await;
-    assert!(!came().await);
-    fixture.run("DELETE FROM library_entries").await;
-
-    fixture
-        .run(
-            "INSERT INTO source_refs (anilist_id, provider, kind, token, verified, updated_at)
-             VALUES (7, 'another', 'bridge', 't', 1, 1)",
-        )
-        .await;
-    assert!(!came().await, "another provider has confirmed the ID");
-    db.forget_source(SHOW, "another").await.unwrap();
-    db.confirm_source(SHOW, "made-up", None, 40).await.unwrap();
-    assert!(!came().await, "the ID is confirmed");
+    let answer = async || {
+        let row = db.source_by_address(&found.source_ref).await.unwrap();
+        row.unwrap().anilist_id
+    };
+    let (chosen, confirmed) = (AnilistId(8), AnilistId(9));
+    let choice = StoredSource::chosen(chosen, &found, 1);
+    db.remember_shows(
+        &[SourceShow {
+            anilist_id: Some(confirmed),
+            ..found.clone()
+        }],
+        2,
+    )
+    .await
+    .unwrap();
+    db.remember_guess(SHOW, &found, GUESS, 3).await.unwrap();
+    assert_eq!(answer().await, confirmed);
+    db.choose_source(chosen, &choice).await.unwrap();
+    assert_eq!(answer().await, chosen);
 }

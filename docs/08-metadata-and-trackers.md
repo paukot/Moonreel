@@ -180,9 +180,17 @@ fetched by ID.
    match is tentative, however well the two agree.
 
    A guess is written when the user opens or plays the result (`catalog_open_result`), not for
-   every result of a search. If the show has a verified or chosen address already and the
-   result has another title than that one, one of the two is wrong: the result then opens
-   under its local ID, and the first resolve decides.
+   every result of a search. In this order:
+
+   1. The address is verified or was chosen by the user: the result opens as the show it
+      belongs to. The user's word comes before the source's, and both before the guess. The
+      results of a search and a show looked up by its address follow the same order.
+   2. The guessed show has another address at this source that is verified or chosen. If the
+      result has the same title and comes from another search, it is that show, found again. If
+      not, one of the two is wrong: the result opens under its local ID, and the first resolve
+      decides. Two results of one search are two shows, however alike their titles.
+   3. Otherwise the guess is kept. A new address for a guessed show starts anew: its episode
+      list goes, and only what is recorded from then on came with it.
 5. **Self-correction.** The first resolve of any episode reveals the true AniList ID
    through ani-cli's history file ([04](04-engine-ani-cli.md#fallback-mode)). If it
    differs from the guess, Moonreel moves what was recorded under the wrong ID to the
@@ -199,13 +207,16 @@ fetched by ID.
    [07](07-data-and-storage.md#rules-the-schema-cannot-express) ([G56](17-decisions.md)).
 
    What does not move: anything under an ID that the user knew before the guess. If a row in
-   the library, the history or the progress is older than the guess, or the ID has a verified or
-   chosen address at any source, it is a show in its own right, and only the address moves
-   ([G57](17-decisions.md)).
+   the library, the history or the progress is older than the guess, or the ID has a verified
+   address at any source or a chosen one at another source, it is a show in its own right, and
+   only the address moves ([G57](17-decisions.md)).
 
-   The order is AniList's data of the right show, the running playback session, the rows, the
-   confirmed address. Each step can be done again, so a correction that was cut off is finished
-   by the next resolve. A session that plays the show goes on and saves under the right ID.
+   AniList's data of the right show comes first, because it can take a while. Then the running
+   playback session is told, and the rows and the confirmed address change in one transaction,
+   which looks again whether the wrong ID still has the resolved address as a guess. If it has
+   not, only the address is confirmed. So a correction that was cut off has changed nothing and is
+   done by the next resolve. A session that plays the show goes on and saves under the right ID,
+   and the player is told a second time after the change, for a session that began in between.
 
 By the time a playback session reaches the Loading state, the AniList ID is known in both
 modes. If it is not (a history line without an `al:` ID), playback continues, nothing is
@@ -224,6 +235,9 @@ A fallback-mode result that title matching left unmatched lives only in
 | Download, add to the watchlist, mark watched | Moonreel **identifies the show first**: `catalog_identify` resolves the first listed episode (links discarded) to learn the AniList ID, then carries on with the action. The button shows "Identifying…" meanwhile |
 | Any of these when no ID can be learned | The action is refused (`catalog.not_identified`) with "This show could not be identified, so it can be played but not tracked or downloaded", and [Match to AniList] opens the re-match dialog |
 
+`catalog_identify` asks for the preferred version, and once more for the other one when the source
+has no link for the first: sub and dub of a show have the same ID.
+
 When the ID becomes known: a `shows` row is created (from AniList, or as a stub holding
 only the ID and the source's title, in `title_romaji` with `fetched_at = 0`, when AniList is
 unreachable, to be filled in later),
@@ -237,6 +251,9 @@ entry (search by title), or pick a different source result (engine search). Eith
 takes along what a correction would (step 5). Another source result leaves the show and what is
 recorded about it as they are, and changes only its address. For a show under a local ID
 "Match to AniList" gives it the chosen ID; another source result is simply another show there.
+Another AniList entry needs an address to keep the choice with. When the show has none, as after a
+correction that came first, the answer is `engine.result_shifted`, and the page asks for a new
+search.
 
 ## AniSkip
 

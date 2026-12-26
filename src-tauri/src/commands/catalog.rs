@@ -137,6 +137,18 @@ pub async fn identify(state: &AppState, show: LocalId) -> Result<AnilistId, Comm
     Ok(state.catalog()?.identify(show, &source).await?)
 }
 
+pub async fn open_result(
+    state: &AppState,
+    result: &SourceShow,
+    guess: ResultGuess,
+) -> Result<WantedShow, CommandError> {
+    let identity = state.identity()?;
+    Ok(state
+        .catalog()?
+        .open_result(result, guess, identity)
+        .await?)
+}
+
 pub async fn rematch(
     state: &AppState,
     show: WantedShow,
@@ -187,10 +199,10 @@ pub async fn catalog_match_results(
 #[tauri::command]
 pub async fn catalog_open_result(
     state: State<'_, AppState>,
-    local_id: LocalId,
+    result: SourceShow,
     guess: ResultGuess,
 ) -> Result<WantedShow, CommandError> {
-    guarded(async { Ok(state.catalog()?.open_result(local_id, guess).await?) }).await
+    guarded(open_result(&state, &result, guess)).await
 }
 
 /// Learns the AniList ID of a show that has none. It contacts the source.

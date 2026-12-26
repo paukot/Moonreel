@@ -8,7 +8,7 @@ use std::time::Duration;
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, LocalId, Mode, SourceShow, WantedShow};
 use moonreel_common::time::unix_now;
-use moonreel_storage::{LibraryRules, ShowData, StoredSource};
+use moonreel_storage::{LibraryRules, ShowData, StoredSource, Word};
 use serde::Deserialize;
 use ts_rs::TS;
 
@@ -19,6 +19,9 @@ use crate::{Catalog, CatalogError, display_title};
 
 /// How long a step that the user waits for is held up by AniList.
 const SHOW_WAIT: Duration = Duration::from_secs(5);
+
+/// The engine's code for an episode that is not there in the version that was asked for.
+const NO_SOURCES: &str = "engine.no_sources";
 
 /// What the rest of the app has to do when a show gets another ID.
 pub trait Moves: Sync {
@@ -106,8 +109,9 @@ impl Catalog {
     }
 
     /// The source says that the show at an address, whose ID was guessed to be `from`, is `to`.
-    /// Everything that came with the guess goes along. Each step can be done again: one that was
-    /// cut off is finished by the next resolve, and a second one finds nothing left to move.
+    /// Everything that came with the guess goes along, unless the show has got another address or
+    /// the user has settled it in the meantime. What is stored changes in one step, so one that
+    /// was cut off is done by the next resolve, and a second one finds nothing left to move.
     pub async fn correct(
         &self,
         from: AnilistId,
@@ -115,52 +119,72 @@ impl Catalog {
         show: &SourceShow,
         moves: &impl Moves,
     ) -> Result<(), CatalogError> {
+        // Before the move, which judges by it whether the show is completed, and before the lock:
+        // what is decided below must not be as old as this wait.
+        let title = self.name_of(to).await.unwrap_or_else(|| show.title.clone());
         let _one_at_a_time = self.moving.lock().await;
         let database = &self.database;
-        let provider = &show.source_ref.provider;
-        let confirmed = std::slice::from_ref(show);
-        let guess = database.source_of(from, provider).await?;
-        if !guess.is_some_and(|row| row.is_guess()) {
-            database.remember_shows(confirmed, unix_now()).await?;
-            return Ok(());
+        let address = &show.source_ref;
+        let wrong = database.source_of(from, &address.provider).await?;
+        if wrong.is_some_and(|row| row.is_guess() && row.leads_to(address)) {
+            let word = Word::Source(show);
+            if self
+                .move_show(from, to, &address.provider, word, &title, moves)
+                .await?
+            {
+                moves.corrected(title);
+                tracing::info!("a wrong match was corrected");
+                return Ok(());
+            }
         }
 
-        // Before the move, which judges by it whether the show is completed.
-        let known = self.known_show(to).await;
-        let title = self.name_of(known.as_ref());
-        moves
-            .moving(WantedShow::Anilist(from), to, title.clone())
-            .await;
-        self.move_show(from, to, provider).await?;
-        // After it: an address that was moved is not confirmed.
-        database.remember_shows(confirmed, unix_now()).await?;
-        database.forget_source(from, provider).await?;
-        moves.moved(&[from, to]);
-        moves.corrected(title.unwrap_or_else(|| show.title.clone()));
-        tracing::info!("a wrong match was corrected");
+        let owner = database.source_by_address(address).await?;
+        if owner.is_some_and(|row| row.manual && row.anilist_id != to) {
+            return Ok(());
+        }
+        database
+            .remember_shows(std::slice::from_ref(show), unix_now())
+            .await?;
+        // It was corrected a moment ago. What has begun to play since then goes on under the
+        // right ID too.
+        if database.source_of(from, &address.provider).await?.is_none() {
+            let wrong = WantedShow::Anilist(from);
+            moves.moving(wrong, to, Some(title)).await;
+        }
         Ok(())
     }
 
-    /// Moves what was recorded under `from`, if it came with the address of this provider.
+    /// Gives the address of `from` to `to` with what came with it. False when `from` has it no
+    /// more. The lock `moving` has to be held.
     async fn move_show(
         &self,
         from: AnilistId,
         to: AnilistId,
         provider: &str,
-    ) -> Result<(), CatalogError> {
-        if self.database.came_with_source(from, provider).await? {
-            let rules = LibraryRules::from(&*self.settings.current());
-            self.database
-                .rekey_show(from, to, rules, unix_now())
-                .await?;
+        word: Word<'_>,
+        title: &str,
+        moves: &impl Moves,
+    ) -> Result<bool, CatalogError> {
+        let wrong = WantedShow::Anilist(from);
+        let title = Some(title.to_owned()).filter(|title| !title.is_empty());
+        moves.moving(wrong, to, title.clone()).await;
+        let rules = LibraryRules::from(&*self.settings.current());
+        let database = &self.database;
+        let moved = database.move_show(from, to, provider, word, rules, unix_now());
+        if !moved.await? {
+            return Ok(false);
         }
-        Ok(())
+        // Until now `from` led to this address, so a play can have begun there since.
+        moves.moving(wrong, to, title).await;
+        moves.moved(&[from, to]);
+        Ok(true)
     }
 
-    fn name_of(&self, show: Option<&ShowData>) -> Option<String> {
+    /// The title of a show in the user's language, as far as AniList tells.
+    async fn name_of(&self, id: AnilistId) -> Option<String> {
+        let show = self.known_show(id).await?;
         let language = self.settings.current().title_language;
-        show.and_then(|show| display_title(show, language))
-            .map(String::from)
+        display_title(&show, language).map(String::from)
     }
 
     /// "Wrong show?": gives a show another AniList ID or another address, by the user's word.
@@ -171,6 +195,11 @@ impl Catalog {
         to: Rematch,
         moves: &impl Moves,
     ) -> Result<WantedShow, CatalogError> {
+        // Asked before the lock, as in `correct`.
+        let name = match to {
+            Rematch::Anilist(to) if show != WantedShow::Anilist(to) => self.name_of(to).await,
+            _ => None,
+        };
         let _one_at_a_time = self.moving.lock().await;
         match (show, to) {
             (WantedShow::Anilist(id), Rematch::Source(result)) => {
@@ -188,13 +217,13 @@ impl Catalog {
                     .unwrap_or(show))
             }
             (WantedShow::Anilist(from), Rematch::Anilist(to)) => {
-                self.choose_id(from, to, moves).await?;
+                self.choose_id(from, to, name, moves).await?;
                 Ok(WantedShow::Anilist(to))
             }
             (WantedShow::Local(id), Rematch::Anilist(to)) => {
                 let address = self.database.unmatched_show(id).await?;
                 let result = unmatched_result(address.ok_or(CatalogError::ResultGone)?, id);
-                let title = self.name_of(self.known_show(to).await.as_ref());
+                let title = name.or(Some(result.title.clone()).filter(|title| !title.is_empty()));
                 let chosen = StoredSource::chosen(to, &result, unix_now());
                 self.database.choose_source(to, &chosen).await?;
                 self.database.delete_unmatched(&result.source_ref).await?;
@@ -205,29 +234,33 @@ impl Catalog {
         }
     }
 
-    /// The user says that the address of `from` is that of `to`.
+    /// The user says that the address of `from` is that of `to`. An error when `from` has none,
+    /// as after a correction: there is nothing the choice could be kept with.
     async fn choose_id(
         &self,
         from: AnilistId,
         to: AnilistId,
+        name: Option<String>,
         moves: &impl Moves,
     ) -> Result<(), CatalogError> {
         let database = &self.database;
-        // A show that has no address yet has none that is wrong.
-        let Some(source) = database.latest_source(from).await? else {
-            return Ok(());
-        };
-        if from != to {
-            let title = self.name_of(self.known_show(to).await.as_ref());
-            moves.moving(WantedShow::Anilist(from), to, title).await;
-            self.move_show(from, to, &source.provider).await?;
-        }
-        database.choose_source(to, &source).await?;
+        let source = database.latest_source(from).await?;
+        let source = source.ok_or(CatalogError::ResultGone)?;
         if from == to {
+            database.choose_source(to, &source).await?;
             moves.moved(&[to]);
         } else {
-            database.forget_source(from, &source.provider).await?;
-            moves.moved(&[from, to]);
+            let title = name.unwrap_or_else(|| source.title().to_owned());
+            let word = Word::User;
+            if !self
+                .move_show(from, to, &source.provider, word, &title, moves)
+                .await?
+            {
+                return Err(CatalogError::ResultGone);
+            }
+        }
+        if let Some(address) = source.fallback() {
+            database.delete_unmatched(&address).await?;
         }
         Ok(())
     }
@@ -248,9 +281,16 @@ impl Catalog {
         let episodes = source.episodes(show, mode).await;
         let episodes = episodes.map_err(CatalogError::Engine)?;
         let first = episodes.first().ok_or(CatalogError::NotIdentified)?;
-        let id = source
-            .resolve(show, first, mode)
-            .await
+        let mut named = source.resolve(show, first, mode).await;
+        // Sub and dub of a show have the same ID, and not every show has a dub.
+        if named.as_ref().is_err_and(|error| error.code == NO_SOURCES) {
+            let other = match mode {
+                Mode::Sub => Mode::Dub,
+                Mode::Dub => Mode::Sub,
+            };
+            named = source.resolve(show, first, other).await;
+        }
+        let id = named
             .map_err(CatalogError::Engine)?
             .ok_or(CatalogError::NotIdentified)?;
         identified.insert(show, id);

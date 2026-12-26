@@ -2,6 +2,7 @@
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, describe, expect, it } from 'vitest';
 import { commands } from '.';
+import type { SourceShow } from '../bindings/SourceShow';
 import type { WantedShow } from '../bindings/WantedShow';
 import { COMMAND_NAMES } from '../commands.generated';
 import { installMocks } from '../mocks';
@@ -11,12 +12,13 @@ afterEach(clearMocks);
 
 describe('the catalog commands', () => {
   const local: WantedShow = { local: 7 };
+  const [, unnamed] = searchFixture as [SourceShow, SourceShow];
   const guess = { anilist_id: 3, confidence: 0.95, tentative: false };
   const calls = {
     catalog_show: () => commands.catalog_show(local),
     catalog_home: () => commands.catalog_home(),
     catalog_match_results: () => commands.catalog_match_results(searchFixture),
-    catalog_open_result: () => commands.catalog_open_result(7, guess),
+    catalog_open_result: () => commands.catalog_open_result(unnamed, guess),
     catalog_identify: () => commands.catalog_identify(7),
     catalog_search_metadata: () => commands.catalog_search_metadata('a show'),
     catalog_rematch: () => commands.catalog_rematch(local, { anilist: 3 }),
@@ -44,7 +46,7 @@ describe('the catalog commands', () => {
       ['catalog_show', { show: local }],
       ['catalog_home', {}],
       ['catalog_match_results', { results: searchFixture }],
-      ['catalog_open_result', { localId: 7, guess }],
+      ['catalog_open_result', { result: unnamed, guess }],
       ['catalog_identify', { localId: 7 }],
       ['catalog_search_metadata', { title: 'a show' }],
       ['catalog_rematch', { show: local, to: { anilist: 3 } }],

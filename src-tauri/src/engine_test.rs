@@ -210,7 +210,7 @@ mod e2e {
     use moonreel_storage::StoredSource;
 
     use super::*;
-    use crate::commands::catalog::{identify, rematch};
+    use crate::commands::catalog::{identify, open_result, rematch};
     use crate::commands::engine::{episodes, self_test};
     use crate::engine::is_a_test_pack;
     use crate::identity::Change;
@@ -408,12 +408,7 @@ mod e2e {
                 confidence: 0.95,
                 tentative: false,
             };
-            let opened = block_on(
-                self.state
-                    .catalog()
-                    .unwrap()
-                    .open_result(self.local(), guess),
-            );
+            let opened = block_on(open_result(&self.state, &self.shown, guess));
             assert_eq!(opened.unwrap(), WantedShow::Anilist(id));
         }
 

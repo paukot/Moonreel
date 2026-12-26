@@ -9,14 +9,14 @@ use std::time::Duration;
 
 use moonreel_common::ids::{AnilistId, LocalId, SourceRef, SourceRefKind, SourceShow, WantedShow};
 use moonreel_common::time::unix_now;
-use moonreel_storage::{Guess, ShowData, StorageError};
+use moonreel_storage::{Guess, GuessOutcome, ShowData, StorageError, StoredSource};
 use serde::{Deserialize, Serialize};
 use tokio::time::{Instant, timeout_at};
 use ts_rs::TS;
 
 use crate::anilist::{AnilistClient, Priority, ShowsById};
 use crate::shows::{LIST_LIFETIME, older_than};
-use crate::{Candidate, Catalog, CatalogError, Match, ShowInfo, find_match};
+use crate::{Candidate, Catalog, CatalogError, Match, Moves, ShowInfo, find_match};
 
 /// How long the results wait for AniList before they are shown without it.
 const RESULTS_WAIT: Duration = Duration::from_secs(10);
@@ -165,6 +165,19 @@ fn title_is_known(result: &SourceShow) -> bool {
     !matches!(&result.source_ref.kind, SourceRefKind::Fallback { title, .. } if title.is_empty())
 }
 
+/// The same show found by another search has another address, but the same title. In one search
+/// two results with the same title are two shows.
+fn is_found_again(settled: &StoredSource, show: &SourceShow) -> bool {
+    let query = |address: Option<SourceRef>| match address?.kind {
+        SourceRefKind::Fallback { query, .. } => Some(query),
+        SourceRefKind::Bridge { .. } => None,
+    };
+    let same_search = query(settled.fallback())
+        .is_some_and(|of| Some(of) == query(Some(show.source_ref.clone())));
+    let known = settled.source_title.as_deref().unwrap_or_default();
+    !same_search && known.trim().to_lowercase() == show.title.trim().to_lowercase()
+}
+
 impl Catalog {
     /// Says which AniList shows the results of one search are. It always answers, if need be
     /// with bare IDs, and a newer call ends the wait of an older one.
@@ -306,39 +319,52 @@ impl Catalog {
         answer.unwrap_or_else(|_| Err(CatalogError::Network("no answer in time".into())))
     }
 
-    /// Keeps the match of a result the user opens or plays, and says which page it has. A match
-    /// is not kept where the show has another address that is confirmed or chosen: the result is
-    /// then opened as what the source calls it.
+    /// Keeps the match of a result the user opens or plays, and says which page it has. The
+    /// source's or the user's word about its address comes before the guess. A guess is not kept
+    /// where the show has another address that is settled: the result is then opened as what the
+    /// source calls it.
     pub async fn open_result(
         &self,
-        id: LocalId,
+        result: &SourceShow,
         guess: ResultGuess,
+        moves: &impl Moves,
     ) -> Result<WantedShow, CatalogError> {
-        let Some(address) = self.database.unmatched_show(id).await? else {
-            return Ok(WantedShow::Local(id));
+        // No correction decides by an address that is replaced here.
+        let _one_at_a_time = self.moving.lock().await;
+        let database = &self.database;
+        let Some(id) = result.local_id else {
+            return Ok(WantedShow::Anilist(
+                result.anilist_id.unwrap_or(guess.anilist_id),
+            ));
         };
+        // The show can have been found at another place since the search. The row is gone when
+        // the show has got an ID.
+        let address = database.unmatched_show(id).await?;
+        let address = address.unwrap_or_else(|| result.source_ref.clone());
+        let owner = database.source_by_address(&address).await?;
+        if let Some(owner) = owner.filter(StoredSource::is_settled) {
+            return Ok(WantedShow::Anilist(owner.anilist_id));
+        }
         let show = unmatched_result(address, id);
         let known = WantedShow::Anilist(guess.anilist_id);
+        let provider = &show.source_ref.provider;
+        let settled = database.source_of(guess.anilist_id, provider).await?;
+        if let Some(settled) = settled.filter(StoredSource::is_settled) {
+            let same = is_found_again(&settled, &show);
+            return Ok(if same { known } else { WantedShow::Local(id) });
+        }
         let kept = Guess {
             confidence: guess.confidence.clamp(0.0, 1.0),
             needs_check: guess.tentative,
         };
-        let database = &self.database;
-        if database
-            .remember_guess(guess.anilist_id, &show, kept, unix_now())
-            .await?
-        {
-            return Ok(known);
+        let kept = database.remember_guess(guess.anilist_id, &show, kept, unix_now());
+        match kept.await? {
+            GuessOutcome::Refused => return Ok(WantedShow::Local(id)),
+            GuessOutcome::Kept => {}
+            // The engine may still hold the list of the other address.
+            GuessOutcome::Replaced => moves.moved(&[guess.anilist_id]),
         }
-        // The same show found by another search has another address, but the same title.
-        let provider = &show.source_ref.provider;
-        let settled = database.source_of(guess.anilist_id, provider).await?;
-        let same = settled.is_some_and(|row| {
-            row.source_title.is_some_and(|known| {
-                known.trim().to_lowercase() == show.title.trim().to_lowercase()
-            })
-        });
-        Ok(if same { known } else { WantedShow::Local(id) })
+        Ok(known)
     }
 
     /// The shows AniList finds for a title the user typed, best first.

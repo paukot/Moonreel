@@ -21,14 +21,18 @@ mod sources;
 pub use continue_watching::{ContinueEpisode, ContinueShow};
 pub use database::Database;
 pub use error::StorageError;
+pub use identity::Word;
 pub use images::CachedImage;
 pub use library::{LibraryEntry, LibraryRules, LibraryStatus};
 pub use packs::{HealthRow, PackRow};
 pub use progress::{EpisodeProgress, HistoryEvent, HistoryScope, Position};
 pub use shows::{Picture, Relation, ShowData, StoredShow};
 pub use skip_times::{SegmentKind, StoredSegment};
-pub use sources::{Guess, StoredSource};
+pub use sources::{Guess, GuessOutcome, StoredSource};
 
+#[cfg(test)]
+#[path = "identity_test.rs"]
+mod identity_test;
 #[cfg(test)]
 #[path = "migrate_test.rs"]
 mod migrate_test;

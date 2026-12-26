@@ -3,58 +3,155 @@
 //! Moving what is known about a show to another AniList ID, after a wrong match
 //! (docs/08-metadata-and-trackers.md, Matching a source result to AniList).
 
-use moonreel_common::ids::AnilistId;
+use moonreel_common::ids::{AnilistId, SourceShow};
 use sqlx::{SqliteConnection, SqliteTransaction};
 
 use crate::library::{self, LibraryEntry, LibraryRules, LibraryStatus};
+use crate::sources::{self, StoredSource};
 use crate::{Database, StorageError};
 
+/// By whose word an address belongs to another AniList ID than it was stored for.
+#[derive(Debug, Clone, Copy)]
+pub enum Word<'a> {
+    /// A resolve named the ID of this result, whose stored ID was a guess.
+    Source(&'a SourceShow),
+    User,
+}
+
 impl Database {
-    /// Moves everything recorded under `from` to `to`, all of it or nothing. Where both have a
-    /// row the newest one wins, and no watched mark, history row or note is lost. Whether the
-    /// show is completed is judged by the episodes of `to`, so AniList's answer about it should
-    /// be stored before.
+    /// Gives the address that `from` has at a provider to `to`, together with everything that
+    /// was recorded because of it: all of that or nothing. False when nothing was done, because
+    /// `from` has no such address any more. For the word of the source that means a guess that
+    /// still leads to the result it speaks of.
     ///
-    /// Every table that belongs to a show by its AniList ID has its step here. `shows` and
-    /// `images` have none: they say what AniList says about an ID, which stays true.
-    pub async fn rekey_show(
+    /// Whether the show is completed is judged by the episodes of `to`, so AniList's answer
+    /// about it should be stored before.
+    pub async fn move_show(
         &self,
         from: AnilistId,
         to: AnilistId,
+        provider: &str,
+        word: Word<'_>,
         rules: LibraryRules,
         now: i64,
-    ) -> Result<(), StorageError> {
-        if from == to {
-            return Ok(());
-        }
+    ) -> Result<bool, StorageError> {
         let mut transaction = self.writer()?.begin().await?;
-        move_progress(&mut transaction, from, to).await?;
-        move_by(
-            &mut transaction,
-            &["UPDATE history_events SET anilist_id = ?2 WHERE anilist_id = ?1"],
-            from,
-            to,
-        )
-        .await?;
-        move_sources(&mut transaction, from, to).await?;
-        // After the progress, which the count of episodes is taken from.
-        move_entry(&mut transaction, from, to, rules, now).await?;
-        move_by(
-            &mut transaction,
-            &[
-                "INSERT INTO continue_hidden (anilist_id, hidden_at)
-                 SELECT ?2, hidden_at FROM continue_hidden WHERE anilist_id = ?1
-                 ON CONFLICT (anilist_id) DO UPDATE SET
-                   hidden_at = max(hidden_at, excluded.hidden_at)",
-                "DELETE FROM continue_hidden WHERE anilist_id = ?1",
-            ],
-            from,
-            to,
-        )
-        .await?;
+        let source = sources::source_of(&mut *transaction, from, provider).await?;
+        let Some(source) = source.filter(|source| match word {
+            Word::Source(show) => source.is_guess() && source.leads_to(&show.source_ref),
+            Word::User => true,
+        }) else {
+            return Ok(false);
+        };
+        let goes_along = came_with_source(&mut transaction, &source).await?;
+        // A date tells what came with an address. The old one would also claim what the new
+        // show already had.
+        let since = if goes_along && !has_anything(&mut transaction, to).await? {
+            source.updated_at
+        } else {
+            now
+        };
+        if goes_along {
+            rekey_show(&mut transaction, from, to, rules, now).await?;
+        }
+        // After the move, which does not settle an address.
+        match word {
+            Word::Source(show) => sources::remember_show(&mut transaction, to, show, now).await?,
+            Word::User => sources::choose(&mut transaction, to, &source, since).await?,
+        }
+        if from != to {
+            sources::forget(&mut transaction, from, provider).await?;
+        }
         transaction.commit().await?;
-        Ok(())
+        Ok(true)
     }
+}
+
+/// Whether everything recorded under the ID of `source` came with this address, whose show was
+/// guessed or chosen. Not so when the source has confirmed the ID, when another provider has an
+/// address for it that is settled, or when something was recorded before the address was there:
+/// that was meant for this very show.
+pub(crate) async fn came_with_source(
+    connection: &mut SqliteConnection,
+    source: &StoredSource,
+) -> Result<bool, sqlx::Error> {
+    if source.verified || !(source.manual || source.confidence.is_some()) {
+        return Ok(false);
+    }
+    // A sitting counts from its end: one that went on when the address was chosen is of it.
+    sqlx::query_scalar(
+        "SELECT NOT EXISTS (SELECT 1 FROM source_refs
+                            WHERE anilist_id = ?1 AND provider <> ?2 AND (verified OR manual))
+           AND NOT EXISTS (
+             SELECT 1 FROM (
+               SELECT created_at AS at FROM library_entries WHERE anilist_id = ?1
+               UNION ALL SELECT updated_at FROM watch_progress WHERE anilist_id = ?1
+               UNION ALL SELECT coalesce(ended_at, started_at) FROM history_events
+                         WHERE anilist_id = ?1)
+             WHERE at < ?3)",
+    )
+    .bind(source.anilist_id.0)
+    .bind(&source.provider)
+    .bind(source.updated_at)
+    .fetch_one(connection)
+    .await
+}
+
+/// Whether the show has an address or anything recorded of its own.
+async fn has_anything(
+    connection: &mut SqliteConnection,
+    id: AnilistId,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM source_refs WHERE anilist_id = ?1)
+             OR EXISTS (SELECT 1 FROM library_entries WHERE anilist_id = ?1)
+             OR EXISTS (SELECT 1 FROM watch_progress WHERE anilist_id = ?1)
+             OR EXISTS (SELECT 1 FROM history_events WHERE anilist_id = ?1)",
+    )
+    .bind(id.0)
+    .fetch_one(connection)
+    .await
+}
+
+/// Moves everything recorded under `from` to `to`. Where both have a row the newest one wins,
+/// and no watched mark, history row or note is lost.
+///
+/// Every table that belongs to a show by its AniList ID has its step here. `shows` and `images`
+/// have none: they say what AniList says about an ID, which stays true.
+pub(crate) async fn rekey_show(
+    transaction: &mut SqliteTransaction<'_>,
+    from: AnilistId,
+    to: AnilistId,
+    rules: LibraryRules,
+    now: i64,
+) -> Result<(), sqlx::Error> {
+    if from == to {
+        return Ok(());
+    }
+    move_progress(transaction, from, to).await?;
+    move_by(
+        transaction,
+        &["UPDATE history_events SET anilist_id = ?2 WHERE anilist_id = ?1"],
+        from,
+        to,
+    )
+    .await?;
+    move_sources(transaction, from, to).await?;
+    // After the progress, which the count of episodes is taken from.
+    move_entry(transaction, from, to, rules, now).await?;
+    move_by(
+        transaction,
+        &[
+            "INSERT INTO continue_hidden (anilist_id, hidden_at)
+             SELECT ?2, hidden_at FROM continue_hidden WHERE anilist_id = ?1
+             ON CONFLICT (anilist_id) DO UPDATE SET
+               hidden_at = max(hidden_at, excluded.hidden_at)",
+            "DELETE FROM continue_hidden WHERE anilist_id = ?1",
+        ],
+        from,
+        to,
+    )
+    .await
 }
 
 /// Runs statements that name the old ID `?1` and the new one `?2`.

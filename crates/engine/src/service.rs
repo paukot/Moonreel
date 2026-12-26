@@ -375,7 +375,7 @@ impl EngineService {
         for show in shows.iter_mut().filter(|show| show.anilist_id.is_none()) {
             let stored = or_default(database.source_by_address(&show.source_ref).await);
             show.anilist_id = stored
-                .filter(|stored| stored.verified)
+                .filter(StoredSource::is_settled)
                 .map(|stored| stored.anilist_id);
         }
         let unmatched = |show: &&mut SourceShow| {
@@ -592,7 +592,8 @@ impl EngineService {
                 let mut stored = None;
                 if let Some(id) = place.id {
                     let provider = &place.address.provider;
-                    or_default(database.forget_fallback_source(id, provider).await);
+                    let forgotten = database.forget_fallback_source(id, &place.address, false);
+                    or_default(forgotten.await);
                     stored = or_default(database.source_of(id, provider).await);
                 }
                 let next = self
@@ -694,11 +695,18 @@ impl EngineService {
             return;
         }
         let mode = place.list_mode(mode);
+        let database = &self.parts.database;
+        if let Some(id) = place.id {
+            // The user may have opened another result as this show while the list was fetched.
+            let row = or_default(database.source_of(id, &place.address.provider).await);
+            if row.is_some_and(|row| row.is_guess() && !row.leads_to(&place.address)) {
+                return;
+            }
+        }
         self.cache
             .put_episodes(place.key(), mode, episodes.to_vec());
         if let Some(id) = place.id {
             let provider = &place.address.provider;
-            let database = &self.parts.database;
             let stored = database.put_source_episodes(id, provider, mode, episodes, unix_now());
             or_default(stored.await);
         }

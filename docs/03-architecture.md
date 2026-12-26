@@ -347,10 +347,10 @@ types.
 | `catalog_home(refresh?)` | Rails for Home. Today: the trending and season lists as cached, each with `fetched_at` and `stale`; `refresh` asks AniList for the stale ones first | 08 |
 | `catalog_show(show, refresh?)` | Show page data of a show named by `{ anilist }` or `{ local }`, merged with local state. Today: the title, the source reference and, per episode, the saved position, the watched mark and `resume_at`, where playing would go on; and what AniList said of the show (`info`), from the cache, with `fetched_at` and `stale`. It never asks the source, and asks AniList only with `refresh`, for a show that is stale | 08 |
 | `catalog_match_results(results)` | Which AniList show each result of a search is: `matched`, `tentative` or `unmatched`, with the AniList ID or the local ID, the confidence and list-level show data; or `hidden`, for one that is not to be shown. Answers without AniList too, with `complete: false`; a newer call ends the wait of an older one | 08 |
-| `catalog_open_result(local_id, guess)` | Keeps the guess for a result that is opened or played. Answers with the `{ anilist }` or `{ local }` to go on with | 08 |
+| `catalog_open_result(result, guess)` | Keeps the guess for a result that is opened or played, unless the source or the user has said already which show it is. Answers with the `{ anilist }` or `{ local }` to go on with | 08 |
 | `catalog_identify(local_id)` | Learns the AniList ID of a show that has none, by one resolve | 08 |
 | `catalog_search_metadata(title)` | AniList lookup for re-matching | 08 |
-| `catalog_rematch(show, to)` | Fix a wrong match. `show` is `{ anilist }` or `{ local }`, `to` is another `{ anilist }` or a result, `{ source }`. Answers with the show to go on with | 08 |
+| `catalog_rematch(show, to)` | Fix a wrong match. `show` is `{ anilist }` or `{ local }`, `to` is another `{ anilist }` or a result, `{ source }`. Answers with the show to go on with; `engine.result_shifted` for another `{ anilist }` when no address leads to the show any more | 08 |
 | `player_play(request)` | Start a playback session. Answers with its ID at once; how it goes is told by `player/state` | 05 |
 | `player_command(cmd)` | pause, seek, volume, speed, subtitle, quality, next, previous, stop | 05 |
 | `player_state()` | Current session snapshot, or `null` before the first session | 05 |

@@ -4,17 +4,18 @@
 mod common;
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use moonreel_catalog::{CatalogError, Moves, Rematch, Source};
+use moonreel_catalog::{CatalogError, Moves, Rematch, ResultGuess, Source};
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{
     AnilistId, EpisodeNumber, LocalId, Mode, SourceRef, SourceRefKind, SourceShow, WantedShow,
 };
-use moonreel_storage::{Database, Guess, LibraryStatus, Position, StoredSource};
+use moonreel_storage::{Database, Guess, GuessOutcome, LibraryStatus, Position, StoredSource};
 use serde_json::json;
 use wiremock::ResponseTemplate;
 
-use common::{World, fallback_result, titled};
+use common::{World, fallback_result, stored_show, titled};
 
 const WRONG: AnilistId = AnilistId(5);
 const RIGHT: AnilistId = AnilistId(9);
@@ -22,6 +23,8 @@ const RIGHT: AnilistId = AnilistId(9);
 /// Writes down what it is told, and saves a last position as a running session would.
 struct Told {
     database: Database,
+    /// Whether the session is still under the old ID.
+    behind: AtomicBool,
     lines: Mutex<Vec<String>>,
 }
 
@@ -29,6 +32,7 @@ impl Told {
     fn new(world: &World) -> Self {
         Self {
             database: world.database.clone(),
+            behind: AtomicBool::new(true),
             lines: Mutex::default(),
         }
     }
@@ -44,7 +48,9 @@ impl Told {
 
 impl Moves for Told {
     async fn moving(&self, from: WantedShow, to: AnilistId, title: Option<String>) {
-        if let WantedShow::Anilist(from) = from {
+        if let WantedShow::Anilist(from) = from
+            && self.behind.swap(false, Ordering::Relaxed)
+        {
             save(&self.database, from, "2", 77.0).await;
         }
         let title = title.unwrap_or_default();
@@ -103,13 +109,11 @@ async fn guess(world: &World) {
         confidence: 0.95,
         needs_check: false,
     };
-    let database = &world.database;
-    assert!(
-        database
-            .remember_guess(WRONG, &result(), guess, 10)
-            .await
-            .unwrap()
-    );
+    let kept = world
+        .database
+        .remember_guess(WRONG, &result(), guess, 10)
+        .await;
+    assert_eq!(kept.unwrap(), GuessOutcome::Kept);
 }
 
 /// AniList has the right show, with this many episodes.
@@ -162,6 +166,8 @@ async fn a_wrong_guess_takes_everything_along() {
         told.lines(),
         [
             "Anilist(AnilistId(5)) goes on as 9 Tou no Hi",
+            // For a play that began while everything was moved.
+            "Anilist(AnilistId(5)) goes on as 9 Tou no Hi",
             "changed [5, 9]",
             "matched to Tou no Hi",
         ]
@@ -183,33 +189,83 @@ async fn two_corrections_at_once_are_one() {
     let told = told.lines();
     let toasts = told.iter().filter(|line| line.starts_with("matched"));
     assert_eq!(toasts.count(), 1, "{told:?}");
+    // A play that began under the wrong ID in between is told by the second one.
+    assert!(told.last().unwrap().contains("goes on as 9"), "{told:?}");
     assert!(source(&world, RIGHT).await.unwrap().verified);
 }
 
+/// Two results can be guessed to be the same show.
 #[tokio::test]
-async fn a_correction_that_was_cut_off_is_finished_by_the_next() {
+async fn a_correction_leaves_a_result_that_was_opened_while_it_waited() {
     let world = World::new().await;
-    anilist_has(&world, 12).await;
+    let show = titled(RIGHT.0, "Tou no Hi");
+    let mut held = world.answers_when_told(json!({ "Media": show })).await;
     guess(&world).await;
-    save(&world.database, WRONG, "1", 40.0).await;
     let told = Told::new(&world);
-    // As far as the first one came: everything is moved, the address not confirmed.
-    let rules = moonreel_storage::LibraryRules::from(&*world.settings.current());
-    world
-        .database
-        .rekey_show(WRONG, RIGHT, rules, 30)
-        .await
-        .unwrap();
-    assert!(source(&world, RIGHT).await.unwrap().is_guess());
+    let named = confirmed();
+    let correcting = world.catalog.correct(WRONG, RIGHT, &named, &told);
+    let other = SourceShow {
+        local_id: Some(LocalId(3)),
+        ..fallback_result("tou", 2, "Tou no Hi Zoku")
+    };
+    let opening = async {
+        held.arrived().await;
+        let guess = ResultGuess {
+            anilist_id: WRONG,
+            confidence: 0.9,
+            tentative: true,
+        };
+        let open = world.catalog.open_result(&other, guess, &told).await;
+        held.release();
+        open
+    };
 
-    world
-        .catalog
-        .correct(WRONG, RIGHT, &confirmed(), &told)
+    let (corrected, open) = tokio::join!(correcting, opening);
+    corrected.unwrap();
+    assert_eq!(open.unwrap(), WantedShow::Anilist(WRONG));
+    let row = source(&world, WRONG).await.unwrap();
+    assert!(row.is_guess() && row.leads_to(&other.source_ref));
+    // No session is switched: the one that plays now has the other address.
+    assert_eq!(told.lines(), ["changed [5]"]);
+    // What the source said is kept.
+    let row = source(&world, RIGHT).await.unwrap();
+    assert!(row.verified && row.leads_to(&result().source_ref));
+}
+
+#[tokio::test]
+async fn a_correction_leaves_what_the_user_settled_while_it_waited() {
+    let world = World::new().await;
+    let show = titled(RIGHT.0, "Tou no Hi");
+    let mut held = world.answers_when_told(json!({ "Media": show })).await;
+    guess(&world).await;
+    let told = Told::new(&world);
+    let named = confirmed();
+    let correcting = world.catalog.correct(WRONG, RIGHT, &named, &told);
+    let third = AnilistId(11);
+    let known = stored_show(third, "Third");
+    let database = &world.database;
+    database
+        .put_show(&known, moonreel_common::time::unix_now())
         .await
         .unwrap();
-    assert!(source(&world, RIGHT).await.unwrap().verified);
-    assert_eq!(position(&world, RIGHT, "1").await, Some(40.0));
-    assert!(told.lines().is_empty());
+    let choosing = async {
+        held.arrived().await;
+        let to = Rematch::Anilist(third);
+        let open = world
+            .catalog
+            .rematch(WantedShow::Anilist(WRONG), to, &told)
+            .await;
+        held.release();
+        open
+    };
+
+    let (corrected, open) = tokio::join!(correcting, choosing);
+    corrected.unwrap();
+    assert_eq!(open.unwrap(), WantedShow::Anilist(third));
+    assert!(source(&world, third).await.unwrap().manual);
+    assert_eq!(source(&world, RIGHT).await, None);
+    let lines = told.lines();
+    assert!(lines.iter().all(|line| !line.contains("as 9")), "{lines:?}");
 }
 
 #[tokio::test]
@@ -246,7 +302,10 @@ async fn without_anilist_the_source_names_the_right_show() {
         .correct(WRONG, RIGHT, &confirmed(), &told)
         .await
         .unwrap();
-    assert_eq!(told.lines().last().unwrap(), "matched to Tou no Hi");
+    let lines = told.lines();
+    // The title of the wrong show must not stay with what plays.
+    assert_eq!(lines[0], "Anilist(AnilistId(5)) goes on as 9 Tou no Hi");
+    assert_eq!(lines.last().unwrap(), "matched to Tou no Hi");
     let title = world.database.show_title(RIGHT).await.unwrap();
     assert_eq!(title.as_deref(), Some("Tou no Hi"));
 }
@@ -266,6 +325,7 @@ async fn an_address_the_user_chose_is_not_corrected() {
         .await
         .unwrap();
     assert!(source(&world, WRONG).await.unwrap().manual);
+    assert_eq!(source(&world, RIGHT).await, None);
     assert_eq!(position(&world, WRONG, "1").await, Some(40.0));
     assert!(told.lines().is_empty());
 }
@@ -297,6 +357,30 @@ async fn another_entry_for_a_guess_takes_everything_along() {
     let third = AnilistId(11);
     rematch(&world, open, Rematch::Anilist(third), &told).await;
     assert_eq!(position(&world, third, "1").await, Some(40.0));
+}
+
+/// As on a page that is still open at the wrong ID after a correction.
+#[tokio::test]
+async fn a_choice_for_a_show_without_an_address_is_an_error() {
+    let world = World::new().await;
+    anilist_has(&world, 12).await;
+    guess(&world).await;
+    let told = Told::new(&world);
+    world
+        .catalog
+        .correct(WRONG, RIGHT, &confirmed(), &told)
+        .await
+        .unwrap();
+    told.lines();
+
+    let to = Rematch::Anilist(AnilistId(11));
+    let answer = world
+        .catalog
+        .rematch(WantedShow::Anilist(WRONG), to, &told)
+        .await;
+    assert!(matches!(answer, Err(CatalogError::ResultGone)));
+    assert!(source(&world, RIGHT).await.unwrap().verified);
+    assert!(told.lines().is_empty());
 }
 
 #[tokio::test]
@@ -396,6 +480,8 @@ async fn another_result_for_a_show_replaces_its_address_and_nothing_else() {
 
 struct FakeEngine {
     names: Option<AnilistId>,
+    /// The version it has not got.
+    lacks: Option<Mode>,
     asked: Mutex<Vec<String>>,
 }
 
@@ -409,10 +495,13 @@ impl Source for FakeEngine {
         &self,
         show: LocalId,
         episode: &EpisodeNumber,
-        _: Mode,
+        mode: Mode,
     ) -> Result<Option<AnilistId>, CommandError> {
         let line = format!("resolve {} {}", show.0, episode.0);
         self.asked.lock().unwrap().push(line);
+        if self.lacks == Some(mode) {
+            return Err(CommandError::new("engine.no_sources"));
+        }
         Ok(self.names)
     }
 }
@@ -423,6 +512,7 @@ async fn a_show_is_identified_by_its_first_episode_once() {
     anilist_has(&world, 12).await;
     let engine = FakeEngine {
         names: Some(RIGHT),
+        lacks: None,
         asked: Mutex::default(),
     };
     let identify = || world.catalog.identify(LocalId(3), &engine);
@@ -433,10 +523,26 @@ async fn a_show_is_identified_by_its_first_episode_once() {
 }
 
 #[tokio::test]
+async fn a_show_that_lacks_the_usual_version_is_identified_by_the_other() {
+    let world = World::new().await;
+    anilist_has(&world, 12).await;
+    let engine = FakeEngine {
+        names: Some(RIGHT),
+        lacks: Some(world.settings.current().mode),
+        asked: Mutex::default(),
+    };
+    let id = world.catalog.identify(LocalId(3), &engine).await;
+    assert_eq!(id.unwrap(), RIGHT);
+    let asked = engine.asked.lock().unwrap();
+    assert_eq!(*asked, ["list 3", "resolve 3 3", "resolve 3 3"]);
+}
+
+#[tokio::test]
 async fn a_show_the_source_does_not_name_is_told() {
     let world = World::new().await;
     let engine = FakeEngine {
         names: None,
+        lacks: None,
         asked: Mutex::default(),
     };
     let error = world.catalog.identify(LocalId(3), &engine).await;

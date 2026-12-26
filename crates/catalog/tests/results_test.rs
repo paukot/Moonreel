@@ -3,11 +3,13 @@
 
 mod common;
 
+use std::sync::Mutex;
 use std::time::Duration;
 
-use moonreel_catalog::{CatalogError, MatchOutcome, ResultGuess};
-use moonreel_common::ids::{AnilistId, LocalId, SourceRef, SourceRefKind, SourceShow, WantedShow};
+use moonreel_catalog::{CatalogError, MatchOutcome, Moves, ResultGuess};
+use moonreel_common::ids::{AnilistId, SourceRef, SourceRefKind, SourceShow, WantedShow};
 use moonreel_common::time::unix_now;
+use moonreel_storage::StoredSource;
 use serde_json::{Value, json};
 use wiremock::ResponseTemplate;
 
@@ -26,6 +28,36 @@ fn bridge_result(id: u32) -> SourceShow {
         local_id: None,
         mal_id: None,
     }
+}
+
+/// The shows whose stored data changed.
+#[derive(Default)]
+struct Changed(Mutex<Vec<u32>>);
+
+impl Moves for Changed {
+    async fn moving(&self, _: WantedShow, _: AnilistId, _: Option<String>) {
+        panic!("opening a result moves no session");
+    }
+
+    fn moved(&self, shows: &[AnilistId]) {
+        self.0.lock().unwrap().extend(shows.iter().map(|id| id.0));
+    }
+
+    fn corrected(&self, _: String) {
+        panic!("opening a result corrects nothing");
+    }
+}
+
+const SHOW: AnilistId = AnilistId(7);
+
+async fn open(world: &World, result: &SourceShow, changed: &Changed) -> WantedShow {
+    let guess = ResultGuess {
+        anilist_id: SHOW,
+        confidence: 7.0,
+        tentative: true,
+    };
+    let open = world.catalog.open_result(result, guess, changed).await;
+    open.unwrap()
 }
 
 fn page(shows: &[Value]) -> Value {
@@ -294,46 +326,84 @@ async fn a_match_is_kept_when_its_result_is_opened() {
             fallback_result("tou", 1, "Tou no Hi"),
             fallback_result("tou no hi", 3, "Tou no Hi"),
             fallback_result("tou", 2, "Tou no Hi Zoku"),
+            fallback_result("tou", 5, "Tou no Hi"),
         ],
     )
     .await;
-    let [first, same, other] = [0, 1, 2].map(|at| results[at].local_id.unwrap());
-    let guess = ResultGuess {
-        anilist_id: AnilistId(7),
-        confidence: 7.0,
-        tentative: true,
-    };
-    let known = WantedShow::Anilist(AnilistId(7));
+    let known = WantedShow::Anilist(SHOW);
+    let local = |at: usize| WantedShow::Local(results[at].local_id.unwrap());
+    let changed = Changed::default();
     let source = async || {
-        let source = world.database.source_of(AnilistId(7), "made-up").await;
+        let source = world.database.source_of(SHOW, "made-up").await;
         source.unwrap().unwrap()
     };
-    let open = async |id| world.catalog.open_result(id, guess).await.unwrap();
 
-    assert_eq!(open(first).await, known);
+    assert_eq!(open(&world, &results[0], &changed).await, known);
     assert!(source().await.is_guess() && source().await.needs_check);
     assert_eq!(source().await.confidence, Some(1.0));
-    assert_eq!(
-        source().await.fallback(),
-        Some(results[0].source_ref.clone())
-    );
+    let first = Some(results[0].source_ref.clone());
+    assert_eq!(source().await.fallback(), first);
 
-    // Confirmed at its address, the show cannot be the one of another title.
     let database = &world.database;
-    database
-        .confirm_source(AnilistId(7), "made-up", None, 5)
-        .await
-        .unwrap();
-    assert_eq!(open(other).await, WantedShow::Local(other));
-    assert_eq!(open(same).await, known);
-    assert_eq!(
-        source().await.fallback(),
-        Some(results[0].source_ref.clone())
-    );
+    let confirmed = database.confirm_source(SHOW, "made-up", None, 5);
+    confirmed.await.unwrap();
+    // Confirmed at its address, the show cannot be the one of another title, nor the other one
+    // of its title in the same search.
+    assert_eq!(open(&world, &results[2], &changed).await, local(2));
+    assert_eq!(open(&world, &results[3], &changed).await, local(3));
+    // Another search has found the same show.
+    assert_eq!(open(&world, &results[1], &changed).await, known);
+    assert_eq!(source().await.fallback(), first);
+    // The resolve that confirmed it has removed the row of the result.
+    let address = &results[0].source_ref;
+    database.delete_unmatched(address).await.unwrap();
+    assert_eq!(open(&world, &results[0], &changed).await, known);
+    assert!(changed.0.lock().unwrap().is_empty());
+}
 
-    // A resolve has named the show since.
-    let gone = LocalId(999);
-    assert_eq!(open(gone).await, WantedShow::Local(gone));
+#[tokio::test]
+async fn an_address_that_is_settled_opens_its_show_whatever_the_guess() {
+    let chosen = AnilistId(11);
+    let result = fallback_result("tou", 1, "Tou no Hi");
+    for by_the_user in [true, false] {
+        let world = World::new().await;
+        let results = stored(&world, vec![result.clone()]).await;
+        let database = &world.database;
+        if by_the_user {
+            let source = StoredSource::chosen(chosen, &result, 1);
+            database.choose_source(chosen, &source).await.unwrap();
+        } else {
+            let named = SourceShow {
+                anilist_id: Some(chosen),
+                ..result.clone()
+            };
+            database.remember_shows(&[named], 1).await.unwrap();
+        }
+
+        let show = open(&world, &results[0], &Changed::default()).await;
+        assert_eq!(show, WantedShow::Anilist(chosen));
+        assert_eq!(database.source_of(SHOW, "made-up").await.unwrap(), None);
+    }
+}
+
+/// The engine keeps episode lists by show, so it has to hear of another address.
+#[tokio::test]
+async fn another_result_with_the_same_guess_is_a_change_of_the_show() {
+    let world = World::new().await;
+    let results = stored(
+        &world,
+        vec![
+            fallback_result("tou", 1, "Tou no Hi"),
+            fallback_result("tou", 2, "Tou no Hi Part 2"),
+        ],
+    )
+    .await;
+    let changed = Changed::default();
+    open(&world, &results[0], &changed).await;
+    open(&world, &results[0], &changed).await;
+    assert!(changed.0.lock().unwrap().is_empty());
+    open(&world, &results[1], &changed).await;
+    assert_eq!(*changed.0.lock().unwrap(), [SHOW.0]);
 }
 
 #[tokio::test]

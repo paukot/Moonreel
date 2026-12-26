@@ -21,7 +21,7 @@ use moonreel_engine::{
     Engine, EngineError, EngineMode, ModeScope, Operation, SearchOpts, Shows, StepOutcome,
     WantedShow,
 };
-use moonreel_storage::{Database, Guess, PackRow, StoredSource};
+use moonreel_storage::{Database, Guess, GuessOutcome, LibraryRules, PackRow, StoredSource, Word};
 use moonreel_tools::discovery::{Discovery, Tool};
 use moonreel_tools::process::{Arg, Output, Process, ProcessError, Processes};
 use serde_json::json;
@@ -48,7 +48,7 @@ struct Site {
     broken: Option<&'static str>,
     /// The same for searches alone.
     broken_search: Option<&'static str>,
-    /// The next search waits until it is cancelled.
+    /// The next run waits until it is cancelled or let go on.
     hangs: bool,
     /// How the links begin.
     scheme: &'static str,
@@ -69,6 +69,8 @@ struct FakeSource {
     /// What the last run got as `all_proxy`.
     proxy: Mutex<Option<OsString>>,
     waiting: Notify,
+    /// Ends the wait of a run that hangs.
+    go_on: Notify,
 }
 
 impl FakeSource {
@@ -207,8 +209,10 @@ impl Runner for FakeSource {
             .push(format!("{name} {}", rest.join(" ")));
         if std::mem::take(&mut self.site.lock().unwrap().hangs) {
             self.waiting.notify_one();
-            cancel.cancelled().await;
-            return Err(ProcessError::Cancelled);
+            tokio::select! {
+                () = cancel.cancelled() => return Err(ProcessError::Cancelled),
+                () = self.go_on.notified() => {}
+            }
         }
         let site = self.site.lock().unwrap();
         if !is_bridge {
@@ -267,9 +271,16 @@ impl Shows for FakeShows {
     async fn correct(&self, from: AnilistId, to: AnilistId, show: &SourceShow) {
         self.began.notify_one();
         self.may_go_on.acquire().await.unwrap().forget();
-        let shows = std::slice::from_ref(show);
-        self.database.remember_shows(shows, 9).await.unwrap();
-        self.database.forget_source(from, "made-up").await.unwrap();
+        let rules = LibraryRules {
+            auto_add: true,
+            auto_complete: true,
+        };
+        let word = Word::Source(show);
+        let moved = self
+            .database
+            .move_show(from, to, "made-up", word, rules, 9)
+            .await;
+        assert!(moved.unwrap());
         let correction = (from.0, to.0, show.clone());
         self.corrected.lock().unwrap().push(correction);
     }
@@ -313,6 +324,7 @@ impl Fixture {
                 started: Mutex::default(),
                 proxy: Mutex::default(),
                 waiting: Notify::new(),
+                go_on: Notify::new(),
             }),
             bundled: Bundled {
                 id: "1-made-up-1".into(),
@@ -750,7 +762,7 @@ async fn guess(fixture: &Fixture, engine: &EngineService) -> SourceRef {
     };
     let database = &fixture.database;
     let stored = database.remember_guess(GUESSED, &shows[1], guess, 1).await;
-    assert!(stored.unwrap());
+    assert_eq!(stored.unwrap(), GuessOutcome::Kept);
     let show = WantedShow::Anilist(GUESSED);
     let address = engine.source_ref(show, Mode::Sub).await.unwrap();
     assert_eq!(address, shows[1].source_ref);
@@ -841,6 +853,51 @@ async fn a_match_of_the_users_is_left_alone() {
     assert!(fixture.shows.corrected.lock().unwrap().is_empty());
     let source = fixture.database.source_of(GUESSED, "made-up").await;
     assert!(source.unwrap().unwrap().manual);
+
+    // A later search finds it under the ID the user gave it, also when the same result was
+    // guessed to be a third show since.
+    let guess = Guess {
+        confidence: 1.0,
+        needs_check: false,
+    };
+    let database = &fixture.database;
+    let third = database.remember_guess(AnilistId(6), &shows[1], guess, 50);
+    third.await.unwrap();
+    let again = engine.search("show", SUB).await.unwrap();
+    assert_eq!(again[1].anilist_id, Some(GUESSED));
+    let resolved = engine.resolve(address, &episode("2"), Mode::Sub).await;
+    assert_eq!(resolved.unwrap().anilist_id, Some(GUESSED));
+    assert!(fixture.shows.corrected.lock().unwrap().is_empty());
+}
+
+/// The page keeps lists by show, and two results can be guessed to be the same one.
+#[tokio::test]
+async fn a_list_that_comes_after_another_result_was_opened_is_not_kept() {
+    let fixture = Fixture::new().await;
+    fixture.site().own_episodes = vec![(3, "1 2 3 4 5")];
+    let engine = Arc::new(fixture.start_in_fallback().await);
+    let shows = engine.search("show", SUB).await.unwrap();
+    let first = guess(&fixture, &engine).await;
+    fixture.site().hangs = true;
+    let fetching = tokio::spawn({
+        let engine = engine.clone();
+        async move { engine.episodes(&first, Mode::Sub).await }
+    });
+    fixture.source.waiting.notified().await;
+
+    let second = Guess {
+        confidence: 0.95,
+        needs_check: false,
+    };
+    let database = &fixture.database;
+    let kept = database.remember_guess(GUESSED, &shows[2], second, 2).await;
+    assert_eq!(kept.unwrap(), GuessOutcome::Replaced);
+    engine.forget_show(GUESSED);
+    fixture.source.go_on.notify_one();
+    assert_eq!(fetching.await.unwrap().unwrap().len(), 3);
+
+    let list = engine.episodes(&shows[2].source_ref, Mode::Sub).await;
+    assert_eq!(list.unwrap().len(), 5);
 }
 
 #[tokio::test]
