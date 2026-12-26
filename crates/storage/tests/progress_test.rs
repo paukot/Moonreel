@@ -96,6 +96,7 @@ async fn each_sitting_is_a_row() {
         seconds_watched: 42.5,
         backend: "mpv".into(),
         was_local: false,
+        mode: None,
     };
     database.add_history_event(&event).await.unwrap();
     database.add_history_event(&event).await.unwrap();
@@ -126,6 +127,7 @@ async fn sat(database: &Database, number: &str, started_at: i64) {
         seconds_watched: 42.5,
         backend: "mpv".into(),
         was_local: false,
+        mode: None,
     };
     database.add_history_event(&event).await.unwrap();
 }
@@ -169,7 +171,7 @@ async fn pages_of_the_history_neither_skip_nor_repeat() {
 }
 
 #[tokio::test]
-async fn a_row_of_the_history_names_the_mode_its_episode_was_played_in() {
+async fn a_row_from_before_the_version_was_kept_names_that_of_its_episode() {
     let folder = TempDir::new().unwrap();
     let database = open(&folder).await;
     let number = EpisodeNumber("1".into());
@@ -197,4 +199,41 @@ async fn a_row_of_the_history_names_the_mode_its_episode_was_played_in() {
         found,
         [("2", None, 200, 42.5), ("1", Some(Mode::Dub), 100, 42.5)]
     );
+}
+
+#[tokio::test]
+async fn a_sitting_keeps_its_own_version() {
+    let folder = TempDir::new().unwrap();
+    let database = open(&folder).await;
+    let number = EpisodeNumber("1".into());
+    for (started_at, mode) in [(100, Mode::Dub), (200, Mode::Sub)] {
+        let event = HistoryEvent {
+            anilist_id: SHOW,
+            episode: number.clone(),
+            started_at,
+            ended_at: started_at + 60,
+            seconds_watched: 42.5,
+            backend: "mpv".into(),
+            was_local: false,
+            mode: Some(mode),
+        };
+        database.add_history_event(&event).await.unwrap();
+        let position = Position {
+            mode,
+            ..at(30.0, None)
+        };
+        database
+            .put_position(SHOW, &number, position, started_at)
+            .await
+            .unwrap();
+    }
+    let modes = async || {
+        let rows = database.history_page(None, 10).await.unwrap();
+        rows.iter().map(|row| row.mode).collect::<Vec<_>>()
+    };
+    assert_eq!(modes().await, [Some(Mode::Sub), Some(Mode::Dub)]);
+
+    // The history is kept when the progress is forgotten, and each row still says its version.
+    database.remove_from_library(SHOW, true).await.unwrap();
+    assert_eq!(modes().await, [Some(Mode::Sub), Some(Mode::Dub)]);
 }

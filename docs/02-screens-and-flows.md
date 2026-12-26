@@ -505,8 +505,9 @@ Two tabs.
 - Grouped by day in the computer's time zone, newest first, infinite scroll (F-LIB-3).
   One row per sitting (`history_events`): time, show and episode, how long it ran, and the
   player.
-- Row action: play again (resumes, in the version it was watched in); row menu: Open show,
-  Remove from history. Removing a row keeps what was watched of the episode.
+- Row action: play again (resumes, in the version of that sitting; one stored before the
+  version was kept uses that of the episode's resume position, else the preferred one); row
+  menu: Open show, Remove from history. Removing a row keeps what was watched of the episode.
 - "Clear…" opens a dialog with the scopes from
   [07](07-data-and-storage.md#rules-the-schema-cannot-express): history list only, chosen
   to begin with; watched marks and resume positions too; recent searches; everything. Each

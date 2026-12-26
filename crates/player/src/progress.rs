@@ -25,6 +25,8 @@ pub struct Sitting {
     /// Without the pauses.
     pub seconds_watched: f64,
     pub backend: Backend,
+    /// The version it was played in.
+    pub mode: Mode,
 }
 
 /// None of it can fail for the session: an episode plays on when the disk is full.
@@ -117,6 +119,7 @@ impl SessionStore for Progress {
             seconds_watched: sitting.seconds_watched,
             backend: backend_name(sitting.backend).into(),
             was_local: false,
+            mode: Some(sitting.mode),
         };
         stored(self.database.add_history_event(&event).await).is_some()
     }

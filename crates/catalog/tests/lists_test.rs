@@ -17,6 +17,7 @@ async fn sat(world: &World, id: u32, number: &str, started_at: i64) {
         seconds_watched: 60.0,
         backend: "mpv".into(),
         was_local: false,
+        mode: None,
     };
     world.database.add_history_event(&event).await.unwrap();
 }

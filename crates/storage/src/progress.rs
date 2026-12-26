@@ -42,6 +42,8 @@ pub struct HistoryEvent {
     pub seconds_watched: f64,
     pub backend: String,
     pub was_local: bool,
+    /// None when nobody knows it.
+    pub mode: Option<Mode>,
 }
 
 /// Where a page of the history ends: the next one begins after it. A row that arrives or
@@ -62,7 +64,8 @@ pub struct HistoryRow {
     pub started_at: i64,
     pub seconds_watched: f64,
     pub backend: String,
-    /// The version the episode was last played in. None when nothing says.
+    /// The version of this sitting. One stored before that was kept has the version the episode
+    /// was last played in, and none when nothing says.
     pub mode: Option<Mode>,
 }
 
@@ -155,8 +158,9 @@ impl Database {
     pub async fn add_history_event(&self, event: &HistoryEvent) -> Result<(), StorageError> {
         sqlx::query(
             "INSERT INTO history_events
-               (anilist_id, episode, started_at, ended_at, seconds_watched, backend, was_local)
-             VALUES (?, ?, ?, ?, ?, ?, ?)",
+               (anilist_id, episode, started_at, ended_at, seconds_watched, backend, was_local,
+                mode)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(event.anilist_id.0)
         .bind(&event.episode.0)
@@ -165,6 +169,7 @@ impl Database {
         .bind(event.seconds_watched)
         .bind(&event.backend)
         .bind(event.was_local)
+        .bind(event.mode.map(|mode| mode_name(Some(mode))))
         .execute(self.writer()?)
         .await?;
         Ok(())
@@ -182,7 +187,7 @@ impl Database {
         });
         let rows = sqlx::query(
             "SELECT h.id, h.anilist_id, h.episode, h.started_at, h.seconds_watched, h.backend,
-                    p.mode
+                    coalesce(h.mode, p.mode) AS mode
              FROM history_events AS h
              LEFT JOIN watch_progress AS p
                ON p.anilist_id = h.anilist_id AND p.episode = h.episode

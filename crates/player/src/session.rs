@@ -1265,6 +1265,7 @@ impl Stage {
                 started_at: clock.started_at,
                 seconds_watched: clock.ran.as_secs_f64(),
                 backend: session.backend,
+                mode: session.mode,
             };
             session.library_changed |= self.parts.store.end_sitting(sitting).await;
         }

@@ -91,6 +91,7 @@ fn sit(state: &AppState, started_at: i64) {
         seconds_watched: 60.0,
         backend: "mpv".into(),
         was_local: false,
+        mode: None,
     };
     block_on(state.database().unwrap().add_history_event(&event)).unwrap();
 }

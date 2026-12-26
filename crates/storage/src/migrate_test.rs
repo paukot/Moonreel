@@ -324,3 +324,22 @@ async fn a_database_from_before_the_library_opens_with_a_copy_and_all_its_rows()
     }
     copy.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn a_sitting_from_before_the_version_was_kept_has_none() {
+    let mut db = Fixture::new().await;
+    db.run(&MIGRATIONS[..4]).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO history_events (anilist_id, episode, started_at, seconds_watched, backend)
+           VALUES (7, '1', 7, 42.5, 'mpv');",
+    )
+    .execute(&mut db.connection)
+    .await
+    .unwrap();
+
+    db.run(&MIGRATIONS[..5]).await.unwrap();
+
+    assert_eq!(db.backups(), ["test.db.bak-4"]);
+    let sql = "SELECT count(*) FROM history_events WHERE seconds_watched = 42.5 AND mode IS NULL";
+    assert_eq!(db.number(sql).await, 1);
+}

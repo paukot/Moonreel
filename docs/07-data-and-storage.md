@@ -170,7 +170,8 @@ CREATE TABLE history_events (
   ended_at     INTEGER,
   seconds_watched REAL NOT NULL DEFAULT 0,
   backend      TEXT    NOT NULL,
-  was_local    INTEGER NOT NULL DEFAULT 0
+  was_local    INTEGER NOT NULL DEFAULT 0,
+  mode         TEXT                                -- sub | dub; NULL for a sitting stored before 0005
 );
 CREATE INDEX history_events_time ON history_events(started_at DESC);
 
@@ -499,9 +500,11 @@ the Git Bash home, which is `%USERPROFILE%`). Each line is
   "progress": [ { "anilist_id": 154587, "episode": "13", "position_s": 734.2,
                   "duration_s": 1420.0, "watched": false, "updated_at": 1766685600 } ],
   "history":  [ { "anilist_id": 154587, "episode": "12", "started_at": 1766600000,
-                  "seconds_watched": 1390 } ]
+                  "seconds_watched": 1390, "mode": "sub" } ]
 }
 ```
+
+A sitting from before the version was kept has `"mode": null`.
 
 `library_import` reads the same format and merges: for each entry the side with the
 higher progress wins, ties keep local; progress rows are merged by newest `updated_at`.

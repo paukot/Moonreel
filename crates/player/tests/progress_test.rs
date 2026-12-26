@@ -41,6 +41,8 @@ async fn what_a_session_writes_is_there_after_a_restart() {
         started_at: 1,
         seconds_watched: 12.0,
         backend: Backend::Mpv,
+        // Not the version of the position, which a later sitting may have changed.
+        mode: Mode::Dub,
     };
     assert!(store.save_position(SHOW, &episode, position).await);
     let mark = || store.mark_watched(SHOW, &episode, Mode::Sub);
@@ -56,6 +58,8 @@ async fn what_a_session_writes_is_there_after_a_restart() {
     assert_eq!((progress.seconds, progress.watched), (61.5, true));
     let settings = store.settings();
     assert_eq!((settings.volume, settings.speed), (35, 1.5));
+    let history = store.database.history_page(None, 10).await.unwrap();
+    assert_eq!(history[0].mode, Some(Mode::Dub));
 }
 
 #[tokio::test]

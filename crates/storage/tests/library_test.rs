@@ -634,6 +634,7 @@ async fn each_scope_of_clearing_history_leaves_the_rest() {
             seconds_watched: 1.0,
             backend: "mpv".into(),
             was_local: false,
+            mode: None,
         };
         db.add_history_event(&event).await.unwrap();
 
