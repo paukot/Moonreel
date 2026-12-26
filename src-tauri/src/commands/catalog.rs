@@ -261,6 +261,13 @@ pub async fn catalog_search_metadata(
     guarded(async { Ok(state.catalog()?.search_metadata(&title).await?) }).await
 }
 
+/// Retry of the offline banner: one small request to AniList, never to the source. What it
+/// finds is told by the connection event.
+#[tauri::command]
+pub async fn catalog_check_connection(state: State<'_, AppState>) -> Result<(), CommandError> {
+    guarded(async { Ok(state.catalog()?.check_connection().await?) }).await
+}
+
 /// "Wrong show?". Answers with the show to go on with.
 #[tauri::command]
 pub async fn catalog_rematch(

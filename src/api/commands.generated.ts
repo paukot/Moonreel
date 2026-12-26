@@ -6,6 +6,7 @@ export const COMMAND_NAMES = [
   'app_open_external',
   'app_quit',
   'app_set_host_strings',
+  'catalog_check_connection',
   'catalog_home',
   'catalog_identify',
   'catalog_match_results',

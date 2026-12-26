@@ -202,16 +202,17 @@ const empty: Answers = {
  * As the host does after a request that did not get there. The report waits for the page's
  * effects, one of which starts to listen.
  */
-const unreached = (code: string) => () => {
-  queueMicrotask(() => void emit('moonreel://app/connection', { online: false }));
+const unreached = (service: 'source' | 'anilist', code: string) => () => {
+  queueMicrotask(() => void emit('moonreel://app/connection', { service, online: false }));
   return Promise.reject(error(code, undefined, true));
 };
 
 const offline: Answers = {
-  engine_search: unreached('engine.network'),
-  engine_episodes: unreached('engine.network'),
-  catalog_search_metadata: unreached('catalog.network'),
-  ...home(unreached('catalog.network')),
+  engine_search: unreached('source', 'engine.network'),
+  engine_episodes: unreached('source', 'engine.network'),
+  catalog_search_metadata: unreached('anilist', 'catalog.network'),
+  catalog_check_connection: unreached('anilist', 'catalog.network'),
+  ...home(unreached('anilist', 'catalog.network')),
 };
 
 const THREE_DAYS_S = 3 * 24 * 60 * 60;

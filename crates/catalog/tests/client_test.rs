@@ -347,3 +347,21 @@ async fn each_request_reports_whether_it_got_there() {
     assert!(matches!(error, Err(CatalogError::Network(_))));
     assert!(!*reports.borrow());
 }
+
+#[tokio::test]
+async fn a_check_sends_one_small_request_that_says_whether_anilist_is_reached() {
+    let world = World::new().await;
+    Mock::given(method("POST"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({ "data": { "GenreCollection": [] } })),
+        )
+        .expect(1)
+        .mount(&world.server)
+        .await;
+    let client = client(&world);
+    let mut reach = client.reach();
+
+    client.check().await.unwrap();
+
+    assert!(reach.has_changed().unwrap() && *reach.borrow_and_update());
+}

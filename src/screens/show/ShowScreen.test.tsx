@@ -603,3 +603,33 @@ it('offers the match with the toast of a show that cannot be identified', async 
 
   expect(await screen.findByRole('dialog', { name: 'Is this the right show?' })).toBeTruthy();
 });
+
+it('keeps the menu of a row apart from its context menu, so that one is open at a time', async () => {
+  installMocks();
+  const user = userEvent.setup();
+  openApp('/show/1');
+  const [first] = await rows();
+  await user.click(within(first).getByRole('button', { name: 'Options for episode 1' }));
+  const inside = await screen.findByRole('menu');
+
+  await waitFor(() => expect(inside.contains(document.activeElement)).toBe(true));
+  await user.keyboard('{ArrowDown}{Shift>}{F10}{/Shift}');
+
+  // Not a second menu at the item, with the same entries.
+  expect(screen.getByRole('menu')).toBe(inside);
+});
+
+it('keeps the menu of the web view away from an open menu', async () => {
+  installMocks();
+  const user = userEvent.setup();
+  openApp('/show/1');
+  const [first] = await rows();
+
+  await user.click(within(first).getByRole('button', { name: 'Options for episode 1' }));
+  expect(fireEvent.contextMenu(await screen.findByRole('menu'))).toBe(false);
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+
+  fireEvent.contextMenu(playButton(first));
+  expect(fireEvent.contextMenu(await screen.findByRole('menu'))).toBe(false);
+});

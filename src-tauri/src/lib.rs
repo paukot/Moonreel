@@ -23,6 +23,7 @@ use tauri::{App, AppHandle, Manager, RunEvent, WebviewWindowBuilder, Window};
 use tauri_plugin_window_state::StateFlags;
 
 use crate::engine::Places;
+use crate::events::Service;
 use crate::logging::Logging;
 use crate::overrides::Overrides;
 use crate::state::AppState;
@@ -55,6 +56,7 @@ pub fn run() -> tauri::Result<()> {
             commands::catalog::catalog_open_result,
             commands::catalog::catalog_rematch,
             commands::catalog::catalog_search_metadata,
+            commands::catalog::catalog_check_connection,
             commands::catalog::catalog_show,
             commands::engine::engine_episodes,
             commands::engine::engine_search,
@@ -171,10 +173,10 @@ fn start(app: &mut App) -> tauri::Result<()> {
 fn report_the_connection(app: &AppHandle) {
     let state = app.state::<AppState>();
     if let Ok(engine) = state.engine() {
-        events::forward_connection(app, engine.reach());
+        events::forward_connection(app, Service::Source, engine.reach());
     }
     if let Ok(catalog) = state.catalog() {
-        events::forward_connection(app, catalog.reach());
+        events::forward_connection(app, Service::Anilist, catalog.reach());
     }
 }
 

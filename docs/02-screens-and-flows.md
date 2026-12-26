@@ -636,7 +636,7 @@ Navigation rules and the full mapping: [14](14-i18n-and-accessibility.md#spatial
 
 | Situation | Behaviour everywhere |
 |---|---|
-| Offline | Banner "You are offline". Home keeps Continue watching, the watchlist rail and what is cached from AniList; downloaded episodes play; Search explains that it needs a connection. Checked by failure of real requests, not by an OS "online" flag. |
+| Offline | Banner "You are offline". Home keeps Continue watching, the watchlist rail and what is cached from AniList; downloaded episodes play; Search explains that it needs a connection. Checked by failure of real requests, not by an OS "online" flag. Each service (the source, AniList) is judged by its own last request: the banner shows when none that has been asked was reached, and a dismissal lasts until one is reached and all are lost again. One service being away shows its own message where it matters. Retry asks AniList once, never the source, and loads what is on screen again when it gets through. |
 | Engine not working | Engine banner; search and streaming show the mapped error; downloaded episodes still play; library, history and settings work. |
 | No player found | Play buttons open the tools page with the player row highlighted. |
 | Data from a newer version | Blocking banner; the app is read-only ([07](07-data-and-storage.md#migrations)). |

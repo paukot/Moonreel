@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The host for `npm run dev:mock` and for component tests (docs/19-stack.md). Imported
 // only dynamically by the page, so that no build carries it.
+import { emit } from '@tauri-apps/api/event';
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import type { Bootstrap } from '../bindings/Bootstrap';
 import type { ResultGuess } from '../bindings/ResultGuess';
@@ -40,6 +41,10 @@ export function installMocks(
     // A browser tab is closed by its user.
     app_quit: () => null,
     app_set_host_strings: () => null,
+    catalog_check_connection: () => {
+      void emit('moonreel://app/connection', { service: 'anilist', online: true });
+      return null;
+    },
     catalog_identify: () => 5,
     catalog_match_results: ({ results }) => matchFixture(results as SourceShow[]),
     catalog_open_result: ({ guess }): WantedShow => ({ anilist: (guess as ResultGuess).anilist_id }),

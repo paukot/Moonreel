@@ -32,19 +32,36 @@ pub const LIBRARY_CHANGED_EVENT: &str = "moonreel://library/changed";
 /// Carries a [`ConnectionState`], after each request that says whether there is a connection.
 pub const CONNECTION_EVENT: &str = "moonreel://app/connection";
 
-/// Whether the last request to AniList or to the source got there. The page shows the offline
-/// banner from it: real requests, not a flag of the operating system.
+/// Whom requests are made to. Each is reached, or not, on its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum Service {
+    Source,
+    Anilist,
+}
+
+/// Whether the last request to a service got there. The page shows the offline banner from it:
+/// real requests, not a flag of the operating system.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct ConnectionState {
+    pub service: Service,
     pub online: bool,
 }
 
 /// Hands every report of a module to the page.
-pub(crate) fn forward_connection(app: &AppHandle, reports: watch::Receiver<bool>) {
+pub(crate) fn forward_connection(
+    app: &AppHandle,
+    service: Service,
+    reports: watch::Receiver<bool>,
+) {
     let app = app.clone();
     tauri::async_runtime::spawn(forward(reports, move |online| {
-        let state = ConnectionState { online: *online };
+        let state = ConnectionState {
+            service,
+            online: *online,
+        };
         // An event that cannot be sent has no page to reach.
         let _ = app.emit(CONNECTION_EVENT, state);
     }));

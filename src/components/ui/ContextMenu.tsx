@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { ContextMenu as BaseContextMenu } from '@base-ui/react/context-menu';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { menuPopup } from './Menu';
+import { menuBox } from './menuBox';
 
 /**
  * Shift+F10 and the Menu key open the menu at what has the focus. Not every web view sends the
@@ -23,13 +23,24 @@ function openOnKeys(event: KeyboardEvent) {
 }
 
 /** A right click, a long press or the keys on `children` open `menu`, made of `MenuItem`s. */
-export function ContextMenu({ menu, children }: { menu: ReactNode; children: ReactNode }) {
+export function ContextMenu({
+  menu,
+  className,
+  children,
+}: {
+  menu: ReactNode;
+  /** Of the box around `children`. */
+  className?: string;
+  children: ReactNode;
+}) {
   return (
     <BaseContextMenu.Root>
-      <BaseContextMenu.Trigger onKeyDown={openOnKeys}>{children}</BaseContextMenu.Trigger>
+      <BaseContextMenu.Trigger className={className} onKeyDown={openOnKeys}>
+        {children}
+      </BaseContextMenu.Trigger>
       <BaseContextMenu.Portal>
         <BaseContextMenu.Positioner>
-          <BaseContextMenu.Popup className={menuPopup}>{menu}</BaseContextMenu.Popup>
+          <BaseContextMenu.Popup {...menuBox}>{menu}</BaseContextMenu.Popup>
         </BaseContextMenu.Positioner>
       </BaseContextMenu.Portal>
     </BaseContextMenu.Root>

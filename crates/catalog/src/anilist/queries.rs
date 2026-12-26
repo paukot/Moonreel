@@ -17,6 +17,9 @@ const DETAIL_FIELDS: &str = "description(asHtml: false) bannerImage \
     startDate { year month day } endDate { year month day } \
     relations { edges { relationType node { id type format isAdult title { romaji english } } } }";
 
+/// Next to nothing, to learn whether AniList can be reached.
+pub const CHECK: &str = "query { GenreCollection }";
+
 /// One show by its ID, with what the show page needs. No adult filter: it would lose the
 /// answer, so the flag is read instead.
 pub fn detail() -> String {

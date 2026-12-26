@@ -162,3 +162,28 @@ it('fills the screen on F11 and gives it back, from a text field too', async () 
   await user.keyboard('{F11}');
   await waitFor(() => expect(set).toHaveBeenLastCalledWith(false));
 });
+
+it('takes the digits by where the key is, on a layout that writes something else there', async () => {
+  const router = await openOver('/history', 'History');
+
+  fireEvent.keyDown(document.body, { key: '&', code: 'Digit1', ctrlKey: true });
+  await heading('Home');
+  fireEvent.keyDown(document.body, { key: 'é', code: 'Digit2', ctrlKey: true });
+  await heading('Search');
+  fireEvent.keyDown(document.body, { key: '1', code: 'Numpad1', ctrlKey: true });
+  await heading('Home');
+  // Without Num Lock the keypad's 2 is an arrow.
+  fireEvent.keyDown(document.body, { key: 'ArrowDown', code: 'Numpad2', ctrlKey: true });
+  expect(router.state.location.pathname).toBe('/');
+});
+
+it('adds nothing to the history for the screen it already is on', async () => {
+  const user = userEvent.setup();
+  const router = await openOver('/', 'Home');
+
+  await user.keyboard('{Control>}1{/Control}');
+
+  expect(router.state.historyAction).toBe('REPLACE');
+  await act(() => router.navigate(-1));
+  expect(router.state.location.pathname).toBe('/search');
+});

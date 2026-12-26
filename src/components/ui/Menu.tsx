@@ -2,13 +2,10 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { Check } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
+import { menuBox } from './menuBox';
 
 const item =
   'flex min-h-9 cursor-default items-center gap-2 rounded-sm px-3 py-1.5 text-body text-text wrap-anywhere select-none controller:min-h-12 data-highlighted:bg-selected data-disabled:text-text-disabled';
-
-/** The box of a menu, however it was opened. */
-export const menuPopup =
-  'max-w-80 min-w-48 rounded-md bg-surface-4 p-1 shadow-raised transition-opacity duration-(--duration-base) ease-standard data-ending-style:opacity-0 data-ending-style:ease-exit data-starting-style:opacity-0 light:border light:border-border';
 
 export function Menu({ trigger, children }: { trigger: ReactElement; children: ReactNode }) {
   return (
@@ -16,7 +13,7 @@ export function Menu({ trigger, children }: { trigger: ReactElement; children: R
       <BaseMenu.Trigger render={trigger} />
       <BaseMenu.Portal>
         <BaseMenu.Positioner sideOffset={4} align="start">
-          <BaseMenu.Popup className={menuPopup}>{children}</BaseMenu.Popup>
+          <BaseMenu.Popup {...menuBox}>{children}</BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
     </BaseMenu.Root>

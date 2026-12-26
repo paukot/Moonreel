@@ -209,6 +209,13 @@ impl AnilistClient {
         Ok(shows)
     }
 
+    /// One small request, for the report of whether AniList is reached. It waits its turn like
+    /// any other.
+    pub async fn check(&self) -> Result<(), CatalogError> {
+        let asked = self.ask::<Value>(queries::CHECK, json!({}), Priority::Visible);
+        asked.await.map(drop)
+    }
+
     /// How long no request goes out, as the limiter has it.
     pub fn held_for(&self) -> Duration {
         self.limiter.held_for()

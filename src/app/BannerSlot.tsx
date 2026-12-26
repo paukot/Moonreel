@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { commands } from '../api/commands';
 import { toIpcError } from '../api/ipc';
 import { Banner } from '../components/ui/Banner';
 import { Button } from '../components/ui/Button';
-import { useConnectionStore } from './connection';
+import { useHeldFocus } from '../components/useHeldFocus';
+import { offline, useConnectionStore } from './connection';
 import { errorText } from './errorText';
 import { useBootstrap } from './queries';
 
@@ -30,22 +33,36 @@ export function BannerSlot() {
 function Offline() {
   const { t } = useTranslation();
   const client = useQueryClient();
-  const shown = useConnectionStore((state) => !state.online && !state.dismissed);
+  const shown = useConnectionStore((state) => offline(state) && !state.dismissed);
+  // All on screen may be answered from this computer, so AniList is asked for itself. What it
+  // finds ends the banner, and then all on screen is asked for again.
+  const check = useMutation({
+    mutationFn: () => commands.catalog_check_connection(),
+    onSuccess: () => client.refetchQueries({ type: 'active' }),
+  });
+
+  // The banner's buttons go with it, however it went, and the focus one had goes to the heading.
+  const [held, holding] = useHeldFocus();
+  useLayoutEffect(() => {
+    if (!shown && held.current && document.activeElement === document.body) {
+      document.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+    }
+  }, [shown, held]);
   if (!shown) return null;
 
-  // The button goes with the banner, and the focus it has then goes to the heading.
-  const dismiss = () => {
-    useConnectionStore.setState({ dismissed: true });
-    document.querySelector<HTMLElement>('h1')?.focus();
-  };
   return (
-    <Banner
-      level="warning"
-      // Asks again for all that is on screen. The first that gets through ends the banner.
-      action={<Button onClick={() => void client.refetchQueries({ type: 'active' })}>{t('retry')}</Button>}
-      onDismiss={dismiss}
-    >
-      {t('offline')}
-    </Banner>
+    <div {...holding}>
+      <Banner
+        level="warning"
+        action={
+          <Button loading={check.isPending} onClick={() => check.mutate()}>
+            {t('retry')}
+          </Button>
+        }
+        onDismiss={() => useConnectionStore.setState({ dismissed: true })}
+      >
+        {t('offline')}
+      </Banner>
+    </div>
   );
 }

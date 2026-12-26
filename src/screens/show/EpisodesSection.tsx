@@ -310,7 +310,7 @@ function List({
         </MenuItem>
       </>
     );
-    const shown = (
+    return (
       <EpisodeRow
         number={episode}
         watched={kept?.watched}
@@ -327,10 +327,19 @@ function List({
             </Menu>
           )
         }
+        // The row's own menu stays outside, or its events would open this one over it. While
+        // episodes are being chosen a row has neither.
+        wrap={
+          chosen
+            ? undefined
+            : (main) => (
+                <ContextMenu menu={items} className="flex min-w-0 flex-1">
+                  {main}
+                </ContextMenu>
+              )
+        }
       />
     );
-    // While episodes are being chosen a row has no menu.
-    return chosen ? shown : <ContextMenu menu={items}>{shown}</ContextMenu>;
   };
 
   const list = (

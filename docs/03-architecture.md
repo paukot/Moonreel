@@ -353,6 +353,7 @@ types.
 | `catalog_open_result(result, guess)` | Keeps the guess for a result that is opened or played, unless the source or the user has said already which show it is. Answers with the `{ anilist }` or `{ local }` to go on with | 08 |
 | `catalog_identify(local_id)` | Learns the AniList ID of a show that has none, by one resolve | 08 |
 | `catalog_search_metadata(title)` | AniList lookup for re-matching | 08 |
+| `catalog_check_connection()` | Retry of the offline banner: one small request to AniList, never to the source. The connection event tells what it found | 02 |
 | `catalog_rematch(show, to)` | Fix a wrong match. `show` is `{ anilist }` or `{ local }`, `to` is another `{ anilist }` or a result, `{ source }`. Answers with the show to go on with; `engine.result_shifted` for another `{ anilist }` when no address leads to the show any more | 08 |
 | `player_play(request)` | Start a playback session. Answers with its ID at once; how it goes is told by `player/state` | 05 |
 | `player_command(cmd)` | pause, seek, volume, speed, subtitle, quality, next, previous, stop | 05 |
@@ -386,7 +387,7 @@ types.
 | `moonreel://downloads/changed` | `{ id, patch }` | Job state or progress (throttled to 2 per second per job) |
 | `moonreel://downloads/queue` | `QueueSummary` | Counts or order change |
 | `moonreel://library/changed` | `{ anilist_id }` | Entry or progress changed (local or from a tracker) |
-| `moonreel://app/connection` | `{ online }` | A request to AniList or to the source got there, or did not. An answer from a cache says nothing |
+| `moonreel://app/connection` | `{ service, online }`, with `service` `source` or `anilist` | A request to that service got there, or did not. An answer from a cache says nothing |
 | `moonreel://trackers/status` | `{ tracker, state, pending, last_error? }` | Sync starts, ends, fails |
 | `moonreel://trackers/conflict` | `Conflict` | A conflict needs the user |
 | `moonreel://setup/progress` | `{ tool, phase, received, total }` | Tool download progress |

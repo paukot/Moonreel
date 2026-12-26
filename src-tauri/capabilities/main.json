@@ -20,6 +20,7 @@
     "allow-catalog-open-result",
     "allow-catalog-rematch",
     "allow-catalog-search-metadata",
+    "allow-catalog-check-connection",
     "allow-catalog-show",
     "allow-engine-episodes",
     "allow-engine-search",

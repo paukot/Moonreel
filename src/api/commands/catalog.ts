@@ -52,6 +52,11 @@ export const catalogCommands = {
   /** AniList's entries for a title. */
   catalog_search_metadata: (title: string) => invoke<ShowInfo[]>('catalog_search_metadata', { title }),
   /**
+   * One small request to AniList, never to the source, so that the connection event can tell
+   * whether it is reached. Rejects when it is not, or when AniList asked to wait.
+   */
+  catalog_check_connection: () => invoke<null>('catalog_check_connection'),
+  /**
    * "Wrong show?": another AniList entry or another source result. Answers with the show to go on with. Rejects with
    * `engine.result_shifted` for another entry when nothing leads to the show any more.
    */

@@ -21,6 +21,7 @@ describe('the catalog commands', () => {
     catalog_open_result: () => commands.catalog_open_result(unnamed, guess),
     catalog_identify: () => commands.catalog_identify(7),
     catalog_search_metadata: () => commands.catalog_search_metadata('a show'),
+    catalog_check_connection: () => commands.catalog_check_connection(),
     catalog_rematch: () => commands.catalog_rematch(local, { anilist: 3 }),
   };
 
@@ -30,7 +31,8 @@ describe('the catalog commands', () => {
       expect.arrayContaining(COMMAND_NAMES.filter((name) => name.startsWith('catalog_'))),
     );
 
-    for (const call of Object.values(calls)) await expect(call()).resolves.toBeTruthy();
+    // Some answer with nothing but that they are done.
+    for (const call of Object.values(calls)) await expect(call()).resolves.toBeDefined();
   });
 
   it('go on with the source result that was chosen for a show without an ID', async () => {
@@ -58,6 +60,7 @@ describe('the catalog commands', () => {
       ['catalog_open_result', { result: unnamed, guess }],
       ['catalog_identify', { localId: 7 }],
       ['catalog_search_metadata', { title: 'a show' }],
+      ['catalog_check_connection', {}],
       ['catalog_rematch', { show: local, to: { anilist: 3 } }],
     ]);
   });

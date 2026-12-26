@@ -78,6 +78,11 @@ impl Catalog {
         self.anilist.reach()
     }
 
+    /// Asks AniList one small thing, because the user wants to know whether it can be reached.
+    pub async fn check_connection(&self) -> Result<(), CatalogError> {
+        self.anilist.check().await
+    }
+
     /// Asks nobody.
     pub fn new(parts: CatalogParts) -> Self {
         let connection = Connection::new(parts.http);
