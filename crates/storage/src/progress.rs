@@ -4,7 +4,7 @@
 //! (docs/07-data-and-storage.md).
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
-use sqlx::FromRow;
+use sqlx::{FromRow, Row};
 
 use crate::sources::mode_name;
 use crate::{Database, StorageError};
@@ -56,6 +56,26 @@ impl Database {
         .bind(&episode.0)
         .fetch_optional(self.reader())
         .await?)
+    }
+
+    /// Every episode of a show that has a row, the one played last first.
+    pub async fn show_progress(
+        &self,
+        id: AnilistId,
+    ) -> Result<Vec<(EpisodeNumber, EpisodeProgress)>, StorageError> {
+        let rows = sqlx::query(
+            "SELECT episode, position_s, duration_s, watched, watched_at FROM watch_progress
+             WHERE anilist_id = ? ORDER BY updated_at DESC, episode_sort DESC",
+        )
+        .bind(id.0)
+        .fetch_all(self.reader())
+        .await?;
+        rows.iter()
+            .map(|row| {
+                let episode = EpisodeNumber(row.try_get("episode")?);
+                Ok((episode, EpisodeProgress::from_row(row)?))
+            })
+            .collect()
     }
 
     /// Never touches the watched mark. A length that is not known does not replace one that is.

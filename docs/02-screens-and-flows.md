@@ -191,6 +191,8 @@ Finish sets `setup.completed` and goes to Home.
 - A **Sub / Dub** toggle appears beside it only when the active engine pack's source
   lists different shows per version (`mode_scope` is `all`). With ani-cli 5.2.4 results
   are the same for both, so the toggle is absent and the choice is made on the show page.
+- What is switched on the screen is part of its address, so Back from a show finds the
+  list as it was left. A new search starts from the settings again.
 - States: skeleton grid while searching (with "Asking the source…" after 8 s); results;
   "No results for …" with the suggestions "check spelling", "try the Japanese title",
   "turn off Exact match"; engine error with the mapped message and Retry.
@@ -356,7 +358,7 @@ bar at the bottom of the shell is the whole interface, and it has four states:
 | State | When | Controls |
 |---|---|---|
 | Starting | Session is Resolving or Loading | The step in words ("Finding the episode…", "Loading the stream…", "Starting mpv…") and Cancel |
-| Playing (mpv, IINA) | Session has the `control` capability | Title (opens the show page), previous, play/pause, next, seek bar with segment marks, time, `⋯` More, `⤢` Bring player to front, `■` Stop |
+| Playing (mpv, IINA) | Session has the `control` capability | Title (opens the show page), previous, play/pause, next, seek bar with segment marks, time, `⋯` More, `⤢` Bring player to front (not built yet: no command raises the player's window), `■` Stop |
 | Launched (VLC, Syncplay, custom) | Launch-only back end | Title, "Playing in <player>", Stop |
 | Error | The session failed | The mapped message and its actions; dismiss returns the bar to hidden. This is the one surface for playback errors of external sessions |
 

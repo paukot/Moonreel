@@ -5,23 +5,30 @@ import i18next from 'i18next';
 import { Info, Play, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { EpisodeRow } from '../../components/EpisodeRow';
+import { LoadError } from '../../components/LoadError';
+import { ResumePrompt } from '../../components/ResumePrompt';
 import { PosterCard, PosterCardSkeleton } from '../../components/PosterCard';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Badge } from '../../components/ui/Badge';
 import { Banner } from '../../components/ui/Banner';
 import { Button } from '../../components/ui/Button';
+import { Checkbox } from '../../components/ui/Checkbox';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { IconButton } from '../../components/ui/IconButton';
 import { Input } from '../../components/ui/Input';
 import { Menu, MenuItem, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
+import { Popover } from '../../components/ui/Popover';
 import { ProgressBar } from '../../components/ui/ProgressBar';
+import { RadioGroup } from '../../components/ui/RadioGroup';
 import { Skeleton } from '../../components/ui/Skeleton';
+import { Slider } from '../../components/ui/Slider';
 import { Spinner } from '../../components/ui/Spinner';
 import { showToast } from '../../components/ui/toasts';
 import { Tooltip } from '../../components/ui/Tooltip';
 import art from './art.svg';
 import { DATA } from './data';
+import { PlayerBars } from './PlayerBars';
 import { useRootAttribute } from './useRootAttribute';
 
 const GALLERY = 'Gallery';
@@ -72,6 +79,9 @@ export function Gallery() {
   const [language, setLanguage] = useState<'en' | 'en-XA'>('en');
   const [set, setSet] = useState<keyof typeof DATA>('demo');
   const [quality, setQuality] = useState('1080p');
+  const [ticked, setTicked] = useState(true);
+  const [volume, setVolume] = useState(40);
+  const [asked, setAsked] = useState(false);
   const data = DATA[set];
 
   useRootAttribute('theme', theme);
@@ -172,6 +182,45 @@ export function Gallery() {
             <MenuRadioItem value="720p">{data.short}</MenuRadioItem>
           </MenuRadioGroup>
         </Menu>
+      </Section>
+
+      <Section name="Checkbox, radio, slider, popover">
+        <Checkbox label={data.short} checked={ticked} onChange={setTicked} />
+        <Checkbox label={data.label} checked={false} onChange={() => {}} disabled />
+        <RadioGroup
+          label={data.short}
+          options={[
+            { value: '1080p', label: data.short },
+            { value: '720p', label: data.badge },
+          ]}
+          value={quality as '1080p' | '720p'}
+          onChange={setQuality}
+        />
+        <Slider label={data.short} value={volume} max={100} buffered={70} onCommit={setVolume} className="w-60" />
+        <Popover label={data.short} trigger={<Button>{data.short}</Button>}>
+          <Checkbox label={data.title} checked={ticked} onChange={setTicked} />
+          <p>{data.sentence}</p>
+        </Popover>
+      </Section>
+
+      <Section name="Load error, resume prompt">
+        <LoadError error={{ code: 'engine.network', retryable: true }} onAction={() => {}} />
+        <LoadError error={{ code: 'engine.unheard_of', retryable: false }} action={data.label} onAction={() => {}} />
+        <Button onClick={() => setAsked(true)}>{data.short}</Button>
+        {asked && (
+          <ResumePrompt
+            title={data.title}
+            episode={data.number}
+            position={724}
+            onResume={() => setAsked(false)}
+            onStartOver={() => setAsked(false)}
+            onCancel={() => setAsked(false)}
+          />
+        )}
+      </Section>
+
+      <Section name="Now-playing bar">
+        <PlayerBars data={data} />
       </Section>
 
       <Section name="Toast">

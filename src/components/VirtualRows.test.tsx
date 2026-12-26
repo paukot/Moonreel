@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { expect, it } from 'vitest';
+import { expectAccessible } from '../test/axe';
+import { ListSize } from './listSize';
+import { VirtualRows } from './VirtualRows';
+
+const items = Array.from({ length: 200 }, (_, at) => `Item ${at + 1}`);
+
+const draw = (cardWidth?: number) =>
+  render(
+    <ListSize.Provider value={{ width: 640, height: 400 }}>
+      <main>
+        <VirtualRows label="Items" items={items} keyOf={(item) => item} rowHeight={40} gap={16} cardWidth={cardWidth}>
+          {(item) => <button type="button">{item}</button>}
+        </VirtualRows>
+      </main>
+    </ListSize.Provider>,
+  );
+const drawn = () => within(screen.getByRole('list', { name: 'Items' })).getAllByRole('listitem');
+
+it('draws what is near the view, and tells a screen reader of the whole list', async () => {
+  draw();
+
+  expect(drawn().length).toBeLessThan(20);
+  expect(drawn()[0].getAttribute('aria-setsize')).toBe('200');
+  expect(drawn()[0].getAttribute('aria-posinset')).toBe('1');
+  await expectAccessible();
+});
+
+it('puts as many cards in a row as fit', () => {
+  draw(148);
+
+  // Four of 148 with gaps of 16 fit in 640, and the rows are counted by cards.
+  expect((drawn()[0].parentElement as HTMLElement).children).toHaveLength(4);
+  expect(drawn()[4].getAttribute('aria-posinset')).toBe('5');
+});
+
+it('keeps the focused row while it is scrolled out of view', () => {
+  draw();
+  const first = screen.getByRole('button', { name: 'Item 1' });
+  first.focus();
+  const scroller = screen.getByRole('main');
+
+  fireEvent.scroll(scroller, { target: { scrollTop: 5000 } });
+
+  expect(screen.queryByRole('button', { name: 'Item 2' })).toBeNull();
+  expect(document.activeElement).toBe(first);
+});

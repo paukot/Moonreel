@@ -6,5 +6,8 @@
     "mpv": {
       "next_countdown": "Episode {{episode}} in {{seconds}} s · {{key}} to cancel"
     }
-  }
+  },
+  "retry": "Retry",
+  "cancel": "Cancel",
+  "asking_source": "Asking the source…"
 }

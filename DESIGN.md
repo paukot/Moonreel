@@ -543,6 +543,7 @@ keyboard and controller, the states listed, and a controller size.
 | Toast | info, success, warning, danger | | Icon, text, optional single action |
 | Banner | info, warning, blocking | | One line, one primary action, at most one secondary text link, optional dismiss |
 | Tooltip | | | 500 ms delay for pointer; shown immediately on keyboard focus |
+| Popover | | open | Controls that do not fit beside their trigger. `surface-4`, level 3 elevation, opens above; Escape closes and returns focus |
 | Progress bar, spinner, skeleton | | | Skeletons use `surface-3` on `surface-2` |
 | Nav rail item | | rest, hover, current, focus | Icon over a caption label; at least 56 px tall, 64 px wide so that the longest label fits |
 | Now-playing bar, mini player | | | Level 3 elevation |

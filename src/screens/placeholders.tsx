@@ -33,16 +33,6 @@ function Placeholder({ title, message }: { title: ReactNode; message: string }) 
   );
 }
 
-export function SearchScreen() {
-  const { t } = useTranslation(['nav', 'search']);
-  return <Placeholder title={t('search')} message={t('search:empty')} />;
-}
-
-export function ShowScreen() {
-  const { t } = useTranslation(['nav', 'show']);
-  return <Placeholder title={t('show')} message={t('show:empty')} />;
-}
-
 export function WatchlistScreen() {
   const { t } = useTranslation(['nav', 'library']);
   return <Placeholder title={t('watchlist')} message={t('library:watchlist_empty')} />;

@@ -337,7 +337,7 @@ types.
 | `engine_check_updates()` / `engine_install_pack(id)` / `engine_use_pack(id \| null)` / `engine_remove_pack(id)` | Pack management; `null` unpins | 12 |
 | `engine_fetch_untested()` / `engine_accept_untested(sha256)` / `engine_discard_untested()` | The escape hatch: fetch and check, then activate or drop | 12 |
 | `catalog_home()` | Rails for Home | 08 |
-| `catalog_show(anilist_id)` | Show page data, merged with local state | 08 |
+| `catalog_show(show)` | Show page data of a show named by `{ anilist }` or `{ local }`, merged with local state. Today: the title, the source reference and, per episode, the saved position, the watched mark and `resume_at`, where playing would go on. It asks neither the source nor AniList | 08 |
 | `catalog_search_metadata(title)` | AniList lookup for re-matching | 08 |
 | `catalog_rematch(anilist_id, source_ref \| new_anilist_id)` | Fix a wrong match | 08 |
 | `player_play(request)` | Start a playback session. Answers with its ID at once; how it goes is told by `player/state` | 05 |

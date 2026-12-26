@@ -44,6 +44,7 @@ pub fn run() -> tauri::Result<()> {
             commands::app::app_log,
             commands::app::app_quit,
             commands::app::app_set_host_strings,
+            commands::catalog::catalog_show,
             commands::engine::engine_episodes,
             commands::engine::engine_search,
             commands::engine::engine_self_test,

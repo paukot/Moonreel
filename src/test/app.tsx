@@ -5,13 +5,19 @@ import { RouterProvider } from 'react-router/dom';
 import { Providers } from '../app/providers';
 import { createQueryClient } from '../app/queryClient';
 import { routes } from '../app/router';
+import { ListSize } from '../components/listSize';
+
+/** The room of the smallest window the app is designed for. */
+const ROOM = { width: 1100, height: 700 };
 
 /** The whole app at `path`, as `main.tsx` puts it together. */
 export function openApp(path = '/search') {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
     <Providers client={createQueryClient()}>
-      <RouterProvider router={router} />
+      <ListSize.Provider value={ROOM}>
+        <RouterProvider router={router} />
+      </ListSize.Provider>
     </Providers>,
   );
   return router;

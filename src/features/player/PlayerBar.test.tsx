@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The now-playing bar, told of a session by the host and telling it what was pressed.
+import { emit } from '@tauri-apps/api/event';
+import { clearMocks } from '@tauri-apps/api/mocks';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, it, vi } from 'vitest';
+import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
+import { installMocks, type Answers } from '../../api/mocks';
+import { playingFixture } from '../../api/mocks/player';
+import { settingsFixture } from '../../api/mocks/settings';
+import { openApp } from '../../test/app';
+import { expectAccessible } from '../../test/axe';
+
+afterEach(() => {
+  clearMocks();
+  vi.useRealTimers();
+});
+
+/** The app at `path`, with what the bar sends to the host. */
+async function open(answers: Answers = {}, path = '/show/1') {
+  const command = vi.fn<(args: Record<string, unknown>) => null>(() => null);
+  const play = vi.fn<(args: Record<string, unknown>) => number>(() => 1);
+  const state = vi.fn(answers.player_state ?? (() => null));
+  installMocks({ player_command: command, player_play: play, ...answers, player_state: state });
+  const router = openApp(path);
+  await screen.findByRole('heading', { level: 1 });
+  // It is asked for once the events are heard.
+  await waitFor(() => expect(state).toHaveBeenCalled());
+  const sent = () => command.mock.calls.map(([args]) => args.command);
+  return { router, play, sent, user: userEvent.setup() };
+}
+
+const tell = (change: Partial<PlayerSnapshot> = {}) =>
+  act(() => emit('moonreel://player/state', { ...playingFixture, ...change }));
+const bar = () => screen.getByRole('region', { name: 'Now playing' });
+const press = (name: string) => within(bar()).getByRole('button', { name });
+const failure = (code: string, more: Partial<PlayerSnapshot> = {}, params?: Record<string, string>) =>
+  tell({ state: 'error', error: { code, params, retryable: true }, ...more });
+
+it('is there while a session is', async () => {
+  await open();
+  expect(screen.queryByRole('region', { name: 'Now playing' })).toBeNull();
+
+  await tell();
+  // Its words are loaded when it is first drawn.
+  await screen.findByRole('region', { name: 'Now playing' });
+  expect(bar().textContent).toContain('00:42');
+  await expectAccessible();
+  await tell({ state: 'idle' });
+
+  expect(screen.queryByRole('region', { name: 'Now playing' })).toBeNull();
+});
+
+it('finds the session that was running before the page was loaded', async () => {
+  await open({ player_state: () => playingFixture });
+
+  expect(await screen.findByRole('region', { name: 'Now playing' })).toBeTruthy();
+});
+
+it('sends what is pressed', async () => {
+  const { user, sent } = await open();
+  await tell();
+
+  await user.click(press('Previous episode'));
+  await user.click(press('Pause'));
+  await user.click(press('Next episode'));
+  await user.click(press('Stop'));
+  within(bar()).getByRole('slider', { name: 'Seek' }).focus();
+  await user.keyboard('{ArrowRight}');
+
+  expect(sent()).toEqual(['previous', 'toggle_pause', 'next', 'stop', { seek_to: 43 }]);
+});
+
+it('has the rest behind one button', async () => {
+  const { user, sent, router } = await open({}, '/search');
+  await tell();
+
+  await user.click(press('More controls'));
+  const more = await screen.findByRole('dialog', { name: 'More controls' });
+  await expectAccessible(more);
+  await user.click(within(more).getByRole('button', { name: 'Mute' }));
+  within(more).getByRole('slider', { name: 'Volume' }).focus();
+  await user.keyboard('{ArrowLeft}');
+  await user.click(within(more).getByRole('checkbox', { name: 'Subtitles' }));
+  await user.click(within(more).getByRole('radio', { name: '720p' }));
+  await user.click(within(more).getByRole('radio', { name: '1.5×' }));
+
+  expect(sent()).toEqual([
+    { set_muted: true },
+    { set_volume: 79 },
+    { set_subtitles_visible: false },
+    { set_quality: '720' },
+    { set_speed: 1.5 },
+  ]);
+
+  await user.click(within(more).getByRole('button', { name: 'Episodes' }));
+  expect(router.state.location.pathname).toBe('/show/1');
+});
+
+it('leaves out what the player cannot do', async () => {
+  const { user } = await open();
+  await tell({
+    capabilities: { ...playingFixture.capabilities, seek: false, volume: false, speed: false, subtitles: false },
+  });
+
+  expect(within(bar()).queryByRole('slider')).toBeNull();
+  await user.click(press('More controls'));
+  const more = await screen.findByRole('dialog', { name: 'More controls' });
+
+  expect(within(more).queryByRole('slider')).toBeNull();
+  expect(within(more).queryByRole('checkbox')).toBeNull();
+  expect(within(more).queryByRole('radio', { name: '1.5×' })).toBeNull();
+});
+
+it('says only where it plays when the player cannot be controlled', async () => {
+  await open();
+  await tell({ capabilities: { ...playingFixture.capabilities, control: false } });
+
+  expect(bar().textContent).toContain('Playing in mpv');
+  expect(within(bar()).getAllByRole('button')).toHaveLength(1);
+});
+
+it.each([
+  ['resolving', 'Finding the episode…'],
+  ['loading', 'Loading the stream…'],
+] as const)('says what it is doing while %s, with a way out', async (state, words) => {
+  const { user, sent } = await open();
+  await tell({ state });
+
+  expect(within(bar()).getByRole('status').textContent).toBe(words);
+  await user.click(press('Cancel'));
+
+  expect(sent()).toEqual(['stop']);
+});
+
+it('counts down to the next episode', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { sent } = await open();
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  await tell({ state: 'ended' });
+  await act(() => emit('moonreel://player/next-offer', { episode: '3', seconds: 8 }));
+
+  expect(bar().textContent).toContain('Next: Episode 3 in 8');
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+  expect(bar().textContent).toContain('Next: Episode 3 in 5');
+
+  await user.click(press('Play now'));
+  await user.click(press('Cancel'));
+  expect(sent()).toEqual(['next', 'cancel_auto_next']);
+});
+
+it('tries again from where it was saved after a stream that failed', async () => {
+  const { user, play } = await open();
+  await user.click(await screen.findByRole('button', { name: 'Continue Ep 2' }));
+  await failure('player.stream_failed');
+
+  await user.click(press('Retry'));
+
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+  expect(play.mock.calls[1][0].request).toMatchObject({ episode: '2', start: 'resume' });
+});
+
+it('goes on at the same position for a show that nothing is saved for', async () => {
+  const { user, play } = await open({}, '/show/local/7');
+  await user.click(await screen.findByRole('button', { name: 'Play Ep 1' }));
+  await failure('player.stream_failed', { anilist_id: null, episode: '1' });
+
+  await user.click(press('Retry'));
+
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+  expect(play.mock.calls[1][0].request).toMatchObject({ show: { local: 7 }, start: { seconds: 42 } });
+});
+
+it('moves to the show’s AniList address once a play has named it', async () => {
+  const { user, router } = await open({}, '/show/local/7');
+  await user.click(await screen.findByRole('button', { name: 'Play Ep 1' }));
+
+  await tell({ anilist_id: 1, episode: '1' });
+
+  await waitFor(() => expect(router.state.location.pathname).toBe('/show/1'));
+});
+
+it('offers the other version where one is missing', async () => {
+  const { user, play } = await open();
+  await user.click(await screen.findByRole('button', { name: 'Continue Ep 2' }));
+  await failure('engine.no_sources', { mode: 'dub' }, { mode: 'dub' });
+
+  expect(within(bar()).queryByRole('button', { name: 'Retry' })).toBeNull();
+  await user.click(press('Play sub'));
+
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+  expect(play.mock.calls[1][0].request).toMatchObject({ mode: 'sub' });
+});
+
+it('leads back to search when the results have moved', async () => {
+  const { user, router, sent } = await open();
+  await failure('engine.result_shifted');
+
+  await user.click(press('Search again'));
+
+  expect(router.state.location.search).toBe('?q=The+Lantern+Keeper');
+  expect(sent()).toEqual(['stop']);
+});
+
+it.each([
+  [{ command: 'sudo apt install mpv', family: 'debian' }, 'sudo apt install mpv'],
+  [undefined, 'Install mpv with your system’s software manager.'],
+])('says how to install a player when there is none', async (params, words) => {
+  await open();
+  await failure('player.no_backend', {}, params);
+
+  expect(bar().textContent?.replace("'", '’')).toContain(words);
+  expect(press('Retry')).toBeTruthy();
+});
+
+it('can be dismissed after an error', async () => {
+  const { user, sent } = await open();
+  await failure('player.stream_failed');
+
+  await user.click(press('Dismiss'));
+
+  expect(sent()).toEqual(['stop']);
+});
+
+it('asks for the episodes again when one was not among them', async () => {
+  const episodes = vi.fn<(args: Record<string, unknown>) => string[]>(() => ['1', '2']);
+  const { user } = await open({ engine_episodes: episodes });
+  await user.click(await screen.findByRole('button', { name: 'Continue Ep 2' }));
+
+  await failure('engine.invalid_episode');
+
+  await waitFor(() => expect(episodes.mock.calls.at(-1)?.[0]).toMatchObject({ refresh: true }));
+});
+
+it('says once per episode that it plays another quality', async () => {
+  await open({ settings_get_all: () => ({ ...settingsFixture, 'playback.quality': '1080' }) });
+  await tell({ quality: '720p', quality_fallback: true });
+  await tell({ quality: '720p', quality_fallback: true, position: 43 });
+
+  expect(await screen.findByText('1080p is not available. Playing 720p.')).toBeTruthy();
+  expect(screen.getAllByText('Another quality')).toHaveLength(1);
+});

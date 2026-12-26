@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Follows the host's session and does what a change in it asks of the page.
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import type { EngineStatus } from '../../api/bindings/EngineStatus';
+import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
+import { commands } from '../../api/commands';
+import { onHostEvent } from '../../api/events';
+import { noticeText } from '../../app/errorText';
+import { settingsQuery } from '../../app/queries';
+import { showToast } from '../../components/ui/toasts';
+import { episodesKey, showKey } from '../show/show';
+import { useShowStore } from '../show/store';
+import { usePlayerStore } from './store';
+
+/** The wish of the session, if this page started it. */
+function wishOf(snapshot: PlayerSnapshot) {
+  const { asked } = usePlayerStore.getState();
+  return asked?.session === snapshot.session_id ? asked.wish : undefined;
+}
+
+/**
+ * A resolve gives a show without an AniList ID one, and its local ID is gone from then on. The
+ * session keeps the request's show, so the page moves it.
+ */
+function follow(snapshot: PlayerSnapshot): void {
+  const wish = wishOf(snapshot);
+  const id = snapshot.anilist_id;
+  if (!wish || id === null || !('local' in wish.show)) return;
+  const local = wish.show.local;
+  const show = { anilist: id };
+  const mode = useShowStore.getState().modes[showKey(wish.show)];
+  if (mode) useShowStore.getState().setMode(showKey(show), mode);
+  usePlayerStore.setState(({ named }) => ({
+    asked: { session: snapshot.session_id, wish: { ...wish, show } },
+    named: { ...named, [local]: id },
+  }));
+}
+
+/** What 10 asks of the page for an error of a play. */
+function recover(client: QueryClient, snapshot: PlayerSnapshot): void {
+  const wish = wishOf(snapshot);
+  const { error } = snapshot;
+  if (!wish || !error) return;
+  if (error.code === 'engine.no_sources' && error.params?.mode === 'dub') {
+    useShowStore.getState().setDubMissing(showKey(wish.show), true);
+  }
+  if (error.code === 'engine.invalid_episode') {
+    const scope = client.getQueryData<EngineStatus>(['engine_status']);
+    commands
+      .engine_episodes(wish.show, wish.mode, true)
+      .then((episodes) => client.setQueryData(episodesKey(wish.show, wish.mode, scope?.mode_scope), episodes))
+      // The list on the show page stays, with its own Retry.
+      .catch(() => undefined);
+  }
+}
+
+async function tellQuality(client: QueryClient, snapshot: PlayerSnapshot): Promise<void> {
+  const wanted = (await client.query({ ...settingsQuery, staleTime: 'static' }))['playback.quality'];
+  // Only a height can be named: "worst" falls back when no link says how tall it is.
+  if (!/^\d+$/.test(wanted)) return;
+  const { title, body } = noticeText({
+    code: 'player.quality_fallback',
+    params: { wanted, playing: snapshot.quality },
+  });
+  showToast({ level: 'warning', title, message: body });
+}
+
+export function useSessionMirror(): void {
+  const client = useQueryClient();
+
+  useEffect(() => {
+    // The toast comes once for an episode.
+    let toldQuality = '';
+    let told = false;
+    const take = (snapshot: PlayerSnapshot) => {
+      usePlayerStore.setState(({ offer }) => ({ snapshot, offer: snapshot.state === 'ended' ? offer : null }));
+      follow(snapshot);
+      if (snapshot.state === 'error') recover(client, snapshot);
+      const file = `${snapshot.session_id}/${snapshot.episode}`;
+      if (snapshot.quality_fallback && snapshot.quality && file !== toldQuality) {
+        toldQuality = file;
+        tellQuality(client, snapshot).catch(() => undefined);
+      }
+    };
+
+    const listening = [
+      onHostEvent('moonreel://player/state', (snapshot) => {
+        told = true;
+        take(snapshot);
+      }),
+      onHostEvent('moonreel://player/next-offer', (offer) => {
+        usePlayerStore.setState({ offer: { ...offer, until: Date.now() + offer.seconds * 1000 } });
+      }),
+      onHostEvent('moonreel://library/changed', () => {
+        void client.invalidateQueries({ queryKey: ['catalog_show'] });
+      }),
+      onHostEvent('moonreel://engine/status', (status) => client.setQueryData(['engine_status'], status)),
+    ];
+    const failed = (error: unknown) =>
+      commands.app_log('warn', `player events not heard: ${String(error)}`).catch(() => undefined);
+    for (const listener of listening) listener.catch(failed);
+    // A reloaded page finds the session that runs.
+    listening[0]
+      .then(() => commands.player_state())
+      .then((snapshot) => {
+        if (!told && snapshot) take(snapshot);
+      })
+      // Without a player, every Play says why.
+      .catch(() => undefined);
+
+    return () => {
+      for (const listener of listening) listener.then((stop) => stop()).catch(() => undefined);
+    };
+  }, [client]);
+}

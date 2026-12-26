@@ -90,6 +90,9 @@ pub struct PlayerSnapshot {
 pub enum PlayerState { Idle, Resolving, Loading, Playing, Paused, Buffering, Ended, Error }
 ```
 
+No command raises the player's window, so the now-playing bar has no button for it yet
+([02](02-screens-and-flows.md#external-playback)).
+
 `Capabilities` is a set of flags (`control`, `position`, `seek`, `volume`, `speed`,
 `subtitles`, `quality_switch`, `overlay_ui`, `mini_player`). Launch-only back ends have
 none of them; the UI hides what a back end cannot do.

@@ -45,8 +45,8 @@ Runtime packages:
 | `tailwindcss`, `@tailwindcss/vite` | `~4.3.5` | Styling | Fixed | Tokens come from the generated theme ([18](18-design-workflow.md#the-generated-theme)). No CSS-in-JS |
 | `react-router` | `^8.5` | Routes, history, back and forward | Fixed, **checked** | **Data mode** with `createHashRouter` (from `react-router`), created once outside the React tree and handed to `<RouterProvider>` (from `react-router/dom`). `react-router-dom` is never installed. Hash history works under Tauri's custom protocol without a server fallback. Framework mode, server rendering and route loaders are not used: data comes from TanStack Query. Turned down: TanStack Router (typed search parameters are attractive, but it adds a code generator for ten routes); no router at all (Moonreel needs a history stack, a Back button for the controller, route parameters and deep links) |
 | `@tanstack/react-query` | `^5.108` | Cache for everything read from the host | Fixed | Query keys mirror command names. Host events invalidate queries. `networkMode` is `'always'` for queries and mutations: the host is local, and the default would pause them when the machine is offline |
-| `@tanstack/react-virtual` | `^3.15` | Long lists and poster grids | Fixed | |
-| `zustand` | `^5.1` | Small UI stores (input mode, the mirror of the playback session). Toasts live in Base UI's toast manager | Default | One store per feature. Server data never lives here |
+| `@tanstack/react-virtual` | `^3.15` | Long lists and poster grids | Fixed, **checked** | |
+| `zustand` | `^5.1` | Small UI stores (input mode, the mirror of the playback session). Toasts live in Base UI's toast manager | Default, **checked** | One store per feature. Server data never lives here |
 | `i18next`, `react-i18next` | `^27.2`, `^18.0` | Translations | Fixed | [14](14-i18n-and-accessibility.md). Keys are typed through the resource type declaration. Namespaces load on demand through a few-line backend of the project's own over `import.meta.glob`, so no loader package is needed |
 | `@base-ui/react` | `^1.10` | Unstyled, accessible building blocks for Button, Input, Select, Menu, Switch, Checkbox, Radio, Slider, Tabs, Dialog, Toast, Tooltip, Progress, Popover, Combobox and Scroll area. Base UI has no part for Chip, Banner, Spinner, Skeleton, the nav rail item, the hint bar or the empty state, nor for a button's loading state or the seek bar's buffered range: those are built by hand in `src/components/ui/` | Fixed, **checked** | [D16](17-decisions.md). Imported per component (`@base-ui/react/dialog`). It ships no styles, takes `className` on every part, and exposes state as `data-*` attributes (`data-highlighted`, `data-starting-style`, `data-ending-style`), so enter and exit motion stays plain CSS transitions, as `DESIGN.md` requires. Turned down: writing every primitive by hand (focus traps, typeahead and screen-reader behaviour are where hand-written dialogs and menus go wrong, and Moonreel promises WCAG 2.2 AA); Radix (same shape, slower upkeep); React Aria Components (the most thorough, but its own focus and press handling is the hardest to combine with the spatial navigation in `src/nav/`) |
 | `class-variance-authority`, `clsx`, `tailwind-merge` | `^0.7.1`, `^2.1.1`, `^3.7` | Variants and the `cn()` helper | Fixed | The first two have had no release since 2024; they are small, finished helpers, so that is accepted |
@@ -172,7 +172,9 @@ fixture files in `src/api/mocks/`. Images come from fixtures too
 ([03](03-architecture.md#images)).
 
 - It is how an agent, a design review or a contributor without the system packages sees
-  every screen and state.
+  every screen and state. `?mock=` before the route picks named states, several joined by
+  commas (`/?mock=limited#/search?q=a`): the names are in
+  `src/api/mocks/scenarios.ts`, and the screen tests use the same ones.
 - The same fixtures feed component tests, so a screen and its test cannot drift apart.
 - It is chosen by `import.meta.env.DEV && import.meta.env.VITE_MOCK_IPC === '1'`. The
   variable is set only in `.env.mock`, which `dev:mock` loads (`vite --mode mock`), so the
@@ -295,5 +297,8 @@ from the registry. The skills commands in [Agent skills](#agent-skills) were run
 Read on 2026-12-26, then compiled and tested: `ts-rs` 12 (documentation and source), the TLS
 features of `reqwest` 0.13 and `rustls` 0.23 (documentation and source), Tauri's
 event mocking (source of `@tauri-apps/api`), TanStack Query's `networkMode` and `retry`,
-and Vite's modes. Apart from what the lock files hold, nothing here has been compiled or
+and Vite's modes. TanStack Query's `query` (which replaces `fetchQuery` and
+`ensureQueryData`) and query cancellation, TanStack Virtual's `useVirtualizer`,
+Zustand's store and `getInitialState`, and Base UI's Slider, Popover, Radio Group and
+Checkbox were read and compiled on the same day. Apart from what the lock files hold, nothing here has been compiled or
 run.

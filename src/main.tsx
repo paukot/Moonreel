@@ -14,7 +14,9 @@ import './styles/index.css';
 // Set by `npm run dev:mock` alone. In a build `DEV` is false, which drops the import.
 if (import.meta.env.DEV && import.meta.env.VITE_MOCK_IPC === '1') {
   const { installMocks } = await import('./api/mocks');
-  installMocks();
+  const { scenario } = await import('./api/mocks/scenarios');
+  const { answers, player } = scenario(new URLSearchParams(location.search).get('mock')?.split(',') ?? []);
+  installMocks(answers, player);
 }
 reportCspViolations();
 trackInputMode();

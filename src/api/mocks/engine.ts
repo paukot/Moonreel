@@ -14,7 +14,7 @@ export const engineStatusFixture: EngineStatus = {
   user_agent: 'Fixture/1.0',
 };
 
-/** One show with its AniList ID, and one that is only known by a local ID. */
+/** Shows with an AniList ID, and one that is only known by a local ID. */
 export const searchFixture: SourceShow[] = [
   {
     source_ref: { provider: 'fixture', kind: { type: 'bridge', token: '1:a:1' } },
@@ -29,6 +29,13 @@ export const searchFixture: SourceShow[] = [
     anilist_id: null,
     local_id: 7,
     mal_id: null,
+  },
+  {
+    source_ref: { provider: 'fixture', kind: { type: 'bridge', token: '2:a:2' } },
+    title: 'The Lantern Keeper: Second Watch',
+    anilist_id: 2,
+    local_id: null,
+    mal_id: 2,
   },
 ];
 

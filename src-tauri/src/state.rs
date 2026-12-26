@@ -174,6 +174,13 @@ impl AppState {
         }
     }
 
+    pub fn database(&self) -> Result<&Database, CommandError> {
+        match &self.storage {
+            Storage::Open { database, .. } => Ok(database),
+            Storage::Failed { error, .. } => Err(error.clone()),
+        }
+    }
+
     pub fn settings_store(&self) -> Result<&SettingsStore, CommandError> {
         match &self.storage {
             Storage::Open { settings, .. } => Ok(settings),

@@ -3,16 +3,68 @@
 // (docs/05-player.md). It keeps to the states and events, not to every rule.
 import { emit } from '@tauri-apps/api/event';
 import type { BackendInfo } from '../bindings/BackendInfo';
+import type { CommandError } from '../bindings/CommandError';
 import type { EpisodeNumber } from '../bindings/EpisodeNumber';
 import type { PlaybackRequest } from '../bindings/PlaybackRequest';
 import type { PlayerCommand } from '../bindings/PlayerCommand';
 import type { PlayerSnapshot } from '../bindings/PlayerSnapshot';
 import type { EventPayloads } from '../events';
+import { catalogFixture } from './catalog';
 import { episodesFixture } from './engine';
 
 export const backendsFixture: BackendInfo[] = [
   { backend: 'mpv', available: true, path: '/usr/bin/mpv', version: '0.42.0', reason: null },
 ];
+
+/** What a scenario has happen to a session. */
+export interface PlayerScene {
+  /** Ends each session with this error once it has tried to start. */
+  fails?: CommandError;
+  /** The same, for the dub only. */
+  noDub?: boolean;
+  /** Starts this close to the end, so that the countdown comes soon. */
+  nearEnd?: boolean;
+  /** The wanted quality is not among the links. */
+  qualityFallback?: boolean;
+}
+
+/** A session in the middle of the second episode of the first show, played by mpv. */
+export const playingFixture: PlayerSnapshot = {
+  session_id: 1,
+  backend: 'mpv',
+  capabilities: {
+    control: true,
+    position: true,
+    seek: true,
+    volume: true,
+    speed: true,
+    subtitles: true,
+    quality_switch: true,
+    overlay_ui: false,
+    mini_player: false,
+  },
+  state: 'playing',
+  anilist_id: 1,
+  title: 'The Lantern Keeper',
+  episode: '2',
+  mode: 'sub',
+  is_local_file: false,
+  position: 42,
+  duration: 90,
+  buffered_until: 60,
+  paused: false,
+  volume: 80,
+  muted: false,
+  speed: 1,
+  subtitles_available: true,
+  subtitles_visible: true,
+  quality: '1080p',
+  qualities: ['1080p', '720p'],
+  quality_fallback: false,
+  has_next: true,
+  has_previous: true,
+  error: null,
+};
 
 const DURATION = 90;
 const STEP_MS = 700;
@@ -50,7 +102,7 @@ function neighbour(episode: EpisodeNumber, step: number): EpisodeNumber | undefi
 }
 
 /** The answers to the `player_*` commands, around one session. */
-export function playerMock() {
+export function playerMock(scene: PlayerScene = {}) {
   let session: PlayerSnapshot | null = null;
   let sessions = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -96,11 +148,22 @@ export function playerMock() {
       duration: null,
       buffered_until: null,
       paused: false,
+      error: null,
       has_next: neighbour(episode, 1) !== undefined,
       has_previous: neighbour(episode, -1) !== undefined,
     });
     after(STEP_MS, () => {
-      change({ state: 'loading', quality: '1080p', qualities: ['1080p', '720p'] });
+      const fails =
+        scene.noDub && session?.mode === 'dub'
+          ? { code: 'engine.no_sources', params: { mode: 'dub' }, retryable: false }
+          : scene.fails;
+      if (fails) return change({ state: 'error', capabilities: NOTHING, error: fails });
+      change({
+        state: 'loading',
+        quality: scene.qualityFallback ? '720p' : '1080p',
+        qualities: ['1080p', '720p'],
+        quality_fallback: scene.qualityFallback ?? false,
+      });
       after(STEP_MS, () => {
         change({ state: 'playing', capabilities: MPV, duration: DURATION });
         run();
@@ -125,6 +188,11 @@ export function playerMock() {
 
   const command = (wanted: PlayerCommand) => {
     if (!session || session.state === 'idle') return;
+    if (session.state === 'error') {
+      // Stop reads the error.
+      if (wanted === 'stop') change({ state: 'idle', error: null });
+      return;
+    }
     if (typeof wanted === 'string') {
       const plain = {
         pause: () => pause(true),
@@ -180,7 +248,9 @@ export function playerMock() {
         has_previous: false,
         error: null,
       };
-      open(episode, typeof start === 'object' ? start.seconds : 0);
+      const saved = catalogFixture(show).episodes.find((row) => row.episode === episode)?.resume_at;
+      const wanted = typeof start === 'object' ? start.seconds : start === 'resume' ? (saved ?? 0) : 0;
+      open(episode, scene.nearEnd ? DURATION - 5 : wanted);
       return sessions;
     },
     player_command: ({ command: wanted }: Record<string, unknown>) => {

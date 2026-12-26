@@ -2,6 +2,8 @@
 import { cleanup } from '@testing-library/react';
 import { afterEach } from 'vitest';
 import { startI18n } from '../app/i18n';
+import { usePlayerStore } from '../features/player/store';
+import { useShowStore } from '../features/show/store';
 
 // The tests of scripts/ run without a page, and have nothing to translate.
 if (typeof document !== 'undefined') await startI18n('en');
@@ -19,4 +21,9 @@ if (typeof window !== 'undefined') {
 }
 
 // Testing Library only unmounts by itself when Vitest exposes its globals.
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  // The stores outlive a rendered app, as they would a screen.
+  usePlayerStore.setState(usePlayerStore.getInitialState(), true);
+  useShowStore.setState(useShowStore.getInitialState(), true);
+});

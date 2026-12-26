@@ -6,12 +6,12 @@ import {
   DownloadQueueScreen,
   HistoryScreen,
   PlayerScreen,
-  SearchScreen,
   SettingsScreen,
   SetupScreen,
-  ShowScreen,
   WatchlistScreen,
 } from '../screens/placeholders';
+import { SearchScreen } from '../screens/search/SearchScreen';
+import { ShowScreen } from '../screens/show/ShowScreen';
 import { Root } from './Root';
 import { ScreenError } from './ScreenError';
 import { Shell } from './Shell';

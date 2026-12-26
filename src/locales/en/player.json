@@ -1,3 +1,46 @@
 {
-  "empty": "The player appears here."
+  "empty": "The player appears here.",
+  "bar": {
+    "label": "Now playing",
+    "resolving": "Finding the episode…",
+    "loading": "Loading the stream…",
+    "playing_in": "Playing in {{player}}",
+    "seek": "Seek",
+    "position": "{{position}} of {{duration}}",
+    "duration": "/ {{duration}}",
+    "previous": "Previous episode",
+    "play": "Play",
+    "pause": "Pause",
+    "next": "Next episode",
+    "stop": "Stop",
+    "next_in": "Next: Episode {{episode}} in {{seconds}}",
+    "play_now": "Play now",
+    "play_sub": "Play sub",
+    "play_dub": "Play dub",
+    "search_again": "Search again"
+  },
+  "more": {
+    "label": "More controls",
+    "volume": "Volume",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "subtitles": "Subtitles",
+    "no_subtitles": "No subtitles for this stream",
+    "quality": "Quality",
+    "speed": "Speed",
+    "times": "{{speed}}×",
+    "episodes": "Episodes"
+  },
+  "resume": {
+    "title": "{{show}} · Episode {{episode}}",
+    "question": "Resume from {{time}}?",
+    "countdown": "Resumes by itself in {{seconds}} s.",
+    "resume": "Resume",
+    "start_over": "Start over"
+  },
+  "install": {
+    "with": "Install one with:",
+    "fedora": "ffmpeg may need the RPM Fusion repository.",
+    "by_hand": "Install mpv with your system's software manager."
+  }
 }

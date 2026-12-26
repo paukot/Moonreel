@@ -7,7 +7,9 @@ import userEvent from '@testing-library/user-event';
 import i18next from 'i18next';
 import { afterEach, expect, it, vi } from 'vitest';
 import { pseudo } from '../../scripts/i18n-pseudo.mjs';
-import { installMocks } from '../api/mocks';
+import { installMocks, type Answers } from '../api/mocks';
+import { playingFixture } from '../api/mocks/player';
+import { episodesFixture, searchFixture } from '../api/mocks/engine';
 import { settingsFixture } from '../api/mocks/settings';
 import { openApp } from '../test/app';
 import { expectAccessible } from '../test/axe';
@@ -25,8 +27,9 @@ const search = () => screen.getByRole('searchbox', { name: 'Search' });
 
 const SCREENS = [
   ['/search', 'Search'],
-  ['/show/1', 'Show'],
-  ['/show/local/1', 'Show'],
+  ['/search?q=lantern', 'Results for “lantern”'],
+  ['/show/1', 'The Lantern Keeper'],
+  ['/show/local/7', 'Paper Harbour'],
   ['/watchlist', 'Watchlist'],
   ['/downloads/queue', 'Downloads'],
   ['/downloads/library', 'Downloads'],
@@ -66,6 +69,14 @@ const messages = import.meta.glob<{ default: object }>(['../locales/en/*.json', 
   eager: true,
 });
 
+// What the source says is shown as it is. The "x" is Base UI's, in a progress bar.
+const DATA = new Set([
+  ...searchFixture.map((show) => show.title),
+  ...episodesFixture,
+  ...playingFixture.qualities,
+  'x',
+]);
+
 /** Every text a person can see or hear that does not come out of the pseudo-locale. */
 function untranslated() {
   const texts: string[] = [];
@@ -74,22 +85,52 @@ function untranslated() {
   for (const attribute of ['aria-label', 'title', 'placeholder', 'alt']) {
     for (const node of document.body.querySelectorAll(`[${attribute}]`)) texts.push(node.getAttribute(attribute) ?? '');
   }
-  return texts.map((text) => text.trim()).filter((text) => text !== '' && !text.startsWith('['));
+  // Times of a video are written by `Intl`.
+  return texts
+    .map((text) => text.trim())
+    .filter((text) => text !== '' && !text.startsWith('[') && !DATA.has(text) && !/^\d\d:\d\d$/.test(text));
 }
 
-it.each(SCREENS)('draws every text at %s from the locale files', async (path) => {
+/** Switches to a pseudo-locale made of the English files, and puts a host in place. */
+function installPseudo(answers: Answers = {}) {
   for (const [file, { default: tree }] of Object.entries(messages)) {
     const namespace = file.slice(file.lastIndexOf('/') + 1, -'.json'.length);
     i18next.addResourceBundle('en-XA', namespace, pseudo(tree), true, true);
   }
-  installMocks({
-    settings_get_all: () => ({ ...settingsFixture, 'ui.language': 'en-XA' }),
+  installMocks({ settings_get_all: () => ({ ...settingsFixture, 'ui.language': 'en-XA' }), ...answers });
+}
+
+it('draws every text of the player from the locale files', async () => {
+  installPseudo({ player_state: () => null });
+  const user = userEvent.setup();
+  openApp('/show/1');
+  // The episode that was left in the middle asks where to start.
+  await user.click((await screen.findAllByRole('button', { name: /00:42/ }))[0]);
+  await screen.findByRole('dialog');
+  expect(untranslated()).toEqual([]);
+
+  await user.keyboard('{Escape}');
+  await act(() => emit('moonreel://player/state', playingFixture));
+  // The bar is the last region: the toasts have one of their own.
+  await user.click(await screen.findByRole('button', { name: /^\[Móré/ }));
+  await screen.findByRole('dialog');
+
+  expect(untranslated()).toEqual([]);
+});
+
+it.each(SCREENS)('draws every text at %s from the locale files', async (path) => {
+  installPseudo({
     app_bootstrap: () => bootstrap({ storage_error: { code: 'storage.newer_schema', retryable: false } }),
   });
 
   openApp(path);
 
-  await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/^\[/));
+  await waitFor(() => {
+    const title = screen.getByRole('heading', { level: 1 }).textContent ?? '';
+    expect(title.startsWith('[') || DATA.has(title)).toBe(true);
+  });
+  // The episodes arrive after the title.
+  if (path.startsWith('/show')) await screen.findAllByText(/^\[É.*2\.5/);
   if (path !== '/setup' && path !== '/watch') await screen.findByRole('alert');
   expect(untranslated()).toEqual([]);
 });
@@ -234,7 +275,8 @@ it('focuses the heading of a new screen, and goes back with Escape and the mouse
   const router = openApp();
   await heading('Search');
   await act(() => router.navigate('/show/1'));
-  expect(document.activeElement).toBe(await heading('Show'));
+  const title = await heading('The Lantern Keeper');
+  expect(document.activeElement).toBe(title);
 
   await user.keyboard('{Escape}');
   await waitFor(() => expect(router.state.location.pathname).toBe('/search'));
@@ -268,6 +310,21 @@ it.each(['/', '{Control>}k{/Control}', '{Meta>}k{/Meta}'])('focuses the search f
 
   expect(document.activeElement).toBe(search());
   expect((search() as HTMLInputElement).value).toBe('');
+});
+
+it('goes to Search on Ctrl+2 and asks the host to quit on Ctrl+Q', async () => {
+  const quit = vi.fn(() => null);
+  installMocks({ app_quit: quit });
+  const user = userEvent.setup();
+  const router = openApp('/history');
+  await heading('History');
+
+  await user.keyboard('{Control>}2{/Control}');
+  await heading('Search');
+  expect(router.state.location.pathname).toBe('/search');
+
+  await user.keyboard('{Control>}q{/Control}');
+  await waitFor(() => expect(quit).toHaveBeenCalledOnce());
 });
 
 it('types a slash into the field that has focus', async () => {

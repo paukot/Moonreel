@@ -18,6 +18,7 @@ use moonreel_common::toast::{Toast, ToastLevel};
 use moonreel_engine::{Engine, EngineError, Resolved, WantedShow, link_choice};
 use moonreel_storage::Position;
 use moonreel_storage::settings::{Backend, ResumePolicy, Settings};
+use moonreel_tools::distro;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{Instant, sleep_until, timeout};
 use tokio_util::task::AbortOnDropHandle;
@@ -1272,5 +1273,12 @@ async fn start_first(
         failed.get_or_insert(backend);
     }
     let detail = reasons.join("; ");
-    Err(PlayerError::NoBackend { detail }.into())
+    let mut error = CommandError::from(PlayerError::NoBackend { detail });
+    // The page shows how to get one.
+    if let Some(install) = distro::install_command().await {
+        error = error
+            .with_param("command", install.command)
+            .with_param("family", install.family);
+    }
+    Err(error)
 }

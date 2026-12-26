@@ -2,6 +2,7 @@
 // What holds for the whole app, whatever the screen.
 import { Outlet } from 'react-router';
 import { Toaster } from '../components/ui/Toast';
+import { useSessionMirror } from '../features/player/useSessionMirror';
 import { useSettings } from './queries';
 import { useAppearance } from './useAppearance';
 import { useHeadingFocus } from './useHeadingFocus';
@@ -17,6 +18,7 @@ export function Root() {
   // After the appearance, so that the first frame seen has it.
   useShowWindow(!settings.isPending);
   useHostToasts();
+  useSessionMirror();
   useShortcuts();
   useHeadingFocus();
 

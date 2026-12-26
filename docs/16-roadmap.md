@@ -62,6 +62,10 @@ The thinnest slice that plays an episode.
 - UI: shell, Search (text results with placeholder posters), a minimal show page
   (episode list, play), now-playing bar, the first design-system primitives
   ([`DESIGN.md`](../DESIGN.md)).
+- `catalog_show` in its smallest form, for the saved positions that the episode list and
+  the resume question need. It asks neither the source nor AniList.
+- The bar's "More" controls for external mpv: volume, mute, subtitles on or off, quality
+  and speed. Subtitle size and delay come later.
 - Translations scaffolding from the first string ([14](14-i18n-and-accessibility.md)).
 - Features: F-SRCH-1, F-SRCH-3, F-PLAY-2, F-PLAY-4 to F-PLAY-7, F-PLAY-11, F-UI-2 (partly),
   F-UI-4.

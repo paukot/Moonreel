@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Back and "focus search" (docs/14-i18n-and-accessibility.md, Keyboard shortcuts). Layers
+// Back, the screens and quitting (docs/14-i18n-and-accessibility.md, Keyboard shortcuts). Layers
 // come first: they close themselves on Escape and keep the event, and while a dialog or a
 // menu is open nothing here acts on the screen under it.
 import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import { commands } from '../api/commands';
 import { RAIL } from './rail';
 import { focusSearch } from './search';
 
@@ -45,6 +46,13 @@ export function useShortcuts(): void {
       if (event.defaultPrevented) return;
       const command = event.ctrlKey || event.metaKey;
       const typing = isTextField(event.target);
+      // Wherever the focus is, also under a dialog.
+      if (command && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'q') {
+        event.preventDefault();
+        // The answer may never come.
+        void commands.app_quit().catch(() => undefined);
+        return;
+      }
       // In a text field, Alt (Option) and the arrows move the caret.
       const step = event.altKey && !typing ? HISTORY_KEYS.get(event.key) : undefined;
       // Caps Lock makes the key a capital.
@@ -61,6 +69,9 @@ export function useShortcuts(): void {
         return;
       } else if (searchKey) {
         if (focusSearch()) event.preventDefault();
+      } else if (command && !event.altKey && !event.shiftKey && event.key === '2') {
+        event.preventDefault();
+        void navigate('/search');
       } else if (event.key === 'Escape') {
         event.preventDefault();
         if (typing) event.target.blur();

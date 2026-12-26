@@ -7,6 +7,7 @@ const COMMANDS: &[&str] = &[
     "app_log",
     "app_quit",
     "app_set_host_strings",
+    "catalog_show",
     "engine_episodes",
     "engine_search",
     "engine_self_test",

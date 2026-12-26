@@ -146,6 +146,17 @@ impl Database {
             .await?)
     }
 
+    /// The address a show was given last, whatever its provider.
+    pub async fn latest_source(&self, id: AnilistId) -> Result<Option<StoredSource>, StorageError> {
+        let sql = format!(
+            "SELECT {COLUMNS} FROM source_refs WHERE anilist_id = ? ORDER BY updated_at DESC LIMIT 1"
+        );
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .bind(id.0)
+            .fetch_optional(self.reader())
+            .await?)
+    }
+
     /// The show an address belongs to.
     pub async fn source_by_address(
         &self,
