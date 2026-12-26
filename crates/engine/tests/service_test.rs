@@ -1023,32 +1023,75 @@ async fn a_guess_is_corrected_although_the_address_has_a_settled_show() {
 
 /// The page keeps lists by show, and two results can be guessed to be the same one.
 #[tokio::test]
-async fn a_list_that_comes_after_another_result_was_opened_is_not_kept() {
-    let fixture = Fixture::new().await;
-    fixture.site().own_episodes = vec![(3, "1 2 3 4 5")];
-    let engine = Arc::new(fixture.start_in_fallback().await);
-    let shows = engine.search("show", SUB).await.unwrap();
-    let first = guess(&fixture, &engine).await;
-    fixture.site().hangs = true;
-    let fetching = tokio::spawn({
-        let engine = engine.clone();
-        async move { engine.episodes(None, &first, Mode::Sub).await }
-    });
-    fixture.source.waiting.notified().await;
+async fn a_list_that_comes_after_the_show_got_another_address_is_not_kept() {
+    for by_the_user in [false, true] {
+        let fixture = Fixture::new().await;
+        fixture.site().own_episodes = vec![(3, "1 2 3 4 5")];
+        let engine = Arc::new(fixture.start_in_fallback().await);
+        let shows = engine.search("show", SUB).await.unwrap();
+        let first = guess(&fixture, &engine).await;
+        fixture.site().hangs = true;
+        let fetching = tokio::spawn({
+            let engine = engine.clone();
+            async move { engine.episodes(None, &first, Mode::Sub).await }
+        });
+        fixture.source.waiting.notified().await;
 
-    let second = Guess {
-        confidence: 0.95,
-        needs_check: false,
-    };
-    let database = &fixture.database;
-    let kept = database.remember_guess(GUESSED, &shows[2], second, 2).await;
-    assert_eq!(kept.unwrap(), GuessOutcome::Replaced);
-    engine.forget_show(GUESSED);
-    fixture.source.go_on.notify_one();
-    assert_eq!(fetching.await.unwrap().unwrap().len(), 3);
+        let second = Guess {
+            confidence: 0.95,
+            needs_check: false,
+        };
+        let database = &fixture.database;
+        if by_the_user {
+            let chosen = StoredSource::chosen(GUESSED, &shows[2], 2);
+            database.choose_source(GUESSED, &chosen).await.unwrap();
+        } else {
+            let kept = database.remember_guess(GUESSED, &shows[2], second, 2).await;
+            assert_eq!(kept.unwrap(), GuessOutcome::Replaced);
+        }
+        engine.forget_show(GUESSED);
+        fixture.source.go_on.notify_one();
+        assert_eq!(fetching.await.unwrap().unwrap().len(), 3);
 
-    let list = engine.episodes(None, &shows[2].source_ref, Mode::Sub).await;
-    assert_eq!(list.unwrap().len(), 5);
+        let list = engine.episodes(None, &shows[2].source_ref, Mode::Sub).await;
+        assert_eq!(list.unwrap().len(), 5);
+    }
+}
+
+#[tokio::test]
+async fn a_choice_that_is_made_while_a_run_goes_on_stays() {
+    // While the show is searched for, and while its first episode is resolved.
+    for looks_it_up in [true, false] {
+        let fixture = Fixture::new().await;
+        fixture.site().shows[1].0 = GUESSED.0;
+        *fixture.shows.titles.lock().unwrap() = vec!["Second Show"];
+        let engine = Arc::new(fixture.start_in_fallback().await);
+        let shows = engine.search("show", SUB).await.unwrap();
+        if !looks_it_up {
+            guess(&fixture, &engine).await;
+        }
+        fixture.site().hangs = true;
+        let playing = tokio::spawn({
+            let engine = engine.clone();
+            async move {
+                let show = WantedShow::Anilist(GUESSED);
+                let address = engine.source_ref(show, Mode::Sub).await?;
+                let first = episode("1");
+                engine
+                    .resolve(Some(GUESSED), &address, &first, Mode::Sub)
+                    .await
+            }
+        });
+        fixture.source.waiting.notified().await;
+        let chosen = StoredSource::chosen(GUESSED, &shows[2], 2);
+        let database = &fixture.database;
+        database.choose_source(GUESSED, &chosen).await.unwrap();
+        fixture.source.go_on.notify_one();
+        assert!(playing.await.unwrap().is_ok());
+
+        let row = database.source_of(GUESSED, "made-up").await.unwrap();
+        assert_eq!(row, Some(chosen), "looked up: {looks_it_up}");
+    }
 }
 
 #[tokio::test]

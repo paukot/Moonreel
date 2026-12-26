@@ -110,7 +110,7 @@ async fn one_row_holds_an_address_for_each_mode() {
     db.remember_shows(std::slice::from_ref(&by_token), 1)
         .await
         .unwrap();
-    db.replace_source(SHOW, &by_query, 2).await.unwrap();
+    assert!(db.replace_source(SHOW, &by_query, None, 2).await.unwrap());
 
     for address in [&by_token.source_ref, &by_query.source_ref] {
         let row = db.source_by_address(address).await.unwrap().unwrap();
@@ -134,7 +134,7 @@ async fn one_row_holds_an_address_for_each_mode() {
     assert_eq!(row.fallback(), None);
     assert!(row.bridge().is_some());
     assert_eq!(row.source_title.as_deref(), Some("Show"));
-    db.replace_source(SHOW, &by_query, 3).await.unwrap();
+    db.replace_source(SHOW, &by_query, None, 3).await.unwrap();
     forget(address, true).await;
     let row = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
     assert_eq!(row.source_title, None, "it was that of another show");
@@ -157,11 +157,30 @@ async fn the_users_choice_survives_a_search() {
     let row = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
     assert_eq!(row.bridge(), Some(chosen.source_ref));
 
-    db.replace_source(SHOW, &fallback("show", 1, "Show"), 3)
+    db.replace_source(SHOW, &fallback("show", 1, "Show"), None, 3)
         .await
         .unwrap();
     let row = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
     assert!(row.manual && row.fallback().is_some());
+}
+
+/// The search for a show takes a while, and the user can choose a result meanwhile.
+#[tokio::test]
+async fn what_a_show_has_got_since_is_not_replaced() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    let chosen = fallback("other", 4, "Chosen");
+    let choice = StoredSource::chosen(SHOW, &chosen, 1);
+    db.choose_source(SHOW, &choice).await.unwrap();
+
+    let old = fallback("show", 1, "Show").source_ref;
+    for began_with in [None, Some(&old)] {
+        let found = fallback("show", 2, "Show");
+        let replaced = db.replace_source(SHOW, &found, began_with, 2).await;
+        assert!(!replaced.unwrap());
+        let row = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
+        assert_eq!(row.fallback().as_ref(), Some(&chosen.source_ref));
+    }
 }
 
 #[tokio::test]
@@ -194,9 +213,15 @@ async fn episode_lists_are_kept_per_mode() {
     let db = &fixture.database;
     let list = ["1", "2.5"].map(|number| EpisodeNumber(number.into()));
 
-    db.put_source_episodes(SHOW, "made-up", None, &list, 9)
-        .await
-        .unwrap();
+    let show = fallback("show", 1, "Show");
+    db.replace_source(SHOW, &show, None, 1).await.unwrap();
+    let put = async |address| {
+        let stored = db.put_source_episodes(SHOW, address, None, &list, 9).await;
+        stored.unwrap()
+    };
+    let another = fallback("show", 2, "Show").source_ref;
+    assert!(!put(&another).await);
+    assert!(put(&show.source_ref).await);
     let read = |mode| db.source_episodes(SHOW, "made-up", mode);
     assert_eq!(read(None).await.unwrap(), Some((list.to_vec(), 9)));
     assert_eq!(read(Some(Mode::Dub)).await.unwrap(), None);
@@ -307,12 +332,18 @@ async fn a_tentative_guess_asks_to_be_checked_until_the_source_confirms_it() {
         anilist_id: None,
         ..fallback("q", 2, "Title")
     };
-    db.replace_source(SHOW, &moved, 11).await.unwrap();
+    let old = Some(&found.source_ref);
+    db.replace_source(SHOW, &moved, old, 11).await.unwrap();
     let source = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
     assert!(source.needs_check);
 
-    db.confirm_source(SHOW, "made-up", None, 12).await.unwrap();
-    let source = db.source_of(SHOW, "made-up").await.unwrap().unwrap();
+    // A resolve at the old place ends late.
+    let confirm = async |address| {
+        db.confirm_source(SHOW, address, None, 12).await.unwrap();
+        db.source_of(SHOW, "made-up").await.unwrap().unwrap()
+    };
+    assert!(!confirm(&found.source_ref).await.verified);
+    let source = confirm(&moved.source_ref).await;
     assert!(source.verified && !source.needs_check);
     // From here on no guess replaces it.
     let other = fallback("q", 5, "Other");
@@ -363,14 +394,19 @@ async fn only_what_compared_titles_gave_is_a_guess() {
     };
 
     // Looked up for a known show: its address may be wrong, but not its ID.
-    db.replace_source(SHOW, &found_by_title, 1).await.unwrap();
+    db.replace_source(SHOW, &found_by_title, None, 1)
+        .await
+        .unwrap();
     assert!(!is_guess().await);
     db.remember_guess(SHOW, &found, GUESS, 2).await.unwrap();
     assert!(is_guess().await);
-    db.confirm_source(SHOW, "made-up", None, 3).await.unwrap();
+    let address = &found.source_ref;
+    db.confirm_source(SHOW, address, None, 3).await.unwrap();
     assert!(!is_guess().await);
     // Found again elsewhere, the ID stays confirmed.
-    db.replace_source(SHOW, &found_by_title, 4).await.unwrap();
+    db.replace_source(SHOW, &found_by_title, Some(address), 4)
+        .await
+        .unwrap();
     assert!(!is_guess().await);
 }
 
@@ -378,9 +414,13 @@ async fn only_what_compared_titles_gave_is_a_guess() {
 async fn a_choice_replaces_the_addresses_and_lists_of_its_provider() {
     let fixture = Fixture::new().await;
     let db = &fixture.database;
-    db.remember_shows(&[bridge("t", "Old")], 1).await.unwrap();
+    let old = bridge("t", "Old");
+    let address = &old.source_ref;
+    db.remember_shows(std::slice::from_ref(&old), 1)
+        .await
+        .unwrap();
     let list = [EpisodeNumber("1".into())];
-    db.put_source_episodes(SHOW, "made-up", None, &list, 1)
+    db.put_source_episodes(SHOW, address, None, &list, 1)
         .await
         .unwrap();
 

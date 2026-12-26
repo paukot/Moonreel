@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![allow(clippy::unwrap_used)]
 
-use moonreel_common::ids::{AnilistId, EpisodeNumber, MalId, Mode};
+use moonreel_common::ids::{
+    AnilistId, EpisodeNumber, MalId, Mode, SourceRef, SourceRefKind, SourceShow,
+};
 use moonreel_storage::{
     ContinueShow, Database, HistoryEvent, HistoryScope, LibraryEntry, LibraryRules, LibraryStatus,
     Position, SegmentKind, StoredSegment,
@@ -82,10 +84,29 @@ impl Fixture {
     }
 
     async fn list(&self, id: AnilistId, numbers: &[&str]) {
+        self.list_of(id, None, numbers, 1).await;
+    }
+
+    async fn list_of(&self, id: AnilistId, mode: Option<Mode>, numbers: &[&str], at: i64) {
+        let show = SourceShow {
+            source_ref: SourceRef {
+                provider: "made-up".into(),
+                kind: SourceRefKind::Bridge {
+                    token: id.0.to_string(),
+                },
+            },
+            title: String::new(),
+            anilist_id: None,
+            local_id: None,
+            mal_id: None,
+        };
+        let address = &show.source_ref;
         let db = &self.database;
-        db.put_source_episodes(id, "made-up", None, &episodes(numbers), 1)
-            .await
-            .unwrap();
+        let known = db.replace_source(id, &show, Some(address), 1).await;
+        assert!(known.unwrap());
+        let numbers = episodes(numbers);
+        let stored = db.put_source_episodes(id, address, mode, &numbers, at);
+        assert!(stored.await.unwrap());
     }
 
     async fn entry(&self) -> Option<LibraryEntry> {
@@ -416,19 +437,14 @@ async fn the_list_of_the_mode_that_was_watched_counts() {
     let fixture = Fixture::new().await;
     let db = &fixture.database;
     for (mode, numbers, at) in [(Mode::Sub, vec!["1", "2"], 1), (Mode::Dub, vec!["1"], 2)] {
-        let numbers = episodes(&numbers);
-        db.put_source_episodes(SHOW, "made-up", Some(mode), &numbers, at)
-            .await
-            .unwrap();
+        fixture.list_of(SHOW, Some(mode), &numbers, at).await;
     }
     fixture.watch("1", ON, 10).await;
     assert_eq!(fixture.rail_text(20).await, ["7:2"]);
 
     // A mark set by hand has no mode, and the newest list is the shorter one of the dub.
-    let numbers = episodes(&["1", "2", "3"]);
-    db.put_source_episodes(SHOW, "made-up", Some(Mode::Sub), &numbers, 1)
-        .await
-        .unwrap();
+    let numbers = ["1", "2", "3"];
+    fixture.list_of(SHOW, Some(Mode::Sub), &numbers, 1).await;
     let by_hand = episodes(&["2"]);
     db.set_watched(SHOW, &by_hand, true, ON, 11).await.unwrap();
     assert_eq!(fixture.rail_text(20).await, ["7:3"]);

@@ -390,7 +390,7 @@ async fn progress_of_a_confirmed_show_stays_when_its_address_goes() {
     guess(&world).await;
     let database = &world.database;
     database
-        .confirm_source(WRONG, "made-up", None, 15)
+        .confirm_source(WRONG, &result().source_ref, None, 15)
         .await
         .unwrap();
     save(database, WRONG, "1", 40.0).await;

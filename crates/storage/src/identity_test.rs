@@ -482,8 +482,9 @@ async fn rows_of_a_confirmed_id_stay() {
 async fn a_guess_for_another_result_has_its_own_date_and_list() {
     let (_folder, database, mut plain) = filled("").await;
     guess(&database, &result(1, "A"), 10).await;
+    let first = result(1, "A").source_ref;
     let list = [EpisodeNumber("1".into())];
-    let stored = database.put_source_episodes(WRONG, "p", None, &list, 11);
+    let stored = database.put_source_episodes(WRONG, &first, None, &list, 11);
     stored.await.unwrap();
     plan(&mut plain, WRONG, 20).await;
 

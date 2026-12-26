@@ -108,6 +108,14 @@ impl StoredSource {
             }
     }
 
+    /// The address for the engine mode that `address` is for.
+    fn in_mode_of(&self, address: &SourceRef) -> Option<SourceRef> {
+        match address.kind {
+            SourceRefKind::Bridge { .. } => self.bridge(),
+            SourceRefKind::Fallback { .. } => self.fallback(),
+        }
+    }
+
     /// What the source calls the show, or else what was searched for when it was found.
     pub fn title(&self) -> &str {
         let title = self.source_title.as_deref();
@@ -191,19 +199,26 @@ impl Database {
         })
     }
 
-    /// Gives a show a new address, also where the user chose the old one: it is the same show,
-    /// found again.
+    /// Gives a show a new address in place of `old`, also where the user chose that one: it is the
+    /// same show, found again. False when nothing was done, because the show has got another
+    /// address since the search for it began.
     pub async fn replace_source(
         &self,
         id: AnilistId,
         show: &SourceShow,
+        old: Option<&SourceRef>,
         now: i64,
-    ) -> Result<(), StorageError> {
+    ) -> Result<bool, StorageError> {
         let mut transaction = self.writer()?.begin().await?;
+        let row = source_of(&mut *transaction, id, &show.source_ref.provider).await?;
+        let current = row.and_then(|row| row.in_mode_of(&show.source_ref));
+        if current.is_some_and(|current| Some(&current) != old) {
+            return Ok(false);
+        }
         let verified = show.anilist_id == Some(id);
         put_source(&mut transaction, id, show, verified, true, now).await?;
         transaction.commit().await?;
-        Ok(())
+        Ok(true)
     }
 
     /// Gives a show the addresses of `source` as the user's choice, in place of what was known of
@@ -219,24 +234,30 @@ impl Database {
         Ok(())
     }
 
-    /// A resolve has shown that the address belongs to this show.
+    /// A resolve has shown that this fallback address belongs to the show. It says nothing about
+    /// an address the show has got since.
     pub async fn confirm_source(
         &self,
         id: AnilistId,
-        provider: &str,
+        address: &SourceRef,
         title: Option<&str>,
         now: i64,
     ) -> Result<(), StorageError> {
+        let SourceRefKind::Fallback { query, index, .. } = &address.kind else {
+            return Ok(());
+        };
         sqlx::query(
             "UPDATE source_refs
              SET verified = 1, confidence = NULL, needs_check = 0,
                  source_title = coalesce(?, source_title), updated_at = ?
-             WHERE anilist_id = ? AND provider = ?",
+             WHERE anilist_id = ? AND provider = ? AND query = ? AND result_index = ?",
         )
         .bind(title)
         .bind(now)
         .bind(id.0)
-        .bind(provider)
+        .bind(&address.provider)
+        .bind(query)
+        .bind(index)
         .execute(self.writer()?)
         .await?;
         Ok(())
@@ -494,14 +515,21 @@ impl Database {
         Ok(row.and_then(|(text, at)| Some((serde_json::from_str(&text).ok()?, at))))
     }
 
+    /// Keeps the list that was fetched at `address`. False when that is not, or no longer, where
+    /// the show is.
     pub async fn put_source_episodes(
         &self,
         id: AnilistId,
-        provider: &str,
+        address: &SourceRef,
         mode: Option<Mode>,
         episodes: &[EpisodeNumber],
         now: i64,
-    ) -> Result<(), StorageError> {
+    ) -> Result<bool, StorageError> {
+        let mut transaction = self.writer()?.begin().await?;
+        let row = source_of(&mut *transaction, id, &address.provider).await?;
+        if !row.is_some_and(|row| row.leads_to(address)) {
+            return Ok(false);
+        }
         sqlx::query(
             "INSERT INTO source_episodes (anilist_id, provider, mode, episodes, fetched_at)
              VALUES (?, ?, ?, ?, ?)
@@ -509,13 +537,14 @@ impl Database {
                episodes = excluded.episodes, fetched_at = excluded.fetched_at",
         )
         .bind(id.0)
-        .bind(provider)
+        .bind(&address.provider)
         .bind(mode_name(mode))
         .bind(serde_json::json!(episodes).to_string())
         .bind(now)
-        .execute(self.writer()?)
+        .execute(&mut *transaction)
         .await?;
-        Ok(())
+        transaction.commit().await?;
+        Ok(true)
     }
 
     /// For lists that turned out to be wrong.
@@ -646,10 +675,7 @@ async fn put_source(
     let address = &show.source_ref;
     let old = source_of(&mut *connection, id, &address.provider).await?;
     if let Some(old) = old.filter(|old| replace_manual || !old.manual) {
-        let had_one = match address.kind {
-            SourceRefKind::Bridge { .. } => old.bridge().is_some(),
-            SourceRefKind::Fallback { .. } => old.fallback().is_some(),
-        };
+        let had_one = old.in_mode_of(address).is_some();
         let unproven = !(old.verified && verified);
         if unproven && (had_one || old.is_guess()) && !old.leads_to(address) {
             delete_lists(&mut *connection, id, &address.provider).await?;

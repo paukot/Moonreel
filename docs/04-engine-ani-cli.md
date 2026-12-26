@@ -625,6 +625,10 @@ pack that cannot be used. One that was broken off counts, because it may have go
 callers that look for the same show take turns, and the second one uses what the first has
 found.
 
+A show can get another address while a search, a list or a resolve for it goes on, such as one the
+user chooses. That one stays: what the older work finds, fetches or confirms is kept only if the
+show still has the address the work began with.
+
 When the first resolve names another show, the address was wrong and not the ID. It is stored
 for the show it belongs to, with `verified = true`, it is taken from the wanted show together
 with the title that came with it, and the search goes on as above.

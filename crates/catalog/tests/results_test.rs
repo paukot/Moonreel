@@ -345,7 +345,7 @@ async fn a_match_is_kept_when_its_result_is_opened() {
     assert_eq!(source().await.fallback(), first);
 
     let database = &world.database;
-    let confirmed = database.confirm_source(SHOW, "made-up", None, 5);
+    let confirmed = database.confirm_source(SHOW, &results[0].source_ref, None, 5);
     confirmed.await.unwrap();
     // Confirmed at its address, the show cannot be the one of another title, nor the other one
     // of its title in the same search.

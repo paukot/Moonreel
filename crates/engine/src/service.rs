@@ -533,7 +533,14 @@ impl EngineService {
         }
         let found = found.ok_or(EngineError::ResultShifted)?;
         match (id, address) {
-            (Some(id), _) => or_default(database.replace_source(id, &found, unix_now()).await),
+            (Some(id), _) => {
+                let replaced = database.replace_source(id, &found, address, unix_now());
+                if !or_default(replaced.await)
+                    && let Some(place) = self.found_since(id, address).await?
+                {
+                    return Ok(place);
+                }
+            }
             (None, Some(old)) => self.follow(old, &found).await,
             (None, None) => {}
         }
@@ -546,7 +553,7 @@ impl EngineService {
         })
     }
 
-    /// The address the show has got while this caller waited for its turn to look for one.
+    /// The address the show has got while this caller looked for one, or waited for its turn.
     async fn found_since(
         &self,
         id: AnilistId,
@@ -845,20 +852,17 @@ impl EngineService {
             return;
         }
         let mode = place.list_mode(mode);
-        let database = &self.parts.database;
-        if let Some(id) = place.id {
-            // The user may have opened another result as this show while the list was fetched.
-            let row = or_default(database.source_of(id, &place.address.provider).await);
-            if row.is_some_and(|row| row.is_guess() && !row.leads_to(&place.address)) {
-                return;
-            }
-        }
         self.cache
             .put_episodes(place.key(), mode, episodes.to_vec());
         if let Some(id) = place.id {
-            let provider = &place.address.provider;
-            let stored = database.put_source_episodes(id, provider, mode, episodes, unix_now());
-            or_default(stored.await);
+            let database = &self.parts.database;
+            let address = &place.address;
+            let stored = database.put_source_episodes(id, address, mode, episodes, unix_now());
+            // The user may have given the show another address while the list was fetched. A
+            // database that fails is no reason to fetch it again.
+            if or_default(stored.await.map(Some)) == Some(false) {
+                self.cache.forget_episodes(&place.key());
+            }
         }
     }
 
@@ -916,10 +920,9 @@ impl EngineService {
                 if let Some(id) = place.id
                     && resolved.anilist_id == place.id
                 {
-                    let provider = &place.address.provider;
                     let title = resolved.title.as_deref();
                     let database = &self.parts.database;
-                    let confirmed = database.confirm_source(id, provider, title, unix_now());
+                    let confirmed = database.confirm_source(id, &place.address, title, unix_now());
                     or_default(confirmed.await);
                 }
                 Ok(resolved)
