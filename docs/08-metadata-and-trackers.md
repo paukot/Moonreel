@@ -44,10 +44,12 @@ entry is stored, and a search result or watchlist import that points at one is d
 is shown. For a search result the answer is `hidden`. IDs that are flagged, or that AniList does
 not know, are remembered for 24 h in memory and not asked about again.
 A row that was stored before AniList flagged its show is removed, and its pictures with it.
-Where the library names the show (an entry, a mark or a sitting), a row with its name and the
-flag takes that row's place: Watchlist and its counts, Home and History leave the show out, and
-nothing of the user's is deleted. An export still holds it, with the name. The show comes back
-when AniList answers about it without the flag. Of a show's relations,
+A row that holds the ID and the flag takes its place, so that Watchlist and its counts, Home and
+History leave the show out, also when the library names it only later (an entry, a mark or a
+sitting). Where the library names it already, the row keeps its name too. Nothing of the user's
+is deleted, and an export still holds the show. The show comes back when AniList answers about it
+without the flag. A flagged row that nothing of the user's refers to goes after 90 days, as other
+rows do. Of a show's relations,
 only anime that are not flagged are kept. One `Page` holds at most 50 entries, so a
 longer list of IDs is split over several requests.
 List-level fields: `id idMal title{romaji english native} synonyms format status episodes

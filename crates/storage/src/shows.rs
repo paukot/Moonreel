@@ -166,10 +166,11 @@ impl Database {
         Ok(row.map(|row| stored_show(id, &row)).transpose()?)
     }
 
-    /// Keeps nothing that AniList said of a show it flags as adult. Where the library names the
-    /// show, its name stays in a marked row: every list leaves it out, and nothing of the
-    /// user's is lost. Whether the show has left the lists by this.
-    pub async fn forget_flagged(&self, id: AnilistId) -> Result<bool, StorageError> {
+    /// Keeps nothing that AniList said of a show it flags as adult, only a marked row: every
+    /// list leaves the show out, also when the library names it only later. Where it does
+    /// already, the name stays too, so that nothing of the user's is lost. Whether a list has
+    /// lost a show by this.
+    pub async fn forget_flagged(&self, id: AnilistId, now: i64) -> Result<bool, StorageError> {
         let mut transaction = self.writer()?.begin().await?;
         let old: Option<(Option<u32>, Option<String>, bool)> = sqlx::query_as(
             "SELECT mal_id, coalesce(nullif(title_romaji, ''), nullif(title_english, ''),
@@ -192,16 +193,16 @@ impl Database {
             .bind(id.0)
             .execute(&mut *transaction)
             .await?;
-        if named {
-            sqlx::query(
-                "INSERT INTO shows (anilist_id, mal_id, title_romaji, is_adult) VALUES (?, ?, ?, 1)",
-            )
-            .bind(id.0)
-            .bind(mal_id)
-            .bind(title)
-            .execute(&mut *transaction)
-            .await?;
-        }
+        sqlx::query(
+            "INSERT INTO shows (anilist_id, mal_id, title_romaji, is_adult, seen_at)
+             VALUES (?, ?, ?, 1, ?)",
+        )
+        .bind(id.0)
+        .bind(mal_id.filter(|_| named))
+        .bind(title.filter(|_| named))
+        .bind(now)
+        .execute(&mut *transaction)
+        .await?;
         transaction.commit().await?;
         Ok(named && !was_flagged)
     }
@@ -237,11 +238,11 @@ impl Database {
         Ok(url.flatten())
     }
 
-    /// Removes the rows that AniList filled before `cutoff` and that nothing the user did
-    /// refers to. Stubs stay: they have no age. Says how many went.
+    /// Removes the rows that AniList filled or flagged before `cutoff` and that nothing the
+    /// user did refers to. Stubs stay: they have no age. Says how many went.
     pub async fn prune_shows(&self, cutoff: i64) -> Result<u64, StorageError> {
         let result = sqlx::query(
-            "DELETE FROM shows WHERE fetched_at > 0 AND seen_at < ?
+            "DELETE FROM shows WHERE (fetched_at > 0 OR is_adult) AND seen_at < ?
                AND anilist_id NOT IN (SELECT anilist_id FROM library_entries)
                AND anilist_id NOT IN (SELECT anilist_id FROM watch_progress)
                AND anilist_id NOT IN (SELECT anilist_id FROM history_events)",

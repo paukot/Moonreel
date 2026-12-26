@@ -164,7 +164,11 @@ async fn a_row_that_only_a_search_knows_is_not_listed_on_home() {
         .await;
     world.catalog.refresh_home().await.unwrap();
     // As after AniList flagged it: the row went, and a search of the source found it again.
-    world.database.forget_flagged(AnilistId(1)).await.unwrap();
+    world
+        .database
+        .forget_flagged(AnilistId(1), 2)
+        .await
+        .unwrap();
     let found = SourceShow {
         source_ref: SourceRef {
             provider: "made-up".into(),

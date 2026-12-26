@@ -102,7 +102,7 @@ CREATE TABLE shows (
   cover_color     TEXT, banner_url TEXT,
   next_airing_episode INTEGER, next_airing_at INTEGER,
   relations       TEXT NOT NULL DEFAULT '[]',      -- JSON: [{anilist_id, relation, title_romaji, title_english, format}], anime only
-  is_adult        INTEGER NOT NULL DEFAULT 0,      -- flagged: in no list, and only its name is kept (08)
+  is_adult        INTEGER NOT NULL DEFAULT 0,      -- flagged: in no list; at most its name is kept (08)
   fetched_at      INTEGER NOT NULL DEFAULT 0,      -- for cache TTL; 0 = never fetched (a stub)
   seen_at         INTEGER NOT NULL DEFAULT 0,      -- AniList's last answer about the show, a list included
   detail_level    INTEGER NOT NULL DEFAULT 0       -- 0 = list fields only, 1 = full
@@ -454,7 +454,7 @@ Tokens never appear in the database, logs, events or diagnostics.
 
 | Cache | Lifetime | Limit | Eviction |
 |---|---|---|---|
-| `shows` list-level rows | 24 h before a background refresh | none | At start: rows that are not in the library, history or downloads and that AniList last answered about, on the show page or in a list, more than 90 days ago are deleted. Stubs stay |
+| `shows` list-level rows | 24 h before a background refresh | none | At start: rows that are not in the library, history or downloads and that AniList last answered about, on the show page or in a list, more than 90 days ago are deleted, rows that hold a flag among them. Stubs stay |
 | `shows` full detail | 6 h for `RELEASING`, 7 days otherwise | | |
 | AniList's answers for the titles of a search | 10 min, in memory | none | |
 | Home rails | 1 h (trending), 6 h (season); a new season is out of date at once | | `catalog.home_cache` in `settings`: the show IDs of each list and when it was fetched |

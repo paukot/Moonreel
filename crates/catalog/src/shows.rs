@@ -176,15 +176,9 @@ impl Catalog {
     }
 
     async fn ask_for_missing(&self, changed: &mut bool) -> Result<(), CatalogError> {
-        let mut unknown = Vec::new();
-        for id in self.database.shows_to_fetch().await? {
-            match self.missing.is_adult(id) {
-                None => unknown.push(id),
-                // Flagged before the library named it: the row that has come since is marked.
-                Some(true) => *changed |= self.forget_adult(id).await?,
-                Some(false) => {}
-            }
-        }
+        let mut unknown = self.database.shows_to_fetch().await?;
+        // A flagged one has its marked row already.
+        unknown.retain(|id| self.missing.is_adult(*id).is_none());
         // A page at a time, so that what has come stays when a later request fails.
         for ids in unknown.chunks(PAGE) {
             let found = self.anilist.by_ids(ids, Priority::Background).await?;
@@ -203,7 +197,7 @@ impl Catalog {
     /// What is done wherever AniList is found to flag a show as adult. Whether the lists have
     /// lost a show by it.
     pub(crate) async fn forget_adult(&self, id: AnilistId) -> Result<bool, CatalogError> {
-        let left = self.database.forget_flagged(id).await?;
+        let left = self.database.forget_flagged(id, unix_now()).await?;
         self.images.forget(id).await?;
         Ok(left)
     }

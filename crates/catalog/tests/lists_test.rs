@@ -324,6 +324,36 @@ async fn a_flagged_show_is_in_no_list_and_what_the_user_has_of_it_stays() {
 }
 
 #[tokio::test]
+async fn a_show_flagged_before_the_library_names_it_is_in_no_list_once_it_does() {
+    let world = World::new().await;
+    world.answers(json!({ "Media": flagged(1) })).await;
+    world.catalog.refresh_show(AnilistId(1)).await.unwrap();
+
+    // As the player does, a few seconds after the page has asked.
+    let position = Position {
+        seconds: 30.0,
+        duration: Some(1400.0),
+        mode: Mode::Sub,
+    };
+    let database = &world.database;
+    database
+        .put_position(
+            AnilistId(1),
+            &EpisodeNumber("1".into()),
+            position,
+            unix_now(),
+        )
+        .await
+        .unwrap();
+    sat(&world, 1, "1", unix_now()).await;
+
+    assert_eq!(
+        shown(&world.catalog).await,
+        (0, vec![], vec![], vec![], vec![])
+    );
+}
+
+#[tokio::test]
 async fn a_fetch_that_only_takes_a_show_from_the_lists_is_a_change() {
     let world = World::new().await;
     imported(&world, 2).await;
