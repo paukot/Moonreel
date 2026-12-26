@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The show cache and its lifetimes (docs/07-data-and-storage.md, Caches and their limits).
+
+use std::time::Duration;
+
+use moonreel_common::ids::AnilistId;
+use moonreel_common::time::unix_now;
+use moonreel_storage::settings::TitleLanguage;
+use moonreel_storage::{ShowData, StoredShow};
+use serde::Serialize;
+use ts_rs::TS;
+
+use crate::anilist::Priority;
+use crate::{Catalog, CatalogError};
+
+const HOUR: Duration = Duration::from_secs(3600);
+/// The show page of a show that still airs.
+const AIRING_LIFETIME: Duration = HOUR.saturating_mul(6);
+const LIFETIME: Duration = HOUR.saturating_mul(7 * 24);
+/// A row that nothing of the user's refers to goes after this long without a new fetch.
+const KEPT_UNUSED: Duration = HOUR.saturating_mul(90 * 24);
+
+/// A show as the page gets it.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct ShowInfo {
+    #[serde(flatten)]
+    #[ts(flatten)]
+    pub data: ShowData,
+    /// Whether the image protocol has a poster for this show.
+    pub poster: bool,
+    pub banner: bool,
+}
+
+impl From<ShowData> for ShowInfo {
+    fn from(data: ShowData) -> Self {
+        Self {
+            poster: data.cover_url_extra_large.is_some() || data.cover_url.is_some(),
+            banner: data.banner_url.is_some(),
+            data,
+        }
+    }
+}
+
+/// What the database holds of a show.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CachedShow {
+    /// None while AniList has not filled the row.
+    pub info: Option<ShowInfo>,
+    pub fetched_at: Option<i64>,
+    /// Whether asking AniList again is due.
+    pub stale: bool,
+}
+
+/// The title in the chosen language, else in the next one there is.
+pub fn display_title(show: &ShowData, language: TitleLanguage) -> Option<&str> {
+    let chosen = match language {
+        TitleLanguage::English => &show.title_english,
+        TitleLanguage::Romaji => &show.title_romaji,
+        TitleLanguage::Native => &show.title_native,
+    };
+    [
+        chosen,
+        &show.title_romaji,
+        &show.title_english,
+        &show.title_native,
+    ]
+    .into_iter()
+    .find_map(|title| title.as_deref().filter(|title| !title.is_empty()))
+}
+
+/// Whether the fields of the show page have to be asked for again.
+fn is_stale(stored: Option<&StoredShow>, now: i64) -> bool {
+    let Some(stored) = stored.filter(|stored| stored.detail) else {
+        return true;
+    };
+    let lifetime = match stored.data.status.as_deref() {
+        Some("RELEASING") => AIRING_LIFETIME,
+        _ => LIFETIME,
+    };
+    older_than(stored.fetched_at, lifetime, now)
+}
+
+/// A time in the future counts as old: the clock was changed.
+pub(crate) fn older_than(at: i64, lifetime: Duration, now: i64) -> bool {
+    u64::try_from(now - at).map_or(true, |age| age >= lifetime.as_secs())
+}
+
+impl Catalog {
+    /// Asks nobody.
+    pub async fn show(&self, id: AnilistId) -> Result<CachedShow, CatalogError> {
+        let stored = self.database.show(id).await?;
+        let stale = is_stale(stored.as_ref(), unix_now());
+        // A stub holds no more than a title of the source.
+        let filled = stored.filter(|stored| stored.fetched_at > 0);
+        Ok(CachedShow {
+            fetched_at: filled.as_ref().map(|stored| stored.fetched_at),
+            info: filled.map(|stored| stored.data.into()),
+            stale,
+        })
+    }
+
+    /// Asks AniList about a show, if what is cached is old or partial.
+    pub async fn refresh_show(&self, id: AnilistId) -> Result<(), CatalogError> {
+        let stored = self.database.show(id).await?;
+        if !is_stale(stored.as_ref(), unix_now()) {
+            return Ok(());
+        }
+        match self.anilist.detail(id, Priority::Visible).await? {
+            Some(show) => self.database.put_show(&show, unix_now()).await?,
+            // Flagged as adult: nothing of it is kept, also not what was there before.
+            None => self.database.remove_show(id).await?,
+        }
+        Ok(())
+    }
+
+    /// What is done at start: rows and files that nothing uses are removed.
+    pub async fn tidy(&self) {
+        let cutoff = unix_now() - i64::try_from(KEPT_UNUSED.as_secs()).unwrap_or(i64::MAX);
+        match self.database.prune_shows(cutoff).await {
+            Ok(removed) => tracing::debug!(removed, "old show rows removed"),
+            Err(error) => tracing::warn!(%error, "old show rows stay"),
+        }
+        self.images.sweep().await;
+    }
+}
+
+#[cfg(test)]
+#[path = "shows_test.rs"]
+mod shows_test;

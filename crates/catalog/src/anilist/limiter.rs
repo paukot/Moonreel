@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The one limiter of all AniList traffic, catalog and tracker
+//! (docs/08-metadata-and-trackers.md, Rate limit). Written by hand: it needs two priorities and
+//! a full stop besides a quota.
+
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use tokio::sync::Notify;
+use tokio::time::{Instant, sleep_until};
+
+/// 20 requests a minute: one every three seconds.
+const EARNS_ONE_IN: Duration = Duration::from_secs(3);
+const BURST: u32 = 5;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Priority {
+    /// For what the user is looking at. Goes before every background request.
+    Visible,
+    Background,
+}
+
+#[derive(Debug, Clone)]
+pub struct Limiter(Arc<Shared>);
+
+#[derive(Debug)]
+struct Shared {
+    state: Mutex<State>,
+    /// Told when something changed that a waiting request cannot work out from the clock.
+    changed: Notify,
+}
+
+#[derive(Debug)]
+struct State {
+    /// When the bucket is full again. Each request moves it `EARNS_ONE_IN` further.
+    full_at: Instant,
+    stopped_until: Instant,
+    visible_waiting: u32,
+}
+
+impl Default for Limiter {
+    fn default() -> Self {
+        let now = Instant::now();
+        Self(Arc::new(Shared {
+            state: Mutex::new(State {
+                full_at: now,
+                stopped_until: now,
+                visible_waiting: 0,
+            }),
+            changed: Notify::new(),
+        }))
+    }
+}
+
+impl Limiter {
+    /// Returns when one request may be sent. Dropping the future gives up the place.
+    pub async fn acquire(&self, priority: Priority) {
+        let _waiting = (priority == Priority::Visible).then(|| Waiting::new(self));
+        loop {
+            // Registered before the state is read, so that no change between the two is lost.
+            let changed = self.0.changed.notified();
+            tokio::pin!(changed);
+            changed.as_mut().enable();
+            let until = {
+                let mut state = self.state();
+                let now = Instant::now();
+                if state.stopped_until > now {
+                    Some(state.stopped_until)
+                } else if priority == Priority::Background && state.visible_waiting > 0 {
+                    None
+                } else {
+                    let full_at = state.full_at.max(now) + EARNS_ONE_IN;
+                    // The earliest time at which one of the burst is free.
+                    let free_at = full_at - EARNS_ONE_IN * BURST;
+                    if free_at <= now {
+                        state.full_at = full_at;
+                        return;
+                    }
+                    Some(free_at)
+                }
+            };
+            match until {
+                Some(until) => tokio::select! {
+                    () = sleep_until(until) => {}
+                    () = changed => {}
+                },
+                None => changed.await,
+            }
+        }
+    }
+
+    /// No request goes out for `wait`: after a 429, or when AniList says that little is left.
+    pub fn stop_for(&self, wait: Duration) {
+        let mut state = self.state();
+        state.stopped_until = state.stopped_until.max(Instant::now() + wait);
+        drop(state);
+        self.0.changed.notify_waiters();
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.0.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Counts a visible request for as long as it waits, also one that is given up.
+struct Waiting<'a>(&'a Limiter);
+
+impl<'a> Waiting<'a> {
+    fn new(limiter: &'a Limiter) -> Self {
+        limiter.state().visible_waiting += 1;
+        Self(limiter)
+    }
+}
+
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        self.0.state().visible_waiting -= 1;
+        self.0.0.changed.notify_waiters();
+    }
+}

@@ -25,10 +25,15 @@ ignore 429s may be blocked.
 Moonreel's limiter (one for all AniList traffic, catalog and tracker):
 
 - A token bucket of **20 requests per minute**, burst 5.
-- If a response shows `X-RateLimit-Remaining` ≤ 3, pause until the minute rolls over.
-- On 429: stop all AniList requests for `Retry-After` seconds, then continue.
+- If a response shows `X-RateLimit-Remaining` ≤ 3, pause for 60 seconds.
+- On 429: stop all AniList requests for `Retry-After` seconds (60 when the header is
+  missing, at most an hour), then send the request once more. A second 429 is
+  `catalog.rate_limited`, and the page asks again when the wait is over.
 - Requests triggered by what the user is looking at jump ahead of background refreshes.
 - Several lookups are combined into one request with GraphQL aliases wherever possible.
+  AniList may count each alias as a request of its own (seen once,
+  [S21](appendix-b-open-spikes.md#s21-small-api-facts)), so aliases save round trips and
+  perhaps no budget.
 
 ### What is fetched
 
@@ -36,6 +41,9 @@ Every listing and title search includes `isAdult: false` in its filter
 ([G9](17-decisions.md)). Lookups by ID cannot be filtered that way without losing the
 answer, so they read the `isAdult` flag instead: an adult-flagged entry is not stored,
 and a search result or watchlist import that points at one is dropped from what is shown.
+A row that was stored before AniList flagged its show is removed. Of a show's relations,
+only anime that are not flagged are kept. One `Page` holds at most 50 entries, so a
+longer list of IDs is split over several requests.
 List-level fields: `id idMal title{romaji english native} synonyms format status episodes
 duration season seasonYear averageScore genres coverImage{large extraLarge color}
 nextAiringEpisode{episode airingAt} isAdult`. Detail-level adds: `description(asHtml:false)
@@ -48,7 +56,7 @@ node{id type format title{romaji english}}}}`.
 | Home: this season | `Page(perPage: 50) { media(type: ANIME, season: $season, seasonYear: $year, sort: POPULARITY_DESC, isAdult: false) {…} }` |
 | Home rails together | One request with both selections aliased |
 | Show page | `Media(id: $id, type: ANIME) { …detail }` |
-| Bridge-mode search results | `Page { media(id_in: $ids, type: ANIME) {…} }` in one request |
+| Bridge-mode search results | `Page(perPage: 50) { media(id_in: $ids, type: ANIME) {…} }` |
 | Title lookups (fallback mode, re-match) | `Page(perPage: 8) { media(search: $title, type: ANIME, isAdult: false) {…} }`, up to 10 aliased per request |
 | Airing day filter | Derived from `nextAiringEpisode.airingAt` of the season list; no extra request |
 
@@ -56,13 +64,23 @@ Season: winter is January–March, spring April–June, summer July–September,
 October–December, from the user's local date.
 
 Descriptions come as text with occasional HTML tags and "(Source: …)" lines; strip tags,
-convert `<br>` to newlines, and render as plain text only.
+convert `<br>` to newlines, and render as plain text only. The source line itself stays:
+it credits the text.
+
+### Freshness
+
+The cache answers first. `catalog_show` and `catalog_home` return what is stored, with
+when it was fetched and whether it is out of date
+([07](07-data-and-storage.md#caches-and-their-limits)). The page then asks again with
+`refresh`, which asks AniList only for what is out of date.
 
 ### Images
 
 `coverImage.extraLarge` is used on show pages, `large` on cards, `color` as the
 placeholder background while loading. Images are fetched by Rust, cached, and served to
-the page through `moonreel-img://` ([03](03-architecture.md#images)).
+the page through `moonreel-img://` ([03](03-architecture.md#images)). A picture is
+downloaded once, and kept only when it is at most 8 MiB and its content is JPEG, PNG,
+GIF, WebP or AVIF.
 
 ### When AniList is unreachable
 
@@ -143,8 +161,9 @@ GET /v2/skip-times/{malId}/{episodeNumber}
 
 - `malId` is AniList's `idMal`. A show without one gets no skip times.
 - `episodeNumber` is the integer episode number; fractional episodes are not asked for.
-- Expected answer: `found` and a `results` array whose items have
-  `interval.startTime`, `interval.endTime`, `skipType`, `episodeLength`. A "not found"
+- Answer: `found` and a `results` array whose items have `interval.startTime`,
+  `interval.endTime`, `skipType`, `skipId`, `episodeLength`
+  ([S21](appendix-b-open-spikes.md#s21-small-api-facts)). A "not found"
   answer and any HTTP error are both treated as "no segments".
 - Timeout 5 s. Fetched when a session starts, in parallel with loading; never delays
   playback.

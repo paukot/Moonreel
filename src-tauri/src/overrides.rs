@@ -3,6 +3,7 @@
 //! here and nowhere else.
 
 use std::ffi::OsString;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -11,6 +12,8 @@ pub struct Overrides {
     pub data: Option<PathBuf>,
     /// The folder of a made-up engine pack, as `scripts/e2e-pack.mjs` writes it.
     pub pack: Option<PathBuf>,
+    /// A mock AniList on this machine, as `127.0.0.1:port`.
+    pub anilist: Option<SocketAddr>,
 }
 
 #[cfg(feature = "e2e")]
@@ -23,6 +26,10 @@ pub fn read(var: impl Fn(&str) -> Option<OsString>) -> Overrides {
     Overrides {
         data: folder("MOONREEL_E2E_DATA_DIR"),
         pack: folder("MOONREEL_E2E_PACK"),
+        // Only this machine: the variable must not send the app anywhere else.
+        anilist: var("MOONREEL_E2E_ANILIST")
+            .and_then(|value| value.to_str()?.parse::<SocketAddr>().ok())
+            .filter(|address| address.ip().is_loopback()),
     }
 }
 

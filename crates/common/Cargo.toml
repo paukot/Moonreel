@@ -6,7 +6,8 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-# Lets a client reach one local mock server. Only dev-dependencies may switch it on.
+# Lets a client reach one local mock server. Only dev-dependencies and the `e2e` build of the
+# app, which is never released, may switch it on.
 test-support = []
 
 [dependencies]

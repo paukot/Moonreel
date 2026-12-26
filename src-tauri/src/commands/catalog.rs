@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What the show page knows about a show before anything is asked of the source.
+//! What the pages know about shows before anything is asked of the source.
 
+use moonreel_catalog::{CatalogHome, ShowInfo, display_title};
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, LocalId, SourceRef, SourceRefKind};
 use moonreel_engine::{EngineError, WantedShow};
@@ -28,6 +29,11 @@ pub struct CatalogShow {
     source_ref: Option<SourceRef>,
     /// Those that were played, the last one first.
     episodes: Vec<CatalogEpisode>,
+    /// What AniList says. None until it has been asked.
+    info: Option<ShowInfo>,
+    fetched_at: Option<i64>,
+    /// Asking with `refresh` is due.
+    stale: bool,
 }
 
 #[derive(Debug, Serialize, TS)]
@@ -42,19 +48,37 @@ pub struct CatalogEpisode {
     resume_at: Option<f64>,
 }
 
-pub async fn show(state: &AppState, wanted: WantedShow) -> Result<CatalogShow, CommandError> {
+/// From the database. With `refresh`, AniList is asked first for what is old.
+pub async fn show(
+    state: &AppState,
+    wanted: WantedShow,
+    refresh: bool,
+) -> Result<CatalogShow, CommandError> {
     let database = state.database()?;
     match wanted {
         WantedShow::Anilist(id) => {
+            let catalog = state.catalog()?;
+            if refresh {
+                catalog.refresh_show(id).await?;
+            }
+            let cached = catalog.show(id).await?;
+            let settings = state.settings();
             let source = database.latest_source(id).await?;
-            let title = match database.show_title(id).await? {
-                Some(title) => title,
-                None => source
-                    .as_ref()
-                    .and_then(|row| row.source_title.clone())
-                    .unwrap_or_default(),
+            let named = cached
+                .info
+                .as_ref()
+                .and_then(|info| display_title(&info.data, settings.title_language));
+            let title = match named {
+                Some(title) => title.into(),
+                None => match database.show_title(id).await? {
+                    Some(title) => title,
+                    None => source
+                        .as_ref()
+                        .and_then(|row| row.source_title.clone())
+                        .unwrap_or_default(),
+                },
             };
-            let threshold = state.settings().watched_threshold;
+            let threshold = settings.watched_threshold;
             let episodes = database
                 .show_progress(id)
                 .await?
@@ -73,6 +97,9 @@ pub async fn show(state: &AppState, wanted: WantedShow) -> Result<CatalogShow, C
                 title,
                 source_ref: source.and_then(|row| row.bridge().or_else(|| row.fallback())),
                 episodes,
+                info: cached.info,
+                fetched_at: cached.fetched_at,
+                stale: cached.stale,
             })
         }
         WantedShow::Local(id) => {
@@ -91,6 +118,10 @@ pub async fn show(state: &AppState, wanted: WantedShow) -> Result<CatalogShow, C
                 title,
                 source_ref: Some(address),
                 episodes: Vec::new(),
+                // AniList is asked about a show by its ID only.
+                info: None,
+                fetched_at: None,
+                stale: false,
             })
         }
     }
@@ -100,6 +131,24 @@ pub async fn show(state: &AppState, wanted: WantedShow) -> Result<CatalogShow, C
 pub async fn catalog_show(
     state: State<'_, AppState>,
     show: WantedShow,
+    refresh: Option<bool>,
 ) -> Result<CatalogShow, CommandError> {
-    guarded(self::show(&state, show)).await
+    guarded(self::show(&state, show, refresh.unwrap_or(false))).await
+}
+
+/// The trending and season lists of Home. With `refresh`, AniList is asked first for the old
+/// ones.
+#[tauri::command]
+pub async fn catalog_home(
+    state: State<'_, AppState>,
+    refresh: Option<bool>,
+) -> Result<CatalogHome, CommandError> {
+    guarded(async {
+        let catalog = state.catalog()?;
+        if refresh.unwrap_or(false) {
+            catalog.refresh_home().await?;
+        }
+        Ok(catalog.home().await?)
+    })
+    .await
 }

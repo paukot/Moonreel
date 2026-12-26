@@ -92,3 +92,33 @@ describe('the clip server', () => {
     expect(await get('bytes=20-')).toEqual([416, 'bytes */10', '']);
   });
 });
+
+describe('the mock AniList', () => {
+  let server;
+  beforeAll(async () => {
+    const clip = path.join(folder, 'clip');
+    const poster = path.join(folder, 'poster');
+    fs.writeFileSync(clip, 'clip');
+    fs.writeFileSync(poster, 'poster');
+    server = await serveClip(clip, poster);
+  });
+  afterAll(() => server.close());
+
+  const ask = (query) =>
+    fetch(`http://${server.address}/graphql`, {
+      method: 'POST',
+      body: JSON.stringify({ query, variables: { id: 5 } }),
+    });
+
+  it('answers the query of a show page, with a poster it serves itself', async () => {
+    const answer = await ask('query ($id: Int) { Media(id: $id, type: ANIME) { id } }');
+    const show = (await answer.json()).data.Media;
+
+    expect(show).toMatchObject({ id: 5, isAdult: false });
+    expect(await (await fetch(show.coverImage.extraLarge)).text()).toBe('poster');
+  });
+
+  it('refuses any other query', async () => {
+    expect((await ask('query { Page { media { id } } }')).status).toBe(400);
+  });
+});

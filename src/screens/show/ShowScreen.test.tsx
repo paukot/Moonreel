@@ -4,6 +4,7 @@ import { clearMocks } from '@tauri-apps/api/mocks';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
+import type { CatalogShow } from '../../api/bindings/CatalogShow';
 import { installMocks } from '../../api/mocks';
 import { catalogFixture } from '../../api/mocks/catalog';
 import { episodesFixture } from '../../api/mocks/engine';
@@ -350,4 +351,80 @@ it('stays where it is when a play gives the show its name', async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe('/show/1'));
   expect(area.scrollTop).toBe(900);
   expect(document.activeElement).toBe(row);
+});
+
+const poster = () => document.querySelector<HTMLImageElement>('header img');
+/** The host's answer: the cached one, and what it says once AniList has been asked. */
+const listed = (cached: CatalogShow, refreshed: () => CatalogShow | Promise<CatalogShow>) => {
+  let current = cached;
+  return vi.fn(async ({ refresh }: Record<string, unknown>) => {
+    if (refresh) current = await refreshed();
+    return current;
+  });
+};
+const unknown: CatalogShow = { ...catalogFixture({ anilist: 1 }), title: 'Source name', info: null, stale: true };
+
+it('shows the poster of the show', async () => {
+  installMocks();
+  openApp('/show/1');
+
+  await title('The Lantern Keeper');
+  expect(poster()?.getAttribute('src')).toBeTruthy();
+  await expectAccessible();
+});
+
+it('asks AniList about a show that is not cached and shows what it brings', async () => {
+  const catalog = listed(unknown, () => catalogFixture({ anilist: 1 }));
+  installMocks({ catalog_show: catalog });
+  openApp('/show/1');
+
+  await title('The Lantern Keeper');
+  expect(poster()).not.toBeNull();
+  expect(catalog.mock.calls.filter(([args]) => args.refresh)).toHaveLength(1);
+});
+
+it('does not ask AniList about a show whose data is fresh', async () => {
+  const catalog = vi.fn(() => catalogFixture({ anilist: 1 }));
+  installMocks({ catalog_show: catalog });
+  openApp('/show/1');
+
+  await title('The Lantern Keeper');
+  await rows();
+  expect(catalog).not.toHaveBeenCalledWith(expect.objectContaining({ refresh: true }));
+});
+
+it('says why there is no poster when AniList cannot be asked, and asks again on request', async () => {
+  let reachable = false;
+  const catalog = listed(unknown, () => {
+    if (!reachable) return Promise.reject({ code: 'catalog.network', retryable: true });
+    return catalogFixture({ anilist: 1 });
+  });
+  installMocks({ catalog_show: catalog });
+  const user = userEvent.setup();
+  openApp('/show/1');
+
+  await title('Source name');
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('Could not load listings.');
+  // The episodes come from the source and are there all the same.
+  expect(await rows()).toHaveLength(4);
+  reachable = true;
+  await user.click(within(alert).getByRole('button', { name: 'Retry' }));
+
+  await title('The Lantern Keeper');
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('keeps what is cached without a word when AniList cannot be asked', async () => {
+  const catalog = listed({ ...catalogFixture({ anilist: 1 }), stale: true }, () =>
+    Promise.reject({ code: 'catalog.network', retryable: true }),
+  );
+  installMocks({ catalog_show: catalog });
+  openApp('/show/1');
+
+  await title('The Lantern Keeper');
+  await waitFor(() => expect(catalog).toHaveBeenCalledWith(expect.objectContaining({ refresh: true })));
+  await rows();
+  expect(poster()).not.toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
 });

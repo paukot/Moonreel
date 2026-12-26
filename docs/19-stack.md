@@ -89,8 +89,8 @@ Workspace dependencies. Crate versions are written as `major.minor`.
 | `tracing`, `tracing-subscriber`, `tracing-appender` | 0.1, 0.3, 0.2 | all, host | Fixed, **checked** | The appender rotates by time only, so logs are one file per day ([10](10-errors-and-recovery.md#logs)) |
 | `sqlx` | 0.9 | storage | Fixed | [D15](17-decisions.md). `default-features = false`, features `sqlite-bundled`, `runtime-tokio`, `derive` (feature names read from the registry). `sqlite-bundled` compiles SQLite in and, unlike the wider `sqlite` feature, leaves run-time extension loading out. `derive` gives `#[derive(sqlx::FromRow)]` for row types. Queries use the runtime functions (`sqlx::query`, `query_as`, `query_scalar`), not the compile-time macros, so no database is needed to build. Migrations are run by Moonreel's own runner over `PRAGMA user_version` ([07](07-data-and-storage.md#migrations)), so sqlx's `migrate` and `macros` features stay off. Migration files are run with `sqlx::raw_sql` inside a transaction. In 0.9 SQL text must be a static string or be wrapped in `AssertSqlSafe`; the only such case is setting `PRAGMA user_version`, with a number the runner owns. Turned down: `rusqlite` (simpler and synchronous, but every call would need a blocking thread) |
 | `reqwest` | 0.13 | common (the one client, with the host allow-list of [15](15-testing.md#network-allow-list)); catalog, trackers, updates and tools call it | Fixed | `default-features = false`, features `json`, `query`, `form`, `rustls`, `stream`, `socks`. One TLS stack, no system OpenSSL, which matters inside the AppImage. The crypto provider is aws-lc-rs ([G52](17-decisions.md)), which the `rustls` feature brings: it is the only one compiled in, so nothing is installed at start-up, `rustls` is not a direct dependency, and the post-quantum key exchange X25519MLKEM768 is offered first. It builds C code ([11](11-platforms-and-packaging.md#build)). `Cargo.lock` also lists ring and quinn, as optional dependencies that are never built; `cargo tree -i ring --target all` must find nothing. Certificates are checked against the system's own store. `socks` serves the `network.proxy` setting ([09](09-settings.md#advanced)) |
-| `url`, `semver`, `chrono` | 2.5, 1.0, 0.4 | several | Fixed | `chrono` with `default-features = false`, feature `clock` |
-| `sha2`, `hex` | 0.11, 0.4 | engine, updates, tools; host tests | Fixed | `hex` has had no release since 2021; it is a finished crate, so that is accepted |
+| `url`, `semver`, `jiff` | 2.5, 1.0, 1.1 | several | Fixed | `jiff` with `default-features = false`, features `std`, `tz-system`, `tzdb-bundle-platform` (the time zone data inside the binary on Windows), `tzdb-zoneinfo` (the system's elsewhere). `chrono` is turned down: RustSec marks it unmaintained ([G55](17-decisions.md)) |
+| `sha2`, `hex` | 0.11, 0.4 | engine, updates, tools, catalog; host tests | Fixed | `hex` has had no release since 2021; it is a finished crate, so that is accepted |
 | `minisign-verify` | 0.3 | updates | Fixed | Verification only; signing happens on the maintainer's machine ([12](12-updates.md#keys)) |
 | `keyring` | 4.2 | trackers | Fixed | The default feature set: Keychain on macOS, Credential Manager on Windows, Secret Service on Linux. 4.x has no per-platform switches; if spike S15 ([appendix B](appendix-b-open-spikes.md)) shows another Linux store is needed, the crate is replaced |
 | `process-wrap` | 11.1 | tools (the runner `engine` uses), player, downloads | Fixed | Features `tokio1`, `process-group`, `job-object`, `kill-on-drop`, `creation-flags`. A timeout calls `kill()` on the wrapped child, which kills the process group on Linux and macOS and the job on Windows. Dropping the child kills the whole job on Windows but only the group leader on Unix, so timeout and shutdown paths call `kill()` themselves. Replaces `command-group`, which has had no release since 2023 |
@@ -100,10 +100,13 @@ Workspace dependencies. Crate versions are written as `major.minor`.
 | `souvlaki` | 0.9 | player | Fixed | OS media keys and now-playing data. `default-features = false`, feature `use_zbus`, the D-Bus library `keyring` already brings |
 | `gilrs` | 0.11 | host | Fixed | Gamepads ([14](14-i18n-and-accessibility.md)) |
 | `discord-rich-presence` | 1.2 | host | Default | Behind the off-by-default setting |
-| `governor` | 0.10 | catalog | Default | The AniList rate limiter. A hand-written token bucket of thirty lines is an acceptable swap |
 | `strsim`, `unicode-normalization` | 0.11, 0.1 | catalog | Fixed | Title matching ([08](08-metadata-and-trackers.md)) |
 | `windows` | 0.62 | player (Windows) | Fixed | The same version Tauri uses, because window handles are shared with it. It is not the newest line, and `process-wrap` brings a newer copy of its own, so `deny.toml` allows that one duplicate |
 | `ts-rs` | 12.0 | every crate with types that cross IPC | Fixed, **checked** | [D17](17-decisions.md). See [Typed IPC](#typed-ipc) |
+
+The AniList rate limiter is written by hand on Tokio's clock and takes no crate. `governor`
+was turned down: the limiter needs two priorities and a full stop for as long as a 429
+says.
 
 Tauri plugins (crates only):
 
@@ -120,7 +123,8 @@ Tauri plugins (crates only):
 Development and test crates: `wiremock` 0.6 (fake HTTP servers), `insta` 1.49 (snapshots
 of parsed engine output and generated command lines), `proptest` 1.12 (the title
 normaliser and the file-name sanitiser), `tempfile` 3.27 (`crates/engine` also needs it in the
-app, for the folder of a fallback run and for replacing a file in one step). Tools installed in CI:
+app, for the folder of a fallback run and for replacing a file in one step, and
+`crates/catalog` for writing a picture in one step). Tools installed in CI:
 `cargo-nextest` 0.9, `cargo-deny` 0.22, ShellCheck.
 
 Workspace lint rules, set once in `[workspace.lints]`:
@@ -297,6 +301,10 @@ registration, and `mockIPC`; `ts-rs` export settings; `tracing-appender` rotatio
 `max_log_files`. Feature names for `reqwest`, `process-wrap` and `libmpv2` were read
 from the registry. The skills commands in [Agent skills](#agent-skills) were run on
 2026-12-25.
+
+Read in Tauri 2.13's source on 2026-12-26, then compiled: the asynchronous URI scheme
+protocol. Read in current documentation on the same day, then compiled: `jiff` 1.1's
+features and `ZonedDateTime::now`.
 
 Read on 2026-12-26, then compiled and tested: `ts-rs` 12 (documentation and source), the TLS
 features of `reqwest` 0.13 and `rustls` 0.23 (documentation and source), Tauri's

@@ -138,7 +138,7 @@ hashes before every start, decides the mode and runs the self-test.
 
 Metadata that is not ani-cli's: AniList (search by title, media details, trending,
 seasonal, airing schedule, relations) and AniSkip (skip segments by MAL ID and episode).
-Owns the metadata cache and the image cache. Detail:
+Owns the metadata cache and the image cache. Depends on: `storage`. Detail:
 [08-metadata-and-trackers.md](08-metadata-and-trackers.md).
 
 ### player (`crates/player`)
@@ -255,7 +255,7 @@ and stored as text.
   forwards events into a Tokio channel. Render callbacks are marshalled to the UI thread
   of the platform toolkit ([05](05-player.md#in-window-back-end-embedded)).
 - **Startup order:** logging → storage → settings → tools discovery → engine status → player → host window
-  shown → (background) manifest check, catalog warm-up, tracker sync, download queue
+  shown → (background) manifest check, catalog tidy-up and warm-up, tracker sync, download queue
   resume. The window must be interactive before any network call returns. The host creates
   the window itself (`"create": false` in `tauri.conf.json`), because Tauri makes the
   windows of its configuration before the setup function runs. A database that cannot be
@@ -336,8 +336,8 @@ types.
 | `engine_self_test()` | Run the health check: each step with its duration and, if it failed, its `CommandError` | 04 |
 | `engine_check_updates()` / `engine_install_pack(id)` / `engine_use_pack(id \| null)` / `engine_remove_pack(id)` | Pack management; `null` unpins | 12 |
 | `engine_fetch_untested()` / `engine_accept_untested(sha256)` / `engine_discard_untested()` | The escape hatch: fetch and check, then activate or drop | 12 |
-| `catalog_home()` | Rails for Home | 08 |
-| `catalog_show(show)` | Show page data of a show named by `{ anilist }` or `{ local }`, merged with local state. Today: the title, the source reference and, per episode, the saved position, the watched mark and `resume_at`, where playing would go on. It asks neither the source nor AniList | 08 |
+| `catalog_home(refresh?)` | Rails for Home. Today: the trending and season lists as cached, each with `fetched_at` and `stale`; `refresh` asks AniList for the stale ones first | 08 |
+| `catalog_show(show, refresh?)` | Show page data of a show named by `{ anilist }` or `{ local }`, merged with local state. Today: the title, the source reference and, per episode, the saved position, the watched mark and `resume_at`, where playing would go on; and what AniList said of the show (`info`), from the cache, with `fetched_at` and `stale`. It never asks the source, and asks AniList only with `refresh`, for a show that is stale | 08 |
 | `catalog_search_metadata(title)` | AniList lookup for re-matching | 08 |
 | `catalog_rematch(anilist_id, source_ref \| new_anilist_id)` | Fix a wrong match | 08 |
 | `player_play(request)` | Start a playback session. Answers with its ID at once; how it goes is told by `player/state` | 05 |
@@ -381,9 +381,14 @@ The WebView never loads remote images directly. Poster and banner URLs from AniL
 fetched by `catalog`, stored in the image cache, and served through a custom protocol:
 
 ```
-moonreel-img://cover/<anilist_id>?size=large
-moonreel-img://banner/<anilist_id>
+moonreel-img://localhost/cover/<anilist_id>/large
+moonreel-img://localhost/cover/<anilist_id>/extra_large
+moonreel-img://localhost/banner/<anilist_id>
 ```
+
+On Windows the same paths are served under `http://moonreel-img.localhost/`. A route holds
+an ID and a size and nothing else: the address to fetch comes from the database, and
+anything else is answered with 404.
 
 The protocol handler returns the cached file, fetching it first if needed. This keeps the
 CSP closed, makes offline browsing work, and prevents the image host from seeing a
