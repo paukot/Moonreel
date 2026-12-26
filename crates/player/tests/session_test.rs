@@ -1911,7 +1911,6 @@ async fn an_offer_is_taken_back_before_its_file_is_left() {
         Left::By(PlayerCommand::Next),
         Left::By(PlayerCommand::Previous),
         Left::By(PlayerCommand::SetQuality(QualityPref::Height(720))),
-        Left::By(PlayerCommand::Stop),
         Left::Told(PortEvent::Failed("network".into())),
         Left::Told(PortEvent::EndOfFile),
     ];
@@ -1930,6 +1929,20 @@ async fn an_offer_is_taken_back_before_its_file_is_left() {
         // Before whatever follows, which may have words of its own on the screen.
         assert_eq!(taken, Some(0), "way {nth}: {asked:?}");
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn stopping_a_frozen_player_during_an_offer_waits_only_for_the_stop() {
+    let stage = playing_with(&[segment(SegmentKind::Op, 10.0, 30.0)]).await;
+    stage.event(PortEvent::Position(12.0)).await;
+    stage.asked();
+    stage.port().hangs = true;
+
+    stage.player.command(PlayerCommand::Stop);
+    stage.pass(2.1).await;
+
+    assert_eq!(stage.state(), PlayerState::Idle);
+    assert_eq!(stage.asked(), ["stop"]);
 }
 
 #[tokio::test(start_paused = true)]

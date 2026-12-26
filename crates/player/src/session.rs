@@ -1619,7 +1619,11 @@ impl Stage {
     /// Ends the session, for a reason or because it is over.
     async fn finish(&mut self, error: Option<CommandError>) {
         self.end_sitting().await;
-        self.drop_offer().await;
+        // The player is not asked to take its words back: the stop takes its window, or the
+        // player itself, away, and one that hangs would be waited for twice.
+        if let Some(session) = &mut self.session {
+            session.file.skips.offer = None;
+        }
         self.publish();
         let Some(session) = self.session.take() else {
             return;
