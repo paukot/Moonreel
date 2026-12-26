@@ -489,6 +489,7 @@ An answer for an episode that the session has left is dropped.
 
 - A segment is offered from its start until 1 s before its end, while the episode plays or
   is paused, by a session with `control`. Skipping seeks to its end.
+  Where segments overlap, the one that starts first is offered.
 - Nothing is offered or marked before the file's duration is known: whether the times are of
   this cut cannot be told then.
 - A segment shorter than 5 s, or one that starts beyond the file's duration, is ignored.
@@ -498,7 +499,9 @@ An answer for an episode that the session has left is dropped.
 - Skipping an outro that ends within 5 s of the end of the file counts as end of file: the
   player drops the file, and the rule for its end applies.
 - Automatic skipping takes each kind once for each episode of a session, and never while
-  paused. A jump of the user's into a segment only offers it, and a segment that was skipped
+  paused. It looks at every segment that holds the position, not only at the offered one,
+  and a jump that is under way is not cut short by one to an earlier place.
+  A jump of the user's into a segment only offers it, and a segment that was skipped
   by hand is not skipped again by itself, so going back to watch one is always possible.
 
 ## OS media controls

@@ -1146,11 +1146,16 @@ impl Stage {
         let here = segments::offered(&file.skips.fitting, file.position)
             .filter(|_| plays && is_controlled)
             .filter(|segment| file.skips.skipping != Some(*segment));
-        let by_itself = here.filter(|segment| {
-            !file.paused
-                && !file.skips.spent.contains(&segment.kind)
-                && segments::is_skipped_by_itself(segment.kind, &settings)
-        });
+        // Looked for among all that hold the position: the one that is offered may be one that is
+        // not to be skipped. A jump under way is not cut short by one to an earlier place.
+        let skips = &file.skips;
+        let by_itself = segments::holding(&skips.fitting, file.position)
+            .filter(|_| plays && is_controlled && !file.paused)
+            .filter(|segment| skips.skipping.is_none_or(|to| segment.end > to.end))
+            .find(|segment| {
+                !skips.spent.contains(&segment.kind)
+                    && segments::is_skipped_by_itself(segment.kind, &settings)
+            });
         if let Some(segment) = by_itself {
             self.skip(segment).await;
             return true;

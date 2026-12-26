@@ -69,12 +69,18 @@ fn fit(segment: &StoredSegment, duration: f64) -> Option<SkipSegment> {
     })
 }
 
-/// The segment that `position` is in, while there is still something of it to skip.
-pub fn offered(segments: &[SkipSegment], position: f64) -> Option<SkipSegment> {
+/// The segments that `position` is in, while there is still something of them to skip. They may
+/// overlap; the order is that of their starts.
+pub fn holding(segments: &[SkipSegment], position: f64) -> impl Iterator<Item = SkipSegment> {
     segments
         .iter()
-        .find(|segment| position >= segment.start && position < segment.end - TOO_LATE)
         .copied()
+        .filter(move |segment| position >= segment.start && position < segment.end - TOO_LATE)
+}
+
+/// The one of them that is offered.
+pub fn offered(segments: &[SkipSegment], position: f64) -> Option<SkipSegment> {
+    holding(segments, position).next()
 }
 
 fn is_outro(kind: SegmentKind) -> bool {

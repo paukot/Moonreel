@@ -1655,6 +1655,47 @@ async fn a_jump_of_the_user_into_a_segment_only_offers_it() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_segment_inside_another_is_skipped_by_itself() {
+    let stage = Stage::new();
+    skips_intros_by_itself(&stage);
+    let segments = [
+        segment(SegmentKind::Recap, 10.0, 60.0),
+        segment(SegmentKind::Op, 30.0, 50.0),
+    ];
+    stage.knows("2", &segments);
+    stage.play(request("2")).await;
+    stage.asked();
+
+    stage.event(PortEvent::Position(31.0)).await;
+
+    assert_eq!(jumps_asked(&stage), ["SeekTo(50.0)"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_jump_under_way_is_not_cut_short_by_a_segment_inside_it() {
+    let stage = Stage::new();
+    {
+        let mut settings = stage.settings();
+        settings.auto_skip_intro = true;
+        settings.auto_skip_recap = true;
+    }
+    let segments = [
+        segment(SegmentKind::Recap, 10.0, 60.0),
+        segment(SegmentKind::Op, 20.0, 40.0),
+    ];
+    stage.knows("2", &segments);
+    stage.play(request("2")).await;
+    stage.asked();
+    stage.event(PortEvent::Position(25.0)).await;
+    assert_eq!(jumps_asked(&stage), ["SeekTo(60.0)"]);
+
+    // The player has not begun to jump yet.
+    stage.event(PortEvent::Position(25.5)).await;
+
+    assert_eq!(jumps_asked(&stage), NOTHING);
+}
+
+#[tokio::test(start_paused = true)]
 async fn segments_that_touch_are_skipped_one_after_the_other() {
     let stage = Stage::new();
     {

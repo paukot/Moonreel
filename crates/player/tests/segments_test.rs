@@ -4,7 +4,7 @@
 //! The rules for skip segments (docs/05-player.md, Skip segments), as tables.
 
 use moonreel_player::segments::{
-    SkipSegment, ends_the_file, in_late_outro, is_skipped_by_itself, offered, usable,
+    SkipSegment, ends_the_file, in_late_outro, holding, is_skipped_by_itself, offered, usable,
 };
 use moonreel_storage::settings::{Settings, SettingsDefaults};
 use moonreel_storage::{SegmentKind, StoredSegment};
@@ -141,6 +141,22 @@ fn it_is_offered_from_its_start_until_a_second_before_its_end() {
         (209.0, None),
     ] {
         assert_eq!(offered(&both, position), expected, "at {position}");
+    }
+}
+
+#[test]
+fn all_that_overlap_hold_a_position_and_the_first_of_them_is_offered() {
+    let recap = segment(SegmentKind::Recap, 0.0, 100.0);
+    let op = segment(SegmentKind::Op, 30.0, 90.0);
+    let both = [recap, op];
+    for (position, expected) in [
+        (10.0, vec![recap]),
+        (30.0, vec![recap, op]),
+        (89.0, vec![recap]),
+        (99.0, vec![]),
+    ] {
+        assert_eq!(holding(&both, position).collect::<Vec<_>>(), expected, "at {position}");
+        assert_eq!(offered(&both, position), expected.first().copied(), "at {position}");
     }
 }
 
