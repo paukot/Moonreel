@@ -419,9 +419,24 @@ async fn a_file_ends_before_the_next_is_prepared_when_mpv_resets_options() {
 
     let told = setup.told();
     let place = |what: &str| told.find(what).unwrap();
-    assert!(place(r#"["stop"]"#) < place(r#"["get_property","idle-active"]"#));
-    assert!(place(r#"["get_property","idle-active"]"#) < place("set_property"));
+    assert!(place(r#"["stop"]"#) < place("options undone"));
+    assert!(place("options undone") < place("set_property"));
     assert_eq!(some(&mut events, 3).await, beginning());
+}
+
+#[tokio::test]
+async fn a_stopped_mpv_is_kept_when_it_resets_options() {
+    let setup = Setup::with("resets", env!("CARGO_BIN_EXE_fake-mpv").into());
+    let mut events = setup.load("plays").await;
+    some(&mut events, 3).await;
+
+    setup.mpv.stop().await;
+
+    let told = setup.told();
+    assert!(told.contains("options undone"), "{told}");
+    assert!(!told.contains("quit"), "{told}");
+    setup.load("plays").await;
+    assert_eq!(setup.starts(), 0);
 }
 
 #[tokio::test]
@@ -611,6 +626,7 @@ async fn a_real_mpv_takes_another_quality_whatever_the_user_has_set() {
         let plays = |event: &PortEvent| matches!(event, PortEvent::Position(at) if *at > 5.0);
         Followed::default().until(&mut first, plays).await;
 
+        let first_again = local.clone();
         let there = Media {
             start: 30.0,
             paused: true,
@@ -633,6 +649,14 @@ async fn a_real_mpv_takes_another_quality_whatever_the_user_has_set() {
             matches!(event, PortEvent::Seeked(_))
         };
         followed.until(&mut second, jumped).await;
+
+        // Still the first one after a stop.
+        setup.mpv.stop().await;
+        setup.mpv.load(first_again).await.unwrap();
+        let sockets = fs::read_dir(setup.folder.path().join("sockets")).unwrap();
+        let sockets: Vec<_> = sockets.map(|one| one.unwrap().file_name()).collect();
+        assert_eq!(sockets.len(), 1);
+        assert!(sockets[0].to_str().unwrap().ends_with("-0.sock"));
         setup.mpv.quit().await;
     }
 }

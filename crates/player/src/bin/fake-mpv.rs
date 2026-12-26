@@ -30,6 +30,8 @@ mod fake {
         plays: bool,
         /// Has the option `reset-on-next-file`.
         resets: bool,
+        /// With that option, the requests until a stopped file has really ended.
+        ending: u8,
         /// An answer that has to wait until another one went first.
         held: Option<Value>,
         has_held: bool,
@@ -79,6 +81,7 @@ mod fake {
             entry: 0,
             plays: false,
             resets: mode == "resets",
+            ending: 0,
             held: None,
             has_held: false,
         };
@@ -112,6 +115,13 @@ mod fake {
 
         fn on_request(&mut self, request: &Value) -> io::Result<()> {
             let command = &request["command"];
+            if self.ending > 0 {
+                self.ending -= 1;
+                if self.ending == 0 {
+                    writeln!(self.log, "options undone")?;
+                    self.window = json!("immediate");
+                }
+            }
             writeln!(self.log, "{command}")?;
             let word = |place: usize| command[place].as_str().unwrap_or_default();
             if command["name"] == "loadfile" {
@@ -127,8 +137,15 @@ mod fake {
                     .collect(),
                 ("get_property", "reset-on-next-file") if self.resets => json!(["all"]),
                 ("get_property", "reset-on-next-file") => json!([]),
+                // True from the `stop` on, before the options are undone.
                 ("get_property", "idle-active") => json!(!self.plays),
-                ("get_property", "vo-configured") => json!(self.window != json!(false)),
+                ("get_property", "path") if !self.plays && self.ending == 0 => {
+                    let id = &request["request_id"];
+                    return self.send(&json!({ "request_id": id, "error": "property unavailable" }));
+                }
+                ("get_property", "vo-configured") => {
+                    json!(self.ending > 0 || self.window != json!(false))
+                }
                 ("get_property", name) => json!(format!("the user's {name}")),
                 ("set_property", "force-window") => {
                     self.window = command[2].clone();
@@ -150,7 +167,12 @@ mod fake {
             self.answer(request, &data)?;
             match word(0) {
                 "quit" => std::process::exit(0),
-                "stop" => self.end("stop"),
+                "stop" => {
+                    if self.plays && self.resets {
+                        self.ending = 3;
+                    }
+                    self.end("stop")
+                }
                 "seek" => {
                     self.send(&json!({ "event": "seek" }))?;
                     self.property("time-pos", &command[1])?;

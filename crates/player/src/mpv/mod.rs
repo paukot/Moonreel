@@ -274,10 +274,15 @@ impl Instance {
     async fn end_file(&self) -> Result<(), AskError> {
         let ended = async {
             self.client.ask(json!(["stop"])).await?;
-            while self.client.get("idle-active").await? != json!(true) {
-                sleep(LOOK_AGAIN).await;
+            // Refused once there is no file, which is after mpv has undone what it undoes.
+            // `idle-active` would be true before that.
+            loop {
+                match self.client.get("path").await {
+                    Ok(_) => sleep(LOOK_AGAIN).await,
+                    Err(AskError::Refused(_)) => return Ok(()),
+                    Err(lost) => return Err(lost),
+                }
             }
-            Ok(())
         };
         timeout(FILE_ENDS, ended)
             .await
@@ -319,9 +324,12 @@ impl Instance {
             if let Some(key) = self.next_key.take() {
                 key.give_back(&self.client).await;
             }
+            // Before the stop: 0.35 closes the window only together with a file.
             self.client.set("force-window", &json!(false)).await?;
             self.client.ask(json!(["stop"])).await?;
             while self.client.get("vo-configured").await? == json!(true) {
+                // The user's `reset-on-next-file` may have undone it at the end of the file.
+                self.client.set("force-window", &json!(false)).await?;
                 sleep(LOOK_AGAIN).await;
             }
             Ok::<_, AskError>(())

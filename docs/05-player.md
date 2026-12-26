@@ -274,7 +274,8 @@ mpv <user's extra flags from settings>
   between episodes of one sitting and quits when Moonreel quits or after 10 minutes idle.
 - After `Stop` or the last episode the window goes and the process stays:
   `force-window` is set to `no`, then `stop` is sent. mpv 0.35 keeps the window when nothing
-  was playing any more. An mpv that has not done all of this within 700 ms is told to quit, and
+  was playing any more. `force-window` is written again until the window is gone, because
+  `reset-on-next-file` undoes it at the end of the file. An mpv that has not done all of this within 700 ms is told to quit, and
   killed after another second: together less than the 2 s a session waits for a stop. When
   nobody waits for the stop any more, mpv is killed at once.
 - A crash of Moonreel, or killing it, leaves mpv running: nothing is there to stop it.
@@ -301,7 +302,8 @@ mpv's JSON IPC: one JSON object per line in each direction.
   `sid` are `auto`. Speed and volume are meant to carry over.
 - With `reset-on-next-file` in the user's `mpv.conf`, mpv undoes at the end of a file what was
   written while it played, and `loadfile` ends the old file after the properties are written. So
-  when that option is set, Moonreel first sends `stop` and waits for `idle-active`.
+  when that option is set, Moonreel first sends `stop` and waits until `path` has no value.
+  `idle-active` does not do: it turns true with the `stop`, before mpv has undone anything.
 - **Never write `demuxer-lavf-format` as a property, not even to `""`.** On mpv 0.34 to
   0.37 an empty string does not unset it: once anything has written the property, a later
   forced load leaves it broken and every load after that fails with "Unknown lavf
