@@ -212,9 +212,10 @@ fetched by ID.
    [07](07-data-and-storage.md#rules-the-schema-cannot-express) ([G56](17-decisions.md)).
 
    What does not move: anything under an ID that the user knew before the guess. If a row in
-   the library, the history or the progress is older than the guess, or the ID has a verified
-   address at any source or a chosen one at another source, it is a show in its own right, and
-   only the address moves ([G57](17-decisions.md)).
+   the library, the history or the progress is older than the guess, the ID has a verified
+   address at any source or a chosen one at another source, or an import has brought rows
+   under it (it names its shows by AniList ID, whatever their dates), it is a show in its own
+   right, and only the address moves ([G57](17-decisions.md)).
 
    AniList's data of the right show comes first, because it can take a while. Then the running
    playback session is told, and the rows and the confirmed address change in one transaction,

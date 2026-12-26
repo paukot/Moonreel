@@ -78,10 +78,23 @@ impl Database {
     }
 }
 
+/// Says that an import has brought rows under `id`. It names the show by its AniList ID, so
+/// they did not come with a guess, whatever their dates say.
+pub(crate) async fn brought_by_import(
+    connection: &mut SqliteConnection,
+    id: AnilistId,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE source_refs SET imported = 1 WHERE anilist_id = ?")
+        .bind(id.0)
+        .execute(connection)
+        .await?;
+    Ok(())
+}
+
 /// Whether everything recorded under the ID of `source` came with this address, whose show was
 /// guessed or chosen. Not so when the source has confirmed the ID, when another provider has an
-/// address for it that is settled, or when something was recorded before the address was there:
-/// that was meant for this very show.
+/// address for it that is settled, when an import has brought rows under it, or when something
+/// was recorded before the address was there: that was meant for this very show.
 pub(crate) async fn came_with_source(
     connection: &mut SqliteConnection,
     source: &StoredSource,
@@ -92,7 +105,8 @@ pub(crate) async fn came_with_source(
     // A sitting counts from its end: one that went on when the address was chosen is of it.
     sqlx::query_scalar(
         "SELECT NOT EXISTS (SELECT 1 FROM source_refs
-                            WHERE anilist_id = ?1 AND provider <> ?2 AND (verified OR manual))
+                            WHERE anilist_id = ?1
+                              AND (imported OR (provider <> ?2 AND (verified OR manual))))
            AND NOT EXISTS (
              SELECT 1 FROM (
                SELECT created_at AS at FROM library_entries WHERE anilist_id = ?1

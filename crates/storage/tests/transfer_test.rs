@@ -7,8 +7,8 @@ use std::sync::Arc;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, SourceRef, SourceRefKind, SourceShow};
 use moonreel_storage::settings::{SettingsDefaults, SettingsStore};
 use moonreel_storage::{
-    AnicliHistory, Database, FileHidden, ImportSummary, LibraryEntry, LibraryFile, LibraryStatus,
-    SkipReason, StorageError, history_file,
+    AnicliHistory, Database, FileHidden, Guess, ImportSummary, LibraryEntry, LibraryFile,
+    LibraryRules, LibraryStatus, SkipReason, StorageError, Word, history_file,
 };
 use serde_json::{Value, json};
 use sqlx::ConnectOptions;
@@ -524,6 +524,111 @@ async fn an_export_that_fails_leaves_the_older_file() {
         .filter(|item| item.file_name().to_string_lossy().starts_with(".tmp"))
         .count();
     assert_eq!(leftovers, 0);
+}
+
+/// A search result whose AniList ID was guessed from its title, at the time 1000.
+async fn guessed(library: &Library, id: u32) -> SourceShow {
+    let show = SourceShow {
+        source_ref: SourceRef {
+            provider: "p".into(),
+            kind: SourceRefKind::Fallback {
+                query: "show".into(),
+                index: id,
+                title: "A show".into(),
+            },
+        },
+        title: "A show".into(),
+        anilist_id: None,
+        local_id: None,
+        mal_id: None,
+    };
+    let guess = Guess {
+        confidence: 0.7,
+        needs_check: true,
+    };
+    library
+        .database
+        .remember_guess(AnilistId(id), &show, guess, 1000)
+        .await
+        .unwrap();
+    show
+}
+
+/// The source names another ID for the result than the one that was guessed.
+async fn corrected(library: &Library, show: &SourceShow, from: u32, to: u32) {
+    let rules = LibraryRules {
+        auto_add: true,
+        auto_complete: true,
+    };
+    let moved = library
+        .database
+        .move_show(
+            AnilistId(from),
+            AnilistId(to),
+            "p",
+            Word::Source(show),
+            rules,
+            NOW,
+        )
+        .await
+        .unwrap();
+    assert!(moved);
+    let address = library.database.latest_source(AnilistId(to)).await.unwrap();
+    assert!(address.is_some());
+}
+
+#[tokio::test]
+async fn what_an_import_brings_stays_when_a_guess_is_corrected() {
+    let library = Library::new().await;
+    let show = guessed(&library, 7).await;
+    // All of it is dated after the guess.
+    let entries = json!([{"anilist_id": 7, "status": "watching", "progress": 1,
+                          "added_at": 2000, "updated_at": 2000}]);
+    let marks = json!([{"anilist_id": 7, "episode": "1", "watched": true, "updated_at": 2000}]);
+    library.import(&file(entries, marks)).await;
+
+    corrected(&library, &show, 7, 8).await;
+
+    assert!(library.entry(8).await.is_none());
+    assert_eq!(library.entry(7).await.unwrap().progress, 1);
+    let rows = library.export().await.progress;
+    assert_eq!(
+        rows.iter().map(|row| row.anilist_id).collect::<Vec<_>>(),
+        [7]
+    );
+}
+
+/// An import that brings nothing new says nothing about where a row came from: one's own export
+/// holds what was recorded under the guess.
+#[tokio::test]
+async fn reading_ones_own_export_does_not_settle_a_guess() {
+    let library = Library::new().await;
+    let show = guessed(&library, 7).await;
+    library
+        .run("INSERT INTO watch_progress VALUES (7, '1', 1, 5, 10, 0, NULL, NULL, 2000);")
+        .await;
+    let own = library.export().await;
+    library.import(&own).await;
+
+    corrected(&library, &show, 7, 8).await;
+
+    let rows = library.export().await.progress;
+    assert_eq!(
+        rows.iter().map(|row| row.anilist_id).collect::<Vec<_>>(),
+        [8]
+    );
+}
+
+#[tokio::test]
+async fn what_ani_clis_history_brings_stays_when_a_guess_is_corrected() {
+    let cli = Cli::new(Some(HISTORY)).await;
+    let show = guessed(&cli.library, 101).await;
+    cli.history.import(true, NOW).await.unwrap();
+
+    corrected(&cli.library, &show, 101, 8).await;
+
+    assert!(cli.library.entry(8).await.is_none());
+    assert_eq!(cli.library.entry(101).await.unwrap().progress, 5);
 }
 
 /// ani-cli's history with every kind of line. The last line is the newest one.

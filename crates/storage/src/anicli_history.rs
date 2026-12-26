@@ -17,6 +17,7 @@ use sqlx::SqliteConnection;
 use tokio::sync::Mutex;
 use ts_rs::TS;
 
+use crate::identity::brought_by_import;
 use crate::import::{put_stub, read_up_to};
 use crate::library::{self, LibraryEntry, LibraryStatus};
 use crate::replace::write_replacing;
@@ -341,6 +342,7 @@ impl Database {
                 marked += mark(&mut transaction, show.id, EpisodeNumber(episode), at).await?;
             }
             counts.episodes = counts.episodes.saturating_add(marked);
+            let mut brought = marked > 0;
 
             match library::entry(&mut transaction, show.id).await? {
                 None => {
@@ -357,6 +359,7 @@ impl Database {
                     };
                     library::put_entry(&mut transaction, show.id, &entry, at).await?;
                     counts.added += 1;
+                    brought = true;
                 }
                 Some(old) => {
                     let progress =
@@ -375,12 +378,16 @@ impl Database {
                         };
                         library::put_entry(&mut transaction, show.id, &entry, now).await?;
                     }
+                    brought |= more;
                     if more || marked > 0 {
                         counts.updated += 1;
                     } else {
                         counts.unchanged += 1;
                     }
                 }
+            }
+            if brought {
+                brought_by_import(&mut transaction, show.id).await?;
             }
         }
         if commit {

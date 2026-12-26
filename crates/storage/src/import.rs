@@ -15,6 +15,7 @@ use sqlx::SqliteConnection;
 use ts_rs::TS;
 
 use crate::export::{FORMAT, FileEntry, LARGEST_FILE, LibraryFile, VERSION};
+use crate::identity::brought_by_import;
 use crate::library::{self, LibraryEntry, LibraryStatus};
 use crate::progress::merge_progress;
 use crate::settings::Backend;
@@ -220,16 +221,21 @@ impl Database {
             let id = AnilistId(named.anilist_id);
             put_stub(&mut transaction, id, named.mal_id, named.title.as_deref()).await?;
         }
-        // The shows that got a watched mark, whose count may have risen.
+        // The shows that got a watched mark, whose count may have risen, and all that got
+        // anything.
         let mut marked = HashSet::new();
+        let mut brought = HashSet::new();
         for row in &file.progress {
             let (changed, newly_watched) = merge_progress(&mut transaction, row, now).await?;
             summary.episodes += u32::from(changed);
+            if changed {
+                brought.insert(row.anilist_id);
+            }
             if newly_watched {
                 marked.insert(row.anilist_id);
             }
         }
-        add_history(&mut transaction, file, &mut summary).await?;
+        add_history(&mut transaction, file, &mut summary, &mut brought).await?;
         for hidden in &file.hidden {
             // A removal dated ahead would keep the show hidden after it is watched again.
             let result = sqlx::query(
@@ -244,7 +250,19 @@ impl Database {
             .await?;
             summary.hidden += u32::from(result.rows_affected() > 0);
         }
-        merge_entries(&mut transaction, &file.entries, &marked, now, &mut summary).await?;
+        let entries = &file.entries;
+        merge_entries(
+            &mut transaction,
+            entries,
+            &marked,
+            now,
+            &mut summary,
+            &mut brought,
+        )
+        .await?;
+        for id in brought {
+            brought_by_import(&mut transaction, AnilistId(id)).await?;
+        }
         transaction.commit().await?;
         Ok(summary)
     }
@@ -278,6 +296,7 @@ async fn add_history(
     connection: &mut SqliteConnection,
     file: &LibraryFile,
     summary: &mut ImportSummary,
+    brought: &mut HashSet<u32>,
 ) -> Result<(), sqlx::Error> {
     let known: Vec<(u32, String, i64)> =
         sqlx::query_as("SELECT anilist_id, episode, started_at FROM history_events")
@@ -315,6 +334,7 @@ async fn add_history(
         .execute(&mut *connection)
         .await?;
         summary.history += 1;
+        brought.insert(sitting.anilist_id);
     }
     Ok(())
 }
@@ -326,6 +346,7 @@ async fn merge_entries(
     marked: &HashSet<u32>,
     now: i64,
     summary: &mut ImportSummary,
+    brought: &mut HashSet<u32>,
 ) -> Result<(), sqlx::Error> {
     // As it was, and as it will be.
     let mut merged: BTreeMap<u32, (Option<LibraryEntry>, Option<LibraryEntry>)> = BTreeMap::new();
@@ -378,6 +399,7 @@ async fn merge_entries(
             }
         };
         library::put_entry(connection, id, &new, changed_at).await?;
+        brought.insert(id.0);
     }
     Ok(())
 }

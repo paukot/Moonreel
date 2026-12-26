@@ -123,6 +123,7 @@ CREATE TABLE source_refs (
   needs_check  INTEGER NOT NULL DEFAULT 0,         -- 1: a tentative match, shown with "Check match". A near tie can score high, so confidence alone does not say it
   manual       INTEGER NOT NULL DEFAULT 0,         -- set by "Wrong show?"
   updated_at   INTEGER NOT NULL,                   -- for a guess or a choice: since when it stands for this ID and address
+  imported     INTEGER NOT NULL DEFAULT 0,         -- 1 once an import brought rows under this ID
   PRIMARY KEY (anilist_id, provider)
 );
 
@@ -383,7 +384,10 @@ CREATE TABLE settings (
   guess ([G57](17-decisions.md)). A row came with it when it is not older than
   `source_refs.updated_at`; a sitting counts from its end. The new ID keeps that time only if it
   had nothing of its own, and has the time of the move otherwise: its rows then count as older,
-  and stay with it when the user changes the match again. When both IDs have a row:
+  and stay with it when the user changes the match again. Nothing moves from an ID under
+  which an import has brought rows: the file names that show by its ID, so dates cannot tell
+  what came with the guess, and the rows that did come with it stay as well. An import that
+  brings nothing new, such as one's own export, says nothing. When both IDs have a row:
 
   | Table | What stays |
   |---|---|
