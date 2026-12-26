@@ -517,7 +517,9 @@ The `souvlaki` crate, used by `crates/player`, publishes now-playing metadata (s
 position, and on Linux the volume) and handles play, pause, next, previous, stop, seek and
 volume from the OS: MPRIS on Linux, the system media transport controls on Windows, Now
 Playing on macOS. Requests to raise or to quit the app are ignored. Only sessions with the
-`control` capability publish, and the entry goes when the session ends. An update that the system refuses is logged once, and later ones are still sent.
+`control` capability publish, and the entry goes when the session ends, after the system has
+been told that playback has stopped and been given empty metadata: macOS keeps what it was
+told last. An update that the system refuses is logged once, and later ones are still sent.
 Metadata that is refused with a poster is sent again without it.
 
 Without a session bus, or without a window on Windows, playback goes on without them and one

@@ -187,9 +187,11 @@ fn run(inbox: &Receiver<Update>, episode_text: &dyn Fn() -> Option<String>) {
             }
             Update::Show(now) => now,
         };
-        // Dropping them takes Moonreel out of the system's list.
         let Some(now) = now else {
-            shown = None;
+            // Dropping them takes Moonreel out of the system's list.
+            if let Some(mut shown) = shown.take() {
+                shown.clear();
+            }
             continue;
         };
         if shown.is_none() && !failed {
@@ -300,6 +302,14 @@ impl<P: Panel> Shown<P> {
             tracing::info!(why, "the system's media controls refused an update");
         }
         self.last = Some(now);
+    }
+
+    /// Says that nothing plays. Dropping the controls does not say it on macOS, which would go on
+    /// showing what it was told last.
+    fn clear(&mut self) {
+        // They are dropped next, whatever they answer.
+        drop(self.controls.playback(MediaPlayback::Stopped));
+        drop(self.controls.metadata(MediaMetadata::default()));
     }
 }
 

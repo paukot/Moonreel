@@ -132,6 +132,17 @@ fn a_refused_update_does_not_end_the_ones_that_follow() {
     assert_eq!(shown.controls.told, ["at 2"]);
 }
 
+#[test]
+fn what_is_over_is_said_to_be_stopped_and_without_metadata() {
+    let mut shown = Shown::new(FakePanel::default());
+    shown.publish(playing_at(1.0), &|| None);
+    shown.controls.told.clear();
+
+    shown.clear();
+
+    assert_eq!(shown.controls.told, ["stopped", "metadata -, cover false"]);
+}
+
 #[cfg(windows)]
 #[test]
 fn a_poster_is_named_without_a_forward_slash() {
