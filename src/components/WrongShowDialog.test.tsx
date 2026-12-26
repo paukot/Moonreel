@@ -281,7 +281,9 @@ it('moves what was watched along in the browser without a host', async () => {
   await user.click(save(inside));
   await user.click(await within(inside).findByRole('button', { name: 'Move and save' }));
 
-  await waitFor(() => expect(router.state.location.pathname).toBe('/show/2'));
+  // The address changes before the page does: until then the list is the other show's.
+  await screen.findByRole('heading', { level: 1, name: 'The Lantern Keeper: Second Watch' });
+  expect(router.state.location.pathname).toBe('/show/2');
   const list = await screen.findByRole('list', { name: 'Episodes' });
   await waitFor(() => expect(within(list).getAllByRole('listitem')[0].textContent).toContain('Watched'));
 });
