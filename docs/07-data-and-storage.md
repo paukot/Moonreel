@@ -329,7 +329,9 @@ CREATE TABLE settings (
   progress rises, and goes on over the episodes after it that are watched already; watching
   episode 9 when progress is 3 does not jump progress to 9, but
   the show page offers "Mark 4–8 as watched too?". Until the app is closed, the offer leaves
-  out the episodes it was declined for and those the user has marked as not watched. A new
+  out the episodes it was declined for and those the user has marked as not watched. Where one
+  it leaves out lies between two it names, it asks by number ("Mark 4 earlier episodes as
+  watched too?") and not by range. A new
   entry counts the marks from before it. Taking a mark away lowers progress only when it is the mark of episode `progress`
   itself: a gap below stays, as on a tracker. Progress then falls over every episode that has
   a row without a mark; one without any row stops it, because a tracker may have counted it.

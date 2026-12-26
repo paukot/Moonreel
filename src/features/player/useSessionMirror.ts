@@ -85,7 +85,8 @@ export function useSessionMirror(): void {
     // show of its own, which a later visit may want.
     const corrected = (from: AnilistId, to: AnilistId) => {
       if (address.current !== showPath({ anilist: from })) return;
-      void navigate(showPath({ anilist: to }), { replace: true, state: { sameShow: showKey({ anilist: from }) } });
+      // Another show, and so another page: nothing of this one's is carried over.
+      void navigate(showPath({ anilist: to }), { replace: true });
     };
     // The toast comes once for an episode.
     let toldQuality = '';

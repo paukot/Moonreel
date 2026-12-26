@@ -17,6 +17,7 @@
   "show.episode_count_short": "Under a poster in the search results, after the format and the year.",
   "show.score": "AniList's score out of 10, such as 8.1.",
   "show.airs": "{{when}} is a phrase such as \"in 2 days\".",
+  "show.offer.count": "Asked instead of a range of episodes where the episodes to mark have one left out between them.",
   "show.starts_on": "{{date}} is a day, such as \"5 January\".",
   "show.starts_in": "{{date}} is a month or a year, such as \"January 2027\" or \"2027\".",
   "show.status.releasing": "The show is airing now.",

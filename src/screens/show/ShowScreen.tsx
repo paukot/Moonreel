@@ -296,7 +296,8 @@ function Show({ show }: { show: WantedShow }) {
         episodes={episodes.data}
         instead={instead}
         saved={catalog.data?.episodes ?? []}
-        settled={!catalog.isPending}
+        // What is left over from an earlier visit may be out of date.
+        settled={catalog.isFetchedAfterMount}
         progress={catalog.data?.library?.progress}
         onPlay={start}
         onMark={actions.mark}

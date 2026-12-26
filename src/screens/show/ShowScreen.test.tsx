@@ -377,6 +377,25 @@ it('follows a play that finds another show, and keeps what is done there', async
   expect(router.state.location.pathname).toBe('/show/1');
 });
 
+it('starts the page of a corrected show anew, its heading in focus and the wrong one behind it gone', async () => {
+  installMocks({ player_play: () => 1 });
+  const user = userEvent.setup();
+  const router = openApp('/search');
+  await screen.findByRole('heading', { level: 1, name: 'Search' });
+  await act(() => router.navigate('/show/1'));
+  await rows();
+  await user.click(screen.getByRole('button', { name: 'Select' }));
+  await user.click(screen.getByRole('button', { name: /Ep 2$/ }));
+
+  await act(() => emit('moonreel://player/state', { ...playingFixture, session_id: 1, anilist_id: 2 }));
+
+  const heading = await title('The Lantern Keeper: Second Watch');
+  await waitFor(() => expect(document.activeElement).toBe(heading));
+  expect(await screen.findByRole('button', { name: 'Select' })).toBeTruthy();
+  await act(() => router.navigate(-1));
+  expect(router.state.location.pathname).toBe('/search');
+});
+
 const pictures = () => document.querySelectorAll<HTMLImageElement>('header img');
 
 it('lets a picture that fails stay away, whichever fails after it', async () => {

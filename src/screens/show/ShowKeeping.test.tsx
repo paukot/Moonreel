@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { commands } from '../../api/commands';
 import { installMocks } from '../../api/mocks';
 import { scenario } from '../../api/mocks/scenarios';
+import { useShowStore } from '../../features/show/store';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 
@@ -80,9 +81,95 @@ it('asks about earlier episodes once a later one is marked, and takes no for an 
   // Under the list, so that no row moves from under the pointer as it comes.
   const list = screen.getByRole('list', { name: 'Episodes' });
   expect(list.compareDocumentPosition(offer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const focus = vi.spyOn(HTMLElement.prototype, 'focus');
   await user.click(screen.getByRole('button', { name: 'Not now' }));
   expect(screen.queryByText('Mark episode 2 as watched too?')).toBeNull();
-  expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Episodes' }));
+  // To the row the focus was last on, and without moving the page.
+  expect(document.activeElement).toBe(rowButton(await row(3)));
+  expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+  focus.mockRestore();
+});
+
+/** The row itself; its menu is the button beside it. */
+const rowButton = (item: HTMLElement) => within(item).getAllByRole('button')[0];
+
+/**
+ * jsdom has no layout. The view is 600 high, the question is held at 500, and each row of
+ * 44 stands where `top` puts it.
+ */
+function layout(top: (position: number) => number) {
+  return vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const box = (from: number, height: number) => ({ top: from, bottom: from + height }) as DOMRect;
+    if (this.tagName === 'MAIN') return box(0, 600);
+    if (this.textContent?.startsWith('Mark ') && this.getAttribute('role') === 'status') return box(500, 60);
+    const item = this.closest('[role="listitem"]');
+    return item ? box(top(Number(item.getAttribute('aria-posinset'))), 44) : box(0, 0);
+  });
+}
+
+it('gives the focus to a row in view when the one it was on has been scrolled away', async () => {
+  installMocks();
+  await commands.progress_set(1, ['3'], true);
+  const user = userEvent.setup();
+  openApp('/show/1');
+  await screen.findByText('Mark episode 2 as watched too?');
+  const spy = layout((position) => (position === 1 ? -100 : 100 + position * 44));
+
+  await act(async () => rowButton(await row(0)).focus());
+  await user.click(screen.getByRole('button', { name: 'Not now' }));
+
+  expect(document.activeElement).toBe(rowButton(await row(3)));
+  spy.mockRestore();
+});
+
+it.each(['the focus reaches it', 'the question comes over it'])(
+  'brings a focused row out from under the question, when %s',
+  async (when) => {
+    installMocks();
+    if (when === 'the focus reaches it') await commands.progress_set(1, ['3'], true);
+    openApp('/show/1');
+    await rows();
+    const main = screen.getByRole('main');
+    const spy = layout((position) => (position === 4 ? 520 : position * 44));
+
+    await act(async () => rowButton(await row(3)).focus());
+    if (when !== 'the focus reaches it') await act(() => commands.progress_set(1, ['3'], true));
+
+    // Its lower edge at 564, the ring around it, and the question at 500.
+    await waitFor(() => expect(main.scrollTop).toBe(68));
+    spy.mockRestore();
+  },
+);
+
+it('names how many it asks about where the range has a hole', async () => {
+  const { answers } = scenario(['long']);
+  installMocks(answers);
+  await commands.progress_set(1, ['1', '2', '3', '9'], true);
+  useShowStore.getState().decline('anilist-1', ['5']);
+  openApp('/show/1');
+
+  expect(await screen.findByText('Mark 4 earlier episodes as watched too?')).toBeTruthy();
+});
+
+it('takes the range from this visit’s own answer when a show is opened again', async () => {
+  const { answers } = scenario(['long']);
+  installMocks(answers);
+  await commands.progress_set(
+    1,
+    Array.from({ length: 98 }, (_, at) => String(at + 1)),
+    true,
+  );
+  const router = openApp('/show/1');
+  await screen.findByRole('button', { name: /Ep 99$/ });
+  await act(() => router.navigate('/history'));
+  await screen.findByRole('heading', { level: 1, name: 'History' });
+
+  // Watched on while the page was away.
+  await act(() => commands.progress_set(1, ['99', '100', '101'], true));
+  await act(() => router.navigate(-1));
+
+  await screen.findByRole('button', { name: /Ep 102$/ });
+  expect(screen.getByRole('tab', { name: '101–200' }).getAttribute('aria-selected')).toBe('true');
 });
 
 it('does not ask again about what it was told to leave, nor offer back an episode marked unwatched', async () => {

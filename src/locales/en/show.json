@@ -105,6 +105,8 @@
     "one": "Mark episode {{number}} as watched too?",
     "many": "Mark episodes {{from}}–{{to}} as watched too?",
     "accept": "Mark watched",
-    "dismiss": "Not now"
+    "dismiss": "Not now",
+    "count_one": "Mark {{count}} earlier episode as watched too?",
+    "count_other": "Mark {{count}} earlier episodes as watched too?"
   }
 }

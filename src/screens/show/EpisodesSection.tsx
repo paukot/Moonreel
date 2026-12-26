@@ -2,7 +2,7 @@
 // The episode list of a show page with what is done to it (docs/02, Show page, Episode
 // list).
 import { EllipsisVertical, Eye, EyeOff, ListChecks, Play, RotateCcw } from 'lucide-react';
-import { useRef, useState, type ReactNode, type Ref, type SubmitEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode, type Ref, type SubmitEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CatalogEpisode } from '../../api/bindings/CatalogEpisode';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
@@ -57,7 +57,7 @@ export function EpisodesSection({
   /** What stands where the list would be, while there is none. */
   instead: ReactNode;
   saved: readonly CatalogEpisode[];
-  /** Whether `saved` has come, so that what follows from it can be decided. */
+  /** Whether `saved` is this visit's own answer or it has failed, so that what follows from it can be decided. */
   settled: boolean;
   /** Of the list entry. Undefined for a show that is on no list. */
   progress: number | undefined;
@@ -152,28 +152,97 @@ function Offer({
 }) {
   const { t } = useTranslation('show');
   const declined = useShowStore((state) => state.declined[show]);
-  const offered = unwatchedBelow(episodes, saved, progress).filter((episode) => !declined?.has(episode));
+  const missing = unwatchedBelow(episodes, saved, progress);
+  const offered = missing.filter((episode) => !declined?.has(episode));
   if (offered.length === 0) return null;
 
-  // The question goes with its answer, and its buttons with it.
+  const [from, to] = [offered[0]!, offered[offered.length - 1]!];
+  // A range says that every episode between its ends gets marked.
+  const whole = missing.indexOf(to) - missing.indexOf(from) + 1 === offered.length;
+  return (
+    <Question
+      text={
+        offered.length === 1
+          ? t('offer.one', { number: from })
+          : whole
+            ? t('offer.many', { from, to })
+            : t('offer.count', { count: offered.length })
+      }
+      onAccept={() => onMark(offered, true)}
+      onDismiss={() => useShowStore.getState().decline(show, offered)}
+    />
+  );
+}
+
+/** How far the focus ring reaches outside its row (styles/index.css). */
+const RING = 4;
+
+/**
+ * The question, under the list and held in view, so that no row moves from under the pointer
+ * as it comes. A focused row is never left under it (docs/14), and answering it moves neither
+ * the focus out of view nor the page.
+ */
+function Question({ text, onAccept, onDismiss }: { text: string; onAccept: () => void; onDismiss: () => void }) {
+  const { t } = useTranslation('show');
+  const box = useRef<HTMLDivElement>(null);
+  // The row the focus was last in.
+  const row = useRef<Element>(null);
+
+  useLayoutEffect(() => {
+    const question = box.current!;
+    const list = question.parentElement!;
+    let frame = 0;
+    const note = (focused: Element | null) => {
+      const item = focused?.closest('[role="listitem"]');
+      if (!item || !list.contains(item)) return;
+      row.current = item;
+      // A click shows no ring, and rows do not move under the pointer.
+      if (!focused!.matches(':focus-visible')) return;
+      cancelAnimationFrame(frame);
+      // Once the browser has scrolled to what took the focus, if it was going to.
+      frame = requestAnimationFrame(() => {
+        const main = question.closest('main')!;
+        const { top, bottom } = item.getBoundingClientRect();
+        const under = bottom + RING - question.getBoundingClientRect().top;
+        // A row scrolled out of view altogether is not the question's doing.
+        if (under > 0 && top < main.getBoundingClientRect().bottom) main.scrollTop += under;
+      });
+    };
+    const taken = (event: Event) => note(event.target as Element);
+    list.addEventListener('focusin', taken);
+    note(document.activeElement);
+    return () => {
+      list.removeEventListener('focusin', taken);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  // The question goes with its buttons. The focus goes to a row in view: the one it was in,
+  // or else the one nearest the question.
   const answer = (change: () => void) => {
-    document.getElementById('episodes')?.focus();
+    const question = box.current!;
+    const view = question.closest('main')!.getBoundingClientRect();
+    const end = question.getBoundingClientRect().top;
+    const inView = (item: Element) => {
+      const { top, bottom } = item.getBoundingClientRect();
+      return top >= view.top && bottom <= end;
+    };
+    const rows = [...question.parentElement!.querySelectorAll('[role="listitem"]')];
+    const was = row.current;
+    const next = was && rows.includes(was) && inView(was) ? was : (rows.filter(inView).at(-1) ?? rows.at(-1));
+    next?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
     change();
   };
 
-  // Under the list and held in view, so that no row moves from under the pointer as it comes.
   return (
     <div
+      ref={box}
       role="status"
       className="sticky bottom-4 flex flex-wrap items-center gap-2 rounded-md bg-surface-4 p-3 shadow-raised light:border light:border-border"
     >
-      <p className="me-auto">
-        {offered.length === 1
-          ? t('offer.one', { number: offered[0] })
-          : t('offer.many', { from: offered[0], to: offered[offered.length - 1] })}
-      </p>
-      <Button onClick={() => answer(() => onMark(offered, true))}>{t('offer.accept')}</Button>
-      <Button variant="ghost" onClick={() => answer(() => useShowStore.getState().decline(show, offered))}>
+      <p className="me-auto">{text}</p>
+      <Button onClick={() => answer(onAccept)}>{t('offer.accept')}</Button>
+      <Button variant="ghost" onClick={() => answer(onDismiss)}>
         {t('offer.dismiss')}
       </Button>
     </div>
