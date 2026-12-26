@@ -330,20 +330,25 @@ CREATE TABLE settings (
   episode 9 when progress is 3 does not jump progress to 9, but
   the show page offers "Mark 4–8 as watched too?". A new entry counts the marks from before
   it. Taking a mark away lowers progress only when it is the mark of episode `progress`
-  itself: a gap below stays, as on a tracker. It also sets the episode's position to 0.
+  itself: a gap below stays, as on a tracker. Progress then falls over every episode that has
+  a row without a mark; one without any row stops it, because a tracker may have counted it.
+  Taking a mark away also sets the episode's position to 0.
 - **Automatic status changes** on watched, also for an episode that was marked before: no
   entry → create with `watching` and
   `started_on = today` (only if `library.auto_add` is on, default on); `planning` or
   `paused` → `watching`, where a `planning` entry without a start date gets today's; progress
   rises to `episodes_total` for a `FINISHED` show →
-  `completed` with `finished_on = today` (only if `library.auto_complete` is on). `dropped` is
+  `completed` with `finished_on = today` (only if `library.auto_complete` is on, and only by a
+  whole-numbered episode that was not marked before: playing an old one again does not finish
+  a show today). `dropped` is
   never changed automatically. A finished show that the user put back to `watching` stays
   there, because its progress no longer rises. "Today" is the user's local date. The mark and
   the entry are written in one transaction.
 - **Continue watching** (Home rail) is derived, not stored: for each show with any
   `watch_progress` row updated in the last `library.continue_days` days, the target is the in-progress
   episode if one exists, else the first unwatched episode after the last watched one
-  according to `source_episodes` (the list of the mode that was watched, if there is one).
+  according to `source_episodes` (the list of the mode that was watched, if there is one; a
+  mark set by hand has no mode, so the newest watched row that has one says it).
   "Last watched" goes by time. An episode is in progress when it has a position, no watched
   mark, and either comes after the last watched episode or was played since: one that was left
   for a later one is not. Shows whose last watched episode is the last available
@@ -359,8 +364,16 @@ CREATE TABLE settings (
   | `history_events` | Every row |
   | `source_refs` | Per provider, the address with `manual = 1`, else the newest |
   | `source_episodes` | The lists of the address that stays |
-  | `library_entries` | The status of the newest `updated_at`; the higher progress and rewatch count; the earlier start date; both notes; anything else from the newest that has it. Counts as a local change |
+  | `library_entries` | The status of the newest `updated_at`, but `completed` or `dropped` under the new ID survives a `watching` from the old one; the higher progress and rewatch count; the earlier start date; both notes; anything else from the newest that has it. Counts as a local change |
   | `continue_hidden` | The later time |
+
+  Whether the show is completed is judged again by the new ID's episodes, also when only the
+  old ID had an entry. One that was completed when it reached the old show's last episode goes
+  back to `watching` if the new show has more or is not over. One whose progress is all of the
+  new show becomes `completed`, on the day the last mark was set, if `library.auto_complete` is
+  on. A status the user chose stays: `completed` before the last episode, or `watching` after
+  it. While AniList has not described the new show, nothing is judged, so its row in `shows` is
+  stored first where possible.
 
   `shows` and `images` do not move: they describe an AniList ID, not what the user did. A
   table added later with an `anilist_id` needs its own row here; a test fails without its step.

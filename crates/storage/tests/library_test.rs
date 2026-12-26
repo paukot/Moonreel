@@ -255,7 +255,8 @@ async fn marks_set_and_taken_by_hand_move_the_count() {
     assert_eq!(fixture.state().await.1, 4);
     let last = episodes(&["3", "4"]);
     assert!(db.set_watched(SHOW, &last, false, ON, 13).await.unwrap());
-    assert_eq!(fixture.state().await.1, 2);
+    // Only 1 is still watched.
+    assert_eq!(fixture.state().await.1, 1);
 
     let row = db.episode_progress(SHOW, &episode("4")).await.unwrap();
     let row = row.unwrap();
@@ -264,6 +265,57 @@ async fn marks_set_and_taken_by_hand_move_the_count() {
         (false, None, 0.0)
     );
     assert!(!db.set_watched(SHOW, &[], true, ON, 14).await.unwrap());
+}
+
+#[tokio::test]
+async fn the_order_in_which_marks_are_taken_away_makes_no_difference() {
+    for steps in [vec![vec!["5", "6"]], vec![vec!["5"], vec!["6"]]] {
+        let fixture = Fixture::new().await;
+        // The first three are counted without a mark, as from a tracker.
+        fixture
+            .run(
+                "INSERT INTO library_entries (anilist_id, status, progress, created_at, updated_at)
+                 VALUES (7, 'watching', 3, 1, 1)",
+            )
+            .await;
+        let db = &fixture.database;
+        let marked = episodes(&["4", "5", "6"]);
+        db.set_watched(SHOW, &marked, true, ON, 10).await.unwrap();
+        assert_eq!(fixture.state().await.1, 6);
+
+        for step in &steps {
+            let step = episodes(step);
+            db.set_watched(SHOW, &step, false, ON, 11).await.unwrap();
+        }
+        assert_eq!(fixture.state().await.1, 4, "{steps:?}");
+
+        let rest = episodes(&["4"]);
+        db.set_watched(SHOW, &rest, false, ON, 12).await.unwrap();
+        assert_eq!(fixture.state().await.1, 3);
+    }
+}
+
+#[tokio::test]
+async fn an_old_episode_played_again_does_not_finish_the_show_today() {
+    let fixture = Fixture::new().await;
+    fixture
+        .run("INSERT INTO shows (anilist_id, status, episodes_total) VALUES (7, 'FINISHED', 2)")
+        .await;
+    fixture.watch("1", OFF, 10).await;
+    fixture.watch("2", OFF, 10).await;
+
+    fixture.watch("1", ON, 100 * DAY).await;
+    // Nor does a new mark that does not count.
+    fixture.watch("2.5", ON, 100 * DAY).await;
+
+    assert_eq!(fixture.state().await, (LibraryStatus::Watching, 2));
+    assert_eq!(fixture.entry().await.unwrap().finished_on, None);
+
+    // The same without the first replay: the special makes the entry.
+    let db = &fixture.database;
+    db.remove_from_library(SHOW, false).await.unwrap();
+    fixture.watch("special", ON, 100 * DAY).await;
+    assert_eq!(fixture.state().await, (LibraryStatus::Watching, 2));
 }
 
 #[tokio::test]
@@ -371,6 +423,15 @@ async fn the_list_of_the_mode_that_was_watched_counts() {
     }
     fixture.watch("1", ON, 10).await;
     assert_eq!(fixture.rail_text(20).await, ["7:2"]);
+
+    // A mark set by hand has no mode, and the newest list is the shorter one of the dub.
+    let numbers = episodes(&["1", "2", "3"]);
+    db.put_source_episodes(SHOW, "made-up", Some(Mode::Sub), &numbers, 1)
+        .await
+        .unwrap();
+    let by_hand = episodes(&["2"]);
+    db.set_watched(SHOW, &by_hand, true, ON, 11).await.unwrap();
+    assert_eq!(fixture.rail_text(20).await, ["7:3"]);
 }
 
 #[tokio::test]

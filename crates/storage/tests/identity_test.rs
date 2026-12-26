@@ -2,13 +2,17 @@
 #![allow(clippy::unwrap_used)]
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber};
-use moonreel_storage::{Database, LibraryStatus};
+use moonreel_storage::{Database, LibraryRules, LibraryStatus};
 use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{ConnectOptions, SqliteConnection};
 use tempfile::TempDir;
 
 const WRONG: AnilistId = AnilistId(1);
 const RIGHT: AnilistId = AnilistId(2);
+const RULES: LibraryRules = LibraryRules {
+    auto_add: true,
+    auto_complete: true,
+};
 
 async fn filled(sql: &'static str) -> (TempDir, Database, SqliteConnection) {
     let folder = TempDir::new().unwrap();
@@ -43,7 +47,7 @@ async fn everything_moves_to_an_id_that_has_nothing() {
     )
     .await;
 
-    database.rekey_show(WRONG, RIGHT, 200).await.unwrap();
+    database.rekey_show(WRONG, RIGHT, RULES, 200).await.unwrap();
 
     for (sql, count) in [
         (
@@ -107,7 +111,7 @@ async fn no_table_keeps_a_row_of_the_old_id() {
         .await
         .unwrap();
 
-    database.rekey_show(WRONG, RIGHT, 200).await.unwrap();
+    database.rekey_show(WRONG, RIGHT, RULES, 200).await.unwrap();
 
     for table in &tables {
         let sql = format!("SELECT anilist_id FROM {table}");
@@ -134,7 +138,7 @@ async fn the_newest_position_wins_and_no_mark_is_lost() {
     )
     .await;
 
-    database.rekey_show(WRONG, RIGHT, 300).await.unwrap();
+    database.rekey_show(WRONG, RIGHT, RULES, 300).await.unwrap();
 
     assert!(database.show_progress(WRONG).await.unwrap().is_empty());
     for (number, seconds, duration, watched_at) in [
@@ -181,7 +185,7 @@ async fn two_entries_become_one_with_the_newest_status() {
         .await
         .unwrap();
 
-        database.rekey_show(WRONG, RIGHT, 300).await.unwrap();
+        database.rekey_show(WRONG, RIGHT, RULES, 300).await.unwrap();
 
         assert_eq!(database.library_entry(WRONG).await.unwrap(), None);
         let entry = database.library_entry(RIGHT).await.unwrap().unwrap();
@@ -219,7 +223,7 @@ async fn one_address_per_provider_stays_with_its_lists() {
     )
     .await;
 
-    database.rekey_show(WRONG, RIGHT, 300).await.unwrap();
+    database.rekey_show(WRONG, RIGHT, RULES, 300).await.unwrap();
 
     let refs = "SELECT anilist_id || provider || ' ' || token FROM source_refs ORDER BY provider";
     assert_eq!(
@@ -243,9 +247,134 @@ async fn a_show_moved_to_itself_keeps_everything() {
     )
     .await;
 
-    database.rekey_show(WRONG, WRONG, 200).await.unwrap();
+    database.rekey_show(WRONG, WRONG, RULES, 200).await.unwrap();
 
     assert_eq!(database.show_progress(WRONG).await.unwrap().len(), 1);
     let entry = database.library_entry(WRONG).await.unwrap().unwrap();
     assert_eq!(entry.updated_at, 60);
+}
+
+#[tokio::test]
+async fn a_show_the_user_completed_or_dropped_stays_so() {
+    use LibraryStatus::{Completed, Dropped, Paused, Watching};
+    // The wrong show has one episode, so a mark there can complete it by count.
+    for (wrong, right, expected) in [
+        (Watching, Dropped, Dropped),
+        (Watching, Completed, Completed),
+        (Completed, Dropped, Dropped),
+        (Watching, Paused, Watching),
+        // Set by hand and newer.
+        (Dropped, Completed, Dropped),
+    ] {
+        let (_folder, database, mut plain) = filled(
+            "INSERT INTO shows (anilist_id, status, episodes_total) VALUES
+               (1, 'FINISHED', 1), (2, 'FINISHED', 12);
+             INSERT INTO watch_progress VALUES (1, '1', 1, 0, NULL, 1, 100, NULL, 100);",
+        )
+        .await;
+        for (id, status, progress, time) in [(WRONG, wrong, 1, 100), (RIGHT, right, 0, 50)] {
+            sqlx::query(
+                "INSERT INTO library_entries (anilist_id, status, progress, created_at, updated_at)
+                 VALUES (?, ?, ?, 1, ?)",
+            )
+            .bind(id.0)
+            .bind(status)
+            .bind(progress)
+            .bind(time)
+            .execute(&mut plain)
+            .await
+            .unwrap();
+        }
+
+        database.rekey_show(WRONG, RIGHT, RULES, 300).await.unwrap();
+
+        let entry = database.library_entry(RIGHT).await.unwrap().unwrap();
+        assert_eq!(entry.status, expected, "{wrong:?} into {right:?}");
+        assert_eq!(entry.progress, 1);
+    }
+}
+
+#[tokio::test]
+async fn a_moved_show_is_completed_by_its_own_episodes() {
+    use LibraryStatus::{Completed, Watching};
+    let day = Some("2026-02-01");
+    // Two episodes are watched. The totals are of a finished show, None is one not known.
+    for (wrong_total, right_total, status, progress, expected) in [
+        // Completed by the count of the wrong show.
+        (Some(2), Some(4), Completed, 2, (Watching, None)),
+        (Some(2), Some(2), Completed, 2, (Completed, day)),
+        (Some(2), None, Completed, 2, (Completed, day)),
+        // Completed by the user, whatever the count says.
+        (Some(9), Some(4), Completed, 2, (Completed, day)),
+        (None, Some(4), Completed, 2, (Completed, day)),
+        // Put back to `watching` by the user.
+        (Some(2), Some(2), Watching, 2, (Watching, day)),
+    ] {
+        let (_folder, database, mut plain) = filled(
+            "INSERT INTO watch_progress VALUES
+               (1, '1', 1, 0, NULL, 1, 100, NULL, 100), (1, '2', 2, 0, NULL, 1, 100, NULL, 100);",
+        )
+        .await;
+        for (id, total) in [(WRONG, wrong_total), (RIGHT, right_total)] {
+            sqlx::query(
+                "INSERT INTO shows (anilist_id, status, episodes_total) VALUES (?, 'FINISHED', ?)",
+            )
+            .bind(id.0)
+            .bind(total)
+            .execute(&mut plain)
+            .await
+            .unwrap();
+        }
+        sqlx::query("INSERT INTO library_entries VALUES (1, ?, ?, NULL, NULL, ?, 0, NULL, 1, 100)")
+            .bind(status)
+            .bind(progress)
+            .bind(day)
+            .execute(&mut plain)
+            .await
+            .unwrap();
+
+        database.rekey_show(WRONG, RIGHT, RULES, 300).await.unwrap();
+
+        let entry = database.library_entry(RIGHT).await.unwrap().unwrap();
+        assert_eq!(
+            (entry.status, entry.finished_on.as_deref()),
+            expected,
+            "{status:?} at {progress} of {wrong_total:?}, then of {right_total:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_move_that_reaches_the_last_episode_completes_the_show() {
+    let off = LibraryRules {
+        auto_complete: false,
+        ..RULES
+    };
+    for (rules, expected) in [
+        (RULES, LibraryStatus::Completed),
+        (off, LibraryStatus::Watching),
+    ] {
+        let (_folder, database, mut plain) = filled(
+            "INSERT INTO shows (anilist_id, status, episodes_total) VALUES
+               (1, 'FINISHED', 4), (2, 'FINISHED', 2);
+             INSERT INTO watch_progress VALUES
+               (1, '1', 1, 0, NULL, 1, 100, NULL, 100),
+               (1, '2', 2, 0, NULL, 1, 8640000, NULL, 8640000);
+             INSERT INTO library_entries (anilist_id, status, progress, created_at, updated_at)
+               VALUES (1, 'watching', 2, 1, 100);",
+        )
+        .await;
+
+        database
+            .rekey_show(WRONG, RIGHT, rules, 86_400_000)
+            .await
+            .unwrap();
+
+        let entry = database.library_entry(RIGHT).await.unwrap().unwrap();
+        assert_eq!(entry.status, expected);
+        // The day the last episode was watched, not the one of the move.
+        let day = texts(&mut plain, "SELECT date(8640000, 'unixepoch', 'localtime')").await;
+        let finished = (expected == LibraryStatus::Completed).then(|| day[0].clone());
+        assert_eq!(entry.finished_on, finished);
+    }
 }

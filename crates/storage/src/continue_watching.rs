@@ -98,7 +98,7 @@ impl Database {
                 // Nothing of it was watched, only opened.
                 (None, None) => continue,
                 (None, Some(last)) => {
-                    let list = episode_list(&mut reader, id, last.mode.as_deref()).await?;
+                    let list = episode_list(&mut reader, id, mode(last, &rows)).await?;
                     after(&list, last, &rows).map(|episode| ContinueEpisode {
                         episode,
                         seconds: 0.0,
@@ -143,6 +143,14 @@ fn last_watched(rows: &[Row]) -> Option<&Row> {
             .cmp(&b.watched_at)
             .then(a.episode_sort.total_cmp(&b.episode_sort))
     })
+}
+
+/// The mode the show is watched in. A mark set by hand has none, so an older one tells it.
+fn mode<'a>(last: &'a Row, rows: &'a [Row]) -> Option<&'a str> {
+    let watched = rows.iter().filter(|row| row.watched);
+    std::iter::once(last)
+        .chain(watched)
+        .find_map(|row| row.mode.as_deref())
 }
 
 /// The episode to go on with. One that was left for a later one, which was then watched, is

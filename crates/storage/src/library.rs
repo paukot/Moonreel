@@ -127,7 +127,8 @@ impl Database {
     ) -> Result<bool, StorageError> {
         let mut transaction = self.writer()?.begin().await?;
         let marked = put_mark(&mut transaction, id, episode, Some(mode), now).await?;
-        let listed = on_watched(&mut transaction, id, rules, now).await?;
+        let counts = marked && is_counted(episode);
+        let listed = on_watched(&mut transaction, id, counts, rules, now).await?;
         transaction.commit().await?;
         Ok(marked || listed)
     }
@@ -147,15 +148,18 @@ impl Database {
         }
         let mut transaction = self.writer()?.begin().await?;
         let mut changed = false;
+        let mut counts = false;
         for episode in episodes {
-            changed |= if watched {
+            let one = if watched {
                 put_mark(&mut transaction, id, episode, None, now).await?
             } else {
                 remove_mark(&mut transaction, id, episode, now).await?
             };
+            changed |= one;
+            counts |= one && is_counted(episode);
         }
         changed |= if watched {
-            on_watched(&mut transaction, id, rules, now).await?
+            on_watched(&mut transaction, id, counts, rules, now).await?
         } else {
             on_unwatched(&mut transaction, id, episodes, now).await?
         };
@@ -164,10 +168,18 @@ impl Database {
     }
 }
 
-/// The automatic changes. `dropped` stays, whatever is watched.
+/// Whether trackers count it: a whole number from 1.
+fn is_counted(episode: &EpisodeNumber) -> bool {
+    let number = episode.sort_value();
+    number.fract() == 0.0 && (1.0..=f64::from(u32::MAX)).contains(&number)
+}
+
+/// The automatic changes. `dropped` stays, whatever is watched. `newly_counted` says whether an
+/// episode that counts was not marked before.
 async fn on_watched(
     connection: &mut SqliteConnection,
     id: AnilistId,
+    newly_counted: bool,
     rules: LibraryRules,
     now: i64,
 ) -> Result<bool, StorageError> {
@@ -175,14 +187,14 @@ async fn on_watched(
     let mut new = match &old {
         Some(old) => old.clone(),
         None if rules.auto_add => LibraryEntry {
-            started_on: Some(today(connection, now).await?),
+            started_on: Some(day_of(connection, now).await?),
             ..new_entry(LibraryStatus::Watching, now)
         },
         None => return Ok(false),
     };
 
     if new.status == LibraryStatus::Planning && new.started_on.is_none() {
-        new.started_on = Some(today(connection, now).await?);
+        new.started_on = Some(day_of(connection, now).await?);
     }
     if matches!(new.status, LibraryStatus::Planning | LibraryStatus::Paused) {
         new.status = LibraryStatus::Watching;
@@ -190,17 +202,17 @@ async fn on_watched(
 
     let before = new.progress;
     new.progress = counted_on(connection, id, before).await?;
-    // Only an episode that brought the count there: a finished show that the user put back to
-    // `watching` is being watched again.
+    // Only an episode that brought the count there: old marks that a new entry counts say
+    // nothing about today, and a finished show that the user put back to `watching` is being
+    // watched again.
     if rules.auto_complete
+        && newly_counted
         && new.progress > before
         && new.status == LibraryStatus::Watching
-        && finished_after(connection, id)
-            .await?
-            .is_some_and(|total| new.progress >= total)
+        && is_complete(connection, id, new.progress).await? == Some(true)
     {
         new.status = LibraryStatus::Completed;
-        new.finished_on = Some(today(connection, now).await?);
+        new.finished_on = Some(day_of(connection, now).await?);
     }
 
     if old.as_ref() == Some(&new) {
@@ -211,7 +223,8 @@ async fn on_watched(
 }
 
 /// The count falls only when its own episode is taken away: trackers count to the highest one,
-/// also over a gap.
+/// also over a gap. It then falls over every episode known not to be watched, so the order in
+/// which marks are taken away makes no difference.
 async fn on_unwatched(
     connection: &mut SqliteConnection,
     id: AnilistId,
@@ -221,13 +234,20 @@ async fn on_unwatched(
     let Some(old) = entry(connection, id).await? else {
         return Ok(false);
     };
-    let is_gone = |number: u32| {
-        episodes
-            .iter()
-            .any(|episode| episode.sort_value() == f64::from(number))
-    };
+    let mut gone: Vec<f64> = episodes.iter().map(EpisodeNumber::sort_value).collect();
+    if !gone.contains(&f64::from(old.progress)) {
+        return Ok(false);
+    }
+    // A number without a row stops the fall: it can be counted by a tracker.
+    let unwatched: Vec<f64> = sqlx::query_scalar(
+        "SELECT episode_sort FROM watch_progress WHERE anilist_id = ? AND watched = 0",
+    )
+    .bind(id.0)
+    .fetch_all(&mut *connection)
+    .await?;
+    gone.extend(unwatched);
     let mut progress = old.progress;
-    while progress > 0 && is_gone(progress) {
+    while progress > 0 && gone.contains(&f64::from(progress)) {
         progress -= 1;
     }
     if progress == old.progress {
@@ -263,24 +283,32 @@ pub(crate) async fn counted_on(
     Ok(progress)
 }
 
-/// The number of episodes of a show that is over. None for every other one.
-async fn finished_after(
+/// Whether `progress` is all of the show, which has to be over for that. None when AniList has
+/// not said enough to tell.
+pub(crate) async fn is_complete(
     connection: &mut SqliteConnection,
     id: AnilistId,
-) -> Result<Option<u32>, sqlx::Error> {
-    let total: Option<Option<u32>> = sqlx::query_scalar(
-        "SELECT episodes_total FROM shows WHERE anilist_id = ? AND status = 'FINISHED'",
-    )
-    .bind(id.0)
-    .fetch_optional(connection)
-    .await?;
-    Ok(total.flatten())
+    progress: u32,
+) -> Result<Option<bool>, sqlx::Error> {
+    let show: Option<(Option<String>, Option<u32>)> =
+        sqlx::query_as("SELECT status, episodes_total FROM shows WHERE anilist_id = ?")
+            .bind(id.0)
+            .fetch_optional(connection)
+            .await?;
+    Ok(match show {
+        Some((Some(status), total)) if status == "FINISHED" => total.map(|total| progress >= total),
+        Some((Some(_), _)) => Some(false),
+        _ => None,
+    })
 }
 
-/// The user's own day, not the one of UTC.
-async fn today(connection: &mut SqliteConnection, now: i64) -> Result<String, sqlx::Error> {
+/// The user's own day at a time, not the one of UTC.
+pub(crate) async fn day_of(
+    connection: &mut SqliteConnection,
+    time: i64,
+) -> Result<String, sqlx::Error> {
     sqlx::query_scalar("SELECT date(?, 'unixepoch', 'localtime')")
-        .bind(now)
+        .bind(time)
         .fetch_one(connection)
         .await
 }
