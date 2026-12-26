@@ -1,3 +1,59 @@
 {
-  "watchlist_empty": "Shows you save appear here."
+  "tabs": "Lists",
+  "sort": "Sort",
+  "sorts": {
+    "watched": "Last watched",
+    "title": "Title",
+    "score": "Score",
+    "progress": "Progress",
+    "added": "Date added"
+  },
+  "sort_current": "Sort: {{order}}",
+  "view": "View",
+  "grid": "Grid",
+  "list": "List",
+  "filter": "Filter by title",
+  "empty_tab": "Nothing here yet",
+  "count_one": "{{count}} show",
+  "count_other": "{{count}} shows",
+  "no_match": "No show on this list matches that title.",
+  "clear_filter": "Clear filter",
+  "progress": "{{watched, number}} / {{total, number}}",
+  "progress_unknown": "{{watched, number}} / ?",
+  "with_new": "{{progress}} · new episode",
+  "columns": {
+    "title": "Title",
+    "score": "Score",
+    "progress": "Progress",
+    "started": "Started",
+    "finished": "Finished"
+  },
+  "cell": {
+    "score": "Score: {{value}}",
+    "progress": "Progress: {{value}}",
+    "started": "Started: {{value}}",
+    "finished": "Finished: {{value}}"
+  },
+  "none": "—",
+  "menu": {
+    "open_menu": "Options for {{title}}",
+    "play_next": "Play next episode",
+    "open": "Open show",
+    "status": "Change status",
+    "score": "Score and dates…"
+  },
+  "score": {
+    "title": "Score and dates",
+    "score": "Score",
+    "value": "{{score}} out of 10",
+    "none": "No score",
+    "started": "Started",
+    "finished": "Finished",
+    "rewatches": "Times rewatched",
+    "notes": "Notes",
+    "notes_hint": "Kept only on this computer.",
+    "wrong_date": "Write a full date, or clear the field.",
+    "wrong_count": "Write a whole number from 0 to {{most}}.",
+    "save": "Save"
+  }
 }

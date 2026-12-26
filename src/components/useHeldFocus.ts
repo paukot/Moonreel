@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { useRef, type FocusEvent } from 'react';
+import { useLayoutEffect, useRef, type FocusEvent } from 'react';
 
 /**
  * Whether the focus is within, or was when what had it was taken away. "Within" is as React's
@@ -24,4 +24,21 @@ export function useHeldFocus() {
     },
   };
   return [held, handlers] as const;
+}
+
+/**
+ * Gives the focus to `next` when what had it was taken away, such as the box with Retry once what
+ * it asked for is there. The handlers go on what may be taken away; the caller stays.
+ */
+export function useFocusAfter(next: () => HTMLElement | null | undefined) {
+  const [heldRef, holding] = useHeldFocus();
+  useLayoutEffect(() => {
+    if (!heldRef.current || document.activeElement !== document.body) return;
+    const target = next();
+    if (!target) return;
+    // Once: what is left of the focus later is not from here.
+    heldRef.current = false;
+    target.focus({ preventScroll: true });
+  });
+  return holding;
 }

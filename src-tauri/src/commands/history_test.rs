@@ -4,13 +4,15 @@ use std::path::Path;
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber};
 use moonreel_common::time::unix_now;
+use moonreel_storage::HistoryEvent;
 use moonreel_storage::settings::SettingsDefaults;
 use serde_json::json;
 use tauri::async_runtime::block_on;
 use tempfile::TempDir;
 
-use super::ClearScope;
+use super::{ClearScope, HistoryRange};
 use crate::logging::Logging;
+use crate::overrides::Overrides;
 use crate::state::AppState;
 
 fn open(folder: &Path) -> AppState {
@@ -20,7 +22,11 @@ fn open(folder: &Path) -> AppState {
     };
     let database = folder.join("moonreel.db");
     let logging = Logging::start(folder, None);
-    block_on(AppState::open(&database, defaults, "1.2.3".into(), logging))
+    let mut state = block_on(AppState::open(&database, defaults, "1.2.3".into(), logging));
+    // The lists are the catalog's to name. A test asks nobody.
+    state.start_catalog(folder.join("images"), &Overrides::default());
+    state.catalog().unwrap().set_http(None);
+    state
 }
 
 fn recent(state: &AppState) -> Vec<String> {
@@ -74,4 +80,51 @@ fn a_show_taken_out_of_continue_watching_is_not_listed() {
     block_on(super::hide_continue(&state, show)).unwrap();
 
     assert!(listed().is_empty());
+}
+
+fn sit(state: &AppState, started_at: i64) {
+    let event = HistoryEvent {
+        anilist_id: AnilistId(7),
+        episode: EpisodeNumber("1".into()),
+        started_at,
+        ended_at: started_at + 60,
+        seconds_watched: 60.0,
+        backend: "mpv".into(),
+        was_local: false,
+        mode: None,
+    };
+    block_on(state.database().unwrap().add_history_event(&event)).unwrap();
+}
+
+#[test]
+fn the_history_is_listed_in_pages_and_loses_single_rows_or_all_of_them() {
+    let folder = TempDir::new().unwrap();
+    let state = open(folder.path());
+    for at in [100, 200, 300] {
+        sit(&state, at);
+    }
+    let page = |limit| {
+        let range = HistoryRange {
+            before: None,
+            limit,
+        };
+        block_on(super::list(&state, range)).unwrap()
+    };
+
+    let first = page(2);
+    assert_eq!(first.items.len(), 2);
+    assert!(first.next.is_some());
+    // A page holds a row at least.
+    assert_eq!(page(0).items.len(), 1);
+
+    let id = first.items[0].id;
+    assert_eq!(
+        block_on(super::remove(&state, id)).unwrap(),
+        Some(AnilistId(7))
+    );
+    assert_eq!(block_on(super::remove(&state, id)).unwrap(), None);
+    assert_eq!(page(10).items.len(), 2);
+
+    block_on(super::clear(&state, ClearScope::Events)).unwrap();
+    assert!(page(10).items.is_empty());
 }

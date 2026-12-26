@@ -10,7 +10,7 @@ import { pseudo } from '../../scripts/i18n-pseudo.mjs';
 import { installMocks, type Answers } from '../api/mocks';
 import { recentSearchesFixture } from '../api/mocks/library';
 import { playingFixture } from '../api/mocks/player';
-import { catalogFixture, continueFixture, listingsFixture } from '../api/mocks/catalog';
+import { catalogFixture, continueFixture, homeShowFixture, listingsFixture } from '../api/mocks/catalog';
 import { episodesFixture, searchFixture } from '../api/mocks/engine';
 import { settingsFixture } from '../api/mocks/settings';
 import { openApp } from '../test/app';
@@ -86,6 +86,8 @@ const DATA = new Set([
   ...playingFixture.qualities,
   'x',
   ...continueFixture().map((card) => card.show.title),
+  // What the mock's lists and history are of.
+  ...[31, 32, 33, 34].map((id) => homeShowFixture(id).title),
   ...[listingsFixture().season, listingsFixture().trending].flatMap((list) =>
     list.shows.map((show) => show.title_english!),
   ),
@@ -95,6 +97,9 @@ const DATA = new Set([
   ),
 ]);
 
+/** Times of a video or of a day, and the day itself, are written by `Intl`. */
+const BY_INTL = /^(\d{1,2}:\d\d(\s[AP]M)?|(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, [A-Z][a-z]+ \d{1,2}(, \d{4})?)$/;
+
 /** Every text a person can see or hear that does not come out of the pseudo-locale. */
 function untranslated() {
   const texts: string[] = [];
@@ -103,10 +108,9 @@ function untranslated() {
   for (const attribute of ['aria-label', 'title', 'placeholder', 'alt']) {
     for (const node of document.body.querySelectorAll(`[${attribute}]`)) texts.push(node.getAttribute(attribute) ?? '');
   }
-  // Times of a video are written by `Intl`.
   return texts
     .map((text) => text.trim())
-    .filter((text) => text !== '' && !text.startsWith('[') && !DATA.has(text) && !/^\d\d:\d\d$/.test(text));
+    .filter((text) => text !== '' && !text.startsWith('[') && !DATA.has(text) && !BY_INTL.test(text));
 }
 
 /** Switches to a pseudo-locale made of the English files, and puts a host in place. */
@@ -246,13 +250,13 @@ it('follows the system for the theme and for motion, also when the system change
 it('reaches the rail, the search field and the action of the screen with Tab, in that order', async () => {
   installMocks();
   const user = userEvent.setup();
-  openApp('/watchlist');
-  await heading('Watchlist');
+  openApp('/downloads/queue');
+  await heading('Downloads');
 
-  await user.tab();
-  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Home' }));
-  await user.tab();
-  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Search' }));
+  for (const name of ['Home', 'Search', 'Watchlist', 'History']) {
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('link', { name }));
+  }
   await user.tab();
   expect(document.activeElement).toBe(search());
   await user.tab();

@@ -399,12 +399,28 @@ watched?" [Yes] [No] for 30 s.
   7 / 28         3 / 12         15 / 25 · new episode
 ```
 
-- Tabs are the five statuses with counts (F-LIB-1). LB/RB or `Ctrl+Tab` switch tabs.
-- Sort: last watched, title, score, progress, date added. List view adds columns for
-  score, progress, started and finished dates.
-- Card menu: Play next episode, Open show, Change status, Score and dates…, Remove.
+- Tabs are the five statuses with counts (F-LIB-1). LB/RB or `Ctrl+Tab` and
+  `Ctrl+Shift+Tab` switch tabs.
+- Sort: last watched (default), title, score, progress, date added. Title runs from A; the
+  others put the newest or highest first and what has no value last. Progress is the share
+  of the episodes watched, and shows of unknown length follow by their count. List view
+  adds columns for score, progress, started and finished dates.
+- The filter keeps the shows of the open tab whose title, in any of its languages,
+  contains what was typed, without regard to case or accents. A filter that matches
+  nothing says so and offers "Clear filter".
+- Under a card: episodes watched of the total (`?` while unknown), and "new episode" when
+  one came out since the last one was finished. A card opens the show page.
+- Card menu: Play next episode, Open show, Change status, Score and dates…, Remove. "Play
+  next episode" is offered only when the source was already seen to have it
+  ([07](07-data-and-storage.md#rules-the-schema-cannot-express)).
 - **Score and dates dialog** (F-LIB-2): score slider 0–10 in half steps with "No score",
   started and finished date pickers, rewatch count, private notes (stored locally only).
+  It is also on the show page, in the watchlist button's menu. Save writes only what was
+  changed. The dialog stays until that is stored. When it could not be, the dialog stays with
+  everything typed and says why above its buttons, until Save is pressed again; a toast says
+  it only if the dialog was left meanwhile.
+- Removing asks first. "Also forget watched episodes and resume positions" is offered,
+  unticked; history is not changed either way.
 - Empty tab: "Nothing here yet" and a link to Search.
 - A sync problem for an entry shows a small warning mark; hovering names the tracker and
   reason.
@@ -488,13 +504,18 @@ Two tabs.
     …
 ```
 
-- Grouped by day, newest first, infinite scroll (F-LIB-3). One row per sitting
-  (`history_events`).
-- Row action: play again (resumes); row menu: Open show, Remove from history.
+- Grouped by day in the computer's time zone, newest first, infinite scroll (F-LIB-3).
+  One row per sitting (`history_events`): time, show and episode, how long it ran, and the
+  player.
+- Row action: play again (resumes, in the version of that sitting; one stored before the
+  version was kept uses that of the episode's resume position, else the preferred one); row
+  menu: Open show, Remove from history. Removing a row keeps what was watched of the episode.
+- A further page that could not be read says so under the list, with Retry. Once it is read,
+  the focus that was on Retry goes to the first row of it.
 - "Clear…" opens a dialog with the scopes from
-  [07](07-data-and-storage.md#rules-the-schema-cannot-express): history list only;
-  watched marks and resume positions too; recent searches; everything. Each option says
-  what is kept.
+  [07](07-data-and-storage.md#rules-the-schema-cannot-express): history list only, chosen
+  to begin with; watched marks and resume positions too; recent searches; everything. Each
+  option says what is kept.
 
 ## Settings
 

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use moonreel_player::{Progress, SessionStore, Sitting};
 use moonreel_storage::settings::{Backend, SettingsDefaults, SettingsStore};
-use moonreel_storage::{Database, LibraryStatus, Position};
+use moonreel_storage::{Database, HistoryScope, LibraryPatch, LibraryStatus, Position};
 use tempfile::TempDir;
 
 const SHOW: AnilistId = AnilistId(7);
@@ -41,9 +41,11 @@ async fn what_a_session_writes_is_there_after_a_restart() {
         started_at: 1,
         seconds_watched: 12.0,
         backend: Backend::Mpv,
+        // Not the version of the position, which a later sitting may have changed.
+        mode: Mode::Dub,
     };
     assert!(store.save_position(SHOW, &episode, position).await);
-    let mark = || store.mark_watched(SHOW, &episode, Mode::Sub);
+    let mark = || store.mark_watched(SHOW, &episode, Mode::Sub, false);
     assert_eq!(mark().await, Some(true));
     assert_eq!(mark().await, Some(false));
     assert!(store.end_sitting(sitting).await);
@@ -56,6 +58,8 @@ async fn what_a_session_writes_is_there_after_a_restart() {
     assert_eq!((progress.seconds, progress.watched), (61.5, true));
     let settings = store.settings();
     assert_eq!((settings.volume, settings.speed), (35, 1.5));
+    let history = store.database.history_page(None, 10).await.unwrap();
+    assert_eq!(history[0].mode, Some(Mode::Dub));
 }
 
 #[tokio::test]
@@ -65,7 +69,7 @@ async fn a_watched_episode_follows_the_library_settings() {
     let episode = EpisodeNumber("1".into());
     let settings = &store.settings;
     let auto_add = async |on: bool| settings.set("library.auto_add", &on.into()).await;
-    let mark = || store.mark_watched(SHOW, &episode, Mode::Sub);
+    let mark = || store.mark_watched(SHOW, &episode, Mode::Sub, false);
 
     auto_add(false).await.unwrap();
     assert_eq!(mark().await, Some(true));
@@ -80,6 +84,49 @@ async fn a_watched_episode_follows_the_library_settings() {
 }
 
 #[tokio::test]
+async fn a_forgotten_mark_written_again_adds_nothing_to_the_watchlist() {
+    let folder = TempDir::new().unwrap();
+    let store = open(&folder).await;
+    let database = &store.database;
+    let episode = EpisodeNumber("1".into());
+    let mark = |forgotten| store.mark_watched(SHOW, &episode, Mode::Sub, forgotten);
+    let watched = async || store.progress(SHOW, &episode).await.unwrap().watched;
+    let entry = async || database.library_entry(SHOW).await.unwrap();
+
+    // Removed with what was watched.
+    mark(false).await.unwrap();
+    database.remove_from_library(SHOW, true).await.unwrap();
+    assert_eq!(mark(true).await, Some(true));
+    assert_eq!((entry().await, watched().await), (None, true));
+
+    // Removed without it, which was cleared afterwards.
+    database.remove_from_library(SHOW, false).await.unwrap();
+    database
+        .clear_history(HistoryScope::Progress)
+        .await
+        .unwrap();
+    assert_eq!(mark(true).await, Some(true));
+    assert_eq!((entry().await, watched().await), (None, true));
+
+    // An entry that is there is kept in step.
+    database
+        .clear_history(HistoryScope::Progress)
+        .await
+        .unwrap();
+    let planned = LibraryPatch {
+        status: Some(LibraryStatus::Planning),
+        ..Default::default()
+    };
+    database
+        .change_library_entry(SHOW, &planned, 2)
+        .await
+        .unwrap();
+    assert_eq!(mark(true).await, Some(true));
+    let entry = entry().await.unwrap();
+    assert_eq!((entry.status, entry.progress), (LibraryStatus::Watching, 1));
+}
+
+#[tokio::test]
 async fn a_database_that_is_gone_costs_nothing_but_the_record() {
     let folder = TempDir::new().unwrap();
     let store = open(&folder).await;
@@ -91,6 +138,9 @@ async fn a_database_that_is_gone_costs_nothing_but_the_record() {
         mode: Mode::Sub,
     };
     assert!(!store.save_position(SHOW, &episode, position).await);
-    assert_eq!(store.mark_watched(SHOW, &episode, Mode::Sub).await, None);
+    assert_eq!(
+        store.mark_watched(SHOW, &episode, Mode::Sub, false).await,
+        None
+    );
     assert_eq!(store.progress(SHOW, &episode).await, None);
 }

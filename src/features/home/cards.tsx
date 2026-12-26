@@ -11,19 +11,13 @@ import { useSettings } from '../../app/queries';
 import { PosterCard } from '../../components/PosterCard';
 import { ContextMenu } from '../../components/ui/ContextMenu';
 import { play } from '../player/play';
-import { showTitle, titleLang } from '../show/facts';
+import { titleLang } from '../show/facts';
+import { useNaming } from '../show/named';
 import { showKey, showPath } from '../show/show';
 import { useShowStore } from '../show/store';
 import { timeUntil } from '../time';
 import { CardMenu } from './CardMenu';
 import { ahead } from './facts';
-
-/** The title in the chosen language, else what the source calls the show. */
-function useNamed(info: ShowInfo | null, stored: string) {
-  const { t } = useTranslation('show');
-  const language = useSettings().data?.['ui.title_language'] ?? 'english';
-  return (info && showTitle(info, language)) || stored || t('untitled');
-}
 
 const poster = (id: AnilistId, info: ShowInfo | null) => (info?.poster ? coverUrl(id, 'large') : undefined);
 
@@ -34,7 +28,7 @@ export function ContinueItem({ card }: { card: ContinueCard }) {
   const settings = useSettings();
   const { anilist_id: id, info } = card.show;
   const show = { anilist: id };
-  const title = useNamed(info, card.show.title);
+  const title = useNaming()(info, card.show.title);
   const chosen = useShowStore((state) => state.modes[showKey(show)]);
   // A started episode is gone on with as it was started. The page's switch is for the others.
   const picked = card.position > 0 ? (card.mode ?? chosen) : (chosen ?? card.mode);
@@ -84,7 +78,7 @@ export function ShowItem({
   facts?: string;
 }) {
   const navigate = useNavigate();
-  const title = useNamed(info, stored);
+  const title = useNaming()(info, stored);
 
   return (
     <ContextMenu menu={<CardMenu show={id} />}>

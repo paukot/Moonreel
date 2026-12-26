@@ -170,7 +170,8 @@ CREATE TABLE history_events (
   ended_at     INTEGER,
   seconds_watched REAL NOT NULL DEFAULT 0,
   backend      TEXT    NOT NULL,
-  was_local    INTEGER NOT NULL DEFAULT 0
+  was_local    INTEGER NOT NULL DEFAULT 0,
+  mode         TEXT                                -- sub | dub; NULL for a sitting stored before 0005
 );
 CREATE INDEX history_events_time ON history_events(started_at DESC);
 
@@ -368,6 +369,15 @@ CREATE TABLE settings (
   airing only when it is that very episode.
   The card plays a started episode in its own mode, whatever the show page's switch says. Else
   it plays in the switched mode, else in the one that was watched.
+- **The watchlist's next episode** is the Continue watching target, without its age limit
+  and its hiding. A show of which nothing is watched or started gives the first listed
+  episode after `library_entries.progress`, else the next number if that one is out. It is
+  offered only when the source list has it. "Last watched" is the newest `updated_at` of a
+  `watch_progress` row that is watched or has a position.
+- **The history is read in pages** by `(started_at, id)`, newest first: a row that arrives
+  or goes while the list is open neither skips another nor repeats one.
+- **`library_entries.updated_at`** moves only when something of the entry really changes,
+  since it is what sync compares.
 - **Changing a show's ID** (a corrected match, [08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist))
   moves its rows in one transaction ([G56](17-decisions.md)), but only if they came with the
   guess ([G57](17-decisions.md)). A row came with it when it is not older than
@@ -405,7 +415,11 @@ CREATE TABLE settings (
   ([08](08-metadata-and-trackers.md#shows-that-are-not-identified-yet)).
 - **Clearing history** (`history_clear`) scopes: `events` (History screen only),
   `progress` (that, and resume positions and watched marks; the user is warned that trackers
-  keep their own record), `searches`, `all`. None of them touches `library_entries`.
+  keep their own record), `searches`, `all`. None of them touches `library_entries`. An episode
+  that plays meanwhile and counts as watched is marked again at its next save, also after
+  "forget progress" on its show. That mark keeps a watchlist entry in step and never creates
+  one, so a show that was removed stays removed; an episode watched later adds it as usual
+  ([05](05-player.md)).
 
 ## Settings storage
 
@@ -487,9 +501,11 @@ the Git Bash home, which is `%USERPROFILE%`). Each line is
   "progress": [ { "anilist_id": 154587, "episode": "13", "position_s": 734.2,
                   "duration_s": 1420.0, "watched": false, "updated_at": 1766685600 } ],
   "history":  [ { "anilist_id": 154587, "episode": "12", "started_at": 1766600000,
-                  "seconds_watched": 1390 } ]
+                  "seconds_watched": 1390, "mode": "sub" } ]
 }
 ```
+
+A sitting from before the version was kept has `"mode": null`.
 
 `library_import` reads the same format and merges: for each entry the side with the
 higher progress wins, ties keep local; progress rows are merged by newest `updated_at`.

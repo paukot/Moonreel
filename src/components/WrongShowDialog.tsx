@@ -2,7 +2,7 @@
 // "Wrong show?" (docs/02): what the source calls the show, what it was matched to, and the two
 // ways to set that right. Each opening is a dialog of its own, so it is mounted by a new key.
 import { useQuery } from '@tanstack/react-query';
-import { useState, type SubmitEvent } from 'react';
+import { useRef, useState, type SubmitEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import type { CatalogShow } from '../api/bindings/CatalogShow';
 import type { Rematch } from '../api/bindings/Rematch';
@@ -21,6 +21,8 @@ import { useRematch } from '../features/show/useRematch';
 import { LoadError } from './LoadError';
 import { Button } from './ui/Button';
 import { Dialog, DialogClose } from './ui/Dialog';
+import { useHeldError } from './useHeldError';
+import { useFocusAfter } from './useHeldFocus';
 import { Input } from './ui/Input';
 import { RadioGroup } from './ui/RadioGroup';
 import { Waiting } from './Waiting';
@@ -195,6 +197,13 @@ interface Side {
   onSearch: () => void;
 }
 
+/** After Retry the focus goes back to what was searched. */
+function useBackToField() {
+  const side = useRef<HTMLDivElement>(null);
+  const holdingRetry = useFocusAfter(() => side.current?.querySelector('input'));
+  return { side, holdingRetry };
+}
+
 /** A field and the search it starts. Nothing is asked before it is sent. */
 function useSubmitted(initial: string, onSearch: () => void) {
   const [typed, setTyped] = useState(initial);
@@ -309,6 +318,8 @@ function Entries({ show, catalog, pick, onPick, onSearch }: Side) {
     queryFn: () => commands.catalog_search_metadata(form.term!),
     enabled: form.term !== undefined,
   });
+  const error = useHeldError(entries, form.term);
+  const { side, holdingRetry } = useBackToField();
   const title = (info: ShowInfo) => showTitle(info, language) ?? t('untitled');
   const choices = (entries.data ?? []).map((info) => ({
     value: String(info.anilist_id),
@@ -320,7 +331,7 @@ function Entries({ show, catalog, pick, onPick, onSearch }: Side) {
   }));
 
   return (
-    <div className="flex flex-col gap-2">
+    <div ref={side} className="flex flex-col gap-2">
       <SearchForm
         label={t('wrong_show.anilist_field')}
         value={form.typed}
@@ -328,8 +339,10 @@ function Entries({ show, catalog, pick, onPick, onSearch }: Side) {
         onSubmit={(event) => form.submit(event, entries)}
       />
       <Announced searching={entries.isFetching} count={entries.isError ? 0 : choices.length} />
-      {entries.isError && !entries.isFetching ? (
-        <LoadError error={entries.error} onAction={() => void entries.refetch()} />
+      {error ? (
+        <div {...holdingRetry}>
+          <LoadError error={error} busy={entries.isFetching} onAction={() => void entries.refetch()} />
+        </div>
       ) : entries.isFetching ? (
         <Searching on="anilist" />
       ) : choices.length > 0 ? (
@@ -354,6 +367,8 @@ function Results({ show, catalog, pick, onPick, onSearch }: Side) {
     queryFn: () => commands.engine_search(form.term!, { mode, exact: false }),
     enabled: form.term !== undefined,
   });
+  const error = useHeldError(found, form.term);
+  const { side, holdingRetry } = useBackToField();
   // Which of them AniList flags as adult is known only from their match (G9).
   const matched = useMatches(found.data);
   const current = JSON.stringify(catalog.source_ref);
@@ -369,7 +384,7 @@ function Results({ show, catalog, pick, onPick, onSearch }: Side) {
   const searching = found.isFetching || (found.data !== undefined && found.data.length > 0 && !matched);
 
   return (
-    <div className="flex flex-col gap-2">
+    <div ref={side} className="flex flex-col gap-2">
       <SearchForm
         label={t('wrong_show.source_field')}
         value={form.typed}
@@ -377,8 +392,10 @@ function Results({ show, catalog, pick, onPick, onSearch }: Side) {
         onSubmit={(event) => form.submit(event, found)}
       />
       <Announced searching={searching} count={found.isError ? 0 : choices.length} />
-      {found.isError && !found.isFetching ? (
-        <LoadError error={found.error} onAction={() => void found.refetch()} />
+      {error ? (
+        <div {...holdingRetry}>
+          <LoadError error={error} busy={found.isFetching} onAction={() => void found.refetch()} />
+        </div>
       ) : searching ? (
         <Searching on="source" />
       ) : choices.length > 0 ? (

@@ -2,10 +2,18 @@
 import type { LibraryStatus } from "./LibraryStatus";
 
 /**
- * A show on a list, as its page shows it.
+ * A show's place on a list, as the pages show and change it.
  */
 export type LibraryState = { status: LibraryStatus, 
 /**
  * The number trackers show.
  */
-progress: number, };
+progress: number, 
+/**
+ * 0 to 100.
+ */
+score: number | null, 
+/**
+ * ISO date.
+ */
+started_on: string | null, finished_on: string | null, rewatches: number, notes: string | null, };

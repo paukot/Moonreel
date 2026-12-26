@@ -4,12 +4,14 @@ use std::path::Path;
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber};
 use moonreel_storage::settings::SettingsDefaults;
-use moonreel_storage::{LibraryEntry, LibraryStatus};
+use moonreel_storage::{LibraryEntry, LibraryPatch, LibraryStatus};
+use serde_json::json;
 use tauri::async_runtime::block_on;
 use tempfile::TempDir;
 
-use super::{LibraryPatch, RemoveOptions};
+use super::{LibraryFilter, RemoveOptions};
 use crate::logging::Logging;
+use crate::overrides::Overrides;
 use crate::state::AppState;
 
 const SHOW: AnilistId = AnilistId(7);
@@ -21,7 +23,11 @@ fn open(folder: &Path) -> AppState {
     };
     let database = folder.join("moonreel.db");
     let logging = Logging::start(folder, None);
-    block_on(AppState::open(&database, defaults, "1.2.3".into(), logging))
+    let mut state = block_on(AppState::open(&database, defaults, "1.2.3".into(), logging));
+    // The lists are the catalog's to name. A test asks nobody.
+    state.start_catalog(folder.join("images"), &Overrides::default());
+    state.catalog().unwrap().set_http(None);
+    state
 }
 
 fn episodes(numbers: &[&str]) -> Vec<EpisodeNumber> {
@@ -65,7 +71,13 @@ fn many_episodes_are_marked_in_one_call_and_bring_the_watchlist_along() {
 fn a_status_is_set_and_taken_away_with_or_without_the_progress() {
     let folder = TempDir::new().unwrap();
     let state = open(folder.path());
-    let status = |status| block_on(super::set_entry(&state, SHOW, LibraryPatch { status }));
+    let status = |status| {
+        let patch = LibraryPatch {
+            status: Some(status),
+            ..LibraryPatch::default()
+        };
+        block_on(super::set_entry(&state, SHOW, &patch))
+    };
     let remove = |forget_progress| {
         let options = RemoveOptions { forget_progress };
         block_on(super::remove(&state, SHOW, options)).unwrap();
@@ -83,4 +95,39 @@ fn a_status_is_set_and_taken_away_with_or_without_the_progress() {
     remove(true);
     assert_eq!(entry(&state), None);
     assert!(watched(&state).is_empty());
+}
+
+/// The patch as the page writes it: a field left out stays, and null takes its value away.
+fn patch(json: serde_json::Value) -> LibraryPatch {
+    serde_json::from_value(json).unwrap()
+}
+
+#[test]
+fn an_entry_is_changed_field_by_field_and_listed_with_it() {
+    let folder = TempDir::new().unwrap();
+    let state = open(folder.path());
+    let change = |json| block_on(super::set_entry(&state, SHOW, &patch(json)));
+
+    assert!(change(json!({"status": "paused"})).unwrap());
+    assert!(change(json!({"score": 85, "started_on": "2026-03-04"})).unwrap());
+    // Nothing of this is new, so the page has nothing to be told.
+    assert!(!change(json!({"score": 85})).unwrap());
+    assert!(change(json!({"score": null})).unwrap());
+    let kept = entry(&state).unwrap();
+    assert_eq!(kept.score, None);
+    assert_eq!(kept.started_on.as_deref(), Some("2026-03-04"));
+    assert_eq!(kept.status, LibraryStatus::Paused);
+
+    let refused = change(json!({"finished_on": "tomorrow"})).unwrap_err();
+    assert_eq!(refused.code, "app.internal");
+
+    let filter = LibraryFilter {
+        status: LibraryStatus::Paused,
+    };
+    let list = block_on(super::list(&state, filter)).unwrap();
+    assert_eq!(list.counts.paused, 1);
+    assert_eq!(
+        list.entries[0].entry.started_on.as_deref(),
+        Some("2026-03-04")
+    );
 }

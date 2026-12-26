@@ -8,6 +8,7 @@ import { LoadError } from '../../components/LoadError';
 import { PosterCardSkeleton } from '../../components/PosterCard';
 import { Rail } from '../../components/Rail';
 import { ScreenHeading } from '../../components/ScreenHeading';
+import { useHeldError } from '../../components/useHeldError';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Tabs } from '../../components/ui/Tabs';
@@ -49,6 +50,7 @@ export function HomeScreen() {
   const { t, i18n } = useTranslation(['home', 'nav']);
   const facts = useListFacts();
   const local = useContinuing();
+  const localError = useHeldError(local);
   const { data: listings, failed, asking, retrying, retry } = useListings();
   const season = listings?.season.shows ?? [];
   const trending = listings?.trending.shows ?? [];
@@ -80,8 +82,8 @@ export function HomeScreen() {
     <div className="flex flex-col gap-8" {...holding}>
       <ScreenHeading quiet>{t('title')}</ScreenHeading>
 
-      {local.error && !local.data ? (
-        <LoadError error={local.error} busy={local.isFetching} onAction={() => void local.refetch()} />
+      {localError && !local.data ? (
+        <LoadError error={localError} busy={local.isFetching} onAction={() => void local.refetch()} />
       ) : local.isPending ? (
         <Loading title={t('continue')} on="computer" />
       ) : (

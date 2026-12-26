@@ -1359,6 +1359,31 @@ async fn a_mark_that_was_not_stored_is_tried_again() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_mark_that_was_cleared_is_stored_again() {
+    let stage = Stage::new();
+    stage.play(request("1")).await;
+    stage.event(PortEvent::Position(86.0)).await;
+    assert_eq!(stage.written(), ["7 ep 1 watched"]);
+
+    // Those of another show say nothing about this one.
+    stage.player.marks_cleared(Some(AnilistId(1)));
+    stage.pass(5.0).await;
+    assert_eq!(stage.written(), ["7 ep 1 at 86"]);
+
+    // Those of every show, then of this one alone.
+    for show in [None, Some(SHOW)] {
+        stage.player.marks_cleared(show);
+        stage.pass(5.0).await;
+        assert_eq!(stage.written(), ["7 ep 1 at 86", "7 ep 1 watched again"]);
+    }
+
+    // What another episode brings is a mark like any other.
+    stage.play(request("2")).await;
+    stage.event(PortEvent::Position(86.0)).await;
+    assert!(stage.written().contains(&"7 ep 2 watched".into()));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_mark_waits_for_the_id_of_the_show() {
     let stage = Stage::new();
     stage

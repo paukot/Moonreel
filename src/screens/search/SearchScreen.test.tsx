@@ -9,6 +9,7 @@ import { scenario } from '../../api/mocks/scenarios';
 import { settingsFixture } from '../../api/mocks/settings';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
+import { pressAndFail, unreadable } from '../../test/retry';
 
 afterEach(() => clearMocks());
 
@@ -92,6 +93,44 @@ it('says what failed and tries again when told to', async () => {
   await user.click(screen.getByRole('button', { name: 'Retry' }));
 
   expect(await cards()).toHaveLength(3);
+});
+
+it('keeps Retry while the search is asked for again', async () => {
+  const read = unreadable();
+  installMocks({ engine_search: read.answer });
+  const user = userEvent.setup();
+  open();
+
+  await screen.findByRole('alert');
+  await pressAndFail(user, read);
+
+  // The button goes with the message, and the focus is not to go with them.
+  read.recover(() => searchFixture);
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await cards()).toHaveLength(3);
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })));
+});
+
+it('draws nothing of an earlier failure when that search is asked for again', async () => {
+  let asked = 0;
+  installMocks({
+    engine_search: ({ query }) => {
+      if (query === 'second') return searchFixture;
+      asked += 1;
+      return asked === 1 ? Promise.reject({ code: 'engine.network', retryable: true }) : new Promise(() => {});
+    },
+  });
+  const router = open('first');
+  await screen.findByRole('alert');
+  await act(() => router.navigate('/search?q=second'));
+  await cards();
+
+  await act(() => router.navigate(-1));
+
+  await screen.findByRole('heading', { level: 1, name: 'Results for “first”' });
+  await waitFor(() => expect(asked).toBe(2));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('main').querySelector('[aria-busy="true"]')).not.toBeNull();
 });
 
 it('says that matching is limited in fallback mode', async () => {

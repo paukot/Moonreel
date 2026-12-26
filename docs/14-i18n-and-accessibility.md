@@ -244,6 +244,7 @@ While an input method composes text, the keys belong to it and no shortcut acts.
 | `Escape` | Back (rules above) |
 | `Ctrl+K` or `/` | Focus search |
 | `Ctrl+1` … `Ctrl+5` | Home, Search, Watchlist, Downloads, History. By the physical digit key, whatever the layout writes there, and by the numeric keypad |
+| `Ctrl+Tab`, `Ctrl+Shift+Tab` | Next, previous list on the Watchlist |
 | `Ctrl+,` | Settings |
 | `Alt+Left`, `Alt+Right` | History back, forward. Not while a text field has focus: there, Alt (Option on macOS) and the arrows move the caret. Under an open dialog or menu, back closes it and forward does nothing |
 | `Shift+F10` or the Menu key | Options menu of the focused item |

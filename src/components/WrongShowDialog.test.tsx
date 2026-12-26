@@ -7,7 +7,7 @@ import { emit } from '@tauri-apps/api/event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../api/mocks';
 import { catalogFixture, metadataFixture, rematchFixture } from '../api/mocks/catalog';
-import { episodesFixture } from '../api/mocks/engine';
+import { episodesFixture, searchFixture } from '../api/mocks/engine';
 import { playingFixture } from '../api/mocks/player';
 import { scenario, type ScenarioName } from '../api/mocks/scenarios';
 import type { Rematch } from '../api/bindings/Rematch';
@@ -15,6 +15,7 @@ import { usePlayerStore } from '../features/player/store';
 import type { WantedShow } from '../api/bindings/WantedShow';
 import { openApp } from '../test/app';
 import { expectAccessible } from '../test/axe';
+import { pressAndFail, unreadable } from '../test/retry';
 
 afterEach(() => clearMocks());
 
@@ -62,6 +63,27 @@ it('says what the source calls the show and what it was matched to, and gives th
 
   await user.keyboard('{Escape}');
   await waitFor(async () => expect(document.activeElement).toBe(await more()));
+});
+
+it.each([
+  ['Title on AniList', 'catalog_search_metadata', () => metadataFixture, /Second Watch/],
+  ['Title at the source', 'engine_search', () => searchFixture, /Paper Harbour/],
+] as const)('keeps Retry while "%s" is searched again, and then goes on', async (field, command, found, one) => {
+  const read = unreadable();
+  const { user } = open('/show/1', { [command]: read.answer });
+  const inside = await fromTheMenu(user);
+  if (command === 'engine_search') {
+    await user.click(within(inside).getByRole('radio', { name: 'Pick a different source result' }));
+  }
+  await look(user, inside, field, 'keeper');
+
+  await pressAndFail(user, read);
+  read.recover(found);
+  await user.click(within(inside).getByRole('button', { name: 'Retry' }));
+
+  // The button goes with the message, and the focus back to what was searched.
+  expect(await within(inside).findByRole('radio', { name: one })).toBeTruthy();
+  await waitFor(() => expect(document.activeElement).toBe(within(inside).getByRole('textbox', { name: field })));
 });
 
 it('searches AniList when asked to, and records no search', async () => {
@@ -281,7 +303,9 @@ it('moves what was watched along in the browser without a host', async () => {
   await user.click(save(inside));
   await user.click(await within(inside).findByRole('button', { name: 'Move and save' }));
 
-  await waitFor(() => expect(router.state.location.pathname).toBe('/show/2'));
+  // The address changes before the page does: until then the list is the other show's.
+  await screen.findByRole('heading', { level: 1, name: 'The Lantern Keeper: Second Watch' });
+  expect(router.state.location.pathname).toBe('/show/2');
   const list = await screen.findByRole('list', { name: 'Episodes' });
   await waitFor(() => expect(within(list).getAllByRole('listitem')[0].textContent).toContain('Watched'));
 });

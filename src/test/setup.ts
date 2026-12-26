@@ -5,6 +5,7 @@ import { useConnectionStore } from '../app/connection';
 import { startI18n } from '../app/i18n';
 import { useRailStore } from '../components/railStore';
 import { useHomeStore } from '../features/home/home';
+import { useLibraryStore } from '../features/library/store';
 import { usePlayerStore } from '../features/player/store';
 import { useShowStore } from '../features/show/store';
 
@@ -37,4 +38,5 @@ afterEach(() => {
   useConnectionStore.setState(useConnectionStore.getInitialState(), true);
   useHomeStore.setState(useHomeStore.getInitialState(), true);
   useRailStore.setState(useRailStore.getInitialState(), true);
+  useLibraryStore.setState(useLibraryStore.getInitialState(), true);
 });

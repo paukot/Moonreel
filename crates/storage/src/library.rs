@@ -5,7 +5,7 @@
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, SqliteConnection};
+use sqlx::{FromRow, Row, SqliteConnection};
 use ts_rs::TS;
 
 use crate::progress::{put_mark, remove_mark};
@@ -40,6 +40,73 @@ pub struct LibraryEntry {
     pub created_at: i64,
     /// The last change made here, not on a tracker.
     pub updated_at: i64,
+}
+
+/// What the user changes of a show on a list. A field that is left out stays as it is, and
+/// null takes its value away.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, TS)]
+#[ts(export)]
+pub struct LibraryPatch {
+    #[serde(default)]
+    #[ts(optional)]
+    pub status: Option<LibraryStatus>,
+    /// 0 to 100.
+    #[serde(default, with = "present")]
+    #[ts(as = "Option<Option<u32>>", optional)]
+    pub score: Option<Option<u32>>,
+    /// ISO date.
+    #[serde(default, with = "present")]
+    #[ts(as = "Option<Option<String>>", optional)]
+    pub started_on: Option<Option<String>>,
+    #[serde(default, with = "present")]
+    #[ts(as = "Option<Option<String>>", optional)]
+    pub finished_on: Option<Option<String>>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub rewatches: Option<u32>,
+    #[serde(default, with = "present")]
+    #[ts(as = "Option<Option<String>>", optional)]
+    pub notes: Option<Option<String>>,
+}
+
+/// Tells a field that is there, also as null, from one that is left out.
+mod present {
+    use serde::{Deserialize, Deserializer};
+
+    pub fn deserialize<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+    where
+        T: Deserialize<'de>,
+        D: Deserializer<'de>,
+    {
+        Option::deserialize(deserializer).map(Some)
+    }
+}
+
+/// How many shows are on each list.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct LibraryCounts {
+    pub watching: u32,
+    pub planning: u32,
+    pub completed: u32,
+    pub paused: u32,
+    pub dropped: u32,
+}
+
+/// A show on a list, with what the list is sorted by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListedEntry {
+    pub anilist_id: AnilistId,
+    pub entry: LibraryEntry,
+    /// When an episode of it was last played or marked.
+    pub last_watched_at: Option<i64>,
+}
+
+/// One list, the show added last first, and the size of every list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LibraryRows {
+    pub counts: LibraryCounts,
+    pub entries: Vec<ListedEntry>,
 }
 
 /// The settings that decide what a watched episode does to the watchlist.
@@ -87,24 +154,110 @@ impl Database {
         status: LibraryStatus,
         now: i64,
     ) -> Result<(), StorageError> {
+        let patch = LibraryPatch {
+            status: Some(status),
+            ..LibraryPatch::default()
+        };
+        self.change_library_entry(id, &patch, now).await?;
+        Ok(())
+    }
+
+    /// Changes an entry as the user says it. Only a status makes a new one. Whether anything
+    /// changed: the time of the last change is kept for a real one.
+    pub async fn change_library_entry(
+        &self,
+        id: AnilistId,
+        patch: &LibraryPatch,
+        now: i64,
+    ) -> Result<bool, StorageError> {
+        if patch.score.flatten().is_some_and(|score| score > 100) {
+            return Err(StorageError::InvalidEntry { field: "score" });
+        }
         let mut transaction = self.writer()?.begin().await?;
-        match entry(&mut transaction, id).await? {
-            Some(old) if old.status == status => {}
-            Some(old) => {
-                let new = LibraryEntry { status, ..old };
-                put_entry(&mut transaction, id, &new, now).await?;
-            }
-            None => {
-                let progress = counted_on(&mut transaction, id, 0).await?;
-                let new = LibraryEntry {
-                    progress,
-                    ..new_entry(status, now)
-                };
-                put_entry(&mut transaction, id, &new, now).await?;
+        for (field, date) in [
+            ("started_on", &patch.started_on),
+            ("finished_on", &patch.finished_on),
+        ] {
+            if let Some(Some(date)) = date
+                && !is_date(&mut transaction, date).await?
+            {
+                return Err(StorageError::InvalidEntry { field });
             }
         }
+        let old = entry(&mut transaction, id).await?;
+        let mut new = match (&old, patch.status) {
+            (Some(old), status) => LibraryEntry {
+                status: status.unwrap_or(old.status),
+                ..old.clone()
+            },
+            (None, Some(status)) => LibraryEntry {
+                progress: counted_on(&mut transaction, id, 0).await?,
+                ..new_entry(status, now)
+            },
+            (None, None) => return Ok(false),
+        };
+        if let Some(score) = patch.score {
+            new.score = score;
+        }
+        if let Some(date) = &patch.started_on {
+            new.started_on.clone_from(date);
+        }
+        if let Some(date) = &patch.finished_on {
+            new.finished_on.clone_from(date);
+        }
+        if let Some(rewatches) = patch.rewatches {
+            new.rewatches = rewatches;
+        }
+        if let Some(notes) = &patch.notes {
+            new.notes = notes.clone().filter(|notes| !notes.trim().is_empty());
+        }
+        if old.as_ref() == Some(&new) {
+            return Ok(false);
+        }
+        put_entry(&mut transaction, id, &new, now).await?;
         transaction.commit().await?;
-        Ok(())
+        Ok(true)
+    }
+
+    /// The shows of one list, and how many each list has.
+    pub async fn library_list(&self, status: LibraryStatus) -> Result<LibraryRows, StorageError> {
+        // One state of the database for both.
+        let mut reader = self.reader().begin().await?;
+        let mut counts = LibraryCounts::default();
+        let counted: Vec<(LibraryStatus, u32)> =
+            sqlx::query_as("SELECT status, count(*) FROM library_entries GROUP BY status")
+                .fetch_all(&mut *reader)
+                .await?;
+        for (status, count) in counted {
+            *match status {
+                LibraryStatus::Watching => &mut counts.watching,
+                LibraryStatus::Planning => &mut counts.planning,
+                LibraryStatus::Completed => &mut counts.completed,
+                LibraryStatus::Paused => &mut counts.paused,
+                LibraryStatus::Dropped => &mut counts.dropped,
+            } = count;
+        }
+        let rows = sqlx::query(
+            "SELECT l.*, (SELECT max(p.updated_at) FROM watch_progress AS p
+                          WHERE p.anilist_id = l.anilist_id
+                            AND (p.watched OR p.position_s > 0)) AS last_watched_at
+             FROM library_entries AS l WHERE l.status = ?
+             ORDER BY l.created_at DESC, l.anilist_id",
+        )
+        .bind(status)
+        .fetch_all(&mut *reader)
+        .await?;
+        let entries = rows
+            .iter()
+            .map(|row| {
+                Ok(ListedEntry {
+                    anilist_id: AnilistId(row.try_get("anilist_id")?),
+                    entry: LibraryEntry::from_row(row)?,
+                    last_watched_at: row.try_get("last_watched_at")?,
+                })
+            })
+            .collect::<Result<_, sqlx::Error>>()?;
+        Ok(LibraryRows { counts, entries })
     }
 
     /// Takes a show off the watchlist. What was watched of it stays, unless the user wants that
@@ -319,6 +472,15 @@ pub(crate) async fn is_complete(
         Some((Some(_), _)) => Some(false),
         _ => None,
     })
+}
+
+/// Whether the text is a date of the calendar, written as YYYY-MM-DD: SQLite gives a day
+/// that does not exist as another one.
+async fn is_date(connection: &mut SqliteConnection, text: &str) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("SELECT date(?1) IS ?1")
+        .bind(text)
+        .fetch_one(connection)
+        .await
 }
 
 /// The user's own day at a time, not the one of UTC.

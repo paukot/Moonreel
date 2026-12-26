@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Keeps a show on a list: the status is on the button, its menu changes it (docs/02, Show
 // page).
-import { Bookmark, ChevronDown, Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { Bookmark, ChevronDown, Plus, Star, Trash2 } from 'lucide-react';
+import { useState, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LibraryState } from '../api/bindings/LibraryState';
 import type { LibraryStatus } from '../api/bindings/LibraryStatus';
 import { LIST_STATUSES } from '../features/show/facts';
+import { RemoveDialog } from './RemoveDialog';
 import { Button } from './ui/Button';
-import { Checkbox } from './ui/Checkbox';
-import { Dialog, DialogClose } from './ui/Dialog';
 import { Menu, MenuItem, MenuRadioGroup, MenuRadioItem } from './ui/Menu';
 import { Spinner } from './ui/Spinner';
 
@@ -19,6 +18,8 @@ export function WatchlistButton({
   busy,
   onStatus,
   onRemove,
+  onScore,
+  ref,
 }: {
   /** The show's title, named when it is asked whether to remove it. */
   title: string;
@@ -28,17 +29,20 @@ export function WatchlistButton({
   busy?: boolean;
   onStatus: (status: LibraryStatus) => void;
   onRemove: (forgetProgress: boolean) => void;
+  /** Opens "Score and dates". */
+  onScore?: () => void;
+  /** The button, for the focus to come back to. */
+  ref?: Ref<HTMLButtonElement>;
 }) {
-  const { t } = useTranslation(['show', 'common']);
+  const { t } = useTranslation(['show', 'library', 'common']);
   const [removing, setRemoving] = useState(false);
-  const [forget, setForget] = useState(false);
 
   return (
     <>
       <Menu
         trigger={
           // Not `loading`, which would hide what is being waited for.
-          <Button aria-busy={busy || undefined} icon={busy ? <Spinner /> : entry ? <Bookmark /> : <Plus />}>
+          <Button ref={ref} aria-busy={busy || undefined} icon={busy ? <Spinner /> : entry ? <Bookmark /> : <Plus />}>
             {busy ? t('watchlist.identifying') : entry ? t(LIST_STATUSES[entry.status]) : t('watchlist.add')}
             <ChevronDown />
           </Button>
@@ -56,39 +60,19 @@ export function WatchlistButton({
           ))}
         </MenuRadioGroup>
         {entry && (
-          <MenuItem
-            icon={<Trash2 />}
-            onClick={() => {
-              setForget(false);
-              setRemoving(true);
-            }}
-          >
-            {t('watchlist.remove')}
-          </MenuItem>
+          <>
+            {onScore && (
+              <MenuItem icon={<Star />} onClick={onScore}>
+                {t('library:menu.score')}
+              </MenuItem>
+            )}
+            <MenuItem icon={<Trash2 />} onClick={() => setRemoving(true)}>
+              {t('watchlist.remove')}
+            </MenuItem>
+          </>
         )}
       </Menu>
-      <Dialog
-        open={removing}
-        onOpenChange={setRemoving}
-        title={t('watchlist.remove_title')}
-        actions={
-          <>
-            <DialogClose render={<Button />}>{t('common:cancel')}</DialogClose>
-            <Button
-              variant="danger"
-              onClick={() => {
-                setRemoving(false);
-                onRemove(forget);
-              }}
-            >
-              {t('watchlist.remove')}
-            </Button>
-          </>
-        }
-      >
-        <p>{t('watchlist.remove_body', { title })}</p>
-        <Checkbox label={t('watchlist.forget')} checked={forget} onChange={setForget} />
-      </Dialog>
+      <RemoveDialog title={title} open={removing} onOpenChange={setRemoving} onRemove={onRemove} />
     </>
   );
 }

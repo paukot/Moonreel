@@ -3,11 +3,12 @@
 //! The watchlist and the watched marks, as the page changes them. The rules are those of the
 //! database (docs/07-data-and-storage.md, Rules the schema cannot express).
 
+use moonreel_catalog::LibraryList;
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{AnilistId, EpisodeNumber};
 use moonreel_common::time::unix_now;
-use moonreel_storage::{LibraryRules, LibraryStatus};
-use serde::{Deserialize, Serialize};
+use moonreel_storage::{LibraryPatch, LibraryRules, LibraryStatus};
+use serde::Deserialize;
 use tauri::{AppHandle, State};
 use ts_rs::TS;
 
@@ -19,18 +20,10 @@ use crate::state::AppState;
 #[path = "library_test.rs"]
 mod library_test;
 
-/// A show on a list, as its page shows it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-#[ts(export)]
-pub struct LibraryState {
-    pub status: LibraryStatus,
-    /// The number trackers show.
-    pub progress: u32,
-}
-
+/// Which list `library_list` reads.
 #[derive(Debug, Clone, Copy, Deserialize, TS)]
 #[ts(export)]
-pub struct LibraryPatch {
+pub struct LibraryFilter {
     pub status: LibraryStatus,
 }
 
@@ -41,15 +34,18 @@ pub struct RemoveOptions {
     pub forget_progress: bool,
 }
 
+pub async fn list(state: &AppState, filter: LibraryFilter) -> Result<LibraryList, CommandError> {
+    Ok(state.catalog()?.library(filter.status).await?)
+}
+
+/// Whether anything changed.
 pub async fn set_entry(
     state: &AppState,
     id: AnilistId,
-    patch: LibraryPatch,
-) -> Result<(), CommandError> {
+    patch: &LibraryPatch,
+) -> Result<bool, CommandError> {
     let database = state.database()?;
-    Ok(database
-        .set_library_status(id, patch.status, unix_now())
-        .await?)
+    Ok(database.change_library_entry(id, patch, unix_now()).await?)
 }
 
 pub async fn remove(
@@ -58,9 +54,13 @@ pub async fn remove(
     options: RemoveOptions,
 ) -> Result<(), CommandError> {
     let database = state.database()?;
-    Ok(database
+    database
         .remove_from_library(id, options.forget_progress)
-        .await?)
+        .await?;
+    if options.forget_progress {
+        state.marks_cleared(Some(id));
+    }
+    Ok(())
 }
 
 /// Whether anything changed.
@@ -77,6 +77,15 @@ pub async fn set_watched(
         .await?)
 }
 
+/// The watchlist: one list, and how many shows each has.
+#[tauri::command]
+pub async fn library_list(
+    state: State<'_, AppState>,
+    filter: LibraryFilter,
+) -> Result<LibraryList, CommandError> {
+    guarded(list(&state, filter)).await
+}
+
 #[tauri::command]
 pub async fn library_set_entry(
     app: AppHandle,
@@ -85,8 +94,9 @@ pub async fn library_set_entry(
     patch: LibraryPatch,
 ) -> Result<(), CommandError> {
     guarded(async {
-        set_entry(&state, anilist_id, patch).await?;
-        library_changed(&app, anilist_id);
+        if set_entry(&state, anilist_id, &patch).await? {
+            library_changed(&app, anilist_id);
+        }
         Ok(())
     })
     .await

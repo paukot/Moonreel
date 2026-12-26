@@ -12,10 +12,14 @@ export type InputProps = Omit<ComponentProps<typeof BaseInput>, 'className'> & {
   /** Says what is wrong and what to do. Its presence marks the field invalid. */
   error?: string;
   icon?: ReactNode;
+  /** Makes it a box of so many lines, for text of more than one. */
+  lines?: number;
+  /** What the field wants, said below it. */
+  hint?: string;
   className?: string;
 };
 
-export function Input({ label, hideLabel, error, icon, className, disabled, ...props }: InputProps) {
+export function Input({ label, hideLabel, error, icon, lines, hint, className, disabled, ...props }: InputProps) {
   return (
     <Field.Root invalid={error !== undefined} disabled={disabled} className={cn('flex flex-col gap-1', className)}>
       <Field.Label className={cn('text-label text-text-secondary', hideLabel && 'sr-only')}>{label}</Field.Label>
@@ -23,14 +27,17 @@ export function Input({ label, hideLabel, error, icon, className, disabled, ...p
         {icon && <span className="pointer-events-none absolute start-3 flex">{icon}</span>}
         <BaseInput
           {...props}
+          render={lines ? <textarea rows={lines} /> : undefined}
           className={cn(
-            'h-9 w-full rounded-md border border-control-border bg-surface-1 px-3 text-body text-text placeholder:text-text-muted controller:h-12',
+            'w-full rounded-md border border-control-border bg-surface-1 px-3 text-body text-text placeholder:text-text-muted',
+            lines ? 'resize-y py-2' : 'h-9 controller:h-12',
             'hover:border-text-muted data-disabled:border-border data-disabled:text-text-disabled',
             'data-invalid:border-danger',
             icon && 'ps-10',
           )}
         />
       </span>
+      {hint && <Field.Description className="text-caption text-text-muted">{hint}</Field.Description>}
       <Field.Error
         match={error !== undefined}
         role="alert"

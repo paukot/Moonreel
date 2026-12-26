@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { expectAccessible } from '../test/axe';
 import { ListSize } from './listSize';
 import { VirtualRows } from './VirtualRows';
+
+afterEach(() => vi.restoreAllMocks());
 
 const items = Array.from({ length: 200 }, (_, at) => `Item ${at + 1}`);
 
@@ -34,6 +36,29 @@ it('puts as many cards in a row as fit', () => {
   // Four of 148 with gaps of 16 fit in 640, and the rows are counted by cards.
   expect((drawn()[0].parentElement as HTMLElement).children).toHaveLength(4);
   expect(drawn()[4].getAttribute('aria-posinset')).toBe('5');
+});
+
+it('guesses the rows of a grid it has not drawn by the card it has drawn', () => {
+  // A card wider and taller than the usual one, as in the controller size. There is no layout
+  // here, so it is said what each element measures.
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.getAttribute('role') === 'list' ? 640 : 184;
+  });
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(350);
+  // And the room of the scroll area around the list.
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400);
+
+  render(
+    <main>
+      <VirtualRows label="Items" items={items} keyOf={(item) => item} rowHeight={298} gap={16} cardWidth={148}>
+        {(item) => <button type="button">{item}</button>}
+      </VirtualRows>
+    </main>,
+  );
+
+  // 67 rows of three cards, and the gaps between them.
+  const list = screen.getByRole('list', { name: 'Items' });
+  expect(list.style.height).toBe(`${67 * 350 + 66 * 16}px`);
 });
 
 it('brings a card of a grid that takes the focus into view, and leaves a row of a list to the browser', () => {

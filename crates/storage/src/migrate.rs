@@ -41,6 +41,11 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         sql: include_str!("../migrations/0004_library.sql"),
         foreign_keys_off: false,
     },
+    Migration {
+        version: 5,
+        sql: include_str!("../migrations/0005_history_mode.sql"),
+        foreign_keys_off: false,
+    },
 ];
 
 pub(crate) fn latest(migrations: &[Migration]) -> u32 {

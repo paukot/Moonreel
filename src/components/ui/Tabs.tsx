@@ -1,29 +1,44 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import type { ReactNode } from 'react';
+import { cn } from './cn';
 
-/** Underlined tabs for parts of one page. `children` are what the current one shows. */
+const variants = {
+  underline: {
+    list: 'gap-x-1 border-b border-border',
+    tab: '-mb-px border-b-2 border-transparent px-3 text-text-secondary hover:text-text data-active:border-accent data-active:text-text',
+  },
+  /** For filtering by a status. */
+  pill: {
+    list: 'gap-2',
+    tab: 'rounded-full bg-surface-2 px-4 text-text-secondary hover:bg-surface-3 hover:text-text data-active:bg-selected data-active:text-text',
+  },
+};
+
+/** Tabs for parts of one page. `children` are what the current one shows. */
 export function Tabs({
   label,
   tabs,
   value,
   onChange,
+  variant = 'underline',
   children,
 }: {
   label: string;
-  tabs: readonly { value: string; label: string }[];
+  tabs: readonly { value: string; label: ReactNode }[];
   value: string;
   onChange: (value: string) => void;
+  variant?: keyof typeof variants;
   children: ReactNode;
 }) {
   return (
     <BaseTabs.Root value={value} onValueChange={(next) => onChange(next as string)} className="flex flex-col gap-2">
-      <BaseTabs.List aria-label={label} className="flex flex-wrap gap-x-1 border-b border-border">
+      <BaseTabs.List aria-label={label} className={cn('flex flex-wrap', variants[variant].list)}>
         {tabs.map((tab) => (
           <BaseTabs.Tab
             key={tab.value}
             value={tab.value}
-            className="-mb-px min-h-9 border-b-2 border-transparent px-3 text-label text-text-secondary select-none hover:text-text data-active:border-accent data-active:text-text controller:min-h-12"
+            className={cn('min-h-9 text-label select-none controller:min-h-12', variants[variant].tab)}
           >
             {tab.label}
           </BaseTabs.Tab>

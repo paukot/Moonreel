@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The routes of docs/02-screens-and-flows.md.
 import { Navigate, type RouteObject } from 'react-router';
+import { HistoryScreen } from '../screens/history/HistoryScreen';
 import { HomeScreen } from '../screens/home/HomeScreen';
 import {
   DownloadLibraryScreen,
   DownloadQueueScreen,
-  HistoryScreen,
   PlayerScreen,
   SettingsScreen,
   SetupScreen,
-  WatchlistScreen,
 } from '../screens/placeholders';
 import { SearchScreen } from '../screens/search/SearchScreen';
 import { ShowScreen } from '../screens/show/ShowScreen';
+import { WatchlistScreen } from '../screens/watchlist/WatchlistScreen';
 import { Root } from './Root';
 import { ScreenError } from './ScreenError';
 import { Shell } from './Shell';

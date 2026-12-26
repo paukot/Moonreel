@@ -5,6 +5,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
 import { commands } from '../../api/commands';
+import { useHeldError } from '../../components/useHeldError';
 import { useCatalogRefresh } from '../catalog/useCatalogRefresh';
 
 const homeLocalQuery = queryOptions({
@@ -68,7 +69,8 @@ export function useListings() {
     // Both halves: what a list says of a show is also on the cards of what is on this computer.
     cached: ['catalog_home'],
   });
-  const failed = refresh.failed ?? (data ? null : listings.error);
+  const held = useHeldError(listings);
+  const failed = refresh.failed ?? (data ? null : held);
   return {
     data,
     failed,

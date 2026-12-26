@@ -14,6 +14,7 @@ import { settingsFixture } from '../../api/mocks/settings';
 import { usePlayerStore } from '../../features/player/store';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
+import { pressAndFail, unreadable } from '../../test/retry';
 
 afterEach(() => clearMocks());
 
@@ -202,6 +203,36 @@ it('says what failed and tries again when told to', async () => {
   await user.click(screen.getByRole('button', { name: 'Retry' }));
 
   expect(await rows()).toHaveLength(4);
+});
+
+const episodesHeading = () => screen.getByRole('heading', { level: 2, name: 'Episodes' });
+
+it('keeps Retry while the episodes are asked for again, and then goes on to the list', async () => {
+  const read = unreadable();
+  installMocks({ engine_episodes: read.answer });
+  const user = userEvent.setup();
+  openApp('/show/1');
+
+  await pressAndFail(user, read);
+  read.recover(() => episodesFixture);
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
+
+  expect(await rows()).toHaveLength(4);
+  await waitFor(() => expect(document.activeElement).toBe(episodesHeading()));
+});
+
+it('keeps Retry while a list that could not be refreshed is asked for again', async () => {
+  const read = unreadable();
+  read.recover(() => episodesFixture);
+  installMocks({ engine_episodes: read.answer });
+  const user = userEvent.setup();
+  openApp('/show/1');
+  await rows();
+  read.hang();
+  await user.click(screen.getByRole('button', { name: 'Refresh the episode list' }));
+  await read.end();
+
+  await pressAndFail(user, read);
 });
 
 it('leads back to search for a show whose local ID is gone', async () => {

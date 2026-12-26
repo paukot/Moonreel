@@ -7,7 +7,9 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { AnilistId } from '../../api/bindings/AnilistId';
+import type { CommandError } from '../../api/bindings/CommandError';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
+import type { LibraryPatch } from '../../api/bindings/LibraryPatch';
 import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
 import type { WantedShow } from '../../api/bindings/WantedShow';
 import { commands } from '../../api/commands';
@@ -52,29 +54,38 @@ export function useShowActions(show: WantedShow) {
     else void navigate(showPath(show), { state: { checkMatch: true } });
   }
 
-  async function keep(change: (id: AnilistId) => Promise<unknown>): Promise<void> {
+  /** Nothing once it is kept. Else why not, and `tell` says so by a toast. */
+  async function attempt(change: (id: AnilistId) => Promise<unknown>) {
     try {
       await change(await identified());
     } catch (error) {
       const failed = toIpcError(error);
-      const { title, body } = errorText(failed);
-      // The toast stays until it is dismissed, so its button works from wherever it is pressed.
-      const action =
-        failed.code === 'catalog.not_identified'
-          ? {
-              label: t('match_to_anilist'),
-              onClick: () => {
-                toastManager.close(toast);
-                match();
-              },
-            }
-          : undefined;
-      const toast: string = showToast({ level: 'danger', title, message: body, action });
+      return { error: failed, tell: () => tell(failed) };
     }
+  }
+
+  const keep = async (change: (id: AnilistId) => Promise<unknown>) => (await attempt(change))?.tell();
+
+  function tell(failed: CommandError) {
+    const { title, body } = errorText(failed);
+    // The toast stays until it is dismissed, so its button works from wherever it is pressed.
+    const action =
+      failed.code === 'catalog.not_identified'
+        ? {
+            label: t('match_to_anilist'),
+            onClick: () => {
+              toastManager.close(toast);
+              match();
+            },
+          }
+        : undefined;
+    const toast: string = showToast({ level: 'danger', title, message: body, action });
   }
 
   return {
     identifying,
+    /** For a dialog, which has a better place than a toast to say why not. */
+    change: (patch: LibraryPatch) => attempt((id) => commands.library_set_entry(id, patch)),
     setStatus: (status: LibraryStatus) => void keep((id) => commands.library_set_entry(id, { status })),
     remove: (forgetProgress: boolean) =>
       void keep((id) => commands.library_remove(id, { forget_progress: forgetProgress })),

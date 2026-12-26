@@ -15,6 +15,8 @@ import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
 import { useEngineStatus, useSettings } from '../../app/queries';
 import { LoadError } from '../../components/LoadError';
+import { useHeldError } from '../../components/useHeldError';
+import { useFocusAfter } from '../../components/useHeldFocus';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -25,6 +27,7 @@ import { RadioGroup } from '../../components/ui/RadioGroup';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { showToast } from '../../components/ui/toasts';
 import { Waiting } from '../../components/Waiting';
+import { ScoreDatesDialog } from '../../components/ScoreDatesDialog';
 import { WatchlistButton } from '../../components/WatchlistButton';
 import { WrongShowDialog } from '../../components/WrongShowDialog';
 import { useCatalogRefresh } from '../../features/catalog/useCatalogRefresh';
@@ -111,17 +114,23 @@ function Show({ show }: { show: WantedShow }) {
   const [openings, setOpenings] = useState(0);
   const opener = useRef<HTMLElement | null>(null);
   const more = useRef<HTMLButtonElement>(null);
-  const wrongShow = useCallback((from: HTMLElement | null) => {
-    opener.current = from;
-    setOpenings((made) => made + 1);
-    setMatching(true);
-  }, []);
+  const wrongShow = useCallback(
+    (from: HTMLElement | null) => {
+      opener.current = from;
+      setOpenings((made) => made + 1);
+      setMatching(true);
+    },
+    [setMatching],
+  );
   // What is said of the show may outlive this page, and asks whichever page of it is on screen.
   useEffect(() => {
     useShowStore.setState({ page: { show: id, askMatch: () => wrongShow(more.current) } });
     return () => useShowStore.setState({ page: null });
   }, [id, wrongShow]);
   const actions = useShowActions(show);
+  // Each opening is a form of its own, with nothing left of an earlier one.
+  const [scoring, setScoring] = useState({ open: false, openings: 0 });
+  const watchlist = useRef<HTMLButtonElement>(null);
   const loaded = episodes.data !== undefined;
   // Listing them may have needed a search for the show's address, which nothing tells of. The
   // show is read again for it once, as one may have none.
@@ -149,7 +158,11 @@ function Show({ show }: { show: WantedShow }) {
   // A show that neither a search nor AniList has named yet, such as a related one.
   const unnamed = catalog.data && !info && !catalog.data.title && catalog.data.stale && !listing.isFetchedAfterMount;
   const notRefreshed = scope !== 'all' || refresh.variables === mode ? refresh.error : null;
-  const failed = notRefreshed ?? (episodes.data ? null : episodes.error);
+  const asked = JSON.stringify(key);
+  const heldRefresh = useHeldError({ error: notRefreshed, data: refresh.data, isFetching: refresh.isPending }, asked);
+  const heldList = useHeldError(episodes, asked);
+  const failed = heldRefresh ?? (episodes.data ? null : heldList);
+  const holdingRetry = useFocusAfter(() => list.current?.querySelector<HTMLElement>('#episodes'));
   // One run against the source at a time, whichever control asks.
   const refreshList = () => {
     if (!refresh.isPending && !episodes.isFetching) refresh.mutate(mode);
@@ -190,11 +203,14 @@ function Show({ show }: { show: WantedShow }) {
     // Nothing has failed: there is nothing yet.
     <p className="text-text-secondary">{errorText(toIpcError(failed)).body}</p>
   ) : failed ? (
-    <LoadError
-      error={failed}
-      // What failed is what is done again, a refresh past the cache too.
-      onAction={() => (notRefreshed ? refresh.mutate(mode) : void episodes.refetch())}
-    />
+    <div {...holdingRetry}>
+      <LoadError
+        error={failed}
+        busy={refresh.isPending || episodes.isFetching}
+        // What failed is what is done again, a refresh past the cache too.
+        onAction={() => (notRefreshed ? refresh.mutate(mode) : void episodes.refetch())}
+      />
+    </div>
   ) : !episodes.data ? (
     <Waiting>
       {Array.from({ length: 5 }, (_, at) => (
@@ -266,6 +282,8 @@ function Show({ show }: { show: WantedShow }) {
           <div className="flex flex-wrap items-center gap-2">
             <Primary episodes={episodes.data} saved={catalog.data?.episodes ?? []} onPlay={start} />
             <WatchlistButton
+              ref={watchlist}
+              onScore={() => setScoring(({ openings }) => ({ open: true, openings: openings + 1 }))}
               title={title}
               entry={catalog.data?.library ?? null}
               busy={actions.identifying}
@@ -333,6 +351,18 @@ function Show({ show }: { show: WantedShow }) {
       />
 
       {info && info.relations.length > 0 && <Related relations={info.relations} language={language} />}
+
+      {catalog.data?.library && scoring.openings > 0 && (
+        <ScoreDatesDialog
+          key={scoring.openings}
+          open={scoring.open}
+          onOpenChange={(open) => setScoring((before) => ({ ...before, open }))}
+          title={title}
+          entry={catalog.data.library}
+          onSave={actions.change}
+          returnFocus={() => watchlist.current}
+        />
+      )}
 
       {catalog.data && (
         <WrongShowDialog

@@ -18,14 +18,19 @@ mod shows;
 mod skip_times;
 mod sources;
 
-pub use continue_watching::{Airing, ContinueEpisode, ContinueShow};
+pub use continue_watching::{Airing, ContinueEpisode, ContinueShow, UpNext};
 pub use database::Database;
 pub use error::StorageError;
 pub use identity::Word;
 pub use images::CachedImage;
-pub use library::{LibraryEntry, LibraryRules, LibraryStatus};
+pub use library::{
+    LibraryCounts, LibraryEntry, LibraryPatch, LibraryRows, LibraryRules, LibraryStatus,
+    ListedEntry,
+};
 pub use packs::{HealthRow, PackRow};
-pub use progress::{EpisodeProgress, HistoryEvent, HistoryScope, Position};
+pub use progress::{
+    EpisodeProgress, HistoryCursor, HistoryEvent, HistoryRow, HistoryScope, Position,
+};
 pub use shows::{Picture, Relation, ShowData, StoredShow};
 pub use skip_times::{SegmentKind, StoredSegment};
 pub use sources::{Guess, GuessOutcome, StoredSource};
