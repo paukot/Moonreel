@@ -37,17 +37,19 @@ const WORDS = {
 } satisfies Record<SegmentKind, unknown>;
 
 /**
- * For a button that takes the focus, or the place, of the one that was pressed. The second click
- * of a double click and the repeats of a held key belong to that press, not to this button.
+ * For a button that takes the focus of the one that was pressed: the repeats of a held key belong
+ * to that press. Enter alone clicks with every repeat, and Tab, held, has to go on.
  */
+const ignoreHeldEnter = (event: KeyboardEvent) => {
+  if (event.repeat && event.key === 'Enter') event.preventDefault();
+};
+
+/** For one that takes its place too, where the second click of a double click lands. */
 const ownPress = (act: () => void) => ({
   onClick: (event: MouseEvent) => {
     if (event.detail <= 1) act();
   },
-  onKeyDown: (event: KeyboardEvent) => {
-    // Enter alone clicks with every repeat. Tab, held, has to go on.
-    if (event.repeat && event.key === 'Enter') event.preventDefault();
-  },
+  onKeyDown: ignoreHeldEnter,
 });
 
 export interface NowPlayingBarProps {
@@ -189,6 +191,7 @@ function Controls(props: NowPlayingBarProps) {
           label={t(snapshot.paused ? 'bar.play' : 'bar.pause')}
           icon={snapshot.paused ? <Play /> : <Pause />}
           onClick={() => onCommand('toggle_pause')}
+          onKeyDown={ignoreHeldEnter}
         />
         <IconButton
           label={t('bar.next')}

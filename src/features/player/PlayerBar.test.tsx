@@ -333,6 +333,20 @@ it('keeps the focus in the bar when the offer goes from under it', async () => {
   await waitFor(() => expect(document.activeElement).toBe(press('Pause')));
 });
 
+it('does not toggle pause with the key that skipped the intro and is still held', async () => {
+  const { sent } = await offered();
+  press('Skip intro').focus();
+  await tell({ segments: [intro] });
+  await waitFor(() => expect(document.activeElement).toBe(press('Pause')));
+
+  // A key that is not prevented clicks the button it is on.
+  expect(fireEvent.keyDown(press('Pause'), { key: 'Enter', repeat: true })).toBe(false);
+  expect(fireEvent.keyDown(press('Pause'), { key: 'Enter' })).toBe(true);
+  // Quick clicks on Pause itself all count.
+  fireEvent.click(press('Pause'), { detail: 2 });
+  expect(sent()).toEqual(['toggle_pause']);
+});
+
 it('gives the focus to Play now when skipping has ended the episode', async () => {
   await offered();
 
