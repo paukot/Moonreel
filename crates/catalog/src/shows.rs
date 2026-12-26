@@ -150,7 +150,7 @@ impl Catalog {
     }
 
     /// Asks about the shows that are not described: at once, after shows have been added, and
-    /// when AniList is reached again. It does not end, and it is for one task, so that the same
+    /// when AniList answers again after a request that failed. It does not end, and it is for one task, so that the same
     /// is never asked twice at once. `told` is called when the lists show something else.
     pub async fn keep_described(&self, told: impl Fn()) {
         loop {
@@ -159,7 +159,7 @@ impl Catalog {
             }
             tokio::select! {
                 () = self.added.notified() => {}
-                () = self.anilist.returned() => {}
+                () = self.anilist.recovered() => {}
             }
         }
     }

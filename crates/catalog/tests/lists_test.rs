@@ -187,6 +187,45 @@ async fn shows_that_could_not_be_asked_for_are_asked_for_when_anilist_is_reached
 }
 
 #[tokio::test]
+async fn shows_that_anilist_failed_over_are_asked_for_after_its_next_answer() {
+    let world = World::new().await;
+    // One show more than a request names, and AniList fails at the second request.
+    for id in 1..=51 {
+        imported(&world, id).await;
+    }
+    let first = ResponseTemplate::new(200)
+        .set_body_json(json!({ "data": { "Page": { "media": [media(1)] } } }));
+    for response in [first, ResponseTemplate::new(500)] {
+        Mock::given(method("POST"))
+            .respond_with(response)
+            .up_to_n_times(1)
+            .mount(&world.server)
+            .await;
+    }
+    world
+        .answers(json!({ "GenreCollection": [], "Page": { "media": [media(51)] } }))
+        .await;
+    let (tell, mut told) = unbounded_channel();
+
+    let back = async {
+        // The first page has come, and the pass has ended at the second.
+        told.recv().await.unwrap();
+        // Another request is answered.
+        world.catalog.check_connection().await.unwrap();
+        told.recv().await.unwrap();
+    };
+    tokio::select! {
+        () = world.catalog.keep_described(move || { let _ = tell.send(()); }) => {}
+        () = back => {}
+    }
+
+    assert!(world.database.show(AnilistId(51)).await.unwrap().is_some());
+    // AniList was reached all along, so the banner had nothing to say.
+    let reach = world.catalog.reach();
+    assert!(*reach.borrow());
+}
+
+#[tokio::test]
 async fn shows_added_while_others_are_asked_about_are_asked_about_next() {
     let world = World::new().await;
     imported(&world, 1).await;

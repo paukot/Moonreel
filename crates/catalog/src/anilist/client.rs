@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use moonreel_common::http::{HttpError, Response, StatusCode, header};
@@ -39,8 +40,10 @@ pub struct AnilistClient {
     deadline: Option<Instant>,
     /// Shared by every copy of the client.
     reach: watch::Sender<bool>,
-    /// Told when a request gets through after one that did not.
-    returned: Arc<Notify>,
+    /// Set by a request that failed, until one is answered again.
+    failed: Arc<AtomicBool>,
+    /// Told when that happens.
+    recovered: Arc<Notify>,
 }
 
 /// What AniList said about some IDs. It has none of those that are missing here.
@@ -93,7 +96,8 @@ impl AnilistClient {
             limiter,
             deadline: None,
             reach: watch::Sender::new(true),
-            returned: Arc::default(),
+            failed: Arc::default(),
+            recovered: Arc::default(),
         }
     }
 
@@ -103,10 +107,10 @@ impl AnilistClient {
         self.reach.subscribe()
     }
 
-    /// Completes when AniList is reached after a request that did not get there, also when that
-    /// was before the call. For one waiter.
-    pub async fn returned(&self) {
-        self.returned.notified().await;
+    /// Completes when AniList answers a request after one that failed, whether it did not get
+    /// there or got no answer to use. Also when that was before the call. For one waiter.
+    pub async fn recovered(&self) {
+        self.recovered.notified().await;
     }
 
     /// The same client for answers that are of no use after `deadline`. While AniList has asked
@@ -231,9 +235,29 @@ impl AnilistClient {
         self.limiter.held_for()
     }
 
-    /// Sends a query. A request that AniList refuses as one too many goes out once more, after
-    /// the wait it names.
+    /// Sends a query, and notes whether it failed.
     async fn ask<T: DeserializeOwned>(
+        &self,
+        query: &str,
+        variables: Value,
+        priority: Priority,
+    ) -> Result<T, CatalogError> {
+        let answer = self.answered(query, variables, priority).await;
+        match &answer {
+            // Also that it has no show of an ID is an answer.
+            Ok(_) | Err(CatalogError::NotFound) => {
+                if self.failed.swap(false, Ordering::Relaxed) {
+                    self.recovered.notify_one();
+                }
+            }
+            Err(_) => self.failed.store(true, Ordering::Relaxed),
+        }
+        answer
+    }
+
+    /// The answer to a query. A request that AniList refuses as one too many goes out once
+    /// more, after the wait it names.
+    async fn answered<T: DeserializeOwned>(
         &self,
         query: &str,
         variables: Value,
@@ -280,10 +304,7 @@ impl AnilistClient {
             .json(body);
         let sent = request.send().await;
         // Any answer says that AniList was reached, also one that is an error.
-        let reached_before = self.reach.send_replace(sent.is_ok());
-        if sent.is_ok() && !reached_before {
-            self.returned.notify_one();
-        }
+        self.reach.send_replace(sent.is_ok());
         sent.map_err(|error| network(error.into()))
     }
 }
