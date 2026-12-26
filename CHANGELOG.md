@@ -15,6 +15,10 @@ needs mpv.
 - Go to the next or previous episode, or let the next one start by itself after a countdown.
 - Control playback from a bar below every screen: pause, seek, volume, subtitles, speed and
   quality.
+- Skip the intro, the outro or a recap with one press, in the bar or with Tab in mpv, for episodes
+  whose times AniSkip knows. The seek bar shows where they are.
+- The media keys and the desktop's media controls work with what plays: they show the show, the
+  episode and the poster, and can pause, seek and go to the next episode.
 - When a stream breaks off, Moonreel looks it up again and goes on at the same place.
 - A show's page has its poster and its title from AniList. Both are kept, so they are there
   without a connection too, and the page says how old they are when they could not be renewed.
