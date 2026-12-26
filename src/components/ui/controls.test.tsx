@@ -2,7 +2,7 @@
 // The primitives that hold a value or open something.
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, it, vi } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { expectAccessible } from '../../test/axe';
 import { Button } from './Button';
 import { Checkbox } from './Checkbox';
@@ -83,4 +83,35 @@ it('opens a popover from its trigger, and gives the focus back on Escape', async
   await user.keyboard('{Escape}');
 
   await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+});
+
+it('counts each key press from what was asked for, until the value moves', async () => {
+  const onCommit = vi.fn();
+  const user = userEvent.setup();
+  const seek = (value: number) => <Slider label="Seek" value={value} max={90} onCommit={onCommit} />;
+  const { rerender } = render(seek(10));
+  const slider = screen.getByRole('slider', { name: 'Seek' }) as HTMLInputElement;
+
+  slider.focus();
+  await user.keyboard('{ArrowRight>3/}');
+
+  expect(onCommit.mock.calls).toEqual([[11], [12], [13]]);
+  expect(slider.value).toBe('13');
+  rerender(seek(20));
+  expect(slider.value).toBe('20');
+});
+
+it('leaves Alt and the arrows to the history', async () => {
+  const onCommit = vi.fn();
+  const heard = vi.fn();
+  window.addEventListener('keydown', heard);
+  onTestFinished(() => window.removeEventListener('keydown', heard));
+  const user = userEvent.setup();
+  render(<Slider label="Seek" value={10} max={90} onCommit={onCommit} />);
+
+  screen.getByRole('slider', { name: 'Seek' }).focus();
+  await user.keyboard('{Alt>}{ArrowLeft}{/Alt}');
+
+  expect(heard.mock.calls.map(([event]) => (event as KeyboardEvent).key)).toContain('ArrowLeft');
+  expect(onCommit).not.toHaveBeenCalled();
 });

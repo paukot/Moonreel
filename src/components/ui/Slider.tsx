@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Slider as BaseSlider } from '@base-ui/react/slider';
+import type { BaseUIEvent } from '@base-ui/react/types';
 import { useState } from 'react';
 import { cn } from './cn';
 
@@ -12,23 +13,29 @@ export interface SliderProps {
   valueText?: (value: number) => string;
   /** For a seek bar: how far it is loaded, from 0 to `max`. */
   buffered?: number;
-  /** Once a drag or a key press is over. Until then the thumb moves and nothing is asked. */
+  /**
+   * Once a drag or a key press is over. Until then the thumb moves and nothing is asked. After
+   * it, the thumb stays at what was asked for until `value` moves.
+   */
   onCommit: (value: number) => void;
   disabled?: boolean;
   className?: string;
 }
 
 export function Slider({ label, value, max, valueText, buffered, onCommit, disabled, className }: SliderProps) {
-  const [dragged, setDragged] = useState<number>();
+  // Shown in place of `value`: a drag, then what was asked for while the answer is on its way.
+  const [own, setOwn] = useState<{ to: number; from?: number }>();
+  // Said during the render, so that the old value is not drawn once more.
+  if (own?.from !== undefined && own.from !== value) setOwn(undefined);
 
   return (
     <BaseSlider.Root
-      value={dragged ?? value}
+      value={own?.to ?? value}
       max={max}
       disabled={disabled}
-      onValueChange={(next) => setDragged(next as number)}
+      onValueChange={(next) => setOwn({ to: next as number })}
       onValueCommitted={(next) => {
-        setDragged(undefined);
+        setOwn({ to: next as number, from: value });
         onCommit(next as number);
       }}
       className={cn('min-w-0', className)}
@@ -46,6 +53,11 @@ export function Slider({ label, value, max, valueText, buffered, onCommit, disab
           <BaseSlider.Thumb
             getAriaLabel={() => label}
             getAriaValueText={valueText ? (_, now) => valueText(now) : undefined}
+            // Alt and the arrows go through the history (docs/14): the thumb lets them pass.
+            onKeyDown={(event) => {
+              // Base UI hands its own event here, which the prop's type does not say.
+              if (event.altKey) (event as BaseUIEvent<typeof event>).preventBaseUIHandler();
+            }}
             className="size-3 rounded-full bg-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus"
           />
         </BaseSlider.Track>
