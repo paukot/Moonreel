@@ -117,7 +117,10 @@ function Show({ show }: { show: WantedShow }) {
   const title = catalog.data?.title || t('untitled');
   const info = catalog.data?.info;
   // What is cached is shown where there is any, and then only its age is told.
-  const unrefreshed = catalog.data?.stale ? (listing.data ?? null) : null;
+  // The answer of an earlier visit is still held until this one has its own, and says nothing
+  // about now.
+  const answer = listing.isFetchedAfterMount ? (listing.data ?? null) : null;
+  const unrefreshed = catalog.data?.stale ? answer : null;
   const unlisted = info ? null : unrefreshed;
   const updated = info && unrefreshed ? catalog.data?.fetched_at : null;
   // AniList no longer has the show, or is asked again without anyone having to.
@@ -162,6 +165,7 @@ function Show({ show }: { show: WantedShow }) {
             <LoadError
               error={unlisted}
               busy={listing.isFetching}
+              buttonRef={handOnFocus}
               onAction={withoutRetry ? undefined : () => void listing.refetch()}
             />
           )}
@@ -234,6 +238,16 @@ function waitAsked(error: unknown): number | false {
   if (!error) return false;
   const { code, params } = toIpcError(error);
   return code === 'catalog.rate_limited' ? Math.max(Number(params?.seconds), 1) * 1000 : false;
+}
+
+/**
+ * For a button that an answer can take away: the focus it has then goes to the heading. It is
+ * one function for all renders, so that it lets go only when the button does.
+ */
+function handOnFocus(button: HTMLButtonElement | null) {
+  return () => {
+    if (button && document.activeElement === button) document.querySelector<HTMLElement>('h1')?.focus();
+  };
 }
 
 /** The poster, the title and what can be done with the show. */

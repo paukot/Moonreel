@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { CircleAlert } from 'lucide-react';
+import type { Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toIpcError } from '../api/ipc';
 import { errorText } from '../app/errorText';
@@ -11,6 +12,7 @@ export function LoadError({
   action,
   onAction,
   busy,
+  buttonRef,
 }: {
   error: unknown;
   /** The words of the button, "Retry" unless the error asks for something else. */
@@ -19,6 +21,7 @@ export function LoadError({
   onAction?: () => void;
   /** While what the button asked for is under way. */
   busy?: boolean;
+  buttonRef?: Ref<HTMLButtonElement>;
 }) {
   const { t } = useTranslation(['common', 'errors']);
   const { title, body, code } = errorText(toIpcError(error));
@@ -32,7 +35,7 @@ export function LoadError({
       <p className="max-w-prose text-text-secondary">{body}</p>
       {code && <p className="text-caption text-text-muted">{code}</p>}
       {onAction && (
-        <Button loading={busy} onClick={onAction}>
+        <Button ref={buttonRef} loading={busy} onClick={onAction}>
           {action ?? t('retry')}
         </Button>
       )}

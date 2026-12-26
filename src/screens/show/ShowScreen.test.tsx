@@ -445,17 +445,84 @@ it('keeps the failure and the focus on its button while it asks again', async ()
   expect(document.activeElement).toBe(retry);
 });
 
-it('asks again by itself after the wait AniList named, under the same message and with no button', async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true });
+const slowDown = () => Promise.reject({ code: 'catalog.rate_limited', params: { seconds: 30 }, retryable: true });
+const gone = () => Promise.reject({ code: 'catalog.not_found', retryable: false });
+
+/** AniList cannot be asked the first time, and `second` is what comes of pressing Retry. */
+const retried = async (second: () => CatalogShow | Promise<CatalogShow>) => {
   let asked = 0;
-  const slowDown = () => Promise.reject({ code: 'catalog.rate_limited', params: { seconds: 30 }, retryable: true });
+  installMocks({ catalog_show: listed(unknown, () => (asked++ === 0 ? unreachable() : second())) });
+  const user = userEvent.setup();
+  const router = openApp('/show/1');
+  const retry = within(await screen.findByRole('alert')).getByRole('button', { name: 'Retry' });
+  retry.focus();
+  await user.keyboard('{Enter}');
+  return { router, retry, asked: () => asked };
+};
+
+it('asks again by itself after the wait AniList named, under the same message and with no button', async () => {
+  // Nothing moves the clock but the test.
+  vi.useFakeTimers();
+  let asked = 0;
   installMocks({ catalog_show: listed(unknown, () => (asked++ === 0 ? slowDown() : unanswered())) });
   openApp('/show/1');
+  const after = (milliseconds: number) => act(() => vi.advanceTimersByTimeAsync(milliseconds));
 
-  const alert = await screen.findByRole('alert');
+  await after(100);
+  const alert = screen.getByRole('alert');
   expect(within(alert).queryByRole('button')).toBeNull();
-  await act(() => vi.advanceTimersByTimeAsync(30_000));
+  await after(29_000);
+  expect(asked).toBe(1);
+  await after(1000);
 
-  await waitFor(() => expect(asked).toBe(2));
+  expect(asked).toBe(2);
   expect(screen.getByRole('alert')).toBe(alert);
+});
+
+it('does not show the failure of an earlier visit when the show is opened again', async () => {
+  let asked = 0;
+  installMocks({ catalog_show: listed(unknown, () => (asked++ === 0 ? unreachable() : unanswered())) });
+  const router = openApp('/show/1');
+  await screen.findByRole('alert');
+
+  await act(() => router.navigate('/search'));
+  await act(() => router.navigate('/show/1'));
+
+  await title('Source name');
+  await waitFor(() => expect(asked).toBe(2));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('does not show it either when the page was left while Retry was still asking', async () => {
+  const { router } = await retried(unanswered);
+
+  await act(() => router.navigate('/search'));
+  await act(() => router.navigate('/show/1'));
+
+  await title('Source name');
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it.each([
+  ['AniList asks to slow down', slowDown],
+  ['AniList has the show no more', gone],
+  ['the answer comes', () => catalogFixture({ anilist: 1 })],
+])('moves the focus from Retry to the heading when %s', async (_, second) => {
+  const { retry } = await retried(second);
+
+  await waitFor(() => expect(retry.isConnected).toBe(false));
+  expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+});
+
+it('leaves the focus where it is when it is no longer on Retry', async () => {
+  let answer: (show: CatalogShow) => void = () => {};
+  const { retry } = await retried(() => new Promise<CatalogShow>((resolve) => (answer = resolve)));
+  await waitFor(() => expect(retry.getAttribute('aria-busy')).toBe('true'));
+  const search = screen.getByRole('searchbox');
+  search.focus();
+
+  await act(async () => answer(catalogFixture({ anilist: 1 })));
+
+  await waitFor(() => expect(retry.isConnected).toBe(false));
+  expect(document.activeElement).toBe(search);
 });
