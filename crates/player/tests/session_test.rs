@@ -1394,3 +1394,86 @@ async fn only_what_the_settings_take_is_kept_for_later() {
         "{written:?}"
     );
 }
+
+// A show that gets another ID
+
+const RIGHT: AnilistId = AnilistId(9);
+
+#[tokio::test(start_paused = true)]
+async fn a_running_session_goes_on_under_the_new_id() {
+    let stage = Stage::new();
+    stage.play(request("1")).await;
+    stage.event(PortEvent::Position(20.0)).await;
+    stage.pass(5.0).await;
+    assert!(stage.written().contains(&"7 ep 1 at 20".into()));
+
+    let from = WantedShow::Anilist(SHOW);
+    let title = Some("The right one".into());
+    stage.player.moved(from, RIGHT, title).await;
+    assert_eq!(stage.now().anilist_id, Some(RIGHT));
+    assert_eq!(stage.now().title, "The right one");
+    stage.written();
+
+    stage.event(PortEvent::Position(86.0)).await;
+    stage.pass(5.0).await;
+    stage.command(PlayerCommand::Stop).await;
+    let written = stage.written();
+    assert!(written.contains(&"9 ep 1 watched".into()), "{written:?}");
+    assert!(
+        written.iter().any(|line| line.starts_with("9 ep 1 sat")),
+        "{written:?}"
+    );
+    assert!(written.iter().all(|line| line.starts_with("9 ")));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_episode_whose_show_is_corrected_resumes_where_the_right_one_was_left() {
+    let stage = Stage::new();
+    stage
+        .store
+        .progress
+        .lock()
+        .unwrap()
+        .insert("9 ep 2".into(), at(50.0, false));
+    stage.engine().hangs.send_replace(true);
+    stage.player.play(starting_at(StartAt::Resume));
+    stage.settle().await;
+
+    // From within the resolve, as the engine does it.
+    let from = WantedShow::Anilist(SHOW);
+    stage.player.moved(from, RIGHT, None).await;
+    stage.engine().names_the_show = Some(RIGHT);
+    stage.engine().hangs.send_replace(false);
+    stage.settle().await;
+
+    let now = stage.now();
+    assert_eq!((now.anilist_id, now.position), (Some(RIGHT), 50.0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_show_without_an_id_is_saved_once_the_user_gives_it_one() {
+    let stage = Stage::new();
+    stage.play(unmatched()).await;
+    stage.event(PortEvent::Position(20.0)).await;
+    stage.pass(6.0).await;
+    assert_eq!(stage.written(), NOTHING);
+
+    let from = WantedShow::Local(LOCAL);
+    stage.player.moved(from, RIGHT, None).await;
+    stage.pass(6.0).await;
+    assert!(stage.written().contains(&"9 ep 2 at 20".into()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn another_show_and_a_closed_player_are_left_alone() {
+    let stage = Stage::new();
+    let from = WantedShow::Anilist(AnilistId(1));
+    stage.player.moved(from, RIGHT, None).await;
+    stage.play(request("1")).await;
+    stage.player.moved(from, RIGHT, None).await;
+    assert_eq!(stage.now().anilist_id, Some(SHOW));
+
+    stage.player.close().await;
+    let from = WantedShow::Anilist(SHOW);
+    stage.player.moved(from, RIGHT, None).await;
+}

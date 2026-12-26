@@ -258,6 +258,7 @@ impl PlayerPort for FakePort {
 
 pub struct FakeStore {
     pub settings: Mutex<Settings>,
+    /// By episode, or by show and episode as in "7 ep 1".
     pub progress: Mutex<HashMap<String, EpisodeProgress>>,
     /// The next mark cannot be stored.
     pub refuses_a_mark: Mutex<bool>,
@@ -277,8 +278,10 @@ impl SessionStore for FakeStore {
         Arc::new(self.settings.lock().unwrap().clone())
     }
 
-    async fn progress(&self, _: AnilistId, episode: &EpisodeNumber) -> Option<EpisodeProgress> {
-        self.progress.lock().unwrap().get(&episode.0).cloned()
+    async fn progress(&self, id: AnilistId, episode: &EpisodeNumber) -> Option<EpisodeProgress> {
+        let progress = self.progress.lock().unwrap();
+        let of_this_show = progress.get(&format!("{} ep {}", id.0, episode.0));
+        of_this_show.or_else(|| progress.get(&episode.0)).cloned()
     }
 
     async fn save_position(&self, id: AnilistId, episode: &EpisodeNumber, at: Position) -> bool {
