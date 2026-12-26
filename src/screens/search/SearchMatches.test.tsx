@@ -12,10 +12,7 @@ import { scenario } from '../../api/mocks/scenarios';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 
-afterEach(() => {
-  clearMocks();
-  vi.useRealTimers();
-});
+afterEach(() => clearMocks());
 
 const cards = async () => within(await screen.findByRole('list', { name: 'Results' })).getAllByRole('button');
 
