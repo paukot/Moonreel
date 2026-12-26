@@ -2,7 +2,7 @@
 // What was watched, by day, the newest first (docs/02, History).
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Ellipsis, Info, Play, Trash2 } from 'lucide-react';
-import { memo, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { HistoryCursor } from '../../api/bindings/HistoryCursor';
@@ -146,20 +146,21 @@ export function HistoryScreen() {
   const [held, holding] = useHeldFocus();
   // The box under the list goes once its page is read, with the button that has the focus.
   // That then goes on to the first row of what was read.
-  const [onRetry, holdingRetry] = useHeldFocus();
+  const [retryRef, holdingRetry] = useHeldFocus();
   const readBefore = useRef(0);
   const [reveal, setReveal] = useState<{ key: string }>();
-  useLayoutEffect(() => {
+  const keepFocus = useEffectEvent(() => {
     if (pages.isFetchNextPageError) readBefore.current = rows?.length ?? 0;
     if (document.activeElement !== document.body) return;
     const next = rows?.[readBefore.current] ?? rows?.at(-1);
-    if (onRetry.current && !pages.isFetchNextPageError && next) {
-      onRetry.current = false;
+    if (retryRef.current && !pages.isFetchNextPageError && next) {
+      retryRef.current = false;
       setReveal({ key: String(next.item.id) });
     } else if (held.current) {
       root.current?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
     }
   });
+  useLayoutEffect(() => keepFocus());
 
   const further = () => void pages.fetchNextPage({ cancelRefetch: false });
 
