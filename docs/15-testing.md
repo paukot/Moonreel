@@ -165,7 +165,8 @@ HTTP is mocked with a local mock server in tests.
   chosen by hand and progress from before the guess left alone; the order of the titles a show is
   looked up by, and three searches an hour. In the host, a made-up script in fallback mode names
   the true ID when an episode is played.
-- **AniSkip client:** found, not found, HTTP error, timeout; cache lifetimes.
+- **AniSkip client:** found, not found, HTTP error, timeout; cache lifetimes; the second question
+  with the file's length; nothing asked while the setting is off.
 - **Sync engine:** the decision table in
   [08](08-metadata-and-trackers.md#sync) row by row; safe-merge cases; conflicts; the
   "applying a remote change is a local change for the other trackers, without loops"
@@ -219,7 +220,7 @@ download tools, catalog and trackers pointed at a local mock server.
 |---|---|
 | `MOONREEL_E2E_DATA_DIR` | Everything the app would otherwise keep in the user's folders: data, cache, logs, videos |
 | `MOONREEL_E2E_PACK` | The folder of a made-up engine pack |
-| `MOONREEL_E2E_ANILIST` | `127.0.0.1:<port>` of a mock AniList, read only when `MOONREEL_E2E_DATA_DIR` is set too. Without both an `e2e` build asks AniList nothing |
+| `MOONREEL_E2E_ANILIST` | `127.0.0.1:<port>` of a mock AniList, which is asked for AniSkip's paths as well, read only when `MOONREEL_E2E_DATA_DIR` is set too. Without both an `e2e` build asks neither |
 
 An `e2e` build never installs or runs the pack of the app. It runs the pack of
 `MOONREEL_E2E_PACK` only when both variables are set, the pack names the provider `e2e` and

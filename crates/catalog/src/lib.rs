@@ -4,6 +4,7 @@
 //! (docs/08-metadata-and-trackers.md).
 
 pub mod anilist;
+pub mod aniskip;
 mod connection;
 mod error;
 mod home;
@@ -25,6 +26,7 @@ use moonreel_storage::settings::SettingsStore;
 use tokio::sync::{Mutex, watch};
 
 use crate::anilist::{AnilistClient, Limiter};
+use crate::aniskip::AniSkip;
 use crate::images::ImageCache;
 use crate::results::Offers;
 
@@ -45,6 +47,8 @@ pub struct CatalogParts {
     pub http: Option<HttpClient>,
     /// Where AniList answers, [`anilist::ENDPOINT`] but for a test.
     pub endpoint: String,
+    /// Where AniSkip answers, [`aniskip::ENDPOINT`] but for a test.
+    pub aniskip: String,
     /// The folder of the image cache.
     pub images: PathBuf,
 }
@@ -54,6 +58,7 @@ pub struct Catalog {
     database: Database,
     settings: Arc<SettingsStore>,
     anilist: AnilistClient,
+    aniskip: AniSkip,
     images: ImageCache,
     connection: Connection,
     /// The number of the last call that matches results.
@@ -71,6 +76,7 @@ impl Catalog {
         let connection = Connection::new(parts.http);
         Self {
             anilist: AnilistClient::new(connection.clone(), parts.endpoint, Limiter::default()),
+            aniskip: AniSkip::new(connection.clone(), parts.aniskip),
             images: ImageCache::new(
                 parts.database.clone(),
                 parts.settings.clone(),

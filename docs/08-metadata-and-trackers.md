@@ -251,7 +251,11 @@ GET /v2/skip-times/{malId}/{episodeNumber}
 - Answer: `found` and a `results` array whose items have `interval.startTime`,
   `interval.endTime`, `skipType`, `skipId`, `episodeLength`
   ([S21](appendix-b-open-spikes.md#s21-small-api-facts)). A "not found"
-  answer and any HTTP error are both treated as "no segments".
+  answer and any HTTP error are both treated as "no segments", but an error is not cached.
+- `episodeLength` is 0 when a session starts, because the length is not known yet. When the
+  file's duration is known and a returned `episodeLength` is more than 5 s off, Moonreel asks
+  once more with that duration, in whole seconds, and uses the answer if it is not empty.
+- With `playback.skip_times` off nothing is asked.
 - Timeout 5 s. Fetched when a session starts, in parallel with loading; never delays
   playback.
 - Cached in `skip_times` ([07](07-data-and-storage.md#caches-and-their-limits)).

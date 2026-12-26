@@ -47,6 +47,7 @@ impl World {
             settings: settings.clone(),
             http: Some(HttpClient::for_tests(&server.address().to_string()).unwrap()),
             endpoint: format!("{}/graphql", server.uri()),
+            aniskip: server.uri(),
             images: folder.path().join("images"),
         });
         Self {

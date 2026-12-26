@@ -31,6 +31,7 @@ impl Listings {
         let catalog = Catalog::new(CatalogParts {
             http: server.client(version, &settings.current().proxy),
             endpoint: server.endpoint(),
+            aniskip: server.aniskip(),
             database,
             settings,
             images,
@@ -47,7 +48,7 @@ impl Listings {
     }
 }
 
-/// AniList and its picture host.
+/// AniList with its picture host, and AniSkip.
 #[cfg(not(feature = "e2e"))]
 struct Server;
 
@@ -59,6 +60,10 @@ impl Server {
 
     fn endpoint(&self) -> String {
         moonreel_catalog::anilist::ENDPOINT.into()
+    }
+
+    fn aniskip(&self) -> String {
+        moonreel_catalog::aniskip::ENDPOINT.into()
     }
 
     fn client(&self, version: &str, proxy: &str) -> Option<HttpClient> {
@@ -85,6 +90,13 @@ impl Server {
         match self.0 {
             Some(address) => format!("http://{address}/graphql"),
             None => moonreel_catalog::anilist::ENDPOINT.into(),
+        }
+    }
+
+    fn aniskip(&self) -> String {
+        match self.0 {
+            Some(address) => format!("http://{address}"),
+            None => moonreel_catalog::aniskip::ENDPOINT.into(),
         }
     }
 

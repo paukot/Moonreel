@@ -116,7 +116,7 @@ player_play(request)
   │     engine.source_ref(show, mode), then engine.resolve(source_ref, episode, mode)
   │     choose a link by the quality rule in 04
   ├─ 3. In parallel, without blocking playback:
-  │     catalog.skip_segments(mal_id, episode, duration)  (AniSkip, cached)
+  │     catalog.skip_segments(anilist_id, episode, duration)  (AniSkip, cached)
   ├─ 4. state = Loading
   │     start or reuse the back end; pass the stream and its headers
   │     the start position is given to the back end before the load
