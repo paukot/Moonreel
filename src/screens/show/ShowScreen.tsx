@@ -66,12 +66,13 @@ function Show({ show }: { show: WantedShow }) {
     },
   });
   const list = useRef<HTMLElement>(null);
-  const toEpisodes = (useLocation().state as { toEpisodes?: boolean } | null)?.toEpisodes;
+  const { state: arrival, key: visit } = useLocation();
+  const toEpisodes = (arrival as { toEpisodes?: boolean } | null)?.toEpisodes;
   const loaded = episodes.data !== undefined;
-  // "Episodes" of the player's menu leads here.
+  // "Episodes" of the player's menu leads here, and each press is a visit of its own.
   useEffect(() => {
     if (toEpisodes && loaded) list.current?.scrollIntoView?.({ block: 'start' });
-  }, [toEpisodes, loaded]);
+  }, [toEpisodes, loaded, visit]);
 
   const title = catalog.data?.title || t('untitled');
   const failed = refresh.error ?? (episodes.data ? null : episodes.error);

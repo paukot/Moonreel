@@ -23,7 +23,12 @@ export function useScrollRestoration(area: RefObject<HTMLElement | null>): void 
   }, [area, key]);
 
   useLayoutEffect(() => {
-    const top = navigation === 'POP' ? (positions.current.get(key) ?? 0) : 0;
+    if (navigation !== 'POP') {
+      // At once, so that a screen which scrolls to a part of itself has the last word.
+      if (area.current) area.current.scrollTop = 0;
+      return;
+    }
+    const top = positions.current.get(key) ?? 0;
     // After the screen has measured its lists, which gives the area its height.
     const frame = requestAnimationFrame(() => {
       if (area.current) area.current.scrollTop = top;

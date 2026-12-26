@@ -13,7 +13,7 @@ import { clockTime, spokenTime } from '../features/time';
 import { Button } from './ui/Button';
 import { Checkbox } from './ui/Checkbox';
 import { IconButton } from './ui/IconButton';
-import { Popover } from './ui/Popover';
+import { Popover, PopoverClose } from './ui/Popover';
 import { RadioGroup } from './ui/RadioGroup';
 import { Slider } from './ui/Slider';
 import { Spinner } from './ui/Spinner';
@@ -221,7 +221,9 @@ function More({ snapshot, onCommand, onEpisodes }: NowPlayingBarProps) {
           onChange={(speed) => onCommand({ set_speed: Number(speed) })}
         />
       )}
-      <Button onClick={onEpisodes}>{t('more.episodes')}</Button>
+      <PopoverClose>
+        <Button onClick={onEpisodes}>{t('more.episodes')}</Button>
+      </PopoverClose>
     </>
   );
 }

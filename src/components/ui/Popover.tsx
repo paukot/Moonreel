@@ -20,3 +20,8 @@ export function Popover({ trigger, label, children }: { trigger: ReactElement; l
     </BasePopover.Root>
   );
 }
+
+/** A button in a popover that closes it, after what the button itself does. */
+export function PopoverClose({ children }: { children: ReactElement }) {
+  return <BasePopover.Close render={children} />;
+}

@@ -4,7 +4,7 @@ import { emit } from '@tauri-apps/api/event';
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
 import { installMocks, type Answers } from '../../api/mocks';
 import { playingFixture } from '../../api/mocks/player';
@@ -95,6 +95,33 @@ it('has the rest behind one button', async () => {
 
   await user.click(within(more).getByRole('button', { name: 'Episodes' }));
   expect(router.state.location.pathname).toBe('/show/1');
+});
+
+it('closes the menu and brings the episodes into view on each press of Episodes', async () => {
+  const area = () => screen.getByRole('main');
+  // jsdom does not scroll: where the list would be.
+  const scrolled = vi.fn(() => {
+    area().scrollTop = 270;
+  });
+  Element.prototype.scrollIntoView = scrolled;
+  onTestFinished(() => {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+  const { user } = await open();
+  await screen.findByRole('button', { name: 'Continue Ep 2' });
+  await tell();
+
+  for (const times of [1, 2]) {
+    area().scrollTop = 5000;
+    await user.click(await screen.findByRole('button', { name: 'More controls' }));
+    await user.click(await screen.findByRole('button', { name: 'Episodes' }));
+
+    await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(times));
+    // Past the frame in which a new screen would be put at its top.
+    await act(() => new Promise((done) => requestAnimationFrame(done)));
+    expect(area().scrollTop).toBe(270);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  }
 });
 
 it('leaves out what the player cannot do', async () => {
