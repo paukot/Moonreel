@@ -61,6 +61,7 @@ node{id type format isAdult title{romaji english}}}}`.
 | Bridge-mode search results | `Page(perPage: 50) { media(id_in: $ids, type: ANIME) {…} }` |
 | Title lookups (fallback mode, re-match) | `Page(perPage: 8) { media(search: $title, type: ANIME, isAdult: false) {…} }`, up to 10 aliased per request |
 | Airing day filter | Derived from `nextAiringEpisode.airingAt` of the season list; no extra request |
+| Retry of the offline banner | `GenreCollection`: only whether an answer comes is used |
 
 Season: winter is January–March, spring April–June, summer July–September, fall
 October–December, from the user's local date.
