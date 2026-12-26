@@ -7,6 +7,8 @@ export function createQueryClient(): QueryClient {
   const options = { networkMode: 'always', retry: false } as const;
   // A window that gets the focus again is no reason to ask the source again: what changes is
   // told by the host's events.
-  const queries = { ...options, refetchOnWindowFocus: false, refetchOnReconnect: false };
+  // Nothing is dropped, so that Back finds its list, and with it the place in it, however long
+  // the way took.
+  const queries = { ...options, refetchOnWindowFocus: false, refetchOnReconnect: false, gcTime: Infinity };
   return new QueryClient({ defaultOptions: { queries, mutations: options } });
 }

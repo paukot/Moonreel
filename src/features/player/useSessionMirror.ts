@@ -9,7 +9,7 @@ import { commands } from '../../api/commands';
 import { onHostEvent } from '../../api/events';
 import { noticeText } from '../../app/errorText';
 import { showToast } from '../../components/ui/toasts';
-import { episodesKey, showKey } from '../show/show';
+import { catalogQuery, episodesKey, showKey } from '../show/show';
 import { useShowStore } from '../show/store';
 import { usePlayerStore } from './store';
 
@@ -26,12 +26,20 @@ function wishOf(snapshot: PlayerSnapshot) {
  * A resolve gives a show without an AniList ID one, and its local ID is gone from then on. The
  * session keeps the request's show, so the page moves it.
  */
-function follow(snapshot: PlayerSnapshot): void {
+function follow(client: QueryClient, snapshot: PlayerSnapshot): void {
   const wish = wishOf(snapshot);
   const id = snapshot.anilist_id;
   if (!wish || id === null || !('local' in wish.show)) return;
   const local = wish.show.local;
   const show = { anilist: id };
+  // The page shows on under the new name, so what it has loaded moves too.
+  const scope = client.getQueryData<EngineStatus>(['engine_status'])?.mode_scope;
+  for (const version of ['sub', 'dub'] as const) {
+    const list = client.getQueryData(episodesKey(wish.show, version, scope));
+    if (list) client.setQueryData(episodesKey(show, version, scope), list);
+  }
+  const catalog = client.getQueryData(catalogQuery(wish.show).queryKey);
+  if (catalog) client.setQueryData(catalogQuery(show).queryKey, catalog);
   const mode = useShowStore.getState().modes[showKey(wish.show)];
   if (mode) useShowStore.getState().setMode(showKey(show), mode);
   usePlayerStore.setState(({ named }) => ({
@@ -82,7 +90,7 @@ export function useSessionMirror(): void {
         // A reloaded page has not heard of an offer: the snapshot holds it too.
         offer: snapshot.state === 'ended' ? (offer ?? running(snapshot.next_offer)) : null,
       }));
-      follow(snapshot);
+      follow(client, snapshot);
       if (snapshot.state === 'error') recover(client, snapshot);
       const file = `${snapshot.session_id}/${snapshot.episode}`;
       if (snapshot.quality_fallback && snapshot.quality && file !== toldQuality) {

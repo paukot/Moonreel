@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { emit } from '@tauri-apps/api/event';
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -6,6 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks } from '../../api/mocks';
 import { catalogFixture } from '../../api/mocks/catalog';
 import { episodesFixture } from '../../api/mocks/engine';
+import { playingFixture } from '../../api/mocks/player';
 import { scenario } from '../../api/mocks/scenarios';
 import { settingsFixture } from '../../api/mocks/settings';
 import { usePlayerStore } from '../../features/player/store';
@@ -260,4 +262,89 @@ it('goes to search for an address that names no show', async () => {
   const router = openApp('/show/nothing');
 
   await waitFor(() => expect(router.state.location.pathname).toBe('/search'));
+});
+
+it('says that no episode is out yet, with nothing to press', async () => {
+  const { answers } = scenario(['unreleased']);
+  installMocks(answers);
+  openApp('/show/1');
+
+  expect(await screen.findByText('No episodes are out yet.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+});
+
+it('repeats a refresh that failed, past the cache', async () => {
+  let online = true;
+  const asked = vi.fn(({ refresh }: Record<string, unknown>) =>
+    refresh && !online ? Promise.reject({ code: 'engine.network', retryable: true }) : episodesFixture,
+  );
+  installMocks({ engine_episodes: asked });
+  const user = userEvent.setup();
+  openApp('/show/1');
+  await rows();
+  online = false;
+  await user.click(screen.getByRole('button', { name: 'Refresh the episode list' }));
+  await screen.findByText(/Could not reach the source/);
+
+  online = true;
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
+
+  expect(await rows()).toHaveLength(4);
+  expect(asked).toHaveBeenCalledTimes(3);
+  expect(asked).toHaveBeenLastCalledWith({ show: { anilist: 1 }, mode: 'sub', refresh: true });
+});
+
+it.each(['succeeds', 'fails'])('keeps a refresh to the version it was started for, when it %s', async (ending) => {
+  let settle = () => {};
+  const { answers } = scenario(['modes']);
+  installMocks({
+    ...answers,
+    engine_episodes: ({ mode, refresh }) => {
+      if (!refresh) return mode === 'sub' ? ['1', '2'] : ['1'];
+      return new Promise((resolve, reject) => {
+        settle = () =>
+          ending === 'fails' ? reject({ code: 'engine.network', retryable: true }) : resolve(['1', '2', '3']);
+      });
+    },
+  });
+  const user = userEvent.setup();
+  openApp('/show/1');
+  await rows();
+  await user.click(screen.getByRole('button', { name: 'Refresh the episode list' }));
+  await user.click(screen.getByRole('radio', { name: 'Dub' }));
+  await screen.findByText('1 available');
+
+  await act(async () => settle());
+
+  expect(screen.getByText('1 available')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it.each(['/show/1', '/show/local/7'])('asks the source once for the list at %s', async (path) => {
+  const asked = vi.fn(() => episodesFixture);
+  const { answers } = scenario(['modes']);
+  installMocks({ ...answers, engine_episodes: asked, settings_get_all: settings({ 'playback.mode': 'dub' }) });
+  openApp(path);
+
+  await rows();
+
+  expect(asked).toHaveBeenCalledTimes(1);
+  expect(asked).toHaveBeenCalledWith(expect.objectContaining({ mode: 'dub' }));
+});
+
+it('stays where it is when a play gives the show its name', async () => {
+  const { player } = scenario([]);
+  installMocks({}, player);
+  const user = userEvent.setup();
+  const router = openApp('/show/local/7');
+  const row = within((await rows())[2]).getByRole('button');
+  const area = screen.getByRole('main');
+  await user.click(row);
+  area.scrollTop = 900;
+
+  await act(() => emit('moonreel://player/state', { ...playingFixture, session_id: 1, episode: '2.5' }));
+
+  await waitFor(() => expect(router.state.location.pathname).toBe('/show/1'));
+  expect(area.scrollTop).toBe(900);
+  expect(document.activeElement).toBe(row);
 });

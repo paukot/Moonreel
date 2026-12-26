@@ -169,3 +169,40 @@ it('names the card of a show the source gave no title', async () => {
   expect(await screen.findByRole('button', { name: 'Untitled show' })).toBeTruthy();
   await expectAccessible();
 });
+
+it('asks the source once for a first search, where each version has its own results', async () => {
+  const asked = vi.fn(() => searchFixture);
+  const { answers } = scenario(['modes']);
+  installMocks({
+    ...answers,
+    engine_search: asked,
+    settings_get_all: () => ({ ...settingsFixture, 'playback.mode': 'dub' }),
+  });
+  open();
+
+  await cards();
+
+  expect(asked).toHaveBeenCalledTimes(1);
+  expect(asked).toHaveBeenCalledWith({ query: 'lantern', opts: { mode: 'dub', exact: false } });
+});
+
+it('finds its results at once on the way back, however long that took', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  let searched = false;
+  // The second answer never comes: what is on screen is what was kept.
+  installMocks({
+    engine_search: () => {
+      if (searched) return new Promise(() => {});
+      searched = true;
+      return searchFixture;
+    },
+  });
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  const router = open();
+  await user.click((await cards())[0]);
+  await act(() => vi.advanceTimersByTimeAsync(6 * 60 * 1000));
+
+  await act(() => router.navigate(-1));
+
+  expect(await cards()).toHaveLength(3);
+});

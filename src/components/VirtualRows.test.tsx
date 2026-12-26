@@ -47,3 +47,22 @@ it('keeps the focused row while it is scrolled out of view', () => {
   expect(screen.queryByRole('button', { name: 'Item 2' })).toBeNull();
   expect(document.activeElement).toBe(first);
 });
+
+it('keeps the focus on a card that moves to another row', () => {
+  const grid = (width: number) => (
+    <ListSize.Provider value={{ width, height: 400 }}>
+      <main>
+        <VirtualRows label="Items" items={items} keyOf={(item) => item} rowHeight={40} gap={16} cardWidth={148}>
+          {(item) => <button type="button">{item}</button>}
+        </VirtualRows>
+      </main>
+    </ListSize.Provider>
+  );
+  const { rerender } = render(grid(640));
+  screen.getByRole('button', { name: 'Item 6' }).focus();
+
+  rerender(grid(330));
+
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Item 6' }));
+  expect((drawn()[0].parentElement as HTMLElement).children).toHaveLength(2);
+});

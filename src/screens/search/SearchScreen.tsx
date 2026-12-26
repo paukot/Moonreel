@@ -35,7 +35,7 @@ interface Choices {
 export function SearchScreen() {
   const [params, setParams] = useSearchParams();
   const query = params.get('q')?.trim() ?? '';
-  const settings = useSettings().data;
+  const { data: settings, isPending: settingsPending } = useSettings();
   // What was switched here goes before the settings. It stays in the address, so that Back
   // from a show finds the list as it was left.
   const exact = params.get('exact');
@@ -53,7 +53,8 @@ export function SearchScreen() {
       { replace: true },
     );
 
-  return query ? <Results query={query} {...choices} onChange={choose} /> : <Prompt />;
+  // Whether the version is known, told by the same draw that names it.
+  return query ? <Results query={query} {...choices} settled={!settingsPending} onChange={choose} /> : <Prompt />;
 }
 
 function Prompt() {
@@ -77,17 +78,20 @@ function Results({
   query,
   exact,
   mode,
+  settled,
   onChange,
-}: Choices & { query: string; onChange: (change: Partial<Choices>) => void }) {
+}: Choices & { query: string; settled: boolean; onChange: (change: Partial<Choices>) => void }) {
   const { t } = useTranslation(['search', 'common', 'show']);
   const client = useQueryClient();
-  const status = useEngineStatus().data;
+  const { data: status, isPending: statusPending } = useEngineStatus();
   // Only such a source lists other shows for the other version (docs/02).
   const perMode = status?.mode_scope === 'all';
   const key = perMode ? mode : 'any';
   const results = useQuery({
     queryKey: ['engine_search', query, key],
     queryFn: () => commands.engine_search(query, { mode, exact: false }),
+    // Both say which search this is: asked before them, the source would be asked twice.
+    enabled: settled && !statusPending,
   });
 
   // The engine ends a search that a newer one replaces. Dropping it here keeps its end from

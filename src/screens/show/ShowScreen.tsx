@@ -2,11 +2,12 @@
 // A show and its episodes (docs/02, Show page).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Play, RefreshCw } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import type { CatalogShow } from '../../api/bindings/CatalogShow';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
+import type { Mode } from '../../api/bindings/Mode';
 import type { WantedShow } from '../../api/bindings/WantedShow';
 import { commands } from '../../api/commands';
 import { toIpcError } from '../../api/ipc';
@@ -39,29 +40,49 @@ export function ShowScreen() {
       ? { local: Number(localId) }
       : null;
   const named = usePlayerStore((state) => (show && 'local' in show ? state.named[show.local] : undefined));
+  const { state: arrival } = useLocation();
+  const renamed = (arrival as { sameShow?: string } | null)?.sameShow;
+  // The local address whose page has been on screen.
+  const [seen, setSeen] = useState<string>();
+  if (show && 'local' in show && named === undefined && seen !== showKey(show)) setSeen(showKey(show));
 
   if (!show) return <Navigate to="/search" replace />;
   // It has its AniList ID by now, and no place in the history for the address without one.
-  if (named !== undefined) return <Navigate to={`/show/${named}`} replace />;
-  return <Show key={showKey(show)} show={show} />;
+  const stays = named !== undefined && seen === showKey(show);
+  if (named !== undefined && !stays) return <Navigate to={`/show/${named}`} replace />;
+  // The page keeps its key under the new address, and with it its place.
+  const key = stays ? showKey(show) : (renamed ?? showKey(show));
+  return (
+    <>
+      {stays && <Navigate to={`/show/${named}`} replace state={{ sameShow: key }} />}
+      <Show key={key} show={stays ? { anilist: named } : show} />
+    </>
+  );
 }
 
 function Show({ show }: { show: WantedShow }) {
   const { t } = useTranslation(['show', 'search', 'nav']);
   const client = useQueryClient();
   const navigate = useNavigate();
-  const settings = useSettings().data;
-  const scope = useEngineStatus().data?.mode_scope;
+  const settings = useSettings();
+  const status = useEngineStatus();
+  const scope = status.data?.mode_scope;
   const id = showKey(show);
-  const mode = useShowStore((state) => state.modes[id]) ?? settings?.['playback.mode'] ?? 'sub';
+  const mode = useShowStore((state) => state.modes[id]) ?? settings.data?.['playback.mode'] ?? 'sub';
   const dubMissing = useShowStore((state) => state.dubMissing[id]);
   const catalog = useQuery(catalogQuery(show));
   const key = episodesKey(show, mode, scope);
-  const episodes = useQuery({ queryKey: key, queryFn: () => commands.engine_episodes(show, mode) });
+  const episodes = useQuery({
+    queryKey: key,
+    queryFn: () => commands.engine_episodes(show, mode),
+    // Both say which list this is: asked before them, the source would be asked twice.
+    enabled: !settings.isPending && !status.isPending,
+  });
+  // The version is the call's own: the page may show the other by the time it ends.
   const refresh = useMutation({
-    mutationFn: () => commands.engine_episodes(show, mode, true),
-    onSuccess: (list) => {
-      client.setQueryData(key, list);
+    mutationFn: (asked: Mode) => commands.engine_episodes(show, asked, true),
+    onSuccess: (list, asked) => {
+      client.setQueryData(episodesKey(show, asked, scope), list);
       useShowStore.getState().setDubMissing(id, false);
     },
   });
@@ -75,9 +96,13 @@ function Show({ show }: { show: WantedShow }) {
   }, [toEpisodes, loaded, visit]);
 
   const title = catalog.data?.title || t('untitled');
-  const failed = refresh.error ?? (episodes.data ? null : episodes.error);
+  const notRefreshed = scope !== 'all' || refresh.variables === mode ? refresh.error : null;
+  const failed = notRefreshed ?? (episodes.data ? null : episodes.error);
   const start = (episode: EpisodeNumber, intent: Intent) => void play(client, { show, title, episode, mode }, intent);
-  const shifted = failed && toIpcError(failed).code === 'engine.result_shifted';
+  // The host answers with an error where there is no list. After a search of its own, a shifted
+  // result is a show that the source does not have.
+  const code = failed ? toIpcError(failed).code : undefined;
+  const dubless = code === 'engine.no_episodes' && scope === 'all' && mode === 'dub';
   // The catalog is asked without the source, so it is told apart.
   const gone = catalog.error && toIpcError(catalog.error).code === 'engine.result_shifted';
   const searchAgain = () => void navigate(`/search?${new URLSearchParams({ q: catalog.data?.title ?? '' })}`);
@@ -129,21 +154,26 @@ function Show({ show }: { show: WantedShow }) {
             icon={<RefreshCw />}
             loading={refresh.isPending}
             disabled={!loaded && !episodes.isError}
-            onClick={() => refresh.mutate()}
+            onClick={() => refresh.mutate(mode)}
           />
         </div>
 
-        {failed ? (
+        {code === 'engine.result_shifted' ? (
+          <EmptyState
+            size="sm"
+            message={t('not_available')}
+            action={<Button onClick={searchAgain}>{t('search_by_hand')}</Button>}
+          />
+        ) : dubless ? (
+          <p className="text-text-secondary">{t('no_dub')}</p>
+        ) : failed ? (
           <LoadError
             error={failed}
-            action={shifted ? t('search_again') : undefined}
             onAction={
-              shifted
-                ? searchAgain
-                : () => {
-                    refresh.reset();
-                    void episodes.refetch();
-                  }
+              code === 'engine.no_episodes'
+                ? undefined
+                : // What failed is what is done again, a refresh past the cache too.
+                  () => (notRefreshed ? refresh.mutate(mode) : void episodes.refetch())
             }
           />
         ) : !episodes.data ? (
@@ -152,16 +182,6 @@ function Show({ show }: { show: WantedShow }) {
               <Skeleton key={at} className="h-11 w-full" />
             ))}
           </Waiting>
-        ) : episodes.data.length === 0 ? (
-          scope === 'all' && mode === 'dub' ? (
-            <p className="text-text-secondary">{t('no_dub')}</p>
-          ) : (
-            <EmptyState
-              size="sm"
-              message={t('not_available')}
-              action={<Button onClick={searchAgain}>{t('search_by_hand')}</Button>}
-            />
-          )
         ) : (
           <Episodes episodes={episodes.data} saved={catalog.data?.episodes ?? []} onPlay={start} />
         )}

@@ -65,7 +65,8 @@ export const scenarios = {
   modes: {
     answers: {
       ...status({ mode_scope: 'all' }),
-      engine_episodes: ({ mode }) => (mode === 'dub' ? [] : ['1', '2']),
+      engine_episodes: ({ mode }) =>
+        mode === 'dub' ? Promise.reject(error('engine.no_episodes')) : Promise.resolve(['1', '2']),
     },
   },
   empty: { answers: { engine_search: () => [] } },
@@ -76,7 +77,8 @@ export const scenarios = {
     },
   },
   slow: { answers: { engine_search: never, engine_episodes: never } },
-  unavailable: { answers: { engine_episodes: () => [] } },
+  unavailable: { answers: { engine_episodes: fails(error('engine.result_shifted')) } },
+  unreleased: { answers: { engine_episodes: fails(error('engine.no_episodes')) } },
   long: { answers: { engine_episodes: () => Array.from({ length: 1100 }, (_, at) => String(at + 1)) } },
   'dub-missing': { player: { noDub: true } },
   countdown: { player: { nearEnd: true } },
