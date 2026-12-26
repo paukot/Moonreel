@@ -24,6 +24,12 @@ needs mpv.
 - Recent searches are kept, and can be removed one by one or all together.
 - A show's page has its facts, its synopsis, related shows and a link to its AniList page.
 - Put a show on your watchlist as watching, planning, completed, paused or dropped.
+- The Watchlist screen has these five lists with their counts, as posters or as rows, in five
+  orders and with a filter by title.
+- Give a show a score, the dates you started and finished it, how often you watched it again and
+  private notes.
+- History lists what you watched by day. Play an episode again from there in the version you
+  watched it in, remove a single row, or clear it and choose what is kept.
 - Mark episodes as watched or unwatched, one at a time, several together or all up to one.
 - Long episode lists are split into ranges, and you can jump to an episode by its number.
 - When Moonreel took a result for the wrong show, the first play corrects it, says so, and
@@ -35,4 +41,5 @@ needs mpv.
 - A right click on a show's card plays it, opens it, changes its watchlist status or removes it
   from Continue watching. Shift+F10 opens the same menu from the keyboard.
 - Without a connection a banner says so, and what is kept on your computer stays there to use.
-- Ctrl+1 opens Home, Ctrl+2 opens Search and F11 switches full screen.
+- Ctrl+1 opens Home, Ctrl+2 Search, Ctrl+3 the Watchlist and Ctrl+5 History. Ctrl+Tab goes
+  through the lists of the Watchlist, and F11 switches full screen.
