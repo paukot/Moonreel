@@ -79,15 +79,18 @@ export function PosterCard({ title, lang, facts, image, size = 'default', progre
         <span className="flex w-full flex-col gap-1 p-2">
           <span
             id={`${id}-title`}
-            className={cn('line-clamp-2 wrap-anywhere', size === 'large' ? 'text-body-lg' : 'text-label')}
+            // Room for both lines and for the one below, so that every card of a grid is as tall.
+            className={cn('line-clamp-2 min-h-[2lh] wrap-anywhere', size === 'large' ? 'text-body-lg' : 'text-label')}
           >
             {title}
           </span>
-          {facts && (
-            <span id={`${id}-facts`} lang={own} className="truncate text-caption text-text-muted">
-              {facts}
-            </span>
-          )}
+          <span
+            id={facts ? `${id}-facts` : undefined}
+            lang={own}
+            className="min-h-lh truncate text-caption text-text-muted"
+          >
+            {facts}
+          </span>
         </span>
       </button>
     </Tooltip>

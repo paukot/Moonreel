@@ -28,7 +28,7 @@ export function VirtualRows<T>({
   children: (item: T) => ReactNode;
   /**
    * A first guess, for each item where rows differ. A drawn row is measured, and one that
-   * was guessed wrongly has the list drawn once more.
+   * was guessed wrongly has the list drawn once more. In a grid the drawn card has the say.
    */
   rowHeight: number | ((item: T) => number);
   gap?: number;
@@ -44,7 +44,7 @@ export function VirtualRows<T>({
 }) {
   const list = useRef<HTMLDivElement>(null);
   const size = useContext(ListSize);
-  const [layout, setLayout] = useState({ width: size?.width ?? 0, top: 0, card: cardWidth ?? 0 });
+  const [layout, setLayout] = useState({ width: size?.width ?? 0, top: 0, card: cardWidth ?? 0, tall: 0 });
   const [focused, setFocused] = useState<string | undefined>(reveal?.key);
   // Kept mounted like a focused one, so that it is there to take the focus.
   const [asked, setAsked] = useState(reveal);
@@ -82,16 +82,20 @@ export function VirtualRows<T>({
     const element = list.current;
     const scroller = element?.closest('main');
     if (!element || !scroller) return;
-    let next = { width: size?.width ?? 0, top: 0, card: cardWidth ?? 0 };
+    let next = { width: size?.width ?? 0, top: 0, card: cardWidth ?? 0, tall: 0 };
     // A test names the room, which has no layout of its own to measure.
     if (!size) {
-      // A card is wider in controller mode, so the drawn one has the say.
-      const card = cardWidth && (element.querySelector<HTMLElement>('[role="listitem"] > *')?.offsetWidth || cardWidth);
+      // A card is wider and taller in controller mode, so the drawn one has the say. All cards
+      // of a grid are as tall, and the rows that were never drawn are guessed by it, which is
+      // what brings Back to the same place in a long one.
+      const drawn = cardWidth ? element.querySelector<HTMLElement>('[role="listitem"] > *') : null;
+      const card = cardWidth && (drawn?.offsetWidth || cardWidth);
       // Where the list begins in the scrolled content, whatever it is positioned against.
       const top = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
-      next = { width: element.offsetWidth, top: Math.round(top), card: card ?? 0 };
+      next = { width: element.offsetWidth, top: Math.round(top), card: card ?? 0, tall: drawn?.offsetHeight ?? 0 };
     }
-    if (layout.width === next.width && layout.top === next.top && layout.card === next.card) return;
+    const { width, top, card, tall } = layout;
+    if (width === next.width && top === next.top && card === next.card && tall === next.tall) return;
     setLayout(next);
   });
   // What is above the list can grow, such as a header that has loaded.
@@ -107,7 +111,7 @@ export function VirtualRows<T>({
   const virtualizer = useVirtualizer({
     count: Math.ceil(items.length / columns),
     getScrollElement: () => list.current?.closest('main') ?? null,
-    estimateSize: (row) => (typeof rowHeight === 'number' ? rowHeight : rowHeight(items[row * columns])),
+    estimateSize: (row) => layout.tall || (typeof rowHeight === 'number' ? rowHeight : rowHeight(items[row * columns])),
     gap,
     overscan: OVERSCAN,
     scrollMargin: layout.top,
@@ -126,6 +130,9 @@ export function VirtualRows<T>({
       },
     }),
   });
+
+  // It works the rows out anew for other things than another guess.
+  useLayoutEffect(() => virtualizer.measure({ keepMeasured: true }), [virtualizer, layout.tall]);
 
   // Working out what to draw brings the range in view up to date.
   const drawn = virtualizer.getVirtualItems();
