@@ -3,8 +3,10 @@
 // Development builds only. Hover, press and focus are seen by using them.
 import i18next from 'i18next';
 import { EllipsisVertical, Info, Play, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
+import { catalogFixture } from '../../api/mocks/catalog';
 import { EpisodeRow } from '../../components/EpisodeRow';
 import { LoadError } from '../../components/LoadError';
 import { ResumePrompt } from '../../components/ResumePrompt';
@@ -32,10 +34,44 @@ import { Tabs } from '../../components/ui/Tabs';
 import { showToast } from '../../components/ui/toasts';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { WatchlistButton } from '../../components/WatchlistButton';
+import { WrongShowDialog } from '../../components/WrongShowDialog';
 import art from './art.svg';
 import { DATA } from './data';
 import { PlayerBars } from './PlayerBars';
 import { useRootAttribute } from './useRootAttribute';
+
+/** A show that no data is kept of, so that saving in the real app changes nothing. */
+const NOBODY = { anilist: 0 };
+
+/** "Wrong show?" on a fixture: its searches ask what answers the app. */
+function WrongShow() {
+  const { t } = useTranslation('show');
+  const [open, setOpen] = useState(false);
+  const [openings, setOpenings] = useState(0);
+  const opener = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <Button
+        ref={opener}
+        onClick={() => {
+          setOpenings((made) => made + 1);
+          setOpen(true);
+        }}
+      >
+        {t('wrong_show.menu')}
+      </Button>
+      <WrongShowDialog
+        key={openings}
+        open={open}
+        onClose={() => setOpen(false)}
+        show={NOBODY}
+        catalog={{ ...catalogFixture({ anilist: 1 }), anilist_id: NOBODY.anilist }}
+        onNewAddress={() => {}}
+        returnFocus={() => opener.current}
+      />
+    </>
+  );
+}
 
 const GALLERY = 'Gallery';
 const VARIANTS = ['primary', 'secondary', 'ghost', 'danger'] as const;
@@ -343,6 +379,10 @@ export function Gallery() {
             {() => null}
           </Rail>
         </div>
+      </Section>
+
+      <Section name="Wrong show dialog">
+        <WrongShow />
       </Section>
 
       <Section name="Episode row">
