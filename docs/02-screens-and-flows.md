@@ -606,11 +606,14 @@ Opened from the show page menu or a "Check match" mark.
                                               [ Cancel ]   [ Save ]
 ```
 
-Saving re-keys progress to the chosen entry (after a confirmation when progress or a list
-entry exists) and marks the match as manual
-([08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist)). Either field
-searches only on Enter or its button, and what is typed here does not join the recent
-searches. The first choice is unavailable for a show that no address leads to.
+Saving re-keys progress to the chosen entry and marks the match as manual
+([08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist)). When progress or a
+list entry exists, a confirmation comes first, and says whether they move along or, not having
+come with this match, stay with the present show. Back from it returns to the dialog with its
+search and choice. Save is available only while the chosen result is listed and marked: a new
+search unmarks it. Either field searches only on Enter or its button, and what is typed here
+does not join the recent searches. The first choice is unavailable for a show that no address
+leads to.
 
 ## Controller mode
 

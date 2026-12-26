@@ -10,7 +10,7 @@ import { adoptShow, moveShow } from './adopt';
 import { showKey, showPath } from './show';
 import { useShowStore } from './store';
 
-export function useRematch(show: WantedShow, done: () => void) {
+export function useRematch(show: WantedShow, done: () => void, newAddress: () => void) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -30,7 +30,9 @@ export function useRematch(show: WantedShow, done: () => void) {
       done();
       const same = showKey(answer) === showKey(show);
       if (same) {
-        // Another address of the same show has lists of its own.
+        // Another address of the same show has lists of its own, and what failed was said of
+        // the old one.
+        newAddress();
         useShowStore.getState().setDubMissing(showKey(show), false);
         void client.resetQueries({ queryKey: ['engine_episodes', showKey(show)] });
         void client.invalidateQueries({ queryKey: ['catalog_show', showKey(show)] });

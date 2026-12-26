@@ -32,6 +32,10 @@ info: ShowInfo | null,
  */
 library: LibraryState | null, 
 /**
+ * Whether what was recorded here goes along to another entry, or stays (G57).
+ */
+moves_along: boolean, 
+/**
  * The AniList entry was guessed and should be looked at.
  */
 needs_check: boolean, fetched_at: number | null, 

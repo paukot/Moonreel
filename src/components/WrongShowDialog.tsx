@@ -3,7 +3,7 @@
 // ways to set that right. Each opening is a dialog of its own, so it is mounted by a new key.
 import { useQuery } from '@tanstack/react-query';
 import { useState, type SubmitEvent } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import type { CatalogShow } from '../api/bindings/CatalogShow';
 import type { Rematch } from '../api/bindings/Rematch';
 import type { ShowInfo } from '../api/bindings/ShowInfo';
@@ -41,12 +41,15 @@ export function WrongShowDialog({
   onClose,
   show,
   catalog,
+  onNewAddress,
   returnFocus,
 }: {
   open: boolean;
   onClose: () => void;
   show: WantedShow;
   catalog: CatalogShow;
+  /** The show is the same, and the source is asked at another address. */
+  onNewAddress: () => void;
   returnFocus: () => HTMLElement | null;
 }) {
   const { t } = useTranslation(['show', 'common']);
@@ -56,7 +59,7 @@ export function WrongShowDialog({
   const [kind, setKind] = useState<Kind>(movable ? 'entry' : 'result');
   const [pick, setPick] = useState<Rematch>();
   const [step, setStep] = useState<'choose' | 'confirm' | 'back'>('choose');
-  const rematch = useRematch(show, onClose);
+  const rematch = useRematch(show, onClose, onNewAddress);
   const info = catalog.info;
   const matched = (info && showTitle(info, language)) || (catalog.anilist_id !== null ? catalog.title : '');
 
@@ -77,6 +80,9 @@ export function WrongShowDialog({
     choose(choice.pick);
     setPickedTitle(choice.title);
   };
+
+  // Another search unmarks: Save applies only what is listed and marked.
+  const side = { show, catalog, onPick: picked, onSearch: () => choose(undefined) };
 
   const failed = rematch.error && toIpcError(rematch.error);
   const problem = failed && (
@@ -100,7 +106,7 @@ export function WrongShowDialog({
               {t('wrong_show.back')}
             </Button>
             <Button key="move" variant="primary" loading={rematch.isPending} onClick={() => pick && save(pick)}>
-              {t('wrong_show.confirm_action')}
+              {t(catalog.moves_along ? 'wrong_show.confirm_action' : 'wrong_show.save')}
             </Button>
           </>
         ) : (
@@ -120,56 +126,63 @@ export function WrongShowDialog({
         )
       }
     >
-      {step === 'confirm' ? (
+      {step === 'confirm' && (
         <div className="flex flex-col gap-2">
-          <p>{t('wrong_show.confirm', { title: pickedTitle })}</p>
-          {problem}
-        </div>
-      ) : (
-        <div className="flex flex-col gap-4">
-          <dl className="flex flex-col gap-2">
-            {catalog.source_title && (
-              <div>
-                <dt className="text-caption text-text-muted">{t('wrong_show.source_calls')}</dt>
-                <dd lang={titleLang(catalog.source_title)}>{catalog.source_title}</dd>
-              </div>
-            )}
-            <div>
-              <dt className="text-caption text-text-muted">{t('wrong_show.matched_to')}</dt>
-              <dd>
-                <span lang={titleLang(matched)}>{matched || t('wrong_show.not_matched')}</span>
-                {info && <span className="block text-caption text-text-muted">{cardFacts(info)}</span>}
-              </dd>
-            </div>
-          </dl>
-          <RadioGroup<Kind>
-            label={t('wrong_show.change')}
-            hideLabel
-            stacked
-            options={[
-              {
-                value: 'entry',
-                label: t('local' in show ? 'wrong_show.first_entry' : 'wrong_show.entry'),
-                disabled: !movable,
-              },
-              { value: 'result', label: t('wrong_show.result') },
-            ]}
-            value={kind}
-            onChange={(next) => {
-              setKind(next);
-              choose(undefined);
-            }}
-          />
-          {/* Both stay, so that a search and its results are still there on the way back. */}
-          <div hidden={kind !== 'entry'}>
-            <Entries show={show} catalog={catalog} pick={kind === 'entry' ? pick : undefined} onPick={picked} />
-          </div>
-          <div hidden={kind !== 'result'}>
-            <Results show={show} catalog={catalog} pick={kind === 'result' ? pick : undefined} onPick={picked} />
-          </div>
+          <p>
+            <Trans
+              t={t}
+              i18nKey={catalog.moves_along ? 'wrong_show.confirm' : 'wrong_show.confirm_stays'}
+              values={{ title: pickedTitle }}
+              components={[<span key="title" lang={titleLang(pickedTitle)} />]}
+            />
+          </p>
           {problem}
         </div>
       )}
+      {/* Hidden and not gone during the question: the search and its choice are there on the way back. */}
+      <div hidden={step === 'confirm'} className="flex flex-col gap-4">
+        <dl className="flex flex-col gap-2">
+          {catalog.source_title && (
+            <div>
+              <dt className="text-caption text-text-muted">{t('wrong_show.source_calls')}</dt>
+              <dd lang={titleLang(catalog.source_title)}>{catalog.source_title}</dd>
+            </div>
+          )}
+          <div>
+            <dt className="text-caption text-text-muted">{t('wrong_show.matched_to')}</dt>
+            <dd>
+              <span lang={titleLang(matched)}>{matched || t('wrong_show.not_matched')}</span>
+              {info && <span className="block text-caption text-text-muted">{cardFacts(info)}</span>}
+            </dd>
+          </div>
+        </dl>
+        <RadioGroup<Kind>
+          label={t('wrong_show.change')}
+          hideLabel
+          stacked
+          options={[
+            {
+              value: 'entry',
+              label: t('local' in show ? 'wrong_show.first_entry' : 'wrong_show.entry'),
+              disabled: !movable,
+            },
+            { value: 'result', label: t('wrong_show.result') },
+          ]}
+          value={kind}
+          onChange={(next) => {
+            setKind(next);
+            choose(undefined);
+          }}
+        />
+        {/* Both stay, so that each keeps its search while the other is looked at. */}
+        <div hidden={kind !== 'entry'}>
+          <Entries {...side} pick={kind === 'entry' ? pick : undefined} />
+        </div>
+        <div hidden={kind !== 'result'}>
+          <Results {...side} pick={kind === 'result' ? pick : undefined} />
+        </div>
+        {step !== 'confirm' && problem}
+      </div>
     </Dialog>
   );
 }
@@ -179,16 +192,18 @@ interface Side {
   catalog: CatalogShow;
   pick: Rematch | undefined;
   onPick: (choice: Choice) => void;
+  onSearch: () => void;
 }
 
 /** A field and the search it starts. Nothing is asked before it is sent. */
-function useSubmitted(initial: string) {
+function useSubmitted(initial: string, onSearch: () => void) {
   const [typed, setTyped] = useState(initial);
   const [term, setTerm] = useState<string>();
   const submit = (event: SubmitEvent, query: { isFetching: boolean; refetch: () => unknown }) => {
     event.preventDefault();
     const next = typed.trim();
     if (!next) return;
+    onSearch();
     if (next !== term) setTerm(next);
     // The same words once more are asked again, unless they are still being asked.
     else if (!query.isFetching) void query.refetch();
@@ -275,10 +290,20 @@ function Searching() {
   );
 }
 
-function Entries({ show, catalog, pick, onPick }: Side) {
+/** What a screen reader is told of a search, in a place that is there before the answer. */
+function Announced({ searching, count }: { searching: boolean; count: number }) {
+  const { t } = useTranslation('search');
+  return (
+    <p role="status" className="sr-only">
+      {searching ? t('searching') : count > 0 ? t('count', { count }) : ''}
+    </p>
+  );
+}
+
+function Entries({ show, catalog, pick, onPick, onSearch }: Side) {
   const { t } = useTranslation('show');
   const language = useSettings().data?.['ui.title_language'] ?? 'english';
-  const form = useSubmitted(catalog.title);
+  const form = useSubmitted(catalog.title, onSearch);
   const entries = useQuery({
     queryKey: ['catalog_search_metadata', form.term],
     queryFn: () => commands.catalog_search_metadata(form.term!),
@@ -302,6 +327,7 @@ function Entries({ show, catalog, pick, onPick }: Side) {
         onChange={form.setTyped}
         onSubmit={(event) => form.submit(event, entries)}
       />
+      <Announced searching={entries.isFetching} count={entries.isError ? 0 : choices.length} />
       {entries.isError && !entries.isFetching ? (
         <LoadError error={entries.error} onAction={() => void entries.refetch()} />
       ) : entries.isFetching ? (
@@ -316,13 +342,13 @@ function Entries({ show, catalog, pick, onPick }: Side) {
 }
 
 /** A result of the source as a row. A search made here is not one to remember. */
-function Results({ show, catalog, pick, onPick }: Side) {
+function Results({ show, catalog, pick, onPick, onSearch }: Side) {
   const { t } = useTranslation('show');
   const settings = useSettings().data;
   const chosen = useShowStore((state) => state.modes[showKey(show)]);
   const mode = chosen ?? settings?.['playback.mode'] ?? 'sub';
   const perMode = useEngineStatus().data?.mode_scope === 'all';
-  const form = useSubmitted(catalog.source_title ?? catalog.title);
+  const form = useSubmitted(catalog.source_title ?? catalog.title, onSearch);
   const found = useQuery({
     queryKey: ['engine_search', form.term, perMode ? mode : 'any'],
     queryFn: () => commands.engine_search(form.term!, { mode, exact: false }),
@@ -340,6 +366,7 @@ function Results({ show, catalog, pick, onPick }: Side) {
       current: JSON.stringify(result.source_ref) === current,
       pick: { source: result },
     }));
+  const searching = found.isFetching || (found.data !== undefined && found.data.length > 0 && !matched);
 
   return (
     <div className="flex flex-col gap-2">
@@ -349,9 +376,10 @@ function Results({ show, catalog, pick, onPick }: Side) {
         onChange={form.setTyped}
         onSubmit={(event) => form.submit(event, found)}
       />
+      <Announced searching={searching} count={found.isError ? 0 : choices.length} />
       {found.isError && !found.isFetching ? (
         <LoadError error={found.error} onAction={() => void found.refetch()} />
-      ) : found.isFetching || (found.data && found.data.length > 0 && !matched) ? (
+      ) : searching ? (
         <Searching />
       ) : choices.length > 0 ? (
         <Choices label={t('wrong_show.results')} choices={choices} pick={pick} onPick={onPick} />

@@ -583,3 +583,23 @@ it('leaves the focus where it is when it is no longer on Retry', async () => {
   await waitFor(() => expect(retry.isConnected).toBe(false));
   expect(document.activeElement).toBe(search);
 });
+
+it('offers the match with the toast of a show that cannot be identified', async () => {
+  installMocks(scenario(['identify-fails']).answers);
+  const user = userEvent.setup();
+  openApp('/show/local/9');
+  await user.click(await screen.findByRole('button', { name: 'Add to watchlist' }));
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Planning' }));
+  await screen.findAllByText('Show not identified');
+
+  // The header has a button of its own; the toast's is the other one. An error's toast is
+  // read out from a region of its own, and the one on screen is hidden from readers until then.
+  const [, offered] = await waitFor(() => {
+    const buttons = screen.getAllByRole('button', { name: 'Match to AniList', hidden: true });
+    expect(buttons).toHaveLength(2);
+    return buttons;
+  });
+  await user.click(offered);
+
+  expect(await screen.findByRole('dialog', { name: 'Is this the right show?' })).toBeTruthy();
+});

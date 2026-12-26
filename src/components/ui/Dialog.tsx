@@ -61,7 +61,7 @@ export function Dialog(props: DialogProps) {
             render={<div />}
             tabIndex={scrolls ? 0 : undefined}
             // The margin is the room a focus ring needs, which a scrolling box would cut.
-            className="-mx-1 min-h-0 max-w-prose overflow-y-auto px-1"
+            className="-m-1 min-h-0 max-w-prose overflow-y-auto p-1"
           >
             {children}
           </BaseDialog.Description>

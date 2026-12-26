@@ -79,7 +79,6 @@ function Show({ show }: { show: WantedShow }) {
   const id = showKey(show);
   const mode = useShowStore((state) => state.modes[id]) ?? settings.data?.['playback.mode'] ?? 'sub';
   const dubMissing = useShowStore((state) => state.dubMissing[id]);
-  const actions = useShowActions(show);
   const catalog = useQuery(catalogQuery(show));
   const listing = useCatalogRefresh({
     id,
@@ -117,6 +116,7 @@ function Show({ show }: { show: WantedShow }) {
     setOpenings((made) => made + 1);
     setMatching(true);
   };
+  const actions = useShowActions(show, () => wrongShow(more.current));
   const loaded = episodes.data !== undefined;
   // "Episodes" of the player's menu leads here, and each press is a visit of its own.
   useEffect(() => {
@@ -327,6 +327,7 @@ function Show({ show }: { show: WantedShow }) {
           onClose={() => setMatching(false)}
           show={show}
           catalog={catalog.data}
+          onNewAddress={refresh.reset}
           // What opened it may be gone by now, and then the heading has the focus.
           returnFocus={() => (opener.current?.isConnected ? opener.current : document.querySelector('h1'))}
         />

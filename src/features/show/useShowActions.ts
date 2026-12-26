@@ -4,6 +4,7 @@
 // yet).
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { AnilistId } from '../../api/bindings/AnilistId';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
 import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
@@ -16,7 +17,9 @@ import { adoptShow } from './adopt';
 import { showKey } from './show';
 import { useShowStore } from './store';
 
-export function useShowActions(show: WantedShow) {
+/** `match` opens the page's "Wrong show?", where the show can be named by hand. */
+export function useShowActions(show: WantedShow, match?: () => void) {
+  const { t } = useTranslation('show');
   const client = useQueryClient();
   const [identifying, setIdentifying] = useState(false);
   // One answer for all that is asked while it is under way.
@@ -45,8 +48,13 @@ export function useShowActions(show: WantedShow) {
     try {
       await change(await identified());
     } catch (error) {
-      const { title, body } = errorText(toIpcError(error));
-      showToast({ level: 'danger', title, message: body });
+      const failed = toIpcError(error);
+      const { title, body } = errorText(failed);
+      const action =
+        match && failed.code === 'catalog.not_identified'
+          ? { label: t('match_to_anilist'), onClick: match }
+          : undefined;
+      showToast({ level: 'danger', title, message: body, action });
     }
   }
 

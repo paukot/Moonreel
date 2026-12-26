@@ -215,6 +215,8 @@ export function catalogFixture(show: WantedShow): CatalogShow {
     episodes: 'anilist' in show && show.anilist === 1 ? progressFixture : [],
     info,
     library: null,
+    // What the fifth has was there before its match.
+    moves_along: 'anilist' in show && show.anilist !== 5,
     // The fourth is a guess from a title, met in the `guessed` scenario.
     needs_check: 'anilist' in show && show.anilist === 4,
     fetched_at: info ? 1_790_000_000 : null,

@@ -7,7 +7,7 @@ use moonreel_common::ids::{
 };
 use moonreel_engine::WantedShow;
 use moonreel_storage::settings::SettingsDefaults;
-use moonreel_storage::{Guess, LibraryRules, LibraryStatus, Position, ShowData};
+use moonreel_storage::{Guess, LibraryRules, LibraryStatus, Position, ShowData, StoredSource};
 use serde_json::json;
 use tauri::async_runtime::block_on;
 use tempfile::TempDir;
@@ -97,6 +97,38 @@ fn a_show_nobody_has_searched_for_is_empty() {
     assert_eq!(shown["title"], "");
     assert_eq!(shown["source_ref"], json!(null));
     assert_eq!(shown["episodes"], json!([]));
+    assert_eq!(shown["moves_along"], false);
+}
+
+#[test]
+fn a_show_says_whether_what_was_watched_would_go_along_to_another_entry() {
+    let folder = TempDir::new().unwrap();
+    let state = open(folder.path());
+    let database = state.database().unwrap();
+    // A result that carries no ID: nothing has confirmed this one.
+    let unconfirmed = SourceShow {
+        anilist_id: None,
+        ..found("Lantern")
+    };
+    let chosen = StoredSource::chosen(SHOW, &unconfirmed, 10);
+    block_on(database.choose_source(SHOW, &chosen)).unwrap();
+    let watch = |episode: &str, at| {
+        let position = Position {
+            seconds: 400.0,
+            duration: Some(1000.0),
+            mode: Mode::Sub,
+        };
+        block_on(database.put_position(SHOW, &EpisodeNumber(episode.into()), position, at))
+            .unwrap();
+    };
+    let moves = || answer(&state, WantedShow::Anilist(SHOW))["moves_along"].clone();
+
+    watch("1", 20);
+    assert_eq!(moves(), true);
+
+    // Recorded before the address was there: it was meant for this very show.
+    watch("2", 5);
+    assert_eq!(moves(), false);
 }
 
 #[test]

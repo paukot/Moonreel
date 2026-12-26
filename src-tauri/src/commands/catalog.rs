@@ -39,6 +39,8 @@ pub struct CatalogShow {
     info: Option<ShowInfo>,
     /// None for a show that is on no list.
     library: Option<LibraryState>,
+    /// Whether what was recorded here goes along to another entry, or stays (G57).
+    moves_along: bool,
     /// The AniList entry was guessed and should be looked at.
     needs_check: bool,
     fetched_at: Option<i64>,
@@ -135,6 +137,7 @@ pub async fn show(
                 source_ref: source.and_then(|row| row.bridge().or_else(|| row.fallback())),
                 episodes,
                 library,
+                moves_along: database.moves_along(id).await?,
                 info: cached.info,
                 fetched_at: cached.fetched_at,
                 stale: cached.stale,
@@ -165,6 +168,7 @@ pub async fn show(
                 // AniList is asked about a show by its ID only.
                 info: None,
                 library: None,
+                moves_along: false,
                 needs_check: false,
                 fetched_at: None,
                 stale: false,

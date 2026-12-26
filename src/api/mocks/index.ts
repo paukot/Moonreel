@@ -3,12 +3,11 @@
 // only dynamically by the page, so that no build carries it.
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import type { Bootstrap } from '../bindings/Bootstrap';
-import type { Rematch } from '../bindings/Rematch';
 import type { ResultGuess } from '../bindings/ResultGuess';
 import type { SourceShow } from '../bindings/SourceShow';
 import type { WantedShow } from '../bindings/WantedShow';
 import type { CommandName } from '../commands.generated';
-import { matchFixture, metadataFixture, rematchFixture } from './catalog';
+import { matchFixture, metadataFixture } from './catalog';
 import { engineStatusFixture, episodesFixture, searchFixture, selfTestFixture } from './engine';
 import { libraryMock } from './library';
 import { playerMock, type PlayerScene } from './player';
@@ -44,7 +43,6 @@ export function installMocks(
     catalog_identify: () => 5,
     catalog_match_results: ({ results }) => matchFixture(results as SourceShow[]),
     catalog_open_result: ({ guess }): WantedShow => ({ anilist: (guess as ResultGuess).anilist_id }),
-    catalog_rematch: ({ show, to }) => rematchFixture(show as WantedShow, to as Rematch),
     catalog_search_metadata: () => metadataFixture,
     engine_search: () => searchFixture,
     engine_episodes: ({ show }) =>

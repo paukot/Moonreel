@@ -11,10 +11,18 @@ import type { EpisodeNumber } from '../bindings/EpisodeNumber';
 import type { HomeLocal } from '../bindings/HomeLocal';
 import type { LibraryPatch } from '../bindings/LibraryPatch';
 import type { LibraryState } from '../bindings/LibraryState';
+import type { Rematch } from '../bindings/Rematch';
 import type { RemoveOptions } from '../bindings/RemoveOptions';
 import type { Settings } from '../bindings/Settings';
 import type { WantedShow } from '../bindings/WantedShow';
-import { catalogFixture, continueFixture, homeShowFixture, listingsFixture, progressFixture } from './catalog';
+import {
+  catalogFixture,
+  continueFixture,
+  homeShowFixture,
+  listingsFixture,
+  progressFixture,
+  rematchFixture,
+} from './catalog';
 import { episodesFixture } from './engine';
 
 export const recentSearchesFixture = ['lantern', 'paper harbour'];
@@ -56,7 +64,28 @@ export function libraryMock(settings: () => Settings) {
       .map(([id]) => homeShowFixture(id)),
   });
 
+  /** What the user did with a show goes to the entry it was given. */
+  const move = (from: AnilistId, to: AnilistId) => {
+    const watched = marks.get(from);
+    if (watched) marks.set(to, watched);
+    const entry = entries.get(from);
+    if (entry) entries.set(to, entry);
+    marks.set(from, []);
+    entries.delete(from);
+    hidden.add(from);
+    changed(from);
+    changed(to);
+  };
+
   return {
+    catalog_rematch: ({ show, to }: Record<string, unknown>) => {
+      const from = show as WantedShow;
+      const answer = rematchFixture(from, to as Rematch);
+      if ('anilist' in from && 'anilist' in answer && from.anilist !== answer.anilist) {
+        if (catalogFixture(from).moves_along) move(from.anilist, answer.anilist);
+      }
+      return answer;
+    },
     catalog_home: ({ part }: Record<string, unknown>) => (part === 'local' ? home() : listingsFixture()),
     catalog_show: ({ show }: Record<string, unknown>): CatalogShow => {
       const known = catalogFixture(show as WantedShow);

@@ -19,6 +19,16 @@ pub enum Word<'a> {
 }
 
 impl Database {
+    /// Whether what was recorded under `id` would go along, were its show given to another
+    /// entry now: asked before the user does that.
+    pub async fn moves_along(&self, id: AnilistId) -> Result<bool, StorageError> {
+        let Some(source) = self.latest_source(id).await? else {
+            return Ok(false);
+        };
+        let mut connection = self.reader().acquire().await?;
+        Ok(came_with_source(&mut connection, &source).await?)
+    }
+
     /// Gives the address that `from` has at a provider to `to`, together with everything that
     /// was recorded because of it: all of that or nothing. False when nothing was done, because
     /// `from` has no such address any more. For the word of the source that means a guess that
