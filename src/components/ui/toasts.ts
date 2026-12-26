@@ -20,7 +20,7 @@ export function showToast({
   message: string;
   action?: { label: string; onClick: () => void };
 }) {
-  toastManager.add({
+  return toastManager.add({
     type: level,
     title,
     description: message,

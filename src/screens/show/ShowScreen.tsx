@@ -2,7 +2,7 @@
 // A show and its episodes (docs/02, Show page).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, CircleHelp, Copy, Ellipsis, ExternalLink, Play, RefreshCw, RotateCcw } from 'lucide-react';
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation, useNavigate, useNavigationType, useParams } from 'react-router';
 import type { CatalogShow } from '../../api/bindings/CatalogShow';
@@ -111,12 +111,17 @@ function Show({ show }: { show: WantedShow }) {
   const [openings, setOpenings] = useState(0);
   const opener = useRef<HTMLElement | null>(null);
   const more = useRef<HTMLButtonElement>(null);
-  const wrongShow = (from: HTMLElement | null) => {
+  const wrongShow = useCallback((from: HTMLElement | null) => {
     opener.current = from;
     setOpenings((made) => made + 1);
     setMatching(true);
-  };
-  const actions = useShowActions(show, () => wrongShow(more.current));
+  }, []);
+  // What is said of the show may outlive this page, and asks whichever page of it is on screen.
+  useEffect(() => {
+    useShowStore.setState({ page: { show: id, askMatch: () => wrongShow(more.current) } });
+    return () => useShowStore.setState({ page: null });
+  }, [id, wrongShow]);
+  const actions = useShowActions(show);
   const loaded = episodes.data !== undefined;
   // "Episodes" of the player's menu leads here, and each press is a visit of its own.
   useEffect(() => {

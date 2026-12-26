@@ -237,7 +237,7 @@ A fallback-mode result that title matching left unmatched lives only in
 | See the episode list | Works. The list is held in memory for the session, keyed by the local ID; it is not stored |
 | Play an episode | Works. The resolve reveals the AniList ID (step 5 above); from then on the show is an ordinary one |
 | Download, add to the watchlist, mark watched | Moonreel **identifies the show first**: `catalog_identify` resolves the first listed episode (links discarded) to learn the AniList ID, then carries on with the action. The button shows "Identifying…" meanwhile |
-| Any of these when no ID can be learned | The action is refused (`catalog.not_identified`) with "This show could not be identified, so it can be played but not tracked or downloaded", and [Match to AniList] opens the re-match dialog |
+| Any of these when no ID can be learned | The action is refused (`catalog.not_identified`) with "This show could not be identified, so it can be played but not tracked or downloaded", and [Match to AniList] opens the re-match dialog on the show's page, also when the page was left meanwhile |
 
 `catalog_identify` asks for the preferred version, and once more for the other one when the source
 has no link for the first: sub and dub of a show have the same ID. With neither, the ID cannot be
