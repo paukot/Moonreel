@@ -235,6 +235,20 @@ it('keeps Retry while a list that could not be refreshed is asked for again', as
   await pressAndFail(user, read);
 });
 
+it('keeps Retry while a show that cannot be read is asked for again, and then goes to the show', async () => {
+  const read = unreadable();
+  installMocks({ catalog_show: read.answer });
+  const user = userEvent.setup();
+  openApp('/show/1');
+
+  await pressAndFail(user, read);
+  read.recover(() => catalogFixture({ anilist: 1 }));
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
+
+  const heading = await title(catalogFixture({ anilist: 1 }).title);
+  await waitFor(() => expect(document.activeElement).toBe(heading));
+});
+
 it('leads back to search for a show whose local ID is gone', async () => {
   installMocks({
     catalog_show: () => Promise.reject({ code: 'engine.result_shifted', retryable: false }),
