@@ -78,6 +78,7 @@ impl Host {
         Overrides {
             data: Some(self.path("data")),
             pack,
+            anilist: None,
         }
     }
 
@@ -291,6 +292,7 @@ mod e2e {
         let overrides = Overrides {
             data: None,
             pack: Some(pack),
+            anilist: None,
         };
 
         let state = host.start(&overrides);

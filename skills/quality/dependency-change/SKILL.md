@@ -73,7 +73,7 @@ Code that uses the dependency follows `rust-host-work` or `frontend-screen`.
 ## Features, versions and the toolchain
 
 - Enable exactly the features the row lists. Keep `default-features = false` where the
-  row has it (`sqlx`, `reqwest`, `chrono`). `sqlx` keeps `migrate` and `macros` off
+  row has it (`sqlx`, `reqwest`, `jiff`). `sqlx` keeps `migrate` and `macros` off
   (D15, G50). Feature names for `sqlx`, `reqwest`, `process-wrap` and `libmpv2` were read
   from the registry only: confirm them in live documentation.
 - `windows` stays on the version Tauri uses, and Tauri on the 2.13 line.

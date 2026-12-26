@@ -5,9 +5,10 @@ import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import type { Bootstrap } from '../bindings/Bootstrap';
 import type { WantedShow } from '../bindings/WantedShow';
 import type { CommandName } from '../commands.generated';
-import { catalogFixture } from './catalog';
+import { catalogFixture, homeFixture } from './catalog';
 import { engineStatusFixture, episodesFixture, searchFixture, selfTestFixture } from './engine';
 import { playerMock, type PlayerScene } from './player';
+import poster from './poster.svg';
 import { settingsFixture } from './settings';
 
 export type Answers = Record<string, (args: Record<string, unknown>) => unknown>;
@@ -27,6 +28,7 @@ export function installMocks(answers: Answers = {}, player: PlayerScene = {}): v
     // A browser tab is closed by its user.
     app_quit: () => null,
     app_set_host_strings: () => null,
+    catalog_home: () => homeFixture,
     catalog_show: ({ show }) => catalogFixture(show as WantedShow),
     engine_episodes: () => episodesFixture,
     engine_search: () => searchFixture,
@@ -48,6 +50,10 @@ export function installMocks(answers: Answers = {}, player: PlayerScene = {}): v
   } satisfies Record<CommandName | 'plugin:window|show', (args: Record<string, unknown>) => unknown>;
 
   mockWindows('main');
+  // A browser has nothing that answers the image protocol: every picture is this one.
+  const internals = (window as unknown as { __TAURI_INTERNALS__: { convertFileSrc: () => string } })
+    .__TAURI_INTERNALS__;
+  internals.convertFileSrc = () => poster;
   const all: Answers = { ...host, ...answers };
   mockIPC((command, args) => all[command]((args ?? {}) as Record<string, unknown>), { shouldMockEvents: true });
 }

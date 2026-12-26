@@ -224,7 +224,7 @@ builds cleanly on FreeBSD is spike S14.
 
 | | |
 |---|---|
-| Toolchain | Rust (pinned in `rust-toolchain.toml`), Node 24 (pinned in `.nvmrc`), npm. Versions: [19](19-stack.md#toolchain) |
+| Toolchain | Rust (pinned in `rust-toolchain.toml`), Node 26 (pinned in `.nvmrc`), npm. Versions: [19](19-stack.md#toolchain) |
 | Linux build packages | Debian family: `libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libayatana-appindicator3-dev librsvg2-dev libudev-dev pkg-config`, plus `libmpv-dev`. `libssl-dev` from Tauri's usual list is left out: no crate links OpenSSL ([19](19-stack.md#dependencies-and-the-supply-chain)) |
 | Windows build needs | MSVC build tools, WebView2 (present on CI runners), the libmpv development files fetched by a build script by checksum |
 | macOS build needs | Xcode command-line tools, both Rust targets, libmpv for both architectures |

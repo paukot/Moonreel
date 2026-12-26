@@ -402,6 +402,15 @@ downloaded by the app run without quarantine prompts.
 - AniList: the access-token lifetime, and that `id_in` returns adult-flagged entries
   when no `isAdult` filter is given (Moonreel relies on reading the flag to hide them).
 
+**Result (2026-12-26): AniSkip and `id_in` pass; the token lifetime is still open.** One
+request to each service, by hand:
+
+| Point | Answer |
+|---|---|
+| AniSkip response | `/v2/skip-times/5114/1` with the five types and `episodeLength=0` answered 200 with `found`, `results` (`interval.startTime`, `interval.endTime`, `skipType`, `skipId`, `episodeLength`), `message` and `statusCode` |
+| `id_in` without an `isAdult` filter | Returns adult-flagged entries: 197 entries for 200 IDs, 10 of them flagged |
+| AniList rate limit | `X-RateLimit-Limit` was 30. `X-RateLimit-Remaining` was 26 after that one request, which held four aliased pages: each alias may count as a request. Seen once |
+
 ## S22. Fallback-mode facts
 
 A single careful run of the real script to confirm what was read from source

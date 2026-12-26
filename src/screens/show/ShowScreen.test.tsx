@@ -4,6 +4,7 @@ import { clearMocks } from '@tauri-apps/api/mocks';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
+import type { CatalogShow } from '../../api/bindings/CatalogShow';
 import { installMocks } from '../../api/mocks';
 import { catalogFixture } from '../../api/mocks/catalog';
 import { episodesFixture } from '../../api/mocks/engine';
@@ -350,4 +351,178 @@ it('stays where it is when a play gives the show its name', async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe('/show/1'));
   expect(area.scrollTop).toBe(900);
   expect(document.activeElement).toBe(row);
+});
+
+const poster = () => document.querySelector<HTMLImageElement>('header img');
+/** The host's answer: the cached one, and what it says once AniList has been asked. */
+const listed = (cached: CatalogShow, refreshed: () => CatalogShow | Promise<CatalogShow>) => {
+  let current = cached;
+  return vi.fn(async ({ refresh }: Record<string, unknown>) => {
+    if (refresh) current = await refreshed();
+    return current;
+  });
+};
+const unknown: CatalogShow = { ...catalogFixture({ anilist: 1 }), title: 'Source name', info: null, stale: true };
+
+it('shows the poster of the show', async () => {
+  installMocks();
+  openApp('/show/1');
+
+  await title('The Lantern Keeper');
+  expect(poster()?.getAttribute('src')).toBeTruthy();
+  await expectAccessible();
+});
+
+it('asks AniList about a show that is not cached and shows what it brings', async () => {
+  const catalog = listed(unknown, () => catalogFixture({ anilist: 1 }));
+  installMocks({ catalog_show: catalog });
+  openApp('/show/1');
+
+  await title('The Lantern Keeper');
+  expect(poster()).not.toBeNull();
+  expect(catalog.mock.calls.filter(([args]) => args.refresh)).toHaveLength(1);
+});
+
+it('does not ask AniList about a show whose data is fresh', async () => {
+  const catalog = vi.fn(() => catalogFixture({ anilist: 1 }));
+  installMocks({ catalog_show: catalog });
+  openApp('/show/1');
+
+  await title('The Lantern Keeper');
+  await rows();
+  expect(catalog).not.toHaveBeenCalledWith(expect.objectContaining({ refresh: true }));
+});
+
+it('says why there is no poster when AniList cannot be asked, and asks again on request', async () => {
+  let reachable = false;
+  const catalog = listed(unknown, () => {
+    if (!reachable) return Promise.reject({ code: 'catalog.network', retryable: true });
+    return catalogFixture({ anilist: 1 });
+  });
+  installMocks({ catalog_show: catalog });
+  const user = userEvent.setup();
+  openApp('/show/1');
+
+  await title('Source name');
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('Could not load listings.');
+  // The episodes come from the source and are there all the same.
+  expect(await rows()).toHaveLength(4);
+  reachable = true;
+  await user.click(within(alert).getByRole('button', { name: 'Retry' }));
+
+  await title('The Lantern Keeper');
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+const unreachable = () => Promise.reject({ code: 'catalog.network', retryable: true });
+const unanswered = () => new Promise<CatalogShow>(() => {});
+
+it('says how old the cached data is when AniList cannot be asked for newer', async () => {
+  const threeDaysAgo = Math.floor(Date.now() / 1000) - 3 * 86400;
+  const cached = { ...catalogFixture({ anilist: 1 }), stale: true, fetched_at: threeDaysAgo };
+  installMocks({ catalog_show: listed(cached, unreachable) });
+  openApp('/show/1');
+
+  await screen.findByText('Last updated 3 days ago');
+  expect(poster()).not.toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('keeps the failure and the focus on its button while it asks again', async () => {
+  let asked = 0;
+  installMocks({ catalog_show: listed(unknown, () => (asked++ === 0 ? unreachable() : unanswered())) });
+  const user = userEvent.setup();
+  openApp('/show/1');
+
+  const alert = await screen.findByRole('alert');
+  const retry = within(alert).getByRole('button', { name: 'Retry' });
+  retry.focus();
+  await user.keyboard('{Enter}');
+
+  await waitFor(() => expect(retry.getAttribute('aria-busy')).toBe('true'));
+  expect(screen.getByRole('alert')).toBe(alert);
+  expect(document.activeElement).toBe(retry);
+});
+
+const slowDown = () => Promise.reject({ code: 'catalog.rate_limited', params: { seconds: 30 }, retryable: true });
+const gone = () => Promise.reject({ code: 'catalog.not_found', retryable: false });
+
+/** AniList cannot be asked the first time, and `second` is what comes of pressing Retry. */
+const retried = async (second: () => CatalogShow | Promise<CatalogShow>) => {
+  let asked = 0;
+  installMocks({ catalog_show: listed(unknown, () => (asked++ === 0 ? unreachable() : second())) });
+  const user = userEvent.setup();
+  const router = openApp('/show/1');
+  const retry = within(await screen.findByRole('alert')).getByRole('button', { name: 'Retry' });
+  retry.focus();
+  await user.keyboard('{Enter}');
+  return { router, retry, asked: () => asked };
+};
+
+it('asks again by itself after the wait AniList named, under the same message and with no button', async () => {
+  // Nothing moves the clock but the test.
+  vi.useFakeTimers();
+  let asked = 0;
+  installMocks({ catalog_show: listed(unknown, () => (asked++ === 0 ? slowDown() : unanswered())) });
+  openApp('/show/1');
+  const after = (milliseconds: number) => act(() => vi.advanceTimersByTimeAsync(milliseconds));
+
+  await after(100);
+  const alert = screen.getByRole('alert');
+  expect(within(alert).queryByRole('button')).toBeNull();
+  await after(29_000);
+  expect(asked).toBe(1);
+  await after(1000);
+
+  expect(asked).toBe(2);
+  expect(screen.getByRole('alert')).toBe(alert);
+});
+
+it('does not show the failure of an earlier visit when the show is opened again', async () => {
+  let asked = 0;
+  installMocks({ catalog_show: listed(unknown, () => (asked++ === 0 ? unreachable() : unanswered())) });
+  const router = openApp('/show/1');
+  await screen.findByRole('alert');
+
+  await act(() => router.navigate('/search'));
+  await act(() => router.navigate('/show/1'));
+
+  await title('Source name');
+  await waitFor(() => expect(asked).toBe(2));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('does not show it either when the page was left while Retry was still asking', async () => {
+  const { router } = await retried(unanswered);
+
+  await act(() => router.navigate('/search'));
+  await act(() => router.navigate('/show/1'));
+
+  await title('Source name');
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it.each([
+  ['AniList asks to slow down', slowDown],
+  ['AniList has the show no more', gone],
+  ['the answer comes', () => catalogFixture({ anilist: 1 })],
+])('moves the focus from Retry to the heading when %s', async (_, second) => {
+  const { retry } = await retried(second);
+
+  await waitFor(() => expect(retry.isConnected).toBe(false));
+  expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+});
+
+it('leaves the focus where it is when it is no longer on Retry', async () => {
+  let answer: (show: CatalogShow) => void = () => {};
+  const { retry } = await retried(() => new Promise<CatalogShow>((resolve) => (answer = resolve)));
+  await waitFor(() => expect(retry.getAttribute('aria-busy')).toBe('true'));
+  const search = screen.getByRole('searchbox');
+  search.focus();
+
+  await act(async () => answer(catalogFixture({ anilist: 1 })));
+
+  await waitFor(() => expect(retry.isConnected).toBe(false));
+  expect(document.activeElement).toBe(search);
 });

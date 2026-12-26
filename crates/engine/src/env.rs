@@ -74,7 +74,16 @@ impl EngineEnv {
         set("PATH", path);
         set("HOME", self.home.clone().into());
         set("TMPDIR", self.scratch.clone().into());
-        set("TEMP", self.scratch.clone().into());
+        // Git for Windows makes the `TEMP` of the user's first shell the `/tmp` of all of
+        // them, so it must not be a folder that goes away.
+        set(
+            "TEMP",
+            self.inherited
+                .get("TEMP")
+                .filter(|folder| !folder.is_empty())
+                .cloned()
+                .unwrap_or_else(|| self.scratch.clone().into()),
+        );
         set(
             "LANG",
             self.inherited

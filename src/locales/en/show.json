@@ -17,6 +17,7 @@
   "not_available": "Not available from the current source.",
   "search_by_hand": "Search the source manually",
   "search_again": "Search again",
+  "last_updated": "Last updated {{when}}",
   "episode": {
     "number": "Episode {{number}}",
     "watched": "Watched",

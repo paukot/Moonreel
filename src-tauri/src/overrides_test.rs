@@ -16,15 +16,27 @@ fn a_normal_build_does_not_even_read_the_test_variables() {
 
 #[cfg(feature = "e2e")]
 #[test]
-fn an_e2e_build_takes_the_two_folders_from_its_variables() {
+fn an_e2e_build_takes_the_folders_and_the_mock_server_from_its_variables() {
     let overrides = read(|name| match name {
         "MOONREEL_E2E_DATA_DIR" => Some("/tmp/data".into()),
         "MOONREEL_E2E_PACK" => Some("/tmp/pack".into()),
+        "MOONREEL_E2E_ANILIST" => Some("127.0.0.1:4010".into()),
         _ => None,
     });
 
     assert_eq!(overrides.data, Some("/tmp/data".into()));
     assert_eq!(overrides.pack, Some("/tmp/pack".into()));
+    assert_eq!(overrides.anilist, "127.0.0.1:4010".parse().ok());
+}
+
+#[cfg(feature = "e2e")]
+#[test]
+fn a_mock_server_is_only_ever_on_this_machine() {
+    for value in ["192.0.2.1:80", "graphql.anilist.co:443", "127.0.0.1", ""] {
+        let overrides = read(|name| (name == "MOONREEL_E2E_ANILIST").then(|| value.into()));
+
+        assert_eq!(overrides.anilist, None, "{value:?}");
+    }
 }
 
 #[cfg(feature = "e2e")]

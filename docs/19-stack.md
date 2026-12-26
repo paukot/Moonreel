@@ -27,10 +27,10 @@ file, not memory and not a skill's examples.
 
 | Tool | Pin | Where it is pinned | Note |
 |---|---|---|---|
-| Rust | 1.100.1 | `rust-toolchain.toml`, with `rustfmt` and `clippy`, `profile = "minimal"` | The highest declared minimum among the crates below is 1.94; `cargo-deny` 0.22 needs 1.95 when built from source. Bumped by hand in its own commit, never as a side effect |
+| Rust | 1.101.0 | `rust-toolchain.toml`, with `rustfmt` and `clippy`, `profile = "minimal"` | The highest declared minimum among the crates below is 1.94; `cargo-deny` 0.22 needs 1.95 when built from source. Bumped by hand in its own commit, never as a side effect |
 | Rust edition | 2024, resolver 3 | Workspace `Cargo.toml` | |
-| Node.js | 24 | `.nvmrc`; `engines.node >= 24.15` | The file stops a version manager from guessing |
-| npm | The one shipped with Node 24 | `package-lock.json` committed | npm only: no pnpm, yarn or bun |
+| Node.js | 26 | `.nvmrc`; `engines.node >= 26` | The newest long-term line ([G54](17-decisions.md)). The file stops a version manager from guessing |
+| npm | The one shipped with Node 26 | `package-lock.json` committed | npm only: no pnpm, yarn or bun |
 | TypeScript | `~7.1.2` | `package.json` | `strict`, checked with `tsc -b` |
 | Tauri | 2.13 line | `Cargo.toml`, `package.json` | Tauri 3 exists only as an alpha (3.0.0-alpha.7, 2026-12-13). It is on the [watch list](#watch-list), not in the plan |
 
@@ -61,14 +61,14 @@ Development packages:
 | `vitest` | `^5.1` | Unit and component tests | Fixed | |
 | `jsdom` | `^31.3` | Test DOM | Fixed | |
 | `@testing-library/react`, `@testing-library/dom`, `@testing-library/user-event`, `@testing-library/jest-dom` | `^16.3`, `^10.4`, `^14.6`, `^8.0` | Component tests through the accessibility tree | Fixed | `@testing-library/dom` is a required peer of the other three |
-| `@types/react`, `@types/react-dom`, `@types/node` | match React 19 and Node 24 | Type declarations | Fixed | Exact lines are taken from the registry when `package.json` is written |
+| `@types/react`, `@types/react-dom`, `@types/node` | match React 19 and Node 26 | Type declarations | Fixed | Exact lines are taken from the registry when `package.json` is written |
 | `axe-core` | `^4.14` | Accessibility checks inside component tests | Fixed | Called directly from a small helper, with the `color-contrast` rule off: it cannot be computed in jsdom, and contrast is covered by the design checks. The usual wrapper (`vitest-axe`) has had no stable release since 2022. MPL-2.0, development only |
 | `oxlint`, `oxlint-tsgolint` | `^1.99`, `~7.1.2000` | Lint, including type-aware rules | Fixed | The two packages are versioned apart: tsgolint's number follows the TypeScript line it is built on |
 | `prettier`, `prettier-plugin-tailwindcss` | `^3.10`, `^0.8` | Formatting for TypeScript, CSS, JSON and Markdown; class order | Default | Not run over `docs/`, `skills/` and `DESIGN.md`: it pads their long table cells until nobody can read them. A new codebase written mostly by agents has no "surrounding code" to match, so the format is fixed by a tool from the first commit ([G45](17-decisions.md)). On Tailwind 4 the plugin has to be told the stylesheet (`tailwindStylesheet`), or Moonreel's own tokens are unknown to it |
 | `@tauri-apps/cli` | `^2.13` | `tauri dev`, `tauri build` | Fixed | |
 | `@google/design.md` | `~0.5.0` | `design:lint` | Default | Alpha, so held to its minor version. It lints only; the theme export is the project's own script ([18](18-design-workflow.md#from-designmd-to-code)). Its package states no licence ([13](13-legal-and-distribution.md#licence-exceptions)) |
 | `yaml` | `^2.9` | Reads the front matter of `DESIGN.md` in the design scripts | Default | ISC, no dependencies |
-| `webdriverio` (with the `tauri-driver` crate, 2.2) | `^10.2` | End-to-end runs on a built app | Default | Only if spike S23 passes ([15](15-testing.md)). It needs Node 24.22.1 or newer: raise `engines.node` when it is adopted |
+| `webdriverio` (with the `tauri-driver` crate, 2.2) | `^10.2` | End-to-end runs on a built app | Default | Only if spike S23 passes ([15](15-testing.md)). It needs Node 24.22.1 or newer |
 
 Deliberately absent: a component workshop (Storybook, Ladle), because the gallery is a
 route in the app ([15](15-testing.md)); an animation library; a form library; a date
@@ -89,8 +89,8 @@ Workspace dependencies. Crate versions are written as `major.minor`.
 | `tracing`, `tracing-subscriber`, `tracing-appender` | 0.1, 0.3, 0.2 | all, host | Fixed, **checked** | The appender rotates by time only, so logs are one file per day ([10](10-errors-and-recovery.md#logs)) |
 | `sqlx` | 0.9 | storage | Fixed | [D15](17-decisions.md). `default-features = false`, features `sqlite-bundled`, `runtime-tokio`, `derive` (feature names read from the registry). `sqlite-bundled` compiles SQLite in and, unlike the wider `sqlite` feature, leaves run-time extension loading out. `derive` gives `#[derive(sqlx::FromRow)]` for row types. Queries use the runtime functions (`sqlx::query`, `query_as`, `query_scalar`), not the compile-time macros, so no database is needed to build. Migrations are run by Moonreel's own runner over `PRAGMA user_version` ([07](07-data-and-storage.md#migrations)), so sqlx's `migrate` and `macros` features stay off. Migration files are run with `sqlx::raw_sql` inside a transaction. In 0.9 SQL text must be a static string or be wrapped in `AssertSqlSafe`; the only such case is setting `PRAGMA user_version`, with a number the runner owns. Turned down: `rusqlite` (simpler and synchronous, but every call would need a blocking thread) |
 | `reqwest` | 0.13 | common (the one client, with the host allow-list of [15](15-testing.md#network-allow-list)); catalog, trackers, updates and tools call it | Fixed | `default-features = false`, features `json`, `query`, `form`, `rustls`, `stream`, `socks`. One TLS stack, no system OpenSSL, which matters inside the AppImage. The crypto provider is aws-lc-rs ([G52](17-decisions.md)), which the `rustls` feature brings: it is the only one compiled in, so nothing is installed at start-up, `rustls` is not a direct dependency, and the post-quantum key exchange X25519MLKEM768 is offered first. It builds C code ([11](11-platforms-and-packaging.md#build)). `Cargo.lock` also lists ring and quinn, as optional dependencies that are never built; `cargo tree -i ring --target all` must find nothing. Certificates are checked against the system's own store. `socks` serves the `network.proxy` setting ([09](09-settings.md#advanced)) |
-| `url`, `semver`, `chrono` | 2.5, 1.0, 0.4 | several | Fixed | `chrono` with `default-features = false`, feature `clock` |
-| `sha2`, `hex` | 0.11, 0.4 | engine, updates, tools; host tests | Fixed | `hex` has had no release since 2021; it is a finished crate, so that is accepted |
+| `url`, `semver`, `jiff` | 2.5, 1.0, 1.1 | several | Fixed | `jiff` with `default-features = false`, features `std`, `tz-system`, `tzdb-bundle-platform` (the time zone data inside the binary on Windows), `tzdb-zoneinfo` (the system's elsewhere). `chrono` is turned down: RustSec marks it unmaintained ([G55](17-decisions.md)) |
+| `sha2`, `hex` | 0.11, 0.4 | engine, updates, tools, catalog; host tests | Fixed | `hex` has had no release since 2021; it is a finished crate, so that is accepted |
 | `minisign-verify` | 0.3 | updates | Fixed | Verification only; signing happens on the maintainer's machine ([12](12-updates.md#keys)) |
 | `keyring` | 4.2 | trackers | Fixed | The default feature set: Keychain on macOS, Credential Manager on Windows, Secret Service on Linux. 4.x has no per-platform switches; if spike S15 ([appendix B](appendix-b-open-spikes.md)) shows another Linux store is needed, the crate is replaced |
 | `process-wrap` | 11.1 | tools (the runner `engine` uses), player, downloads | Fixed | Features `tokio1`, `process-group`, `job-object`, `kill-on-drop`, `creation-flags`. A timeout calls `kill()` on the wrapped child, which kills the process group on Linux and macOS and the job on Windows. Dropping the child kills the whole job on Windows but only the group leader on Unix, so timeout and shutdown paths call `kill()` themselves. Replaces `command-group`, which has had no release since 2023 |
@@ -100,10 +100,13 @@ Workspace dependencies. Crate versions are written as `major.minor`.
 | `souvlaki` | 0.9 | player | Fixed | OS media keys and now-playing data. `default-features = false`, feature `use_zbus`, the D-Bus library `keyring` already brings |
 | `gilrs` | 0.11 | host | Fixed | Gamepads ([14](14-i18n-and-accessibility.md)) |
 | `discord-rich-presence` | 1.2 | host | Default | Behind the off-by-default setting |
-| `governor` | 0.10 | catalog | Default | The AniList rate limiter. A hand-written token bucket of thirty lines is an acceptable swap |
 | `strsim`, `unicode-normalization` | 0.11, 0.1 | catalog | Fixed | Title matching ([08](08-metadata-and-trackers.md)) |
 | `windows` | 0.62 | player (Windows) | Fixed | The same version Tauri uses, because window handles are shared with it. It is not the newest line, and `process-wrap` brings a newer copy of its own, so `deny.toml` allows that one duplicate |
 | `ts-rs` | 12.0 | every crate with types that cross IPC | Fixed, **checked** | [D17](17-decisions.md). See [Typed IPC](#typed-ipc) |
+
+The AniList rate limiter is written by hand on Tokio's clock and takes no crate. `governor`
+was turned down: the limiter needs two priorities and a full stop for as long as a 429
+says.
 
 Tauri plugins (crates only):
 
@@ -120,7 +123,8 @@ Tauri plugins (crates only):
 Development and test crates: `wiremock` 0.6 (fake HTTP servers), `insta` 1.49 (snapshots
 of parsed engine output and generated command lines), `proptest` 1.12 (the title
 normaliser and the file-name sanitiser), `tempfile` 3.27 (`crates/engine` also needs it in the
-app, for the folder of a fallback run and for replacing a file in one step). Tools installed in CI:
+app, for the folder of a fallback run and for replacing a file in one step, and
+`crates/catalog` for writing a picture in one step). Tools installed in CI:
 `cargo-nextest` 0.9, `cargo-deny` 0.22, ShellCheck.
 
 Workspace lint rules, set once in `[workspace.lints]`:
@@ -297,6 +301,10 @@ registration, and `mockIPC`; `ts-rs` export settings; `tracing-appender` rotatio
 `max_log_files`. Feature names for `reqwest`, `process-wrap` and `libmpv2` were read
 from the registry. The skills commands in [Agent skills](#agent-skills) were run on
 2026-12-25.
+
+Read in Tauri 2.13's source on 2026-12-26, then compiled: the asynchronous URI scheme
+protocol. Read in current documentation on the same day, then compiled: `jiff` 1.1's
+features and `ZonedDateTime::now`.
 
 Read on 2026-12-26, then compiled and tested: `ts-rs` 12 (documentation and source), the TLS
 features of `reqwest` 0.13 and `rustls` 0.23 (documentation and source), Tauri's

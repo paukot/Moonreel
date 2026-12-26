@@ -2,6 +2,7 @@
 import type { AnilistId } from "./AnilistId";
 import type { CatalogEpisode } from "./CatalogEpisode";
 import type { LocalId } from "./LocalId";
+import type { ShowInfo } from "./ShowInfo";
 import type { SourceRef } from "./SourceRef";
 
 export type CatalogShow = { anilist_id: AnilistId | null, 
@@ -16,4 +17,12 @@ title: string, source_ref: SourceRef | null,
 /**
  * Those that were played, the last one first.
  */
-episodes: Array<CatalogEpisode>, };
+episodes: Array<CatalogEpisode>, 
+/**
+ * What AniList says. None until it has been asked.
+ */
+info: ShowInfo | null, fetched_at: number | null, 
+/**
+ * Asking with `refresh` is due.
+ */
+stale: boolean, };

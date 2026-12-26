@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The two lists of Home that come from AniList (docs/08-metadata-and-trackers.md). Which
+//! shows are on them is kept under `catalog.home_cache`, what they are in `shows`.
+
+use std::time::Duration;
+
+use jiff::ZonedDateTime;
+use moonreel_common::ids::AnilistId;
+use moonreel_common::time::unix_now;
+use moonreel_storage::ShowData;
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::anilist::Priority;
+use crate::shows::older_than;
+use crate::{Catalog, CatalogError, ShowInfo};
+
+const HOME_KEY: &str = "catalog.home_cache";
+const TRENDING_LIFETIME: Duration = Duration::from_secs(3600);
+const SEASON_LIFETIME: Duration = Duration::from_secs(6 * 3600);
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct CatalogHome {
+    pub trending: HomeList,
+    pub season: HomeList,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct HomeList {
+    /// Empty until the list has been fetched.
+    pub shows: Vec<ShowInfo>,
+    pub fetched_at: Option<i64>,
+    /// Whether asking AniList again is due.
+    pub stale: bool,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct HomeCache {
+    trending: Option<CachedList>,
+    season: Option<CachedList>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct CachedList {
+    fetched_at: i64,
+    ids: Vec<u32>,
+    /// Which season the list is of. None for the trending list.
+    #[serde(default)]
+    season: Option<Season>,
+}
+
+/// A season as AniList names it, with its year.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Season {
+    name: String,
+    year: i32,
+}
+
+/// Winter is January to March, spring April to June, summer July to September, fall October
+/// to December.
+fn season_of(year: i32, month: u32) -> Season {
+    let name = match month {
+        1..=3 => "WINTER",
+        4..=6 => "SPRING",
+        7..=9 => "SUMMER",
+        _ => "FALL",
+    };
+    Season {
+        name: name.into(),
+        year,
+    }
+}
+
+/// By the date where the user is.
+fn season_now() -> Season {
+    let today = ZonedDateTime::now();
+    season_of(today.year().into(), today.month().unsigned_abs().into())
+}
+
+fn trending_is_stale(cache: &HomeCache, now: i64) -> bool {
+    cache
+        .trending
+        .as_ref()
+        .is_none_or(|list| older_than(list.fetched_at, TRENDING_LIFETIME, now))
+}
+
+fn season_is_stale(cache: &HomeCache, season: &Season, now: i64) -> bool {
+    cache.season.as_ref().is_none_or(|list| {
+        list.season.as_ref() != Some(season) || older_than(list.fetched_at, SEASON_LIFETIME, now)
+    })
+}
+
+impl Catalog {
+    /// Asks nobody.
+    pub async fn home(&self) -> Result<CatalogHome, CatalogError> {
+        let cache = self.home_cache();
+        let now = unix_now();
+        let trending_stale = trending_is_stale(&cache, now);
+        let season_stale = season_is_stale(&cache, &season_now(), now);
+        Ok(CatalogHome {
+            trending: self.list(cache.trending, trending_stale).await?,
+            season: self.list(cache.season, season_stale).await?,
+        })
+    }
+
+    /// Asks AniList, in one request, for the lists that are old.
+    pub async fn refresh_home(&self) -> Result<(), CatalogError> {
+        let mut cache = self.home_cache();
+        let now = unix_now();
+        let season = season_now();
+        let trending = trending_is_stale(&cache, now);
+        let of_season = season_is_stale(&cache, &season, now);
+        if !trending && !of_season {
+            return Ok(());
+        }
+        let asked = of_season.then_some((season.name.as_str(), season.year));
+        let fetched = self
+            .anilist
+            .home(trending, asked, Priority::Visible)
+            .await?;
+        let now = unix_now();
+        if let Some(shows) = fetched.trending {
+            cache.trending = Some(self.keep(&shows, None, now).await?);
+        }
+        if let Some(shows) = fetched.season {
+            cache.season = Some(self.keep(&shows, Some(season), now).await?);
+        }
+        let value = serde_json::to_value(cache)
+            .map_err(|error| CatalogError::BadResponse(error.to_string()))?;
+        self.settings.set(HOME_KEY, &value).await?;
+        Ok(())
+    }
+
+    async fn keep(
+        &self,
+        shows: &[ShowData],
+        season: Option<Season>,
+        now: i64,
+    ) -> Result<CachedList, CatalogError> {
+        self.database.put_listed_shows(shows, now).await?;
+        Ok(CachedList {
+            fetched_at: now,
+            ids: shows.iter().map(|show| show.anilist_id.0).collect(),
+            season,
+        })
+    }
+
+    /// Nothing is cached where the value cannot be read.
+    fn home_cache(&self) -> HomeCache {
+        let value = self.settings.internal().home_cache.clone();
+        serde_json::from_value(value).unwrap_or_default()
+    }
+
+    async fn list(
+        &self,
+        cached: Option<CachedList>,
+        stale: bool,
+    ) -> Result<HomeList, CatalogError> {
+        let mut shows = Vec::new();
+        for id in cached.iter().flat_map(|list| &list.ids) {
+            // A row that has been removed since leaves a gap in the list.
+            if let Some(stored) = self.database.show(AnilistId(*id)).await? {
+                shows.push(stored.data.into());
+            }
+        }
+        Ok(HomeList {
+            shows,
+            fetched_at: cached.map(|list| list.fetched_at),
+            stale,
+        })
+    }
+}
+
+#[cfg(test)]
+#[path = "home_test.rs"]
+mod home_test;

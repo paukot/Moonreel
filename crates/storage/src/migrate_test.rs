@@ -220,3 +220,40 @@ async fn unmatched_shows_are_added_beside_the_rows_of_the_first_version() {
         assert_eq!(db.number(sql).await, count, "{sql}");
     }
 }
+
+#[tokio::test]
+async fn images_and_the_large_cover_are_added_beside_the_rows_of_the_first_slice() {
+    let mut db = Fixture::new().await;
+    db.run(&MIGRATIONS[..2]).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO shows (anilist_id, title_romaji, cover_url, fetched_at)
+           VALUES (7, 'Show', 'old', 5);
+         INSERT INTO watch_progress (anilist_id, episode, episode_sort, updated_at)
+           VALUES (7, '1', 1.0, 9);
+         INSERT INTO unmatched_shows (provider, query, result_index, source_title, created_at)
+           VALUES ('made-up', 'q', 1, 't', 1);",
+    )
+    .execute(&mut db.connection)
+    .await
+    .unwrap();
+
+    db.run(&MIGRATIONS[..3]).await.unwrap();
+
+    assert_eq!(version(&mut db.connection).await.unwrap(), 3);
+    assert_eq!(db.backups(), ["test.db.bak-2"]);
+    for (sql, count) in [
+        (
+            "SELECT count(*) FROM shows
+             WHERE cover_url = 'old' AND cover_url_extra_large IS NULL AND fetched_at = 5",
+            1,
+        ),
+        (
+            "SELECT count(*) FROM watch_progress WHERE anilist_id = 7",
+            1,
+        ),
+        ("SELECT count(*) FROM unmatched_shows", 1),
+        ("SELECT count(*) FROM images", 0),
+    ] {
+        assert_eq!(db.number(sql).await, count, "{sql}");
+    }
+}

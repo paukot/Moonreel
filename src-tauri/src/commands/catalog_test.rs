@@ -6,13 +6,14 @@ use moonreel_common::ids::{
     AnilistId, EpisodeNumber, LocalId, Mode, SourceRef, SourceRefKind, SourceShow,
 };
 use moonreel_engine::WantedShow;
-use moonreel_storage::Position;
 use moonreel_storage::settings::SettingsDefaults;
+use moonreel_storage::{Position, ShowData};
 use serde_json::json;
 use tauri::async_runtime::block_on;
 use tempfile::TempDir;
 
 use crate::logging::Logging;
+use crate::overrides::Overrides;
 use crate::state::AppState;
 
 const SHOW: AnilistId = AnilistId(7);
@@ -24,7 +25,11 @@ fn open(folder: &Path) -> AppState {
     };
     let database = folder.join("moonreel.db");
     let logging = Logging::start(folder, None);
-    block_on(AppState::open(&database, defaults, "1.2.3".into(), logging))
+    let mut state = block_on(AppState::open(&database, defaults, "1.2.3".into(), logging));
+    state.start_catalog(folder.join("images"), &Overrides::default());
+    // A test asks nobody.
+    state.catalog().unwrap().set_http(None);
+    state
 }
 
 fn found(title: &str) -> SourceShow {
@@ -43,7 +48,7 @@ fn found(title: &str) -> SourceShow {
 }
 
 fn answer(state: &AppState, wanted: WantedShow) -> serde_json::Value {
-    let shown = block_on(super::show(state, wanted)).unwrap();
+    let shown = block_on(super::show(state, wanted, false)).unwrap();
     serde_json::to_value(shown).unwrap()
 }
 
@@ -117,7 +122,78 @@ fn a_local_id_that_is_gone_says_that_the_results_moved() {
     let folder = TempDir::new().unwrap();
     let state = open(folder.path());
 
-    let shown = block_on(super::show(&state, WantedShow::Local(LocalId(99))));
+    let shown = block_on(super::show(&state, WantedShow::Local(LocalId(99)), false));
 
     assert_eq!(shown.unwrap_err().code, "engine.result_shifted");
+}
+
+#[test]
+fn what_anilist_said_is_shown_in_the_chosen_language_and_stays_when_it_cannot_be_asked() {
+    let folder = TempDir::new().unwrap();
+    let state = open(folder.path());
+    let database = state.database().unwrap();
+    block_on(database.remember_shows(&[found("Source name")], 1)).unwrap();
+    let before = answer(&state, WantedShow::Anilist(SHOW));
+    assert_eq!(before["info"], json!(null));
+    assert_eq!(before["stale"], true);
+    let show = ShowData {
+        anilist_id: SHOW,
+        mal_id: None,
+        title_romaji: Some("Tou no Hi".into()),
+        title_english: Some("Lighthouse".into()),
+        title_native: None,
+        synonyms: Vec::new(),
+        format: None,
+        status: Some("RELEASING".into()),
+        episodes_total: None,
+        duration_min: None,
+        season: None,
+        season_year: None,
+        start_date: None,
+        end_date: None,
+        genres: Vec::new(),
+        score: None,
+        synopsis: None,
+        cover_url: None,
+        cover_url_extra_large: Some("https://s4.anilist.co/poster.jpg".into()),
+        cover_color: None,
+        banner_url: None,
+        next_airing_episode: None,
+        next_airing_at: None,
+        relations: Vec::new(),
+    };
+    // Long ago, so that asking again is due.
+    block_on(database.put_show(&show, 100)).unwrap();
+
+    let shown = answer(&state, WantedShow::Anilist(SHOW));
+
+    assert_eq!(shown["title"], "Lighthouse");
+    assert_eq!(shown["info"]["poster"], true);
+    assert_eq!(shown["info"]["title_romaji"], "Tou no Hi");
+    // Addresses of pictures stay in the host.
+    assert_eq!(shown["info"].get("cover_url_extra_large"), None);
+    assert_eq!(
+        (&shown["fetched_at"], &shown["stale"]),
+        (&json!(100), &json!(true))
+    );
+
+    let romaji = json!("romaji");
+    block_on(
+        state
+            .settings_store()
+            .unwrap()
+            .set("ui.title_language", &romaji),
+    )
+    .unwrap();
+    assert_eq!(
+        answer(&state, WantedShow::Anilist(SHOW))["title"],
+        "Tou no Hi"
+    );
+
+    let refused = block_on(super::show(&state, WantedShow::Anilist(SHOW), true));
+    assert_eq!(refused.unwrap_err().code, "catalog.network");
+    assert_eq!(
+        answer(&state, WantedShow::Anilist(SHOW))["info"]["poster"],
+        true
+    );
 }

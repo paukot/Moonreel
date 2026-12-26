@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use moonreel_catalog::Catalog;
 use moonreel_common::error::CommandError;
 use moonreel_engine::service::EngineService;
 use moonreel_engine::{Engine, EngineError, EngineStatus};
@@ -14,6 +15,7 @@ use moonreel_tools::discovery::Discovery;
 use moonreel_tools::process::Processes;
 use tokio::time::timeout;
 
+use crate::catalog::Listings;
 use crate::engine::{self, Places};
 use crate::lifecycle::Background;
 use crate::logging::Logging;
@@ -32,6 +34,8 @@ pub struct AppState {
     processes: Processes,
     /// Or why they do not run.
     services: Result<Services, CommandError>,
+    /// None without a database, and before `start_catalog`.
+    listings: Option<Listings>,
     pub background: Background,
 }
 
@@ -77,10 +81,24 @@ impl AppState {
             logging,
             processes: Processes::default(),
             services: Err(EngineError::NoPack.into()),
+            listings: None,
             background: Background::default(),
         };
         state.apply_settings().await;
         state
+    }
+
+    /// The catalog needs the database and the settings, not the engine.
+    pub fn start_catalog(&mut self, images: PathBuf, overrides: &Overrides) {
+        if let Storage::Open { database, settings } = &self.storage {
+            self.listings = Some(Listings::start(
+                database.clone(),
+                settings.clone(),
+                images,
+                &self.version,
+                overrides,
+            ));
+        }
     }
 
     /// The place of the engine and the player in the start-up order: after the settings,
@@ -147,6 +165,15 @@ impl AppState {
         Ok(&self.running()?.player)
     }
 
+    pub fn catalog(&self) -> Result<&Catalog, CommandError> {
+        match &self.listings {
+            Some(listings) => Ok(&listings.catalog),
+            None => Err(self
+                .storage_error()
+                .unwrap_or_else(|| CommandError::internal("the catalog has not started"))),
+        }
+    }
+
     /// Empty without an engine.
     pub fn engine_status(&self) -> EngineStatus {
         self.engine()
@@ -192,6 +219,9 @@ impl AppState {
     pub async fn apply_settings(&self) {
         let settings = self.settings();
         self.logging.set_level(settings.log_level);
+        if let Some(listings) = &self.listings {
+            listings.set_proxy(&self.version, &settings.proxy);
+        }
         if let Ok(services) = self.running() {
             services.engine.set_proxy(settings.proxy.clone());
             let paths = engine::user_paths(&settings);

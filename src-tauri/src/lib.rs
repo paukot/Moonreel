@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod catalog;
 mod commands;
 mod engine;
 mod error;
 // Public: its names are the contract with the page, whether or not anything raises them yet.
 pub mod events;
+mod image_protocol;
 mod lifecycle;
 mod logging;
 mod overrides;
@@ -16,7 +18,7 @@ use std::time::Duration;
 use moonreel_common::paths::AppPaths;
 use moonreel_storage::settings::SettingsDefaults;
 use tauri::webview::PageLoadEvent;
-use tauri::{App, Manager, RunEvent, WebviewWindowBuilder, Window};
+use tauri::{App, AppHandle, Manager, RunEvent, WebviewWindowBuilder, Window};
 use tauri_plugin_window_state::StateFlags;
 
 use crate::engine::Places;
@@ -39,11 +41,13 @@ pub fn run() -> tauri::Result<()> {
                 .with_state_flags(StateFlags::all() - StateFlags::VISIBLE)
                 .build(),
         )
+        .register_asynchronous_uri_scheme_protocol(image_protocol::SCHEME, image_protocol::handle)
         .invoke_handler(tauri::generate_handler![
             commands::app::app_bootstrap,
             commands::app::app_log,
             commands::app::app_quit,
             commands::app::app_set_host_strings,
+            commands::catalog::catalog_home,
             commands::catalog::catalog_show,
             commands::engine::engine_episodes,
             commands::engine::engine_search,
@@ -126,8 +130,10 @@ fn start(app: &mut App) -> tauri::Result<()> {
         version,
         logging,
     ));
+    state.start_catalog(paths.images(), &overrides);
     let told = tauri::async_runtime::block_on(state.start_services(places, &overrides));
     app.manage(state);
+    tidy_the_catalog(app.handle().clone());
     let state = app.state::<AppState>();
     if let (Ok(engine), Ok(player), Some(told)) = (state.engine(), state.player(), told) {
         engine::forward_events(app.handle(), engine);
@@ -142,6 +148,15 @@ fn start(app: &mut App) -> tauri::Result<()> {
         WebviewWindowBuilder::from_config(app.handle(), window)?.build()?;
     }
     Ok(())
+}
+
+/// Beside the start, which does not wait for it.
+fn tidy_the_catalog(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        if let Ok(catalog) = app.state::<AppState>().catalog() {
+            catalog.tidy().await;
+        }
+    });
 }
 
 fn app_paths(app: &App, overrides: &Overrides) -> tauri::Result<AppPaths> {

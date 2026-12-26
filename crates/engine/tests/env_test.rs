@@ -125,3 +125,16 @@ fn the_proxy_setting_replaces_the_inherited_proxies() {
         [(&"all_proxy".to_owned(), &"socks5://setting:2".to_owned())]
     );
 }
+
+/// `/tmp` of every Git for Windows shell of the user is the `TEMP` of the first one, so a
+/// folder that is removed after the run must not be named there.
+#[test]
+fn the_users_temp_is_passed_on_and_never_replaced_by_the_scratch_folder() {
+    let users = r"C:\Users\someone\AppData\Local\Temp";
+    let built = build(&engine_env(&[("TEMP", users.into())]), None);
+    assert_eq!(built["TEMP"], users);
+    assert_eq!(built["TMPDIR"], "/scratch");
+
+    let built = build(&engine_env(&[("TEMP", "".into())]), None);
+    assert_eq!(built["TEMP"], "/scratch");
+}

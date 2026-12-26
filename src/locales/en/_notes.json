@@ -8,6 +8,7 @@
   "errors.downloads.disk_full.body": "{{free}} and {{needed}} are sizes that already carry their unit.",
   "show.play": "Main button of a show page. {{number}} can have a decimal point, such as 12.5.",
   "show.available": "Beside the episode list: how many episodes the source has.",
+  "show.last_updated": "On a show page when newer data could not be fetched. {{when}} is a phrase such as \"3 days ago\".",
   "show.sub": "\"Sub\" and \"Dub\" are accepted terms and stay as they are.",
   "player.more.times": "A playback speed, such as 1.25×.",
   "player.resume.title": "{{show}} is the title of the show.",

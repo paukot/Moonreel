@@ -5,16 +5,20 @@
 
 mod database;
 mod error;
+mod images;
 mod migrate;
 mod packs;
 mod progress;
 pub mod settings;
+mod shows;
 mod sources;
 
 pub use database::Database;
 pub use error::StorageError;
+pub use images::CachedImage;
 pub use packs::{HealthRow, PackRow};
 pub use progress::{EpisodeProgress, HistoryEvent, Position};
+pub use shows::{Picture, Relation, ShowData, StoredShow};
 pub use sources::StoredSource;
 
 #[cfg(test)]

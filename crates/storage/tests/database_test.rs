@@ -37,7 +37,7 @@ fn names(folder: &TempDir) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn a_new_database_has_the_first_tables() {
+async fn a_new_database_has_every_table() {
     let (_folder, file) = folder();
     Database::open(&file).await.unwrap().close().await;
 
@@ -55,6 +55,7 @@ async fn a_new_database_has_the_first_tables() {
             "engine_health",
             "engine_packs",
             "history_events",
+            "images",
             "settings",
             "shows",
             "source_episodes",

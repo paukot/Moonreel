@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Writes a made-up engine pack for an `e2e` build of the app (docs/15-testing.md,
 // End-to-end): a fake script of engine/fixtures/, the real bridge and a pack.json with fresh
-// checksums. For `ok` it also makes a clip and serves it until stopped. Nothing here
-// reaches the network.
+// checksums. For `ok` it also makes a clip and a poster and serves them until stopped, and
+// with them a mock AniList that knows one thing: the answer to the query of a show page.
+// Nothing here reaches the network.
 //
 //   node scripts/e2e-pack.mjs <scenario> [folder]
 import { spawnSync } from 'node:child_process';
@@ -69,9 +70,60 @@ function range(header, size) {
   return start <= end ? { start, end } : null;
 }
 
-/** Serves one file on 127.0.0.1, in parts too: a player seeks by asking for one. */
-export async function serveClip(file) {
+/** A show as AniList answers the query of its page, whichever show is asked for. */
+const media = (id, posterUrl) => ({
+  id,
+  idMal: null,
+  title: { romaji: 'Tou no Akari', english: 'The Light in the Tower', native: null },
+  synonyms: [],
+  format: 'TV',
+  status: 'FINISHED',
+  episodes: 3,
+  duration: 2,
+  season: 'FALL',
+  seasonYear: 2026,
+  averageScore: 80,
+  genres: ['Drama'],
+  coverImage: { large: posterUrl, extraLarge: posterUrl, color: '#2f4858' },
+  nextAiringEpisode: null,
+  isAdult: false,
+  description: 'A made-up show.',
+  bannerImage: null,
+  startDate: { year: 2026, month: 10, day: 1 },
+  endDate: null,
+  relations: { edges: [] },
+});
+
+/** The mock AniList. Anything but the query of a show page is refused. */
+function graphql(request, response, posterUrl) {
+  let body = '';
+  request.setEncoding('utf8');
+  request.on('data', (part) => (body += part));
+  request.on('end', () => {
+    const { query, variables } = JSON.parse(body);
+    const known = query.includes('Media(id: $id');
+    const answer = known
+      ? { data: { Media: media(variables.id, posterUrl) } }
+      : { errors: [{ message: 'the mock does not know this query', status: 400 }] };
+    response.writeHead(known ? 200 : 400, { 'content-type': 'application/json' }).end(JSON.stringify(answer));
+  });
+}
+
+/**
+ * Serves the clip on 127.0.0.1, in parts too: a player seeks by asking for one. With a
+ * poster, the server is the mock AniList as well.
+ */
+export async function serveClip(file, poster) {
   const server = http.createServer((request, response) => {
+    const here = `http://127.0.0.1:${server.address().port}`;
+    if (poster && request.url === '/graphql' && request.method === 'POST') {
+      graphql(request, response, `${here}/poster.png`);
+      return;
+    }
+    if (poster && request.url === '/poster.png') {
+      response.writeHead(200, { 'content-type': 'image/png' }).end(fs.readFileSync(poster));
+      return;
+    }
     const { size } = fs.statSync(file);
     const asked = request.headers.range;
     const part = asked ? range(asked, size) : { start: 0, end: size - 1 };
@@ -90,43 +142,52 @@ export async function serveClip(file) {
     else fs.createReadStream(file, part).pipe(response);
   });
   await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  const address = `127.0.0.1:${server.address().port}`;
   return {
-    url: `http://127.0.0.1:${server.address().port}/clip.mp4`,
+    url: `http://${address}/clip.mp4`,
+    address,
     close: () => server.close(),
   };
 }
 
-function makeClip(file) {
-  const source = (input) => ['-f', 'lavfi', '-i', input];
-  const made = spawnSync(
-    'ffmpeg',
-    [
-      ...['-hide_banner', '-loglevel', 'error', '-y'],
-      ...source('testsrc2=size=640x360:rate=24'),
-      ...source('sine=frequency=330'),
-      ...['-t', String(CLIP_SECONDS), '-c:v', 'mpeg4', '-q:v', '5', '-c:a', 'aac', '-movflags', '+faststart', file],
-    ],
-    { stdio: 'inherit' },
-  );
+const source = (input) => ['-f', 'lavfi', '-i', input];
+
+function ffmpeg(args) {
+  const made = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { stdio: 'inherit' });
   if (made.error) throw new Error(`ffmpeg is needed for the clip: ${made.error.message}`);
-  if (made.status !== 0) throw new Error('ffmpeg could not make the clip');
+  if (made.status !== 0) throw new Error('ffmpeg could not make the files of the pack');
+}
+
+const makePoster = (file) => ffmpeg([...source('testsrc2=size=460x650'), '-frames:v', '1', file]);
+
+function makeClip(file) {
+  ffmpeg([
+    ...source('testsrc2=size=640x360:rate=24'),
+    ...source('sine=frequency=330'),
+    ...['-t', String(CLIP_SECONDS), '-c:v', 'mpeg4', '-q:v', '5', '-c:a', 'aac', '-movflags', '+faststart', file],
+  ]);
 }
 
 async function main([scenario = 'ok', folder]) {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const out = folder ? path.resolve(folder) : fs.mkdtempSync(path.join(os.tmpdir(), 'moonreel-e2e-'));
   fs.mkdirSync(out, { recursive: true });
-  let clipUrl = '';
+  let served;
   if (scenario === 'ok') {
     const clip = path.join(out, 'clip.mp4');
+    const poster = path.join(out, 'poster.png');
     makeClip(clip);
-    clipUrl = (await serveClip(clip)).url;
+    makePoster(poster);
+    served = await serveClip(clip, poster);
   }
+  const clipUrl = served?.url ?? '';
   const pack = writePack(root, scenario, path.join(out, 'pack'), clipUrl);
   console.log(`Run the app with this pack:\n`);
-  console.log(`MOONREEL_E2E_DATA_DIR=${path.join(out, 'data')} MOONREEL_E2E_PACK=${pack} \\`);
+  // Without a mock server an `e2e` build asks nobody about its shows.
+  const anilist = served ? ` MOONREEL_E2E_ANILIST=${served.address}` : '';
+  console.log(`MOONREEL_E2E_DATA_DIR=${path.join(out, 'data')} MOONREEL_E2E_PACK=${pack}${anilist} \\`);
   console.log('  npm run tauri dev -- --features e2e');
-  if (clipUrl) console.log(`\nServing the clip at ${clipUrl} until stopped.`);
+  if (served) console.log(`\nServing the clip and the mock AniList at ${served.address} until stopped.`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

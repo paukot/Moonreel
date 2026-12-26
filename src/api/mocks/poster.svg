@@ -1,0 +1,7 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300">
+  <rect width="200" height="300" fill="#2f4858"/>
+  <path d="M90 250h24l-6-150h-12z" fill="#e8ddc5"/>
+  <circle cx="102" cy="88" r="14" fill="#f2c265"/>
+  <path d="M0 240q50-18 100 0t100 0v60H0z" fill="#1b2a36"/>
+</svg>

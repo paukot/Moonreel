@@ -122,7 +122,7 @@ jobs:
       - run: rustup toolchain install
       - uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
         with:
-          tool: cargo-nextest@0.9.152
+          tool: cargo-nextest@0.9.154
       - run: cargo nextest run --workspace --all-features --locked --profile ci
         env:
           # A shell that is not installed fails the engine tests instead of skipping them.
