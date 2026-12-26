@@ -173,10 +173,14 @@ export function Rail<T>({
 
   return (
     // A title that leads somewhere is as tall as a target, and takes that from the room below it.
+    // The row's scroller reaches up into that room, so the link is stacked above it.
     <section className={cn('flex min-w-0 flex-col', to ? 'gap-2 controller:gap-1' : 'gap-3')}>
       <h2 id={heading} className="flex text-title wrap-anywhere">
         {to ? (
-          <Link to={to} className="inline-flex min-h-9 items-center rounded-sm hover:underline controller:min-h-12">
+          <Link
+            to={to}
+            className="relative z-1 inline-flex min-h-9 items-center rounded-sm hover:underline controller:min-h-12"
+          >
             {title}
           </Link>
         ) : (
