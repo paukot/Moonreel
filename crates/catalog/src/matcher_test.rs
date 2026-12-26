@@ -16,7 +16,11 @@ fn candidate(id: u32, titles: &[&str]) -> Candidate {
 }
 
 fn score_of(source: &str, title: &str) -> f64 {
-    score(&normalise(source), &candidate(1, &[title]))
+    score_shown(source, title, None)
+}
+
+fn score_shown(source: &str, title: &str, shown: Option<u32>) -> f64 {
+    score(&normalise(source), &normalise(title), shown, &|_| false)
 }
 
 /// The table of docs/08, row by row, with both sides of each limit.
@@ -71,13 +75,17 @@ fn an_entry_listed_twice_does_not_tie_with_itself() {
 }
 
 #[test]
-fn a_tie_names_the_first_that_anilist_gave() {
-    let same = [candidate(2, &["Gintama'"]), candidate(1, &["Gintama"])];
-    let (id, confidence) = (AnilistId(2), 1.0);
-    assert_eq!(
-        find_match("Gintama", &same),
-        Match::Tentative { id, confidence }
-    );
+fn a_tie_names_the_title_as_written_or_else_the_first() {
+    let same = [
+        candidate(3, &["Gintama°"]),
+        candidate(2, &["Gintama'"]),
+        candidate(1, &["Gintama"]),
+    ];
+    for (source, named) in [(" gintama ", 1), ("[Gintama]", 3)] {
+        let (id, confidence) = (AnilistId(named), 1.0);
+        let expected = Match::Tentative { id, confidence };
+        assert_eq!(find_match(source, &same), expected, "{source}");
+    }
 }
 
 /// Whatever one of these does to the words, it cannot be a sure match.
@@ -118,22 +126,43 @@ fn what_the_source_alone_says_costs_more_than_a_near_tie() {
 #[test]
 fn a_year_is_compared_with_the_show_where_the_title_has_none() {
     for (shown, expected) in [(2020, 1.0), (2021, 0.94), (2019, 0.94), (2022, 0.7)] {
-        let show = Candidate {
-            year: Some(shown),
-            ..candidate(1, &["Title"])
-        };
-        assert_eq!(
-            score(&normalise("Title (2020)"), &show),
-            expected,
-            "{shown}"
-        );
-        assert_eq!(score(&normalise("Title"), &show), 1.0, "{shown}");
+        let found = score_shown("Title (2020)", "Title", Some(shown));
+        assert_eq!(found, expected, "{shown}");
+        assert_eq!(score_shown("Title", "Title", Some(shown)), 1.0, "{shown}");
+    }
+}
+
+#[test]
+fn the_year_of_the_show_is_not_held_against_a_later_season() {
+    for (title, shown, expected) in [
+        ("Title Season 3", 2019, 1.0),
+        ("Title Season 3", 2023, 0.9),
+        ("Title Season 3", 2009, 0.7),
+        // A year in the title is the show's own.
+        ("Title (2023) Season 3", 2023, 0.7),
+    ] {
+        let found = score_shown("Title (2019) Season 3", title, Some(shown));
+        assert_eq!(found, expected, "{title} {shown}");
+    }
+}
+
+#[test]
+fn signs_at_the_end_count_when_the_source_has_them() {
+    for (source, title, expected) in [
+        ("K-ON!!", "K-ON!!", 1.0),
+        ("K-ON!!", "K-ON!", 0.9),
+        ("Blood+", "Blood", 0.9),
+        ("K-On", "K-ON!", 1.0),
+        ("Title -Subtitle-", "Title: Subtitle", 1.0),
+        ("Title: Subtitle", "Title Subtitle", 1.0),
+    ] {
+        assert_eq!(score_of(source, title), expected, "{source} / {title}");
     }
 }
 
 #[test]
 fn word_order_and_small_spelling_differences_cost_little() {
-    let words = |a, b| words(&normalise(a).words, &normalise(b).words);
+    let words = |a, b| words(&normalise(a).words, &normalise(b).words).0;
     assert_eq!(words("Haruhi Suzumiya", "Suzumiya Haruhi"), 1.0);
     assert_eq!(words("Full Metal Alchemist", "Fullmetal Alchemist"), 1.0);
     assert!(words("Shingeki no Kyoujin", "Shingeki no Kyojin") > 0.92);

@@ -6,8 +6,6 @@
 //! A wrong match files progress under another show, so every doubt lowers the score. A factor
 //! below [`MATCHED`] rules a sure match out, however alike the words are.
 
-use std::cmp::Ordering;
-
 use moonreel_common::ids::AnilistId;
 use strsim::normalized_damerau_levenshtein;
 
@@ -28,6 +26,12 @@ const ANOTHER_SHOW: f64 = 0.7;
 const ANOTHER_PART: f64 = 0.8;
 /// "Part 2" here and "season 2" there: some name the one as the other.
 const PART_FOR_SEASON: f64 = 0.85;
+/// The source ends in signs that the candidate's title lacks: "K-ON!!" and "K-ON!".
+const OTHER_SIGNS: f64 = 0.9;
+/// A respelt word, while another candidate has it as the source writes it.
+const RESPELT: f64 = 0.8;
+/// The source names the year of a later season, which may be that of the first one.
+const LATER_SEASON: f64 = 0.9;
 /// The source says "season 1", "part 1" or a year, and the candidate does not.
 const ONLY_IN_SOURCE: f64 = 0.94;
 /// The other way round. Within [`LEAD`] of 1, so that a remake with its year and the first
@@ -61,21 +65,46 @@ pub enum Match {
 /// The show `title` means, out of what AniList answered for it. No candidates, as when AniList
 /// cannot be reached, is no match.
 pub fn find_match(title: &str, candidates: &[Candidate]) -> Match {
-    let title = normalise(title);
-    let mut scores: Vec<(AnilistId, f64)> = candidates
+    let as_written = |title: &str| title.trim().to_lowercase();
+    let written = as_written(title);
+    let source = normalise(title);
+    let shows: Vec<(&Candidate, Vec<NormalTitle>)> = candidates
         .iter()
-        .map(|candidate| (candidate.id, score(&title, candidate)))
+        .map(|show| {
+            (
+                show,
+                show.titles.iter().map(|title| normalise(title)).collect(),
+            )
+        })
         .collect();
-    // Stable: among equals AniList's order stays, which is by relevance.
-    scores.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(Ordering::Equal));
 
-    let Some(&(id, best)) = scores.first() else {
+    let mut scores: Vec<(AnilistId, f64, bool)> = shows
+        .iter()
+        .map(|(show, titles)| {
+            let elsewhere = |word: &String| {
+                shows.iter().any(|(other, titles)| {
+                    other.id != show.id && titles.iter().any(|title| title.words.contains(word))
+                })
+            };
+            let best = titles
+                .iter()
+                .map(|title| score(&source, title, show.year, &elsewhere))
+                .fold(0.0, f64::max);
+            let equal = show.titles.iter().any(|title| as_written(title) == written);
+            (show.id, best, equal)
+        })
+        .collect();
+    // In a tie the title that is spelled the same comes first. The sort is stable, so that
+    // otherwise AniList's order stays, which is by relevance.
+    scores.sort_by(|a, b| b.1.total_cmp(&a.1).then(b.2.cmp(&a.2)));
+
+    let Some(&(id, best, _)) = scores.first() else {
         return Match::Unmatched;
     };
     let runner_up = scores
         .iter()
-        .find(|(other, _)| *other != id)
-        .map_or(0.0, |(_, score)| *score);
+        .find(|(other, ..)| *other != id)
+        .map_or(0.0, |(_, score, _)| *score);
     decide(id, best, runner_up)
 }
 
@@ -98,27 +127,38 @@ fn decide(id: AnilistId, best: f64, runner_up: f64) -> Match {
     }
 }
 
-/// How well the candidate's best title fits, from 0 to 1.
-fn score(source: &NormalTitle, candidate: &Candidate) -> f64 {
-    candidate
-        .titles
-        .iter()
-        .map(|title| {
-            let title = normalise(title);
-            let doubt = seasons(source, &title).min(years(source, &title, candidate.year));
-            words(&source.words, &title.words) * doubt
-        })
-        .fold(0.0, f64::max)
+/// How well a title fits, from 0 to 1. `shown` is the year of its show, and `elsewhere` says
+/// whether another candidate has a word.
+fn score(
+    source: &NormalTitle,
+    title: &NormalTitle,
+    shown: Option<u32>,
+    elsewhere: &dyn Fn(&String) -> bool,
+) -> f64 {
+    let (alike, respelt) = words(&source.words, &title.words);
+    let spelling = if respelt.into_iter().any(elsewhere) {
+        RESPELT
+    } else {
+        1.0
+    };
+    alike
+        * seasons(source, title)
+            .min(years(source, title, shown))
+            .min(signs(source, title))
+            .min(spelling)
 }
 
 /// How alike two names are. 1 for equal ones, spaces aside; otherwise twice the letters the
-/// words have in common by the letters of both.
-fn words(a: &[String], b: &[String]) -> f64 {
+/// words have in common by the letters of both. With it the words of `a` that `b` spells in
+/// another way.
+fn words<'a>(a: &'a [String], b: &[String]) -> (f64, Vec<&'a String>) {
+    let mut respelt = Vec::new();
     if a.is_empty() || b.is_empty() {
-        return 0.0;
+        return (0.0, respelt);
     }
+    // The numbers one by one: "1 1" is not "11".
     if numbers(a) == numbers(b) && a.concat() == b.concat() {
-        return 1.0;
+        return (1.0, respelt);
     }
 
     let mut left: Vec<&String> = b.iter().collect();
@@ -134,7 +174,7 @@ fn words(a: &[String], b: &[String]) -> f64 {
             None => alone.push(word),
         }
     }
-    alone.retain(|word| {
+    alone.retain(|&word| {
         let best = left
             .iter()
             .enumerate()
@@ -144,19 +184,21 @@ fn words(a: &[String], b: &[String]) -> f64 {
             .max_by(|a, b| a.1.total_cmp(&b.1));
         if let Some((at, alike)) = best {
             common += alike * (length(word) + length(left.swap_remove(at)));
+            respelt.push(word);
         }
         best.is_none()
     });
 
     let ratio = common / a.iter().chain(b).map(|word| length(word)).sum::<f64>();
     let mut extra = alone.into_iter().chain(left).peekable();
-    if extra.peek().is_none() {
-        ratio
+    let extra = if extra.peek().is_none() {
+        1.0
     } else if extra.any(|word| has_digit(word)) {
-        ratio * ANOTHER_SHOW
+        ANOTHER_SHOW
     } else {
-        ratio * EXTRA_WORD
-    }
+        EXTRA_WORD
+    };
+    (ratio * extra, respelt)
 }
 
 fn length(word: &str) -> f64 {
@@ -191,15 +233,27 @@ fn seasons(source: &NormalTitle, title: &NormalTitle) -> f64 {
 }
 
 /// `shown` stands in where the candidate's title has no year. AniList files a show that starts
-/// in December under the next year, so one year apart proves nothing.
+/// in December under the next year, so one year apart proves nothing. A later season has a later
+/// year than the one that names the show, as in "Fruits Basket (2019) Season 3".
 fn years(source: &NormalTitle, title: &NormalTitle, shown: Option<u32>) -> f64 {
+    let later_season = title.year.is_none() && source.season.is_some_and(|season| season > 1);
     match (source.year, title.year.or(shown)) {
         (Some(source), Some(year)) => match source.abs_diff(year) {
             0 => 1.0,
             1 => ONLY_IN_SOURCE,
+            _ if later_season && year > source => LATER_SEASON,
             _ => ANOTHER_SHOW,
         },
         _ => one_sided(source.year, title.year),
+    }
+}
+
+/// One way only: many leave the signs out, and few add any.
+fn signs(source: &NormalTitle, title: &NormalTitle) -> f64 {
+    if source.ending.is_empty() || source.ending == title.ending {
+        1.0
+    } else {
+        OTHER_SIGNS
     }
 }
 

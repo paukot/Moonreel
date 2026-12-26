@@ -3,8 +3,10 @@
 # the matcher must answer: matched, tentative or unmatched.
 #
 # Candidates are separated by " || ", the titles of one candidate by " | ". "@2019" after a
-# candidate is the year it was first shown. "*" marks the right show. A row without one is a
-# title that nothing tells apart, or a list the right show is missing from.
+# candidate is the year it was first shown. "*" marks the right show; without it in the list,
+# nothing may be a sure match. "?" marks the show to name where that does not hold: nothing
+# proves it the right one, or its row is one of the limits that docs/08 states.
+# A row with neither is a list the right show is missing from, or cannot be told in.
 #
 # Public titles, written from memory. They need not equal what AniList holds today.
 
@@ -35,7 +37,7 @@ Toradora	*Toradora! || Toradora!: Bentou no Gokui	matched
 No Game No Life	*No Game No Life || No Game No Life: Zero	matched
 .hack//SIGN	*.hack//SIGN || .hack//Roots || .hack//Tasogare no Udewa Densetsu	matched
 Seven Deadly Sins	*Nanatsu no Taizai | The Seven Deadly Sins || Nanatsu no Taizai: Imashime no Fukkatsu | The Seven Deadly Sins: Revival of the Commandments	matched
-Kaguya-sama: Love is War?	Kaguya-sama wa Kokurasetai: Tensaitachi no Renai Zunousen | Kaguya-sama: Love is War || Kaguya-sama wa Kokurasetai? Tensaitachi no Renai Zunousen | Kaguya-sama: Love is War? | Kaguya-sama: Love is War Season 2	tentative
+Kaguya-sama: Love is War?	Kaguya-sama wa Kokurasetai: Tensaitachi no Renai Zunousen | Kaguya-sama: Love is War || *Kaguya-sama wa Kokurasetai? Tensaitachi no Renai Zunousen | Kaguya-sama: Love is War? | Kaguya-sama: Love is War Season 2	matched
 Bakemonogatari (TV)	*Bakemonogatari || Nisemonogatari	matched
 Death Note (Dub)	*DEATH NOTE || DEATH NOTE: Rewrite	matched
 Death Note [Sub]	*DEATH NOTE || DEATH NOTE: Rewrite	matched
@@ -89,6 +91,7 @@ Code Geass: Hangyaku no Lelouch R2	*Code Geass: Hangyaku no Lelouch R2 | Code Ge
 World Trigger 3rd Season	*World Trigger 3rd Season || World Trigger || World Trigger 2nd Season	matched
 Diamond no Ace: Act II	*Diamond no Ace: act II | Ace of Diamond act II || Diamond no Ace | Ace of Diamond || Diamond no Ace: Second Season	matched
 Major 2nd	*Major 2nd || Major || Major 2nd 2nd Season || Major S2	matched
+Major 2nd Season 2	*Major 2nd 2nd Season || Major 2nd || Major S2	matched
 Major S2	*Major S2 || Major || Major 2nd || Major S3	matched
 Yowamushi Pedal Grande Road	*Yowamushi Pedal: Grande Road | Yowamushi Pedal 2nd Season || Yowamushi Pedal || Yowamushi Pedal: New Generation	matched
 
@@ -210,43 +213,64 @@ Aikatsu Stars!	*Aikatsu Stars! || Aikatsu! || Aikatsu Friends!	matched
 Tokyo Ghoul √A	*Tokyo Ghoul √A | Tokyo Ghoul Root A || Tokyo Ghoul || Tokyo Ghoul:re	matched
 Tokyo Ghoul √A	Tokyo Ghoul || Tokyo Ghoul:re	tentative
 Lupin III Part 4	*Lupin III (2015) | Lupin the 3rd Part 4 | Lupin III Part 4 @2015 || Lupin III: Part II | Lupin the 3rd Part 2 || Lupin III: Part V | Lupin the 3rd Part 5	matched
+Lupin the 3rd Part 4	*Lupin III: Part IV || Lupin III: Part II || Lupin III: Part III || Lupin III: Part V	matched
+Lupin the 3rd Part 4	*Lupin III (2015) | Lupin III Part 4 @2015 || Lupin III: Part V	matched
+Lupin III: Part 5	*Lupin the 3rd Part 5 || Lupin the 3rd Part 4	matched
+Lupin the Third Part 5	*Lupin III: Part V || Lupin III: Part IV	matched
+Lupin the 3rd Part 2	Lupin II Part 3	unmatched
 Lupin III Part 4	Lupin III: Part II || Lupin III: Part V || Lupin III: Part III	tentative
 
-# Only punctuation tells these apart, so nothing here is certain
-Gintama	Gintama || Gintama' || Gintama° || Gintama.	tentative
-Gintama'	Gintama || Gintama' || Gintama° || Gintama.	tentative
-Gintama°	Gintama || Gintama' || Gintama° || Gintama.	tentative
-K-ON!!	K-ON! || K-ON!! | K-ON! Season 2 || K-ON! Movie	tentative
+# Only signs tell these apart. Those the source has at its end must be there; one that has none
+# may have dropped them
+Gintama	*Gintama || Gintama' || Gintama° || Gintama.	tentative
+Gintama'	Gintama || *Gintama' || Gintama° || Gintama.	matched
+Gintama°	Gintama || Gintama' || *Gintama° || Gintama.	matched
+Gintama’	Gintama || *Gintama' || Gintama°	matched
+Gintama'	Gintama || Gintama: The Final	tentative
+Blood+	Blood || BLOOD-C	tentative
+Gochuumon wa Usagi desu ka??	Gochuumon wa Usagi desu ka? || *Gochuumon wa Usagi desu ka??	matched
+Gochuumon wa Usagi desu ka?	*Gochuumon wa Usagi desu ka? || Gochuumon wa Usagi desu ka??	matched
+K-ON!!	K-ON! || *K-ON!! | K-ON! Season 2 || K-ON! Movie	matched
+K-On	*K-ON! || K-ON! Movie	matched
+Oshi no Ko]	*[Oshi no Ko]	matched
+Re:ZERO -Starting Life in Another World-	*Re:Zero kara Hajimeru Isekai Seikatsu | Re:ZERO: Starting Life in Another World	matched
 K-ON! Season 2	*K-ON!! | K-ON! Season 2 || K-ON! || K-ON! Movie	matched
-Working!!	WORKING!! | Wagnaria!! || WORKING'!! | Wagnaria!!2 || WORKING!!! | Wagnaria!!3	tentative
+Working!!	*WORKING!! | Wagnaria!! || WORKING'!! | Wagnaria!!2 || WORKING!!! | Wagnaria!!3	matched
 Wagnaria!!2	*WORKING'!! | Wagnaria!!2 || WORKING!! | Wagnaria!! || WORKING!!! | Wagnaria!!3	matched
-Nisekoi	Nisekoi | Nisekoi: False Love || Nisekoi: | Nisekoi: False Love Season 2	tentative
+Nisekoi	?Nisekoi | Nisekoi: False Love || Nisekoi: | Nisekoi: False Love Season 2	tentative
+Nisekoi	Nisekoi: | Nisekoi: False Love Season 2 || ?Nisekoi | Nisekoi: False Love	tentative
+Nisekoi:	Nisekoi | Nisekoi: False Love || *Nisekoi: | Nisekoi: False Love Season 2	matched
 Nisekoi: False Love	*Nisekoi | Nisekoi: False Love || Nisekoi: | Nisekoi: False Love Season 2	matched
-Kamisama Hajimemashita	Kamisama Hajimemashita | Kamisama Kiss || Kamisama Hajimemashita◎ | Kamisama Kiss Season 2	tentative
+Kamisama Hajimemashita	?Kamisama Hajimemashita | Kamisama Kiss || Kamisama Hajimemashita◎ | Kamisama Kiss Season 2	tentative
 Kamisama Kiss	*Kamisama Hajimemashita | Kamisama Kiss || Kamisama Hajimemashita◎ | Kamisama Kiss Season 2	matched
 Kamisama Kiss 2	*Kamisama Hajimemashita◎ | Kamisama Kiss Season 2 || Kamisama Hajimemashita | Kamisama Kiss	matched
 Love Stage!!	*LOVE STAGE!!	matched
-Go-toubun no Hanayome	Go-toubun no Hanayome | The Quintessential Quintuplets || Go-toubun no Hanayome ∬ | The Quintessential Quintuplets 2	tentative
+Go-toubun no Hanayome	?Go-toubun no Hanayome | The Quintessential Quintuplets || Go-toubun no Hanayome ∬ | The Quintessential Quintuplets 2	tentative
 
 # Years and remakes
-Fruits Basket	Fruits Basket @2001 || Fruits Basket: 1st Season | Fruits Basket (2019) @2019 || Fruits Basket: 2nd Season | Fruits Basket Season 2 @2020	tentative
+Fruits Basket	?Fruits Basket @2001 || Fruits Basket: 1st Season | Fruits Basket (2019) @2019 || Fruits Basket: 2nd Season | Fruits Basket Season 2 @2020	tentative
 Fruits Basket (2019)	*Fruits Basket: 1st Season | Fruits Basket (2019) @2019 || Fruits Basket @2001 || Fruits Basket: 2nd Season | Fruits Basket Season 2 @2020	matched
 Fruits Basket (2001)	*Fruits Basket @2001 || Fruits Basket: 1st Season | Fruits Basket (2019) @2019	matched
+Fruits Basket (2019) Season 3	*Fruits Basket: The Final | Fruits Basket The Final Season | Fruits Basket Season 3 @2021 || Fruits Basket: 1st Season | Fruits Basket (2019) @2019	tentative
+Urusei Yatsura (2022) Season 2	*Urusei Yatsura (2022) 2nd Season | Urusei Yatsura (2022) Season 2 @2024 || Urusei Yatsura (2022) @2022 || Urusei Yatsura @1981	matched
+Urusei Yatsura (2022) Season 2	*Urusei Yatsura 2nd Season @2024 || Urusei Yatsura @1981	tentative
+Spice and Wolf (2024) Season 2	Ookami to Koushinryou II | Spice and Wolf II @2009 || Ookami to Koushinryou | Spice and Wolf @2008	unmatched
 Fruits Basket 2019	*Fruits Basket: 1st Season | Fruits Basket (2019) @2019 || Fruits Basket @2001	matched
 Fruits Basket (2019)	Fruits Basket @2001 || Fruits Basket: 2nd Season | Fruits Basket Season 2 @2020	unmatched
 Fruits Basket Season 2	*Fruits Basket: 2nd Season | Fruits Basket Season 2 @2020 || Fruits Basket @2001 || Fruits Basket: The Final | Fruits Basket The Final Season @2021	matched
 Hunter x Hunter (2011)	*HUNTER×HUNTER (2011) | Hunter x Hunter (2011) @2011 || HUNTER×HUNTER | Hunter x Hunter @1999	matched
-Hunter x Hunter	HUNTER×HUNTER (2011) | Hunter x Hunter (2011) @2011 || HUNTER×HUNTER | Hunter x Hunter @1999	tentative
+Hunter x Hunter	HUNTER×HUNTER (2011) | Hunter x Hunter (2011) @2011 || ?HUNTER×HUNTER | Hunter x Hunter @1999	tentative
 Hunter x Hunter (1999)	*HUNTER×HUNTER | Hunter x Hunter @1999 || HUNTER×HUNTER (2011) | Hunter x Hunter (2011) @2011	matched
 Shaman King (2021)	*SHAMAN KING (2021) @2021 || SHAMAN KING @2001	matched
-Shaman King	SHAMAN KING (2021) @2021 || SHAMAN KING @2001	tentative
+Shaman King	SHAMAN KING (2021) @2021 || ?SHAMAN KING @2001	tentative
 Kanon (2006)	*Kanon (2006) @2006 || Kanon @2002	matched
-Kanon	Kanon (2006) @2006 || Kanon @2002	tentative
+Kanon	Kanon (2006) @2006 || ?Kanon @2002	tentative
 Spice and Wolf (2024)	Ookami to Koushinryou | Spice and Wolf @2008 || Ookami to Koushinryou II | Spice and Wolf II @2009	unmatched
 Spice and Wolf (2024)	*Ookami to Koushinryou: MERCHANT MEETS THE WISE WOLF | Spice and Wolf: MERCHANT MEETS THE WISE WOLF | Spice and Wolf (2024) @2024 || Ookami to Koushinryou | Spice and Wolf @2008	matched
 Ranma 1/2 (2024)	*Ranma 1/2 (2024) @2024 || Ranma 1/2 @1989	matched
 Urusei Yatsura (2022)	*Urusei Yatsura (2022) @2022 || Urusei Yatsura @1981	matched
 Urusei Yatsura (2022)	Urusei Yatsura @1981	unmatched
+The First Slam Dunk	SLAM DUNK @1993	unmatched
 Trigun	*TRIGUN @1998 || TRIGUN STAMPEDE @2023	matched
 Trigun Stampede	TRIGUN @1998	unmatched
 Dororo	*Dororo @2019 || Dororo to Hyakkimaru @1969	matched
@@ -271,13 +295,31 @@ Mobile Suit Gundam 0083: Stardust Memory	*Kidou Senshi Gundam 0083: Stardust Mem
 Evangelion: 2.0 You Can (Not) Advance	*Evangelion Shin Movie: Ha | Evangelion: 2.0 You Can (Not) Advance || Evangelion Shin Movie: Jo | Evangelion: 1.0 You Are (Not) Alone	matched
 Evangelion: 2.0 You Can (Not) Advance	Evangelion Shin Movie: Jo | Evangelion: 1.0 You Are (Not) Alone || Evangelion Shin Movie: Q | Evangelion: 3.0 You Can (Not) Redo	unmatched
 11eyes	*11eyes	matched
-Area 88	Area 88 (TV) @2004 || Area 88 @1985	tentative
+Area 88	Area 88 (TV) @2004 || ?Area 88 @1985	tentative
+JoJo no Kimyou na Bouken (TV)	JoJo no Kimyou na Bouken @1993 || ?JoJo no Kimyou na Bouken (TV) @2012	tentative
+Kimetsu no Yaiba: Mugen Ressha-hen (TV)	Kimetsu no Yaiba: Mugen Ressha-hen @2020 || ?Kimetsu no Yaiba: Mugen Ressha-hen (TV) @2021	tentative
 Kuroko no Basket 3	*Kuroko no Basket 3rd SEASON | Kuroko's Basketball 3 || Kuroko no Basket | Kuroko's Basketball || Kuroko no Basket 2nd SEASON | Kuroko's Basketball 2	matched
 Byousoku 5 Centimeter	*Byousoku 5 Centimeter | 5 Centimeters per Second	matched
 5 Centimeters Per Second	*Byousoku 5 Centimeter | 5 Centimeters per Second	matched
 Zom 100: Zombie ni Naru made ni Shitai 100 no Koto	*Zom 100: Zombie ni Naru Made ni Shitai 100 no Koto | Zom 100: Bucket List of the Dead	matched
 
+# A digit joined to its word on one side only
+Durarara!!×2 Shou	*Durarara!!x2 Shou || Durarara!! || Durarara!!x2 Ten	matched
+Durarara!!x2 Shou	*Durarara!!×2 Shou || Durarara!! || Durarara!!×2 Ten	matched
+3gatsu no Lion	*3-gatsu no Lion || 3-gatsu no Lion 2	matched
+Persona 5 the Animation	*PERSONA5 the Animation || Persona 4 The Animation	matched
+11 eyes	*11eyes	matched
+SK 8 the Infinity	*SK8 the Infinity	matched
+SK8 the Infinity Season 2	*SK8 the Infinity 2nd Season || SK8 the Infinity	matched
+NieR:Automata Ver. 1.1a	*NieR:Automata Ver1.1a || NieR:Automata Ver1.1a Part 2	matched
+Ranma½	*Ranma 1/2	matched
+Mob Psycho100 II	*Mob Psycho 100 II || Mob Psycho 100	matched
+Code Geass: Hangyaku no Lelouch Season 2	*Code Geass: Hangyaku no Lelouch R2 || Code Geass: Hangyaku no Lelouch	tentative
+
 # Spelling
+Slayers Evolution	Slayers Revolution || ?Slayers Evolution-R	tentative
+Slayers Revolution	*Slayers Revolution || Slayers Evolution-R	matched
+Kizumonogatari: Nekketsu	Kizumonogatari I: Tekketsu-hen | KIZUMONOGATARI Part 1: Tekketsu || ?Kizumonogatari II: Nekketsu-hen | KIZUMONOGATARI Part 2: Nekketsu || Kizumonogatari III: Reiketsu-hen | KIZUMONOGATARI Part 3: Reiketsu	tentative
 Shingeki no Kyoujin	*Shingeki no Kyojin | Attack on Titan || Shingeki no Kyojin 2 | Attack on Titan Season 2	matched
 Haikyuu	*Haikyuu!! || Haikyuu!! Second Season	matched
 Haikyuu	*HAIKYU!! || HAIKYU!! 2nd Season	tentative
@@ -315,7 +357,7 @@ Initial D Fourth Stage	Initial D | Initial D First Stage || Initial D: Second St
 Nanatsu no Taizai: Kamigami no Gekirin	Nanatsu no Taizai || Nanatsu no Taizai: Fundo no Shinpan	unmatched
 Tokyo Revengers: Seiya Kessen-hen	Tokyo Revengers || Tokyo Revengers: Tenjiku-hen	unmatched
 Black Clover		unmatched
-!!!	??? || Working!!	unmatched
+!!!	!? || Working!!	unmatched
 
 # Films, OVAs and specials beside the series
 Kimi ni Todoke	*Kimi ni Todoke | From Me to You || Kimi ni Todoke 2ND SEASON | From Me to You Season 2 || Kimi ni Todoke: Kataomoi	matched

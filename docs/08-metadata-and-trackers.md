@@ -103,14 +103,18 @@ fetched by ID.
 1. Normalise both sides:
    - Unicode NFKC, lower case, no accents on Latin letters. Apostrophes vanish, `&` is
      `and`, `×` is `x`, all other punctuation is a space, except inside `2.0` and `1/2`.
-     The word `the` is dropped, and so is a trailing `(tv)`, `(dub)` or `(sub)`.
+     The word `the` is dropped, and so is a trailing `(tv)`, `(dub)` or `(sub)`. A word is
+     parted where letters and digits meet: `PERSONA5` is `persona 5`, and `×2` and `x2` are
+     `x 2`.
    - Season, part and year are taken out of the words and kept as numbers. `2nd season`,
      `second season`, `season II` and `s2` are season 2. `part 2` and `cour 2` are **part 2,
-     not season 2**, so "season 3 part 2" stays apart from "season 3". A year counts at the
-     end only, with or without brackets.
+     not season 2**, so "season 3 part 2" stays apart from "season 3". In "the 3rd part 5" the
+     marker takes the number after it. A year counts at the end only, with or without brackets.
    - Without such a marker, a number from 1 to 20 or a Roman numeral from II to IX that stands
-     alone is the season ("Overlord II", "Psycho-Pass 2"). Not as the first word, and not
-     after "movie", "OVA" and the like.
+     alone is the season ("Overlord II", "Psycho-Pass 2"), and so is "the 3rd" at the end
+     ("Lupin the 3rd"). Not as the first word, and not after "movie", "OVA" and the like.
+   - The signs after the last word are kept apart from the words ("K-ON!" and "K-ON!!"),
+     without brackets, quotes and dashes.
 2. Ask AniList for candidates by title (query above).
 3. Score each candidate by the best of its romaji, English and synonym titles. The score is
    the likeness of the words times the lowest factor that applies.
@@ -122,28 +126,40 @@ fetched by ID.
    side, the likeness is multiplied by 0.9, or by 0.7 if such a word holds a digit. The usual
    token-set ratio is not used: it gives a title and its sequel ("Title", "Title Zoku") 1.0.
 
-   | Season, part and year | Factor |
+   | What differs | Factor |
    |---|---|
    | Another season, no season being the first; or years more than one apart | 0.7 |
    | The same season but another part, no part being the first | 0.8 |
+   | A respelt word, while another candidate has it as the source writes it | 0.8 |
    | "Part 2" on one side and "season 2" on the other, with nothing else | 0.85 |
+   | The source ends in signs, and the candidate's title does not end in the same | 0.9 |
+   | The source has a year and names a later season, and AniList's year is later still | 0.9 |
    | Only the source says "season 1", "part 1" or a year; or the years are one apart | 0.94 |
    | Only the candidate says so | 0.97 |
    | None of these | 1.0 |
 
    Where the candidate's title has no year, a year in the source's title is compared with
-   AniList's `seasonYear`.
+   AniList's `seasonYear`. For a later season that is a later year than the one that names the
+   show ("Fruits Basket (2019) Season 3"), hence the row of its own.
 
-   So a leftover word, another season, another part or a year further off rules a sure match
-   out. The 0.97 lies within the 0.05 of the table below: "Fruits Basket" is a near tie between
+   So a leftover word, another season, another part, other signs or a year further off rules a
+   sure match out. The 0.97 lies within the 0.05 of the table below: "Fruits Basket" is a near tie between
    the show of 2001 and "Fruits Basket (2019)". The factors and the limits are proven by the
    corpus ([15](15-testing.md#catalog-and-trackers)) and change only together with it.
+
+   **Known limits.** They matter only when AniList does not offer the right show, and the first
+   resolve corrects them (step 5):
+   - A source title **without** signs at its end is sure of a show that has some: "K-On" is
+     "K-ON!", but "Nisekoi" is also "Nisekoi:", the second season. Signs inside a title, a
+     trailing `(tv)` and a year that only AniList's title has are not a doubt either.
+   - A long title with one word respelt is sure, so a show whose name differs by a letter can
+     pass for it.
 4. Decide:
 
    | Best score | Result |
    |---|---|
    | ≥ 0.92 and at least 0.05 ahead of the runner-up | Matched, `verified = false`, `confidence = score` |
-   | 0.75–0.92, or a near tie at 0.75 or more | Tentative match: shown with a small "Check match" mark that opens the re-match dialog |
+   | 0.75–0.92, or a near tie at 0.75 or more | Tentative match. In a tie it is the show with a title spelled as the source spells it, but for letter case, or else the first in AniList's order. Shown with a small "Check match" mark that opens the re-match dialog |
    | < 0.75, or AniList unreachable | Unmatched: a row in `unmatched_shows`, shown with the source title and a placeholder poster, still playable |
 
 5. **Self-correction.** The first resolve of any episode reveals the true AniList ID

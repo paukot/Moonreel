@@ -11,6 +11,7 @@ fn title(words: &str, season: Option<u32>, part: Option<u32>, year: Option<u32>)
         season,
         part,
         year,
+        ending: String::new(),
     }
 }
 
@@ -37,7 +38,6 @@ fn letters_and_signs_take_one_form() {
             "Evangelion: 2.0 You Can (Not) Advance",
             "evangelion 2.0 you can not advance",
         ),
-        ("!!!", ""),
         ("", ""),
     ] {
         assert_eq!(normalise(raw), title(words, None, None, None), "{raw}");
@@ -67,6 +67,10 @@ fn a_season_has_one_form_and_a_part_is_not_one() {
         ("Title 3 Part 2", Some(3), Some(2)),
         ("Title III: Part 2", Some(3), Some(2)),
         ("Title Part 2 Season 3", Some(3), Some(2)),
+        ("Title the 3rd", Some(3), None),
+        ("Title the Third Part 5", Some(3), Some(5)),
+        ("Title III: Part 5", Some(3), Some(5)),
+        ("Title 2nd Season 2nd Cour", Some(2), Some(2)),
     ] {
         assert_eq!(normalise(raw), title("title", season, part, None), "{raw}");
     }
@@ -86,7 +90,16 @@ fn some_numbers_belong_to_the_name() {
         ("Persona 3 the Movie 2", "persona movie 2", Some(3)),
         ("Major 2nd", "major 2nd", None),
         ("Major 2nd 2nd Season", "major 2nd", Some(2)),
-        ("Code Geass R2", "code geass r2", None),
+        ("Major 2nd Season 2", "major 2nd", Some(2)),
+        ("Major 2nd Season", "major", Some(2)),
+        ("The First Slam Dunk", "first slam dunk", None),
+        ("Code Geass R2", "code geass r", Some(2)),
+        ("PERSONA5 the Animation", "persona animation", Some(5)),
+        ("3gatsu no Lion", "3 gatsu no lion", None),
+        ("Durarara!!×2 Shou", "durarara x shou", Some(2)),
+        ("Durarara!!x2 Shou", "durarara x shou", Some(2)),
+        ("NieR:Automata Ver1.1a", "nier automata ver 1.1 a", None),
+        ("Ranma½", "ranma 1/2", None),
         ("The Final Season", "final season", None),
         // Nothing but a marker is a name.
         ("Season 2", "season 2", None),
@@ -115,6 +128,24 @@ fn the_tail_goes_and_its_year_is_kept() {
         ("[Oshi no Ko]", "oshi no ko", None),
     ] {
         assert_eq!(normalise(raw), title(words, None, None, year), "{raw}");
+    }
+}
+
+#[test]
+fn signs_after_the_last_word_are_kept() {
+    for (raw, ending) in [
+        ("K-ON!!", "!!"),
+        ("Ｋ-ＯＮ！！", "!!"),
+        ("Gintama’", "'"),
+        ("Hajimemashita◎", "◎"),
+        ("Title! (TV)", "!"),
+        ("[Title]", ""),
+        ("Title -Subtitle-", ""),
+        ("Title!! Season 2", ""),
+        ("!!!", "!!!"),
+        ("", ""),
+    ] {
+        assert_eq!(normalise(raw).ending, ending, "{raw}");
     }
 }
 
