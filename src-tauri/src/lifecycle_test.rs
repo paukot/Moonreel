@@ -45,7 +45,9 @@ fn session(state: PlayerState) -> Option<PlayerSnapshot> {
 fn a_window_without_a_session_really_closes() {
     for over in [None, session(PlayerState::Idle)] {
         let (_changes, snapshots) = watch::channel(over);
-        assert!(!Background::default().enter(&snapshots));
+        let background = Background::default();
+        assert!(!background.enter(&snapshots));
+        assert!(!background.is_on());
     }
 }
 

@@ -79,7 +79,8 @@ pub fn run() -> tauri::Result<()> {
 fn show_if_the_page_does_not(window: Window) {
     std::thread::spawn(move || {
         std::thread::sleep(SHOW_ANYWAY_AFTER);
-        if matches!(window.is_visible(), Ok(false)) {
+        let was_closed = window.state::<AppState>().background.is_on();
+        if !was_closed && matches!(window.is_visible(), Ok(false)) {
             tracing::warn!("the page did not show the window");
             // Fails only if the window is already gone.
             let _ = window.show();

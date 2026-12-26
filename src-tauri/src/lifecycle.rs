@@ -26,6 +26,11 @@ impl Background {
         goes_on
     }
 
+    /// The window is hidden because it was closed.
+    pub fn is_on(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+
     /// The window is there again.
     pub fn leave(&self) {
         self.0.store(false, Ordering::SeqCst);
@@ -35,7 +40,7 @@ impl Background {
     pub async fn until_over(&self, mut session: watch::Receiver<Option<PlayerSnapshot>>) {
         while session.changed().await.is_ok() {
             let goes_on = goes_on(&session.borrow_and_update());
-            if !goes_on && self.0.load(Ordering::SeqCst) {
+            if !goes_on && self.is_on() {
                 return;
             }
         }
