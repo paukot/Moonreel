@@ -14,7 +14,8 @@ const folded = (text: string) =>
   text
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
-    .toLocaleLowerCase();
+    // Not by the system's locale: in a Turkish one "I" lowers to another letter than "i".
+    .toLowerCase();
 
 const titles = ({ title, show: { title: stored, info } }: Named) => [
   title,

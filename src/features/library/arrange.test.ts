@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { arrange, type Named, type Sort } from './arrange';
+
+afterEach(() => vi.restoreAllMocks());
 
 interface About {
   watched?: number;
@@ -36,4 +38,14 @@ it.each<[Sort, string[]]>([
   ['progress', ['Amber', 'Dune', 'Birch', 'Cedar']],
 ])('orders by %s, with what has no value last', (sort, expected) => {
   expect(titles(sort)).toEqual(expected);
+});
+
+it('finds a title without regard to case also where I is lowered as in Turkish', () => {
+  // What a WebKit view does on a system set to Turkish, which the engine of a test does not.
+  const lower = String.prototype.toLocaleLowerCase;
+  vi.spyOn(String.prototype, 'toLocaleLowerCase').mockImplementation(function (this: string) {
+    return lower.call(this, 'tr');
+  });
+
+  expect(arrange([entry('Initial D')], 'title', 'initial', 'en')).toHaveLength(1);
 });
