@@ -16,6 +16,8 @@ it('adds no history entry for the same search, so that Back leaves it', async ()
   const field = screen.getByRole('searchbox', { name: 'Search' });
 
   await user.type(field, 'tide{Enter}');
+  // The field knows the search once the page shows it.
+  await screen.findByRole('heading', { level: 1, name: 'Results for “tide”' });
   await user.type(field, '{Enter}');
   await user.type(field, ' {Enter}');
   await act(() => router.navigate(-1));

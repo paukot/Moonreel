@@ -7,8 +7,9 @@ mod limiter;
 mod model;
 mod queries;
 
-pub use client::{AnilistClient, HomeShows};
+pub use client::{AnilistClient, HomeShows, ShowsById};
 pub use limiter::{Limiter, Priority};
+pub(crate) use queries::TITLES_AT_ONCE;
 
 /// Where AniList answers.
 pub const ENDPOINT: &str = "https://graphql.anilist.co";

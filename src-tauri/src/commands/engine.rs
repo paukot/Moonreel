@@ -65,10 +65,11 @@ pub async fn episodes(
 ) -> Result<Vec<EpisodeNumber>, CommandError> {
     let engine = state.engine()?;
     let address = engine.source_ref(show, mode).await?;
+    let wanted = show.anilist_id();
     Ok(if refresh {
-        engine.refresh_episodes(&address, mode).await?
+        engine.refresh_episodes(wanted, &address, mode).await?
     } else {
-        engine.episodes(&address, mode).await?
+        engine.episodes(wanted, &address, mode).await?
     })
 }
 

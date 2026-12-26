@@ -11,6 +11,7 @@ use moonreel_storage::ShowData;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
+use tokio::time::Instant;
 
 use super::limiter::{Limiter, Priority};
 use super::model::Media;
@@ -32,6 +33,16 @@ pub struct AnilistClient {
     connection: Connection,
     endpoint: String,
     limiter: Limiter,
+    /// When nobody waits for the answers any more.
+    deadline: Option<Instant>,
+}
+
+/// What AniList said about some IDs. It has none of those that are missing here.
+#[derive(Debug, Default)]
+pub struct ShowsById {
+    pub shows: Vec<ShowData>,
+    /// Those it flags as adult.
+    pub adult: Vec<AnilistId>,
 }
 
 /// The lists of Home that were asked for.
@@ -74,6 +85,16 @@ impl AnilistClient {
             connection,
             endpoint,
             limiter,
+            deadline: None,
+        }
+    }
+
+    /// The same client for answers that are of no use after `deadline`. While AniList has asked
+    /// for a pause that lasts longer, it fails at once.
+    pub fn until(&self, deadline: Instant) -> Self {
+        Self {
+            deadline: Some(deadline),
+            ..self.clone()
         }
     }
 
@@ -94,25 +115,30 @@ impl AnilistClient {
         Ok(data.media.ok_or(CatalogError::NotFound)?.into_show())
     }
 
-    /// The shows among `ids` that AniList has, without the adult ones.
     pub async fn by_ids(
         &self,
         ids: &[AnilistId],
         priority: Priority,
-    ) -> Result<Vec<ShowData>, CatalogError> {
+    ) -> Result<ShowsById, CatalogError> {
         #[derive(Deserialize)]
         struct Data {
             #[serde(rename = "Page")]
             page: PageOfMedia,
         }
-        let mut shows = Vec::new();
+        let mut found = ShowsById::default();
         for ids in ids.chunks(queries::PAGE) {
             let data: Data = self
                 .ask(&queries::by_ids(), json!({ "ids": ids }), priority)
                 .await?;
-            shows.extend(data.page.shows());
+            for media in data.page.media {
+                let id = media.id();
+                match media.into_show() {
+                    Some(show) => found.shows.push(show),
+                    None => found.adult.push(id),
+                }
+            }
         }
-        Ok(shows)
+        Ok(found)
     }
 
     /// The candidates for each title, in the order of the titles.
@@ -184,7 +210,10 @@ impl AnilistClient {
         let body = json!({ "query": query, "variables": variables });
         let mut again = true;
         loop {
-            self.limiter.acquire(priority).await;
+            let turn = self.limiter.acquire(priority, self.deadline).await;
+            turn.map_err(|held| CatalogError::RateLimited {
+                seconds: held.as_secs().max(1),
+            })?;
             let response = self.send(&body).await?;
             if response.status() == StatusCode::TOO_MANY_REQUESTS {
                 let wait = number(&response, header::RETRY_AFTER.as_str())

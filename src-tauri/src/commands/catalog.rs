@@ -2,9 +2,13 @@
 
 //! What the pages know about shows before anything is asked of the source.
 
-use moonreel_catalog::{CatalogHome, ShowInfo, display_title};
+use moonreel_catalog::{
+    CatalogHome, MatchedResults, Rematch, ResultGuess, ShowInfo, display_title,
+};
 use moonreel_common::error::CommandError;
-use moonreel_common::ids::{AnilistId, EpisodeNumber, LocalId, SourceRef, SourceRefKind};
+use moonreel_common::ids::{
+    AnilistId, EpisodeNumber, LocalId, SourceRef, SourceRefKind, SourceShow,
+};
 use moonreel_engine::{EngineError, WantedShow};
 use moonreel_player::rules;
 use serde::Serialize;
@@ -12,6 +16,7 @@ use tauri::State;
 use ts_rs::TS;
 
 use crate::error::guarded;
+use crate::identity::Naming;
 use crate::state::AppState;
 
 #[cfg(test)]
@@ -127,6 +132,32 @@ pub async fn show(
     }
 }
 
+pub async fn identify(state: &AppState, show: LocalId) -> Result<AnilistId, CommandError> {
+    let source = Naming(state.engine()?);
+    Ok(state.catalog()?.identify(show, &source).await?)
+}
+
+pub async fn open_result(
+    state: &AppState,
+    result: &SourceShow,
+    guess: ResultGuess,
+) -> Result<WantedShow, CommandError> {
+    let identity = state.identity()?;
+    Ok(state
+        .catalog()?
+        .open_result(result, guess, identity)
+        .await?)
+}
+
+pub async fn rematch(
+    state: &AppState,
+    show: WantedShow,
+    to: Rematch,
+) -> Result<WantedShow, CommandError> {
+    let identity = state.identity()?;
+    Ok(state.catalog()?.rematch(show, to, identity).await?)
+}
+
 #[tauri::command]
 pub async fn catalog_show(
     state: State<'_, AppState>,
@@ -151,4 +182,53 @@ pub async fn catalog_home(
         Ok(catalog.home().await?)
     })
     .await
+}
+
+/// Which AniList shows the results of a search are. Answers without AniList too, and ends the
+/// wait of an older call.
+#[tauri::command]
+pub async fn catalog_match_results(
+    state: State<'_, AppState>,
+    results: Vec<SourceShow>,
+) -> Result<MatchedResults, CommandError> {
+    guarded(async { Ok(state.catalog()?.match_results(&results).await) }).await
+}
+
+/// For a result whose AniList show was guessed, when it is opened or played. Answers with the
+/// show to go on with.
+#[tauri::command]
+pub async fn catalog_open_result(
+    state: State<'_, AppState>,
+    result: SourceShow,
+    guess: ResultGuess,
+) -> Result<WantedShow, CommandError> {
+    guarded(open_result(&state, &result, guess)).await
+}
+
+/// Learns the AniList ID of a show that has none. It contacts the source.
+#[tauri::command]
+pub async fn catalog_identify(
+    state: State<'_, AppState>,
+    local_id: LocalId,
+) -> Result<AnilistId, CommandError> {
+    guarded(identify(&state, local_id)).await
+}
+
+/// AniList's entries for a title, for "Wrong show?".
+#[tauri::command]
+pub async fn catalog_search_metadata(
+    state: State<'_, AppState>,
+    title: String,
+) -> Result<Vec<ShowInfo>, CommandError> {
+    guarded(async { Ok(state.catalog()?.search_metadata(&title).await?) }).await
+}
+
+/// "Wrong show?". Answers with the show to go on with.
+#[tauri::command]
+pub async fn catalog_rematch(
+    state: State<'_, AppState>,
+    show: WantedShow,
+    to: Rematch,
+) -> Result<WantedShow, CommandError> {
+    guarded(rematch(&state, show, to)).await
 }

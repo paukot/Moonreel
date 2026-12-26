@@ -68,6 +68,12 @@ impl Cache {
         self.episodes.forget(|(known, _)| known == show);
     }
 
+    /// Of a show with an AniList ID, whatever its provider.
+    pub fn forget_show(&self, id: AnilistId) {
+        self.episodes
+            .forget(|(known, _)| matches!(known, ShowKey::Anilist(known, _) if *known == id));
+    }
+
     /// For another pack.
     pub fn clear(&self) {
         self.searches.forget(|_| true);

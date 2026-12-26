@@ -4,7 +4,7 @@
 //! (docs/07-data-and-storage.md).
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
-use sqlx::{FromRow, Row};
+use sqlx::{FromRow, Row, SqliteConnection};
 
 use crate::sources::mode_name;
 use crate::{Database, StorageError};
@@ -40,6 +40,17 @@ pub struct HistoryEvent {
     pub seconds_watched: f64,
     pub backend: String,
     pub was_local: bool,
+}
+
+/// What the user wants to be forgotten. None of it touches the watchlist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HistoryScope {
+    /// The list of sittings only.
+    Events,
+    /// That list, and every position and watched mark.
+    Progress,
+    Searches,
+    All,
 }
 
 impl Database {
@@ -108,36 +119,6 @@ impl Database {
         Ok(())
     }
 
-    /// Whether the mark is new. A second time keeps the time of the first.
-    pub async fn mark_watched(
-        &self,
-        id: AnilistId,
-        episode: &EpisodeNumber,
-        mode: Mode,
-        now: i64,
-    ) -> Result<bool, StorageError> {
-        let result = sqlx::query(
-            "INSERT INTO watch_progress
-               (anilist_id, episode, episode_sort, watched, watched_at, mode, updated_at)
-             VALUES (?, ?, ?, 1, ?, ?, ?)
-             ON CONFLICT (anilist_id, episode) DO UPDATE SET
-               watched = 1,
-               watched_at = excluded.watched_at,
-               mode = excluded.mode,
-               updated_at = excluded.updated_at
-             WHERE watch_progress.watched = 0",
-        )
-        .bind(id.0)
-        .bind(&episode.0)
-        .bind(episode.sort_value())
-        .bind(now)
-        .bind(mode_name(Some(mode)))
-        .bind(now)
-        .execute(self.writer()?)
-        .await?;
-        Ok(result.rows_affected() > 0)
-    }
-
     pub async fn add_history_event(&self, event: &HistoryEvent) -> Result<(), StorageError> {
         sqlx::query(
             "INSERT INTO history_events
@@ -155,4 +136,74 @@ impl Database {
         .await?;
         Ok(())
     }
+
+    pub async fn clear_history(&self, scope: HistoryScope) -> Result<(), StorageError> {
+        const EVENTS: &str = "DELETE FROM history_events";
+        const PROGRESS: &str = "DELETE FROM watch_progress";
+        const HIDDEN: &str = "DELETE FROM continue_hidden";
+        const SEARCHES: &str = "DELETE FROM recent_searches";
+        let statements: &[&'static str] = match scope {
+            HistoryScope::Events => &[EVENTS],
+            HistoryScope::Progress => &[EVENTS, PROGRESS, HIDDEN],
+            HistoryScope::Searches => &[SEARCHES],
+            HistoryScope::All => &[EVENTS, PROGRESS, HIDDEN, SEARCHES],
+        };
+        let mut transaction = self.writer()?.begin().await?;
+        for sql in statements {
+            sqlx::query(*sql).execute(&mut *transaction).await?;
+        }
+        transaction.commit().await?;
+        Ok(())
+    }
+}
+
+/// Whether the mark is new. A second time keeps the time of the first. `mode` is None for a
+/// mark set by hand.
+pub(crate) async fn put_mark(
+    connection: &mut SqliteConnection,
+    id: AnilistId,
+    episode: &EpisodeNumber,
+    mode: Option<Mode>,
+    now: i64,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query(
+        "INSERT INTO watch_progress
+           (anilist_id, episode, episode_sort, watched, watched_at, mode, updated_at)
+         VALUES (?, ?, ?, 1, ?, ?, ?)
+         ON CONFLICT (anilist_id, episode) DO UPDATE SET
+           watched = 1,
+           watched_at = excluded.watched_at,
+           mode = coalesce(excluded.mode, watch_progress.mode),
+           updated_at = excluded.updated_at
+         WHERE watch_progress.watched = 0",
+    )
+    .bind(id.0)
+    .bind(&episode.0)
+    .bind(episode.sort_value())
+    .bind(now)
+    .bind(mode.map(|mode| mode_name(Some(mode))))
+    .bind(now)
+    .execute(connection)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Whether there was a mark.
+pub(crate) async fn remove_mark(
+    connection: &mut SqliteConnection,
+    id: AnilistId,
+    episode: &EpisodeNumber,
+    now: i64,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query(
+        "UPDATE watch_progress
+         SET watched = 0, watched_at = NULL, position_s = 0, updated_at = ?
+         WHERE anilist_id = ? AND episode = ? AND watched = 1",
+    )
+    .bind(now)
+    .bind(id.0)
+    .bind(&episode.0)
+    .execute(connection)
+    .await?;
+    Ok(result.rows_affected() > 0)
 }

@@ -7,7 +7,7 @@ use moonreel_common::ids::{
 };
 use moonreel_engine::WantedShow;
 use moonreel_storage::settings::SettingsDefaults;
-use moonreel_storage::{Position, ShowData};
+use moonreel_storage::{LibraryRules, Position, ShowData};
 use serde_json::json;
 use tauri::async_runtime::block_on;
 use tempfile::TempDir;
@@ -66,7 +66,8 @@ fn a_show_comes_with_where_each_episode_goes_on() {
     let episode = |number: &str| EpisodeNumber(number.into());
     // Past the threshold, so there is nothing to resume.
     block_on(database.put_position(SHOW, &episode("1"), position(990.0), 10)).unwrap();
-    block_on(database.mark_watched(SHOW, &episode("1"), Mode::Sub, 10)).unwrap();
+    let rules = LibraryRules::from(&*state.settings());
+    block_on(database.mark_watched(SHOW, &episode("1"), Mode::Sub, rules, 10)).unwrap();
     block_on(database.put_position(SHOW, &episode("2"), position(400.0), 20)).unwrap();
 
     let shown = answer(&state, WantedShow::Anilist(SHOW));

@@ -9,12 +9,14 @@ use std::sync::Arc;
 
 use moonreel_catalog::{Catalog, CatalogParts};
 use moonreel_common::http::HttpClient;
-use moonreel_storage::Database;
+use moonreel_common::ids::{AnilistId, SourceRef, SourceRefKind, SourceShow};
 use moonreel_storage::settings::{SettingsDefaults, SettingsStore};
+use moonreel_storage::{Database, ShowData};
 use serde_json::{Value, json};
 use tempfile::TempDir;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
 pub const PNG: &[u8] = b"\x89PNG\r\n\x1a\nmade-up picture";
 
@@ -46,6 +48,7 @@ impl World {
             settings: settings.clone(),
             http: Some(HttpClient::for_tests(&server.address().to_string()).unwrap()),
             endpoint: format!("{}/graphql", server.uri()),
+            aniskip: server.uri(),
             images: folder.path().join("images"),
         });
         Self {
@@ -71,6 +74,23 @@ impl World {
             .await;
     }
 
+    /// Every query gets this `data`, but only once the test says so.
+    pub async fn answers_when_told(&self, data: Value) -> Held {
+        let (arrived, arrivals) = unbounded_channel();
+        let (release, released) = std::sync::mpsc::channel();
+        let holding = Holding {
+            answer: ResponseTemplate::new(200).set_body_json(json!({ "data": data })),
+            arrived,
+            released: std::sync::Mutex::new(released),
+        };
+        Mock::given(method("POST"))
+            .and(path("/graphql"))
+            .respond_with(holding)
+            .mount(&self.server)
+            .await;
+        Held { arrivals, release }
+    }
+
     /// The bodies of the queries that arrived.
     pub async fn queries(&self) -> Vec<Value> {
         let requests = self.server.received_requests().await.unwrap();
@@ -79,6 +99,91 @@ impl World {
             .filter(|request| request.url.path() == "/graphql")
             .map(|request| serde_json::from_slice(&request.body).unwrap())
             .collect()
+    }
+}
+
+struct Holding {
+    answer: ResponseTemplate,
+    arrived: UnboundedSender<()>,
+    released: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+}
+
+impl Respond for Holding {
+    fn respond(&self, _: &Request) -> ResponseTemplate {
+        // Both fail only when the test is over.
+        let _ = self.arrived.send(());
+        let _ = self.released.lock().unwrap().recv();
+        self.answer.clone()
+    }
+}
+
+/// A query AniList has got and not answered yet.
+pub struct Held {
+    arrivals: UnboundedReceiver<()>,
+    release: std::sync::mpsc::Sender<()>,
+}
+
+impl Held {
+    pub async fn arrived(&mut self) {
+        self.arrivals.recv().await.unwrap();
+    }
+
+    pub fn release(&self) {
+        self.release.send(()).unwrap();
+    }
+}
+
+/// The same show under other titles.
+pub fn titled(id: u32, romaji: &str) -> Value {
+    let mut show = media(id);
+    show["title"] = json!({ "romaji": romaji, "english": null, "native": null });
+    show
+}
+
+/// A show as it is stored, with nothing but its title.
+pub fn stored_show(id: AnilistId, romaji: &str) -> ShowData {
+    ShowData {
+        anilist_id: id,
+        mal_id: None,
+        title_romaji: Some(romaji.into()),
+        title_english: None,
+        title_native: None,
+        synonyms: Vec::new(),
+        format: None,
+        status: None,
+        episodes_total: None,
+        duration_min: None,
+        season: None,
+        season_year: None,
+        start_date: None,
+        end_date: None,
+        genres: Vec::new(),
+        score: None,
+        synopsis: None,
+        cover_url: None,
+        cover_url_extra_large: None,
+        cover_color: None,
+        banner_url: None,
+        next_airing_episode: None,
+        next_airing_at: None,
+        relations: Vec::new(),
+    }
+}
+
+pub fn fallback_result(query: &str, index: u32, title: &str) -> SourceShow {
+    SourceShow {
+        source_ref: SourceRef {
+            provider: "made-up".into(),
+            kind: SourceRefKind::Fallback {
+                query: query.into(),
+                index,
+                title: title.into(),
+            },
+        },
+        title: title.into(),
+        anilist_id: None,
+        local_id: None,
+        mal_id: None,
     }
 }
 

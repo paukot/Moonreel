@@ -4,9 +4,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use moonreel_common::ids::{
-    AnilistId, EpisodeNumber, LocalId, Mode, SourceRef, SourceShow, StreamLink,
-};
+pub use moonreel_common::ids::WantedShow;
+use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, SourceRef, SourceShow, StreamLink};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -18,19 +17,24 @@ pub trait Engine: Send + Sync {
     /// The address of a show that the page knows by its ID. `ResultShifted` when there is none.
     async fn source_ref(&self, show: WantedShow, mode: Mode) -> Result<SourceRef, EngineError>;
     async fn search(&self, query: &str, opts: SearchOpts) -> Result<Vec<SourceShow>, EngineError>;
+    /// `wanted` is the show the address was asked for, here and below. Two shows can have one
+    /// address, and only one of them rightly.
     async fn episodes(
         &self,
+        wanted: Option<AnilistId>,
         show: &SourceRef,
         mode: Mode,
     ) -> Result<Vec<EpisodeNumber>, EngineError>;
     /// The same without the kept list.
     async fn refresh_episodes(
         &self,
+        wanted: Option<AnilistId>,
         show: &SourceRef,
         mode: Mode,
     ) -> Result<Vec<EpisodeNumber>, EngineError>;
     async fn resolve(
         &self,
+        wanted: Option<AnilistId>,
         show: &SourceRef,
         episode: &EpisodeNumber,
         mode: Mode,
@@ -40,13 +44,16 @@ pub trait Engine: Send + Sync {
     fn status(&self) -> EngineStatus;
 }
 
-/// A show as the page names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "snake_case")]
-pub enum WantedShow {
-    Anilist(AnilistId),
-    Local(LocalId),
+/// What the engine cannot know by itself about shows. The host answers from the catalog.
+#[async_trait]
+pub trait Shows: Send + Sync {
+    /// The titles to search a show by, the most likely one first. Empty when nothing is known.
+    async fn titles(&self, show: AnilistId) -> Vec<String>;
+    /// The place among the titles of search results of the one that surely is this show.
+    async fn find(&self, show: AnilistId, titles: &[String]) -> Option<usize>;
+    /// The ID `from` was guessed from a title, and a resolve has named `show` with another one,
+    /// `to`. Returns when everything recorded is where it belongs and the address is stored.
+    async fn correct(&self, from: AnilistId, to: AnilistId, show: &SourceShow);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
@@ -62,8 +69,8 @@ pub struct Resolved {
     /// Best quality first ([`crate::link_choice::sort`]). Never empty, and only addresses of
     /// the web ([`crate::link_choice::only_web`]).
     pub links: Vec<StreamLink>,
-    /// The ID the show is known by. A show that had none got it from this resolve, and is an
-    /// ordinary one from here on. None when the source did not name it.
+    /// The ID the show is known by. A show that had none, or a wrong guess, got it from this
+    /// resolve, and is an ordinary one from here on. None when the source did not name it.
     pub anilist_id: Option<AnilistId>,
     /// Only fallback mode learns it here, from the history file.
     pub title: Option<String>,

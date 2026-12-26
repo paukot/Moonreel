@@ -527,7 +527,10 @@ from the title Moonreel expected for `(query, index)`, the result order shifted 
 calls: that is `engine.result_shifted`. So is an `episodes` or resolve run that ends with
 `Invalid anime selection` or `No results found!`: the index came from a captured list, so the
 list has become shorter. So is a run for a show whose AniList ID is known when the history
-names another ID, unless the user chose that address in "Wrong show?".
+names another ID, unless the user chose that address in "Wrong show?". The known ID is that of
+the show that was asked for, also where another show has the same address. If the ID was only
+guessed from the title, the guess is wrong and not the list: the run succeeds, and the match is
+[corrected](08-metadata-and-trackers.md#matching-a-source-result-to-anilist).
 
 The engine then drops the cached search, the stored address and the show's episode list, which
 may have come from the show that is there now. It looks for the show once more
@@ -590,7 +593,7 @@ pause) resolves again.
 | Data | Kept for | Key | Invalidated by |
 |---|---|---|---|
 | Search results | 10 minutes, in memory | provider, engine mode (bridge or fallback), query, and sub/dub only when `mode_scope` is `all`. The exact-match filter is applied after the cache | Pack change; `engine.result_shifted` for that query, compared as the script gets it, without leading spaces and hyphens |
-| Episode list | 30 minutes in memory; persisted with a timestamp so the show page can render instantly and refresh behind. A list without episodes is not kept and replaces none | provider, AniList ID (the source ref for a show without one, whose list is in memory only), and sub/dub only when `mode_scope` is `all` (otherwise stored once under the mode `any`) | Pack change (a persisted list then counts as old); manual refresh; a resolve in fallback mode that says the episode is not there; `engine.result_shifted`. The last two delete the persisted list |
+| Episode list | 30 minutes in memory; persisted with a timestamp so the show page can render instantly and refresh behind. A list without episodes is not kept and replaces none | provider, AniList ID (the source ref for a show without one, whose list is in memory only), and sub/dub only when `mode_scope` is `all` (otherwise stored once under the mode `any`) | Pack change (a persisted list then counts as old); manual refresh; a resolve in fallback mode that says the episode is not there; `engine.result_shifted`; another address for the show, unless the source has confirmed both. The last three delete the persisted list |
 | Source ref for an AniList ID | Until the provider changes | provider, AniList ID | Pack change with a different provider; "Wrong show?" re-match; `engine.result_shifted` |
 | Stream links | Not cached | | |
 
@@ -603,15 +606,32 @@ source ref:
 2. Otherwise search the source by title, trying in order: AniList English title, romaji
    title, then each synonym, stopping at the first search that contains a match.
    - Bridge mode: a match is a result whose AniList ID equals the wanted one. Exact.
-   - Fallback mode: a match is the result with the best normalised-title score above the
-     threshold in [08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist).
-     It is stored with `verified = false` until the first resolve confirms the ID.
+   - Fallback mode: a match is a result that [08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist)
+     calls sure, not a tentative one. Of several that score alike it is the one spelled as AniList
+     spells the show; without one, the next title is tried. It is stored with `verified = false`
+     and no `confidence` until the first resolve confirms the ID: the ID is known here, the
+     address is what may be wrong. A search with a single result does not tell its title.
+     That result is taken only when no other title finds a sure match: the first one that came
+     alone.
+   - A result that the source has named as another show's, in a resolve of this run or an
+     earlier one, or that the user has chosen for another show, is passed over, and the
+     remaining titles get their turn.
 3. No match after all titles: the show page says "Not available from the current
    source", keeps all metadata visible, and offers manual search.
 
 At most three searches are made per show per hour for this purpose. The limit protects the
 source, so a search that never got there does not count: no connection, a missing program, a
-pack that cannot be used, a cancelled run.
+pack that cannot be used. One that was broken off counts, because it may have got there. Two
+callers that look for the same show take turns, and the second one uses what the first has
+found.
+
+A show can get another address while a search, a list or a resolve for it goes on, such as one the
+user chooses. That one stays: what the older work finds, fetches or confirms is kept only if the
+show still has the address the work began with.
+
+When the first resolve names another show, the address was wrong and not the ID. It is stored
+for the show it belongs to, with `verified = true`, it is taken from the wanted show together
+with the title that came with it, and the search goes on with AniList's titles.
 
 ### An address of the other mode
 
@@ -621,12 +641,13 @@ the wrong kind. `source_refs` therefore has room for one address of each mode, a
 engine translates:
 
 1. Use the stored address of the active mode, if there is one.
-2. Otherwise search for the show by the title its source gave it, or, when that is not known,
-   by its romaji title.
-3. Take the result with the show's AniList ID, or the only result with an equal
-   [normalised](#exact-match) title and no other ID. Two results with that title cannot be told
-   apart, so neither is taken. Where a search has a single result, its title is unknown and the
-   show is taken: the next resolve compares its title and ID.
+2. Otherwise search for the show by the title its source gave it. If that is not known or
+   finds nothing, go on with AniList's titles as above, except for an address the user chose.
+3. From a search by the source's own title, take the result with the show's AniList ID, or
+   the only result with an equal [normalised](#exact-match) title and no other ID. Two results
+   with that title cannot be told apart, so neither is taken. Where a search has a single
+   result, its title is unknown and the show is taken: the next resolve compares its title and
+   ID.
 4. Store the address. A show without an AniList ID has only its row in `unmatched_shows`,
    which moves to the new address; when the bridge has named the show, the old address is
    stored with that ID. When nothing fits, the operation fails with `engine.result_shifted`.

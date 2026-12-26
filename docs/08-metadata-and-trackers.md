@@ -40,7 +40,9 @@ Moonreel's limiter (one for all AniList traffic, catalog and tracker):
 Every listing and title search includes `isAdult: false` in its filter
 ([G9](17-decisions.md)). Lookups by ID cannot be filtered that way without losing the
 answer, so they read the `isAdult` flag instead: an adult-flagged entry is not stored,
-and a search result or watchlist import that points at one is dropped from what is shown.
+and a search result or watchlist import that points at one is dropped from what is shown. For
+a search result the answer is `hidden`. IDs that are flagged, or that AniList does not know, are
+remembered for 24 h in memory and not asked about again.
 A row that was stored before AniList flagged its show is removed, and its pictures with it. Of a show's relations,
 only anime that are not flagged are kept. One `Page` holds at most 50 entries, so a
 longer list of IDs is split over several requests.
@@ -95,31 +97,127 @@ GIF, WebP or AVIF.
 
 Everything in Moonreel's library is keyed by AniList ID.
 
+The page has its results from the engine first and shows them; what this section finds
+arrives behind them, with `catalog_match_results`. That call always answers: after 10 s
+without AniList, at once when AniList asks for a pause that lasts longer, also in the middle of
+the call, and at once when a newer search takes over. It then gives the IDs and whatever the cache holds, and says that it is not
+`complete`. Asking again goes on from there. One call asks about at most 20 titles, because
+AniList may count each title as a request.
+
 **Bridge mode:** search results carry the AniList ID. No matching. The show data is
 fetched by ID.
 
 **Fallback mode:** results carry a title only.
 
-1. Normalise both sides: Unicode NFKC, lower case, replace punctuation with spaces,
-   collapse spaces, drop a trailing `(tv)`, `(dub)`, `(sub)` or year in brackets, and
-   rewrite season markers to one form (`2nd season`, `second season`, `s2`, `part 2` →
-   `season 2`).
+1. Normalise both sides:
+   - Unicode NFKC, lower case, no accents on Latin letters. Apostrophes vanish, `&` is
+     `and`, `×` is `x`, all other punctuation is a space, except inside `2.0` and `1/2`.
+     The word `the` is dropped, and so is a trailing `(tv)`, `(dub)` or `(sub)`. A word is
+     parted where letters and digits meet: `PERSONA5` is `persona 5`, and `×2` and `x2` are
+     `x 2`.
+   - Season, part and year are taken out of the words and kept as numbers. `2nd season`,
+     `second season`, `season II` and `s2` are season 2. `part 2` and `cour 2` are **part 2,
+     not season 2**, so "season 3 part 2" stays apart from "season 3". In "the 3rd part 5" the
+     marker takes the number after it. A year counts at the end only, with or without brackets.
+   - Without such a marker, a number from 1 to 20 or a Roman numeral from II to IX that stands
+     alone is the season ("Overlord II", "Psycho-Pass 2"), and so is "the 3rd" at the end
+     ("Lupin the 3rd"). Not as the first word, and not after "movie", "OVA" and the like.
+   - The signs after the last word are kept apart from the words ("K-ON!" and "K-ON!!"),
+     without brackets, quotes and dashes.
 2. Ask AniList for candidates by title (query above).
-3. Score each candidate as the best of: exact equality with any of its romaji, English or
-   synonym titles (1.0), otherwise the token-set similarity ratio (0–1).
+3. Score each candidate by the best of its romaji, English and synonym titles. The score is
+   the likeness of the words times the lowest factor that applies.
+
+   **Words.** Equal words, spaces aside, are 1.0. Otherwise each word is paired with an equal
+   one or, if neither holds a digit, with one at least 0.8 alike (normalised
+   Damerau-Levenshtein), in any order. The likeness is the letters of the paired words, times
+   how alike they are, by the letters of both titles. When a word is left over on either
+   side, the likeness is multiplied by 0.9, or by 0.7 if such a word holds a digit. The usual
+   token-set ratio is not used: it gives a title and its sequel ("Title", "Title Zoku") 1.0.
+
+   | What differs | Factor |
+   |---|---|
+   | Another season, no season being the first; or years more than one apart | 0.7 |
+   | The same season but another part, no part being the first | 0.8 |
+   | A respelt word, while another candidate has it as the source writes it | 0.8 |
+   | "Part 2" on one side and "season 2" on the other, with nothing else | 0.85 |
+   | The source ends in signs, and the candidate's title does not end in the same | 0.9 |
+   | The source has a year and names a later season, and AniList's year is later still | 0.9 |
+   | Only the source says "season 1", "part 1" or a year; or the years are one apart | 0.94 |
+   | Only the candidate says so | 0.97 |
+   | None of these | 1.0 |
+
+   Where the candidate's title has no year, a year in the source's title is compared with
+   AniList's `seasonYear`. For a later season that is a later year than the one that names the
+   show ("Fruits Basket (2019) Season 3"), hence the row of its own.
+
+   So a leftover word, another season, another part, other signs or a year further off rules a
+   sure match out. The 0.97 lies within the 0.05 of the table below: "Fruits Basket" is a near tie between
+   the show of 2001 and "Fruits Basket (2019)". The factors and the limits are proven by the
+   corpus ([15](15-testing.md#catalog-and-trackers)) and change only together with it.
+
+   **Known limits.** They matter only when AniList does not offer the right show, and the first
+   resolve corrects them (step 5):
+   - A source title **without** signs at its end is sure of a show that has some: "K-On" is
+     "K-ON!", but "Nisekoi" is also "Nisekoi:", the second season. Signs inside a title, a
+     trailing `(tv)` and a year that only AniList's title has are not a doubt either.
+   - A long title with one word respelt is sure, so a show whose name differs by a letter can
+     pass for it.
 4. Decide:
 
    | Best score | Result |
    |---|---|
-   | ≥ 0.92 and at least 0.05 ahead of the runner-up | Matched, `verified = false`, `confidence = score` |
-   | 0.75–0.92, or a near tie | Tentative match: shown with a small "Check match" mark that opens the re-match dialog |
+   | ≥ 0.92 and at least 0.05 ahead of the runner-up | Matched: `verified = 0`, `confidence = score`, `needs_check = 0` |
+   | 0.75–0.92, or a near tie (less than 0.05 ahead, at 0.75 or more) | Tentative match: `verified = 0`, `confidence = score`, `needs_check = 1`. In a tie it is the show with a title spelled as the source spells it, but for letter case, or else the first in AniList's order. Shown with a small "Check match" mark that opens the re-match dialog |
    | < 0.75, or AniList unreachable | Unmatched: a row in `unmatched_shows`, shown with the source title and a placeholder poster, still playable |
 
+   The mark is stored, because `confidence` cannot say it: of two candidates at 0.97 and
+   0.96 the better one is still a guess. It goes when a resolve confirms the ID or the user
+   chooses a match. A guess never replaces an address that is verified or was chosen by the
+   user.
+
+   A search with a single result does not tell its title, only what was searched for. Such a
+   match is tentative, however well the two agree.
+
+   A guess is written when the user opens or plays the result (`catalog_open_result`), not for
+   every result of a search. In this order:
+
+   1. The address is verified or was chosen by the user: the result opens as the show it
+      belongs to. The user's word comes before the source's, and both before the guess. The
+      results of a search and a show looked up by its address follow the same order.
+   2. The guessed show has another address at this source that is verified or chosen. If the
+      result has the same title and comes from another search, it is that show, found again. If
+      not, one of the two is wrong: the result opens under its local ID, and the first resolve
+      decides. Two results of one search are two shows, however alike their titles, and a title
+      that is not known is like no other.
+   3. Otherwise the guess is kept. A new address for a guessed show starts anew: its episode
+      list goes, and only what is recorded from then on came with it.
 5. **Self-correction.** The first resolve of any episode reveals the true AniList ID
    through ani-cli's history file ([04](04-engine-ani-cli.md#fallback-mode)). If it
-   differs from the guess, Moonreel replaces the match, sets `verified = true`, moves any
-   progress recorded under the wrong ID to the right one, and shows a toast ("Matched to
-   <title>").
+   differs from the guess, Moonreel moves what was recorded under the wrong ID to the
+   right one, stores the address there with `verified = 1`, and shows a toast ("Matched to
+   <title>"). A match with `manual = 1` is left alone, and so is an ID that was not guessed:
+   there the address is wrong, not the ID.
+
+   What moves: `watch_progress`, `history_events`, `source_refs`, `source_episodes`,
+   `library_entries` and `continue_hidden`, in one transaction. Where both IDs have a row,
+   the newest `updated_at` wins, per episode for progress; a watched mark, a history row and
+   the user's notes are never lost, and a show that is `completed` or `dropped` under the right
+   ID stays so when the wrong one says `watching`. Whether the show is completed is judged
+   again by the right show's episodes, so its AniList data is stored first. Column by column:
+   [07](07-data-and-storage.md#rules-the-schema-cannot-express) ([G56](17-decisions.md)).
+
+   What does not move: anything under an ID that the user knew before the guess. If a row in
+   the library, the history or the progress is older than the guess, or the ID has a verified
+   address at any source or a chosen one at another source, it is a show in its own right, and
+   only the address moves ([G57](17-decisions.md)).
+
+   AniList's data of the right show comes first, because it can take a while. Then the running
+   playback session is told, and the rows and the confirmed address change in one transaction,
+   which looks again whether the wrong ID still has the resolved address as a guess. If it has
+   not, only the address is confirmed. So a correction that was cut off has changed nothing and is
+   done by the next resolve. A session that plays the show goes on and saves under the right ID,
+   and the player is told a second time after the change, for a session that began in between.
 
 By the time a playback session reaches the Loading state, the AniList ID is known in both
 modes. If it is not (a history line without an `al:` ID), playback continues, nothing is
@@ -135,8 +233,12 @@ A fallback-mode result that title matching left unmatched lives only in
 |---|---|
 | See the episode list | Works. The list is held in memory for the session, keyed by the local ID; it is not stored |
 | Play an episode | Works. The resolve reveals the AniList ID (step 5 above); from then on the show is an ordinary one |
-| Download, add to the watchlist, mark watched | Moonreel **identifies the show first**: it resolves the first listed episode (one engine call, links discarded) to learn the AniList ID, then carries on with the action. The button shows "Identifying…" meanwhile |
-| Any of these when no ID can be learned | The action is refused with "This show could not be identified, so it can be played but not tracked or downloaded", and [Match to AniList] opens the re-match dialog |
+| Download, add to the watchlist, mark watched | Moonreel **identifies the show first**: `catalog_identify` resolves the first listed episode (links discarded) to learn the AniList ID, then carries on with the action. The button shows "Identifying…" meanwhile |
+| Any of these when no ID can be learned | The action is refused (`catalog.not_identified`) with "This show could not be identified, so it can be played but not tracked or downloaded", and [Match to AniList] opens the re-match dialog |
+
+`catalog_identify` asks for the preferred version, and once more for the other one when the source
+has no link for the first: sub and dub of a show have the same ID. With neither, the ID cannot be
+learned.
 
 When the ID becomes known: a `shows` row is created (from AniList, or as a stub holding
 only the ID and the source's title, in `title_romaji` with `fetched_at = 0`, when AniList is
@@ -147,7 +249,13 @@ The in-memory episode list moves with it.
 
 **Re-match ("Wrong show?")** on the show page offers two fixes: pick a different AniList
 entry (search by title), or pick a different source result (engine search). Either sets
-`manual = 1` on the source ref, which stops automatic changes to it.
+`manual = 1` on the source ref, which stops automatic changes to it. Another AniList entry
+takes along what a correction would (step 5). Another source result leaves the show and what is
+recorded about it as they are, and changes only its address. For a show under a local ID
+"Match to AniList" gives it the chosen ID; another source result is simply another show there.
+Another AniList entry needs an address to keep the choice with. When the show has none, as after a
+correction that came first, the answer is `engine.result_shifted`, and the page asks for a new
+search.
 
 ## AniSkip
 
@@ -164,7 +272,13 @@ GET /v2/skip-times/{malId}/{episodeNumber}
 - Answer: `found` and a `results` array whose items have `interval.startTime`,
   `interval.endTime`, `skipType`, `skipId`, `episodeLength`
   ([S21](appendix-b-open-spikes.md#s21-small-api-facts)). A "not found"
-  answer and any HTTP error are both treated as "no segments".
+  answer and any HTTP error are both treated as "no segments", but an error is not cached.
+- `episodeLength` is 0 when a session starts, because the length is not known yet. When the
+  file's duration is known and a returned `episodeLength` is more than 5 s off, Moonreel asks
+  once more with that duration, in whole seconds, and uses the answer if it is not empty. It
+  asks once for each length until the stored times are replaced. A request that failed does not
+  count.
+- With `playback.skip_times` off nothing is asked.
 - Timeout 5 s. Fetched when a session starts, in parallel with loading; never delays
   playback.
 - Cached in `skip_times` ([07](07-data-and-storage.md#caches-and-their-limits)).

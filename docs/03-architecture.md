@@ -101,11 +101,13 @@ pub trait Engine {
     async fn source_ref(&self, show: WantedShow, mode: Mode)   // where the page's show is
         -> Result<SourceRef, EngineError>;
     async fn search(&self, query: &str, opts: SearchOpts) -> Result<Vec<SourceShow>, EngineError>;
-    async fn episodes(&self, show: &SourceRef, mode: Mode) -> Result<Vec<EpisodeNumber>, EngineError>;
-    async fn refresh_episodes(&self, show: &SourceRef, mode: Mode)   // past the kept list
+    // `wanted` is the show the address was asked for: two shows can have one address.
+    async fn episodes(&self, wanted: Option<AnilistId>, show: &SourceRef, mode: Mode)
         -> Result<Vec<EpisodeNumber>, EngineError>;
-    async fn resolve(&self, show: &SourceRef, ep: &EpisodeNumber, mode: Mode)
-        -> Result<Resolved, EngineError>;
+    async fn refresh_episodes(&self, wanted: Option<AnilistId>, show: &SourceRef, mode: Mode)
+        -> Result<Vec<EpisodeNumber>, EngineError>;               // past the kept list
+    async fn resolve(&self, wanted: Option<AnilistId>, show: &SourceRef, ep: &EpisodeNumber,
+        mode: Mode) -> Result<Resolved, EngineError>;
     async fn self_test(&self) -> EngineHealth;
     fn status(&self) -> EngineStatus;   // active pack, mode (Bridge | Fallback), mode scope,
                                         // runtime paths, the script's user agent
@@ -119,7 +121,7 @@ pub struct Resolved {
     pub title: Option<String>,            // only in fallback mode, from the script's history file
 }
 
-pub enum WantedShow { Anilist(AnilistId), Local(LocalId) }
+pub enum WantedShow { Anilist(AnilistId), Local(LocalId) }   // in crates/common
 ```
 
 `EngineService` implements it for the app. It also offers the status and the health banner as
@@ -128,6 +130,10 @@ values that can be watched.
 `mode` is always passed. Whether it changes a search or an episode list depends on the
 pack's `mode_scope` ([04](04-engine-ani-cli.md#the-engine-pack)); with ani-cli 5.2.4 it
 only matters for `resolve`.
+
+What the engine has to know about shows it asks through the trait `Shows`, which the host
+wires to `catalog`: the titles to search the source by, which of some results a show is, and
+the correction of a wrong guess that a resolve has shown.
 
 Types, modes, pack handling and failure modes: [04-engine-ani-cli.md](04-engine-ani-cli.md).
 Depends on: `tools` (shell and curl paths), `storage` (pack table, health log). It does
@@ -138,7 +144,11 @@ hashes before every start, decides the mode and runs the self-test.
 
 Metadata that is not ani-cli's: AniList (search by title, media details, trending,
 seasonal, airing schedule, relations) and AniSkip (skip segments by MAL ID and episode).
-Owns the metadata cache and the image cache. Depends on: `storage`. Detail:
+Owns the metadata cache and the image cache, and which show a source result is: it matches,
+corrects and identifies. It does not depend on `engine` or `player`. The host gives it both
+through two traits: `Source` resolves an episode to learn an ID, and `Moves` is told when a
+show gets another ID, so that a running session, the engine's lists and the page follow.
+Depends on: `storage`. Detail:
 [08-metadata-and-trackers.md](08-metadata-and-trackers.md).
 
 ### player (`crates/player`)
@@ -254,7 +264,7 @@ and stored as text.
 - **libmpv** runs its own threads. Its event loop is drained on a dedicated thread that
   forwards events into a Tokio channel. Render callbacks are marshalled to the UI thread
   of the platform toolkit ([05](05-player.md#in-window-back-end-embedded)).
-- **Startup order:** logging → storage → settings → tools discovery → engine status → player → host window
+- **Startup order:** logging → storage → settings → catalog → tools discovery → engine status → player → host window
   shown → (background) manifest check, catalog tidy-up and warm-up, tracker sync, download queue
   resume. The window must be interactive before any network call returns. The host creates
   the window itself (`"create": false` in `tauri.conf.json`), because Tauri makes the
@@ -338,8 +348,11 @@ types.
 | `engine_fetch_untested()` / `engine_accept_untested(sha256)` / `engine_discard_untested()` | The escape hatch: fetch and check, then activate or drop | 12 |
 | `catalog_home(refresh?)` | Rails for Home. Today: the trending and season lists as cached, each with `fetched_at` and `stale`; `refresh` asks AniList for the stale ones first | 08 |
 | `catalog_show(show, refresh?)` | Show page data of a show named by `{ anilist }` or `{ local }`, merged with local state. Today: the title, the source reference and, per episode, the saved position, the watched mark and `resume_at`, where playing would go on; and what AniList said of the show (`info`), from the cache, with `fetched_at` and `stale`. It never asks the source, and asks AniList only with `refresh`, for a show that is stale | 08 |
+| `catalog_match_results(results)` | Which AniList show each result of a search is: `matched`, `tentative` or `unmatched`, with the AniList ID or the local ID, the confidence and list-level show data; or `hidden`, for one that is not to be shown. Answers without AniList too, with `complete: false`; a newer call ends the wait of an older one | 08 |
+| `catalog_open_result(result, guess)` | Keeps the guess for a result that is opened or played, unless the source or the user has said already which show it is. Answers with the `{ anilist }` or `{ local }` to go on with | 08 |
+| `catalog_identify(local_id)` | Learns the AniList ID of a show that has none, by one resolve | 08 |
 | `catalog_search_metadata(title)` | AniList lookup for re-matching | 08 |
-| `catalog_rematch(anilist_id, source_ref \| new_anilist_id)` | Fix a wrong match | 08 |
+| `catalog_rematch(show, to)` | Fix a wrong match. `show` is `{ anilist }` or `{ local }`, `to` is another `{ anilist }` or a result, `{ source }`. Answers with the show to go on with; `engine.result_shifted` for another `{ anilist }` when no address leads to the show any more | 08 |
 | `player_play(request)` | Start a playback session. Answers with its ID at once; how it goes is told by `player/state` | 05 |
 | `player_command(cmd)` | pause, seek, volume, speed, subtitle, quality, next, previous, stop | 05 |
 | `player_state()` | Current session snapshot, or `null` before the first session | 05 |

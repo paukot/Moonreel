@@ -11,13 +11,15 @@ use moonreel_storage::{ShowData, StoredShow};
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::anilist::Priority;
+use crate::anilist::{AnilistClient, Priority};
 use crate::{Catalog, CatalogError};
 
 const HOUR: Duration = Duration::from_secs(3600);
 /// The show page of a show that still airs.
 const AIRING_LIFETIME: Duration = HOUR.saturating_mul(6);
 const LIFETIME: Duration = HOUR.saturating_mul(7 * 24);
+/// What a list shows of a show.
+pub(crate) const LIST_LIFETIME: Duration = HOUR.saturating_mul(24);
 /// A row that nothing of the user's refers to goes after this long without a new fetch.
 const KEPT_UNUSED: Duration = HOUR.saturating_mul(90 * 24);
 
@@ -101,18 +103,29 @@ impl Catalog {
 
     /// Asks AniList about a show, if what is cached is old or partial.
     pub async fn refresh_show(&self, id: AnilistId) -> Result<(), CatalogError> {
+        self.refresh_show_from(&self.anilist, id).await
+    }
+
+    pub(crate) async fn refresh_show_from(
+        &self,
+        anilist: &AnilistClient,
+        id: AnilistId,
+    ) -> Result<(), CatalogError> {
         let stored = self.database.show(id).await?;
         if !is_stale(stored.as_ref(), unix_now()) {
             return Ok(());
         }
-        match self.anilist.detail(id, Priority::Visible).await? {
+        match anilist.detail(id, Priority::Visible).await? {
             Some(show) => self.database.put_show(&show, unix_now()).await?,
-            // Flagged as adult: nothing of it is kept, also not what was there before.
-            None => {
-                self.database.remove_show(id).await?;
-                self.images.forget(id).await?;
-            }
+            None => self.forget_adult(id).await?,
         }
+        Ok(())
+    }
+
+    /// Of a show that is flagged as adult nothing is kept, also not what was there before.
+    pub(crate) async fn forget_adult(&self, id: AnilistId) -> Result<(), CatalogError> {
+        self.database.remove_show(id).await?;
+        self.images.forget(id).await?;
         Ok(())
     }
 

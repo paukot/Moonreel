@@ -2,7 +2,10 @@
 import type { CatalogEpisode } from '../bindings/CatalogEpisode';
 import type { CatalogHome } from '../bindings/CatalogHome';
 import type { CatalogShow } from '../bindings/CatalogShow';
+import type { MatchedResults } from '../bindings/MatchedResults';
+import type { Rematch } from '../bindings/Rematch';
 import type { ShowInfo } from '../bindings/ShowInfo';
+import type { SourceShow } from '../bindings/SourceShow';
 import type { WantedShow } from '../bindings/WantedShow';
 import { searchFixture } from './engine';
 
@@ -43,6 +46,35 @@ export const homeFixture: CatalogHome = {
   trending: { shows: [showInfoFixture(1, 'The Lantern Keeper')], fetched_at: 1_790_000_000, stale: false },
   season: { shows: [], fetched_at: null, stale: true },
 };
+
+/** What AniList has under a title that fits more than one show. */
+export const metadataFixture: ShowInfo[] = [
+  showInfoFixture(1, 'The Lantern Keeper'),
+  showInfoFixture(2, 'The Lantern Keeper: Second Watch'),
+];
+
+/** A result with an ID is that show, and any other is unknown to AniList. */
+export function matchFixture(results: SourceShow[]): MatchedResults {
+  return {
+    results: results.map(({ anilist_id, local_id, title }) => ({
+      outcome: anilist_id === null ? 'unmatched' : 'matched',
+      anilist_id,
+      local_id,
+      confidence: null,
+      show: anilist_id === null ? null : showInfoFixture(anilist_id, title),
+    })),
+    complete: true,
+  };
+}
+
+/** Another source result leaves a show with an ID what it is, and is a show of its own for one without. */
+export function rematchFixture(show: WantedShow, to: Rematch): WantedShow {
+  if ('anilist' in to) return to;
+  const { anilist_id, local_id } = to.source;
+  if ('anilist' in show) return show;
+  if (anilist_id !== null) return { anilist: anilist_id };
+  return local_id === null ? show : { local: local_id };
+}
 
 export function catalogFixture(show: WantedShow): CatalogShow {
   const found = searchFixture.find((result) =>

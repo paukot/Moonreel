@@ -2,7 +2,7 @@
 
 //! Bridge mode: one bridge run per operation (docs/04-engine-ani-cli.md, Bridge mode).
 
-use moonreel_common::ids::{EpisodeNumber, Mode, SourceShow};
+use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, SourceShow};
 use moonreel_tools::process::{Arg, Output};
 use tokio_util::sync::CancellationToken;
 
@@ -19,7 +19,23 @@ use crate::types::{EngineMode, Operation, Resolved};
 pub enum BridgeFailure {
     /// The script is not the one the bridge was written for. The pack belongs in fallback mode.
     Mismatch,
+    /// In fallback mode the address led to this show, which is not the one that was wanted.
+    AnotherShow {
+        anilist_id: Option<AnilistId>,
+        title: String,
+    },
     Error(EngineError),
+}
+
+/// What the user is told.
+impl From<BridgeFailure> for EngineError {
+    fn from(failure: BridgeFailure) -> Self {
+        match failure {
+            BridgeFailure::Mismatch => Self::internal(&"the bridge does not fit"),
+            BridgeFailure::AnotherShow { .. } => Self::ResultShifted,
+            BridgeFailure::Error(error) => error,
+        }
+    }
 }
 
 impl From<EngineError> for BridgeFailure {

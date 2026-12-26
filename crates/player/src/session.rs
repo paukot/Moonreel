@@ -19,7 +19,7 @@ use moonreel_engine::{Engine, EngineError, Resolved, WantedShow, link_choice};
 use moonreel_storage::Position;
 use moonreel_storage::settings::{Backend, ResumePolicy, Settings};
 use moonreel_tools::distro;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{Instant, sleep_until, timeout};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::AbortOnDropHandle;
@@ -66,6 +66,12 @@ pub struct Player {
 enum Message {
     Play(u64, PlaybackRequest),
     Command(PlayerCommand),
+    Moved {
+        from: WantedShow,
+        to: AnilistId,
+        title: Option<String>,
+        done: oneshot::Sender<()>,
+    },
 }
 
 impl Player {
@@ -107,6 +113,20 @@ impl Player {
     /// A command that means nothing in the present state does nothing.
     pub fn command(&self, command: PlayerCommand) {
         self.send(Message::Command(command));
+    }
+
+    /// The show `from` is `to` from here on. When this returns, a session that plays it saves
+    /// nothing more under the old ID, so that what is stored can be moved.
+    pub async fn moved(&self, from: WantedShow, to: AnilistId, title: Option<String>) {
+        let (done, is_done) = oneshot::channel();
+        self.send(Message::Moved {
+            from,
+            to,
+            title,
+            done,
+        });
+        // An error says that the task has ended, and then it saves nothing at all.
+        drop(is_done.await);
     }
 
     /// The session as it is now: a countdown has the seconds that are left of it.
@@ -497,6 +517,16 @@ impl Stage {
                 }
                 Input::Message(Some(Message::Play(id, request))) => self.play(id, request).await,
                 Input::Message(Some(Message::Command(command))) => self.command(command).await,
+                Input::Message(Some(Message::Moved {
+                    from,
+                    to,
+                    title,
+                    done,
+                })) => {
+                    self.on_moved(from, to, title);
+                    // Whoever asked may have given up.
+                    let _ = done.send(());
+                }
                 Input::Resolved(Ok(resolved)) => self.on_resolved(resolved).await,
                 Input::Started(Ok(started)) => self.on_started(started),
                 Input::Resolved(Err(error)) | Input::Started(Err(error)) => {
@@ -599,6 +629,19 @@ impl Stage {
         tracing::debug!(show = ?request.show, episode = %request.episode.0, "to play");
         self.session = Some(Session::new(id, request, &settings));
         self.resolve();
+    }
+
+    fn on_moved(&mut self, from: WantedShow, to: AnilistId, title: Option<String>) {
+        if let Some(session) = &mut self.session
+            && session.show == from
+        {
+            session.show = WantedShow::Anilist(to);
+            session.anilist_id = Some(to);
+            if let Some(title) = title {
+                session.title = title;
+            }
+            self.publish();
+        }
     }
 
     /// Nothing plays until the links of the episode are there.
@@ -867,7 +910,10 @@ impl Stage {
             let (show, mode) = (session.show, session.mode);
             session.listing = Some(work(async move {
                 let address = engine.source_ref(show, mode).await.ok()?;
-                engine.episodes(&address, mode).await.ok()
+                engine
+                    .episodes(show.anilist_id(), &address, mode)
+                    .await
+                    .ok()
             }));
         }
         self.publish();
@@ -1286,7 +1332,9 @@ fn links_of(engine: &Arc<dyn Engine>, session: &Session) -> Work<Result<Resolved
     let episode = session.file.episode.clone();
     work(async move {
         let address = engine.source_ref(show, mode).await?;
-        Ok(engine.resolve(&address, &episode, mode).await?)
+        Ok(engine
+            .resolve(show.anilist_id(), &address, &episode, mode)
+            .await?)
     })
 }
 

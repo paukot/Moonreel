@@ -1,0 +1,374 @@
+# The corpus of the title matcher (docs/08-metadata-and-trackers.md, Matching a source result
+# to AniList). Three columns, separated by tabs: the source's title, the candidates, and what
+# the matcher must answer: matched, tentative or unmatched.
+#
+# Candidates are separated by " || ", the titles of one candidate by " | ". "@2019" after a
+# candidate is the year it was first shown. "*" marks the right show; without it in the list,
+# nothing may be a sure match. "?" marks the show to name where that does not hold: nothing
+# proves it the right one, or its row is one of the limits that docs/08 states.
+# A row with neither is a list the right show is missing from, or cannot be told in.
+#
+# Public titles, written from memory. They need not equal what AniList holds today.
+
+# Letter case, punctuation and symbols
+Cowboy Bebop	*Cowboy Bebop || Cowboy Bebop: Tengoku no Tobira | Cowboy Bebop: The Movie	matched
+cowboy bebop	*Cowboy Bebop	matched
+STEINS;GATE	*Steins;Gate || Steins;Gate 0 || Steins;Gate Movie: Fuka Ryouiki no Déjà vu	matched
+Steins Gate	*Steins;Gate || Steins;Gate 0	matched
+Dr Stone	*Dr. STONE || Dr. STONE: STONE WARS || Dr. STONE: Ryuusui	matched
+SPY x FAMILY	*SPY×FAMILY || SPY×FAMILY Part 2 | SPY x FAMILY Cour 2 || SPY×FAMILY Season 2	matched
+Spy × Family	*SPY×FAMILY || SPY×FAMILY Season 2	matched
+Lucky Star	*Lucky☆Star	matched
+Kiss x Sis	*Kiss×sis (TV) | KissXsis	matched
+One-Punch Man	*One Punch Man || One Punch Man 2nd Season || One Punch Man 3	matched
+Fullmetal Alchemist: Brotherhood	*Hagane no Renkinjutsushi: FULLMETAL ALCHEMIST | Fullmetal Alchemist: Brotherhood @2009 || Hagane no Renkinjutsushi | Fullmetal Alchemist @2003	matched
+Full Metal Alchemist Brotherhood	*Hagane no Renkinjutsushi: FULLMETAL ALCHEMIST | Fullmetal Alchemist: Brotherhood @2009 || Hagane no Renkinjutsushi | Fullmetal Alchemist @2003	matched
+Re Zero kara Hajimeru Isekai Seikatsu	*Re:Zero kara Hajimeru Isekai Seikatsu | Re:ZERO -Starting Life in Another World- || Re:Zero kara Hajimeru Isekai Seikatsu 2nd Season	matched
+ReZero kara Hajimeru Isekai Seikatsu	*Re:Zero kara Hajimeru Isekai Seikatsu || Re:Zero kara Hajimeru Isekai Seikatsu 2nd Season	matched
+Re:ZERO - Starting Life in Another World	*Re:Zero kara Hajimeru Isekai Seikatsu | Re:ZERO -Starting Life in Another World-	matched
+Spice & Wolf	*Ookami to Koushinryou | Spice and Wolf @2008 || Ookami to Koushinryou II | Spice and Wolf II	matched
+Panty and Stocking with Garterbelt	*Panty & Stocking with Garterbelt || New PANTY & STOCKING with GARTERBELT	matched
+Hells Paradise	*Jigokuraku | Hell's Paradise || Jigokuraku 2nd Season | Hell's Paradise Season 2	matched
+JoJo’s Bizarre Adventure	*JoJo no Kimyou na Bouken (TV) | JoJo's Bizarre Adventure (TV) @2012 || JoJo no Kimyou na Bouken: Stardust Crusaders | JoJo's Bizarre Adventure: Stardust Crusaders	matched
+Ｃｌａｎｎａｄ	*CLANNAD || CLANNAD: After Story	matched
+Rozen Maiden Traumend	*Rozen Maiden: Träumend || Rozen Maiden || Rozen Maiden: Ouvertüre	matched
+Pokemon	*Pocket Monsters | Pokémon @1997 || Pocket Monsters XY | Pokémon the Series: XY	matched
+Toradora	*Toradora! || Toradora!: Bentou no Gokui	matched
+No Game No Life	*No Game No Life || No Game No Life: Zero	matched
+.hack//SIGN	*.hack//SIGN || .hack//Roots || .hack//Tasogare no Udewa Densetsu	matched
+Seven Deadly Sins	*Nanatsu no Taizai | The Seven Deadly Sins || Nanatsu no Taizai: Imashime no Fukkatsu | The Seven Deadly Sins: Revival of the Commandments	matched
+Kaguya-sama: Love is War?	Kaguya-sama wa Kokurasetai: Tensaitachi no Renai Zunousen | Kaguya-sama: Love is War || *Kaguya-sama wa Kokurasetai? Tensaitachi no Renai Zunousen | Kaguya-sama: Love is War? | Kaguya-sama: Love is War Season 2	matched
+Bakemonogatari (TV)	*Bakemonogatari || Nisemonogatari	matched
+Death Note (Dub)	*DEATH NOTE || DEATH NOTE: Rewrite	matched
+Death Note [Sub]	*DEATH NOTE || DEATH NOTE: Rewrite	matched
+Violet Evergarden (TV) (Dub)	*Violet Evergarden || Violet Evergarden: Gaiden || Violet Evergarden Movie	matched
+
+# One season marker written in different ways
+Kage no Jitsuryokusha ni Naritakute! Season 2	*Kage no Jitsuryokusha ni Naritakute! 2nd season | The Eminence in Shadow Season 2 || Kage no Jitsuryokusha ni Naritakute! | The Eminence in Shadow	matched
+The Eminence in Shadow S2	*Kage no Jitsuryokusha ni Naritakute! 2nd season | The Eminence in Shadow Season 2 || Kage no Jitsuryokusha ni Naritakute! | The Eminence in Shadow	matched
+The Eminence in Shadow	*Kage no Jitsuryokusha ni Naritakute! | The Eminence in Shadow || Kage no Jitsuryokusha ni Naritakute! 2nd season | The Eminence in Shadow Season 2	matched
+Overlord II	*Overlord II || Overlord || Overlord III || Overlord IV	matched
+Overlord 2	*Overlord II || Overlord || Overlord III || Overlord IV	matched
+Overlord Season 3	*Overlord III || Overlord || Overlord II || Overlord IV	matched
+Overlord 4th Season	*Overlord IV || Overlord || Overlord II || Overlord III	matched
+Overlord	*Overlord || Overlord II || Overlord III || Overlord IV	matched
+Overlord Season 1	*Overlord || Overlord II || Overlord III || Overlord IV	matched
+Mob Psycho 100 II	*Mob Psycho 100 II || Mob Psycho 100 || Mob Psycho 100 III	matched
+Mob Psycho 100 Season 2	*Mob Psycho 100 II || Mob Psycho 100 || Mob Psycho 100 III	matched
+Mob Psycho 100 3	*Mob Psycho 100 III || Mob Psycho 100 || Mob Psycho 100 II	matched
+Mob Psycho 100	*Mob Psycho 100 || Mob Psycho 100 II || Mob Psycho 100 III	matched
+One Punch Man Second Season	*One Punch Man 2nd Season | One-Punch Man Season 2 || One Punch Man || One Punch Man 3	matched
+One Punch Man 3rd Season	*One Punch Man 3 | One-Punch Man Season 3 || One Punch Man || One Punch Man 2nd Season	matched
+Boku no Hero Academia 2	*Boku no Hero Academia 2 | My Hero Academia Season 2 || Boku no Hero Academia | My Hero Academia || Boku no Hero Academia 3 | My Hero Academia Season 3	matched
+My Hero Academia Season Two	*Boku no Hero Academia 2 | My Hero Academia Season 2 || Boku no Hero Academia | My Hero Academia	matched
+My Hero Academia 6	*Boku no Hero Academia 6 | My Hero Academia Season 6 || Boku no Hero Academia 5 | My Hero Academia Season 5 || Boku no Hero Academia 7 | My Hero Academia Season 7	matched
+Boku no Hero Academia 7th Season	*Boku no Hero Academia 7 | My Hero Academia Season 7 || Boku no Hero Academia 6 | My Hero Academia Season 6	matched
+Shingeki no Kyojin 2	*Shingeki no Kyojin 2 | Attack on Titan Season 2 || Shingeki no Kyojin | Attack on Titan || Shingeki no Kyojin 3 | Attack on Titan Season 3	matched
+Attack on Titan 2nd Season	*Shingeki no Kyojin 2 | Attack on Titan Season 2 || Shingeki no Kyojin | Attack on Titan	matched
+Haikyuu!! 2nd Season	*Haikyuu!! Second Season | HAIKYU!! 2nd Season || Haikyuu!! | HAIKYU!!	matched
+Haikyu Season 3	*Haikyuu!! Karasuno Koukou vs Shiratorizawa Gakuen Koukou | HAIKYU!! 3rd Season || Haikyuu!! | HAIKYU!! || Haikyuu!! Second Season | HAIKYU!! 2nd Season	matched
+Log Horizon Season 2	*Log Horizon 2nd Season || Log Horizon || Log Horizon: Entaku Houkai | Log Horizon: Destruction of the Round Table	matched
+Sword Art Online Season 2	*Sword Art Online II || Sword Art Online || Sword Art Online: Alicization	matched
+Psycho-Pass 2	*PSYCHO-PASS 2 || PSYCHO-PASS || PSYCHO-PASS 3	matched
+Psycho Pass Season 3	*PSYCHO-PASS 3 || PSYCHO-PASS || PSYCHO-PASS 2 || PSYCHO-PASS 3: FIRST INSPECTOR	matched
+Date A Live V	*Date A Live V || Date A Live || Date A Live II || Date A Live III || Date A Live IV	matched
+Date A Live Season 5	*Date A Live V || Date A Live || Date A Live II || Date A Live III || Date A Live IV	matched
+Date A Live 4	*Date A Live IV || Date A Live || Date A Live II || Date A Live III || Date A Live V	matched
+Kono Subarashii Sekai ni Shukufuku wo! Season 2	*Kono Subarashii Sekai ni Shukufuku wo! 2 | KONOSUBA -God's blessing on this wonderful world! 2 || Kono Subarashii Sekai ni Shukufuku wo! | KONOSUBA -God's blessing on this wonderful world! || Kono Subarashii Sekai ni Shukufuku wo! 3	matched
+KonoSuba: God's Blessing on This Wonderful World! 3	*Kono Subarashii Sekai ni Shukufuku wo! 3 | KONOSUBA -God's blessing on this wonderful world! 3 || Kono Subarashii Sekai ni Shukufuku wo! 2 | KONOSUBA -God's blessing on this wonderful world! 2	matched
+Tensei Shitara Slime Datta Ken Season 3	*Tensei Shitara Slime Datta Ken 3rd Season | That Time I Got Reincarnated as a Slime Season 3 || Tensei Shitara Slime Datta Ken | That Time I Got Reincarnated as a Slime || Tensei Shitara Slime Datta Ken 2nd Season | That Time I Got Reincarnated as a Slime Season 2	matched
+Mushoku Tensei II: Isekai Ittara Honki Dasu	*Mushoku Tensei II: Isekai Ittara Honki Dasu | Mushoku Tensei: Jobless Reincarnation Season 2 || Mushoku Tensei: Isekai Ittara Honki Dasu | Mushoku Tensei: Jobless Reincarnation	matched
+Mushoku Tensei: Isekai Ittara Honki Dasu Season 2	*Mushoku Tensei II: Isekai Ittara Honki Dasu | Mushoku Tensei: Jobless Reincarnation Season 2 || Mushoku Tensei: Isekai Ittara Honki Dasu | Mushoku Tensei: Jobless Reincarnation	matched
+Oshi no Ko Season 2	*[Oshi no Ko] 2nd Season | [Oshi No Ko] Season 2 || [Oshi no Ko] || [Oshi no Ko] 3rd Season	matched
+[Oshi no Ko]	*[Oshi no Ko] || [Oshi no Ko] 2nd Season || [Oshi no Ko] 3rd Season	matched
+3-gatsu no Lion 2nd Season	*3-gatsu no Lion 2 | March comes in like a lion Season 2 || 3-gatsu no Lion | March comes in like a lion	matched
+Blue Lock Season2	*Blue Lock VS. U-20 JAPAN | BLUE LOCK Season 2 || BLUE LOCK	matched
+Vinland Saga S02	*VINLAND SAGA SEASON 2 || VINLAND SAGA	matched
+Natsume Yuujinchou Roku	*Natsume Yuujinchou Roku | Natsume's Book of Friends Season 6 || Natsume Yuujinchou Go | Natsume's Book of Friends Season 5 || Natsume Yuujinchou | Natsume's Book of Friends	matched
+Natsume's Book of Friends 6	*Natsume Yuujinchou Roku | Natsume's Book of Friends Season 6 || Natsume Yuujinchou Go | Natsume's Book of Friends Season 5 || Natsume Yuujinchou | Natsume's Book of Friends	matched
+Food Wars! The Second Plate	*Shokugeki no Souma: Ni no Sara | Food Wars! The Second Plate || Shokugeki no Souma | Food Wars! Shokugeki no Soma || Shokugeki no Souma: San no Sara | Food Wars! The Third Plate	matched
+Code Geass: Hangyaku no Lelouch R2	*Code Geass: Hangyaku no Lelouch R2 | Code Geass: Lelouch of the Rebellion R2 || Code Geass: Hangyaku no Lelouch | Code Geass: Lelouch of the Rebellion	matched
+World Trigger 3rd Season	*World Trigger 3rd Season || World Trigger || World Trigger 2nd Season	matched
+Diamond no Ace: Act II	*Diamond no Ace: act II | Ace of Diamond act II || Diamond no Ace | Ace of Diamond || Diamond no Ace: Second Season	matched
+Major 2nd	*Major 2nd || Major || Major 2nd 2nd Season || Major S2	matched
+Major 2nd Season 2	*Major 2nd 2nd Season || Major 2nd || Major S2	matched
+Major S2	*Major S2 || Major || Major 2nd || Major S3	matched
+Yowamushi Pedal Grande Road	*Yowamushi Pedal: Grande Road | Yowamushi Pedal 2nd Season || Yowamushi Pedal || Yowamushi Pedal: New Generation	matched
+
+# Parts and cours are not seasons
+Shingeki no Kyojin 3 Part 2	*Shingeki no Kyojin 3 Part 2 | Attack on Titan Season 3 Part 2 || Shingeki no Kyojin 3 | Attack on Titan Season 3 || Shingeki no Kyojin 2 | Attack on Titan Season 2	matched
+Attack on Titan Season 3 Part 2	*Shingeki no Kyojin 3 Part 2 | Attack on Titan Season 3 Part 2 || Shingeki no Kyojin 3 | Attack on Titan Season 3 || Shingeki no Kyojin 2 | Attack on Titan Season 2	matched
+Attack on Titan S3 Part II	*Shingeki no Kyojin 3 Part 2 | Attack on Titan Season 3 Part 2 || Shingeki no Kyojin 3 | Attack on Titan Season 3	matched
+Attack on Titan Season 3	*Shingeki no Kyojin 3 | Attack on Titan Season 3 || Shingeki no Kyojin 3 Part 2 | Attack on Titan Season 3 Part 2 || Shingeki no Kyojin 2 | Attack on Titan Season 2	matched
+Attack on Titan Season 3 Part 1	*Shingeki no Kyojin 3 | Attack on Titan Season 3 || Shingeki no Kyojin 3 Part 2 | Attack on Titan Season 3 Part 2	matched
+Attack on Titan Season 3 Part 2	Shingeki no Kyojin 3 | Attack on Titan Season 3 || Shingeki no Kyojin 2 | Attack on Titan Season 2 || Shingeki no Kyojin | Attack on Titan	tentative
+Attack on Titan Season 3	Shingeki no Kyojin 3 Part 2 | Attack on Titan Season 3 Part 2 || Shingeki no Kyojin | Attack on Titan	tentative
+Attack on Titan Season 2	Shingeki no Kyojin 3 Part 2 | Attack on Titan Season 3 Part 2 || Shingeki no Kyojin 3 | Attack on Titan Season 3	unmatched
+Attack on Titan Final Season	*Shingeki no Kyojin: The Final Season | Attack on Titan Final Season || Shingeki no Kyojin: The Final Season Part 2 | Attack on Titan Final Season Part 2	matched
+Attack on Titan: The Final Season Part 2	*Shingeki no Kyojin: The Final Season Part 2 | Attack on Titan Final Season Part 2 || Shingeki no Kyojin: The Final Season | Attack on Titan Final Season	matched
+Attack on Titan Final Season	Shingeki no Kyojin | Attack on Titan || Shingeki no Kyojin 2 | Attack on Titan Season 2	unmatched
+Mushoku Tensei: Jobless Reincarnation Part 2	*Mushoku Tensei: Isekai Ittara Honki Dasu Part 2 | Mushoku Tensei: Jobless Reincarnation Cour 2 || Mushoku Tensei: Isekai Ittara Honki Dasu | Mushoku Tensei: Jobless Reincarnation || Mushoku Tensei II: Isekai Ittara Honki Dasu | Mushoku Tensei: Jobless Reincarnation Season 2	matched
+Mushoku Tensei: Jobless Reincarnation Season 2 Part 2	*Mushoku Tensei II: Isekai Ittara Honki Dasu Part 2 | Mushoku Tensei: Jobless Reincarnation Season 2 Part 2 || Mushoku Tensei II: Isekai Ittara Honki Dasu | Mushoku Tensei: Jobless Reincarnation Season 2 || Mushoku Tensei: Isekai Ittara Honki Dasu Part 2 | Mushoku Tensei: Jobless Reincarnation Cour 2	matched
+Spy x Family Cour 2	*SPY×FAMILY Part 2 | SPY x FAMILY Cour 2 || SPY×FAMILY || SPY×FAMILY Season 2	matched
+Spy x Family Season 2	*SPY×FAMILY Season 2 || SPY×FAMILY || SPY×FAMILY Part 2 | SPY x FAMILY Cour 2	matched
+Spy x Family 2nd Cour	*SPY×FAMILY Part 2 || SPY×FAMILY || SPY×FAMILY Season 2	matched
+Re:Zero kara Hajimeru Isekai Seikatsu 2nd Season Part 2	*Re:Zero kara Hajimeru Isekai Seikatsu 2nd Season Part 2 | Re:ZERO -Starting Life in Another World- Season 2 Part 2 || Re:Zero kara Hajimeru Isekai Seikatsu 2nd Season | Re:ZERO -Starting Life in Another World- Season 2 || Re:Zero kara Hajimeru Isekai Seikatsu	matched
+Re:ZERO -Starting Life in Another World- Season 2	*Re:Zero kara Hajimeru Isekai Seikatsu 2nd Season | Re:ZERO -Starting Life in Another World- Season 2 || Re:Zero kara Hajimeru Isekai Seikatsu 2nd Season Part 2 | Re:ZERO -Starting Life in Another World- Season 2 Part 2 || Re:Zero kara Hajimeru Isekai Seikatsu | Re:ZERO -Starting Life in Another World-	matched
+That Time I Got Reincarnated as a Slime Season 2 Part 2	*Tensei Shitara Slime Datta Ken 2nd Season Part 2 | That Time I Got Reincarnated as a Slime Season 2 Part 2 || Tensei Shitara Slime Datta Ken 2nd Season | That Time I Got Reincarnated as a Slime Season 2	matched
+86 Eighty-Six Part 2	*86: Eighty Six Part 2 | 86 EIGHTY-SIX Part 2 || 86: Eighty Six | 86 EIGHTY-SIX	matched
+86 Eighty Six	*86: Eighty Six | 86 EIGHTY-SIX || 86: Eighty Six Part 2 | 86 EIGHTY-SIX Part 2	matched
+Haikyuu!! To the Top Part 2	*Haikyuu!! TO THE TOP Part 2 || Haikyuu!! TO THE TOP || Haikyuu!!	matched
+Ousama Ranking Part 2	Ousama Ranking | Ranking of Kings || Ousama Ranking: Yuuki no Takarabako | Ranking of Kings: The Treasure Chest of Courage	tentative
+Vanitas no Karte 2nd Season	*Vanitas no Karte Part 2 | The Case Study of Vanitas Part 2 || Vanitas no Karte | The Case Study of Vanitas	tentative
+The Case Study of Vanitas Part 2	*Vanitas no Karte Part 2 | The Case Study of Vanitas Part 2 || Vanitas no Karte | The Case Study of Vanitas	matched
+Tokyo Ghoul:re Part 2	*Tokyo Ghoul:re 2 | Tokyo Ghoul:re 2nd Season || Tokyo Ghoul:re || Tokyo Ghoul	tentative
+Tokyo Ghoul:re 2nd Season	*Tokyo Ghoul:re 2 | Tokyo Ghoul:re 2nd Season || Tokyo Ghoul:re || Tokyo Ghoul	matched
+Bungou Stray Dogs 2	*Bungou Stray Dogs 2 | Bungo Stray Dogs 2 || Bungou Stray Dogs | Bungo Stray Dogs || Bungou Stray Dogs 3 | Bungo Stray Dogs 3	matched
+Bungo Stray Dogs Season 5	*Bungou Stray Dogs 5 | Bungo Stray Dogs 5 || Bungou Stray Dogs 4 | Bungo Stray Dogs 4	matched
+JoJo's Bizarre Adventure Part 5: Golden Wind	*JoJo no Kimyou na Bouken: Ougon no Kaze | JoJo's Bizarre Adventure: Golden Wind || JoJo no Kimyou na Bouken (TV) | JoJo's Bizarre Adventure (TV)	tentative
+JoJo's Bizarre Adventure Part 5: Golden Wind	*JoJo no Kimyou na Bouken: Ougon no Kaze | JoJo's Bizarre Adventure: Golden Wind | JoJo's Bizarre Adventure Part 5: Golden Wind || JoJo no Kimyou na Bouken (TV) | JoJo's Bizarre Adventure (TV)	matched
+Kizumonogatari Part 2: Nekketsu-hen	*Kizumonogatari II: Nekketsu-hen || Kizumonogatari I: Tekketsu-hen || Kizumonogatari III: Reiketsu-hen	tentative
+Kizumonogatari II: Nekketsu-hen	*Kizumonogatari II: Nekketsu-hen || Kizumonogatari I: Tekketsu-hen || Kizumonogatari III: Reiketsu-hen	matched
+Bleach: Thousand-Year Blood War Part 3	*BLEACH: Sennen Kessen-hen - Soukoku-tan | BLEACH: Thousand-Year Blood War Part 3 - The Conflict- | BLEACH: Thousand-Year Blood War Part 3 || BLEACH: Sennen Kessen-hen | BLEACH: Thousand-Year Blood War || BLEACH: Sennen Kessen-hen - Ketsubetsu-tan | BLEACH: Thousand-Year Blood War Part 2	matched
+
+# Romaji and English
+Shingeki no Kyojin	*Shingeki no Kyojin | Attack on Titan || Shingeki no Kyojin 2 | Attack on Titan Season 2	matched
+Attack on Titan	*Shingeki no Kyojin | Attack on Titan || Shingeki no Kyojin 2 | Attack on Titan Season 2	matched
+Demon Slayer: Kimetsu no Yaiba	*Kimetsu no Yaiba | Demon Slayer: Kimetsu no Yaiba || Kimetsu no Yaiba: Yuukaku-hen | Demon Slayer: Kimetsu no Yaiba Entertainment District Arc	matched
+Demon Slayer: Kimetsu no Yaiba Entertainment District Arc	*Kimetsu no Yaiba: Yuukaku-hen | Demon Slayer: Kimetsu no Yaiba Entertainment District Arc || Kimetsu no Yaiba | Demon Slayer: Kimetsu no Yaiba || Kimetsu no Yaiba: Katanakaji no Sato-hen | Demon Slayer: Kimetsu no Yaiba Swordsmith Village Arc	matched
+Your Name	*Kimi no Na wa. | Your Name.	matched
+Kimi no Na wa	*Kimi no Na wa. | Your Name.	matched
+A Silent Voice	*Koe no Katachi | A Silent Voice	matched
+Spirited Away	*Sen to Chihiro no Kamikakushi | Spirited Away	matched
+The Quintessential Quintuplets	*Go-toubun no Hanayome | The Quintessential Quintuplets || Go-toubun no Hanayome ∬ | The Quintessential Quintuplets 2	matched
+My Teen Romantic Comedy SNAFU	*Yahari Ore no Seishun Love Comedy wa Machigatteiru. | My Teen Romantic Comedy SNAFU || Yahari Ore no Seishun Love Comedy wa Machigatteiru. Zoku | My Teen Romantic Comedy SNAFU TOO! || Yahari Ore no Seishun Love Comedy wa Machigatteiru. Kan | My Teen Romantic Comedy SNAFU Climax!	matched
+Frieren: Beyond Journey's End	*Sousou no Frieren | Frieren: Beyond Journey’s End || Sousou no Frieren 2nd Season | Frieren: Beyond Journey’s End Season 2	matched
+Frieren	*Sousou no Frieren | Frieren: Beyond Journey’s End | Frieren || Sousou no Frieren 2nd Season | Frieren: Beyond Journey’s End Season 2	matched
+The Apothecary Diaries	*Kusuriya no Hitorigoto | The Apothecary Diaries || Kusuriya no Hitorigoto 2nd Season | The Apothecary Diaries Season 2	matched
+Jujutsu Kaisen	*Jujutsu Kaisen | JUJUTSU KAISEN || Jujutsu Kaisen 2nd Season | JUJUTSU KAISEN Season 2 || Jujutsu Kaisen 0 | JUJUTSU KAISEN 0	matched
+Made in Abyss	*Made in Abyss || Made in Abyss: Retsujitsu no Ougonkyou | Made in Abyss: The Golden City of the Scorching Sun	matched
+Case Closed	*Meitantei Conan | Case Closed | Detective Conan	matched
+Detective Conan	*Meitantei Conan | Case Closed | Detective Conan || Meitantei Conan: Tokei Jikake no Matenrou | Case Closed: The Time Bombed Skyscraper	matched
+The Disastrous Life of Saiki K.	*Saiki Kusuo no Ψ-nan | The Disastrous Life of Saiki K. || Saiki Kusuo no Ψ-nan 2 | The Disastrous Life of Saiki K. 2	matched
+Haruhi Suzumiya no Yuuutsu	*Suzumiya Haruhi no Yuuutsu | The Melancholy of Haruhi Suzumiya @2006	matched
+Bocchi the Rock	*Bocchi the Rock!	matched
+Is It Wrong to Try to Pick Up Girls in a Dungeon?	*Dungeon ni Deai wo Motomeru no wa Machigatteiru Darou ka | Is It Wrong to Try to Pick Up Girls in a Dungeon? || Dungeon ni Deai wo Motomeru no wa Machigatteiru Darou ka II | Is It Wrong to Try to Pick Up Girls in a Dungeon? II	matched
+Is It Wrong to Try to Pick Up Girls in a Dungeon? IV Part 2	*Dungeon ni Deai wo Motomeru no wa Machigatteiru Darou ka IV: Shin Shou - Yakusai-hen | Is It Wrong to Try to Pick Up Girls in a Dungeon? IV Part 2 || Dungeon ni Deai wo Motomeru no wa Machigatteiru Darou ka IV: Shin Shou - Meikyuu-hen | Is It Wrong to Try to Pick Up Girls in a Dungeon? IV	matched
+Laid-Back Camp	*Yuru Camp△ | Laid-Back Camp || Yuru Camp△ SEASON 2 | Laid-Back Camp Season 2	matched
+Yuru Camp Season 2	*Yuru Camp△ SEASON 2 | Laid-Back Camp Season 2 || Yuru Camp△ | Laid-Back Camp	matched
+Komi Can't Communicate Part 2	*Komi-san wa, Komyushou desu. 2nd Season | Komi Can't Communicate Part 2 || Komi-san wa, Komyushou desu. | Komi Can't Communicate	matched
+
+# Sequels and spin-offs that no number tells apart
+Naruto	*NARUTO || NARUTO: Shippuuden | Naruto: Shippuden	matched
+Naruto Shippuden	*NARUTO: Shippuuden | Naruto: Shippuden || NARUTO	matched
+Naruto Shippuden	NARUTO || BORUTO: NARUTO NEXT GENERATIONS	unmatched
+Boruto: Naruto Next Generations	*BORUTO: NARUTO NEXT GENERATIONS || NARUTO || NARUTO: Shippuuden	matched
+Dragon Ball	*Dragon Ball || Dragon Ball Z || Dragon Ball GT || Dragon Ball Super	matched
+Dragon Ball Z	*Dragon Ball Z || Dragon Ball || Dragon Ball GT || Dragon Ball Super	matched
+Dragon Ball Z	Dragon Ball || Dragon Ball GT || Dragon Ball Super	tentative
+Dragon Ball	Dragon Ball Z || Dragon Ball GT	tentative
+Dragon Ball Kai	*Dragon Ball Kai | Dragon Ball Z Kai || Dragon Ball || Dragon Ball Z	matched
+Yahari Ore no Seishun Love Comedy wa Machigatteiru. Zoku	*Yahari Ore no Seishun Love Comedy wa Machigatteiru. Zoku | My Teen Romantic Comedy SNAFU TOO! || Yahari Ore no Seishun Love Comedy wa Machigatteiru. | My Teen Romantic Comedy SNAFU || Yahari Ore no Seishun Love Comedy wa Machigatteiru. Kan | My Teen Romantic Comedy SNAFU Climax!	matched
+Yahari Ore no Seishun Love Comedy wa Machigatteiru. Zoku	Yahari Ore no Seishun Love Comedy wa Machigatteiru. | My Teen Romantic Comedy SNAFU	tentative
+Yahari Ore no Seishun Love Comedy wa Machigatteiru. Kan	Yahari Ore no Seishun Love Comedy wa Machigatteiru. | My Teen Romantic Comedy SNAFU || Yahari Ore no Seishun Love Comedy wa Machigatteiru. Zoku | My Teen Romantic Comedy SNAFU TOO!	tentative
+Yahari Ore no Seishun Love Comedy wa Machigatteiru	Yahari Ore no Seishun Love Comedy wa Machigatteiru. Zoku | My Teen Romantic Comedy SNAFU TOO!	tentative
+CLANNAD: After Story	*CLANNAD: After Story || CLANNAD	matched
+CLANNAD: After Story	CLANNAD || CLANNAD (Movie)	unmatched
+Sailor Moon	*Bishoujo Senshi Sailor Moon | Sailor Moon || Bishoujo Senshi Sailor Moon R | Sailor Moon R || Bishoujo Senshi Sailor Moon S | Sailor Moon S	matched
+Sailor Moon R	*Bishoujo Senshi Sailor Moon R | Sailor Moon R || Bishoujo Senshi Sailor Moon | Sailor Moon || Bishoujo Senshi Sailor Moon S | Sailor Moon S	matched
+Sailor Moon S	Bishoujo Senshi Sailor Moon | Sailor Moon || Bishoujo Senshi Sailor Moon R | Sailor Moon R	tentative
+High School DxD	*High School DxD || High School DxD NEW || High School DxD BorN || High School DxD HERO	matched
+High School DxD New	*High School DxD NEW || High School DxD || High School DxD BorN || High School DxD HERO	matched
+High School DxD BorN	High School DxD || High School DxD NEW	tentative
+Senki Zesshou Symphogear GX	*Senki Zesshou Symphogear GX || Senki Zesshou Symphogear || Senki Zesshou Symphogear G || Senki Zesshou Symphogear AXZ	matched
+Senki Zesshou Symphogear G	*Senki Zesshou Symphogear G || Senki Zesshou Symphogear || Senki Zesshou Symphogear GX	matched
+Senki Zesshou Symphogear GX	Senki Zesshou Symphogear || Senki Zesshou Symphogear G	tentative
+Fate/Zero	*Fate/Zero || Fate/Zero 2nd Season || Fate/stay night	matched
+Fate/Zero Season 2	*Fate/Zero 2nd Season || Fate/Zero || Fate/stay night	matched
+Fate/stay night: Unlimited Blade Works	*Fate/stay night: Unlimited Blade Works | Fate/stay night [Unlimited Blade Works] || Fate/stay night || Fate/stay night: Unlimited Blade Works 2nd Season	matched
+Fate/stay night	*Fate/stay night || Fate/stay night: Unlimited Blade Works || Fate/Zero	matched
+Fate/kaleid liner Prisma Illya 2wei!	*Fate/kaleid liner Prisma☆Illya 2wei! || Fate/kaleid liner Prisma☆Illya || Fate/kaleid liner Prisma☆Illya 3rei!!	matched
+Fate/kaleid liner Prisma Illya 2wei!	Fate/kaleid liner Prisma☆Illya || Fate/kaleid liner Prisma☆Illya 3rei!!	unmatched
+Toaru Kagaku no Railgun S	*Toaru Kagaku no Railgun S | A Certain Scientific Railgun S || Toaru Kagaku no Railgun | A Certain Scientific Railgun || Toaru Kagaku no Railgun T | A Certain Scientific Railgun T	matched
+A Certain Scientific Railgun T	*Toaru Kagaku no Railgun T | A Certain Scientific Railgun T || Toaru Kagaku no Railgun | A Certain Scientific Railgun || Toaru Kagaku no Railgun S | A Certain Scientific Railgun S	matched
+A Certain Scientific Railgun T	Toaru Kagaku no Railgun | A Certain Scientific Railgun || Toaru Kagaku no Railgun S | A Certain Scientific Railgun S	tentative
+Toaru Majutsu no Index	*Toaru Majutsu no Index | A Certain Magical Index || Toaru Majutsu no Index II | A Certain Magical Index II || Toaru Kagaku no Railgun | A Certain Scientific Railgun	matched
+Toaru Majutsu no Index	Toaru Kagaku no Railgun | A Certain Scientific Railgun || Toaru Kagaku no Accelerator | A Certain Scientific Accelerator	unmatched
+Minami-ke Okaeri	*Minami-ke: Okaeri || Minami-ke || Minami-ke: Okawari || Minami-ke: Tadaima	matched
+Minami-ke Okaeri	Minami-ke: Okawari || Minami-ke: Tadaima	unmatched
+Kidou Senshi Gundam SEED	*Kidou Senshi Gundam SEED | Mobile Suit Gundam SEED || Kidou Senshi Gundam SEED DESTINY | Mobile Suit Gundam SEED Destiny || Kidou Senshi Gundam | Mobile Suit Gundam	matched
+Mobile Suit Gundam SEED Destiny	*Kidou Senshi Gundam SEED DESTINY | Mobile Suit Gundam SEED Destiny || Kidou Senshi Gundam SEED | Mobile Suit Gundam SEED	matched
+Mobile Suit Gundam 00	*Kidou Senshi Gundam 00 | Mobile Suit Gundam 00 || Kidou Senshi Gundam 00 Second Season | Mobile Suit Gundam 00 Second Season || Kidou Senshi Gundam | Mobile Suit Gundam	matched
+Mobile Suit Gundam 00	Kidou Senshi Gundam | Mobile Suit Gundam || Kidou Senshi Z Gundam | Mobile Suit Zeta Gundam	unmatched
+Mobile Suit Gundam 00 Season 2	*Kidou Senshi Gundam 00 Second Season | Mobile Suit Gundam 00 Second Season || Kidou Senshi Gundam 00 | Mobile Suit Gundam 00	matched
+Love Live! Sunshine!!	*Love Live! Sunshine!! || Love Live! School idol project || Love Live! Superstar!! || Love Live! Sunshine!! 2nd Season	matched
+Love Live! Superstar!! Season 2	*Love Live! Superstar!! 2nd Season || Love Live! Superstar!! || Love Live! Sunshine!! 2nd Season	matched
+Danganronpa 3: The End of Hope's Peak High School - Future Arc	*Danganronpa 3: The End of Kibougamine Gakuen - Mirai-hen | Danganronpa 3: The End of Hope's Peak High School - Future Arc || Danganronpa 3: The End of Kibougamine Gakuen - Zetsubou-hen | Danganronpa 3: The End of Hope's Peak High School - Despair Arc	matched
+Danganronpa 3: The End of Hope's Peak High School	Danganronpa 3: The End of Kibougamine Gakuen - Mirai-hen | Danganronpa 3: The End of Hope's Peak High School - Future Arc || Danganronpa 3: The End of Kibougamine Gakuen - Zetsubou-hen | Danganronpa 3: The End of Hope's Peak High School - Despair Arc	tentative
+Futari wa Precure Max Heart	*Futari wa Precure Max Heart || Futari wa Precure || Futari wa Precure Splash☆Star	matched
+Futari wa Precure Max Heart	Futari wa Precure	unmatched
+Yes! Precure 5 GoGo!	*Yes! Precure 5 GoGo! || Yes! Precure 5	matched
+Yes! Precure 5	*Yes! Precure 5 || Yes! Precure 5 GoGo!	matched
+Aikatsu Stars!	*Aikatsu Stars! || Aikatsu! || Aikatsu Friends!	matched
+Tokyo Ghoul √A	*Tokyo Ghoul √A | Tokyo Ghoul Root A || Tokyo Ghoul || Tokyo Ghoul:re	matched
+Tokyo Ghoul √A	Tokyo Ghoul || Tokyo Ghoul:re	tentative
+Lupin III Part 4	*Lupin III (2015) | Lupin the 3rd Part 4 | Lupin III Part 4 @2015 || Lupin III: Part II | Lupin the 3rd Part 2 || Lupin III: Part V | Lupin the 3rd Part 5	matched
+Lupin the 3rd Part 4	*Lupin III: Part IV || Lupin III: Part II || Lupin III: Part III || Lupin III: Part V	matched
+Lupin the 3rd Part 4	*Lupin III (2015) | Lupin III Part 4 @2015 || Lupin III: Part V	matched
+Lupin III: Part 5	*Lupin the 3rd Part 5 || Lupin the 3rd Part 4	matched
+Lupin the Third Part 5	*Lupin III: Part V || Lupin III: Part IV	matched
+Lupin the 3rd Part 2	Lupin II Part 3	unmatched
+Lupin III Part 4	Lupin III: Part II || Lupin III: Part V || Lupin III: Part III	tentative
+
+# Only signs tell these apart. Those the source has at its end must be there; one that has none
+# may have dropped them
+Gintama	*Gintama || Gintama' || Gintama° || Gintama.	tentative
+Gintama'	Gintama || *Gintama' || Gintama° || Gintama.	matched
+Gintama°	Gintama || Gintama' || *Gintama° || Gintama.	matched
+Gintama’	Gintama || *Gintama' || Gintama°	matched
+Gintama'	Gintama || Gintama: The Final	tentative
+Blood+	Blood || BLOOD-C	tentative
+Gochuumon wa Usagi desu ka??	Gochuumon wa Usagi desu ka? || *Gochuumon wa Usagi desu ka??	matched
+Gochuumon wa Usagi desu ka?	*Gochuumon wa Usagi desu ka? || Gochuumon wa Usagi desu ka??	matched
+K-ON!!	K-ON! || *K-ON!! | K-ON! Season 2 || K-ON! Movie	matched
+K-On	*K-ON! || K-ON! Movie	matched
+Oshi no Ko]	*[Oshi no Ko]	matched
+Re:ZERO -Starting Life in Another World-	*Re:Zero kara Hajimeru Isekai Seikatsu | Re:ZERO: Starting Life in Another World	matched
+K-ON! Season 2	*K-ON!! | K-ON! Season 2 || K-ON! || K-ON! Movie	matched
+Working!!	*WORKING!! | Wagnaria!! || WORKING'!! | Wagnaria!!2 || WORKING!!! | Wagnaria!!3	matched
+Wagnaria!!2	*WORKING'!! | Wagnaria!!2 || WORKING!! | Wagnaria!! || WORKING!!! | Wagnaria!!3	matched
+Nisekoi	?Nisekoi | Nisekoi: False Love || Nisekoi: | Nisekoi: False Love Season 2	tentative
+Nisekoi	Nisekoi: | Nisekoi: False Love Season 2 || ?Nisekoi | Nisekoi: False Love	tentative
+Nisekoi:	Nisekoi | Nisekoi: False Love || *Nisekoi: | Nisekoi: False Love Season 2	matched
+Nisekoi: False Love	*Nisekoi | Nisekoi: False Love || Nisekoi: | Nisekoi: False Love Season 2	matched
+Kamisama Hajimemashita	?Kamisama Hajimemashita | Kamisama Kiss || Kamisama Hajimemashita◎ | Kamisama Kiss Season 2	tentative
+Kamisama Kiss	*Kamisama Hajimemashita | Kamisama Kiss || Kamisama Hajimemashita◎ | Kamisama Kiss Season 2	matched
+Kamisama Kiss 2	*Kamisama Hajimemashita◎ | Kamisama Kiss Season 2 || Kamisama Hajimemashita | Kamisama Kiss	matched
+Love Stage!!	*LOVE STAGE!!	matched
+Go-toubun no Hanayome	?Go-toubun no Hanayome | The Quintessential Quintuplets || Go-toubun no Hanayome ∬ | The Quintessential Quintuplets 2	tentative
+
+# Years and remakes
+Fruits Basket	?Fruits Basket @2001 || Fruits Basket: 1st Season | Fruits Basket (2019) @2019 || Fruits Basket: 2nd Season | Fruits Basket Season 2 @2020	tentative
+Fruits Basket (2019)	*Fruits Basket: 1st Season | Fruits Basket (2019) @2019 || Fruits Basket @2001 || Fruits Basket: 2nd Season | Fruits Basket Season 2 @2020	matched
+Fruits Basket (2001)	*Fruits Basket @2001 || Fruits Basket: 1st Season | Fruits Basket (2019) @2019	matched
+Fruits Basket (2019) Season 3	*Fruits Basket: The Final | Fruits Basket The Final Season | Fruits Basket Season 3 @2021 || Fruits Basket: 1st Season | Fruits Basket (2019) @2019	tentative
+Urusei Yatsura (2022) Season 2	*Urusei Yatsura (2022) 2nd Season | Urusei Yatsura (2022) Season 2 @2024 || Urusei Yatsura (2022) @2022 || Urusei Yatsura @1981	matched
+Urusei Yatsura (2022) Season 2	*Urusei Yatsura 2nd Season @2024 || Urusei Yatsura @1981	tentative
+Spice and Wolf (2024) Season 2	Ookami to Koushinryou II | Spice and Wolf II @2009 || Ookami to Koushinryou | Spice and Wolf @2008	unmatched
+Fruits Basket 2019	*Fruits Basket: 1st Season | Fruits Basket (2019) @2019 || Fruits Basket @2001	matched
+Fruits Basket (2019)	Fruits Basket @2001 || Fruits Basket: 2nd Season | Fruits Basket Season 2 @2020	unmatched
+Fruits Basket Season 2	*Fruits Basket: 2nd Season | Fruits Basket Season 2 @2020 || Fruits Basket @2001 || Fruits Basket: The Final | Fruits Basket The Final Season @2021	matched
+Hunter x Hunter (2011)	*HUNTER×HUNTER (2011) | Hunter x Hunter (2011) @2011 || HUNTER×HUNTER | Hunter x Hunter @1999	matched
+Hunter x Hunter	HUNTER×HUNTER (2011) | Hunter x Hunter (2011) @2011 || ?HUNTER×HUNTER | Hunter x Hunter @1999	tentative
+Hunter x Hunter (1999)	*HUNTER×HUNTER | Hunter x Hunter @1999 || HUNTER×HUNTER (2011) | Hunter x Hunter (2011) @2011	matched
+Shaman King (2021)	*SHAMAN KING (2021) @2021 || SHAMAN KING @2001	matched
+Shaman King	SHAMAN KING (2021) @2021 || ?SHAMAN KING @2001	tentative
+Kanon (2006)	*Kanon (2006) @2006 || Kanon @2002	matched
+Kanon	Kanon (2006) @2006 || ?Kanon @2002	tentative
+Spice and Wolf (2024)	Ookami to Koushinryou | Spice and Wolf @2008 || Ookami to Koushinryou II | Spice and Wolf II @2009	unmatched
+Spice and Wolf (2024)	*Ookami to Koushinryou: MERCHANT MEETS THE WISE WOLF | Spice and Wolf: MERCHANT MEETS THE WISE WOLF | Spice and Wolf (2024) @2024 || Ookami to Koushinryou | Spice and Wolf @2008	matched
+Ranma 1/2 (2024)	*Ranma 1/2 (2024) @2024 || Ranma 1/2 @1989	matched
+Urusei Yatsura (2022)	*Urusei Yatsura (2022) @2022 || Urusei Yatsura @1981	matched
+Urusei Yatsura (2022)	Urusei Yatsura @1981	unmatched
+The First Slam Dunk	SLAM DUNK @1993	unmatched
+Trigun	*TRIGUN @1998 || TRIGUN STAMPEDE @2023	matched
+Trigun Stampede	TRIGUN @1998	unmatched
+Dororo	*Dororo @2019 || Dororo to Hyakkimaru @1969	matched
+Dororo (2019)	*Dororo @2019 || Dororo to Hyakkimaru @1969	matched
+Bleach (2004)	*BLEACH @2004 || BLEACH: Sennen Kessen-hen | BLEACH: Thousand-Year Blood War @2022	matched
+Dragon Quest: The Adventure of Dai (2020)	*Dragon Quest: Dai no Daibouken (2020) | Dragon Quest: The Adventure of Dai @2020 || Dragon Quest: Dai no Daibouken | Dragon Quest: The Adventure of Dai @1991	matched
+Dragon Quest: The Adventure of Dai	Dragon Quest: Dai no Daibouken (2020) | Dragon Quest: The Adventure of Dai @2020 || Dragon Quest: Dai no Daibouken | Dragon Quest: The Adventure of Dai @1991	tentative
+Higurashi no Naku Koro ni (2020)	*Higurashi no Naku Koro ni Gou | Higurashi: When They Cry - Gou | Higurashi no Naku Koro ni (2020) @2020 || Higurashi no Naku Koro ni | Higurashi: When They Cry @2006	matched
+Uchuu Senkan Yamato 2199	*Uchuu Senkan Yamato 2199 | Space Battleship Yamato 2199 @2012 || Uchuu Senkan Yamato | Space Battleship Yamato @1974	matched
+Space Battleship Yamato 2199	Uchuu Senkan Yamato | Space Battleship Yamato @1974 || Uchuu Senkan Yamato 2202: Ai no Senshi-tachi | Space Battleship Yamato 2202: Warriors of Love @2017	unmatched
+
+# Numbers that belong to the name
+Steins;Gate 0	*Steins;Gate 0 || Steins;Gate	matched
+Steins;Gate 0	Steins;Gate	unmatched
+Steins;Gate	Steins;Gate 0	unmatched
+Jujutsu Kaisen 0	*Jujutsu Kaisen 0 | JUJUTSU KAISEN 0 || Jujutsu Kaisen || Jujutsu Kaisen 2nd Season	matched
+Persona 5 the Animation	*PERSONA5 the Animation | Persona 5 the Animation || Persona 4 The Animation	matched
+Persona 4 the Animation	*Persona 4 The Animation || PERSONA5 the Animation | Persona 5 the Animation || Persona 4 The Golden Animation	matched
+Persona 3 the Movie 2	Persona 3 the Movie 1: Spring of Birth || Persona 3 the Movie 3: Falling Down	unmatched
+Ranma ½	*Ranma 1/2 || Ranma 1/2: Nettou-hen	matched
+Mobile Suit Gundam 0083: Stardust Memory	*Kidou Senshi Gundam 0083: Stardust Memory | Mobile Suit Gundam 0083: Stardust Memory || Kidou Senshi Gundam 0080: Pocket no Naka no Sensou | Mobile Suit Gundam 0080: War in the Pocket	matched
+Evangelion: 2.0 You Can (Not) Advance	*Evangelion Shin Movie: Ha | Evangelion: 2.0 You Can (Not) Advance || Evangelion Shin Movie: Jo | Evangelion: 1.0 You Are (Not) Alone	matched
+Evangelion: 2.0 You Can (Not) Advance	Evangelion Shin Movie: Jo | Evangelion: 1.0 You Are (Not) Alone || Evangelion Shin Movie: Q | Evangelion: 3.0 You Can (Not) Redo	unmatched
+11eyes	*11eyes	matched
+Area 88	Area 88 (TV) @2004 || ?Area 88 @1985	tentative
+JoJo no Kimyou na Bouken (TV)	JoJo no Kimyou na Bouken @1993 || ?JoJo no Kimyou na Bouken (TV) @2012	tentative
+Kimetsu no Yaiba: Mugen Ressha-hen (TV)	Kimetsu no Yaiba: Mugen Ressha-hen @2020 || ?Kimetsu no Yaiba: Mugen Ressha-hen (TV) @2021	tentative
+Kuroko no Basket 3	*Kuroko no Basket 3rd SEASON | Kuroko's Basketball 3 || Kuroko no Basket | Kuroko's Basketball || Kuroko no Basket 2nd SEASON | Kuroko's Basketball 2	matched
+Byousoku 5 Centimeter	*Byousoku 5 Centimeter | 5 Centimeters per Second	matched
+5 Centimeters Per Second	*Byousoku 5 Centimeter | 5 Centimeters per Second	matched
+Zom 100: Zombie ni Naru made ni Shitai 100 no Koto	*Zom 100: Zombie ni Naru Made ni Shitai 100 no Koto | Zom 100: Bucket List of the Dead	matched
+
+# A digit joined to its word on one side only
+Durarara!!×2 Shou	*Durarara!!x2 Shou || Durarara!! || Durarara!!x2 Ten	matched
+Durarara!!x2 Shou	*Durarara!!×2 Shou || Durarara!! || Durarara!!×2 Ten	matched
+3gatsu no Lion	*3-gatsu no Lion || 3-gatsu no Lion 2	matched
+Persona 5 the Animation	*PERSONA5 the Animation || Persona 4 The Animation	matched
+11 eyes	*11eyes	matched
+SK 8 the Infinity	*SK8 the Infinity	matched
+SK8 the Infinity Season 2	*SK8 the Infinity 2nd Season || SK8 the Infinity	matched
+NieR:Automata Ver. 1.1a	*NieR:Automata Ver1.1a || NieR:Automata Ver1.1a Part 2	matched
+Ranma½	*Ranma 1/2	matched
+Mob Psycho100 II	*Mob Psycho 100 II || Mob Psycho 100	matched
+Code Geass: Hangyaku no Lelouch Season 2	*Code Geass: Hangyaku no Lelouch R2 || Code Geass: Hangyaku no Lelouch	tentative
+
+# Spelling
+Slayers Evolution	Slayers Revolution || ?Slayers Evolution-R	tentative
+Slayers Revolution	*Slayers Revolution || Slayers Evolution-R	matched
+Kizumonogatari: Nekketsu	Kizumonogatari I: Tekketsu-hen | KIZUMONOGATARI Part 1: Tekketsu || ?Kizumonogatari II: Nekketsu-hen | KIZUMONOGATARI Part 2: Nekketsu || Kizumonogatari III: Reiketsu-hen | KIZUMONOGATARI Part 3: Reiketsu	tentative
+Shingeki no Kyoujin	*Shingeki no Kyojin | Attack on Titan || Shingeki no Kyojin 2 | Attack on Titan Season 2	matched
+Haikyuu	*Haikyuu!! || Haikyuu!! Second Season	matched
+Haikyuu	*HAIKYU!! || HAIKYU!! 2nd Season	tentative
+Shokugeki no Soma	*Shokugeki no Souma || Shokugeki no Souma: Ni no Sara	matched
+Shippuuden Naruto	*NARUTO: Shippuuden || NARUTO	matched
+Fullmetal Alchemst Brotherhood	*Fullmetal Alchemist: Brotherhood || Fullmetal Alchemist	matched
+Neon Genesis Evangelon	*Shin Seiki Evangelion | Neon Genesis Evangelion	matched
+Kaichou wa Maidsama	*Kaichou wa Maid-sama! | Maid Sama!	matched
+Tonari no Kaibutsukun	*Tonari no Kaibutsu-kun | My Little Monster	matched
+Yakusoku no Neverland	*Yakusoku no Neverland | The Promised Neverland || Yakusoku no Neverland 2nd Season | The Promised Neverland Season 2	matched
+Promised Neverland	*Yakusoku no Neverland | The Promised Neverland || Yakusoku no Neverland 2nd Season | The Promised Neverland Season 2	matched
+Hyouka	*Hyouka || Hyouka: Motsubeki Mono wa	matched
+Hyoka	*Hyouka || Hyouka: Motsubeki Mono wa	tentative
+Ookami Kodomo no Ame to Yuki	*Ookami Kodomo no Ame to Yuki | Wolf Children	matched
+Okami to Koshinryo	*Ookami to Koushinryou || Ookami to Koushinryou II	tentative
+Bishojo Senshi Sailor Moon	*Bishoujo Senshi Sailor Moon || Bishoujo Senshi Sailor Moon R || Bishoujo Senshi Sailor Moon S	matched
+Hunter Hunter	*HUNTER×HUNTER	tentative
+
+# The right show is not among the candidates
+Monster	Monster Musume no Iru Nichijou | Monster Musume: Everyday Life with Monster Girls || Monster Strike	unmatched
+Naruto	BORUTO: NARUTO NEXT GENERATIONS || Naruto SD: Rock Lee no Seishun Full-Power Ninden	unmatched
+Another	Isekai wa Smartphone to Tomo ni. | In Another World With My Smartphone	unmatched
+Bleach	Beach || Black	tentative
+One Piece	One Punch Man || One Piece: Strong World | One Piece Film: Strong World	unmatched
+Berserk (2016)	Kenpuu Denki Berserk | Berserk @1997	unmatched
+Vinland Saga Season 2	VINLAND SAGA	unmatched
+Chainsaw Man Season 2	Chainsaw Man || Chainsaw Man Movie: Reze-hen	unmatched
+Classroom of the Elite III	Youkoso Jitsuryoku Shijou Shugi no Kyoushitsu e (TV) | Classroom of the Elite || Youkoso Jitsuryoku Shijou Shugi no Kyoushitsu e (TV) 2nd Season | Classroom of the Elite Season 2	unmatched
+Overlord V	Overlord || Overlord II || Overlord III || Overlord IV	unmatched
+Mob Psycho 100 III	Mob Psycho 100 || Mob Psycho 100 II	unmatched
+K	K-ON! || K: Missing Kings || K: Return of Kings	unmatched
+Air	AIR GEAR || Air Master	unmatched
+Initial D Second Stage	*Initial D: Second Stage | Initial D 2nd Stage || Initial D | Initial D First Stage || Initial D: Third Stage	matched
+Initial D Fourth Stage	Initial D | Initial D First Stage || Initial D: Second Stage || Initial D: Fifth Stage	unmatched
+Nanatsu no Taizai: Kamigami no Gekirin	Nanatsu no Taizai || Nanatsu no Taizai: Fundo no Shinpan	unmatched
+Tokyo Revengers: Seiya Kessen-hen	Tokyo Revengers || Tokyo Revengers: Tenjiku-hen	unmatched
+Black Clover		unmatched
+!!!	!? || Working!!	unmatched
+
+# Films, OVAs and specials beside the series
+Kimi ni Todoke	*Kimi ni Todoke | From Me to You || Kimi ni Todoke 2ND SEASON | From Me to You Season 2 || Kimi ni Todoke: Kataomoi	matched
+Black Clover: Mahou Tei no Ken	*Black Clover: Mahou Tei no Ken | Black Clover: Sword of the Wizard King || Black Clover	matched
+Violet Evergarden Movie	Violet Evergarden || Violet Evergarden: Gaiden	tentative
+One Piece Film: Red	*ONE PIECE FILM: RED || ONE PIECE || ONE PIECE FILM: Z || ONE PIECE FILM: GOLD	matched
+One Piece Film: Red	ONE PIECE || ONE PIECE FILM: Z	tentative
+Ookami Shoujo to Kuro Ouji OVA	Ookami Shoujo to Kuro Ouji | Wolf Girl & Black Prince	tentative
+Cardcaptor Sakura Movie 2: The Sealed Card	*Card Captor Sakura Movie 2: Fuuin Sareta Card | Cardcaptor Sakura Movie 2: The Sealed Card || Card Captor Sakura Movie | Cardcaptor Sakura: The Movie || Card Captor Sakura | Cardcaptor Sakura	matched
+Cardcaptor Sakura Movie 2	Card Captor Sakura: Clear Card-hen | Cardcaptor Sakura: Clear Card || Card Captor Sakura | Cardcaptor Sakura	unmatched
+Bakuman. 2nd Season	*Bakuman. 2 | Bakuman. Season 2 || Bakuman. || Bakuman. 3	matched
+Aria the Animation	*ARIA The ANIMATION || ARIA The NATURAL || ARIA The ORIGINATION	matched
+Aria the Natural	ARIA The ANIMATION || ARIA The ORIGINATION	unmatched
+Strike the Blood III	*Strike the Blood III || Strike the Blood || Strike the Blood II || Strike the Blood IV	matched

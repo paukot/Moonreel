@@ -8,12 +8,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use moonreel_common::paths::AppPaths;
-use moonreel_engine::EngineError;
 use moonreel_engine::bundled::PackFolders;
 use moonreel_engine::env::EngineEnv;
 use moonreel_engine::pack::Bundled;
 use moonreel_engine::runner::ProcessRunner;
 use moonreel_engine::service::{EngineParts, EngineService};
+use moonreel_engine::{EngineError, Shows};
 use moonreel_storage::Database;
 use moonreel_storage::settings::Settings;
 use moonreel_tools::discovery::{Discovery, Tool};
@@ -41,6 +41,7 @@ pub async fn start(
     places: Places,
     settings: &Settings,
     processes: Processes,
+    shows: Arc<dyn Shows>,
     overrides: &Overrides,
 ) -> Result<(Arc<EngineService>, Arc<Discovery>), EngineError> {
     let (bundled, resources) = pack_of_this_run(places.resources, overrides).await?;
@@ -76,6 +77,7 @@ pub async fn start(
             installed: paths.engine().join("packs"),
         },
         bundled,
+        shows,
     })
     .await;
     Ok((Arc::new(engine), discovery))

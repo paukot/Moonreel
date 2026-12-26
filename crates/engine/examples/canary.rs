@@ -18,14 +18,15 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use moonreel_common::ids::Mode;
+use async_trait::async_trait;
+use moonreel_common::ids::{AnilistId, Mode, SourceShow};
 use moonreel_common::time::unix_now;
 use moonreel_engine::bundled::PackFolders;
 use moonreel_engine::env::EngineEnv;
 use moonreel_engine::pack::{Bundled, Pack};
 use moonreel_engine::runner::ProcessRunner;
 use moonreel_engine::service::{EngineParts, EngineService};
-use moonreel_engine::{Engine, EngineError, EngineMode, Operation, SearchOpts, StepOutcome};
+use moonreel_engine::{Engine, EngineError, EngineMode, Operation, SearchOpts, Shows, StepOutcome};
 use moonreel_storage::{Database, PackRow};
 use moonreel_tools::discovery::Discovery;
 use moonreel_tools::process::Processes;
@@ -98,8 +99,25 @@ async fn engine(
             installed: work.join("packs"),
         },
         bundled: bundled.clone(),
+        shows: Arc::new(NoCatalog),
     })
     .await)
+}
+
+/// The canary asks nobody but the source.
+struct NoCatalog;
+
+#[async_trait]
+impl Shows for NoCatalog {
+    async fn titles(&self, _: AnilistId) -> Vec<String> {
+        Vec::new()
+    }
+
+    async fn find(&self, _: AnilistId, _: &[String]) -> Option<usize> {
+        None
+    }
+
+    async fn correct(&self, _: AnilistId, _: AnilistId, _: &SourceShow) {}
 }
 
 fn name(mode: EngineMode) -> &'static str {
@@ -132,9 +150,13 @@ async fn resolve_dub(engine: &EngineService, title: &str) -> Result<(), EngineEr
     };
     let shows = engine.search(title, opts).await?;
     let show = shows.first().ok_or(EngineError::NoEpisodes)?;
-    let episodes = engine.episodes(&show.source_ref, Mode::Sub).await?;
+    let episodes = engine
+        .episodes(show.anilist_id, &show.source_ref, Mode::Sub)
+        .await?;
     let first = episodes.first().ok_or(EngineError::NoEpisodes)?;
-    engine.resolve(&show.source_ref, first, Mode::Dub).await?;
+    engine
+        .resolve(show.anilist_id, &show.source_ref, first, Mode::Dub)
+        .await?;
     Ok(())
 }
 

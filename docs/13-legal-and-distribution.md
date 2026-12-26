@@ -97,7 +97,7 @@ P4 with the licence tools 19 fixes (`cargo deny`, `npm run licenses:check`).
 | WebView2 bootstrapper (inside the Windows installer) | Microsoft's redistribution terms | Bundled | **Check** the current terms |
 | Tauri, React, Vite, Tailwind CSS, TanStack, Zustand, i18next, React Router, Base UI (the list is in [19](19-stack.md#frontend)) | MIT (Tauri: MIT or Apache-2.0) | Linked | Notices in the third-party list |
 | clsx, tailwind-merge (MIT) and class-variance-authority (Apache-2.0) | As named | Linked | Notices in the third-party list |
-| Rust crates (sqlx, reqwest, gilrs, keyring, souvlaki, tracing and others; the list is in [19](19-stack.md#rust)) | MIT or Apache-2.0, except `libmpv2`, which is LGPL-2.1 (read from the registry on 2026-12-25) | Linked | Notices; LGPL-2.1 is compatible with GPL-3.0-or-later. CI refuses any licence outside the allowed list ([19](19-stack.md#dependencies-and-the-supply-chain)) |
+| Rust crates (sqlx, reqwest, gilrs, keyring, souvlaki, tracing and others; the list is in [19](19-stack.md#rust)) | MIT or Apache-2.0, except `libmpv2`, which is LGPL-2.1 (read from the registry on 2026-12-25), and `unicode-normalization`, which is MIT or Apache-2.0 and also Unicode-3.0 for its data (read from version 0.1.26) | Linked | Notices, with the Unicode licence for `unicode-normalization`; LGPL-2.1 is compatible with GPL-3.0-or-later. CI refuses any licence outside the allowed list ([19](19-stack.md#dependencies-and-the-supply-chain)) |
 | SQLite | Public domain | Compiled in through sqlx | None |
 | Lucide icons | ISC | Bundled | Notice |
 | Manrope font | SIL Open Font License 1.1 | Bundled | Ship the OFL text; do not sell the font by itself |
@@ -232,7 +232,7 @@ same table is shown in Settings → Privacy. Nothing else is ever contacted
 | The source site and its video hosts (set by ani-cli; they change when upstream changes) | The engine (curl, run by ani-cli), the player, the download tools | Search, episode list, play, download | Search text, what is watched or downloaded |
 | `graphql.anilist.co` | Moonreel | Home, show pages, matching, tracker sync | Titles and IDs looked up; with sign-in, list changes |
 | `s4.anilist.co` (AniList's image host) | Moonreel | Posters and banners, cached afterwards | Which images |
-| `api.aniskip.com` | Moonreel | At the start of a play, unless `playback.skip_times` is off | MAL ID and episode number |
+| `api.aniskip.com` | Moonreel | At the start of a play, unless `playback.skip_times` is off | MAL ID, episode number and the length of the file |
 | `myanimelist.net`, `api.myanimelist.net` | Moonreel | Only when connected | List changes |
 | `kitsu.app` | Moonreel | Only when connected | List changes |
 | `github.com`, `raw.githubusercontent.com`, `codeload.github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` (the last three are where GitHub redirects downloads; from general knowledge, **check** before P4) | Moonreel | App update check, engine manifest, pack files, tool downloads | That a copy of Moonreel checked for updates |

@@ -42,7 +42,7 @@ fn picks_a_show_by_its_id_or_by_a_title_only_it_has() {
         (Some(9), "known", None),
         (Some(9), "some", None),
     ] {
-        let found = pick(shows.clone(), id.map(AnilistId), title);
+        let found = pick(&shows, id.map(AnilistId), title);
         let expected = expected.map(|token| SourceRefKind::Bridge {
             token: token.into(),
         });

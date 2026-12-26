@@ -10,7 +10,7 @@ use tokio::time::{Instant, advance};
 
 async fn seconds_until_free(limiter: &Limiter, priority: Priority) -> u64 {
     let start = Instant::now();
-    limiter.acquire(priority).await;
+    assert!(limiter.acquire(priority, None).await.is_ok());
     start.elapsed().as_secs()
 }
 
@@ -29,7 +29,7 @@ async fn five_go_at_once_and_then_one_every_three_seconds() {
 async fn a_quiet_time_fills_the_burst_again_and_no_more() {
     let limiter = Limiter::default();
     for _ in 0..5 {
-        limiter.acquire(Priority::Background).await;
+        limiter.acquire(Priority::Background, None).await.unwrap();
     }
 
     advance(Duration::from_secs(600)).await;
@@ -44,13 +44,13 @@ async fn a_quiet_time_fills_the_burst_again_and_no_more() {
 async fn what_the_user_looks_at_goes_before_the_background() {
     let limiter = Limiter::default();
     for _ in 0..5 {
-        limiter.acquire(Priority::Visible).await;
+        limiter.acquire(Priority::Visible, None).await.unwrap();
     }
     let order = Arc::new(Mutex::new(Vec::new()));
     let ask = |name: &'static str, priority| {
         let (limiter, order) = (limiter.clone(), order.clone());
         tokio::spawn(async move {
-            limiter.acquire(priority).await;
+            limiter.acquire(priority, None).await.unwrap();
             order.lock().unwrap().push(name);
         })
     };
@@ -68,11 +68,11 @@ async fn what_the_user_looks_at_goes_before_the_background() {
 async fn a_request_that_is_given_up_does_not_hold_back_the_background() {
     let limiter = Limiter::default();
     for _ in 0..5 {
-        limiter.acquire(Priority::Visible).await;
+        limiter.acquire(Priority::Visible, None).await.unwrap();
     }
     let visible = tokio::spawn({
         let limiter = limiter.clone();
-        async move { limiter.acquire(Priority::Visible).await }
+        async move { limiter.acquire(Priority::Visible, None).await.unwrap() }
     });
     tokio::task::yield_now().await;
     visible.abort();
@@ -85,12 +85,12 @@ async fn a_request_that_is_given_up_does_not_hold_back_the_background() {
 async fn a_stop_holds_every_request_also_one_already_waiting() {
     let limiter = Limiter::default();
     for _ in 0..5 {
-        limiter.acquire(Priority::Visible).await;
+        limiter.acquire(Priority::Visible, None).await.unwrap();
     }
     let start = Instant::now();
     let waiting = tokio::spawn({
         let limiter = limiter.clone();
-        async move { limiter.acquire(Priority::Visible).await }
+        async move { limiter.acquire(Priority::Visible, None).await.unwrap() }
     });
     tokio::task::yield_now().await;
 
@@ -100,4 +100,22 @@ async fn a_stop_holds_every_request_also_one_already_waiting() {
     waiting.await.unwrap();
 
     assert_eq!(start.elapsed().as_secs(), 60);
+}
+
+#[tokio::test(start_paused = true)]
+async fn who_cannot_wait_for_the_end_of_a_pause_is_told_at_once() {
+    let limiter = Limiter::default();
+    let start = Instant::now();
+    limiter.stop_for(Duration::from_secs(8));
+    let deadline = Some(start + Duration::from_secs(10));
+    let waiting = tokio::spawn({
+        let limiter = limiter.clone();
+        async move { limiter.acquire(Priority::Visible, deadline).await }
+    });
+    tokio::task::yield_now().await;
+    assert!(!waiting.is_finished(), "the pause ends in time");
+
+    limiter.stop_for(Duration::from_secs(60));
+    assert_eq!(waiting.await.unwrap(), Err(Duration::from_secs(60)));
+    assert_eq!(start.elapsed(), Duration::ZERO);
 }

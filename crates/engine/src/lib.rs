@@ -28,5 +28,5 @@ mod types;
 pub use error::EngineError;
 pub use types::{
     Engine, EngineHealth, EngineMode, EngineStatus, HealthStep, ModeScope, Operation, Resolved,
-    SearchOpts, StepOutcome, WantedShow,
+    SearchOpts, Shows, StepOutcome, WantedShow,
 };

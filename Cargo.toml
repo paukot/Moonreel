@@ -19,11 +19,13 @@ jiff = { version = "1.1", default-features = false, features = [
   "tzdb-zoneinfo",
 ] }
 process-wrap = { version = "11.1", default-features = false, features = ["tokio1", "process-group", "job-object", "kill-on-drop", "creation-flags"] }
+proptest = { version = "1.12", default-features = false, features = ["std"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "query", "form", "rustls", "stream", "socks"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.11"
 sqlx = { version = "0.9", default-features = false, features = ["sqlite-bundled", "runtime-tokio", "derive"] }
+strsim = "0.11"
 tauri = "2.13"
 tauri-build = "2.8"
 tauri-plugin-single-instance = "2.5"
@@ -37,6 +39,7 @@ tracing-appender = "0.2"
 tracing-subscriber = "0.3"
 # Writes src/api/bindings/ (npm run gen:types).
 ts-rs = "12.0"
+unicode-normalization = "0.1"
 url = "2.5"
 which = "8.0"
 wiremock = "0.6"

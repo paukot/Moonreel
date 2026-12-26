@@ -17,10 +17,11 @@ use tokio::time::timeout;
 
 use crate::catalog::Listings;
 use crate::engine::{self, Places};
+use crate::identity::{Changes, Identity};
 use crate::lifecycle::Background;
 use crate::logging::Logging;
 use crate::overrides::Overrides;
-use crate::player::{self, Told};
+use crate::player;
 
 /// A database or a player that hangs must not keep the app, and the programs it started, alive.
 const LONGEST_STEP_OF_THE_END: Duration = Duration::from_secs(10);
@@ -43,7 +44,14 @@ pub struct AppState {
 struct Services {
     engine: Arc<EngineService>,
     discovery: Arc<Discovery>,
-    player: Player,
+    player: Arc<Player>,
+    identity: Arc<Identity>,
+}
+
+/// What the services tell the page, besides what can be watched.
+pub struct Told {
+    pub player: player::Events,
+    pub changes: Changes,
 }
 
 enum Storage {
@@ -102,7 +110,8 @@ impl AppState {
     }
 
     /// The place of the engine and the player in the start-up order: after the settings,
-    /// before the window. Gives what the player tells, if there is one.
+    /// before the window, and after the catalog, which knows the shows. Gives what they tell, if
+    /// they run.
     pub async fn start_services(&mut self, places: Places, overrides: &Overrides) -> Option<Told> {
         let (services, told) = match self.services(places, overrides).await {
             Ok((services, told)) => (Ok(services), Some(told)),
@@ -128,16 +137,22 @@ impl AppState {
                 None => places.paths.sockets(),
             },
         };
+        let catalog = match &self.listings {
+            Some(listings) => listings.catalog.clone(),
+            None => return Err(CommandError::internal("the catalog has not started")),
+        };
+        let (identity, changes) = Identity::new(catalog);
         let processes = self.processes.clone();
         let (engine, discovery) = engine::start(
             database.clone(),
             places,
             &settings.current(),
             processes.clone(),
+            identity.clone(),
             overrides,
         )
         .await?;
-        let (player, told) = player::start(
+        let (player, events) = player::start(
             engine.clone(),
             discovery.clone(),
             processes,
@@ -145,10 +160,17 @@ impl AppState {
             settings,
             for_player,
         );
+        let player = Arc::new(player);
+        identity.join(&engine, &player);
         let services = Services {
             engine,
             discovery,
             player,
+            identity,
+        };
+        let told = Told {
+            player: events,
+            changes,
         };
         Ok((services, told))
     }
@@ -163,6 +185,11 @@ impl AppState {
 
     pub fn player(&self) -> Result<&Player, CommandError> {
         Ok(&self.running()?.player)
+    }
+
+    /// Tells the parts of the app when a show gets another ID.
+    pub fn identity(&self) -> Result<&Identity, CommandError> {
+        Ok(&self.running()?.identity)
     }
 
     pub fn catalog(&self) -> Result<&Catalog, CommandError> {

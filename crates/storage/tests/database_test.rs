@@ -52,12 +52,16 @@ async fn a_new_database_has_every_table() {
     assert_eq!(
         tables,
         [
+            "continue_hidden",
             "engine_health",
             "engine_packs",
             "history_events",
             "images",
+            "library_entries",
+            "recent_searches",
             "settings",
             "shows",
+            "skip_times",
             "source_episodes",
             "source_refs",
             "unmatched_shows",

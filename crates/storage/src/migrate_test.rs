@@ -2,12 +2,13 @@
 
 use std::path::{Path, PathBuf};
 
+use moonreel_common::ids::{AnilistId, EpisodeNumber};
 use sqlx::sqlite::SqliteConnectOptions;
-use sqlx::{ConnectOptions, SqliteConnection};
+use sqlx::{ConnectOptions, Connection, SqliteConnection};
 use tempfile::TempDir;
 
-use crate::StorageError;
 use crate::migrate::{MIGRATIONS, Migration, latest, run, version};
+use crate::{Database, StorageError};
 
 const PARENT_AND_CHILD: Migration = migration(
     1,
@@ -256,4 +257,70 @@ async fn images_and_the_large_cover_are_added_beside_the_rows_of_the_first_slice
     ] {
         assert_eq!(db.number(sql).await, count, "{sql}");
     }
+}
+
+#[tokio::test]
+async fn a_database_from_before_the_library_opens_with_a_copy_and_all_its_rows() {
+    const ROWS: [(&str, i64); 6] = [
+        (
+            "SELECT count(*) FROM watch_progress
+             WHERE anilist_id = 7 AND (episode, position_s, watched) = ('1', 1300.5, 1)",
+            1,
+        ),
+        ("SELECT count(*) FROM watch_progress", 2),
+        (
+            "SELECT count(*) FROM history_events WHERE seconds_watched = 42.5",
+            1,
+        ),
+        ("SELECT count(*) FROM shows WHERE seen_at = 6", 1),
+        ("SELECT count(*) FROM source_refs WHERE verified = 1", 1),
+        ("SELECT count(*) FROM settings WHERE value = '35'", 1),
+    ];
+    let mut db = Fixture::new().await;
+    db.run(&MIGRATIONS[..3]).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO shows (anilist_id, title_romaji, fetched_at, seen_at)
+           VALUES (7, 'Show', 5, 6);
+         INSERT INTO source_refs (anilist_id, provider, kind, token, verified, updated_at)
+           VALUES (7, 'made-up', 'bridge', 't', 1, 1);
+         INSERT INTO watch_progress VALUES
+           (7, '1', 1, 1300.5, 1400, 1, 8, 'sub', 9), (7, '2', 2, 61.5, 1400, 0, NULL, 'sub', 10);
+         INSERT INTO history_events (anilist_id, episode, started_at, seconds_watched, backend)
+           VALUES (7, '1', 7, 42.5, 'mpv');
+         INSERT INTO settings VALUES ('playback.volume', '35');",
+    )
+    .execute(&mut db.connection)
+    .await
+    .unwrap();
+
+    // As the app does it, not through the runner.
+    let database = Database::open(&db.file()).await.unwrap();
+
+    assert_eq!(
+        version(&mut db.connection).await.unwrap(),
+        latest(MIGRATIONS)
+    );
+    assert_eq!(db.backups(), ["test.db.bak-3"]);
+    let second = EpisodeNumber("2".into());
+    let progress = database.episode_progress(AnilistId(7), &second).await;
+    assert_eq!(progress.unwrap().unwrap().seconds, 61.5);
+    let source = database.source_of(AnilistId(7), "made-up").await.unwrap();
+    assert!(source.is_some_and(|source| !source.needs_check));
+    for (sql, count) in ROWS {
+        assert_eq!(db.number(sql).await, count, "{sql}");
+    }
+    assert_eq!(db.number("SELECT count(*) FROM library_entries").await, 0);
+    database.close().await;
+
+    let mut copy = SqliteConnectOptions::new()
+        .filename(db.folder.path().join("test.db.bak-3"))
+        .connect()
+        .await
+        .unwrap();
+    assert_eq!(version(&mut copy).await.unwrap(), 3);
+    for (sql, count) in ROWS {
+        let found: i64 = sqlx::query_scalar(sql).fetch_one(&mut copy).await.unwrap();
+        assert_eq!(found, count, "{sql}");
+    }
+    copy.close().await.unwrap();
 }

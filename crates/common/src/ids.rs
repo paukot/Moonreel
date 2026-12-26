@@ -24,6 +24,24 @@ pub struct MalId(pub u32);
 #[ts(export)]
 pub struct LocalId(pub i64);
 
+/// A show as the page names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum WantedShow {
+    Anilist(AnilistId),
+    Local(LocalId),
+}
+
+impl WantedShow {
+    pub fn anilist_id(self) -> Option<AnilistId> {
+        match self {
+            Self::Anilist(id) => Some(id),
+            Self::Local(_) => None,
+        }
+    }
+}
+
 /// Upstream's text ("1", "12", "12.5"). Identity is the text, so it has no `Ord`: order by
 /// [`EpisodeNumber::sort_value`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]

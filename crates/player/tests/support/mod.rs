@@ -104,7 +104,12 @@ impl Engine for FakeEngine {
         panic!("a session never searches");
     }
 
-    async fn episodes(&self, _: &SourceRef, _: Mode) -> Result<Vec<EpisodeNumber>, EngineError> {
+    async fn episodes(
+        &self,
+        _: Option<AnilistId>,
+        _: &SourceRef,
+        _: Mode,
+    ) -> Result<Vec<EpisodeNumber>, EngineError> {
         let mut hangs = {
             let mut state = self.0.lock().unwrap();
             state.lists += 1;
@@ -116,6 +121,7 @@ impl Engine for FakeEngine {
 
     async fn refresh_episodes(
         &self,
+        _: Option<AnilistId>,
         _: &SourceRef,
         _: Mode,
     ) -> Result<Vec<EpisodeNumber>, EngineError> {
@@ -124,6 +130,7 @@ impl Engine for FakeEngine {
 
     async fn resolve(
         &self,
+        wanted: Option<AnilistId>,
         show: &SourceRef,
         episode: &EpisodeNumber,
         mode: Mode,
@@ -131,6 +138,8 @@ impl Engine for FakeEngine {
         let SourceRefKind::Bridge { token } = &show.kind else {
             panic!("not an address of this engine");
         };
+        let known = Some(token).filter(|token| !token.starts_with("local"));
+        assert_eq!(wanted.map(|id| id.0.to_string()).as_ref(), known);
         let mut hangs = {
             let mut state = self.0.lock().unwrap();
             state
@@ -258,6 +267,7 @@ impl PlayerPort for FakePort {
 
 pub struct FakeStore {
     pub settings: Mutex<Settings>,
+    /// By episode, or by show and episode as in "7 ep 1".
     pub progress: Mutex<HashMap<String, EpisodeProgress>>,
     /// The next mark cannot be stored.
     pub refuses_a_mark: Mutex<bool>,
@@ -277,8 +287,10 @@ impl SessionStore for FakeStore {
         Arc::new(self.settings.lock().unwrap().clone())
     }
 
-    async fn progress(&self, _: AnilistId, episode: &EpisodeNumber) -> Option<EpisodeProgress> {
-        self.progress.lock().unwrap().get(&episode.0).cloned()
+    async fn progress(&self, id: AnilistId, episode: &EpisodeNumber) -> Option<EpisodeProgress> {
+        let progress = self.progress.lock().unwrap();
+        let of_this_show = progress.get(&format!("{} ep {}", id.0, episode.0));
+        of_this_show.or_else(|| progress.get(&episode.0)).cloned()
     }
 
     async fn save_position(&self, id: AnilistId, episode: &EpisodeNumber, at: Position) -> bool {
