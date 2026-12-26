@@ -89,6 +89,19 @@ it('calls it yesterday once midnight has passed', async () => {
   expect(headings()).toEqual(['Yesterday']);
 });
 
+it('calls it yesterday within a minute of waking past midnight', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.setSystemTime(new Date(2026, 8, 30, 22, 0));
+  open(undefined, only(sitting(1, new Date(2026, 8, 30, 21, 0))));
+  await list();
+
+  // A computer that sleeps: its clock goes on, and the timers of the page stand still.
+  vi.setSystemTime(new Date(2026, 9, 1, 8, 0));
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+
+  expect(headings()).toEqual(['Yesterday']);
+});
+
 it('reads further as the end of the list comes near, and each sitting once', async () => {
   const ranges: HistoryRange[] = [];
   const history = (await import('../../api/mocks/library')).libraryMock(() => {

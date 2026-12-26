@@ -8,24 +8,43 @@ export const dayOf = (moment: Date) => `${moment.getFullYear()}-${moment.getMont
 
 export const dayBefore = (moment: Date) => new Date(moment.getFullYear(), moment.getMonth(), moment.getDate() - 1);
 
+// How long one timer waits at most: it does not count the time the computer slept.
+const LOOK_AGAIN_MS = 60_000;
+
 /** The current moment, told anew once the day is over. */
 export function useToday(): Date {
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
-    const tell = () => setNow(new Date());
-    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
-    // Not less than a second: a timer may run out a little early.
-    const timer = setTimeout(tell, Math.max(1000, midnight - Date.now()));
-    // A computer that slept past midnight runs its timers late.
-    document.addEventListener('visibilitychange', tell);
-    window.addEventListener('focus', tell);
+    // The same value while the day lasts, so that nothing is drawn again.
+    const look = () =>
+      setNow((known) => {
+        const current = new Date();
+        return dayOf(current) === dayOf(known) ? known : current;
+      });
+    let timer: ReturnType<typeof setTimeout>;
+    const wait = () => {
+      const today = new Date();
+      const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime();
+      // Not less than a second: a timer may run out a little early.
+      timer = setTimeout(
+        () => {
+          look();
+          wait();
+        },
+        Math.min(Math.max(1000, midnight - today.getTime()), LOOK_AGAIN_MS),
+      );
+    };
+    wait();
+    // A window that was away learns of a new day at once.
+    document.addEventListener('visibilitychange', look);
+    window.addEventListener('focus', look);
     return () => {
       clearTimeout(timer);
-      document.removeEventListener('visibilitychange', tell);
-      window.removeEventListener('focus', tell);
+      document.removeEventListener('visibilitychange', look);
+      window.removeEventListener('focus', look);
     };
-  }, [now]);
+  }, []);
 
   return now;
 }
