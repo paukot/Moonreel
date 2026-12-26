@@ -128,7 +128,8 @@ export function playerMock(scene: PlayerScene = {}) {
     if (!session) return;
     const before = session.skip_offer?.kind;
     session = { ...session, ...patch };
-    session.skip_offer = session.state === 'playing' ? offered(session.position) : null;
+    const plays = session.state === 'playing' || session.state === 'paused';
+    session.skip_offer = plays ? offered(session.position) : null;
     tell('moonreel://player/state', session);
     if (session.skip_offer && session.skip_offer.kind !== before)
       tell('moonreel://player/skip-offer', session.skip_offer);
