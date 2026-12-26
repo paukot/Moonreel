@@ -346,7 +346,7 @@ types.
 | `moonreel://updates/available` | `{ kind: "app" \| "engine", version }` | A newer app or pack exists |
 | `moonreel://input/mode` | `"pointer" \| "keyboard" \| "controller"` | Input mode switches |
 | `moonreel://input/gamepad` | `{ button \| axis, value }` | Gamepad input read by the host |
-| `moonreel://notify/toast` | `{ code, params, level }` | Host-originated toast |
+| `moonreel://notify/toast` | `{ code, params, level }`, `level` being `info`, `success`, `warning` or `danger` | Host-originated toast |
 
 ## Images
 

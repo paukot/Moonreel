@@ -145,11 +145,16 @@ struct breaks the TypeScript build.
 3. `npm run gen:types` runs the export tests (`cargo test export_bindings`). The files
    are committed. CI regenerates them and fails on a difference.
 4. `npm run gen:commands` reads `tauri::generate_handler![…]` and writes
-   `src/api/commands.generated.ts`; a Rust test asserts it is current.
+   `src/api/commands.generated.ts`. A Rust test asserts that it is current, and that
+   `src-tauri/build.rs` and the main window's capability name the same commands.
 5. `src/api/commands/<module>.ts` holds one hand-written wrapper per command, typed with
    the generated types. A type-level check (`satisfies Record<CommandName, …>`) fails the
-   build when a command has no wrapper or a wrapper has no command.
-6. Event names and payloads follow the same two steps.
+   build when a command has no wrapper or a wrapper has no command. The same holds for the
+   fixtures in `src/api/mocks/`: a command without one fails the build.
+6. `npm run gen:commands` also writes `src/api/events.generated.ts`, from the
+   `const …_EVENT: &str` lines of the Rust code. The payload of each event is a generated
+   type, assigned to its name by hand in `src/api/events.ts`; the type check fails when an
+   event has none.
 
 Turned down: `tauri-specta`, which would generate the wrappers too. Its version 2 is
 still a release candidate (2.0.0-rc.30 on 2026-12-09; the last stable release, 1.0.2, is
@@ -167,8 +172,9 @@ fixture files in `src/api/mocks/`. Images come from fixtures too
 - It is how an agent, a design review or a contributor without the system packages sees
   every screen and state.
 - The same fixtures feed component tests, so a screen and its test cannot drift apart.
-- It is chosen by `import.meta.env.DEV && import.meta.env.VITE_MOCK_IPC === '1'`, set only
-  by the `dev:mock` script. The mock transport and the fixtures are loaded through a
+- It is chosen by `import.meta.env.DEV && import.meta.env.VITE_MOCK_IPC === '1'`. The
+  variable is set only in `.env.mock`, which `dev:mock` loads (`vite --mode mock`), so the
+  script works in every shell. The mock transport and the fixtures are loaded through a
   dynamic `import()` inside that branch, so a release build drops them. A test asserts
   that no fixture ends up in `dist/`.
 
@@ -281,4 +287,9 @@ Tauri 2's single-instance plugin with its `deep-link` feature, runtime scheme
 registration, and `mockIPC`; `ts-rs` export settings; `tracing-appender` rotation and
 `max_log_files`. Feature names for `reqwest`, `process-wrap` and `libmpv2` were read
 from the registry. The skills commands in [Agent skills](#agent-skills) were run on
-2026-12-25. Nothing else here has been compiled or run.
+2026-12-25.
+
+Read on 2026-12-26, then compiled and tested: `ts-rs` 12 (documentation and source), Tauri's
+event mocking (source of `@tauri-apps/api`), TanStack Query's `networkMode` and `retry`,
+and Vite's modes. Apart from what the lock files hold, nothing here has been compiled or
+run.

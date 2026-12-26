@@ -4,8 +4,9 @@ A free desktop anime client: browse, search, watch, track and download, with no 
 Moonreel is a graphical front end for [ani-cli](https://github.com/pystardust/ani-cli).
 It targets Linux, Windows, macOS and Steam Deck.
 
-> **Status: scaffold.** The app only opens an empty window; nothing described in the
-> documents works yet. They were written on 2026-12-25 against ani-cli 5.2.4. The experiments that must confirm them, and the
+> **Status: early.** The app opens a test page that shows its version and changes one
+> setting; the features the documents describe do not work yet. They were written on
+> 2026-12-25 against ani-cli 5.2.4. The experiments that must confirm them, and the
 > results so far, are in [appendix B](docs/appendix-b-open-spikes.md).
 
 ## The idea in one paragraph

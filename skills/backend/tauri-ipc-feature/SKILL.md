@@ -84,9 +84,12 @@ by hand. Generated files are committed. CI regenerates the types and fails on a 
 5. Write the wrapper by hand in `src/api/commands/<module>.ts`: one per command, typed
    with the generated types. The `satisfies Record<CommandName, …>` check fails the
    build when a command has no wrapper or a wrapper has no command.
-6. Event names and payloads follow the same two steps. 19 names no file: settle it there.
-7. Add a fixture for the command in `src/api/mocks/` (G47). `npm run dev:mock` answers
-   every command from those files, and component tests use the same fixtures.
+6. For an event, declare its name as a `const …_EVENT: &str` in Rust and run
+   `npm run gen:commands`, which writes `src/api/events.generated.ts`. Give the name its
+   payload type in `src/api/events.ts`: the type check fails without one.
+7. Add a fixture for the command in `src/api/mocks/` (G47); the type check fails without
+   one. `npm run dev:mock` answers every command from those files, and component tests use
+   the same fixtures.
 
 ## 5. Settings
 

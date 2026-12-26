@@ -104,6 +104,8 @@ change needs is in [docs/19](docs/19-stack.md#checks-before-a-change-is-done).
 
 ```bash
 npm run tauri dev                              # the app, with hot reload
+npm run dev:mock                               # the interface in a browser, no host
+npm run gen:types && npm run gen:commands      # after a change to what crosses IPC
 npm run tauri build -- --debug --no-bundle     # the shipped CSP, with dev tools
 npm run lint && npm run typecheck && npm test
 npm run format:check                           # `npm run format` writes
@@ -166,6 +168,7 @@ caused it.
 | --------------------------------- | ----------------------------------------------------------------------------------------------- |
 | `src/api/bindings/`               | `npm run gen:types`                                                                             |
 | `src/api/commands.generated.ts`   | `npm run gen:commands`                                                                          |
+| `src/api/events.generated.ts`     | `npm run gen:commands`                                                                          |
 | `src/styles/theme.generated.css`  | the theme script ([docs/18-design-workflow.md](docs/18-design-workflow.md#the-generated-theme)) |
 | `package-lock.json`, `Cargo.lock` | npm and Cargo                                                                                   |
 | `skills-lock.json`                | the `skills` tool ([docs/19-stack.md](docs/19-stack.md#agent-skills))                           |
