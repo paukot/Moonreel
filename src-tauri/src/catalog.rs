@@ -9,8 +9,24 @@ use moonreel_catalog::{Catalog, CatalogParts};
 use moonreel_common::http::HttpClient;
 use moonreel_storage::Database;
 use moonreel_storage::settings::SettingsStore;
+use tauri::{AppHandle, Manager};
 
+use crate::events::library_changed;
 use crate::overrides::Overrides;
+use crate::state::AppState;
+
+/// Asks AniList, beside whatever goes on, for the shows that an import or an earlier offline
+/// start left with a title at most, and tells the page when some have come.
+pub fn describe_new_shows(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Ok(catalog) = app.state::<AppState>().catalog()
+            && catalog.fetch_missing().await
+        {
+            library_changed(&app, None);
+        }
+    });
+}
 
 /// The catalog, and where this run may ask.
 pub struct Listings {

@@ -198,6 +198,22 @@ impl Database {
         .await?;
         Ok(result.rows_affected())
     }
+
+    /// The shows the library names that AniList has not described yet: an import brings them
+    /// in with a title at most.
+    pub async fn shows_to_fetch(&self) -> Result<Vec<AnilistId>, StorageError> {
+        let ids: Vec<u32> = sqlx::query_scalar(
+            "SELECT anilist_id FROM
+               (SELECT anilist_id FROM library_entries
+                UNION SELECT anilist_id FROM watch_progress
+                UNION SELECT anilist_id FROM history_events)
+             WHERE anilist_id NOT IN (SELECT anilist_id FROM shows WHERE fetched_at > 0)
+             ORDER BY anilist_id",
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(ids.into_iter().map(AnilistId).collect())
+    }
 }
 
 async fn put_list_fields(

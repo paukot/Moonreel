@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The watchlist and the watched marks, as the page changes them. The rules are those of the
-//! database (docs/07-data-and-storage.md, Rules the schema cannot express).
+//! database (docs/07-data-and-storage.md, Rules the schema cannot express). Also the library as
+//! a file, to keep or to take elsewhere.
+
+use std::path::PathBuf;
 
 use moonreel_catalog::LibraryList;
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{AnilistId, EpisodeNumber};
 use moonreel_common::time::unix_now;
-use moonreel_storage::{LibraryPatch, LibraryRules, LibraryStatus};
-use serde::Deserialize;
-use tauri::{AppHandle, State};
+use moonreel_storage::{ImportSummary, LibraryFile, LibraryPatch, LibraryRules, LibraryStatus};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, State, WebviewWindow};
 use ts_rs::TS;
 
+use crate::catalog::describe_new_shows;
+use crate::dialog;
 use crate::error::guarded;
 use crate::events::library_changed;
 use crate::state::AppState;
@@ -32,6 +37,41 @@ pub struct LibraryFilter {
 pub struct RemoveOptions {
     /// Whether what was watched of the show is forgotten too.
     pub forget_progress: bool,
+}
+
+/// What `library_export` wrote.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct LibraryExport {
+    pub file: String,
+    /// The shows on a list.
+    pub shows: u32,
+    /// The sittings of the history.
+    pub history: u32,
+}
+
+pub async fn export(state: &AppState, file: PathBuf) -> Result<LibraryExport, CommandError> {
+    let library = state.database()?.export_library(unix_now()).await?;
+    let written = LibraryExport {
+        file: file.display().to_string(),
+        shows: u32::try_from(library.entries.len()).unwrap_or(u32::MAX),
+        history: u32::try_from(library.history.len()).unwrap_or(u32::MAX),
+    };
+    // A large file does not hold up the runtime.
+    tauri::async_runtime::spawn_blocking(move || library.write(&file))
+        .await
+        .map_err(|error| CommandError::internal(error.to_string()))??;
+    Ok(written)
+}
+
+pub async fn import(state: &AppState, file: PathBuf) -> Result<ImportSummary, CommandError> {
+    let library = tauri::async_runtime::spawn_blocking(move || LibraryFile::read(&file))
+        .await
+        .map_err(|error| CommandError::internal(error.to_string()))??;
+    Ok(state
+        .database()?
+        .import_library(&library, unix_now())
+        .await?)
 }
 
 pub async fn list(state: &AppState, filter: LibraryFilter) -> Result<LibraryList, CommandError> {
@@ -72,9 +112,58 @@ pub async fn set_watched(
 ) -> Result<bool, CommandError> {
     let database = state.database()?;
     let rules = LibraryRules::from(&*state.settings());
-    Ok(database
+    let changed = database
         .set_watched(id, episodes, watched, rules, unix_now())
-        .await?)
+        .await?;
+    // ani-cli has no way to say that an episode was not watched. The mark stands whatever
+    // becomes of its history.
+    if changed
+        && watched
+        && let Ok(history) = state.anicli_history()
+    {
+        history.watched(id, episodes).await;
+    }
+    Ok(changed)
+}
+
+/// Writes the library into a file the user chooses. None when they choose none.
+#[tauri::command]
+pub async fn library_export(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<Option<LibraryExport>, CommandError> {
+    guarded(async {
+        let day = state.database()?.local_day(unix_now()).await?;
+        let name = format!("moonreel-library-{day}.json");
+        match dialog::save_library(&window, name).await? {
+            Some(file) => export(&state, file).await.map(Some),
+            None => Ok(None),
+        }
+    })
+    .await
+}
+
+/// Merges a file the user chooses into the library. None when they choose none.
+#[tauri::command]
+pub async fn library_import(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<Option<ImportSummary>, CommandError> {
+    guarded(async {
+        // Said before the dialog, not after a file was chosen for nothing.
+        if let Some(error) = state.storage_error() {
+            return Err(error);
+        }
+        let Some(file) = dialog::open_library(&window).await? else {
+            return Ok(None);
+        };
+        let summary = import(&state, file).await?;
+        library_changed(&app, None);
+        describe_new_shows(&app);
+        Ok(Some(summary))
+    })
+    .await
 }
 
 /// The watchlist: one list, and how many shows each has.

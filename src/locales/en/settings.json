@@ -1,3 +1,67 @@
 {
-  "empty": "Settings appear here."
+  "pages": "Settings pages",
+  "library": {
+    "title": "Library",
+    "anicli": {
+      "title": "ani-cli history",
+      "body": "Take what ani-cli has played on this computer into your watchlist.",
+      "open": "Import history…"
+    },
+    "export": {
+      "title": "Export library",
+      "body": "Save your watchlist, watched episodes and history as one file.",
+      "open": "Export…",
+      "done_title": "Library exported",
+      "done_one": "{{count, number}} show on your lists saved to {{file}}.",
+      "done_other": "{{count, number}} shows on your lists saved to {{file}}."
+    },
+    "import": {
+      "title": "Import library",
+      "body": "Add what an exported file holds. Nothing here is removed.",
+      "open": "Import…",
+      "done_title": "Library imported",
+      "summary": "Imported: {{parts}}.",
+      "nothing": "Everything in that file was here already.",
+      "shows_one": "{{count, number}} new show",
+      "shows_other": "{{count, number}} new shows",
+      "updated_one": "{{count, number}} updated show",
+      "updated_other": "{{count, number}} updated shows",
+      "episodes_one": "{{count, number}} episode",
+      "episodes_other": "{{count, number}} episodes",
+      "history_one": "{{count, number}} history entry",
+      "history_other": "{{count, number}} history entries",
+      "hidden_one": "{{count, number}} show removed from Continue watching",
+      "hidden_other": "{{count, number}} shows removed from Continue watching"
+    }
+  },
+  "anicli": {
+    "title": "Import ani-cli history",
+    "reading": "Reading the history…",
+    "missing": "There is no ani-cli history at {{file}}.",
+    "empty": "The history at {{file}} has nothing in it.",
+    "nothing": "Everything in it is here already.",
+    "done_title": "History imported",
+    "line": "{{title}}: {{reason}}",
+    "found_one": "{{count, number}} show in {{file}}.",
+    "found_other": "{{count, number}} shows in {{file}}.",
+    "added_one": "{{count, number}} show will be added to your watchlist.",
+    "added_other": "{{count, number}} shows will be added to your watchlist.",
+    "updated_one": "{{count, number}} show on your lists will get more watched episodes.",
+    "updated_other": "{{count, number}} shows on your lists will get more watched episodes.",
+    "unchanged_one": "{{count, number}} show is here already.",
+    "unchanged_other": "{{count, number}} shows are here already.",
+    "episodes_one": "{{count, number}} episode will be marked as watched.",
+    "episodes_other": "{{count, number}} episodes will be marked as watched.",
+    "skipped_one": "{{count, number}} line cannot be imported:",
+    "skipped_other": "{{count, number}} lines cannot be imported:",
+    "more_one": "And {{count, number}} more line.",
+    "more_other": "And {{count, number}} more lines.",
+    "confirm_one": "Import {{count, number}} show",
+    "confirm_other": "Import {{count, number}} shows",
+    "reason": {
+      "legacy_id": "from another source",
+      "episode": "the episode number cannot be read",
+      "malformed": "not a line of the history"
+    }
+  }
 }

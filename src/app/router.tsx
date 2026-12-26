@@ -3,14 +3,9 @@
 import { Navigate, type RouteObject } from 'react-router';
 import { HistoryScreen } from '../screens/history/HistoryScreen';
 import { HomeScreen } from '../screens/home/HomeScreen';
-import {
-  DownloadLibraryScreen,
-  DownloadQueueScreen,
-  PlayerScreen,
-  SettingsScreen,
-  SetupScreen,
-} from '../screens/placeholders';
+import { DownloadLibraryScreen, DownloadQueueScreen, PlayerScreen, SetupScreen } from '../screens/placeholders';
 import { SearchScreen } from '../screens/search/SearchScreen';
+import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { ShowScreen } from '../screens/show/ShowScreen';
 import { WatchlistScreen } from '../screens/watchlist/WatchlistScreen';
 import { Root } from './Root';
@@ -51,7 +46,7 @@ export const routes: RouteObject[] = [
           screen('downloads/queue', DownloadQueueScreen),
           screen('downloads/library', DownloadLibraryScreen),
           screen('history', HistoryScreen),
-          screen('settings/:page', SettingsScreen),
+          screen('settings/:page?', SettingsScreen),
           ...gallery,
           { path: '*', element: <Navigate to="/" replace /> },
         ],

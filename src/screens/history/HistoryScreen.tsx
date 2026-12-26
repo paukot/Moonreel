@@ -47,6 +47,8 @@ const PLAYERS = {
   vlc: 'backend.vlc',
   syncplay: 'backend.syncplay',
   custom: 'backend.custom',
+  // A sitting of an import that did not say what played it.
+  unknown: 'backend.unknown',
 } as const;
 
 function remove(id: number) {

@@ -5,10 +5,16 @@
   "host": {
     "mpv": {
       "next_countdown": "Episode {{episode}} in {{seconds}} s · {{key}} to cancel"
+    },
+    "dialog": {
+      "export": "Export library",
+      "import": "Import library",
+      "library_file": "Moonreel library"
     }
   },
   "retry": "Retry",
   "cancel": "Cancel",
+  "close": "Close",
   "asking_source": "Asking the source…",
   "asking_anilist": "Asking AniList…",
   "loading": "Loading…",

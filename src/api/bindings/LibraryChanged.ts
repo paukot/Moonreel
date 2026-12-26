@@ -4,4 +4,8 @@ import type { AnilistId } from "./AnilistId";
 /**
  * What is stored about a show has changed.
  */
-export type LibraryChanged = { anilist_id: AnilistId, };
+export type LibraryChanged = { 
+/**
+ * None when it is of many shows at once, as after an import.
+ */
+anilist_id: AnilistId | null, };

@@ -11,7 +11,7 @@ use moonreel_storage::{ShowData, StoredShow, StoredSource};
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::anilist::{AnilistClient, Priority};
+use crate::anilist::{AnilistClient, PAGE, Priority};
 use crate::{Catalog, CatalogError};
 
 const HOUR: Duration = Duration::from_secs(3600);
@@ -138,6 +138,33 @@ impl Catalog {
         match anilist.detail(id, Priority::Visible).await? {
             Some(show) => self.database.put_show(&show, unix_now()).await?,
             None => self.forget_adult(id).await?,
+        }
+        Ok(())
+    }
+
+    /// Asks AniList, in the background, for the shows the library names that it has not
+    /// described: an import brings them in with a title at most. Whether any came. What
+    /// cannot be asked now is asked at the next start.
+    pub async fn fetch_missing(&self) -> bool {
+        let mut came = false;
+        if let Err(error) = self.ask_for_missing(&mut came).await {
+            tracing::info!(%error, "shows of the library are not described yet");
+        }
+        came
+    }
+
+    async fn ask_for_missing(&self, came: &mut bool) -> Result<(), CatalogError> {
+        let ids = self.database.shows_to_fetch().await?;
+        // A page at a time, so that what has come stays when a later request fails.
+        for ids in ids.chunks(PAGE) {
+            let found = self.anilist.by_ids(ids, Priority::Background).await?;
+            self.database
+                .put_listed_shows(&found.shows, unix_now())
+                .await?;
+            *came |= !found.shows.is_empty();
+            for id in found.adult {
+                self.forget_adult(id).await?;
+            }
         }
         Ok(())
     }

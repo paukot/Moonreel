@@ -474,9 +474,49 @@ pub(crate) async fn is_complete(
     })
 }
 
+/// Two entries of one show as one, as a change of its ID and an import of a library need it.
+/// The first one says what both say differently; what it does not say comes from the other.
+pub(crate) fn merged(first: LibraryEntry, other: LibraryEntry) -> LibraryEntry {
+    LibraryEntry {
+        status: first.status,
+        progress: first.progress.max(other.progress),
+        score: first.score.or(other.score),
+        // Text, but ISO dates sort like dates.
+        started_on: match (first.started_on, other.started_on) {
+            (Some(one), Some(two)) => Some(one.min(two)),
+            (one, two) => one.or(two),
+        },
+        finished_on: first.finished_on.or(other.finished_on),
+        rewatches: first.rewatches.max(other.rewatches),
+        notes: match (first.notes, other.notes) {
+            (Some(one), Some(two)) => Some(joined(one, two)),
+            (one, two) => one.or(two),
+        },
+        created_at: first.created_at.min(other.created_at),
+        updated_at: first.updated_at,
+    }
+}
+
+/// Both were written by the user, so neither is thrown away. A note that already holds the
+/// other as paragraphs of its own stays as it is, so that joining again adds nothing.
+fn joined(one: String, two: String) -> String {
+    let holds =
+        |whole: &str, part: &str| format!("\n\n{whole}\n\n").contains(&format!("\n\n{part}\n\n"));
+    if holds(&one, &two) {
+        one
+    } else if holds(&two, &one) {
+        two
+    } else {
+        format!("{one}\n\n{two}")
+    }
+}
+
 /// Whether the text is a date of the calendar, written as YYYY-MM-DD: SQLite gives a day
 /// that does not exist as another one.
-async fn is_date(connection: &mut SqliteConnection, text: &str) -> Result<bool, sqlx::Error> {
+pub(crate) async fn is_date(
+    connection: &mut SqliteConnection,
+    text: &str,
+) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar("SELECT date(?1) IS ?1")
         .bind(text)
         .fetch_one(connection)

@@ -8,9 +8,9 @@ export function Rail() {
   const { t } = useTranslation(['nav', 'a11y']);
   return (
     <nav aria-label={t('a11y:main_navigation')} className="flex w-18 shrink-0 flex-col bg-surface-1 py-2">
-      <ul className="flex flex-col items-center gap-2">
+      <ul className="flex flex-1 flex-col items-center gap-2">
         {RAIL.map(({ path, label, Icon }) => (
-          <li key={path}>
+          <li key={path} className="last:mt-auto">
             <NavLink
               to={path}
               // Every address begins with that of Home.

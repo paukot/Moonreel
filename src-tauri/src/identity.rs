@@ -139,7 +139,10 @@ pub fn forward_events(app: &AppHandle, mut changes: Changes) {
             // An event that cannot be sent has no page to reach.
             let _ = match change {
                 Change::Library(anilist_id) => {
-                    app.emit(LIBRARY_CHANGED_EVENT, LibraryChanged { anilist_id })
+                    let changed = LibraryChanged {
+                        anilist_id: Some(anilist_id),
+                    };
+                    app.emit(LIBRARY_CHANGED_EVENT, changed)
                 }
                 Change::Toast(toast) => app.emit(TOAST_EVENT, toast),
             };

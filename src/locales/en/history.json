@@ -11,7 +11,8 @@
     "iina": "IINA",
     "vlc": "VLC",
     "syncplay": "Syncplay",
-    "custom": "Custom player"
+    "custom": "Custom player",
+    "unknown": "Unknown player"
   },
   "row": {
     "open_menu": "Options for {{title}}, episode {{episode}}",

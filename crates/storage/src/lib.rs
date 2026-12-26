@@ -3,26 +3,33 @@
 //! The one SQLite database: opening, migrations and typed access
 //! (docs/07-data-and-storage.md).
 
+mod anicli_history;
 mod continue_watching;
 mod database;
 mod error;
+mod export;
 mod identity;
 mod images;
+mod import;
 mod library;
 mod migrate;
 mod packs;
 mod progress;
+mod replace;
 mod searches;
 pub mod settings;
 mod shows;
 mod skip_times;
 mod sources;
 
+pub use anicli_history::{AnicliHistory, AnicliImport, SkipReason, SkippedLine, history_file};
 pub use continue_watching::{Airing, ContinueEpisode, ContinueShow, UpNext};
 pub use database::Database;
 pub use error::StorageError;
+pub use export::{FileEntry, FileHidden, FileProgress, FileShow, FileSitting, LibraryFile};
 pub use identity::Word;
 pub use images::CachedImage;
+pub use import::ImportSummary;
 pub use library::{
     LibraryCounts, LibraryEntry, LibraryPatch, LibraryRows, LibraryRules, LibraryStatus,
     ListedEntry,

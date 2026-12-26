@@ -6,7 +6,8 @@
 use moonreel_common::ids::{AnilistId, SourceShow};
 use sqlx::{SqliteConnection, SqliteTransaction};
 
-use crate::library::{self, LibraryEntry, LibraryRules, LibraryStatus};
+use crate::library::{self, LibraryRules, LibraryStatus, merged};
+use crate::progress::merged_on_conflict;
 use crate::sources::{self, StoredSource};
 use crate::{Database, StorageError};
 
@@ -190,25 +191,15 @@ async fn move_progress(
     move_by(
         transaction,
         &[
-            "INSERT INTO watch_progress
-               (anilist_id, episode, episode_sort, position_s, duration_s, watched, watched_at,
-                mode, updated_at)
-             SELECT ?2, episode, episode_sort, position_s, duration_s, watched, watched_at, mode,
-                    updated_at
-             FROM watch_progress WHERE anilist_id = ?1
-             ON CONFLICT (anilist_id, episode) DO UPDATE SET
-               position_s = CASE WHEN excluded.updated_at > updated_at
-                                 THEN excluded.position_s ELSE position_s END,
-               duration_s = CASE WHEN excluded.updated_at > updated_at
-                                 THEN coalesce(excluded.duration_s, duration_s)
-                                 ELSE coalesce(duration_s, excluded.duration_s) END,
-               mode = CASE WHEN excluded.updated_at > updated_at
-                           THEN coalesce(excluded.mode, mode)
-                           ELSE coalesce(mode, excluded.mode) END,
-               watched = max(watched, excluded.watched),
-               watched_at = min(coalesce(watched_at, excluded.watched_at),
-                                coalesce(excluded.watched_at, watched_at)),
-               updated_at = max(updated_at, excluded.updated_at)",
+            concat!(
+                "INSERT INTO watch_progress
+                   (anilist_id, episode, episode_sort, position_s, duration_s, watched,
+                    watched_at, mode, updated_at)
+                 SELECT ?2, episode, episode_sort, position_s, duration_s, watched, watched_at,
+                        mode, updated_at
+                 FROM watch_progress WHERE anilist_id = ?1",
+                merged_on_conflict!()
+            ),
             "DELETE FROM watch_progress WHERE anilist_id = ?1",
         ],
         from,
@@ -345,27 +336,4 @@ async fn last_day(
     .fetch_one(&mut *connection)
     .await?;
     library::day_of(connection, last.unwrap_or(now)).await
-}
-
-/// What the newest entry does not say comes from the other one.
-fn merged(newest: LibraryEntry, other: LibraryEntry) -> LibraryEntry {
-    LibraryEntry {
-        status: newest.status,
-        progress: newest.progress.max(other.progress),
-        score: newest.score.or(other.score),
-        // Text, but ISO dates sort like dates.
-        started_on: match (newest.started_on, other.started_on) {
-            (Some(one), Some(two)) => Some(one.min(two)),
-            (one, two) => one.or(two),
-        },
-        finished_on: newest.finished_on.or(other.finished_on),
-        rewatches: newest.rewatches.max(other.rewatches),
-        notes: match (newest.notes, other.notes) {
-            // Written by the user, so neither is thrown away.
-            (Some(one), Some(two)) if one != two => Some(format!("{one}\n\n{two}")),
-            (one, two) => one.or(two),
-        },
-        created_at: newest.created_at.min(other.created_at),
-        updated_at: newest.updated_at,
-    }
 }

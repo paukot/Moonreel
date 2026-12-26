@@ -2,6 +2,7 @@
 
 mod catalog;
 mod commands;
+mod dialog;
 mod engine;
 mod error;
 // Public: its names are the contract with the page, whether or not anything raises them yet.
@@ -17,6 +18,7 @@ mod state;
 use std::time::Duration;
 
 use moonreel_common::paths::AppPaths;
+use moonreel_storage::history_file;
 use moonreel_storage::settings::SettingsDefaults;
 use tauri::webview::PageLoadEvent;
 use tauri::{App, AppHandle, Manager, RunEvent, WebviewWindowBuilder, Window};
@@ -43,6 +45,8 @@ pub fn run() -> tauri::Result<()> {
                 .with_state_flags(StateFlags::all() - StateFlags::VISIBLE)
                 .build(),
         )
+        // For the dialogs Rust opens. The page gets no permission of it (G44).
+        .plugin(tauri_plugin_dialog::init())
         .register_asynchronous_uri_scheme_protocol(image_protocol::SCHEME, image_protocol::handle)
         .invoke_handler(tauri::generate_handler![
             commands::app::app_bootstrap,
@@ -65,10 +69,13 @@ pub fn run() -> tauri::Result<()> {
             commands::history::history_clear,
             commands::history::history_forget_search,
             commands::history::history_hide_continue,
+            commands::history::history_import_anicli,
             commands::history::history_list,
             commands::history::history_recent_searches,
             commands::history::history_record_search,
             commands::history::history_remove,
+            commands::library::library_export,
+            commands::library::library_import,
             commands::library::library_list,
             commands::library::library_remove,
             commands::library::library_set_entry,
@@ -151,6 +158,12 @@ fn start(app: &mut App) -> tauri::Result<()> {
         logging,
     ));
     state.start_catalog(paths.images(), &overrides);
+    // A build for testing keeps it with its other data: no run of one touches the user's own.
+    let history = match &overrides.data {
+        Some(root) => root.join("ani-hsts"),
+        None => history_file(|name| std::env::var_os(name), &places.home),
+    };
+    state.start_history(history);
     let told = tauri::async_runtime::block_on(state.start_services(places, &overrides));
     app.manage(state);
     report_the_connection(app.handle());
@@ -189,6 +202,7 @@ fn tidy_the_catalog(app: AppHandle) {
         if let Ok(catalog) = app.state::<AppState>().catalog() {
             catalog.tidy().await;
         }
+        catalog::describe_new_shows(&app);
     });
 }
 

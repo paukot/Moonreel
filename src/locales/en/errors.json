@@ -158,7 +158,13 @@
   "library": {
     "generic": { "title": "Library problem", "body": "Something went wrong with the library." },
     "import_invalid": { "title": "Cannot import", "body": "That file is not a Moonreel library export." },
-    "export_failed": { "title": "Export failed", "body": "Could not write the export file." }
+    "import_newer": {
+      "title": "Newer export",
+      "body": "That file is from a newer Moonreel. Update Moonreel to import it."
+    },
+    "import_unreadable": { "title": "File not read", "body": "That file could not be read." },
+    "export_failed": { "title": "Export failed", "body": "Could not write {{path}}. Choose another place." },
+    "anicli_unreadable": { "title": "History not read", "body": "Could not read ani-cli's history at {{path}}." }
   },
   "app": {
     "generic": { "title": "Problem", "body": "Something went wrong inside Moonreel." },

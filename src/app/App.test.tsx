@@ -203,7 +203,12 @@ it('gives the host its texts once the language is known', async () => {
   openApp();
 
   // As they are written: the host fills the placeholders.
-  const map = { 'host.mpv.next_countdown': expect.stringContaining('{{seconds}}') as string };
+  const map = {
+    'host.mpv.next_countdown': expect.stringContaining('{{seconds}}') as string,
+    'host.dialog.export': 'Export library',
+    'host.dialog.import': 'Import library',
+    'host.dialog.library_file': 'Moonreel library',
+  };
   await waitFor(() => expect(sent).toHaveBeenCalledWith({ map }));
 });
 
@@ -253,7 +258,7 @@ it('reaches the rail, the search field and the action of the screen with Tab, in
   openApp('/downloads/queue');
   await heading('Downloads');
 
-  for (const name of ['Home', 'Search', 'Watchlist', 'History']) {
+  for (const name of ['Home', 'Search', 'Watchlist', 'History', 'Settings']) {
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole('link', { name }));
   }

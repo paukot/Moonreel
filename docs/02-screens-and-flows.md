@@ -506,7 +506,7 @@ Two tabs.
 
 - Grouped by day in the computer's time zone, newest first, infinite scroll (F-LIB-3).
   One row per sitting (`history_events`): time, show and episode, how long it ran, and the
-  player.
+  player, or "Unknown player" for an imported sitting that names none.
 - Row action: play again (resumes, in the version of that sitting; one stored before the
   version was kept uses that of the episode's resume position, else the preferred one); row
   menu: Open show, Remove from history. Removing a row keeps what was watched of the episode.
@@ -537,6 +537,17 @@ setting that needs a restart says so beside it.
 | Privacy | The list of hosts Moonreel contacts and why; clear history |
 | Advanced | Proxy, image cache size, log level, log viewer, open logs folder, export diagnostics, clear image cache, clear metadata cache, reset settings, delete all data |
 | About | Version, "What's new" ([12](12-updates.md#changelog)), check for updates with channel and auto-check ([09](09-settings.md#updates)), licences, source link, the notices from [13](13-legal-and-distribution.md) |
+
+A page is listed once it has something to show; an address that names no page shows the
+first one. The Library page's actions:
+
+- **Import history…** opens a dialog with the preview of
+  [07](07-data-and-storage.md#ani-cli-history-g7): where the file is, what will be added,
+  and each line that cannot be taken with the reason (the first 50, then a count).
+  Nothing is written before its button, which names the number of shows. With no file, or
+  nothing new, the dialog says so and only closes.
+- **Export…** and **Import…** open the system's file dialog. The result, or why it failed,
+  is a toast; closing the dialog does nothing.
 
 ### Engine page
 

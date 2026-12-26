@@ -26,6 +26,23 @@ pub enum StorageError {
     InvalidSetting { key: String, reason: &'static str },
     #[error("{field} of a list entry is not allowed")]
     InvalidEntry { field: &'static str },
+    #[error("not a library export: {reason}")]
+    ImportInvalid { reason: String },
+    #[error("the export is of version {found}, which is newer than this one")]
+    ImportNewer { found: u64 },
+    #[error("the file to import cannot be read: {0}")]
+    ImportUnreadable(#[source] std::io::Error),
+    // The paths are left out of these texts: they are written to the log.
+    #[error("the export could not be written: {source}")]
+    ExportFailed {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    #[error("the history file of ani-cli cannot be read: {source}")]
+    HistoryUnreadable {
+        path: PathBuf,
+        source: std::io::Error,
+    },
 }
 
 impl From<sqlx::Error> for StorageError {
@@ -66,6 +83,15 @@ impl From<StorageError> for CommandError {
             }
             // The page offers only what is allowed.
             StorageError::InvalidEntry { .. } => Self::new("app.internal"),
+            StorageError::ImportInvalid { .. } => Self::new("library.import_invalid"),
+            StorageError::ImportNewer { .. } => Self::new("library.import_newer"),
+            StorageError::ImportUnreadable(_) => Self::new("library.import_unreadable"),
+            StorageError::ExportFailed { path, .. } => {
+                Self::new("library.export_failed").with_param("path", path.to_string_lossy())
+            }
+            StorageError::HistoryUnreadable { path, .. } => {
+                Self::new("library.anicli_unreadable").with_param("path", path.to_string_lossy())
+            }
         };
         command_error.with_detail(detail)
     }

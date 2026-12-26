@@ -25,7 +25,7 @@ import {
   unmatchedFixture,
 } from './catalog';
 import { engineStatusFixture, searchFixture } from './engine';
-import { libraryEntry } from './library';
+import { anicliFixture, libraryEntry } from './library';
 import type { PlayerScene } from './player';
 import { settingsFixture } from './settings';
 
@@ -209,6 +209,24 @@ const worst: Answers = {
     ],
   }),
   engine_episodes: () => ['1088', '1089.5', '100000'],
+  history_import_anicli: () => ({
+    ...anicliFixture,
+    file: `/home/user/${'a-folder-with-a-very-long-name/'.repeat(6)}ani-hsts`,
+    shows: 100_000,
+    added: 90_000,
+    updated: 9_000,
+    unchanged: 1_000,
+    episodes: 1_234_567,
+    skipped: Array.from({ length: 5000 }, (_, at) => ({
+      title: TITLES[at % TITLES.length] || 'x'.repeat(4096),
+      reason: (['legacy_id', 'episode', 'malformed'] as const)[at % 3],
+    })),
+  }),
+  library_export: () => ({
+    file: `/home/user/${'a-folder-with-a-very-long-name/'.repeat(6)}library.json`,
+    shows: 123_456,
+    history: 1_234_567,
+  }),
 };
 
 /** Results that the source named without an ID: one is guessed, one is of a kind not shown. */
@@ -337,6 +355,29 @@ export const scenarios = {
     },
   },
   'no-pictures': { pictures: false },
+  'history-missing': {
+    answers: {
+      history_import_anicli: () => ({ ...anicliFixture, found: false, shows: 0, added: 0, updated: 0, skipped: [] }),
+    },
+  },
+  'history-known': {
+    answers: {
+      history_import_anicli: () => ({ ...anicliFixture, added: 0, updated: 0, unchanged: 14, episodes: 0 }),
+    },
+  },
+  'history-unreadable': {
+    answers: {
+      history_import_anicli: fails(error('library.anicli_unreadable', { path: anicliFixture.file }, true)),
+    },
+  },
+  'transfer-fails': {
+    answers: {
+      history_import_anicli: ({ preview }) =>
+        preview ? anicliFixture : Promise.reject(error('storage.io', undefined, true)),
+      library_export: fails(error('library.export_failed', { path: '/media/user/stick/library.json' })),
+      library_import: fails(error('library.import_newer')),
+    },
+  },
   quality: {
     answers: { settings_get_all: () => ({ ...settingsFixture, 'playback.quality': '1080' }) },
     player: { qualityFallback: true },

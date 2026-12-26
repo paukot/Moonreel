@@ -3,10 +3,13 @@
 
 use std::sync::Arc;
 
-use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
+use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, SourceRef, SourceRefKind, SourceShow};
 use moonreel_player::{Progress, SessionStore, Sitting};
 use moonreel_storage::settings::{Backend, SettingsDefaults, SettingsStore};
-use moonreel_storage::{Database, HistoryScope, LibraryPatch, LibraryStatus, Position};
+use moonreel_storage::{
+    AnicliHistory, Database, HistoryScope, LibraryPatch, LibraryStatus, Position,
+};
+use serde_json::json;
 use tempfile::TempDir;
 
 const SHOW: AnilistId = AnilistId(7);
@@ -19,9 +22,14 @@ async fn open(folder: &TempDir) -> Progress {
         pre_release: true,
     };
     let settings = SettingsStore::load(database.clone(), defaults).await;
+    let settings = Arc::new(settings.unwrap());
+    // Never the history of the one who runs the tests.
+    let history = folder.path().join("ani-hsts");
+    let history = AnicliHistory::new(history, database.clone(), settings.clone());
     Progress {
         database,
-        settings: Arc::new(settings.unwrap()),
+        settings,
+        history: Arc::new(history),
     }
 }
 
@@ -143,4 +151,35 @@ async fn a_database_that_is_gone_costs_nothing_but_the_record() {
         None
     );
     assert_eq!(store.progress(SHOW, &episode).await, None);
+}
+
+#[tokio::test]
+async fn a_mark_of_a_session_reaches_the_history_of_ani_cli() {
+    let folder = TempDir::new().unwrap();
+    let store = open(&folder).await;
+    let on = json!(true);
+    store
+        .settings
+        .set("library.anicli_writeback", &on)
+        .await
+        .unwrap();
+    let show = SourceShow {
+        source_ref: SourceRef {
+            provider: "made-up".into(),
+            kind: SourceRefKind::Bridge { token: "a".into() },
+        },
+        title: "Paper Harbour".into(),
+        anilist_id: None,
+        local_id: None,
+        mal_id: None,
+    };
+    let address = &show.source_ref;
+    let known = store.database.replace_source(SHOW, &show, Some(address), 1);
+    assert!(known.await.unwrap());
+
+    let episode = EpisodeNumber("3".into());
+    store.mark_watched(SHOW, &episode, Mode::Sub, false).await;
+
+    let history = std::fs::read_to_string(folder.path().join("ani-hsts")).unwrap();
+    assert_eq!(history, "3\tal:7\tPaper Harbour\n");
 }

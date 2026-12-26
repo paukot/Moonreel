@@ -169,7 +169,7 @@ CREATE TABLE history_events (
   started_at   INTEGER NOT NULL,
   ended_at     INTEGER,
   seconds_watched REAL NOT NULL DEFAULT 0,
-  backend      TEXT    NOT NULL,
+  backend      TEXT    NOT NULL,                   -- a player.backend name, or unknown (imported)
   was_local    INTEGER NOT NULL DEFAULT 0,
   mode         TEXT                                -- sub | dub; NULL for a sitting stored before 0005
 );
@@ -470,46 +470,107 @@ stores only what the user has looked at.
 
 ### ani-cli history ([G7](17-decisions.md))
 
-At first run, and from Settings → Library, Moonreel looks for
-`${XDG_STATE_HOME:-$HOME/.local/state}/ani-cli/ani-hsts` (on Windows: the same path under
-the Git Bash home, which is `%USERPROFILE%`). Each line is
-`<episode>\tal:<AniList id>\t<title>`.
+From Settings → Library (and at first run, once that screen exists), Moonreel reads the
+history file that ani-cli would use: `ani-hsts` in `$ANI_CLI_HIST_DIR`, else in
+`${XDG_STATE_HOME:-$HOME/.local/state}/ani-cli` (on Windows: under the Git Bash home,
+which is `%USERPROFILE%`). A relative folder is ignored. Each line is
+`<episode>\tal:<AniList id>\t<title>`, the last episode played of one show, and the lines
+are in the order in which the shows were played. A file over 16 MiB is not read.
 
-- Lines whose second field is not `al:<number>` (legacy provider IDs) are listed as
-  "could not import" with their titles.
-- For each valid line: fetch the show from AniList, mark every integer episode from 1 to
-  `<episode>` as watched (without history events), create a `watching` library entry.
-- Nothing is imported silently: the first-run screen shows the count and asks.
-- **Write-back** (`library.anicli_writeback`, default off): after an episode is marked
-  watched, rewrite the user's `ani-hsts` so `ani-cli -c` in a terminal continues from the
-  same place: read the file, drop any line with the same AniList ID, append
-  `<episode>\tal:<id>\t<title>`, write to a temp file, rename over the original. This is
-  the same update ani-cli performs.
+Nothing is imported silently: the preview runs the import and gives it up, so that it
+counts exactly what the import then does, and names every line that cannot be taken with
+the reason:
+
+| Reason | Line |
+|---|---|
+| Another source | The second field is not `al:<number above 0>`. `al:<number>:…` is accepted, as ani-cli reads it |
+| Episode | The first field is not a whole number up to 10 000, or such a number with a fraction |
+| Cannot be read | Fewer than three tab-separated fields |
+
+For the lines that can be taken, several of one show count once: the highest episode, the
+latest title and the latest place in the order.
+
+- Every whole episode from 1 to `<episode>` is marked watched, without history events; an
+  episode between two numbers is marked as written. A mark that is there keeps its time,
+  and a position is left alone.
+- The file has an order but no times: the last line gets the file's time of change (not
+  later than now), each line before it a second less.
+- A show on no list gets a `watching` entry. One that is on a list keeps its status,
+  except that `planning` becomes `watching` when its count rises; its entry is written
+  only if the count rises.
+- The line's title names the show until AniList has described it.
+
+**Write-back** (`library.anicli_writeback`, default off): after an episode is marked
+watched, by playing it or by hand, Moonreel rewrites `ani-hsts` so that `ani-cli -c` in a
+terminal continues from the same place. It drops the lines with the same AniList ID and
+appends `<episode>\tal:<id>\t<title>`, keeping every other line byte for byte, and creates
+the file if there is none. The title is the source's own, else the show's; with neither,
+nothing is written. The new file is written beside the old one and renamed over it, after
+following a symbolic link, so that a link stays a link. A failure is logged and never
+fails the mark. Taking a mark back writes nothing.
 
 ### Moonreel's own export
 
-`library_export` writes one JSON file:
+`library_export` writes one JSON file, to a temporary file first, so that a failed export
+never replaces a good one:
 
 ```json
 {
   "format": "moonreel-library",
   "version": 1,
   "exported_at": "2026-12-25T18:00:00Z",
-  "entries":  [ { "anilist_id": 154587, "mal_id": 52991, "status": "watching", "progress": 12,
-                  "score": 85, "started_on": "2026-10-03", "finished_on": null,
-                  "rewatches": 0, "notes": "" } ],
+  "entries":  [ { "anilist_id": 154587, "mal_id": 52991, "title": "Sousou no Frieren",
+                  "status": "watching", "progress": 12, "score": 85,
+                  "started_on": "2026-10-03", "finished_on": null, "rewatches": 0,
+                  "notes": null, "added_at": 1759500000, "updated_at": 1766600000 } ],
+  "shows":    [ { "anilist_id": 21, "mal_id": 21, "title": "One Piece" } ],
   "progress": [ { "anilist_id": 154587, "episode": "13", "position_s": 734.2,
-                  "duration_s": 1420.0, "watched": false, "updated_at": 1766685600 } ],
+                  "duration_s": 1420.0, "watched": false, "watched_at": null, "mode": "sub",
+                  "updated_at": 1766685600 } ],
   "history":  [ { "anilist_id": 154587, "episode": "12", "started_at": 1766600000,
-                  "seconds_watched": 1390, "mode": "sub" } ]
+                  "ended_at": 1766601400, "seconds_watched": 1390, "backend": "mpv",
+                  "was_local": false, "mode": "sub" } ],
+  "hidden":   [ { "anilist_id": 21, "hidden_at": 1766690000 } ]
 }
 ```
 
-A sitting from before the version was kept has `"mode": null`.
+`shows` names the shows that have rows but are on no list, and `hidden` lists the shows
+removed from Continue watching. Settings, tokens, downloads, the choice of source and
+caches are not part of the export. A list that is left out is empty, and so is a field
+that may be null; a sitting from before the version was kept has `"mode": null`.
 
-`library_import` reads the same format and merges: for each entry the side with the
-higher progress wins, ties keep local; progress rows are merged by newest `updated_at`.
-Settings, tokens, downloads and caches are not part of the export.
+`library_import` checks the whole file before it writes anything, and writes in one
+transaction. It refuses a file from a newer `version` (`library.import_newer`), and as
+`library.import_invalid` one that is not this format, is over 64 MiB, or holds a value
+that is not possible: an ID of 0, a score over 100, more than 100 000 episodes, a day that
+is not in the calendar, a negative time, an over-long title, note or episode number.
+
+The import only adds. Importing the same file twice changes nothing the second time, and
+`updated_at` moves only for a real change.
+
+| What | Both sides have it |
+|---|---|
+| Status | The file's, if its count is higher, but `completed` or `dropped` here is not undone by `watching` there. Otherwise the one here |
+| Count, rewatches | The higher |
+| Score, finishing day | The one here; the file's where there is none |
+| Starting day, day added | The earlier. An older day added alone does not move `updated_at` |
+| Notes | Both, as separate paragraphs, unless one already holds the other |
+| Position, length, version of an episode | Those of the row changed last; a tie keeps the ones here. A length or version that is missing is filled |
+| Watched mark | Never taken back; the earlier time of watching |
+| History | A sitting with the same show, episode and start is here already and stays. A player the file does not name, or one that is not known, is stored as `unknown` |
+| Removed from Continue watching | The later time |
+| Title, MyAnimeList ID | What AniList has said here, else what was here, else the file's |
+
+A show that is new to the lists keeps the count of the file (at a rewatch there are marks
+beyond it). One that is already on a list has its count advanced by the marks that
+arrive, and `planning` becomes `watching` with it.
+
+A time in the file that has not come yet is from a clock that runs ahead. A new entry,
+mark, position or removal with one is dated now, and a position or removal that is here
+does not give way to it. A sitting keeps its time, which is part of what names it.
+
+After either import, what AniList knows of the new shows is fetched in pages of 50 IDs, at
+background priority. A failure, being offline included, does not fail the import.
 
 ## Reset and uninstall
 

@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { commands } from '../api/commands';
 import { toggleFullscreen } from '../api/window';
-import { RAIL } from './rail';
+import { onRail } from './rail';
 import { focusSearch } from './search';
 
 const NOT_TEXT = new Set(['button', 'checkbox', 'radio', 'range', 'reset', 'submit']);
@@ -99,6 +99,9 @@ export function useShortcuts(): void {
         else if (step === -1) dismissTopLayer();
       } else if (layerIsOpen()) {
         return;
+      } else if (command && !event.altKey && !event.shiftKey && event.key === ',') {
+        event.preventDefault();
+        if (!pathname.startsWith('/settings/')) void navigate('/settings');
       } else if (searchKey) {
         if (focusSearch()) event.preventDefault();
       } else if (screen !== undefined) {
@@ -108,7 +111,7 @@ export function useShortcuts(): void {
       } else if (event.key === 'Escape') {
         event.preventDefault();
         if (typing) event.target.blur();
-        else if (RAIL.some((item) => item.path === pathname)) {
+        else if (onRail(pathname)) {
           document.querySelector<HTMLElement>('nav a[aria-current="page"]')?.focus();
         } else void navigate(-1);
       }

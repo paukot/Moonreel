@@ -5,8 +5,10 @@ mod common;
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use moonreel_storage::{HistoryEvent, LibraryStatus, Position};
+use serde_json::json;
+use wiremock::ResponseTemplate;
 
-use common::{World, fallback_result, stored_show};
+use common::{World, fallback_result, media, stored_show};
 
 async fn sat(world: &World, id: u32, number: &str, started_at: i64) {
     let event = HistoryEvent {
@@ -103,4 +105,47 @@ async fn a_list_names_each_show_and_the_episode_to_go_on_with() {
         (&item.next, item.started, item.mode),
         (&Some(number), true, Some(Mode::Dub))
     );
+}
+
+/// A show on a list of which nothing is known but its ID, as an import leaves it.
+async fn imported(world: &World, id: u32) {
+    world
+        .database
+        .set_library_status(AnilistId(id), LibraryStatus::Planning, 1)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn the_shows_of_the_library_that_are_not_described_are_asked_for_once() {
+    let world = World::new().await;
+    for id in [1, 2] {
+        imported(&world, id).await;
+    }
+    let mut adult = media(2);
+    adult["isAdult"] = json!(true);
+    world
+        .answers(json!({ "Page": { "media": [media(1), adult] } }))
+        .await;
+
+    assert!(world.catalog.fetch_missing().await);
+
+    let known = world.database.show(AnilistId(1)).await.unwrap().unwrap();
+    assert_eq!(known.data.title_romaji.as_deref(), Some("Tou no Hi"));
+    assert_eq!(world.database.show(AnilistId(2)).await.unwrap(), None);
+    // Only the adult one, of which nothing may be kept, is left to ask for.
+    let left = world.database.shows_to_fetch().await.unwrap();
+    assert_eq!(left, [AnilistId(2)]);
+}
+
+#[tokio::test]
+async fn shows_that_cannot_be_asked_for_stay_as_they_are() {
+    let world = World::new().await;
+    imported(&world, 1).await;
+    world.answers_with(ResponseTemplate::new(500)).await;
+
+    assert!(!world.catalog.fetch_missing().await);
+
+    let left = world.database.shows_to_fetch().await.unwrap();
+    assert_eq!(left, [AnilistId(1)]);
 }

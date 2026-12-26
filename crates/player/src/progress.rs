@@ -9,7 +9,7 @@ use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use moonreel_common::time::unix_now;
 use moonreel_storage::settings::{Backend, Settings, SettingsStore};
 use moonreel_storage::{
-    Database, EpisodeProgress, HistoryEvent, LibraryRules, Position, StorageError,
+    AnicliHistory, Database, EpisodeProgress, HistoryEvent, LibraryRules, Position, StorageError,
 };
 use serde_json::{Value, json};
 
@@ -61,6 +61,8 @@ pub trait SessionStore: Send + Sync {
 pub struct Progress {
     pub database: Database,
     pub settings: Arc<SettingsStore>,
+    /// ani-cli's own history, which may follow what is watched here.
+    pub history: Arc<AnicliHistory>,
 }
 
 fn stored<T>(result: Result<T, StorageError>) -> Option<T> {
@@ -111,7 +113,14 @@ impl SessionStore for Progress {
             .database
             .mark_watched(id, episode, mode, rules, unix_now())
             .await;
-        stored(marked)
+        let marked = stored(marked);
+        // Also for a mark that was there: ani-cli's history says what was played last.
+        if marked.is_some() {
+            self.history
+                .watched(id, std::slice::from_ref(episode))
+                .await;
+        }
+        marked
     }
 
     async fn end_sitting(&self, sitting: Sitting) -> bool {
