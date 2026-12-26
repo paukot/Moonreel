@@ -45,7 +45,8 @@ const ownPress = (act: () => void) => ({
     if (event.detail <= 1) act();
   },
   onKeyDown: (event: KeyboardEvent) => {
-    if (event.repeat) event.preventDefault();
+    // Enter alone clicks with every repeat. Tab, held, has to go on.
+    if (event.repeat && event.key === 'Enter') event.preventDefault();
   },
 });
 

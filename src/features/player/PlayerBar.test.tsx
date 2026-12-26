@@ -367,6 +367,8 @@ it('starts nothing with a key that is still held', async () => {
   // A key that is not prevented clicks the button it is on.
   expect(fireEvent.keyDown(press('Play now'), { key: 'Enter', repeat: true })).toBe(false);
   expect(fireEvent.keyDown(press('Play now'), { key: 'Enter' })).toBe(true);
+  // A held Tab goes on to the next control.
+  expect(fireEvent.keyDown(press('Play now'), { key: 'Tab', repeat: true })).toBe(true);
 });
 
 it('does not end the session with a second press of Enter on Next', async () => {
