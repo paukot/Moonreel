@@ -1,0 +1,1122 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The playback session: one task that owns everything about what plays
+//! (docs/05-player.md, A playback session, step by step).
+//!
+//! The task only waits in [`Stage::next_input`]. Whatever takes long (the engine, a player that
+//! starts) runs beside it, so a command is heard in every state. Dropping such a [`Work`] ends
+//! it, and with it the engine's processes.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+use moonreel_common::error::CommandError;
+use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref, StreamLink};
+use moonreel_common::time::unix_now;
+use moonreel_common::toast::{Toast, ToastLevel};
+use moonreel_engine::{Engine, EngineError, Resolved, WantedShow, link_choice};
+use moonreel_storage::Position;
+use moonreel_storage::settings::{Backend, Settings};
+use tokio::sync::{mpsc, watch};
+use tokio::time::{Instant, sleep_until, timeout};
+use tokio_util::task::AbortOnDropHandle;
+
+use crate::error::PlayerError;
+use crate::port::{Media, PlayerPort, PortCommand, PortEvent, PortEvents};
+use crate::progress::{SessionStore, Sitting};
+use crate::rules;
+use crate::types::{
+    Capabilities, NextOffer, PlaybackRequest, PlayerCommand, PlayerEvent, PlayerSnapshot,
+    PlayerState, StartAt, backend_name,
+};
+
+const SAVE_EVERY: Duration = Duration::from_secs(5);
+/// How often a moving position is told to the page.
+const TELL_EVERY: Duration = Duration::from_secs(1);
+const LINKS_KEPT: Duration = Duration::from_secs(10 * 60);
+/// A second failure within this time is not tried again.
+const FAILURES_APART: Duration = Duration::from_secs(2 * 60);
+/// A player that hangs must not take the session with it.
+const PORT_ANSWERS: Duration = Duration::from_secs(2);
+
+pub struct PlayerParts {
+    pub engine: Arc<dyn Engine>,
+    /// The back ends of this build.
+    pub ports: Vec<Arc<dyn PlayerPort>>,
+    pub store: Arc<dyn SessionStore>,
+}
+
+/// Plays one episode at a time. When it is dropped, the session ends as if it was stopped.
+pub struct Player {
+    messages: mpsc::UnboundedSender<Message>,
+    snapshots: watch::Receiver<Option<PlayerSnapshot>>,
+    last_id: AtomicU64,
+}
+
+enum Message {
+    Play(u64, PlaybackRequest),
+    Command(PlayerCommand),
+}
+
+impl Player {
+    /// Needs a Tokio runtime around it.
+    pub fn start(parts: PlayerParts) -> (Self, mpsc::UnboundedReceiver<PlayerEvent>) {
+        let (messages, inbox) = mpsc::unbounded_channel();
+        let (events, told) = mpsc::unbounded_channel();
+        let (sender, snapshots) = watch::channel(None);
+        let stage = Stage {
+            parts,
+            inbox,
+            snapshots: sender,
+            events,
+            session: None,
+        };
+        tokio::spawn(stage.run());
+        let player = Self {
+            messages,
+            snapshots,
+            last_id: AtomicU64::new(0),
+        };
+        (player, told)
+    }
+
+    /// Ends the running session and starts another, whose ID this gives. How it goes, errors
+    /// included, is told by the snapshots.
+    pub fn play(&self, request: PlaybackRequest) -> u64 {
+        let id = self.last_id.fetch_add(1, Ordering::Relaxed) + 1;
+        self.send(Message::Play(id, request));
+        id
+    }
+
+    /// A command that means nothing in the present state does nothing.
+    pub fn command(&self, command: PlayerCommand) {
+        self.send(Message::Command(command));
+    }
+
+    /// The session now, and every change of it. None before the first one.
+    pub fn snapshots(&self) -> watch::Receiver<Option<PlayerSnapshot>> {
+        self.snapshots.clone()
+    }
+
+    fn send(&self, message: Message) {
+        if self.messages.send(message).is_err() {
+            tracing::error!("the playback task has ended");
+        }
+    }
+}
+
+type Work<T> = AbortOnDropHandle<T>;
+
+fn work<T: Send + 'static>(run: impl Future<Output = T> + Send + 'static) -> Work<T> {
+    AbortOnDropHandle::new(tokio::spawn(run))
+}
+
+/// Ends `work` and waits until nothing of it runs any more.
+async fn end<T>(work: Work<T>) {
+    work.abort();
+    // Cancelled, or done in the meantime. Neither matters.
+    drop(work.await);
+}
+
+/// A panic in a piece of work fails the session, not the task.
+async fn result_of<T>(work: &mut Work<Result<T, CommandError>>) -> Result<T, CommandError> {
+    let panicked = |_| Err(CommandError::internal("a step of the session panicked"));
+    work.await.unwrap_or_else(panicked)
+}
+
+enum Phase {
+    Resolving(Work<Result<Resolved, CommandError>>),
+    /// The work is there until the player has taken the file.
+    Loading(Option<Work<Result<Started, CommandError>>>),
+    Playing,
+    /// Without an offer the episode list is still awaited.
+    Ended(Option<Offer>),
+}
+
+struct Offer {
+    next: EpisodeNumber,
+    due: Instant,
+}
+
+/// A player that has taken the file.
+struct Started {
+    port: Arc<dyn PlayerPort>,
+    events: PortEvents,
+    /// The first one that should have.
+    failed: Option<Backend>,
+}
+
+struct Failure {
+    at: Instant,
+    /// Whether the stream has played again since.
+    recovered: bool,
+}
+
+struct Session {
+    id: u64,
+    show: WantedShow,
+    anilist_id: Option<AnilistId>,
+    title: String,
+    mode: Mode,
+    quality: QualityPref,
+    /// The one in use, or the one to try first.
+    backend: Backend,
+    port: Option<Arc<dyn PlayerPort>>,
+    events: Option<PortEvents>,
+    control_lost: bool,
+    volume: u8,
+    muted: bool,
+    speed: f64,
+    subtitles_visible: bool,
+    subtitle_scale: f64,
+    list: Option<Vec<EpisodeNumber>>,
+    listing: Option<Work<Option<Vec<EpisodeNumber>>>>,
+    phase: Phase,
+    file: File,
+    told_not_saved: bool,
+    /// Stored progress has changed since the page was last told.
+    library_changed: bool,
+    told_at: Instant,
+}
+
+/// What belongs to the episode, and is new for the next one.
+struct File {
+    episode: EpisodeNumber,
+    /// Until the first link is there. From then on `position` counts.
+    start: Option<StartAt>,
+    links: Vec<StreamLink>,
+    links_since: Instant,
+    /// The chosen one of `links`.
+    link: Option<StreamLink>,
+    quality_fallback: bool,
+    position: f64,
+    duration: Option<f64>,
+    buffered_until: Option<f64>,
+    paused: bool,
+    buffering: bool,
+    /// Since the first picture. Nothing is recorded before it.
+    sitting: Option<Clock>,
+    watched: bool,
+    failure: Option<Failure>,
+    save_at: Instant,
+}
+
+/// The time an episode really runs.
+struct Clock {
+    started_at: i64,
+    ran: Duration,
+    running_since: Option<Instant>,
+}
+
+impl File {
+    fn new(episode: EpisodeNumber, start: StartAt) -> Self {
+        let now = Instant::now();
+        Self {
+            episode,
+            start: Some(start),
+            links: Vec::new(),
+            links_since: now,
+            link: None,
+            quality_fallback: false,
+            position: 0.0,
+            duration: None,
+            buffered_until: None,
+            paused: false,
+            buffering: false,
+            sitting: None,
+            watched: false,
+            failure: None,
+            save_at: now + SAVE_EVERY,
+        }
+    }
+
+    /// Whether the wanted quality leads to another link than the one in use.
+    fn choose(&mut self, quality: QualityPref) -> bool {
+        let Some(choice) = link_choice::choose(&self.links, quality) else {
+            return false;
+        };
+        let link = Some(choice.link.clone());
+        self.quality_fallback = choice.quality_fallback;
+        let is_new = self.link != link;
+        self.link = link;
+        is_new
+    }
+}
+
+impl Session {
+    fn new(id: u64, request: PlaybackRequest, settings: &Settings) -> Self {
+        Self {
+            id,
+            show: request.show,
+            anilist_id: match request.show {
+                WantedShow::Anilist(id) => Some(id),
+                WantedShow::Local(_) => None,
+            },
+            title: request.title,
+            mode: request.mode,
+            quality: request.quality,
+            backend: request.backend.unwrap_or(settings.default_backend),
+            port: None,
+            events: None,
+            control_lost: false,
+            volume: settings.volume,
+            muted: false,
+            speed: settings.speed,
+            subtitles_visible: settings.subtitles,
+            subtitle_scale: settings.subtitle_scale,
+            list: None,
+            listing: None,
+            // Replaced at once by the first resolve.
+            phase: Phase::Ended(None),
+            file: File::new(request.episode, request.start),
+            told_not_saved: false,
+            library_changed: false,
+            told_at: Instant::now(),
+        }
+    }
+
+    fn state(&self) -> PlayerState {
+        match self.phase {
+            Phase::Resolving(_) => PlayerState::Resolving,
+            Phase::Loading(_) => PlayerState::Loading,
+            Phase::Playing if self.file.paused => PlayerState::Paused,
+            Phase::Playing if self.file.buffering => PlayerState::Buffering,
+            Phase::Playing => PlayerState::Playing,
+            Phase::Ended(_) => PlayerState::Ended,
+        }
+    }
+
+    fn is_playing(&self) -> bool {
+        matches!(self.phase, Phase::Playing)
+    }
+
+    fn neighbour(
+        &self,
+        which: for<'a> fn(&'a [EpisodeNumber], &EpisodeNumber) -> Option<&'a EpisodeNumber>,
+    ) -> Option<EpisodeNumber> {
+        which(self.list.as_deref()?, &self.file.episode).cloned()
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        match &self.port {
+            Some(port) if !self.control_lost => port.capabilities(),
+            _ => Capabilities::default(),
+        }
+    }
+
+    fn snapshot(&self) -> PlayerSnapshot {
+        let file = &self.file;
+        let link = file.link.as_ref();
+        let qualities = link_choice::qualities(&file.links);
+        PlayerSnapshot {
+            session_id: self.id,
+            backend: self.backend,
+            capabilities: self.capabilities(),
+            state: self.state(),
+            anilist_id: self.anilist_id,
+            title: self.title.clone(),
+            episode: file.episode.clone(),
+            mode: self.mode,
+            is_local_file: false,
+            position: file.position,
+            duration: file.duration,
+            buffered_until: file.buffered_until,
+            paused: file.paused,
+            volume: self.volume,
+            muted: self.muted,
+            speed: self.speed,
+            subtitles_available: link.is_some_and(|link| link.subtitle_url.is_some()),
+            subtitles_visible: self.subtitles_visible,
+            quality: link.map_or_else(String::new, |link| link.quality.clone()),
+            qualities: qualities.into_iter().map(String::from).collect(),
+            quality_fallback: file.quality_fallback,
+            has_next: self.neighbour(rules::next).is_some(),
+            has_previous: self.neighbour(rules::previous).is_some(),
+            error: self.control_lost.then(|| PlayerError::IpcLost.into()),
+        }
+    }
+
+    /// Counts the time that passed in the state before this.
+    fn run_clock(&mut self) {
+        let runs = self.state() == PlayerState::Playing;
+        let Some(clock) = &mut self.file.sitting else {
+            return;
+        };
+        let now = Instant::now();
+        if let Some(since) = clock.running_since.take() {
+            clock.ran += now - since;
+        }
+        clock.running_since = runs.then_some(now);
+    }
+
+    fn media(&self, link: &StreamLink) -> Media {
+        // As ani-cli titles its player.
+        let title = format!("{} Episode {}", self.title, self.file.episode.0);
+        Media {
+            start: self.file.position,
+            paused: self.file.paused,
+            volume: self.volume,
+            muted: self.muted,
+            speed: self.speed,
+            subtitles_visible: self.subtitles_visible,
+            subtitle_scale: self.subtitle_scale,
+            ..Media::of(title, link)
+        }
+    }
+}
+
+/// What the task waits for.
+enum Input {
+    Message(Option<Message>),
+    Resolved(Result<Resolved, CommandError>),
+    Started(Result<Started, CommandError>),
+    Listed(Option<Vec<EpisodeNumber>>),
+    Event(PortEvent),
+    SaveDue,
+    NextDue,
+}
+
+impl Phase {
+    async fn step(&mut self) -> Input {
+        match self {
+            Self::Resolving(work) => Input::Resolved(result_of(work).await),
+            Self::Loading(Some(work)) => {
+                let result = result_of(work).await;
+                // It must not be awaited a second time.
+                *self = Self::Loading(None);
+                Input::Started(result)
+            }
+            Self::Ended(Some(offer)) => {
+                sleep_until(offer.due).await;
+                Input::NextDue
+            }
+            Self::Loading(None) | Self::Playing | Self::Ended(None) => std::future::pending().await,
+        }
+    }
+}
+
+struct Stage {
+    parts: PlayerParts,
+    inbox: mpsc::UnboundedReceiver<Message>,
+    snapshots: watch::Sender<Option<PlayerSnapshot>>,
+    events: mpsc::UnboundedSender<PlayerEvent>,
+    session: Option<Session>,
+}
+
+impl Stage {
+    async fn run(mut self) {
+        loop {
+            match self.next_input().await {
+                Input::Message(None) => {
+                    self.finish(None).await;
+                    return;
+                }
+                Input::Message(Some(Message::Play(id, request))) => self.play(id, request).await,
+                Input::Message(Some(Message::Command(command))) => self.command(command).await,
+                Input::Resolved(Ok(resolved)) => self.on_resolved(resolved).await,
+                Input::Started(Ok(started)) => self.on_started(started),
+                Input::Resolved(Err(error)) | Input::Started(Err(error)) => {
+                    self.finish(Some(error)).await;
+                }
+                Input::Listed(list) => self.on_listed(list).await,
+                Input::Event(event) => self.on_event(event).await,
+                Input::SaveDue => {
+                    self.save().await;
+                }
+                Input::NextDue => self.play_offer().await,
+            }
+        }
+    }
+
+    async fn next_input(&mut self) -> Input {
+        let Some(session) = &mut self.session else {
+            return Input::Message(self.inbox.recv().await);
+        };
+        let saves = session.state() == PlayerState::Playing;
+        let save_at = session.file.save_at;
+        let Session {
+            phase,
+            events,
+            listing,
+            ..
+        } = session;
+        tokio::select! {
+            // The user comes first.
+            biased;
+            message = self.inbox.recv() => Input::Message(message),
+            input = phase.step() => input,
+            list = async { listing.as_mut()?.await.ok()? }, if listing.is_some() => {
+                Input::Listed(list)
+            }
+            event = async { events.as_mut()?.recv().await }, if events.is_some() => {
+                Input::Event(event.unwrap_or(PortEvent::Closed))
+            }
+            () = sleep_until(save_at), if saves => Input::SaveDue,
+        }
+    }
+
+    // Telling
+
+    /// After every change of the session.
+    fn publish(&mut self) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        session.run_clock();
+        session.told_at = Instant::now();
+        let snapshot = Some(session.snapshot());
+        let library_changed = std::mem::take(&mut session.library_changed);
+        if let Some(id) = session.anilist_id.filter(|_| library_changed) {
+            self.tell(PlayerEvent::LibraryChanged(id));
+        }
+        self.set_snapshot(snapshot);
+    }
+
+    fn set_snapshot(&self, snapshot: Option<PlayerSnapshot>) {
+        self.snapshots.send_if_modified(|current| {
+            let changed = *current != snapshot;
+            *current = snapshot;
+            changed
+        });
+    }
+
+    fn tell(&self, event: PlayerEvent) {
+        // Nobody listens any more when the app ends.
+        drop(self.events.send(event));
+    }
+
+    fn warn(&self, code: &str, error: Option<CommandError>) {
+        self.tell(PlayerEvent::Toast(Toast {
+            code: code.into(),
+            params: error.map(|error| error.params).unwrap_or_default(),
+            level: ToastLevel::Warning,
+        }));
+    }
+
+    // Steps
+
+    async fn play(&mut self, id: u64, request: PlaybackRequest) {
+        self.finish(None).await;
+        let settings = self.parts.store.settings();
+        tracing::info!(session = id, "a playback session starts");
+        tracing::debug!(show = ?request.show, episode = %request.episode.0, "to play");
+        self.session = Some(Session::new(id, request, &settings));
+        self.resolve();
+    }
+
+    /// Asks the engine for the links of the episode.
+    fn resolve(&mut self) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let engine = self.parts.engine.clone();
+        let (show, mode) = (session.show, session.mode);
+        let episode = session.file.episode.clone();
+        session.phase = Phase::Resolving(work(async move {
+            let address = engine.source_ref(show, mode).await?;
+            Ok(engine.resolve(&address, &episode, mode).await?)
+        }));
+        self.publish();
+    }
+
+    async fn on_resolved(&mut self, resolved: Resolved) {
+        let store = self.parts.store.clone();
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        // The page may have asked under an ID of its own choice, which then stays.
+        if session.anilist_id.is_none()
+            && let Some(id) = resolved.anilist_id
+        {
+            session.anilist_id = Some(id);
+            session.show = WantedShow::Anilist(id);
+        }
+        let is_unknown = session.anilist_id.is_none();
+        let tell_not_saved = is_unknown && !std::mem::replace(&mut session.told_not_saved, true);
+
+        let file = &mut session.file;
+        file.links = resolved.links;
+        file.links_since = Instant::now();
+        file.choose(session.quality);
+        match file.start.take() {
+            Some(StartAt::Resume) => {
+                if let Some(id) = session.anilist_id
+                    && let Some(saved) = store.progress(id, &file.episode).await
+                {
+                    let threshold = store.settings().watched_threshold;
+                    file.position = rules::resume_at(saved.seconds, saved.duration, threshold)
+                        .unwrap_or_default();
+                }
+            }
+            Some(StartAt::Seconds(seconds)) => file.position = seconds.max(0.0),
+            Some(StartAt::Beginning) | None => {}
+        }
+        if tell_not_saved {
+            self.warn("player.progress_not_saved", None);
+        }
+        self.load().await;
+    }
+
+    /// Hands the chosen link to a player, at the position of the session.
+    async fn load(&mut self) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let Some(link) = &session.file.link else {
+            // The engine promises at least one.
+            return self.finish(Some(EngineError::NoValidSources.into())).await;
+        };
+        let media = session.media(link);
+        // What still comes from the last file is of no interest.
+        session.events = None;
+        session.file.buffering = false;
+        session.file.buffered_until = None;
+        let last = std::mem::replace(&mut session.phase, Phase::Loading(None));
+        if let Phase::Loading(Some(work)) = last {
+            end(work).await;
+        }
+        let ports: Vec<_> = rules::backends_to_try(session.backend)
+            .map(|backend| {
+                let mut ports = self.parts.ports.iter();
+                (backend, ports.find(|port| port.backend() == backend))
+            })
+            // Of those that are not in this build, only the wanted one is worth a word.
+            .filter(|(backend, port)| port.is_some() || *backend == session.backend)
+            .map(|(backend, port)| (backend, port.cloned()))
+            .collect();
+        session.phase = Phase::Loading(Some(work(start_first(ports, media))));
+        self.publish();
+    }
+
+    fn on_started(&mut self, started: Started) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let used = started.port.backend();
+        tracing::info!(
+            session = session.id,
+            backend = backend_name(used),
+            "the player has the file"
+        );
+        session.backend = used;
+        session.port = Some(started.port);
+        session.events = Some(started.events);
+        session.control_lost = false;
+        session.phase = Phase::Loading(None);
+        if let Some(backend) = started.failed {
+            let error = PlayerError::BackendStartFailed {
+                backend,
+                detail: String::new(),
+            };
+            let error = CommandError::from(error).with_param("used", backend_name(used));
+            self.warn(&error.code.clone(), Some(error));
+        }
+        self.publish();
+    }
+
+    async fn on_listed(&mut self, list: Option<Vec<EpisodeNumber>>) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        session.listing = None;
+        session.list = list;
+        let awaited = matches!(session.phase, Phase::Ended(None));
+        self.publish();
+        if awaited {
+            self.offer_next().await;
+        }
+    }
+
+    // What the player tells
+
+    async fn on_event(&mut self, event: PortEvent) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let is_playing = session.is_playing();
+        let is_loaded = is_playing || matches!(session.phase, Phase::Loading(None));
+        let file = &mut session.file;
+        match event {
+            PortEvent::Loaded => return self.on_loaded(),
+            PortEvent::EndOfFile if is_playing => return self.on_end_of_file().await,
+            PortEvent::EndOfFile if is_loaded => {
+                return self.on_failure("over before it began".into()).await;
+            }
+            PortEvent::Failed(detail) if is_loaded => return self.on_failure(detail).await,
+            PortEvent::NextPressed => return self.command(PlayerCommand::Next).await,
+            PortEvent::CancelNextPressed => {
+                return self.command(PlayerCommand::CancelAutoNext).await;
+            }
+            PortEvent::Closed => return self.finish(None).await,
+
+            PortEvent::Position(at) if is_playing => {
+                file.position = at;
+                self.check_watched().await;
+                return self.publish_moving();
+            }
+            PortEvent::BufferedUntil(at) => {
+                file.buffered_until = Some(at);
+                return self.publish_moving();
+            }
+            PortEvent::Seeked(at) if is_playing => {
+                file.position = at;
+                self.check_watched().await;
+                self.save_visibly().await;
+            }
+            PortEvent::Paused(paused) => {
+                let stops = paused && !file.paused;
+                file.paused = paused;
+                if stops && is_playing {
+                    self.save_visibly().await;
+                }
+            }
+            PortEvent::Duration(duration) => file.duration = Some(duration),
+            PortEvent::Buffering(buffering) => file.buffering = buffering,
+            PortEvent::Volume(volume) => session.volume = volume,
+            PortEvent::Muted(muted) => session.muted = muted,
+            PortEvent::Speed(speed) => session.speed = speed,
+            PortEvent::SubtitlesVisible(visible) => session.subtitles_visible = visible,
+            PortEvent::ControlLost => {
+                tracing::warn!(
+                    session = session.id,
+                    "the player cannot be reached any more"
+                );
+                session.control_lost = true;
+            }
+            // Of a file that is over.
+            PortEvent::Position(_)
+            | PortEvent::Seeked(_)
+            | PortEvent::EndOfFile
+            | PortEvent::Failed(_) => return,
+        }
+        self.publish();
+    }
+
+    /// For what changes all the time.
+    fn publish_moving(&mut self) {
+        let due =
+            |session: &Session| session.told_at.elapsed() >= TELL_EVERY || session.library_changed;
+        if self.session.as_ref().is_some_and(due) {
+            self.publish();
+        }
+    }
+
+    fn on_loaded(&mut self) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        session.phase = Phase::Playing;
+        let file = &mut session.file;
+        file.save_at = Instant::now() + SAVE_EVERY;
+        if let Some(failure) = &mut file.failure {
+            failure.recovered = true;
+        }
+        file.sitting.get_or_insert_with(|| Clock {
+            started_at: unix_now(),
+            ran: Duration::ZERO,
+            running_since: None,
+        });
+        // Only now, so that it does not hold up the picture: the engine asks the source for one
+        // thing after the other.
+        if session.list.is_none() && session.listing.is_none() {
+            let engine = self.parts.engine.clone();
+            let (show, mode) = (session.show, session.mode);
+            session.listing = Some(work(async move {
+                let address = engine.source_ref(show, mode).await.ok()?;
+                engine.episodes(&address, mode).await.ok()
+            }));
+        }
+        self.publish();
+    }
+
+    async fn on_end_of_file(&mut self) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let file = &mut session.file;
+        // The last position told is a little older.
+        let end = file.duration.unwrap_or_default().max(file.position);
+        (file.position, file.duration) = (end, Some(end));
+        self.mark_watched().await;
+        self.end_sitting().await;
+        if let Some(session) = &mut self.session {
+            session.phase = Phase::Ended(None);
+        }
+        self.publish();
+        self.offer_next().await;
+    }
+
+    /// The stream could not be loaded or broke off: its links may have expired.
+    async fn on_failure(&mut self, detail: String) {
+        self.save_visibly().await;
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let file = &mut session.file;
+        // A load can fail slowly, so the time alone would allow it for ever.
+        let again = file
+            .failure
+            .as_ref()
+            .is_none_or(|failure| failure.recovered && failure.at.elapsed() >= FAILURES_APART);
+        if again {
+            tracing::warn!(
+                session = session.id,
+                "the stream has failed, resolving again"
+            );
+            file.failure = Some(Failure {
+                at: Instant::now(),
+                recovered: false,
+            });
+            return self.resolve();
+        }
+        let error = if file.sitting.is_some() {
+            PlayerError::StreamFailed { detail }
+        } else {
+            PlayerError::LoadFailed { detail }
+        };
+        self.finish(Some(error.into())).await;
+    }
+
+    // What comes next
+
+    /// The episode is over: counts down to the next one, or ends the session.
+    async fn offer_next(&mut self) {
+        let settings = self.parts.store.settings();
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        if settings.auto_next && session.listing.is_some() {
+            return;
+        }
+        let next = session
+            .neighbour(rules::next)
+            .filter(|_| settings.auto_next);
+        let Some(next) = next else {
+            return self.finish(None).await;
+        };
+        let seconds = settings.auto_next_seconds;
+        if seconds == 0 {
+            return self.change_episode(next).await;
+        }
+        session.phase = Phase::Ended(Some(Offer {
+            next: next.clone(),
+            due: Instant::now() + Duration::from_secs(seconds.into()),
+        }));
+        let offer = NextOffer {
+            episode: next,
+            seconds,
+        };
+        self.ask_port(PortCommand::Countdown(Some(offer.clone())))
+            .await;
+        self.tell(PlayerEvent::NextOffer(offer));
+    }
+
+    async fn play_offer(&mut self) {
+        if let Some(session) = &self.session
+            && let Phase::Ended(Some(offer)) = &session.phase
+        {
+            let next = offer.next.clone();
+            self.change_episode(next).await;
+        }
+    }
+
+    /// Goes on to another episode in the same session, from its beginning.
+    async fn change_episode(&mut self, episode: EpisodeNumber) {
+        self.end_sitting().await;
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        tracing::debug!(session = session.id, episode = %episode.0, "another episode");
+        let counts_down = matches!(session.phase, Phase::Ended(Some(_)));
+        let last = std::mem::replace(&mut session.phase, Phase::Ended(None));
+        session.file = File::new(episode, StartAt::Beginning);
+        if let Phase::Loading(Some(work)) = last {
+            end(work).await;
+        }
+        if counts_down {
+            self.ask_port(PortCommand::Countdown(None)).await;
+        }
+        self.ask_port(PortCommand::Unload).await;
+        self.resolve();
+    }
+
+    // Commands
+
+    async fn command(&mut self, command: PlayerCommand) {
+        let Some(session) = &mut self.session else {
+            if command == PlayerCommand::Stop {
+                self.dismiss_error();
+            }
+            return;
+        };
+        let is_playing = session.is_playing();
+        let is_offering = matches!(session.phase, Phase::Ended(Some(_)));
+        let file = &session.file;
+        let to_port = match command {
+            PlayerCommand::Stop => return self.finish(None).await,
+            PlayerCommand::CancelAutoNext => {
+                if matches!(session.phase, Phase::Ended(_)) {
+                    self.finish(None).await;
+                }
+                return;
+            }
+            PlayerCommand::Next if is_offering => return self.play_offer().await,
+            PlayerCommand::Next => {
+                if let Some(next) = session.neighbour(rules::next) {
+                    if is_playing && rules::next_means_watched(file.position, file.duration) {
+                        self.mark_watched().await;
+                    }
+                    self.change_episode(next).await;
+                }
+                return;
+            }
+            PlayerCommand::Previous => {
+                if let Some(previous) = session.neighbour(rules::previous) {
+                    self.change_episode(previous).await;
+                }
+                return;
+            }
+            PlayerCommand::PlayEpisode(episode) => return self.change_episode(episode).await,
+            PlayerCommand::Replay if matches!(session.phase, Phase::Ended(_)) => {
+                let episode = file.episode.clone();
+                return self.change_episode(episode).await;
+            }
+            PlayerCommand::SetQuality(quality) => return self.set_quality(quality).await,
+
+            PlayerCommand::Pause if is_playing => PortCommand::Pause(true),
+            PlayerCommand::Resume if is_playing => PortCommand::Pause(false),
+            PlayerCommand::TogglePause if is_playing => PortCommand::Pause(!file.paused),
+            PlayerCommand::Replay if is_playing => PortCommand::SeekTo(0.0),
+            PlayerCommand::SeekTo(to) if is_playing => {
+                PortCommand::SeekTo(to.min(file.duration.unwrap_or(f64::MAX)).max(0.0))
+            }
+            PlayerCommand::SeekBy(by) if is_playing => PortCommand::SeekBy(by),
+            PlayerCommand::Pause
+            | PlayerCommand::Resume
+            | PlayerCommand::TogglePause
+            | PlayerCommand::Replay
+            | PlayerCommand::SeekTo(_)
+            | PlayerCommand::SeekBy(_) => return,
+
+            PlayerCommand::SetVolume(volume) => PortCommand::Volume(volume.min(100)),
+            PlayerCommand::SetMuted(muted) => PortCommand::Muted(muted),
+            PlayerCommand::SetSpeed(speed) => PortCommand::Speed(speed.clamp(0.5, 2.0)),
+            PlayerCommand::SetSubtitlesVisible(visible) => PortCommand::SubtitlesVisible(visible),
+            PlayerCommand::SetSubtitleDelay(delay) => PortCommand::SubtitleDelay(delay),
+            PlayerCommand::SetSubtitleScale(scale) => {
+                let scale = scale.clamp(0.5, 2.0);
+                // No event tells it, and the next file needs it.
+                session.subtitle_scale = scale;
+                PortCommand::SubtitleScale(scale)
+            }
+            PlayerCommand::SetAudioDelay(delay) => PortCommand::AudioDelay(delay),
+        };
+        self.ask_port(to_port).await;
+    }
+
+    async fn set_quality(&mut self, quality: QualityPref) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        session.quality = quality;
+        if !matches!(session.phase, Phase::Playing | Phase::Loading(_)) {
+            // The next links are chosen by it.
+            return;
+        }
+        let file = &mut session.file;
+        if file.links_since.elapsed() >= LINKS_KEPT {
+            self.resolve();
+        } else if file.choose(quality) {
+            self.load().await;
+        } else {
+            self.publish();
+        }
+    }
+
+    async fn ask_port(&self, command: PortCommand) {
+        let Some(session) = &self.session else { return };
+        let Some(port) = session.port.as_ref().filter(|_| !session.control_lost) else {
+            return;
+        };
+        match timeout(PORT_ANSWERS, port.command(command)).await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => tracing::warn!(%error, "the player refused a command"),
+            Err(_) => tracing::warn!("the player did not answer a command"),
+        }
+    }
+
+    // Keeping
+
+    /// Whether there was something to save.
+    async fn save(&mut self) -> bool {
+        let Some(session) = &mut self.session else {
+            return false;
+        };
+        let mode = session.mode;
+        let file = &mut session.file;
+        file.save_at = Instant::now() + SAVE_EVERY;
+        let (Some(id), Some(_)) = (session.anilist_id, &file.sitting) else {
+            return false;
+        };
+        let position = Position {
+            seconds: file.position,
+            duration: file.duration,
+            mode,
+        };
+        let store = &self.parts.store;
+        store.save_position(id, &file.episode, position).await
+    }
+
+    /// Saves at a moment the page is told of.
+    async fn save_visibly(&mut self) {
+        if self.save().await
+            && let Some(session) = &mut self.session
+        {
+            session.library_changed = true;
+        }
+    }
+
+    async fn check_watched(&mut self) {
+        let threshold = self.parts.store.settings().watched_threshold;
+        let reached = self.session.as_ref().is_some_and(|session| {
+            let file = &session.file;
+            !file.watched && rules::reaches_threshold(file.position, file.duration, threshold)
+        });
+        if reached {
+            self.mark_watched().await;
+        }
+    }
+
+    async fn mark_watched(&mut self) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let file = &mut session.file;
+        let was_marked = std::mem::replace(&mut file.watched, true);
+        if let Some(id) = session.anilist_id.filter(|_| !was_marked) {
+            let store = &self.parts.store;
+            session.library_changed |= store.mark_watched(id, &file.episode, session.mode).await;
+        }
+    }
+
+    /// Saves the position and writes the sitting into the history.
+    async fn end_sitting(&mut self) {
+        self.save_visibly().await;
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        session.run_clock();
+        let Some(clock) = session.file.sitting.take() else {
+            return;
+        };
+        if let Some(anilist_id) = session.anilist_id {
+            let sitting = Sitting {
+                anilist_id,
+                episode: session.file.episode.clone(),
+                started_at: clock.started_at,
+                seconds_watched: clock.ran.as_secs_f64(),
+                backend: session.backend,
+            };
+            session.library_changed |= self.parts.store.end_sitting(sitting).await;
+        }
+    }
+
+    /// Ends the session, for a reason or because it is over.
+    async fn finish(&mut self, error: Option<CommandError>) {
+        self.end_sitting().await;
+        self.publish();
+        let Some(session) = self.session.take() else {
+            return;
+        };
+        let snapshot = PlayerSnapshot {
+            state: match error {
+                Some(_) => PlayerState::Error,
+                None => PlayerState::Idle,
+            },
+            error,
+            capabilities: Capabilities::default(),
+            ..session.snapshot()
+        };
+
+        drop(session.listing);
+        let ports = match session.phase {
+            Phase::Loading(Some(work)) => {
+                end(work).await;
+                // Any of them may have been about to start.
+                self.parts.ports.clone()
+            }
+            phase => {
+                // Before the player is asked, which can take a moment: it ends the engine's run.
+                drop(phase);
+                Vec::from_iter(session.port)
+            }
+        };
+        for port in ports {
+            if timeout(PORT_ANSWERS, port.stop()).await.is_err() {
+                tracing::warn!("the player did not stop in time");
+            }
+        }
+        let store = &self.parts.store;
+        let settings = store.settings();
+        if session.volume != settings.volume {
+            store.remember_volume(session.volume).await;
+        }
+        if settings.remember_speed && session.speed != settings.speed {
+            store.remember_speed(session.speed).await;
+        }
+
+        let code = snapshot.error.as_ref().map(|error| error.code.as_str());
+        tracing::info!(
+            session = session.id,
+            error = code,
+            "the playback session is over"
+        );
+        self.set_snapshot(Some(snapshot));
+    }
+
+    /// The error of the last session has been read.
+    fn dismiss_error(&self) {
+        self.snapshots.send_if_modified(|current| match current {
+            Some(snapshot) if snapshot.state == PlayerState::Error => {
+                snapshot.state = PlayerState::Idle;
+                snapshot.error = None;
+                true
+            }
+            _ => false,
+        });
+    }
+}
+
+/// Gives the file to the first back end that starts. One that is None is not in this build.
+async fn start_first(
+    ports: Vec<(Backend, Option<Arc<dyn PlayerPort>>)>,
+    media: Media,
+) -> Result<Started, CommandError> {
+    let mut failed = None;
+    let mut reasons = Vec::new();
+    for (backend, port) in ports {
+        let reason = match port {
+            Some(port) => match port.load(media.clone()).await {
+                Ok(events) => {
+                    return Ok(Started {
+                        port,
+                        events,
+                        failed,
+                    });
+                }
+                Err(error) => error.to_string(),
+            },
+            None => "not in this build".into(),
+        };
+        let error = PlayerError::BackendStartFailed {
+            backend,
+            detail: reason,
+        };
+        tracing::warn!(%error, "trying another player");
+        reasons.push(error.to_string());
+        failed.get_or_insert(backend);
+    }
+    let detail = reasons.join("; ");
+    Err(PlayerError::NoBackend { detail }.into())
+}

@@ -145,8 +145,9 @@ Owns the metadata cache and the image cache. Detail:
 
 One interface, `PlayerPort`, with three kinds of back end: in-window libmpv, external
 mpv/IINA over the control socket, and launch-only players. Owns the playback session
-state machine and the rules for resume, watched and auto-next. Detail:
-[05-player.md](05-player.md).
+state machine and the rules for resume, watched and auto-next. One task owns the session;
+the rest of the app sends it commands and watches its snapshots. Depends on: `engine`,
+`storage`. Detail: [05-player.md](05-player.md).
 
 ### downloads (`crates/downloads`)
 

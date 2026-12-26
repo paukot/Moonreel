@@ -105,7 +105,8 @@ fetched by ID.
 
 By the time a playback session reaches the Loading state, the AniList ID is known in both
 modes. If it is not (a history line without an `al:` ID), playback continues, nothing is
-recorded, and a toast says progress cannot be saved for this show.
+recorded, and a toast (`player.progress_not_saved`, once per session) says progress cannot be
+saved for this show.
 
 ### Shows that are not identified yet
 

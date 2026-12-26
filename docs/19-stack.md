@@ -82,7 +82,7 @@ Workspace dependencies. Crate versions are written as `major.minor`.
 |---|---|---|---|---|
 | `tauri`, `tauri-build` | 2.13, 2.8 | host | Fixed | Features `tray-icon`, `image-png`, added with the tray; the scaffold needs neither |
 | `tokio` | 1.55 | all | Fixed | |
-| `tokio-util`, `futures` | 0.7, 0.3 | tools, engine, player, downloads | Fixed | Cancellation tokens, line framing for subprocess output |
+| `tokio-util`, `futures` | 0.7, 0.3 | tools, engine, player, downloads | Fixed | Cancellation tokens, tasks that end when their handle is dropped, line framing for subprocess output |
 | `serde`, `serde_json` | 1.0 | all | Fixed | |
 | `thiserror` | 2.0 | all | Fixed | One error enum per crate ([03](03-architecture.md)) |
 | `async-trait` | 0.1 | player, trackers, engine | Fixed | For traits used as `dyn` (`PlayerPort`, `Tracker`) |

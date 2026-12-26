@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use moonreel_common::ids::EpisodeNumber;
+use moonreel_player::rules::{
+    backends_to_try, next, next_means_watched, previous, reaches_threshold, resume_at,
+};
+use moonreel_storage::settings::Backend;
+
+#[test]
+fn a_position_is_worth_resuming_after_30_s_and_before_the_threshold() {
+    let rows = [
+        (0.0, Some(100.0), 85, None),
+        (30.0, Some(100.0), 85, None),
+        (30.1, Some(100.0), 85, Some(30.1)),
+        (84.9, Some(100.0), 85, Some(84.9)),
+        (85.0, Some(100.0), 85, None),
+        (84.9, Some(100.0), 50, None),
+        // Without a length there is no threshold.
+        (500.0, None, 85, Some(500.0)),
+        (500.0, Some(0.0), 85, Some(500.0)),
+    ];
+    for (position, duration, threshold, expected) in rows {
+        let result = resume_at(position, duration, threshold);
+        assert_eq!(result, expected, "{position} of {duration:?}");
+    }
+}
+
+#[test]
+fn watched_needs_a_known_length() {
+    let rows = [
+        (84.9, Some(100.0), 85, false),
+        (85.0, Some(100.0), 85, true),
+        (94.9, Some(100.0), 95, false),
+        (50.0, Some(100.0), 50, true),
+        (5000.0, None, 85, false),
+        (0.0, Some(0.0), 85, false),
+    ];
+    for (position, duration, threshold, expected) in rows {
+        let result = reaches_threshold(position, duration, threshold);
+        assert_eq!(result, expected, "{position} of {duration:?}");
+    }
+}
+
+#[test]
+fn next_counts_as_watched_after_the_middle() {
+    assert!(!next_means_watched(50.0, Some(100.0)));
+    assert!(next_means_watched(50.1, Some(100.0)));
+    assert!(!next_means_watched(50.1, None));
+}
+
+#[test]
+fn the_list_says_what_comes_next() {
+    let list = ["1", "2", "2.5", "4"].map(|number| EpisodeNumber(number.into()));
+    let of = |number: &str| {
+        let episode = EpisodeNumber(number.into());
+        let text = |one: Option<&EpisodeNumber>| one.map(|one| one.0.clone());
+        (text(previous(&list, &episode)), text(next(&list, &episode)))
+    };
+    let some = |number: &str| Some(number.to_owned());
+    assert_eq!(of("1"), (None, some("2")));
+    assert_eq!(of("2"), (some("1"), some("2.5")));
+    assert_eq!(of("2.5"), (some("2"), some("4")));
+    assert_eq!(of("4"), (some("2.5"), None));
+    // It has gone from the list, or is written in another way.
+    assert_eq!(of("3"), (None, None));
+    assert_eq!(of("02"), (None, None));
+}
+
+#[test]
+fn the_wanted_back_end_comes_first_and_the_others_in_a_fixed_order() {
+    use Backend::{Custom, Embedded, Iina, Mpv, Vlc};
+    let order = |wanted| backends_to_try(wanted).collect::<Vec<_>>();
+    assert_eq!(order(Mpv), [Mpv, Embedded, Iina, Vlc]);
+    assert_eq!(order(Embedded), [Embedded, Mpv, Iina, Vlc]);
+    assert_eq!(order(Custom), [Custom, Embedded, Mpv, Iina, Vlc]);
+}

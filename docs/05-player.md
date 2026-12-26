@@ -42,8 +42,7 @@ IINA is installed and mpv is not).
 
 ```rust
 pub struct PlaybackRequest {
-    pub anilist_id: Option<AnilistId>,     // None only for search results not yet matched
-    pub source_ref: Option<SourceRef>,     // None for local files
+    pub show: WantedShow,                  // { anilist } or { local }, as the page knows it (03)
     pub title: String,                     // display title of the show
     pub episode: EpisodeNumber,
     pub mode: Mode,
@@ -57,9 +56,9 @@ pub enum PlayerCommand {
     Pause, Resume, TogglePause,
     SeekTo(f64), SeekBy(f64),
     SetVolume(u8), SetMuted(bool),
-    SetSpeed(f32),
-    SetSubtitlesVisible(bool), SetSubtitleDelay(f32), SetSubtitleScale(f32),
-    SetAudioDelay(f32),
+    SetSpeed(f64),
+    SetSubtitlesVisible(bool), SetSubtitleDelay(f64), SetSubtitleScale(f64),
+    SetAudioDelay(f64),
     SetQuality(QualityPref),
     SkipSegment,                           // jump to the end of the current skippable segment
     Next, Previous, Replay, PlayEpisode(EpisodeNumber),
@@ -79,7 +78,7 @@ pub struct PlayerSnapshot {
     pub mode: Mode,
     pub is_local_file: bool,
     pub position: f64, pub duration: Option<f64>, pub buffered_until: Option<f64>,
-    pub paused: bool, pub volume: u8, pub muted: bool, pub speed: f32,
+    pub paused: bool, pub volume: u8, pub muted: bool, pub speed: f64,
     pub subtitles_available: bool, pub subtitles_visible: bool,
     pub quality: String, pub qualities: Vec<String>, pub quality_fallback: bool,
     pub segments: Vec<SkipSegment>,        // { kind: Op | Ed | Recap | MixedOp | MixedEd, start, end }
@@ -94,6 +93,12 @@ pub enum PlayerState { Idle, Resolving, Loading, Playing, Paused, Buffering, End
 `subtitles`, `quality_switch`, `overlay_ui`, `mini_player`). Launch-only back ends have
 none of them; the UI hides what a back end cannot do.
 
+The request names no address: the engine looks the source ref up for each resolve
+([04](04-engine-ani-cli.md)), and a downloaded episode is found by step 1 below. Before the
+first session there is no snapshot. When a session ends, its last one stays, as `Idle` or
+`Error`; `Stop` turns an `Error` into `Idle`. A command that means nothing in the present
+state does nothing.
+
 ## A playback session, step by step
 
 ```
@@ -101,7 +106,7 @@ player_play(request)
   │
   ├─ 1. If the episode is downloaded and the file exists → source = local file. Skip to 4.
   ├─ 2. state = Resolving
-  │     engine.resolve(source_ref, episode, mode)        (find a source_ref first if needed, see 04)
+  │     engine.source_ref(show, mode), then engine.resolve(source_ref, episode, mode)
   │     choose a link by the quality rule in 04
   ├─ 3. In parallel, without blocking playback:
   │     catalog.skip_segments(mal_id, episode, duration)  (AniSkip, cached)
@@ -119,7 +124,18 @@ player_play(request)
 ```
 
 Only one session exists at a time. Starting a new one stops the current one first
-(position saved).
+(position saved). A session goes on through auto-next, Next, Previous and a chosen episode, and
+keeps its ID; only another `player_play` starts a new one. It also keeps its back end, volume,
+speed and quality preference. Volume is stored when it ends, speed only with
+`playback.remember_speed`.
+
+A sitting begins with the first picture and ends with the episode or the session. Nothing is
+recorded before it, so an episode that never loads does not touch a saved position. Each
+sitting is one row in `history_events`, whose `seconds_watched` leaves out pauses and buffering.
+
+The episode list for Next, Previous and auto-next is asked for once the first episode plays, so
+that it does not hold up the picture. At the end of a file the session waits for it if it has
+not arrived.
 
 ### Resume, watched and next: the rules
 
@@ -143,13 +159,15 @@ show page. The only automatic un-watching is a tracker pull that reports lower p
 
 `SetQuality` picks from `qualities` in the session's link list if the links are less than
 10 minutes old; otherwise it resolves again. The back end loads the new URL at the
-previous position. The session ID stays the same.
+previous position, paused if it was paused. The session ID stays the same.
 
 ### When a stream dies mid-play
 
 Stream links expire. If the back end reports a load or network error after playback
 started, Moonreel resolves again once and reloads at the same position. A second failure within
-two minutes ends the session with `player.stream_failed`.
+two minutes ends the session with `player.stream_failed`. A stream that never loads is treated
+the same way and ends with `player.load_failed`. A failure also counts as the second one when
+nothing has played since the first, however long the load took.
 
 ## Arguments Moonreel passes
 
@@ -171,7 +189,8 @@ options):
 | `force-media-title` | `<title> Episode <n>` (untranslated, as ani-cli does) | Always |
 | `start` | Seconds, else `none` | Always |
 | `resume-playback` | `no` | Always: otherwise a position saved by the user's mpv (watch later) wins over `start` |
-| `sub-visibility` | From the setting | Always |
+| `sub-visibility`, `sub-scale` | From the settings, then as the session has them | Always |
+| `volume`, `mute`, `speed`, `pause` | The same | Always |
 | `user-agent` | Not set | ani-cli does not set one for the player |
 
 List-valued options (`audio-files`, `sub-files`, `http-header-fields`) are set through

@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#![allow(clippy::unwrap_used)]
+
+use std::sync::Arc;
+
+use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
+use moonreel_player::{Progress, SessionStore, Sitting};
+use moonreel_storage::settings::{Backend, SettingsDefaults, SettingsStore};
+use moonreel_storage::{Database, Position};
+use tempfile::TempDir;
+
+const SHOW: AnilistId = AnilistId(7);
+
+async fn open(folder: &TempDir) -> Progress {
+    let file = folder.path().join("test.db");
+    let database = Database::open(&file).await.unwrap();
+    let defaults = SettingsDefaults {
+        downloads_folder: "videos".into(),
+        pre_release: true,
+    };
+    let settings = SettingsStore::load(database.clone(), defaults).await;
+    Progress {
+        database,
+        settings: Arc::new(settings.unwrap()),
+    }
+}
+
+#[tokio::test]
+async fn what_a_session_writes_is_there_after_a_restart() {
+    let folder = TempDir::new().unwrap();
+    let store = open(&folder).await;
+    let episode = EpisodeNumber("2.5".into());
+    let position = Position {
+        seconds: 61.5,
+        duration: Some(100.0),
+        mode: Mode::Sub,
+    };
+    let sitting = Sitting {
+        anilist_id: SHOW,
+        episode: episode.clone(),
+        started_at: 1,
+        seconds_watched: 12.0,
+        backend: Backend::Mpv,
+    };
+    assert!(store.save_position(SHOW, &episode, position).await);
+    assert!(store.mark_watched(SHOW, &episode, Mode::Sub).await);
+    assert!(!store.mark_watched(SHOW, &episode, Mode::Sub).await);
+    assert!(store.end_sitting(sitting).await);
+    store.remember_volume(35).await;
+    store.remember_speed(1.5).await;
+    store.database.close().await;
+
+    let store = open(&folder).await;
+    let progress = store.progress(SHOW, &episode).await.unwrap();
+    assert_eq!((progress.seconds, progress.watched), (61.5, true));
+    let settings = store.settings();
+    assert_eq!((settings.volume, settings.speed), (35, 1.5));
+}
+
+#[tokio::test]
+async fn a_database_that_is_gone_costs_nothing_but_the_record() {
+    let folder = TempDir::new().unwrap();
+    let store = open(&folder).await;
+    store.database.close().await;
+    let episode = EpisodeNumber("1".into());
+    let position = Position {
+        seconds: 5.0,
+        duration: None,
+        mode: Mode::Sub,
+    };
+    assert!(!store.save_position(SHOW, &episode, position).await);
+    assert!(!store.mark_watched(SHOW, &episode, Mode::Sub).await);
+    assert_eq!(store.progress(SHOW, &episode).await, None);
+}

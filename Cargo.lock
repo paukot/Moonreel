@@ -2277,6 +2277,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "moonreel-player"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "moonreel-common",
+ "moonreel-engine",
+ "moonreel-storage",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "moonreel-storage"
 version = "0.1.0"
 dependencies = [
@@ -4326,6 +4342,7 @@ dependencies = [
  "bytes",
  "futures-core",
  "futures-sink",
+ "futures-util",
  "libc",
  "pin-project-lite",
  "tokio",
