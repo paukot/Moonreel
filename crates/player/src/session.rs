@@ -7,6 +7,7 @@
 //! starts) runs beside it, so a command is heard in every state. Dropping such a [`Work`] ends
 //! it, and with it the engine's processes.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -16,8 +17,8 @@ use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref, StreamLi
 use moonreel_common::time::unix_now;
 use moonreel_common::toast::{Toast, ToastLevel};
 use moonreel_engine::{Engine, EngineError, Resolved, WantedShow, link_choice};
-use moonreel_storage::Position;
 use moonreel_storage::settings::{Backend, ResumePolicy, Settings};
+use moonreel_storage::{Position, SegmentKind, StoredSegment};
 use moonreel_tools::distro;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::{Instant, sleep_until, timeout};
@@ -25,9 +26,12 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::AbortOnDropHandle;
 
 use crate::error::PlayerError;
+use crate::extras::ShowExtras;
+use crate::media_controls::{MediaKey, MediaPort, now_playing};
 use crate::port::{Media, PlayerPort, PortCommand, PortEvent, PortEvents};
 use crate::progress::{SessionStore, Sitting};
 use crate::rules;
+use crate::segments::{self, SkipSegment};
 use crate::types::{
     BackendInfo, Capabilities, NextOffer, PlaybackRequest, PlayerCommand, PlayerEvent,
     PlayerSnapshot, PlayerState, StartAt, Unavailable, backend_name,
@@ -45,12 +49,17 @@ const JUMP: f64 = 5.0;
 /// A player that hangs must not take the session with it.
 const PORT_ANSWERS: Duration = Duration::from_secs(2);
 const LOUDEST: u8 = 100;
+/// So close to its target a jump has arrived where it was asked to go.
+const NEAR: f64 = 2.0;
 
 pub struct PlayerParts {
     pub engine: Arc<dyn Engine>,
     /// The back ends of this build.
     pub ports: Vec<Arc<dyn PlayerPort>>,
     pub store: Arc<dyn SessionStore>,
+    pub extras: Arc<dyn ShowExtras>,
+    /// The system's media keys.
+    pub media: Arc<dyn MediaPort>,
 }
 
 /// Plays one episode at a time. When it is dropped, the session ends as if it was stopped.
@@ -66,6 +75,7 @@ pub struct Player {
 enum Message {
     Play(u64, PlaybackRequest),
     Command(PlayerCommand),
+    Key(MediaKey),
     MarksCleared(Option<AnilistId>),
     Moved {
         from: WantedShow,
@@ -82,6 +92,14 @@ impl Player {
         let (events, told) = mpsc::unbounded_channel();
         let (sender, snapshots) = watch::channel(None);
         let ports = parts.ports.clone();
+        // Weak: the player ends when its handle is dropped, whoever else could send.
+        let keys = messages.downgrade();
+        parts.media.listen(Arc::new(move |key| {
+            if let Some(messages) = keys.upgrade() {
+                // Refused when the session's task has ended, and then nothing plays.
+                drop(messages.send(Message::Key(key)));
+            }
+        }));
         let closing = CancellationToken::new();
         let stage = Stage {
             parts,
@@ -238,6 +256,7 @@ struct Session {
     subtitle_scale: f64,
     list: Option<Vec<EpisodeNumber>>,
     listing: Option<Work<Option<Vec<EpisodeNumber>>>>,
+    poster: Poster,
     phase: Phase,
     file: File,
     told_not_saved: bool,
@@ -274,6 +293,76 @@ struct File {
     /// The seconds of the episode that have played since the stream last failed.
     played_since_failure: Option<f64>,
     save_at: Instant,
+    skips: Skips,
+}
+
+/// The show's picture, for the system's media panel.
+enum Poster {
+    NotAsked,
+    Asking(Work<Option<PathBuf>>),
+    Known(Option<PathBuf>),
+}
+
+/// What can be skipped in the file, and what was done about it.
+#[derive(Default)]
+struct Skips {
+    /// As they were answered, whatever cut they are of.
+    known: Vec<StoredSegment>,
+    asking: Option<Work<Vec<StoredSegment>>>,
+    asked: Asked,
+    /// Those that fit the file.
+    fitting: Vec<SkipSegment>,
+    /// Those that the player marks.
+    marked: Vec<SkipSegment>,
+    offer: Option<SkipSegment>,
+    /// Not skipped by themselves any more: that was done once, or the user went there.
+    spent: Vec<SegmentKind>,
+    /// What is being skipped, until the jump has ended.
+    skipping: Option<SkipSegment>,
+    /// A jump is under way, so what the position says is not playing.
+    jumping: bool,
+}
+
+#[derive(Default, Clone, Copy)]
+enum Asked {
+    #[default]
+    Not,
+    WithoutLength,
+    WithLength,
+}
+
+impl Skips {
+    /// The player has been given another file, or this one once more.
+    fn reload(&mut self) {
+        self.marked.clear();
+        self.offer = None;
+        self.skipping = None;
+        self.jumping = false;
+    }
+
+    fn spend(&mut self, kind: SegmentKind) {
+        if !self.spent.contains(&kind) {
+            self.spent.push(kind);
+        }
+    }
+
+    /// A jump has ended at `position`. Where the user went, nothing is skipped by itself: what
+    /// they chose to see stays on screen.
+    fn landed(&mut self, position: f64) {
+        self.jumping = false;
+        let skipped = self.skipping.take();
+        if skipped.is_some_and(|skipped| (position - skipped.end).abs() < NEAR) {
+            return;
+        }
+        let there = self.fitting.iter();
+        let there: Vec<_> = there
+            .filter(|segment| (segment.start..segment.end).contains(&position))
+            .map(|segment| segment.kind)
+            .collect();
+        for kind in there {
+            self.spend(kind);
+        }
+    }
 }
 
 /// The time an episode really runs.
@@ -305,6 +394,7 @@ impl File {
             forgotten: false,
             played_since_failure: None,
             save_at: now + SAVE_EVERY,
+            skips: Skips::default(),
         }
     }
 
@@ -355,6 +445,7 @@ impl Session {
             subtitle_scale: settings.subtitle_scale,
             list: None,
             listing: None,
+            poster: Poster::NotAsked,
             // Replaced at once by the first resolve.
             phase: Phase::Ended(None),
             file: File::new(request.episode, request.start),
@@ -430,6 +521,8 @@ impl Session {
                 seconds: seconds_left(offer.due),
             }),
             offer_due: offer.map(|offer| offer.due),
+            segments: file.skips.fitting.clone(),
+            skip_offer: file.skips.offer.filter(|_| self.is_playing()),
             has_next: self.neighbour(rules::next).is_some(),
             has_previous: self.neighbour(rules::previous).is_some(),
             error: self.control_lost.then(|| PlayerError::IpcLost.into()),
@@ -473,6 +566,8 @@ enum Input {
     Started(Result<Started, CommandError>),
     Listed(Option<Vec<EpisodeNumber>>),
     NewLinks(Result<Resolved, CommandError>),
+    Segments(Vec<StoredSegment>),
+    Poster(Option<PathBuf>),
     Event(PortEvent),
     SaveDue,
     NextDue,
@@ -527,6 +622,7 @@ impl Stage {
                 }
                 Input::Message(Some(Message::Play(id, request))) => self.play(id, request).await,
                 Input::Message(Some(Message::Command(command))) => self.command(command).await,
+                Input::Message(Some(Message::Key(key))) => self.on_key(key).await,
                 Input::Message(Some(Message::MarksCleared(show))) => self.on_marks_cleared(show),
                 Input::Message(Some(Message::Moved {
                     from,
@@ -534,7 +630,7 @@ impl Stage {
                     title,
                     done,
                 })) => {
-                    self.on_moved(from, to, title);
+                    self.on_moved(from, to, title).await;
                     // Whoever asked may have given up.
                     let _ = done.send(());
                 }
@@ -545,6 +641,8 @@ impl Stage {
                 }
                 Input::Listed(list) => self.on_listed(list).await,
                 Input::NewLinks(result) => self.on_new_links(result).await,
+                Input::Segments(answer) => self.on_segments(answer).await,
+                Input::Poster(file) => self.on_poster(file),
                 Input::Event(event) => self.on_event(event).await,
                 Input::SaveDue => {
                     self.save().await;
@@ -571,10 +669,12 @@ impl Stage {
             phase,
             events,
             listing,
+            poster,
             file,
             ..
         } = session;
         let new_links = &mut file.new_links;
+        let segments = &mut file.skips.asking;
         tokio::select! {
             biased;
             () = self.closing.cancelled() => Input::Closing,
@@ -590,6 +690,16 @@ impl Stage {
                 Input::Event(event.unwrap_or(PortEvent::Closed))
             }
             () = sleep_until(save_at), if saves => Input::SaveDue,
+            // Behind the player: what they bring can wait, and so it never holds up playing.
+            Some(answer) = async { segments.as_mut()?.await.ok() }, if segments.is_some() => {
+                Input::Segments(answer)
+            }
+            Some(file) = async {
+                match poster {
+                    Poster::Asking(work) => Some(work.await.unwrap_or_default()),
+                    Poster::NotAsked | Poster::Known(_) => None,
+                }
+            } => Input::Poster(file),
         }
     }
 
@@ -611,6 +721,13 @@ impl Stage {
     }
 
     fn set_snapshot(&self, snapshot: Option<PlayerSnapshot>) {
+        let cover = match self.session.as_ref().map(|session| &session.poster) {
+            Some(Poster::Known(file)) => file.as_deref(),
+            _ => None,
+        };
+        let shown = snapshot.as_ref();
+        let media = &self.parts.media;
+        media.show(shown.and_then(|snapshot| now_playing(snapshot, cover)));
         self.snapshots.send_if_modified(|current| {
             let changed = *current != snapshot;
             *current = snapshot;
@@ -642,7 +759,7 @@ impl Stage {
         self.resolve();
     }
 
-    fn on_moved(&mut self, from: WantedShow, to: AnilistId, title: Option<String>) {
+    async fn on_moved(&mut self, from: WantedShow, to: AnilistId, title: Option<String>) {
         if let Some(session) = &mut self.session
             && session.show == from
         {
@@ -651,6 +768,12 @@ impl Stage {
             if let Some(title) = title {
                 session.title = title;
             }
+            // What was asked about the show it was taken for is of no use.
+            session.poster = Poster::NotAsked;
+            let skips = &mut session.file.skips;
+            (skips.known, skips.asking, skips.asked) = (Vec::new(), None, Asked::Not);
+            self.ask_about_show();
+            self.follow_segments().await;
             self.publish();
         }
     }
@@ -672,7 +795,59 @@ impl Stage {
         };
         session.file.new_links = None;
         session.phase = Phase::Resolving(links_of(&self.parts.engine, session));
+        self.ask_about_show();
         self.publish();
+    }
+
+    /// Asks what is not known yet about the show and the episode. Nothing waits for it.
+    fn ask_about_show(&mut self) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let Some(id) = session.anilist_id else { return };
+        if matches!(session.poster, Poster::NotAsked) {
+            let extras = self.parts.extras.clone();
+            session.poster = Poster::Asking(work(async move { extras.poster(id).await }));
+        }
+        let duration = session.file.duration;
+        let skips = &mut session.file.skips;
+        if skips.asking.is_some() {
+            return;
+        }
+        // Once without the file's length, and once with it, which may fit a cut better.
+        skips.asked = match (skips.asked, duration) {
+            (Asked::Not, None) => Asked::WithoutLength,
+            (Asked::Not | Asked::WithoutLength, Some(_)) => Asked::WithLength,
+            _ => return,
+        };
+        let extras = self.parts.extras.clone();
+        let episode = session.file.episode.clone();
+        skips.asking = Some(work(async move {
+            extras.skip_times(id, &episode, duration).await
+        }));
+    }
+
+    async fn on_segments(&mut self, answer: Vec<StoredSegment>) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let skips = &mut session.file.skips;
+        skips.asking = None;
+        // An empty second answer says nothing against the first.
+        if !answer.is_empty() {
+            skips.known = answer;
+        }
+        self.ask_about_show();
+        self.follow_segments().await;
+        self.check_watched().await;
+        self.publish();
+    }
+
+    fn on_poster(&mut self, file: Option<PathBuf>) {
+        if let Some(session) = &mut self.session {
+            session.poster = Poster::Known(file);
+            self.publish();
+        }
     }
 
     fn take_links(&mut self, resolved: Resolved) {
@@ -700,6 +875,8 @@ impl Stage {
 
     async fn on_resolved(&mut self, resolved: Resolved) {
         self.take_links(resolved);
+        // The ID of a show may only be known now.
+        self.ask_about_show();
         let store = &self.parts.store;
         let Some(session) = &mut self.session else {
             return;
@@ -755,6 +932,7 @@ impl Stage {
         session.events_are_old = false;
         session.file.buffering = false;
         session.file.buffered_until = None;
+        session.file.skips.reload();
         let ports: Vec<_> = rules::backends_to_try(session.backend)
             .map(|backend| {
                 let mut ports = self.parts.ports.iter();
@@ -841,7 +1019,7 @@ impl Stage {
         let is_loaded = is_playing || matches!(session.phase, Phase::Loading(None));
         let file = &mut session.file;
         match event {
-            PortEvent::Loaded if is_loaded => return self.on_loaded(),
+            PortEvent::Loaded if is_loaded => return self.on_loaded().await,
             PortEvent::EndOfFile if is_playing => {
                 return if rules::is_the_end(file.position, file.duration) {
                     self.on_end_of_file().await
@@ -854,6 +1032,7 @@ impl Stage {
             }
             PortEvent::Failed(detail) if is_loaded => return self.on_failure(detail).await,
             PortEvent::NextPressed => return self.command(PlayerCommand::Next).await,
+            PortEvent::SkipPressed => return self.command(PlayerCommand::SkipSegment).await,
             PortEvent::CancelNextPressed => {
                 return self.command(PlayerCommand::CancelAutoNext).await;
             }
@@ -861,15 +1040,26 @@ impl Stage {
 
             PortEvent::Position(at) if is_playing => {
                 file.move_to(at);
+                let offers_change = self.follow_segments().await;
                 self.check_watched().await;
-                return self.publish_moving();
+                return if offers_change {
+                    self.publish()
+                } else {
+                    self.publish_moving()
+                };
             }
             PortEvent::BufferedUntil(at) => {
                 file.buffered_until = Some(at);
                 return self.publish_moving();
             }
+            PortEvent::Seeking if is_playing => {
+                file.skips.jumping = true;
+                return;
+            }
             PortEvent::Seeked(at) if is_playing => {
                 file.position = at;
+                file.skips.landed(at);
+                self.follow_segments().await;
                 self.check_watched().await;
                 self.save_visibly().await;
             }
@@ -879,8 +1069,13 @@ impl Stage {
                 if stops && is_playing {
                     self.save_visibly().await;
                 }
+                self.follow_segments().await;
             }
-            PortEvent::Duration(duration) => file.duration = Some(duration),
+            PortEvent::Duration(duration) => {
+                file.duration = Some(duration);
+                self.ask_about_show();
+                self.follow_segments().await;
+            }
             PortEvent::Buffering(buffering) => file.buffering = buffering,
             PortEvent::Volume(volume) => session.volume = volume,
             PortEvent::Muted(muted) => session.muted = muted,
@@ -892,10 +1087,12 @@ impl Stage {
                     "the player cannot be reached any more"
                 );
                 session.control_lost = true;
+                self.follow_segments().await;
             }
             // Of a file that is over.
             PortEvent::Loaded
             | PortEvent::Position(_)
+            | PortEvent::Seeking
             | PortEvent::Seeked(_)
             | PortEvent::EndOfFile
             | PortEvent::Failed(_) => return,
@@ -912,7 +1109,91 @@ impl Stage {
         }
     }
 
-    fn on_loaded(&mut self) {
+    /// The position, the times or the playing have changed: what is on offer and marked
+    /// follows, and what the settings skip by themselves is skipped. True when the offer has
+    /// changed, which the page hears at once.
+    async fn follow_segments(&mut self) -> bool {
+        let settings = self.parts.store.settings();
+        let Some(session) = &mut self.session else {
+            return false;
+        };
+        let plays = session.is_playing();
+        let is_controlled = session.capabilities().control;
+        let file = &mut session.file;
+        let skips = &mut file.skips;
+        let known: &[StoredSegment] = if settings.skip_times {
+            &skips.known
+        } else {
+            &[]
+        };
+        skips.fitting = segments::usable(known, file.duration);
+        let mark = (plays && skips.marked != skips.fitting).then(|| skips.fitting.clone());
+        if let Some(segments) = &mark {
+            skips.marked.clone_from(segments);
+        }
+        if let Some(segments) = mark {
+            self.ask_port(PortCommand::Chapters(segments)).await;
+        }
+
+        let Some(session) = &mut self.session else {
+            return false;
+        };
+        let file = &mut session.file;
+        // Where a jump passes is not where playing has got.
+        if file.skips.jumping {
+            return false;
+        }
+        let here = segments::offered(&file.skips.fitting, file.position)
+            .filter(|_| plays && is_controlled)
+            .filter(|segment| file.skips.skipping != Some(*segment));
+        let by_itself = here.filter(|segment| {
+            !file.paused
+                && !file.skips.spent.contains(&segment.kind)
+                && segments::is_skipped_by_itself(segment.kind, &settings)
+        });
+        if let Some(segment) = by_itself {
+            self.skip(segment).await;
+            return true;
+        }
+        let kind = |segment: Option<SkipSegment>| segment.map(|segment| segment.kind);
+        let before = std::mem::replace(&mut file.skips.offer, here);
+        if kind(before) == kind(here) {
+            return false;
+        }
+        self.ask_port(PortCommand::SkipOffer(kind(here))).await;
+        if let Some(segment) = here {
+            self.tell(PlayerEvent::SkipOffer(segment));
+        }
+        true
+    }
+
+    /// To the end of `segment`, or of the episode where that is all that is left.
+    async fn skip(&mut self, segment: SkipSegment) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let duration = session.file.duration;
+        let skips = &mut session.file.skips;
+        skips.spend(segment.kind);
+        if skips.offer.take().is_some() {
+            self.ask_port(PortCommand::SkipOffer(None)).await;
+        }
+        if segments::ends_the_file(segment, duration) {
+            // The player drops the file, and the rule for its end does the rest.
+            self.ask_port(PortCommand::Unload).await;
+            return self.on_end_of_file().await;
+        }
+        if let Some(session) = &mut self.session {
+            session.file.skips.skipping = Some(segment);
+        }
+        if !self.ask_port(PortCommand::SeekTo(segment.end)).await
+            && let Some(session) = &mut self.session
+        {
+            session.file.skips.skipping = None;
+        }
+    }
+
+    async fn on_loaded(&mut self) {
         let Some(session) = &mut self.session else {
             return;
         };
@@ -937,6 +1218,7 @@ impl Stage {
                     .ok()
             }));
         }
+        self.follow_segments().await;
         self.publish();
     }
 
@@ -1062,6 +1344,24 @@ impl Stage {
 
     // Commands
 
+    async fn on_key(&mut self, key: MediaKey) {
+        let step = f64::from(self.parts.store.settings().seek_small);
+        self.command(match key {
+            MediaKey::Play => PlayerCommand::Resume,
+            MediaKey::Pause => PlayerCommand::Pause,
+            MediaKey::Toggle => PlayerCommand::TogglePause,
+            MediaKey::Next => PlayerCommand::Next,
+            MediaKey::Previous => PlayerCommand::Previous,
+            MediaKey::Stop => PlayerCommand::Stop,
+            MediaKey::SeekForward => PlayerCommand::SeekBy(step),
+            MediaKey::SeekBack => PlayerCommand::SeekBy(-step),
+            MediaKey::SeekBy(by) => PlayerCommand::SeekBy(by),
+            MediaKey::SeekTo(to) => PlayerCommand::SeekTo(to),
+            MediaKey::Volume(volume) => PlayerCommand::SetVolume(volume),
+        })
+        .await;
+    }
+
     async fn command(&mut self, command: PlayerCommand) {
         let Some(session) = &mut self.session else {
             if command == PlayerCommand::Stop {
@@ -1104,6 +1404,16 @@ impl Stage {
                 return self.change_episode(episode, StartAt::Beginning).await;
             }
             PlayerCommand::SetQuality(quality) => return self.set_quality(quality).await,
+            PlayerCommand::SkipSegment => {
+                let offer = file.skips.offer.filter(|_| is_playing);
+                if let Some(segment) = offer
+                    && !self.player_hangs
+                {
+                    self.skip(segment).await;
+                    self.publish();
+                }
+                return;
+            }
 
             PlayerCommand::Pause if is_playing => PortCommand::Pause(true),
             PlayerCommand::Resume if is_playing => PortCommand::Pause(false),
@@ -1163,25 +1473,29 @@ impl Stage {
         }
     }
 
-    async fn ask_port(&mut self, command: PortCommand) {
-        let Some(session) = &self.session else { return };
+    /// Whether the player has taken it.
+    async fn ask_port(&mut self, command: PortCommand) -> bool {
+        let Some(session) = &self.session else {
+            return false;
+        };
         let Some(port) = session.port.as_ref().filter(|_| !session.control_lost) else {
-            return;
+            return false;
         };
         let answer = tokio::select! {
             biased;
             // What is not saved yet does not wait for a player.
-            () = self.closing.cancelled() => return,
+            () = self.closing.cancelled() => return false,
             answer = timeout(PORT_ANSWERS, port.command(command)) => answer,
         };
         match answer {
-            Ok(Ok(())) => {}
+            Ok(Ok(())) => return true,
             Ok(Err(error)) => tracing::warn!(%error, "the player refused a command"),
             Err(_) => {
                 tracing::warn!("the player did not answer a command");
                 self.player_hangs = true;
             }
         }
+        false
     }
 
     // Keeping
@@ -1222,7 +1536,10 @@ impl Stage {
         let threshold = self.parts.store.settings().watched_threshold;
         let reached = self.session.as_ref().is_some_and(|session| {
             let file = &session.file;
-            !file.watched && rules::reaches_threshold(file.position, file.duration, threshold)
+            let (at, duration) = (file.position, file.duration);
+            !file.watched
+                && (rules::reaches_threshold(at, duration, threshold)
+                    || segments::in_late_outro(&file.skips.fitting, at, duration))
         });
         if reached {
             self.mark_watched().await;
@@ -1297,7 +1614,9 @@ impl Stage {
         };
 
         drop(session.listing);
+        drop(session.poster);
         drop(session.file.new_links);
+        drop(session.file.skips);
         let ports = match session.phase {
             Phase::Loading(Some(work)) => {
                 end(work).await;

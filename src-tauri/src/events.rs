@@ -26,6 +26,9 @@ pub const PLAYER_STATE_EVENT: &str = "moonreel://player/state";
 /// Carries a `NextOffer`, when the countdown to the next episode starts.
 pub const NEXT_OFFER_EVENT: &str = "moonreel://player/next-offer";
 
+/// Carries a `SkipSegment`, when playing comes into one that can be skipped.
+pub const SKIP_OFFER_EVENT: &str = "moonreel://player/skip-offer";
+
 /// Carries a [`LibraryChanged`].
 pub const LIBRARY_CHANGED_EVENT: &str = "moonreel://library/changed";
 

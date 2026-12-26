@@ -25,11 +25,16 @@ moonreel-storage = { path = "../storage" }
 moonreel-tools = { path = "../tools" }
 serde.workspace = true
 serde_json.workspace = true
+souvlaki.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 ts-rs.workspace = true
+url.workspace = true
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+zbus.workspace = true
 
 [dev-dependencies]
 insta.workspace = true

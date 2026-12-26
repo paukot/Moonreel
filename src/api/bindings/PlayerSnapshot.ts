@@ -8,6 +8,7 @@ import type { Mode } from "./Mode";
 import type { NextOffer } from "./NextOffer";
 import type { PlayerState } from "./PlayerState";
 import type { QualityPref } from "./QualityPref";
+import type { SkipSegment } from "./SkipSegment";
 import type { StartAt } from "./StartAt";
 
 /**
@@ -39,7 +40,15 @@ start: StartAt,
 /**
  * The countdown to the next episode, while it runs.
  */
-next_offer: NextOffer | null, has_next: boolean, has_previous: boolean, 
+next_offer: NextOffer | null, 
+/**
+ * What can be skipped in this file, in its order. Known once its length is.
+ */
+segments: Array<SkipSegment>, 
+/**
+ * The one of them that plays and can be skipped now.
+ */
+skip_offer: SkipSegment | null, has_next: boolean, has_previous: boolean, 
 /**
  * Why the session ended. With another state than `Error`: what does not work any more.
  */

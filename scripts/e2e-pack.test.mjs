@@ -118,6 +118,19 @@ describe('the mock AniList', () => {
     expect(await (await fetch(show.coverImage.extraLarge)).text()).toBe('poster');
   });
 
+  it('knows an intro to skip in every episode, as AniSkip answers', async () => {
+    const answer = await ask('query ($id: Int) { Media(id: $id, type: ANIME) { id } }');
+    // Without MyAnimeList's number nobody is asked about a show.
+    expect((await answer.json()).data.Media.idMal).toBe(5);
+
+    const skip = await fetch(`http://${server.address}/v2/skip-times/5/2?types=op&episodeLength=0`);
+
+    expect(await skip.json()).toEqual({
+      found: true,
+      results: [{ interval: { startTime: 10, endTime: 40 }, skipType: 'op', episodeLength: 90 }],
+    });
+  });
+
   it('refuses any other query', async () => {
     expect((await ask('query { Page { media { id } } }')).status).toBe(400);
   });

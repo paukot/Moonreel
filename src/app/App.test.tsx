@@ -209,6 +209,13 @@ it('gives the host its texts once the language is known', async () => {
     'host.dialog.import': 'Import library',
     'host.dialog.library_file': 'Moonreel library',
     'host.dialog.all_files': 'All files',
+    'host.media.episode': expect.stringContaining('{{episode}}') as string,
+    'host.mpv.skip_intro': expect.stringContaining('{{key}}') as string,
+    'host.mpv.skip_outro': expect.stringContaining('{{key}}') as string,
+    'host.mpv.skip_recap': expect.stringContaining('{{key}}') as string,
+    'host.mpv.chapter_intro': 'Intro',
+    'host.mpv.chapter_outro': 'Outro',
+    'host.mpv.chapter_recap': 'Recap',
   };
   await waitFor(() => expect(sent).toHaveBeenCalledWith({ map }));
 });

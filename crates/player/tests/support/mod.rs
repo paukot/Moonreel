@@ -5,7 +5,7 @@
 //! write down what they were asked.
 
 use std::collections::{HashMap, VecDeque};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -17,13 +17,15 @@ use moonreel_common::ids::{
 use moonreel_engine::{
     Engine, EngineError, EngineHealth, EngineStatus, Resolved, SearchOpts, WantedShow,
 };
+use moonreel_player::media_controls::{MediaKey, MediaKeys, MediaPort, NowPlaying};
 use moonreel_player::port::{Media, PlayerPort, PortCommand, PortError, PortEvent, PortEvents};
 use moonreel_player::{
     BackendInfo, Capabilities, PlaybackRequest, Player, PlayerCommand, PlayerEvent, PlayerParts,
-    PlayerSnapshot, PlayerState, SessionStore, Sitting, StartAt, Unavailable, backend_name,
+    PlayerSnapshot, PlayerState, SessionStore, ShowExtras, Sitting, StartAt, Unavailable,
+    backend_name,
 };
 use moonreel_storage::settings::{Backend, Settings, SettingsDefaults};
-use moonreel_storage::{EpisodeProgress, Position};
+use moonreel_storage::{EpisodeProgress, Position, SegmentKind, StoredSegment};
 use tokio::sync::{mpsc, watch};
 
 pub const SHOW: AnilistId = AnilistId(7);
@@ -333,7 +335,80 @@ impl SessionStore for FakeStore {
     }
 }
 
+#[derive(Default)]
+pub struct ExtrasState {
+    /// By episode.
+    pub segments: HashMap<String, Vec<StoredSegment>>,
+    /// The answer to a question that names the length of the file, where it is another one.
+    pub measured: HashMap<String, Vec<StoredSegment>>,
+    /// Each question, as "7 2", or "7 2 of 100" with the length of the file.
+    pub asked: Vec<String>,
+    /// Answers wait until this is false.
+    pub hangs: watch::Sender<bool>,
+    pub poster: Option<PathBuf>,
+}
+
+#[derive(Default)]
+pub struct FakeExtras(pub Mutex<ExtrasState>);
+
+#[async_trait]
+impl ShowExtras for FakeExtras {
+    async fn skip_times(
+        &self,
+        show: AnilistId,
+        episode: &EpisodeNumber,
+        duration: Option<f64>,
+    ) -> Vec<StoredSegment> {
+        let (answer, mut hangs) = {
+            let mut state = self.0.lock().unwrap();
+            let length = duration.map(|of| format!(" of {of}")).unwrap_or_default();
+            state
+                .asked
+                .push(format!("{} {}{length}", show.0, episode.0));
+            let measured = duration.and_then(|_| state.measured.get(&episode.0));
+            let answer = measured.or_else(|| state.segments.get(&episode.0));
+            let answer = answer.cloned().unwrap_or_default();
+            (answer, state.hangs.subscribe())
+        };
+        // Fails only without the stage, and then nobody waits.
+        drop(hangs.wait_for(|hangs| !hangs).await);
+        answer
+    }
+
+    async fn poster(&self, _: AnilistId) -> Option<PathBuf> {
+        self.0.lock().unwrap().poster.clone()
+    }
+}
+
+#[derive(Default)]
+pub struct FakeMedia {
+    pub shown: Mutex<Vec<Option<NowPlaying>>>,
+    keys: Mutex<Option<MediaKeys>>,
+}
+
+impl MediaPort for FakeMedia {
+    fn listen(&self, keys: MediaKeys) {
+        *self.keys.lock().unwrap() = Some(keys);
+    }
+
+    fn show(&self, now: Option<NowPlaying>) {
+        self.shown.lock().unwrap().push(now);
+    }
+}
+
+/// Times of a file of a hundred seconds, which is what the player of the stage has.
+pub fn segment(kind: SegmentKind, start: f64, end: f64) -> StoredSegment {
+    StoredSegment {
+        kind,
+        start,
+        end,
+        episode_length: 100.0,
+    }
+}
+
 pub struct Stage {
+    pub extras: Arc<FakeExtras>,
+    pub media: Arc<FakeMedia>,
     pub player: Player,
     pub engine: Arc<FakeEngine>,
     pub ports: Vec<Arc<FakePort>>,
@@ -378,12 +453,18 @@ impl Stage {
             refuses_a_mark: Mutex::default(),
             written: Mutex::default(),
         });
+        let extras = Arc::new(FakeExtras::default());
+        let media = Arc::new(FakeMedia::default());
         let (player, told) = Player::start(PlayerParts {
             engine: engine.clone(),
             ports: ports.iter().map(|port| port.clone() as _).collect(),
             store: store.clone(),
+            extras: extras.clone(),
+            media: media.clone(),
         });
         Self {
+            extras,
+            media,
             player,
             engine,
             ports,
@@ -482,6 +563,34 @@ impl Stage {
         self.player.play(request);
         self.settle().await;
         self.loaded().await;
+    }
+
+    pub fn extras(&self) -> MutexGuard<'_, ExtrasState> {
+        self.extras.0.lock().unwrap()
+    }
+
+    pub fn knows(&self, episode: &str, segments: &[StoredSegment]) {
+        self.extras()
+            .segments
+            .insert(episode.into(), segments.to_vec());
+    }
+
+    /// What the system shows now.
+    pub fn shown(&self) -> Option<NowPlaying> {
+        self.media.shown.lock().unwrap().last().cloned().flatten()
+    }
+
+    pub async fn press(&self, key: MediaKey) {
+        let keys = self.media.keys.lock().unwrap().clone().unwrap();
+        keys(key);
+        self.settle().await;
+    }
+
+    /// A jump in the player, whoever asked for it.
+    pub async fn jumps(&self, to: f64) {
+        self.event(PortEvent::Seeking).await;
+        self.event(PortEvent::Position(to)).await;
+        self.event(PortEvent::Seeked(to)).await;
     }
 
     /// The player has loaded the file it was last given.

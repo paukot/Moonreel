@@ -17,6 +17,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use moonreel_common::host_text;
+use moonreel_storage::SegmentKind;
 use moonreel_storage::settings::{Backend, SettingsStore};
 use moonreel_tools::discovery::{Discovery, Tool, ToolState};
 use moonreel_tools::process::{Processes, Program, Running};
@@ -26,10 +27,11 @@ use tokio::time::{Instant, interval, sleep, timeout};
 use tokio_util::task::AbortOnDropHandle;
 
 use self::client::{AskError, Client};
-use self::follower::{CANCEL_NEXT, NEXT, OBSERVED};
+use self::follower::{CANCEL_NEXT, NEXT, OBSERVED, SKIP};
 use self::keys::Binding;
 use crate::args::{mpv_command_line, mpv_options};
 use crate::port::{Media, PlayerPort, PortCommand, PortError, PortEvents};
+use crate::segments::{BySort, SkipSegment};
 use crate::types::{BackendInfo, Capabilities, NextOffer, Unavailable};
 
 const SOCKET_APPEARS: Duration = Duration::from_secs(5);
@@ -42,6 +44,10 @@ const IDLE: Duration = Duration::from_secs(10 * 60);
 /// The key of the countdown's text (docs/14-i18n-and-accessibility.md, Strings used outside
 /// the page).
 const COUNTDOWN_TEXT: &str = "host.mpv.next_countdown";
+/// For how long mpv shows that a segment can be skipped, in milliseconds.
+const HINT: u32 = 5000;
+/// A chapter that begins this soon after a segment ends takes the place of the empty one.
+const TOUCHES: f64 = 0.5;
 
 pub struct MpvParts {
     pub discovery: Arc<Discovery>,
@@ -61,18 +67,36 @@ pub struct MpvSettings {
     pub extra_args: Vec<String>,
     pub key_next: String,
     pub key_cancel_next: String,
+    pub key_skip: String,
     /// The translated countdown. None until a page has sent its texts, and then none is shown.
     pub countdown: Option<String>,
+    /// The translated offers to skip, as the countdown.
+    pub hints: BySort<Option<String>>,
+    /// The translated names of the chapters that segments are written as.
+    pub chapter_names: BySort<Option<String>>,
 }
 
 impl MpvSettings {
     pub fn of(store: &SettingsStore) -> Self {
         let settings = store.current();
+        let texts = &store.internal().host_strings;
+        let text = |key: &str| texts.get(key).cloned();
         Self {
             extra_args: settings.mpv_extra_args.clone(),
             key_next: settings.mpv_key_next.clone(),
             key_cancel_next: settings.mpv_key_cancel_next.clone(),
-            countdown: store.internal().host_strings.get(COUNTDOWN_TEXT).cloned(),
+            key_skip: settings.mpv_key_skip.clone(),
+            countdown: text(COUNTDOWN_TEXT),
+            hints: BySort {
+                intro: text("host.mpv.skip_intro"),
+                outro: text("host.mpv.skip_outro"),
+                recap: text("host.mpv.skip_recap"),
+            },
+            chapter_names: BySort {
+                intro: text("host.mpv.chapter_intro"),
+                outro: text("host.mpv.chapter_outro"),
+                recap: text("host.mpv.chapter_recap"),
+            },
         }
     }
 }
@@ -110,6 +134,9 @@ struct Instance {
     /// The values mpv had at its start, which are the user's own.
     users_own: HashMap<&'static str, Value>,
     next_key: Option<Binding>,
+    skip_key: Option<Binding>,
+    /// Whether an offer to skip may still be on the screen.
+    hint_shown: bool,
     countdown: Option<Countdown>,
     /// Quits mpv when nothing has played for a while.
     idle: Option<AbortOnDropHandle<()>>,
@@ -162,6 +189,8 @@ impl Mpv {
             _socket: socket,
             users_own: HashMap::new(),
             next_key: None,
+            skip_key: None,
+            hint_shown: false,
             countdown: None,
             idle: None,
         })
@@ -257,6 +286,10 @@ impl Instance {
         if self.next_key.is_none() {
             self.next_key = Binding::new(&self.client, &settings.key_next, NEXT).await;
         }
+        if self.skip_key.is_none() {
+            self.skip_key = Binding::new(&self.client, &settings.key_skip, SKIP).await;
+        }
+        self.hint_shown = false;
 
         // Named, because the places of the arguments differ between versions of mpv.
         let load: Map<String, Value> = options
@@ -316,11 +349,30 @@ impl Instance {
         drop(self.client.ask(json!(["show-text", "", 1])).await);
     }
 
+    async fn offer_to_skip(&mut self, kind: Option<SegmentKind>, settings: &MpvSettings) {
+        let hint = kind.and_then(|kind| settings.hints.of(kind).as_deref());
+        let show = match hint {
+            Some(hint) => {
+                let values = [("key", settings.key_skip.as_str())];
+                json!(["show-text", host_text::fill(hint, &values), HINT])
+            }
+            None if self.hint_shown => json!(["show-text", "", 1]),
+            None => return,
+        };
+        self.hint_shown = hint.is_some();
+        // Fails only without mpv, and then there is no text either.
+        drop(self.client.ask(show).await);
+    }
+
     /// Takes the file and the window away. False when mpv itself has to go.
     async fn put_away(&mut self) -> bool {
         self.client.forget();
         let closed = async {
             self.end_countdown().await;
+            // In the reverse order of taking them: they may be one and the same key.
+            if let Some(key) = self.skip_key.take() {
+                key.give_back(&self.client).await;
+            }
             if let Some(key) = self.next_key.take() {
                 key.give_back(&self.client).await;
             }
@@ -358,6 +410,23 @@ impl Instance {
             tracing::warn!("mpv did not quit");
         }
     }
+}
+
+/// A chapter for each segment, and one without a name where no other begins at its end.
+fn chapters(segments: &[SkipSegment], names: &BySort<Option<String>>) -> Value {
+    let chapter = |time: f64, title: &str| json!({ "time": time, "title": title });
+    let mut list = Vec::new();
+    for (place, segment) in segments.iter().enumerate() {
+        let name = names.of(segment.kind).as_deref().unwrap_or_default();
+        list.push(chapter(segment.start, name));
+        let is_followed = segments
+            .get(place + 1)
+            .is_some_and(|next| next.start - segment.end < TOUCHES);
+        if !is_followed {
+            list.push(chapter(segment.end, ""));
+        }
+    }
+    list.into()
 }
 
 /// Shows the text once a second, with what is left.
@@ -490,6 +559,15 @@ impl PlayerPort for Mpv {
             PortCommand::Countdown(None) => {
                 mpv.end_countdown().await;
                 return Ok(());
+            }
+            PortCommand::SkipOffer(kind) => {
+                let settings = (self.parts.settings)();
+                mpv.offer_to_skip(kind, &settings).await;
+                return Ok(());
+            }
+            PortCommand::Chapters(segments) => {
+                let names = (self.parts.settings)().chapter_names;
+                set("chapter-list", chapters(&segments, &names))
             }
             PortCommand::Unload => {
                 mpv.client.unload();

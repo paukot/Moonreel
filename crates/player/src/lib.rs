@@ -5,14 +5,18 @@
 
 pub mod args;
 mod error;
+mod extras;
+pub mod media_controls;
 pub mod mpv;
 pub mod port;
 mod progress;
 pub mod rules;
+pub mod segments;
 mod session;
 mod types;
 
 pub use error::PlayerError;
+pub use extras::ShowExtras;
 pub use progress::{Progress, SessionStore, Sitting};
 pub use session::{Player, PlayerParts};
 pub use types::{

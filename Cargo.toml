@@ -25,6 +25,8 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "que
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.11"
+# The system's media keys. Its default D-Bus back end would bring a second D-Bus library.
+souvlaki = { version = "0.9", default-features = false, features = ["use_zbus"] }
 sqlx = { version = "0.9", default-features = false, features = ["sqlite-bundled", "runtime-tokio", "derive"] }
 strsim = "0.11"
 tauri = "2.13"
@@ -45,6 +47,8 @@ unicode-normalization = "0.1"
 url = "2.5"
 which = "8.0"
 wiremock = "0.6"
+# Only to ask for the session bus before `souvlaki` does, which cannot say that there is none.
+zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

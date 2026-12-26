@@ -4,10 +4,12 @@
 
 use moonreel_common::ids::{EpisodeNumber, MalId};
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use crate::{Database, StorageError};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
 #[serde(rename_all = "snake_case")]
 pub enum SegmentKind {
     Op,

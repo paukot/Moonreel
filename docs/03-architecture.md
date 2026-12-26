@@ -197,8 +197,10 @@ the Tauri updater plugin, wired in the host. Detail:
 ### host (`src-tauri`, crate `moonreel-desktop`)
 
 Glue only: registers commands, holds `AppState`, forwards module events to the WebView,
-owns the window, tray, deep links, single-instance lock, gamepad polling, OS media
-controls and sleep inhibition. No business rules live here, and no crate in `crates/`
+owns the window, tray, deep links, single-instance lock, gamepad polling and sleep
+inhibition. The media controls of the OS are part of `player`
+([05](05-player.md#os-media-controls)); the host only hands it the window's handle, which
+Windows needs. No business rules live here, and no crate in `crates/`
 depends on `tauri` ([G51](17-decisions.md)).
 
 ## Core types (`crates/common`)

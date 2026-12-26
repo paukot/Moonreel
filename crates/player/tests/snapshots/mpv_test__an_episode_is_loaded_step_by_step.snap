@@ -47,4 +47,7 @@ started ["--fs","--idle=yes","--force-window=immediate","--keep-open=no","--no-t
 ["get_property","input-bindings"]
 ["keybind","Shift+n","script-message moonreel next"]
 ["get_property","input-bindings"]
+["get_property","input-bindings"]
+["keybind","TAB","script-message moonreel skip"]
+["get_property","input-bindings"]
 {"flags":"replace","name":"loadfile","options":{"demuxer-lavf-format":"hls"},"url":"https://example.invalid/plays"}

@@ -56,8 +56,8 @@ is `detail` in errors and log lines.
 
 ### Strings used outside the page
 
-The tray menu, OS notifications, native dialog titles and mpv's `show-text` hints are
-created by Rust, sometimes while the page is not loaded. On start and on every language
+The tray menu, OS notifications, native dialog titles, mpv's `show-text` hints and chapter
+names and the episode's line in the OS media controls are created by Rust, sometimes while the page is not loaded. On start and on every language
 change the page sends the host a small map of those strings
 (`app_set_host_strings(map)`); the host keeps it in memory and in the setting
 `ui.host_strings`, so it is available before the page loads next time. The keys are the

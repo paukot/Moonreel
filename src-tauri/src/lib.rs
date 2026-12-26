@@ -169,6 +169,7 @@ fn start(app: &mut App) -> tauri::Result<()> {
     report_the_connection(app.handle());
     tidy_the_catalog(app.handle().clone());
     let state = app.state::<AppState>();
+    let media = told.as_ref().map(|told| told.media.clone());
     if let (Ok(engine), Ok(player), Some(told)) = (state.engine(), state.player(), told) {
         engine::forward_events(app.handle(), engine);
         player::forward_events(app.handle(), player, told.player);
@@ -180,7 +181,10 @@ fn start(app: &mut App) -> tauri::Result<()> {
     // function runs, and a page must not call a command before the state is there.
     let windows = app.config().app.windows.clone();
     for window in &windows {
-        WebviewWindowBuilder::from_config(app.handle(), window)?.build()?;
+        let window = WebviewWindowBuilder::from_config(app.handle(), window)?.build()?;
+        if let Some(media) = &media {
+            player::give_window(media, &window);
+        }
     }
     Ok(())
 }

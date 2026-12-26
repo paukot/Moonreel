@@ -99,8 +99,10 @@ mod fake {
         fn answer(&mut self, request: &Value, data: &Value) -> io::Result<()> {
             let id = &request["request_id"];
             let answer = json!({ "request_id": id, "error": "success", "data": data });
-            if request["command"][0] == "show-text" && !std::mem::replace(&mut self.has_held, true)
-            {
+            // The first text of a countdown, which lasts 1500 ms.
+            let is_countdown =
+                request["command"][0] == "show-text" && request["command"][2] == 1500;
+            if is_countdown && !std::mem::replace(&mut self.has_held, true) {
                 self.held = Some(answer);
                 return Ok(());
             }
@@ -235,6 +237,7 @@ mod fake {
                     for args in [
                         ["other", "next"],
                         ["moonreel", "next"],
+                        ["moonreel", "skip"],
                         ["moonreel", "cancel-next"],
                     ] {
                         self.send(&json!({ "event": "client-message", "args": args }))?;

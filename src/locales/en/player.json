@@ -31,6 +31,19 @@
     "times": "{{speed}}×",
     "episodes": "Episodes"
   },
+  "skip": {
+    "intro": "Skip intro",
+    "outro": "Skip outro",
+    "recap": "Skip recap",
+    "offered_intro": "The intro can be skipped.",
+    "offered_outro": "The outro can be skipped.",
+    "offered_recap": "The recap can be skipped."
+  },
+  "marks": {
+    "intro": "Intro from {{start}} to {{end}}.",
+    "outro": "Outro from {{start}} to {{end}}.",
+    "recap": "Recap from {{start}} to {{end}}."
+  },
   "resume": {
     "title": "{{show}} · Episode {{episode}}",
     "question": "Resume from {{time}}?",

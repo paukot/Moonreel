@@ -3,8 +3,8 @@
 // Writes a made-up engine pack for an `e2e` build of the app (docs/15-testing.md,
 // End-to-end): a fake script of engine/fixtures/, the real bridge and a pack.json with fresh
 // checksums. For `ok` it also makes a clip and a poster and serves them until stopped, and
-// with them a mock AniList that knows one thing: the answer to the query of a show page.
-// Nothing here reaches the network.
+// with them a mock AniList that knows the answer to the query of a show page, and answers as AniSkip
+// with an intro in every episode. Nothing here reaches the network.
 //
 //   node scripts/e2e-pack.mjs <scenario> [folder]
 import { spawnSync } from 'node:child_process';
@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const CLIP_SECONDS = 90;
+const INTRO = { interval: { startTime: 10, endTime: 40 }, skipType: 'op', episodeLength: CLIP_SECONDS };
 const FIXTURES = 'engine/fixtures/fake-ani-cli';
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -73,7 +74,7 @@ function range(header, size) {
 /** A show as AniList answers the query of its page, whichever show is asked for. */
 const media = (id, posterUrl) => ({
   id,
-  idMal: null,
+  idMal: id,
   title: { romaji: 'Tou no Akari', english: 'The Light in the Tower', native: null },
   synonyms: [],
   format: 'TV',
@@ -109,6 +110,12 @@ function graphql(request, response, posterUrl) {
   });
 }
 
+/** The mock AniSkip, which the same server stands in for. */
+function skipTimes(response) {
+  const answer = JSON.stringify({ found: true, results: [INTRO] });
+  response.writeHead(200, { 'content-type': 'application/json' }).end(answer);
+}
+
 /**
  * Serves the clip on 127.0.0.1, in parts too: a player seeks by asking for one. With a
  * poster, the server is the mock AniList as well.
@@ -118,6 +125,10 @@ export async function serveClip(file, poster) {
     const here = `http://127.0.0.1:${server.address().port}`;
     if (poster && request.url === '/graphql' && request.method === 'POST') {
       graphql(request, response, `${here}/poster.png`);
+      return;
+    }
+    if (poster && request.url.startsWith('/v2/skip-times/')) {
+      skipTimes(response);
       return;
     }
     if (poster && request.url === '/poster.png') {

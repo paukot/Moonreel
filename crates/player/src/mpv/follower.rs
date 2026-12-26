@@ -15,6 +15,7 @@ use crate::port::PortEvent;
 pub const SENDER: &str = "moonreel";
 pub const NEXT: &str = "next";
 pub const CANCEL_NEXT: &str = "cancel-next";
+pub const SKIP: &str = "skip";
 
 /// The properties this reads.
 pub const OBSERVED: [&str; 9] = [
@@ -75,7 +76,10 @@ impl Follower {
             "start-file" if is_ours => self.started = true,
             "end-file" if is_ours => self.on_end(event),
             "file-loaded" if self.started => self.tell(PortEvent::Loaded),
-            "seek" if self.started => self.seeking = self.shown,
+            "seek" if self.started && self.shown => {
+                self.seeking = true;
+                self.tell(PortEvent::Seeking);
+            }
             "playback-restart" if self.started => {
                 self.shown = true;
                 if std::mem::take(&mut self.seeking) {
@@ -90,6 +94,7 @@ impl Follower {
                 match event["args"][1].as_str().unwrap_or_default() {
                     NEXT => self.tell(PortEvent::NextPressed),
                     CANCEL_NEXT => self.tell(PortEvent::CancelNextPressed),
+                    SKIP => self.tell(PortEvent::SkipPressed),
                     _ => {}
                 }
             }

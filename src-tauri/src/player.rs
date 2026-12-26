@@ -6,20 +6,25 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use moonreel_engine::service::EngineService;
+use moonreel_player::media_controls::SystemMedia;
 use moonreel_player::mpv::{Mpv, MpvParts, MpvSettings};
-use moonreel_player::{Player, PlayerEvent, PlayerParts, Progress};
+use moonreel_player::{Player, PlayerEvent, PlayerParts, Progress, ShowExtras};
 use moonreel_storage::settings::SettingsStore;
 use moonreel_storage::{AnicliHistory, Database};
 use moonreel_tools::discovery::Discovery;
 use moonreel_tools::process::Processes;
 use moonreel_tools::users_env::users_env;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, WebviewWindow};
 use tokio::sync::mpsc;
 
 use crate::engine::forward;
 use crate::events::{
-    LIBRARY_CHANGED_EVENT, LibraryChanged, NEXT_OFFER_EVENT, PLAYER_STATE_EVENT, TOAST_EVENT,
+    LIBRARY_CHANGED_EVENT, LibraryChanged, NEXT_OFFER_EVENT, PLAYER_STATE_EVENT, SKIP_OFFER_EVENT,
+    TOAST_EVENT,
 };
+
+/// The key of the episode's line in the media controls of the system.
+const EPISODE_TEXT: &str = "host.media.episode";
 
 /// What the player tells besides its snapshots.
 pub type Events = mpsc::UnboundedReceiver<PlayerEvent>;
@@ -30,16 +35,32 @@ pub struct Places {
     pub sockets: PathBuf,
 }
 
-pub fn start(
-    engine: Arc<EngineService>,
-    discovery: Arc<Discovery>,
-    processes: Processes,
-    database: Database,
-    settings: Arc<SettingsStore>,
-    history: Arc<AnicliHistory>,
-    places: Places,
-) -> (Player, Events) {
+/// The modules that the player stands on.
+pub struct Modules {
+    pub engine: Arc<EngineService>,
+    pub discovery: Arc<Discovery>,
+    pub processes: Processes,
+    pub database: Database,
+    pub settings: Arc<SettingsStore>,
+    pub history: Arc<AnicliHistory>,
+    pub extras: Arc<dyn ShowExtras>,
+}
+
+pub fn start(modules: Modules, places: Places) -> (Player, Events, Arc<SystemMedia>) {
+    let Modules {
+        engine,
+        discovery,
+        processes,
+        database,
+        settings,
+        history,
+        extras,
+    } = modules;
     let for_mpv = settings.clone();
+    let texts = settings.clone();
+    let media = Arc::new(SystemMedia::new(move || {
+        texts.internal().host_strings.get(EPISODE_TEXT).cloned()
+    }));
     let mpv = Mpv::new(MpvParts {
         discovery,
         processes,
@@ -48,7 +69,7 @@ pub fn start(
         sockets: places.sockets,
         settings: Box::new(move || MpvSettings::of(&for_mpv)),
     });
-    Player::start(PlayerParts {
+    let (player, told) = Player::start(PlayerParts {
         engine,
         ports: vec![Arc::new(mpv)],
         store: Arc::new(Progress {
@@ -56,7 +77,22 @@ pub fn start(
             settings,
             history,
         }),
-    })
+        extras,
+        media: media.clone(),
+    });
+    (player, told, media)
+}
+
+/// Windows shows its media controls for a window, and wants to know which.
+pub fn give_window(media: &SystemMedia, window: &WebviewWindow) {
+    #[cfg(windows)]
+    match window.hwnd() {
+        Ok(handle) => media.set_window(handle.0 as isize),
+        Err(error) => tracing::warn!(%error, "the window has no handle"),
+    }
+    // Elsewhere they are tied to no window.
+    #[cfg(not(windows))]
+    let _ = (media, window);
 }
 
 /// The events of the player (docs/03-architecture.md, Events).
@@ -72,6 +108,7 @@ pub fn forward_events(app: &AppHandle, player: &Player, mut told: Events) {
         while let Some(event) = told.recv().await {
             let _ = match event {
                 PlayerEvent::NextOffer(offer) => second.emit(NEXT_OFFER_EVENT, offer),
+                PlayerEvent::SkipOffer(segment) => second.emit(SKIP_OFFER_EVENT, segment),
                 PlayerEvent::LibraryChanged(anilist_id) => {
                     let changed = LibraryChanged {
                         anilist_id: Some(anilist_id),

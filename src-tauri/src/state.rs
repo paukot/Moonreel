@@ -10,6 +10,7 @@ use moonreel_common::ids::AnilistId;
 use moonreel_engine::service::EngineService;
 use moonreel_engine::{Engine, EngineError, EngineStatus};
 use moonreel_player::Player;
+use moonreel_player::media_controls::SystemMedia;
 use moonreel_storage::settings::{Settings, SettingsDefaults, SettingsStore};
 use moonreel_storage::{AnicliHistory, Database, StorageError};
 use moonreel_tools::discovery::Discovery;
@@ -55,6 +56,8 @@ struct Services {
 pub struct Told {
     pub player: player::Events,
     pub changes: Changes,
+    /// The player has it. The start gives it the window.
+    pub media: Arc<SystemMedia>,
 }
 
 enum Storage {
@@ -169,15 +172,16 @@ impl AppState {
             overrides,
         )
         .await?;
-        let (player, events) = player::start(
-            engine.clone(),
-            discovery.clone(),
+        let modules = player::Modules {
+            engine: engine.clone(),
+            discovery: discovery.clone(),
             processes,
             database,
             settings,
             history,
-            for_player,
-        );
+            extras: identity.clone(),
+        };
+        let (player, events, media) = player::start(modules, for_player);
         let player = Arc::new(player);
         identity.join(&engine, &player);
         let services = Services {
@@ -189,6 +193,7 @@ impl AppState {
         let told = Told {
             player: events,
             changes,
+            media,
         };
         Ok((services, told))
     }

@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 use ts_rs::TS;
 
+use crate::segments::SkipSegment;
+
 #[derive(Debug, Clone, PartialEq, Deserialize, TS)]
 #[ts(export)]
 pub struct PlaybackRequest {
@@ -51,6 +53,8 @@ pub enum PlayerCommand {
     SetSubtitleScale(f64),
     SetAudioDelay(f64),
     SetQuality(QualityPref),
+    /// To the end of the segment that is on offer.
+    SkipSegment,
     Next,
     Previous,
     Replay,
@@ -125,6 +129,10 @@ pub struct PlayerSnapshot {
     pub start: StartAt,
     /// The countdown to the next episode, while it runs.
     pub next_offer: Option<NextOffer>,
+    /// What can be skipped in this file, in its order. Known once its length is.
+    pub segments: Vec<SkipSegment>,
+    /// The one of them that plays and can be skipped now.
+    pub skip_offer: Option<SkipSegment>,
     /// When it ends, for the seconds that are left whenever the snapshot is read.
     #[serde(skip)]
     #[ts(skip)]
@@ -179,6 +187,8 @@ pub struct NextOffer {
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlayerEvent {
     NextOffer(NextOffer),
+    /// Playback has entered a segment that can be skipped.
+    SkipOffer(SkipSegment),
     /// Stored progress has changed. Not raised for the position saved every few seconds.
     LibraryChanged(AnilistId),
     Toast(Toast),

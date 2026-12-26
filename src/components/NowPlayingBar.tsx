@@ -2,12 +2,14 @@
 // The whole interface of an external player (docs/02, External playback). It draws a session
 // and says what was asked for; whoever owns the session does it.
 import { CircleAlert, Ellipsis, Pause, Play, SkipBack, SkipForward, Square, Volume2, VolumeX, X } from 'lucide-react';
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { EpisodeNumber } from '../api/bindings/EpisodeNumber';
 import type { Mode } from '../api/bindings/Mode';
 import type { PlayerCommand } from '../api/bindings/PlayerCommand';
 import type { PlayerSnapshot } from '../api/bindings/PlayerSnapshot';
+import type { SegmentKind } from '../api/bindings/SegmentKind';
 import { errorText } from '../app/errorText';
 import { clockTime, spokenTime } from '../features/time';
 import { Button } from './ui/Button';
@@ -17,8 +19,22 @@ import { Popover, PopoverClose } from './ui/Popover';
 import { RadioGroup } from './ui/RadioGroup';
 import { Slider } from './ui/Slider';
 import { Spinner } from './ui/Spinner';
+import { useFocusAfter } from './useHeldFocus';
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+// Each key in full: `i18n:check` finds only what is written out.
+const INTRO = { skip: 'skip.intro', offered: 'skip.offered_intro', mark: 'marks.intro' } as const;
+const OUTRO = { skip: 'skip.outro', offered: 'skip.offered_outro', mark: 'marks.outro' } as const;
+const RECAP = { skip: 'skip.recap', offered: 'skip.offered_recap', mark: 'marks.recap' } as const;
+/** What is said of each kind of segment, to a user who knows three sorts of them. */
+const WORDS = {
+  op: INTRO,
+  mixed_op: INTRO,
+  ed: OUTRO,
+  mixed_ed: OUTRO,
+  recap: RECAP,
+} satisfies Record<SegmentKind, unknown>;
 
 export interface NowPlayingBarProps {
   snapshot: PlayerSnapshot;
@@ -40,9 +56,14 @@ export interface NowPlayingBarProps {
 export function NowPlayingBar(props: NowPlayingBarProps) {
   const { t } = useTranslation(['player', 'show', 'common']);
   const { snapshot, offer } = props;
+  const section = useRef<HTMLElement>(null);
+  // Controls come and go with the session. The focus one of them takes along stays in the bar.
+  const holding = useFocusAfter(() => section.current?.querySelector<HTMLElement>('[data-takes-focus]'));
 
   return (
     <section
+      ref={section}
+      {...holding}
       // Toasts keep clear of it.
       data-now-playing=""
       aria-label={t('bar.label')}
@@ -64,7 +85,9 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
           <Title {...props} />
           <p className="min-w-0 flex-1 text-end">{t('bar.next_in', { ...offer })}</p>
           {/* Not the gold one: the screen above has its own. */}
-          <Button onClick={() => props.onCommand('next')}>{t('bar.play_now')}</Button>
+          <Button data-takes-focus="" onClick={() => props.onCommand('next')}>
+            {t('bar.play_now')}
+          </Button>
           <Button variant="ghost" onClick={() => props.onCommand('cancel_auto_next')}>
             {t('common:cancel')}
           </Button>
@@ -121,6 +144,11 @@ function Controls(props: NowPlayingBarProps) {
       {capabilities.seek && duration !== null ? (
         <Slider
           label={t('bar.seek')}
+          marks={snapshot.segments.map(({ kind, start, end }) => ({
+            start,
+            end,
+            label: t(WORDS[kind].mark, { start: spokenTime(start), end: spokenTime(end) }),
+          }))}
           className="min-w-24 flex-1"
           value={Math.min(position, duration)}
           max={duration}
@@ -139,6 +167,7 @@ function Controls(props: NowPlayingBarProps) {
           onClick={() => onCommand('previous')}
         />
         <IconButton
+          data-takes-focus=""
           label={t(snapshot.paused ? 'bar.play' : 'bar.pause')}
           icon={snapshot.paused ? <Play /> : <Pause />}
           onClick={() => onCommand('toggle_pause')}
@@ -158,7 +187,16 @@ function Controls(props: NowPlayingBarProps) {
           )}
         </p>
       )}
+      {/* There before there is anything to say, or it would not be said. */}
+      <p role="status" className="sr-only">
+        {snapshot.skip_offer && t(WORDS[snapshot.skip_offer.kind].offered)}
+      </p>
       <div className="ms-auto flex items-center">
+        {snapshot.skip_offer && (
+          <Button className="me-2" onClick={() => onCommand('skip_segment')}>
+            {t(WORDS[snapshot.skip_offer.kind].skip)}
+          </Button>
+        )}
         <Popover label={t('more.label')} trigger={<IconButton label={t('more.label')} icon={<Ellipsis />} />}>
           <More {...props} />
         </Popover>
@@ -175,9 +213,17 @@ function More({ snapshot, onCommand, onEpisodes }: NowPlayingBarProps) {
   const { t } = useTranslation('player');
   const { capabilities } = snapshot;
   const qualities = snapshot.qualities.filter(height);
+  const box = useRef<HTMLDivElement>(null);
+  // The offer can end while the menu is open, and the menu stays open.
+  const holding = useFocusAfter(() => box.current?.querySelector<HTMLElement>('button, input'));
 
   return (
-    <>
+    <div ref={box} className="contents" {...holding}>
+      {snapshot.skip_offer && (
+        <PopoverClose>
+          <Button onClick={() => onCommand('skip_segment')}>{t(WORDS[snapshot.skip_offer.kind].skip)}</Button>
+        </PopoverClose>
+      )}
       {capabilities.volume && (
         <div className="flex items-center gap-2">
           <IconButton
@@ -224,7 +270,7 @@ function More({ snapshot, onCommand, onEpisodes }: NowPlayingBarProps) {
       <PopoverClose>
         <Button onClick={onEpisodes}>{t('more.episodes')}</Button>
       </PopoverClose>
-    </>
+    </div>
   );
 }
 
