@@ -285,3 +285,35 @@ it('moves what was watched along in the browser without a host', async () => {
   const list = await screen.findByRole('list', { name: 'Episodes' });
   await waitFor(() => expect(within(list).getAllByRole('listitem')[0].textContent).toContain('Watched'));
 });
+
+/** The catalog answers for the first show, without an address the first `unaddressed` times. */
+function learning(unaddressed: number) {
+  const known = catalogFixture({ anilist: 1 });
+  const read = vi.fn(() =>
+    read.mock.calls.length > unaddressed ? known : { ...known, source_ref: null, source_title: null },
+  );
+  return read;
+}
+
+it('reads the show again once its episodes are listed, when no address was stored before', async () => {
+  const read = learning(1);
+  const { user } = open('/show/1', { catalog_show: read });
+  await screen.findByRole('list', { name: 'Episodes' });
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+
+  const inside = await fromTheMenu(user);
+  expect(within(inside).getByText('The source calls it')).toBeTruthy();
+  const entry = within(inside).getByRole('radio', { name: 'Pick a different AniList entry' });
+  expect(entry.hasAttribute('disabled') || entry.getAttribute('aria-disabled') === 'true').toBe(false);
+});
+
+it('reads it only once more when there is still no address', async () => {
+  const read = learning(Infinity);
+  const { user } = open('/show/1', { catalog_show: read });
+  await screen.findByRole('list', { name: 'Episodes' });
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+
+  // A loop of reads would go on while the dialog is opened.
+  await fromTheMenu(user);
+  expect(read).toHaveBeenCalledTimes(2);
+});

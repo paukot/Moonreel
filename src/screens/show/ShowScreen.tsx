@@ -123,6 +123,15 @@ function Show({ show }: { show: WantedShow }) {
   }, [id, wrongShow]);
   const actions = useShowActions(show);
   const loaded = episodes.data !== undefined;
+  // Listing them may have needed a search for the show's address, which nothing tells of. The
+  // show is read again for it once, as one may have none.
+  const unaddressed = loaded && catalog.data?.source_ref === null;
+  const reread = useRef(false);
+  useEffect(() => {
+    if (!unaddressed || reread.current) return;
+    reread.current = true;
+    void client.invalidateQueries({ queryKey: ['catalog_show', id] });
+  }, [unaddressed, client, id]);
   // "Episodes" of the player's menu leads here, and each press is a visit of its own.
   useEffect(() => {
     if (toEpisodes && loaded) list.current?.scrollIntoView?.({ block: 'start' });
