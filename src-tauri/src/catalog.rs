@@ -65,14 +65,17 @@ impl Server {
     }
 }
 
-/// An `e2e` build asks the mock server it was given, or nobody: it never reaches AniList.
+/// An `e2e` build asks the mock server it was given, and only beside a data folder of its own,
+/// so that no made-up answer reaches a user's database. Without both it has no client and asks
+/// nobody. Pictures come from the addresses in that database, and the mock's client would take
+/// the real hosts too, should a row name one.
 #[cfg(feature = "e2e")]
 struct Server(Option<std::net::SocketAddr>);
 
 #[cfg(feature = "e2e")]
 impl Server {
     fn of_this_run(overrides: &Overrides) -> Self {
-        Self(overrides.anilist)
+        Self(overrides.data.as_ref().and(overrides.anilist))
     }
 
     fn endpoint(&self) -> String {
@@ -86,3 +89,7 @@ impl Server {
         HttpClient::for_tests(&self.0?.to_string()).ok()
     }
 }
+
+#[cfg(all(test, feature = "e2e"))]
+#[path = "catalog_test.rs"]
+mod catalog_test;

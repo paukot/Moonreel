@@ -92,11 +92,9 @@ impl Catalog {
     pub async fn show(&self, id: AnilistId) -> Result<CachedShow, CatalogError> {
         let stored = self.database.show(id).await?;
         let stale = is_stale(stored.as_ref(), unix_now());
-        // A stub holds no more than a title of the source.
-        let filled = stored.filter(|stored| stored.fetched_at > 0);
         Ok(CachedShow {
-            fetched_at: filled.as_ref().map(|stored| stored.fetched_at),
-            info: filled.map(|stored| stored.data.into()),
+            fetched_at: stored.as_ref().map(|stored| stored.fetched_at),
+            info: stored.map(|stored| stored.data.into()),
             stale,
         })
     }
@@ -110,7 +108,10 @@ impl Catalog {
         match self.anilist.detail(id, Priority::Visible).await? {
             Some(show) => self.database.put_show(&show, unix_now()).await?,
             // Flagged as adult: nothing of it is kept, also not what was there before.
-            None => self.database.remove_show(id).await?,
+            None => {
+                self.database.remove_show(id).await?;
+                self.images.forget(id).await?;
+            }
         }
         Ok(())
     }

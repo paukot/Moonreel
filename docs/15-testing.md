@@ -214,7 +214,7 @@ download tools, catalog and trackers pointed at a local mock server.
 |---|---|
 | `MOONREEL_E2E_DATA_DIR` | Everything the app would otherwise keep in the user's folders: data, cache, logs, videos |
 | `MOONREEL_E2E_PACK` | The folder of a made-up engine pack |
-| `MOONREEL_E2E_ANILIST` | `127.0.0.1:<port>` of a mock AniList. Without it an `e2e` build asks AniList nothing |
+| `MOONREEL_E2E_ANILIST` | `127.0.0.1:<port>` of a mock AniList, read only when `MOONREEL_E2E_DATA_DIR` is set too. Without both an `e2e` build asks AniList nothing |
 
 An `e2e` build never installs or runs the pack of the app. It runs the pack of
 `MOONREEL_E2E_PACK` only when both variables are set, the pack names the provider `e2e` and

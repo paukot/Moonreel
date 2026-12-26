@@ -41,14 +41,14 @@ Every listing and title search includes `isAdult: false` in its filter
 ([G9](17-decisions.md)). Lookups by ID cannot be filtered that way without losing the
 answer, so they read the `isAdult` flag instead: an adult-flagged entry is not stored,
 and a search result or watchlist import that points at one is dropped from what is shown.
-A row that was stored before AniList flagged its show is removed. Of a show's relations,
+A row that was stored before AniList flagged its show is removed, and its pictures with it. Of a show's relations,
 only anime that are not flagged are kept. One `Page` holds at most 50 entries, so a
 longer list of IDs is split over several requests.
 List-level fields: `id idMal title{romaji english native} synonyms format status episodes
 duration season seasonYear averageScore genres coverImage{large extraLarge color}
 nextAiringEpisode{episode airingAt} isAdult`. Detail-level adds: `description(asHtml:false)
 bannerImage startDate{year month day} endDate{…} relations{edges{relationType
-node{id type format title{romaji english}}}}`.
+node{id type format isAdult title{romaji english}}}}`.
 
 | Need | Query |
 |---|---|

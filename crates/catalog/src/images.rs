@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use moonreel_common::http::HttpError;
 use moonreel_common::ids::AnilistId;
 use moonreel_common::time::unix_now;
 use moonreel_storage::settings::SettingsStore;
@@ -106,13 +107,7 @@ impl ImageCache {
         if let Some(image) = self.kept(&key, &url).await? {
             return Ok(image);
         }
-        let download = {
-            let mut downloads = self
-                .downloads
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            downloads.entry(key.clone()).or_default().clone()
-        };
+        let download = self.download_of(&key);
         let result = {
             let _one = download.lock().await;
             // Another request may have fetched it while this one waited.
@@ -121,15 +116,46 @@ impl ImageCache {
                 None => self.fetch(&key, &url).await,
             }
         };
+        self.done_with(&key, &download);
+        result
+    }
+
+    /// Removes the pictures of a show, with their rows. A download of one that is under way
+    /// ends first.
+    pub(crate) async fn forget(&self, id: AnilistId) -> Result<(), CatalogError> {
+        for picture in [Picture::Cover, Picture::CoverExtraLarge, Picture::Banner] {
+            let key = ImageRoute { id, picture }.key();
+            let download = self.download_of(&key);
+            {
+                let _one = download.lock().await;
+                if let Some(row) = self.database.image(&key).await? {
+                    self.database.remove_image(&key).await?;
+                    self.remove_unnamed(&row.file).await?;
+                }
+            }
+            self.done_with(&key, &download);
+        }
+        Ok(())
+    }
+
+    /// The lock that everything about one picture takes.
+    fn download_of(&self, key: &str) -> Arc<AsyncMutex<()>> {
         let mut downloads = self
             .downloads
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        // The map's and this one: nobody else waits.
-        if Arc::strong_count(&download) == 2 {
-            downloads.remove(&key);
+        downloads.entry(key.into()).or_default().clone()
+    }
+
+    fn done_with(&self, key: &str, download: &Arc<AsyncMutex<()>>) {
+        let mut downloads = self
+            .downloads
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        // The map's and the caller's: nobody else waits.
+        if Arc::strong_count(download) == 2 {
+            downloads.remove(key);
         }
-        result
     }
 
     /// The cached picture of `url`, if the file is there and is a picture.
@@ -170,7 +196,8 @@ impl ImageCache {
             .timeout(DOWNLOAD_TIMEOUT)
             .send()
             .await
-            .map_err(|error| failed(error.without_url().to_string()))?;
+            // Names the host a redirect was refused for, and never the whole address.
+            .map_err(|error| failed(HttpError::from(error).to_string()))?;
         if !response.status().is_success() {
             return Err(failed(format!("HTTP {}", response.status())));
         }

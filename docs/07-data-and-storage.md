@@ -104,6 +104,7 @@ CREATE TABLE shows (
   relations       TEXT NOT NULL DEFAULT '[]',      -- JSON: [{anilist_id, relation, title_romaji, title_english, format}], anime only
   is_adult        INTEGER NOT NULL DEFAULT 0,
   fetched_at      INTEGER NOT NULL DEFAULT 0,      -- for cache TTL; 0 = never fetched (a stub)
+  seen_at         INTEGER NOT NULL DEFAULT 0,      -- AniList's last answer about the show, a list included
   detail_level    INTEGER NOT NULL DEFAULT 0       -- 0 = list fields only, 1 = full
 );
 CREATE INDEX shows_mal ON shows(mal_id);
@@ -372,7 +373,7 @@ Tokens never appear in the database, logs, events or diagnostics.
 
 | Cache | Lifetime | Limit | Eviction |
 |---|---|---|---|
-| `shows` list-level rows | 24 h before a background refresh | none | At start: rows that are not in the library, history or downloads and were last fetched more than 90 days ago are deleted. Stubs stay |
+| `shows` list-level rows | 24 h before a background refresh | none | At start: rows that are not in the library, history or downloads and that AniList last answered about, on the show page or in a list, more than 90 days ago are deleted. Stubs stay |
 | `shows` full detail | 6 h for `RELEASING`, 7 days otherwise | | |
 | Home rails | 1 h (trending), 6 h (season); a new season is out of date at once | | `catalog.home_cache` in `settings`: the show IDs of each list and when it was fetched |
 | Images | No expiry | `storage.image_cache_mb` (in MiB), default 500; no single picture over 8 MiB | Least recently used. At start, files that no row names are deleted |
@@ -381,6 +382,7 @@ Tokens never appear in the database, logs, events or diagnostics.
 
 A stub is a `shows` row with `fetched_at = 0`. Its source title is in `title_romaji`, which
 AniList's answer replaces; `source_refs.source_title` keeps the source's own title for good.
+Until then a stub is no show of AniList's: the show page and the Home lists pass over it.
 
 These lifetimes are also how Moonreel honours AniList's "no mass collection" rule: it
 stores only what the user has looked at.

@@ -127,8 +127,10 @@ async fn anilist_replaces_a_stub_and_a_later_search_leaves_it() {
         .remember_shows(std::slice::from_ref(&found), 1)
         .await
         .unwrap();
-    let stub = database.show(SHOW).await.unwrap().unwrap();
-    assert_eq!((stub.fetched_at, stub.detail), (0, false));
+    // A stub is no show of AniList's yet.
+    assert_eq!(database.show(SHOW).await.unwrap(), None);
+    let title = database.show_title(SHOW).await.unwrap();
+    assert_eq!(title.as_deref(), Some("Title of the source"));
 
     database
         .put_listed_shows(&[listed(SHOW)], 100)
@@ -176,9 +178,26 @@ async fn old_rows_go_except_stubs_and_shows_that_were_watched() {
     assert_eq!(database.prune_shows(500).await.unwrap(), 1);
 
     assert_eq!(database.show(old).await.unwrap(), None);
-    for id in [watched, fresh, stub] {
+    for id in [watched, fresh] {
         assert!(database.show(id).await.unwrap().is_some(), "{id:?}");
     }
+    assert!(database.show_title(stub).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn a_row_that_a_list_brought_again_is_not_old() {
+    let (_folder, database) = database().await;
+    database.put_show(&show(SHOW), 100).await.unwrap();
+    database
+        .put_listed_shows(&[listed(SHOW)], 900)
+        .await
+        .unwrap();
+
+    assert_eq!(database.prune_shows(500).await.unwrap(), 0);
+
+    // The fields of the show page are as old as before.
+    let stored = database.show(SHOW).await.unwrap().unwrap();
+    assert_eq!((stored.fetched_at, stored.detail), (100, true));
 }
 
 #[tokio::test]

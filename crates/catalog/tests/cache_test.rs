@@ -6,8 +6,12 @@
 
 mod common;
 
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpListener};
+
 use moonreel_catalog::{CatalogError, ImageRoute};
-use moonreel_common::ids::AnilistId;
+use moonreel_common::http::HttpClient;
+use moonreel_common::ids::{AnilistId, SourceRef, SourceRefKind, SourceShow};
 use moonreel_common::time::unix_now;
 use moonreel_storage::CachedImage;
 use serde_json::{Value, json};
@@ -98,11 +102,11 @@ async fn a_show_is_answered_from_the_cache_and_asked_only_when_it_is_old() {
 
 #[tokio::test]
 async fn an_adult_entry_is_not_stored_and_takes_what_was_stored_with_it() {
-    let world = World::new().await;
-    let show = with_covers(&world, SHOW.0);
-    world.answers(json!({ "Media": show })).await;
-    world.catalog.refresh_show(SHOW).await.unwrap();
-    assert!(world.database.show(SHOW).await.unwrap().is_some());
+    let world = knowing_the_show().await;
+    serves(&world, "/covers/7-extra.png", picture()).await;
+    let asked = route("cover/7/extra_large");
+    world.catalog.image(asked).await.unwrap();
+    assert_eq!(files(&world), 1);
 
     world.server.reset().await;
     let mut show = with_covers(&world, SHOW.0);
@@ -114,6 +118,9 @@ async fn an_adult_entry_is_not_stored_and_takes_what_was_stored_with_it() {
     world.catalog.refresh_show(SHOW).await.unwrap();
 
     assert_eq!(world.database.show(SHOW).await.unwrap(), None);
+    let row = world.database.image("cover:7:extra_large").await.unwrap();
+    assert_eq!(row, None);
+    assert_eq!(files(&world), 0);
 }
 
 #[tokio::test]
@@ -144,6 +151,41 @@ async fn the_home_lists_are_kept_and_not_asked_for_again_while_fresh() {
         .collect();
     assert_eq!(ids, [2, 1]);
     assert_eq!(home.season.shows.len(), 1);
+}
+
+#[tokio::test]
+async fn a_row_that_only_a_search_knows_is_not_listed_on_home() {
+    let world = World::new().await;
+    world
+        .answers(json!({
+            "trending": { "media": [media(2), media(1)] },
+            "season": { "media": [] }
+        }))
+        .await;
+    world.catalog.refresh_home().await.unwrap();
+    // As after AniList flagged it: the row went, and a search of the source found it again.
+    world.database.remove_show(AnilistId(1)).await.unwrap();
+    let found = SourceShow {
+        source_ref: SourceRef {
+            provider: "made-up".into(),
+            kind: SourceRefKind::Bridge { token: "t".into() },
+        },
+        title: "Title of the source".into(),
+        anilist_id: Some(AnilistId(1)),
+        local_id: None,
+        mal_id: None,
+    };
+    world.database.remember_shows(&[found], 1).await.unwrap();
+
+    let home = world.catalog.home().await.unwrap();
+
+    let ids: Vec<_> = home
+        .trending
+        .shows
+        .iter()
+        .map(|show| show.data.anilist_id.0)
+        .collect();
+    assert_eq!(ids, [2]);
 }
 
 #[tokio::test]
@@ -180,22 +222,87 @@ async fn requests_for_one_picture_share_one_download() {
     assert_eq!(downloads(&world).await, 1);
 }
 
+/// Why the card cover of the show was refused, which also keeps nothing.
+async fn refusal(world: &World) -> String {
+    let result = world.catalog.image(route("cover/7/large")).await;
+    let error = result.unwrap_err();
+    assert!(matches!(error, CatalogError::Image(_)));
+    assert_eq!(files(world), 0);
+    error.to_string()
+}
+
 #[tokio::test]
-async fn what_is_no_picture_is_too_large_or_is_not_there_is_refused_and_not_kept() {
-    let too_large = ResponseTemplate::new(200).set_body_bytes(vec![0xFF; 8 * 1024 * 1024 + 1]);
-    for response in [
-        ResponseTemplate::new(200).set_body_raw("<html></html>", "image/png"),
-        too_large,
-        ResponseTemplate::new(404),
+async fn what_is_no_picture_or_is_not_there_is_refused_and_not_kept() {
+    let page = ResponseTemplate::new(200).set_body_raw("<html></html>", "image/png");
+    for (response, why) in [
+        (page, "not a picture"),
+        (ResponseTemplate::new(404), "HTTP 404"),
     ] {
         let world = knowing_the_show().await;
         serves(&world, "/covers/7-large.png", response).await;
 
-        let result = world.catalog.image(route("cover/7/large")).await;
+        let error = refusal(&world).await;
 
-        assert!(matches!(result, Err(CatalogError::Image(_))));
-        assert_eq!(files(&world), 0);
+        assert!(error.contains(why), "{error}");
     }
+}
+
+/// A picture one byte over the limit, which starts as a picture does.
+fn oversized() -> Vec<u8> {
+    let mut bytes = PNG.to_vec();
+    bytes.resize(8 * 1024 * 1024 + 1, 0);
+    bytes
+}
+
+/// A server that sends the oversized picture in chunks and so names no length, which
+/// wiremock does not do.
+fn server_that_names_no_length() -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let asked = stream.read(&mut [0; 4096]).unwrap();
+        assert!(asked > 0);
+        let body = oversized();
+        let head = format!(
+            "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n{:x}\r\n",
+            body.len()
+        );
+        // The client gives up on the way, so a write may fail.
+        let _ = stream
+            .write_all(head.as_bytes())
+            .and_then(|()| stream.write_all(&body))
+            .and_then(|()| stream.write_all(b"\r\n0\r\n\r\n"));
+    });
+    address
+}
+
+#[tokio::test]
+async fn a_picture_over_the_limit_is_refused_when_its_length_is_named() {
+    let world = knowing_the_show().await;
+    let response = ResponseTemplate::new(200).set_body_bytes(oversized());
+    serves(&world, "/covers/7-large.png", response).await;
+
+    let error = refusal(&world).await;
+
+    assert!(error.contains("too large"), "{error}");
+}
+
+#[tokio::test]
+async fn a_picture_over_the_limit_is_refused_when_its_length_is_not_named() {
+    let world = World::new().await;
+    let server = server_that_names_no_length();
+    let mut show = media(SHOW.0);
+    show["coverImage"]["large"] = json!(format!("http://{server}/cover.png"));
+    world.answers(json!({ "Media": show })).await;
+    world.catalog.refresh_show(SHOW).await.unwrap();
+    // The one server this client may reach.
+    let client = HttpClient::for_tests(&server.to_string()).unwrap();
+    world.catalog.set_http(Some(client));
+
+    let error = refusal(&world).await;
+
+    assert!(error.contains("too large"), "{error}");
 }
 
 #[tokio::test]
@@ -204,11 +311,12 @@ async fn a_redirect_out_of_the_allowed_hosts_is_not_followed() {
     let away = ResponseTemplate::new(302).insert_header("location", "https://example.com/a.png");
     serves(&world, "/covers/7-large.png", away).await;
 
-    let result = world.catalog.image(route("cover/7/large")).await;
+    let error = refusal(&world).await;
 
-    let error = result.unwrap_err().to_string();
-    assert!(error.contains("loaded"), "{error}");
-    assert_eq!(files(&world), 0);
+    assert!(
+        error.contains("https://example.com is not on the list of allowed hosts"),
+        "{error}"
+    );
 }
 
 #[tokio::test]

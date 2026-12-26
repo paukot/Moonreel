@@ -86,8 +86,8 @@ pub enum Picture {
 const PUT_LIST_FIELDS: &str = "INSERT INTO shows
     (anilist_id, mal_id, title_romaji, title_english, title_native, synonyms, format, status,
      episodes_total, duration_min, season, season_year, genres, score, cover_url,
-     cover_url_extra_large, cover_color, next_airing_episode, next_airing_at, fetched_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     cover_url_extra_large, cover_color, next_airing_episode, next_airing_at, fetched_at, seen_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (anilist_id) DO UPDATE SET
       mal_id = coalesce(excluded.mal_id, shows.mal_id),
       title_romaji = coalesce(excluded.title_romaji, shows.title_romaji),
@@ -108,7 +108,8 @@ const PUT_LIST_FIELDS: &str = "INSERT INTO shows
       next_airing_episode = excluded.next_airing_episode,
       next_airing_at = excluded.next_airing_at,
       fetched_at = CASE WHEN shows.detail_level = 1 THEN shows.fetched_at
-                        ELSE excluded.fetched_at END";
+                        ELSE excluded.fetched_at END,
+      seen_at = excluded.seen_at";
 
 const PUT_DETAIL_FIELDS: &str = "UPDATE shows SET
     synopsis = ?, banner_url = ?, start_date = ?, end_date = ?, relations = ?,
@@ -144,8 +145,9 @@ impl Database {
         Ok(())
     }
 
+    /// A show as AniList answered it. A stub, which holds only a title of the source, is none.
     pub async fn show(&self, id: AnilistId) -> Result<Option<StoredShow>, StorageError> {
-        let row = sqlx::query("SELECT * FROM shows WHERE anilist_id = ?")
+        let row = sqlx::query("SELECT * FROM shows WHERE anilist_id = ? AND fetched_at > 0")
             .bind(id.0)
             .fetch_optional(self.reader())
             .await?;
@@ -184,7 +186,7 @@ impl Database {
     /// refers to. Stubs stay: they have no age. Says how many went.
     pub async fn prune_shows(&self, cutoff: i64) -> Result<u64, StorageError> {
         let result = sqlx::query(
-            "DELETE FROM shows WHERE fetched_at > 0 AND fetched_at < ?
+            "DELETE FROM shows WHERE fetched_at > 0 AND seen_at < ?
                AND anilist_id NOT IN (SELECT anilist_id FROM watch_progress)
                AND anilist_id NOT IN (SELECT anilist_id FROM history_events)",
         )
@@ -220,6 +222,7 @@ async fn put_list_fields(
         .bind(&show.cover_color)
         .bind(show.next_airing_episode)
         .bind(show.next_airing_at)
+        .bind(now)
         .bind(now)
         .execute(connection)
         .await?;
