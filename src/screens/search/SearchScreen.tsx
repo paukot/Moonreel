@@ -16,6 +16,7 @@ import { useEngineStatus, useSettings } from '../../app/queries';
 import { focusSearch } from '../../app/search';
 import { LoadError } from '../../components/LoadError';
 import { useHeldError } from '../../components/useHeldError';
+import { useFocusAfter } from '../../components/useHeldFocus';
 import { CARD } from '../../components/card';
 import { Listing } from './Listing';
 import { PosterCard, PosterCardSkeleton } from '../../components/PosterCard';
@@ -133,6 +134,7 @@ function Results({
   }, [client, query, key]);
 
   const error = useHeldError(results, JSON.stringify([query, key]));
+  const holdingRetry = useFocusAfter(() => document.querySelector('h1'));
   const matched = useMatches(results.data);
   // In the order of the source, each with what AniList says of it once it has.
   const found = results.data
@@ -171,7 +173,9 @@ function Results({
           <NoResults query={query} exact={exact} />
         )
       ) : error ? (
-        <LoadError error={error} busy={results.isFetching} onAction={() => void results.refetch()} />
+        <div {...holdingRetry}>
+          <LoadError error={error} busy={results.isFetching} onAction={() => void results.refetch()} />
+        </div>
       ) : (
         <Waiting>
           <div className="flex flex-wrap gap-4">

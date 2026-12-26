@@ -15,6 +15,8 @@ import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
 import { useEngineStatus, useSettings } from '../../app/queries';
 import { LoadError } from '../../components/LoadError';
+import { useHeldError } from '../../components/useHeldError';
+import { useFocusAfter } from '../../components/useHeldFocus';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -112,11 +114,14 @@ function Show({ show }: { show: WantedShow }) {
   const [openings, setOpenings] = useState(0);
   const opener = useRef<HTMLElement | null>(null);
   const more = useRef<HTMLButtonElement>(null);
-  const wrongShow = useCallback((from: HTMLElement | null) => {
-    opener.current = from;
-    setOpenings((made) => made + 1);
-    setMatching(true);
-  }, []);
+  const wrongShow = useCallback(
+    (from: HTMLElement | null) => {
+      opener.current = from;
+      setOpenings((made) => made + 1);
+      setMatching(true);
+    },
+    [setMatching],
+  );
   // What is said of the show may outlive this page, and asks whichever page of it is on screen.
   useEffect(() => {
     useShowStore.setState({ page: { show: id, askMatch: () => wrongShow(more.current) } });
@@ -153,7 +158,11 @@ function Show({ show }: { show: WantedShow }) {
   // A show that neither a search nor AniList has named yet, such as a related one.
   const unnamed = catalog.data && !info && !catalog.data.title && catalog.data.stale && !listing.isFetchedAfterMount;
   const notRefreshed = scope !== 'all' || refresh.variables === mode ? refresh.error : null;
-  const failed = notRefreshed ?? (episodes.data ? null : episodes.error);
+  const asked = JSON.stringify(key);
+  const heldRefresh = useHeldError({ error: notRefreshed, data: refresh.data, isFetching: refresh.isPending }, asked);
+  const heldList = useHeldError(episodes, asked);
+  const failed = heldRefresh ?? (episodes.data ? null : heldList);
+  const holdingRetry = useFocusAfter(() => list.current?.querySelector<HTMLElement>('#episodes'));
   // One run against the source at a time, whichever control asks.
   const refreshList = () => {
     if (!refresh.isPending && !episodes.isFetching) refresh.mutate(mode);
@@ -194,11 +203,14 @@ function Show({ show }: { show: WantedShow }) {
     // Nothing has failed: there is nothing yet.
     <p className="text-text-secondary">{errorText(toIpcError(failed)).body}</p>
   ) : failed ? (
-    <LoadError
-      error={failed}
-      // What failed is what is done again, a refresh past the cache too.
-      onAction={() => (notRefreshed ? refresh.mutate(mode) : void episodes.refetch())}
-    />
+    <div {...holdingRetry}>
+      <LoadError
+        error={failed}
+        busy={refresh.isPending || episodes.isFetching}
+        // What failed is what is done again, a refresh past the cache too.
+        onAction={() => (notRefreshed ? refresh.mutate(mode) : void episodes.refetch())}
+      />
+    </div>
   ) : !episodes.data ? (
     <Waiting>
       {Array.from({ length: 5 }, (_, at) => (

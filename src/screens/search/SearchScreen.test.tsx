@@ -103,6 +103,12 @@ it('keeps Retry while the search is asked for again', async () => {
 
   await screen.findByRole('alert');
   await pressAndFail(user, read);
+
+  // The button goes with the message, and the focus is not to go with them.
+  read.recover(() => searchFixture);
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await cards()).toHaveLength(3);
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })));
 });
 
 it('draws nothing of an earlier failure when that search is asked for again', async () => {
