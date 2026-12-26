@@ -366,7 +366,8 @@ CREATE TABLE settings (
   next whole-numbered one is out, that episode is the target, marked as not listed: its card
   opens the show page, which asks the source. Otherwise the show waits, and names a coming
   airing only when it is that very episode.
-  The card plays in the mode of the started episode, else in the mode that was watched.
+  The card plays a started episode in its own mode, whatever the show page's switch says. Else
+  it plays in the switched mode, else in the one that was watched.
 - **Changing a show's ID** (a corrected match, [08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist))
   moves its rows in one transaction ([G56](17-decisions.md)), but only if they came with the
   guess ([G57](17-decisions.md)). A row came with it when it is not older than

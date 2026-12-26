@@ -36,7 +36,9 @@ export function ContinueItem({ card }: { card: ContinueCard }) {
   const show = { anilist: id };
   const title = useNamed(info, card.show.title);
   const chosen = useShowStore((state) => state.modes[showKey(show)]);
-  const mode = chosen ?? card.mode ?? settings.data?.['playback.mode'] ?? 'sub';
+  // A started episode is gone on with as it was started. The page's switch is for the others.
+  const picked = card.position > 0 ? (card.mode ?? chosen) : (chosen ?? card.mode);
+  const mode = picked ?? settings.data?.['playback.mode'] ?? 'sub';
   const episode = card.episode ?? undefined;
   const left =
     episode && card.position > 0 && card.duration
