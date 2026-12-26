@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use moonreel_common::ids::{AnilistId, EpisodeNumber};
+use moonreel_storage::{HistoryEvent, LibraryStatus};
+
+use common::{World, stored_show};
+
+async fn sat(world: &World, id: u32, number: &str, started_at: i64) {
+    let event = HistoryEvent {
+        anilist_id: AnilistId(id),
+        episode: EpisodeNumber(number.into()),
+        started_at,
+        ended_at: started_at + 60,
+        seconds_watched: 60.0,
+        backend: "mpv".into(),
+        was_local: false,
+    };
+    world.database.add_history_event(&event).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_page_names_each_show_and_says_whether_another_follows() {
+    let world = World::new().await;
+    let database = &world.database;
+    let show = stored_show(AnilistId(7), "Paper Harbour");
+    database.put_show(&show, 1).await.unwrap();
+    for at in [100, 200, 300] {
+        sat(&world, 7, "1", at).await;
+    }
+    // Nothing is known of this one.
+    sat(&world, 8, "2", 400).await;
+
+    let first = world.catalog.history(None, 2).await.unwrap();
+    let titles: Vec<(&str, i64)> = first
+        .items
+        .iter()
+        .map(|item| (item.show.title.as_str(), item.started_at))
+        .collect();
+    assert_eq!(titles, [("", 400), ("Paper Harbour", 300)]);
+
+    let second = world.catalog.history(first.next, 2).await.unwrap();
+    let times: Vec<i64> = second.items.iter().map(|item| item.started_at).collect();
+    assert_eq!(times, [200, 100]);
+    // The last page is full, and nothing follows it.
+    assert_eq!(second.next, None);
+}
+
+#[tokio::test]
+async fn a_list_names_each_show_and_the_episode_to_go_on_with() {
+    let world = World::new().await;
+    let database = &world.database;
+    let show = stored_show(AnilistId(7), "Paper Harbour");
+    database.put_show(&show, 1).await.unwrap();
+    let added = database.set_library_status(AnilistId(7), LibraryStatus::Planning, 50);
+    added.await.unwrap();
+
+    let list = world
+        .catalog
+        .library(LibraryStatus::Planning)
+        .await
+        .unwrap();
+
+    assert_eq!(list.counts.planning, 1);
+    let item = &list.entries[0];
+    assert_eq!(
+        (item.show.title.as_str(), item.added_at),
+        ("Paper Harbour", 50)
+    );
+    assert!(item.show.info.is_some());
+    // No list of the source says that it has an episode.
+    assert_eq!((&item.next, item.started, item.new), (&None, false, false));
+}

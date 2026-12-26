@@ -2,7 +2,7 @@
 // A long list, or a grid of cards, of which only what is near the view is drawn (docs/14,
 // Spatial navigation). The screen's own scroll area scrolls it.
 import { defaultRangeExtractor, useVirtualizer, type Range, type Rect } from '@tanstack/react-virtual';
-import { useContext, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ListSize } from './listSize';
 import { useHeldFocus } from './useHeldFocus';
 import { bringIntoView, CARD_MARGIN } from './intoView';
@@ -20,18 +20,27 @@ export function VirtualRows<T>({
   gap = 0,
   cardWidth,
   reveal,
+  onNearEnd,
 }: {
   label: string;
   items: readonly T[];
   keyOf: (item: T) => string;
   children: (item: T) => ReactNode;
-  /** A first guess. A drawn row is measured. */
-  rowHeight: number;
+  /**
+   * A first guess, for each item where rows differ. A drawn row is measured, and one that
+   * was guessed wrongly has the list drawn once more.
+   */
+  rowHeight: number | ((item: T) => number);
   gap?: number;
   /** Makes it a grid: as many cards of this width in a row as fit. */
   cardWidth?: number;
   /** An item to bring into view and focus. A new object asks again. */
   reveal?: { key: string };
+  /**
+   * Called each time the list is drawn with its end in or near the view. The caller says
+   * whether there is more to read.
+   */
+  onNearEnd?: () => void;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const size = useContext(ListSize);
@@ -98,7 +107,7 @@ export function VirtualRows<T>({
   const virtualizer = useVirtualizer({
     count: Math.ceil(items.length / columns),
     getScrollElement: () => list.current?.closest('main') ?? null,
-    estimateSize: () => rowHeight,
+    estimateSize: (row) => (typeof rowHeight === 'number' ? rowHeight : rowHeight(items[row * columns])),
     gap,
     overscan: OVERSCAN,
     scrollMargin: layout.top,
@@ -118,6 +127,15 @@ export function VirtualRows<T>({
     }),
   });
 
+  // Working out what to draw brings the range in view up to date.
+  const drawn = virtualizer.getVirtualItems();
+  // Asked of the range in view, not of what is drawn: a focused row far down is drawn too.
+  const nearEnd = (virtualizer.range?.endIndex ?? -1) >= Math.ceil(items.length / columns) - 1 - OVERSCAN;
+  const reachedEnd = useEffectEvent(() => onNearEnd?.());
+  useEffect(() => {
+    if (nearEnd) reachedEnd();
+  });
+
   return (
     <div
       ref={list}
@@ -127,7 +145,7 @@ export function VirtualRows<T>({
       style={{ height: virtualizer.getTotalSize() }}
       {...holding}
     >
-      {virtualizer.getVirtualItems().map((row) => (
+      {drawn.map((row) => (
         <div
           key={row.key}
           // Only its items are told to a screen reader.

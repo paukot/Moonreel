@@ -131,7 +131,7 @@ it('leaves Escape to an input method that is composing, which cancels its own te
   expect(document.activeElement).toBe(search());
 });
 
-it('goes to Home on Ctrl+1 and to Search on Ctrl+2', async () => {
+it('goes to the screens of the rail on Ctrl and their number', async () => {
   const user = userEvent.setup();
   const router = await openOver('/history', 'History');
 
@@ -139,6 +139,10 @@ it('goes to Home on Ctrl+1 and to Search on Ctrl+2', async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe('/'));
   await user.keyboard('{Control>}2{/Control}');
   await waitFor(() => expect(router.state.location.pathname).toBe('/search'));
+  await user.keyboard('{Control>}3{/Control}');
+  await waitFor(() => expect(router.state.location.pathname).toBe('/watchlist'));
+  await user.keyboard('{Control>}5{/Control}');
+  await waitFor(() => expect(router.state.location.pathname).toBe('/history'));
 });
 
 it('fills the screen on F11 and gives it back, from a text field too', async () => {

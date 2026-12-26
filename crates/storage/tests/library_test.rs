@@ -5,8 +5,9 @@ use moonreel_common::ids::{
     AnilistId, EpisodeNumber, MalId, Mode, SourceRef, SourceRefKind, SourceShow,
 };
 use moonreel_storage::{
-    Airing, ContinueShow, Database, HistoryEvent, HistoryScope, LibraryEntry, LibraryRules,
-    LibraryStatus, Position, SegmentKind, StoredSegment,
+    Airing, ContinueShow, Database, HistoryEvent, HistoryScope, LibraryCounts, LibraryEntry,
+    LibraryPatch, LibraryRules, LibraryStatus, Position, SegmentKind, StorageError, StoredSegment,
+    UpNext,
 };
 use sqlx::ConnectOptions;
 use sqlx::sqlite::SqliteConnectOptions;
@@ -693,4 +694,156 @@ async fn skip_times_are_kept_also_when_there_are_none() {
         .run("UPDATE skip_times SET segments = 'rubbish'")
         .await;
     assert_eq!(db.skip_times(id, &first).await.unwrap(), None);
+}
+
+/// What the score dialog sends: only what the user changed.
+fn details(score: Option<u32>, started_on: &str) -> LibraryPatch {
+    LibraryPatch {
+        score: Some(score),
+        started_on: Some(Some(started_on.into())),
+        ..LibraryPatch::default()
+    }
+}
+
+#[tokio::test]
+async fn an_entry_is_changed_only_when_something_really_changes() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    let change = async |patch: &LibraryPatch, now| db.change_library_entry(SHOW, patch, now).await;
+
+    // Details alone make no entry.
+    assert!(!change(&details(Some(80), "2026-01-02"), 1).await.unwrap());
+    assert_eq!(fixture.entry().await, None);
+
+    fixture.put(LibraryStatus::Watching).await;
+    assert!(change(&details(Some(80), "2026-01-02"), 10).await.unwrap());
+    let kept = fixture.entry().await.unwrap();
+    assert_eq!((kept.score, kept.updated_at), (Some(80), 10));
+    assert_eq!(kept.started_on.as_deref(), Some("2026-01-02"));
+
+    // The same again, and the status it already has, are no change.
+    assert!(!change(&details(Some(80), "2026-01-02"), 20).await.unwrap());
+    let same = LibraryPatch {
+        status: Some(LibraryStatus::Watching),
+        ..LibraryPatch::default()
+    };
+    assert!(!change(&same, 30).await.unwrap());
+    assert!(!change(&LibraryPatch::default(), 40).await.unwrap());
+    assert_eq!(fixture.entry().await.unwrap().updated_at, 10);
+
+    // What is left out stays, and null takes away.
+    let cleared = LibraryPatch {
+        score: Some(None),
+        rewatches: Some(2),
+        notes: Some(Some("the harbour one".into())),
+        ..LibraryPatch::default()
+    };
+    assert!(change(&cleared, 50).await.unwrap());
+    let entry = fixture.entry().await.unwrap();
+    assert_eq!(
+        (entry.score, entry.rewatches, entry.updated_at),
+        (None, 2, 50)
+    );
+    assert_eq!(entry.started_on.as_deref(), Some("2026-01-02"));
+    assert_eq!(entry.notes.as_deref(), Some("the harbour one"));
+
+    // Notes with nothing in them are no notes.
+    let blank = LibraryPatch {
+        notes: Some(Some("  \n".into())),
+        ..LibraryPatch::default()
+    };
+    assert!(change(&blank, 60).await.unwrap());
+    assert_eq!(fixture.entry().await.unwrap().notes, None);
+}
+
+#[tokio::test]
+async fn an_entry_refuses_what_is_no_score_and_no_date() {
+    let fixture = Fixture::new().await;
+    fixture.put(LibraryStatus::Watching).await;
+    for patch in [
+        details(Some(101), "2026-01-02"),
+        details(None, "2026-02-30"),
+        details(None, "2026-13-01"),
+        details(None, "2 January"),
+        details(None, "2026-01-02 10:00"),
+    ] {
+        let refused = fixture.database.change_library_entry(SHOW, &patch, 9).await;
+        assert!(
+            matches!(refused, Err(StorageError::InvalidEntry { .. })),
+            "{patch:?}"
+        );
+    }
+    assert_eq!(fixture.entry().await.unwrap().updated_at, 5);
+}
+
+#[tokio::test]
+async fn the_watchlist_is_listed_by_status_with_its_counts() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    let put = async |id, status, now| db.set_library_status(AnilistId(id), status, now).await;
+    put(1, LibraryStatus::Watching, 100).await.unwrap();
+    put(2, LibraryStatus::Watching, 200).await.unwrap();
+    put(3, LibraryStatus::Planning, 300).await.unwrap();
+    fixture.play(AnilistId(1), "1", 30.0, 500).await;
+    // A mark that was taken away says nothing about when the show was watched.
+    let one = episodes(&["1"]);
+    db.set_watched(AnilistId(2), &one, true, OFF, 600)
+        .await
+        .unwrap();
+    db.set_watched(AnilistId(2), &one, false, OFF, 700)
+        .await
+        .unwrap();
+
+    let list = db.library_list(LibraryStatus::Watching).await.unwrap();
+
+    assert_eq!(
+        list.counts,
+        LibraryCounts {
+            watching: 2,
+            planning: 1,
+            completed: 0,
+            paused: 0,
+            dropped: 0,
+        }
+    );
+    let rows: Vec<(u32, Option<i64>)> = list
+        .entries
+        .iter()
+        .map(|row| (row.anilist_id.0, row.last_watched_at))
+        .collect();
+    // The one added last comes first.
+    assert_eq!(rows, [(2, None), (1, Some(500))]);
+    assert_eq!(list.entries[1].entry.status, LibraryStatus::Watching);
+}
+
+#[tokio::test]
+async fn the_next_episode_of_a_listed_show_follows_continue_watching() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    let up = async || {
+        let mut found = db.up_next(&[SHOW], 1_000).await.unwrap();
+        found.pop().unwrap()
+    };
+    let listed = |up: UpNext| up.next.map(|next| (next.episode.0, next.listed));
+
+    // Nothing is known of it.
+    assert_eq!(listed(up().await), None);
+    fixture.list(SHOW, &["1", "2", "3"]).await;
+    assert_eq!(listed(up().await), Some(("1".into(), true)));
+
+    fixture.watch("1", ON, 10).await;
+    assert_eq!(listed(up().await), Some(("2".into(), true)));
+    fixture.play(SHOW, "2", 30.0, 20).await;
+    let started = up().await.next.unwrap();
+    assert_eq!((started.episode.0.as_str(), started.seconds), ("2", 30.0));
+
+    // With the marks cleared, the count of the list still says how far the show was.
+    db.clear_history(HistoryScope::Progress).await.unwrap();
+    assert_eq!(listed(up().await), Some(("2".into(), true)));
+
+    // After the last one there is nothing.
+    for number in ["2", "3"] {
+        fixture.watch(number, ON, 30).await;
+    }
+    assert_eq!(listed(up().await), None);
 }

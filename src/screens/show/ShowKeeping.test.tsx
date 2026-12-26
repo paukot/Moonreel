@@ -264,10 +264,33 @@ it('forgets the marks too where that was ticked', async () => {
 
   await user.click(await screen.findByRole('button', { name: 'Watching' }));
   await user.click(await screen.findByRole('menuitem', { name: 'Remove from watchlist' }));
-  await user.click(screen.getByRole('checkbox', { name: 'Also forget what you watched' }));
+  await user.click(screen.getByRole('checkbox', { name: 'Also forget watched episodes and resume positions' }));
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove from watchlist' }));
 
   await waitFor(() => expect(remove).toHaveBeenCalledWith({ anilistId: 1, options: { forget_progress: true } }));
+});
+
+it('changes the score from the watchlist button, which has the focus again', async () => {
+  installMocks();
+  const user = userEvent.setup();
+  openApp('/show/1');
+  await title('The Lantern Keeper');
+  await user.click(screen.getByRole('button', { name: 'Add to watchlist' }));
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Watching' }));
+
+  await user.click(await screen.findByRole('button', { name: 'Watching' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Score and dates…' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Score and dates' });
+  within(dialog).getByRole('slider', { name: 'Score' }).focus();
+  await user.keyboard('{End}');
+  await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Watching' })));
+  // Opened anew, it shows what was saved.
+  await user.click(screen.getByRole('button', { name: 'Watching' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Score and dates…' }));
+  expect((await screen.findByRole('dialog')).textContent).toContain('10 out of 10');
 });
 
 it('identifies a show without an ID before it keeps anything, and takes its new address', async () => {

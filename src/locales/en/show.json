@@ -81,8 +81,8 @@
     "status": "Watchlist status",
     "remove": "Remove from watchlist",
     "remove_title": "Remove from watchlist?",
-    "remove_body": "{{title}} leaves your watchlist. What you watched of it is kept, unless you choose to forget it too.",
-    "forget": "Also forget what you watched"
+    "remove_body": "<0/> leaves your watchlist. Watched episodes and resume positions are kept unless you choose to forget them too. History is not changed.",
+    "forget": "Also forget watched episodes and resume positions"
   },
   "row": {
     "menu": "Options for episode {{number}}",

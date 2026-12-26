@@ -2,7 +2,9 @@
 
 //! What the pages know about shows before anything is asked of the source.
 
-use moonreel_catalog::{CatalogHome, HomeLocal, MatchedResults, Rematch, ResultGuess, ShowInfo};
+use moonreel_catalog::{
+    CatalogHome, HomeLocal, LibraryState, MatchedResults, Rematch, ResultGuess, ShowInfo,
+};
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{
     AnilistId, EpisodeNumber, LocalId, SourceRef, SourceRefKind, SourceShow,
@@ -13,7 +15,6 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 use ts_rs::TS;
 
-use crate::commands::library::LibraryState;
 use crate::error::guarded;
 use crate::identity::Naming;
 use crate::state::AppState;
@@ -124,10 +125,7 @@ pub async fn show(
                     resume_at: rules::resume_at(row.seconds, row.duration, threshold),
                 })
                 .collect();
-            let library = database.library_entry(id).await?.map(|entry| LibraryState {
-                status: entry.status,
-                progress: entry.progress,
-            });
+            let library = database.library_entry(id).await?.map(LibraryState::from);
             Ok(CatalogShow {
                 anilist_id: Some(id),
                 local_id: None,

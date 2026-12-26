@@ -33,6 +33,8 @@ import { Spinner } from '../../components/ui/Spinner';
 import { Tabs } from '../../components/ui/Tabs';
 import { showToast } from '../../components/ui/toasts';
 import { Tooltip } from '../../components/ui/Tooltip';
+import { ListRow } from '../../components/ui/ListRow';
+import { ScoreDatesDialog } from '../../components/ScoreDatesDialog';
 import { WatchlistButton } from '../../components/WatchlistButton';
 import { WrongShowDialog } from '../../components/WrongShowDialog';
 import art from './art.svg';
@@ -42,6 +44,41 @@ import { useRootAttribute } from './useRootAttribute';
 
 /** A show that no data is kept of, so that saving in the real app changes nothing. */
 const NOBODY = { anilist: 0 };
+
+/** "Score and dates" on a made-up entry. */
+function ScoreDates({ title }: { title: string }) {
+  const { t } = useTranslation('library');
+  const [open, setOpen] = useState(false);
+  const [openings, setOpenings] = useState(0);
+  return (
+    <>
+      <Button
+        onClick={() => {
+          setOpenings((made) => made + 1);
+          setOpen(true);
+        }}
+      >
+        {t('menu.score')}
+      </Button>
+      <ScoreDatesDialog
+        key={openings}
+        title={title}
+        entry={{
+          status: 'watching',
+          progress: 7,
+          score: 75,
+          started_on: '2026-09-30',
+          finished_on: null,
+          rewatches: 1,
+          notes: title,
+        }}
+        open={open}
+        onOpenChange={setOpen}
+        onSave={() => {}}
+      />
+    </>
+  );
+}
 
 /** "Wrong show?" on a fixture: its searches ask what answers the app. */
 function WrongShow() {
@@ -412,7 +449,11 @@ export function Gallery() {
         <WatchlistButton title={data.title} entry={null} onStatus={setStatus} onRemove={() => setStatus(undefined)} />
         <WatchlistButton
           title={data.title}
-          entry={status ? { status, progress: 7 } : null}
+          entry={
+            status
+              ? { status, progress: 7, score: null, started_on: null, finished_on: null, rewatches: 0, notes: null }
+              : null
+          }
           onStatus={setStatus}
           onRemove={() => setStatus(undefined)}
         />
@@ -432,6 +473,37 @@ export function Gallery() {
         >
           <p>{data.sentence}</p>
         </Tabs>
+        <Tabs
+          label={data.label}
+          variant="pill"
+          tabs={[
+            { value: 'one', label: data.short },
+            { value: 'two', label: data.label },
+            { value: 'three', label: data.badge },
+          ]}
+          value={tab}
+          onChange={setTab}
+        >
+          <p>{data.sentence}</p>
+        </Tabs>
+      </Section>
+
+      <Section name="List row">
+        <div className="flex w-full flex-col">
+          <ListRow onClick={() => {}} actions={<IconButton label={data.label} icon={<EllipsisVertical />} />}>
+            {data.title}
+          </ListRow>
+          <ListRow onClick={() => {}} second={data.sentence}>
+            {data.title}
+          </ListRow>
+          <ListRow onClick={() => {}} second={data.sentence} selected>
+            {data.title}
+          </ListRow>
+        </div>
+      </Section>
+
+      <Section name="Score and dates dialog">
+        <ScoreDates title={data.title} />
       </Section>
 
       <Section name="Search field">

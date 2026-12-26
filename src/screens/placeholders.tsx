@@ -33,11 +33,6 @@ function Placeholder({ title, message }: { title: ReactNode; message: string }) 
   );
 }
 
-export function WatchlistScreen() {
-  const { t } = useTranslation(['nav', 'library']);
-  return <Placeholder title={t('watchlist')} message={t('library:watchlist_empty')} />;
-}
-
 export function DownloadQueueScreen() {
   const { t } = useTranslation(['nav', 'downloads']);
   return <Placeholder title={t('downloads')} message={t('downloads:queue_empty')} />;
@@ -46,11 +41,6 @@ export function DownloadQueueScreen() {
 export function DownloadLibraryScreen() {
   const { t } = useTranslation(['nav', 'downloads']);
   return <Placeholder title={t('downloads')} message={t('downloads:library_empty')} />;
-}
-
-export function HistoryScreen() {
-  const { t } = useTranslation(['nav', 'history']);
-  return <Placeholder title={t('history')} message={t('history:empty')} />;
 }
 
 export function SettingsScreen() {

@@ -368,6 +368,15 @@ CREATE TABLE settings (
   airing only when it is that very episode.
   The card plays a started episode in its own mode, whatever the show page's switch says. Else
   it plays in the switched mode, else in the one that was watched.
+- **The watchlist's next episode** is the Continue watching target, without its age limit
+  and its hiding. A show of which nothing is watched or started gives the first listed
+  episode after `library_entries.progress`, else the next number if that one is out. It is
+  offered only when the source list has it. "Last watched" is the newest `updated_at` of a
+  `watch_progress` row that is watched or has a position.
+- **The history is read in pages** by `(started_at, id)`, newest first: a row that arrives
+  or goes while the list is open neither skips another nor repeats one.
+- **`library_entries.updated_at`** moves only when something of the entry really changes,
+  since it is what sync compares.
 - **Changing a show's ID** (a corrected match, [08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist))
   moves its rows in one transaction ([G56](17-decisions.md)), but only if they came with the
   guess ([G57](17-decisions.md)). A row came with it when it is not older than

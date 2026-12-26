@@ -159,7 +159,7 @@ impl Catalog {
         })
     }
 
-    async fn home_show(&self, id: AnilistId) -> Result<HomeShow, CatalogError> {
+    pub(crate) async fn home_show(&self, id: AnilistId) -> Result<HomeShow, CatalogError> {
         let info = self.show(id).await?.info;
         let source = self.database.latest_source(id).await?;
         let title = self.title(id, info.as_ref(), source.as_ref()).await?;

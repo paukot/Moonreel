@@ -5,7 +5,11 @@ import { emit } from '@tauri-apps/api/event';
 import type { CatalogShow } from '../bindings/CatalogShow';
 import type { CommandError } from '../bindings/CommandError';
 import type { EngineStatus } from '../bindings/EngineStatus';
+import type { HistoryItem } from '../bindings/HistoryItem';
+import type { HistoryPage } from '../bindings/HistoryPage';
 import type { HomeLocal } from '../bindings/HomeLocal';
+import type { LibraryFilter } from '../bindings/LibraryFilter';
+import type { LibraryList } from '../bindings/LibraryList';
 import type { MatchedResults } from '../bindings/MatchedResults';
 import type { ShowInfo } from '../bindings/ShowInfo';
 import type { SourceShow } from '../bindings/SourceShow';
@@ -21,6 +25,7 @@ import {
   unmatchedFixture,
 } from './catalog';
 import { engineStatusFixture, searchFixture } from './engine';
+import { libraryEntry } from './library';
 import type { PlayerScene } from './player';
 import { settingsFixture } from './settings';
 
@@ -64,7 +69,7 @@ function crowded(show: WantedShow): CatalogShow {
     ...known,
     title,
     needs_check: true,
-    library: { status: 'planning', progress: 0 },
+    library: libraryEntry('planning'),
     info: {
       ...info,
       title_english: title,
@@ -146,8 +151,47 @@ const longHome = home(
   },
 );
 
+/** The lists and the history with every title and number as long as it can come. */
+const longLists: Answers = {
+  library_list: ({ filter }): LibraryList => {
+    const now = Math.floor(Date.now() / 1000);
+    return {
+      counts: { watching: 100_000, planning: 100_000, completed: 100_000, paused: 100_000, dropped: 0 },
+      entries: TITLES.map((title, at) => ({
+        show: { anilist_id: at + 1, title, info: { ...titled(at + 1, title), episodes_total: 100_000 } },
+        entry: libraryEntry((filter as LibraryFilter).status, 99_999, {
+          score: 100,
+          started_on: '2026-09-30',
+          finished_on: '2026-09-30',
+          rewatches: 100_000,
+          notes: title,
+        }),
+        added_at: now - at,
+        last_watched_at: now - at,
+        next: '100000',
+        started: at % 2 === 0,
+        mode: 'sub',
+        new: true,
+      })),
+    };
+  },
+  history_list: (): HistoryPage => ({
+    items: TITLES.map((title, at): HistoryItem => ({
+      id: at + 1,
+      show: { anilist_id: at + 1, title, info: titled(at + 1, title) },
+      episode: at % 2 ? '1089.5' : '100000',
+      started_at: Math.floor(Date.now() / 1000) - at * 400 * 24 * 60 * 60,
+      seconds_watched: 1_000_000,
+      backend: at % 2 ? 'custom' : 'embedded',
+      mode: 'sub',
+    })),
+    next: null,
+  }),
+};
+
 const worst: Answers = {
   ...longHome,
+  ...longLists,
   catalog_search_metadata: () => TITLES.map((title, at) => titled(at + 1, title)),
   history_recent_searches: () => TITLES.filter(Boolean),
   engine_search: () =>
@@ -190,6 +234,11 @@ const guessed: Answers = {
 const nothing = () => ({ shows: [], fetched_at: Math.floor(Date.now() / 1000), stale: false });
 
 const empty: Answers = {
+  library_list: (): LibraryList => ({
+    counts: { watching: 0, planning: 0, completed: 0, paused: 0, dropped: 0 },
+    entries: [],
+  }),
+  history_list: (): HistoryPage => ({ items: [], next: null }),
   engine_search: () => [],
   catalog_search_metadata: () => [],
   ...home(
@@ -259,6 +308,14 @@ export const scenarios = {
       catalog_home: never,
       catalog_search_metadata: never,
       catalog_rematch: never,
+      library_list: never,
+      history_list: never,
+    },
+  },
+  'lists-fail': {
+    answers: {
+      library_list: fails(error('storage.io', undefined, true)),
+      history_list: fails(error('storage.io', undefined, true)),
     },
   },
   'listings-fail': { answers: home(fails(error('catalog.network', undefined, true))) },

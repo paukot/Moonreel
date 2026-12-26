@@ -2,7 +2,9 @@
 #![allow(clippy::unwrap_used)]
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
-use moonreel_storage::{Database, EpisodeProgress, HistoryEvent, LibraryRules, Position};
+use moonreel_storage::{
+    Database, EpisodeProgress, HistoryCursor, HistoryEvent, LibraryRules, Position,
+};
 use sqlx::ConnectOptions;
 use sqlx::sqlite::SqliteConnectOptions;
 use tempfile::TempDir;
@@ -112,4 +114,87 @@ async fn each_sitting_is_a_row() {
     .unwrap();
     let row = (7, "1".into(), 100, 160, 42.5, "mpv".into(), false);
     assert_eq!(rows, [row.clone(), row]);
+}
+
+/// A sitting of episode `number` that began at `started_at`.
+async fn sat(database: &Database, number: &str, started_at: i64) {
+    let event = HistoryEvent {
+        anilist_id: SHOW,
+        episode: EpisodeNumber(number.into()),
+        started_at,
+        ended_at: started_at + 60,
+        seconds_watched: 42.5,
+        backend: "mpv".into(),
+        was_local: false,
+    };
+    database.add_history_event(&event).await.unwrap();
+}
+
+/// One page of two: the episodes on it, and where the next one goes on.
+async fn page(database: &Database, before: Option<HistoryCursor>) -> (Vec<String>, Option<i64>) {
+    let rows = database.history_page(before, 2).await.unwrap();
+    let numbers = rows.iter().map(|row| row.episode.0.clone()).collect();
+    (numbers, rows.last().map(|row| row.id))
+}
+
+#[tokio::test]
+async fn pages_of_the_history_neither_skip_nor_repeat() {
+    let folder = TempDir::new().unwrap();
+    let database = open(&folder).await;
+    // Three of them share one time.
+    for (number, at) in [("1", 100), ("2", 200), ("3", 200), ("4", 200), ("5", 300)] {
+        sat(&database, number, at).await;
+    }
+
+    let first = database.history_page(None, 2).await.unwrap();
+    let numbers: Vec<&str> = first.iter().map(|row| row.episode.0.as_str()).collect();
+    assert_eq!(numbers, ["5", "4"]);
+    let cursor = first[1].cursor();
+
+    // A new sitting arrives and a listed one goes while the list is open.
+    sat(&database, "6", 400).await;
+    let gone = database.remove_history_event(first[0].id).await.unwrap();
+    assert_eq!(gone, Some(SHOW));
+
+    let second = database.history_page(Some(cursor), 2).await.unwrap();
+    let numbers: Vec<&str> = second.iter().map(|row| row.episode.0.as_str()).collect();
+    assert_eq!(numbers, ["3", "2"]);
+    let (third, last) = page(&database, Some(second[1].cursor())).await;
+    assert_eq!(third, ["1"]);
+    assert!(last.is_some());
+
+    // One that is gone already is nothing to remove.
+    let again = database.remove_history_event(first[0].id).await.unwrap();
+    assert_eq!(again, None);
+}
+
+#[tokio::test]
+async fn a_row_of_the_history_names_the_mode_its_episode_was_played_in() {
+    let folder = TempDir::new().unwrap();
+    let database = open(&folder).await;
+    let number = EpisodeNumber("1".into());
+    database
+        .put_position(SHOW, &number, at(30.0, None), 10)
+        .await
+        .unwrap();
+    sat(&database, "1", 100).await;
+    sat(&database, "2", 200).await;
+
+    let rows = database.history_page(None, 10).await.unwrap();
+
+    let found: Vec<(&str, Option<Mode>, i64, f64)> = rows
+        .iter()
+        .map(|row| {
+            (
+                row.episode.0.as_str(),
+                row.mode,
+                row.started_at,
+                row.seconds_watched,
+            )
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [("2", None, 200, 42.5), ("1", Some(Mode::Dub), 100, 42.5)]
+    );
 }

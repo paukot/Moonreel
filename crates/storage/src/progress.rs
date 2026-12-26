@@ -4,9 +4,11 @@
 //! (docs/07-data-and-storage.md).
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
+use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, Row, SqliteConnection};
+use ts_rs::TS;
 
-use crate::sources::mode_name;
+use crate::sources::{mode_name, mode_named};
 use crate::{Database, StorageError};
 
 /// How far an episode was played.
@@ -40,6 +42,37 @@ pub struct HistoryEvent {
     pub seconds_watched: f64,
     pub backend: String,
     pub was_local: bool,
+}
+
+/// Where a page of the history ends: the next one begins after it. A row that arrives or
+/// goes moves no other one from one page to the next, also where many share one time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HistoryCursor {
+    pub started_at: i64,
+    pub id: i64,
+}
+
+/// A sitting as the History screen lists it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HistoryRow {
+    pub id: i64,
+    pub anilist_id: AnilistId,
+    pub episode: EpisodeNumber,
+    pub started_at: i64,
+    pub seconds_watched: f64,
+    pub backend: String,
+    /// The version the episode was last played in. None when nothing says.
+    pub mode: Option<Mode>,
+}
+
+impl HistoryRow {
+    pub fn cursor(&self) -> HistoryCursor {
+        HistoryCursor {
+            started_at: self.started_at,
+            id: self.id,
+        }
+    }
 }
 
 /// What the user wants to be forgotten. None of it touches the watchlist.
@@ -135,6 +168,56 @@ impl Database {
         .execute(self.writer()?)
         .await?;
         Ok(())
+    }
+
+    /// Up to `limit` sittings from `before` on, the newest first.
+    pub async fn history_page(
+        &self,
+        before: Option<HistoryCursor>,
+        limit: u32,
+    ) -> Result<Vec<HistoryRow>, StorageError> {
+        let before = before.unwrap_or(HistoryCursor {
+            started_at: i64::MAX,
+            id: i64::MAX,
+        });
+        let rows = sqlx::query(
+            "SELECT h.id, h.anilist_id, h.episode, h.started_at, h.seconds_watched, h.backend,
+                    p.mode
+             FROM history_events AS h
+             LEFT JOIN watch_progress AS p
+               ON p.anilist_id = h.anilist_id AND p.episode = h.episode
+             WHERE (h.started_at, h.id) < (?, ?)
+             ORDER BY h.started_at DESC, h.id DESC LIMIT ?",
+        )
+        .bind(before.started_at)
+        .bind(before.id)
+        .bind(limit)
+        .fetch_all(self.reader())
+        .await?;
+        rows.iter()
+            .map(|row| {
+                let mode: Option<String> = row.try_get("mode")?;
+                Ok(HistoryRow {
+                    id: row.try_get("id")?,
+                    anilist_id: AnilistId(row.try_get("anilist_id")?),
+                    episode: EpisodeNumber(row.try_get("episode")?),
+                    started_at: row.try_get("started_at")?,
+                    seconds_watched: row.try_get("seconds_watched")?,
+                    backend: row.try_get("backend")?,
+                    mode: mode.as_deref().and_then(mode_named),
+                })
+            })
+            .collect()
+    }
+
+    /// Takes one sitting out of the history. Its show, or None when it was gone already.
+    pub async fn remove_history_event(&self, id: i64) -> Result<Option<AnilistId>, StorageError> {
+        let show: Option<u32> =
+            sqlx::query_scalar("DELETE FROM history_events WHERE id = ? RETURNING anilist_id")
+                .bind(id)
+                .fetch_optional(self.writer()?)
+                .await?;
+        Ok(show.map(AnilistId))
     }
 
     pub async fn clear_history(&self, scope: HistoryScope) -> Result<(), StorageError> {

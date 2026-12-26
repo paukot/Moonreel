@@ -24,6 +24,8 @@ pub enum StorageError {
     File(#[from] std::io::Error),
     #[error("setting {key}: {reason}")]
     InvalidSetting { key: String, reason: &'static str },
+    #[error("{field} of a list entry is not allowed")]
+    InvalidEntry { field: &'static str },
 }
 
 impl From<sqlx::Error> for StorageError {
@@ -62,6 +64,8 @@ impl From<StorageError> for CommandError {
             StorageError::InvalidSetting { key, .. } => {
                 Self::new("app.setting_invalid").with_param("key", key)
             }
+            // The page offers only what is allowed.
+            StorageError::InvalidEntry { .. } => Self::new("app.internal"),
         };
         command_error.with_detail(detail)
     }

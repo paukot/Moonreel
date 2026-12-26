@@ -256,9 +256,10 @@ fn a_show_comes_with_its_list_and_with_whether_its_entry_was_a_guess() {
 
     let shown = answer(&state, WantedShow::Anilist(SHOW));
 
+    let state = &shown["library"];
     assert_eq!(
-        shown["library"],
-        json!({ "status": "watching", "progress": 1 })
+        (&state["status"], &state["progress"]),
+        (&json!("watching"), &json!(1))
     );
     assert_eq!(shown["needs_check"], true);
 }

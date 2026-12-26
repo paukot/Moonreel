@@ -18,11 +18,14 @@ export interface SliderProps {
    * it, the thumb stays at what was asked for until `value` moves.
    */
   onCommit: (value: number) => void;
+  /** As the thumb moves, for what is written beside it. */
+  onChange?: (value: number) => void;
   disabled?: boolean;
   className?: string;
 }
 
-export function Slider({ label, value, max, valueText, buffered, onCommit, disabled, className }: SliderProps) {
+export function Slider(props: SliderProps) {
+  const { label, value, max, valueText, buffered, onCommit, onChange, disabled, className } = props;
   // Shown in place of `value`: a drag, then what was asked for while the answer is on its way.
   const [own, setOwn] = useState<{ to: number; from?: number }>();
   // Said during the render, so that the old value is not drawn once more.
@@ -33,7 +36,10 @@ export function Slider({ label, value, max, valueText, buffered, onCommit, disab
       value={own?.to ?? value}
       max={max}
       disabled={disabled}
-      onValueChange={(next) => setOwn({ to: next as number })}
+      onValueChange={(next) => {
+        setOwn({ to: next as number });
+        onChange?.(next as number);
+      }}
       onValueCommitted={(next) => {
         setOwn({ to: next as number, from: value });
         onCommit(next as number);

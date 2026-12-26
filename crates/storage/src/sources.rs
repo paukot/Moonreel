@@ -662,6 +662,15 @@ pub(crate) fn mode_name(mode: Option<Mode>) -> &'static str {
     }
 }
 
+/// None for `any` and for no word at all.
+pub(crate) fn mode_named(name: &str) -> Option<Mode> {
+    match name {
+        "sub" => Some(Mode::Sub),
+        "dub" => Some(Mode::Dub),
+        _ => None,
+    }
+}
+
 /// Writes one address and keeps the one of the other engine mode. The episode lists are those of
 /// an address, so they go with one that may have been another show's.
 async fn put_source(

@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { AnilistId } from '../../api/bindings/AnilistId';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
+import type { LibraryPatch } from '../../api/bindings/LibraryPatch';
 import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
 import type { WantedShow } from '../../api/bindings/WantedShow';
 import { commands } from '../../api/commands';
@@ -73,9 +74,12 @@ export function useShowActions(show: WantedShow) {
     }
   }
 
+  const change = (patch: LibraryPatch) => void keep((id) => commands.library_set_entry(id, patch));
+
   return {
     identifying,
-    setStatus: (status: LibraryStatus) => void keep((id) => commands.library_set_entry(id, { status })),
+    change,
+    setStatus: (status: LibraryStatus) => change({ status }),
     remove: (forgetProgress: boolean) =>
       void keep((id) => commands.library_remove(id, { forget_progress: forgetProgress })),
     mark: (episodes: EpisodeNumber[], watched: boolean) =>

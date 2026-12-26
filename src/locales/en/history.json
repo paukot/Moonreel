@@ -1,3 +1,34 @@
 {
-  "empty": "Episodes you watch appear here."
+  "empty": "Episodes you watch appear here.",
+  "clear": "Clear…",
+  "today": "Today",
+  "yesterday": "Yesterday",
+  "episode": "Episode {{episode}}",
+  "minutes": "{{minutes, number}} min",
+  "backend": {
+    "embedded": "In-window",
+    "mpv": "mpv",
+    "iina": "IINA",
+    "vlc": "VLC",
+    "syncplay": "Syncplay",
+    "custom": "Custom player"
+  },
+  "row": {
+    "open_menu": "Options for {{title}}, episode {{episode}}",
+    "open": "Open show",
+    "remove": "Remove from history"
+  },
+  "dialog": {
+    "title": "Clear history",
+    "what": "What to clear",
+    "confirm": "Clear",
+    "events": "History list only",
+    "events_kept": "Watched episodes, resume positions, your watchlist and recent searches are kept.",
+    "progress": "History, watched episodes and resume positions",
+    "progress_kept": "Continue watching empties. Your watchlist, with its progress counts, and recent searches are kept. A connected tracker keeps its own record.",
+    "searches": "Recent searches",
+    "searches_kept": "History, watched episodes and your watchlist are kept.",
+    "all": "Everything above",
+    "all_kept": "Your watchlist is kept. A connected tracker keeps its own record."
+  }
 }

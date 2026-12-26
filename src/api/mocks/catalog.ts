@@ -85,6 +85,14 @@ const DETAILS: Record<number, () => Partial<ShowInfo>> = {
     synopsis: 'The night the light went out, told by those who kept watch.',
     relations: [related(1, 'PARENT', 'The Lantern Keeper', 'TV')],
   }),
+  // The rest of the lists, of every length.
+  31: () => ({ episodes_total: 28, status: 'RELEASING' }),
+  32: () => ({ episodes_total: null, status: 'RELEASING' }),
+  33: () => ({ episodes_total: 12 }),
+  34: () => ({ episodes_total: 24 }),
+  35: () => ({ episodes_total: 1, format: 'MOVIE' }),
+  36: () => ({ episodes_total: 13 }),
+  37: () => ({ episodes_total: 12 }),
 };
 
 /** The shows that are not among the results of a search. */
@@ -95,6 +103,13 @@ const UNLISTED: Record<number, string> = {
   21: 'Tide Tables',
   22: 'Signal Fire',
   23: 'The Quiet Quay',
+  31: 'Lamp and Ledger',
+  32: 'Salt Road',
+  33: 'The Ninth Bell',
+  34: 'Winter Ferry',
+  35: 'One Night at the Mill',
+  36: 'Glass Orchard',
+  37: 'Low Water',
 };
 
 /** A show of an AniList list, airing at so many seconds from now where that is given. */

@@ -39,10 +39,12 @@ const digit = ({ code, key }: KeyboardEvent) =>
 const NUMBERED = new Map([
   ['1', '/'],
   ['2', '/search'],
+  ['3', '/watchlist'],
+  ['5', '/history'],
 ]);
 
 // Toasts are dialogs too, but they are never marked open and block nothing.
-const layerIsOpen = () =>
+export const layerIsOpen = () =>
   document.querySelector(':is([role="dialog"], [role="alertdialog"], [role="menu"])[data-open]') !== null;
 
 /** Back, for the topmost layer: the Escape it closes on, so that a busy one stays. */
