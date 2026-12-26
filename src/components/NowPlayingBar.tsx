@@ -91,7 +91,10 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
           <p role="status" className="min-w-0 flex-1 text-text-secondary">
             {t(snapshot.state === 'resolving' ? 'bar.resolving' : 'bar.loading')}
           </p>
-          <Button onClick={() => props.onCommand('stop')}>{t('common:cancel')}</Button>
+          {/* Takes the focus from a control of the episode that is being left. */}
+          <Button data-takes-focus="" {...ownPress(() => props.onCommand('stop'))}>
+            {t('common:cancel')}
+          </Button>
         </>
       ) : snapshot.state === 'ended' && offer ? (
         <>

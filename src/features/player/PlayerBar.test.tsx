@@ -369,6 +369,33 @@ it('starts nothing with a key that is still held', async () => {
   expect(fireEvent.keyDown(press('Play now'), { key: 'Enter' })).toBe(true);
 });
 
+it('gives the focus to Cancel while an episode is found, where no held key reaches it', async () => {
+  const { sent } = await offered();
+
+  press('Next episode').focus();
+  await tell({ state: 'resolving' });
+
+  await waitFor(() => expect(document.activeElement).toBe(press('Cancel')));
+  expect(fireEvent.keyDown(press('Cancel'), { key: 'Enter', repeat: true })).toBe(false);
+  fireEvent.click(press('Cancel'), { detail: 2 });
+  expect(sent()).toEqual([]);
+});
+
+it('leaves the focus where the user has taken it', async () => {
+  await offered();
+  press('Next episode').focus();
+  // Nothing in this state takes the focus, so the bar still waits to give it back.
+  await tell({ state: 'error', error: { code: 'player.stream_failed', retryable: true } });
+  const elsewhere = screen.getByRole('link', { name: 'Search' });
+  elsewhere.focus();
+  elsewhere.blur();
+
+  await tell();
+
+  expect(press('Pause')).toBeTruthy();
+  expect(document.activeElement).toBe(document.body);
+});
+
 it('keeps the place of the offer while the file has segments', async () => {
   await open();
   await tell({ segments: [intro, outro] });

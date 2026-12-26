@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { useLayoutEffect, useRef, type FocusEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, type FocusEvent } from 'react';
 
 /**
  * Whether the focus is within, or was when what had it was taken away. "Within" is as React's
@@ -32,6 +32,15 @@ export function useHeldFocus() {
  */
 export function useFocusAfter(next: () => HTMLElement | null | undefined) {
   const [heldRef, holding] = useHeldFocus();
+  useEffect(() => {
+    // Nothing waits for a focus that has since gone elsewhere. In the capture phase, so that this
+    // comes before `onFocus`, which takes the claim up again for what is within.
+    const arrived = () => {
+      heldRef.current = false;
+    };
+    document.addEventListener('focusin', arrived, true);
+    return () => document.removeEventListener('focusin', arrived, true);
+  }, [heldRef]);
   useLayoutEffect(() => {
     if (!heldRef.current || document.activeElement !== document.body) return;
     const target = next();
