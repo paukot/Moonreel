@@ -455,7 +455,9 @@ Two tabs.
 - Row states follow [06](06-downloads.md#states): Waiting, Finding the episode,
   Downloading (percent, or "fragment 120 of 340" when the size is unknown, speed, time
   left), Finishing, Paused, Failed (message and actions), Done.
-- `≡` drags to reorder; row menu has Move to top. Keyboard: `Alt+Up`/`Alt+Down`.
+- `≡` drags to reorder; row menu has Move to top, Move up and Move down, so that nothing needs a
+  drag. Keyboard: `Alt+Up`/`Alt+Down`. The drag uses pointer events, not the web view's drag and
+  drop, which the host takes for files dropped on the window.
 - Queue-wide: Pause all / Resume all, Clear finished. A queue paused for disk space shows
   a banner row with the free space, [Open settings] and [Resume].
 - Cancel asks first only when something has been downloaded that would be lost. [Replace]

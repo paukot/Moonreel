@@ -2,7 +2,7 @@
 // One job of the queue: what it is, how far it has come, and what can be done about it now.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleAlert, CircleCheck, Clock, Ellipsis, Pause, Play, TriangleAlert, X } from 'lucide-react';
-import { memo, useState } from 'react';
+import { memo, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import type { DownloadJob } from '../../api/bindings/DownloadJob';
@@ -25,6 +25,8 @@ import { titleLang } from '../../features/show/facts';
 import { showPath } from '../../features/show/show';
 import { shortDuration, timeUntil } from '../../features/time';
 import { byteRate, byteSize, percent } from '../../features/units';
+import { DragHandle } from './DragHandle';
+import { placeFor } from './drop';
 
 export type Question = { kind: 'cancel' | 'replace'; job: DownloadJob };
 
@@ -154,9 +156,11 @@ function Answers({ job, onAsk }: { job: DownloadJob; onAsk: (question: Question)
 export const DownloadRow = memo(function DownloadRow({
   id,
   onAsk,
+  onMove,
 }: {
   id: number;
   onAsk: (question: Question) => void;
+  onMove: (id: number, to: (from: number) => number) => void;
 }) {
   const { t } = useTranslation(['downloads', 'show', 'settings', 'a11y']);
   const client = useQueryClient();
@@ -182,6 +186,13 @@ export const DownloadRow = memo(function DownloadRow({
   // Nothing is asked where nothing would be lost.
   const cancel = () => (job.received_bytes > 0 ? onAsk({ kind: 'cancel', job }) : send(target, 'cancel'));
   const quality = job.quality_actual ?? qualityName(job.quality);
+  const step = (by: number) => onMove(id, (from) => from + by);
+  const onKeyDown = (event: KeyboardEvent) => {
+    const by = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
+    if (!by || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    step(by);
+  };
 
   const menu = (
     <>
@@ -197,6 +208,8 @@ export const DownloadRow = memo(function DownloadRow({
         </MenuItem>
       )}
       {!done && <MenuItem onClick={() => send(target, 'move_to_top')}>{t('action.move_top')}</MenuItem>}
+      <MenuItem onClick={() => step(-1)}>{t('action.move_up')}</MenuItem>
+      <MenuItem onClick={() => step(1)}>{t('action.move_down')}</MenuItem>
       {pausable && <MenuItem onClick={() => send(target, 'pause')}>{t('action.menu_pause')}</MenuItem>}
       {state === 'paused' && <MenuItem onClick={() => send(target, 'resume')}>{t('action.menu_resume')}</MenuItem>}
       {!done && <MenuItem onClick={cancel}>{t('action.menu_cancel')}</MenuItem>}
@@ -205,7 +218,12 @@ export const DownloadRow = memo(function DownloadRow({
 
   return (
     <ContextMenu menu={menu}>
-      <div data-job={id} className="flex items-start gap-3 rounded-md bg-surface-2 p-3 wrap-anywhere">
+      <div
+        data-job={id}
+        className="flex items-start gap-3 rounded-md bg-surface-2 p-3 wrap-anywhere"
+        onKeyDown={onKeyDown}
+      >
+        <DragHandle label={t('action.move', named)} onDrop={(insert) => onMove(id, (from) => placeFor(from, insert))} />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <p className="flex flex-wrap items-baseline gap-x-3">
             <span lang={titleLang(title)} className="min-w-0 text-label">

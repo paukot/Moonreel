@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The queue: what is downloading, what waits, and what has ended (docs/02, Downloads).
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { CommandError } from '../../api/bindings/CommandError';
@@ -19,6 +19,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { useQueueCommand } from '../../features/downloads/commands';
 import { downloadsQuery, toolsQuery } from '../../features/downloads/queries';
+import { useReorder } from '../../features/downloads/reorder';
 import { byteSize } from '../../features/units';
 import { DownloadRow, type Question } from './DownloadRow';
 
@@ -84,13 +85,28 @@ export function QueueTab() {
   const queue = queries.data;
   const error = useHeldError(queries);
   const send = useQueueCommand();
+  const reorder = useReorder();
+  // A row that was moved off the view comes back into it.
+  const followed = useRef<number>(undefined);
+  const move = useCallback(
+    (id: number, to: (from: number) => number) => {
+      followed.current = id;
+      reorder(id, to);
+    },
+    [reorder],
+  );
+  useLayoutEffect(() => {
+    if (followed.current === undefined) return;
+    document.querySelector(`[data-job="${followed.current}"]`)?.scrollIntoView?.({ block: 'nearest' });
+    followed.current = undefined;
+  }, [queue?.order]);
   const [asked, setAsked] = useState<Question>();
   // The question stays what it was while its dialog goes.
   const [open, setOpen] = useState(false);
-  const ask = (question: Question) => {
+  const ask = useCallback((question: Question) => {
     setAsked(question);
     setOpen(true);
-  };
+  }, []);
 
   if (error && !queue) {
     return <LoadError error={error} busy={queries.isFetching} onAction={() => void queries.refetch()} />;
@@ -135,8 +151,11 @@ export function QueueTab() {
               {t('queue.clear_finished')}
             </Button>
           </div>
+          <p id="downloads-move-hint" className="sr-only">
+            {t('queue.move_hint')}
+          </p>
           <VirtualRows label={t('queue.label')} items={queue.order} keyOf={String} rowHeight={ROW} gap={8}>
-            {(id) => <DownloadRow id={id} onAsk={ask} />}
+            {(id) => <DownloadRow id={id} onAsk={ask} onMove={move} />}
           </VirtualRows>
         </>
       )}

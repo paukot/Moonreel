@@ -7,6 +7,7 @@ import { commands } from '../../api/commands';
 import type { DownloadList } from '../../api/bindings/DownloadList';
 import { onHostEvent } from '../../api/events';
 import { downloadsQuery } from './queries';
+import { isReordering, ordered } from './reorder';
 import { useDownloadsStore } from './store';
 
 export function useDownloadsMirror(): void {
@@ -46,7 +47,9 @@ export function useDownloadsMirror(): void {
         }
         const known = new Map(list.jobs.map((job) => [job.id, job]));
         const jobs = queue.order.flatMap((id) => known.get(id) ?? []);
-        client.setQueryData(queryKey, { jobs, queue });
+        const heard = { jobs, queue };
+        // A move that is under way has the say about the order.
+        client.setQueryData(queryKey, isReordering(client) ? ordered(heard, list.queue.order) : heard);
         // An ID that is not known is a new job.
         if (jobs.length < queue.order.length) refetch();
         else refetchIfFetching();

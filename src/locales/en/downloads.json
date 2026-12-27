@@ -14,7 +14,8 @@
     "clear_finished": "Clear finished",
     "open_settings": "Open settings",
     "disk_full": "There is not enough free space: {{free}} free, {{needed}} needed. Downloads are paused.",
-    "stopped": "Downloads are paused after several failures. {{reason}}"
+    "stopped": "Downloads are paused after several failures. {{reason}}",
+    "move_hint": "Drag, or press Alt and the up or down arrow."
   },
   "row": {
     "episode": "Episode {{episode}}",
@@ -52,7 +53,10 @@
     "add_to_library": "Add to library",
     "replace": "Replace",
     "choose_folder": "Choose another folder",
-    "install": "Install download tools"
+    "install": "Install download tools",
+    "move": "Move {{title}}, episode {{episode}}",
+    "move_up": "Move up",
+    "move_down": "Move down"
   },
   "cancel_dialog": {
     "title": "Cancel this download?",

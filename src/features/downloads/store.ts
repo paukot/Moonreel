@@ -7,7 +7,8 @@ import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
 export type News =
   | { kind: 'completed'; title: string; episode: EpisodeNumber }
   | { kind: 'failed'; title: string; episode: EpisodeNumber; error: CommandError | null }
-  | { kind: 'stopped'; error: CommandError };
+  | { kind: 'stopped'; error: CommandError }
+  | { kind: 'moved'; position: number; total: number };
 
 interface Said {
   news: News;
@@ -25,6 +26,7 @@ export const useDownloadsStore = create<DownloadsStore>()((set) => ({
   say: (news) =>
     set((store) => {
       const serial = Math.max(store.polite?.serial ?? 0, store.assertive?.serial ?? 0) + 1;
-      return news.kind === 'completed' ? { polite: { news, serial } } : { assertive: { news, serial } };
+      const quiet = news.kind === 'completed' || news.kind === 'moved';
+      return quiet ? { polite: { news, serial } } : { assertive: { news, serial } };
     }),
 }));
