@@ -509,6 +509,20 @@ async fn stored_rows_that_make_no_sense_are_ignored_and_kept() {
 }
 
 #[tokio::test]
+async fn a_stored_entry_that_is_no_option_is_left_out_alone() {
+    let fixture = Fixture::new().await;
+    fixture
+        .insert("players.mpv_extra_args", r#"["--fs","film.mkv","--","-v"]"#)
+        .await;
+
+    let store = Fixture::open(&fixture.file).await;
+
+    assert_eq!(store.current().mpv_extra_args, ["--fs", "-v"]);
+    // The row is left as it is.
+    assert!(fixture.rows().await[0].1.contains("film.mkv"));
+}
+
+#[tokio::test]
 async fn a_reset_reaches_its_page_only_and_never_internal_or_unknown_rows() {
     let fixture = Fixture::new().await;
     let store = &fixture.store;

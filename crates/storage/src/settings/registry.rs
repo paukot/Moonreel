@@ -304,16 +304,33 @@ fn are_arguments(arguments: &[String]) -> bool {
     arguments.iter().all(|argument| !argument.contains('\0'))
 }
 
+fn is_option(argument: &str) -> bool {
+    let name = argument
+        .strip_prefix("--")
+        .or_else(|| argument.strip_prefix('-'));
+    !argument.contains('\0') && name.is_some_and(|name| !matches!(name, "" | "{" | "}"))
+}
+
+/// A stored list of options that holds another entry too keeps the rest, where a write of it
+/// is refused: the row may be of an earlier build.
+pub(super) fn readable(key: &str, mut value: Value) -> Value {
+    if key == "players.mpv_extra_args"
+        && let Value::Array(entries) = &mut value
+    {
+        let before = entries.len();
+        // What is no text at all makes the row unreadable, as for every list.
+        entries.retain(|entry| entry.as_str().is_none_or(is_option));
+        if entries.len() < before {
+            tracing::warn!(key, "a stored entry is left out, it is no option");
+        }
+    }
+    value
+}
+
 /// Each entry one option of mpv, as the command line takes it: what is a file to play, or
 /// changes how mpv reads what follows, would be left out without a word.
 fn are_options(arguments: &[String]) -> bool {
-    are_arguments(arguments)
-        && arguments.iter().all(|argument| {
-            let name = argument
-                .strip_prefix("--")
-                .or_else(|| argument.strip_prefix('-'));
-            name.is_some_and(|name| !matches!(name, "" | "{" | "}"))
-        })
+    arguments.iter().all(|argument| is_option(argument))
 }
 
 /// A program and its arguments, or nothing at all.

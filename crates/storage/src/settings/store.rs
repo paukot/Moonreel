@@ -5,7 +5,9 @@ use std::sync::{Arc, PoisonError, RwLock};
 use serde_json::Value;
 use tokio::sync::Mutex;
 
-use super::registry::{Access, InternalSettings, KeyInfo, Page, Settings, SettingsDefaults};
+use super::registry::{
+    Access, InternalSettings, KeyInfo, Page, Settings, SettingsDefaults, readable,
+};
 use crate::{Database, StorageError};
 
 /// The settings table and its typed copy in memory.
@@ -55,7 +57,7 @@ impl SettingsStore {
         for (key, text) in rows {
             let applied = serde_json::from_str(&text)
                 .map_err(|_| "the value is not JSON")
-                .and_then(|value| values.apply(&key, &value));
+                .and_then(|value| values.apply(&key, &readable(&key, value)));
             if let Err(reason) = applied {
                 tracing::warn!(key, reason, "stored setting ignored");
             }
