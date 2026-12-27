@@ -54,7 +54,6 @@ impl Computer {
         computer.file(&format!("home/.cache/{ID}/{}", picture()));
         computer.file(&format!("home/.cache/{ID}/moonreel-scratch/left"));
         computer.file(&format!("home/.config/{ID}/.window-state.json"));
-        #[cfg(unix)]
         computer.socket("run/moonreel/mpv-12-0.sock");
         computer.file("run/other/socket");
         computer
@@ -109,7 +108,6 @@ impl Computer {
         ));
     }
 
-    #[cfg(unix)]
     fn socket(&self, path: &str) {
         let socket = self.at(path);
         fs::create_dir_all(socket.parent().unwrap()).unwrap();
@@ -300,7 +298,6 @@ fn inside_a_folder_that_is_shared_only_what_has_moonreels_shape_goes() {
     computer.untouched();
 }
 
-#[cfg(unix)]
 #[test]
 fn in_the_folder_of_the_sockets_only_moonreels_sockets_go() {
     let computer = Computer::new();
@@ -351,7 +348,6 @@ fn a_folder_that_is_not_moonreels_own_is_left() {
     }
 }
 
-#[cfg(unix)]
 mod links {
     use std::os::unix::fs::{PermissionsExt, symlink};
 
@@ -578,9 +574,6 @@ fn a_run_for_testing_deletes_its_own_folder_and_no_other() {
     ] {
         assert!(computer.there(&kept), "{kept} is gone");
     }
-    // Only Unix has a folder of sockets.
-    if cfg!(unix) {
-        assert!(computer.there("run/moonreel"), "the sockets are gone");
-    }
+    assert!(computer.there("run/moonreel"), "the sockets are gone");
     computer.untouched();
 }

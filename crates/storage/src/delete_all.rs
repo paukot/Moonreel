@@ -147,7 +147,7 @@ impl DeleteAll<'_> {
         let id = self.identifier;
         self.plan_root(paths.data(), id, Root::Data, &protected, &mut plan);
         self.plan_root(paths.cache(), id, Root::Cache, &protected, &mut plan);
-        // Elsewhere only on a system that has a place of its own for logs.
+        // Elsewhere only if the paths were given so.
         if !lies_in(paths.logs(), paths.data()) && !lies_in(paths.logs(), paths.cache()) {
             self.plan_root(paths.logs(), id, Root::Logs, &protected, &mut plan);
         }
@@ -392,15 +392,8 @@ fn plan_own_sockets(ground: &Ground, folder: &Path, plan: &mut Plan) {
     }
 }
 
-#[cfg(unix)]
 fn is_socket(kind: fs::FileType) -> bool {
     std::os::unix::fs::FileTypeExt::is_socket(&kind)
-}
-
-/// Only Unix has a folder of sockets.
-#[cfg(not(unix))]
-fn is_socket(_: fs::FileType) -> bool {
-    false
 }
 
 /// The marker, locked, and what it says. None when no deletion was asked for, or when the one
@@ -419,7 +412,7 @@ fn hold(marker: &Path) -> Option<(Option<fs::File>, Option<Vec<u8>>)> {
     if !is_there() {
         return None;
     }
-    // Through the locked file: on Windows no other handle may read it.
+    // Through the locked file: its name may lead to another one by now.
     let read = file.as_mut().and_then(|file| {
         let mut content = Vec::new();
         file.read_to_end(&mut content).ok().map(|_| content)
@@ -432,11 +425,7 @@ fn carry_out(plan: &Plan) -> Vec<(PathBuf, io::ErrorKind)> {
     let mut left = Vec::new();
     for path in &plan.remove {
         let removed = match fs::symlink_metadata(path) {
-            // A link to a folder is removed as what it is; on Windows as a folder.
-            Ok(found) if found.is_symlink() => {
-                fs::remove_file(path).or_else(|_| fs::remove_dir(path))
-            }
-            // Which follows no link inside either.
+            // Which follows no link inside. A link to a folder is itself no folder here.
             Ok(found) if found.is_dir() => fs::remove_dir_all(path),
             Ok(_) => fs::remove_file(path),
             Err(error) => Err(error),

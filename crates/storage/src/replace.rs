@@ -5,6 +5,7 @@
 
 use std::ffi::OsStr;
 use std::io::{self, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use tempfile::NamedTempFile;
@@ -67,15 +68,8 @@ fn is_still_there(new: &NamedTempFile) -> io::Result<bool> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
         there => there?,
     };
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        let written = new.as_file().metadata()?;
-        Ok((there.dev(), there.ino()) == (written.dev(), written.ino()))
-    }
-    // The standard library does not say which file it is elsewhere, and no name is fixed there.
-    #[cfg(not(unix))]
-    Ok(there.is_file())
+    let written = new.as_file().metadata()?;
+    Ok((there.dev(), there.ino()) == (written.dev(), written.ino()))
 }
 
 /// The errors of tempfile name the path, and these texts are logged.
