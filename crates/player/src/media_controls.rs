@@ -86,7 +86,6 @@ pub fn now_playing(snapshot: &PlayerSnapshot, cover: Option<&Path>) -> Option<No
 
 enum Update {
     Listen(MediaKeys),
-    /// The handle of Moonreel's window.
     Show(Option<NowPlaying>),
 }
 

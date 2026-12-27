@@ -30,7 +30,7 @@ impl Packages {
     }
 }
 
-/// For this system. None where there is no `os-release`, which is everywhere but Linux.
+/// For this system. None on one that runs from an image, and where the distribution is not known.
 pub async fn install_command() -> Option<InstallCommand> {
     of_system(Path::new("/")).await.command()
 }
