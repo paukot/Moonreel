@@ -576,6 +576,10 @@ So the layer has no steady cost here. The still one was now and then late, for a
 found, and the picture therefore scrolls with the page
 ([`DESIGN.md`](../DESIGN.md#using-colour)).
 
+**The bars as built** were tried the same way on the same day, with Tab and Shift+Tab over Home,
+Browse and Settings: 341 steps, none closer to the bars than 73 px, and a card 20 to 330 px behind
+them was brought clear by `focus()` each time.
+
 **Not shown by this trial:** how fast it is on real hardware. An off-screen output has no
 display to keep pace with, and WebKit does not tell whether a GPU drew the frames. Not tried:
 a Steam Deck, pictures decoded while scrolling, scrolling by wheel or touch, and the
