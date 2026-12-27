@@ -12,6 +12,7 @@ import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
 import { licencesFixture, settingsFixture } from '../../api/mocks/settings';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
+import { pressAndFail, unreadable } from '../../test/retry';
 
 afterEach(clearMocks);
 
@@ -294,4 +295,24 @@ it('tells when the licences could not be read, and reads them again when asked',
   await user.click(within(alert).getByRole('button', { name: 'Retry' }));
 
   await screen.findByRole('button', { name: '3 components' });
+});
+
+it.each([
+  ['the button that shows them', licencesFixture, () => screen.getByRole('button', { name: '3 components' })],
+  [
+    'the title of the page, where there are none to show',
+    { ...licencesFixture, packages: [], texts: [] },
+    () => screen.getByRole('heading', { level: 2, name: 'About' }),
+  ],
+])('keeps Retry and the focus while the licences cannot be read, and then goes to %s', async (_, licences, next) => {
+  const read = unreadable();
+  const user = await open({ app_licences: read.answer });
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+
+  await pressAndFail(user, read);
+  read.recover(() => licences);
+  await user.click(retry);
+
+  await waitFor(() => expect(retry.isConnected).toBe(false));
+  await waitFor(() => expect(document.activeElement).toBe(next()));
 });

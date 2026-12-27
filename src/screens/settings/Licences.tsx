@@ -3,12 +3,14 @@
 // Third-party components).
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Licences as All } from '../../api/bindings/Licences';
 import type { LicensedPackage } from '../../api/bindings/LicensedPackage';
 import { commands } from '../../api/commands';
 import { LoadError } from '../../components/LoadError';
+import { useFocusAfter } from '../../components/useHeldFocus';
+import { useHeldError } from '../../components/useHeldError';
 import { VirtualRows } from '../../components/VirtualRows';
 import { Button } from '../../components/ui/Button';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
@@ -70,15 +72,31 @@ export function OwnLicence() {
 
 export function ThirdParty() {
   const { t } = useTranslation('settings');
-  const { data, error, refetch, isFetching } = useQuery(licencesQuery);
+  const licences = useQuery(licencesQuery);
+  const { data, refetch, isFetching } = licences;
+  const error = useHeldError(licences);
   const [open, setOpen] = useState(false);
+  const shows = useRef<HTMLButtonElement>(null);
+  // The box with Retry goes once the list is read. Its button has the focus then, or, with
+  // nothing to show, the page's title.
+  const holding = useFocusAfter(() => shows.current ?? document.getElementById('settings-page'));
 
-  if (error) return <LoadError error={error} busy={isFetching} onAction={() => void refetch()} />;
+  if (error)
+    return (
+      <div {...holding}>
+        <LoadError error={error} busy={isFetching} onAction={() => void refetch()} />
+      </div>
+    );
   if (!data) return <Skeleton className="h-9 w-64 rounded-full controller:h-12" />;
   if (data.packages.length === 0) return <p className="text-text-muted">{t('about.third_party.none')}</p>;
   return (
     <div className="flex flex-col items-start gap-2">
-      <Button aria-expanded={open} icon={open ? <ChevronDown /> : <ChevronRight />} onClick={() => setOpen(!open)}>
+      <Button
+        ref={shows}
+        aria-expanded={open}
+        icon={open ? <ChevronDown /> : <ChevronRight />}
+        onClick={() => setOpen(!open)}
+      >
         {t('about.third_party.show', { count: data.packages.length })}
       </Button>
       {open && <Packages licences={data} />}

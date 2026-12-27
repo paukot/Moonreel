@@ -8,6 +8,7 @@ import { installMocks, type Answers } from '../../api/mocks';
 import { logFixture, settingsFixture } from '../../api/mocks/settings';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
+import { pressAndFail, unreadable } from '../../test/retry';
 
 afterEach(() => {
   clearMocks();
@@ -73,6 +74,38 @@ it('offers diagnostics when the log cannot be read for a fault of Moonreel', asy
 
   const failure = await within(await screen.findByRole('dialog')).findByRole('alert');
   expect(within(failure).getByRole('button', { name: 'Export diagnostics' })).toBeTruthy();
+});
+
+it('keeps Retry and the focus while the log cannot be read, and then goes to Close', async () => {
+  const read = unreadable();
+  const { user } = await open({}, { app_read_log: read.answer });
+  await user.click(button(/^Show log/));
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+
+  await pressAndFail(user, read);
+  read.recover(() => logFixture);
+  await user.click(retry);
+
+  await waitFor(() => expect(retry.isConnected).toBe(false));
+  const close = within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' });
+  await waitFor(() => expect(document.activeElement).toBe(close));
+});
+
+it('says nothing about the last reading of the log when it is opened again', async () => {
+  const read = unreadable();
+  const { user } = await open({}, { app_read_log: read.answer });
+  await user.click(button(/^Show log/));
+  await screen.findByRole('button', { name: 'Retry' });
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+  read.hang();
+  await user.click(button(/^Show log/));
+
+  await screen.findByRole('dialog');
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  await read.end();
+  await screen.findByRole('button', { name: 'Retry' });
 });
 
 it('opens the folder of the logs, and tells once when it cannot', async () => {

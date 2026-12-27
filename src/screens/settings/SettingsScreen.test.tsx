@@ -4,6 +4,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../../api/mocks';
+import { enginePacksFixture, engineStatusFixture } from '../../api/mocks/engine';
 import { anicliFixture } from '../../api/mocks/library';
 import { backendsFixture } from '../../api/mocks/player';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
@@ -328,6 +329,8 @@ it.each([
 it.each([
   ['the settings', '/settings/general', 'settings_get_all', () => settingsFixture],
   ['the players', '/settings/players', 'player_list_backends', () => backendsFixture],
+  ['the engine versions', '/settings/engine', 'engine_packs', () => enginePacksFixture],
+  ['the engine status', '/settings/engine', 'engine_status', () => engineStatusFixture],
 ])('puts the focus on the title of the page once Retry has read %s', async (_, path, command, value) => {
   const read = unreadable();
   open(undefined, { [command]: read.answer }, path);

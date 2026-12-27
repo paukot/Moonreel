@@ -21,6 +21,7 @@ import { Button } from '../../components/ui/Button';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { useFocusAfter } from '../../components/useHeldFocus';
+import { useHeldError } from '../../components/useHeldError';
 import { Waiting } from '../../components/Waiting';
 import { enginePacksQuery, toastError, usePackChange, useUpdateCheck } from '../../features/engine/queries';
 import { newerPack, standing, triedPack, type Standing } from '../../features/engine/state';
@@ -36,6 +37,10 @@ import { SwitchRow } from './rows';
 export function EnginePage() {
   const status = useEngineStatus();
   const packs = useQuery(enginePacksQuery);
+  const statusError = useHeldError(status);
+  const packsError = useHeldError(packs);
+  // The box with Retry goes once the engine is read, and the page's title has the focus then.
+  const holding = useFocusAfter(() => document.getElementById('settings-page'));
   if (packs.data && status.data) {
     return (
       <>
@@ -46,18 +51,20 @@ export function EnginePage() {
       </>
     );
   }
-  const error = status.error ?? packs.error;
+  const error = statusError ?? packsError;
   if (error) {
     return (
-      <LoadError
-        // Why the engine did not start says more than that its packs cannot be read.
-        error={status.data?.problem ?? error}
-        busy={status.isFetching || packs.isFetching}
-        onAction={() => {
-          void status.refetch();
-          void packs.refetch();
-        }}
-      />
+      <div {...holding}>
+        <LoadError
+          // Why the engine did not start says more than that its packs cannot be read.
+          error={status.data?.problem ?? error}
+          busy={status.isFetching || packs.isFetching}
+          onAction={() => {
+            void status.refetch();
+            void packs.refetch();
+          }}
+        />
+      </div>
     );
   }
   return (
