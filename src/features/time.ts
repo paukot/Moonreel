@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Lengths of time in the language of the page.
 import i18next from 'i18next';
-import { useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 
 function parts(seconds: number) {
   const whole = Math.max(0, Math.floor(seconds));
@@ -61,10 +61,20 @@ function onSecond(listener: () => void) {
   };
 }
 
-const never = () => () => {};
+const isAhead = (then: number) => then * 1000 > Date.now();
 
 /** `timeUntil`, kept true as the time passes. Null once it has come, and where there is none. */
 export function useTimeUntil(then: number | null) {
-  const ahead = () => then !== null && then * 1000 > Date.now();
-  return useSyncExternalStore(ahead() ? onSecond : never, () => (then !== null && ahead() ? timeUntil(then) : null));
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      if (then === null || !isAhead(then)) return () => {};
+      const stop = onSecond(() => {
+        changed();
+        if (!isAhead(then)) stop();
+      });
+      return stop;
+    },
+    [then],
+  );
+  return useSyncExternalStore(subscribe, () => (then !== null && isAhead(then) ? timeUntil(then) : null));
 }
