@@ -205,6 +205,29 @@ it('resets every page at once, after saying what is lost', async () => {
   expect(asked).toEqual([{ page: undefined }]);
 });
 
+it('takes a refusal away with the value it was about when all settings are reset', async () => {
+  const { user } = await open(
+    {},
+    {
+      settings_set: () => Promise.reject({ code: 'app.setting_invalid', retryable: false }),
+      settings_reset: () => null,
+    },
+  );
+  for (const name of ['Proxy', 'Picture cache']) {
+    const field = screen.getByRole('textbox', { name });
+    await user.clear(field);
+    await user.type(field, '50{Enter}');
+  }
+  await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
+
+  await user.click(button(/^Reset all settings/));
+  const dialog = await screen.findByRole('dialog');
+  await user.click(within(dialog).getByRole('button', { name: 'Reset all' }));
+
+  await screen.findAllByText('Settings reset.');
+  await waitFor(() => expect(screen.queryAllByRole('alert')).toEqual([]));
+});
+
 it('names the download folder before it deletes all data, and stays busy until the app ends', async () => {
   const asked: unknown[] = [];
   const { user } = await open(

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { commands } from '../../api/commands';
 import { toIpcError } from '../../api/ipc';
@@ -22,6 +22,8 @@ export function AdvancedPage() {
     ...settingsQuery,
     refetchInterval: (query) => (query.state.data?.['advanced.log_level'] === 'debug' ? LOOK_AGAIN_MS : false),
   });
+  // A field is drawn anew after all settings were reset, without what was typed or refused.
+  const [resets, setResets] = useState(0);
   const openFolder = useMutation({
     mutationFn: () => commands.app_open_logs_folder(),
     onError: (error) => {
@@ -33,12 +35,14 @@ export function AdvancedPage() {
   return (
     <ul className="flex flex-col gap-2">
       <TextRow
+        key={`proxy ${resets}`}
         setting="network.proxy"
         label={t('advanced.proxy.label')}
         help={t('advanced.proxy.help')}
         refusal={t('advanced.proxy.refusal')}
       />
       <NumberRow
+        key={`images ${resets}`}
         setting="storage.image_cache_mb"
         label={t('advanced.image_cache.label')}
         help={t('advanced.image_cache.help')}
@@ -71,7 +75,12 @@ export function AdvancedPage() {
         {(named) => <ClearMetadata trigger={<Button {...named}>{t('advanced.clear_metadata.open')}</Button>} />}
       </ActionRow>
       <ActionRow label={t('advanced.reset_all.label')} help={t('advanced.reset_all.help')}>
-        {(named) => <ResetSettings trigger={<Button {...named}>{t('advanced.reset_all.open')}</Button>} />}
+        {(named) => (
+          <ResetSettings
+            trigger={<Button {...named}>{t('advanced.reset_all.open')}</Button>}
+            onDone={() => setResets((count) => count + 1)}
+          />
+        )}
       </ActionRow>
       <ActionRow label={t('advanced.delete_all.label')} help={t('advanced.delete_all.help')}>
         {(named) => <DeleteAllData trigger={<Button {...named}>{t('advanced.delete_all.open')}</Button>} />}

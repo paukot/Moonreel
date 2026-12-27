@@ -41,7 +41,7 @@ export function ClearMetadata({ trigger }: { trigger: ReactElement }) {
   );
 }
 
-export function ResetSettings({ trigger }: { trigger: ReactElement }) {
+export function ResetSettings({ trigger, onDone }: { trigger: ReactElement; onDone: () => void }) {
   const { t } = useTranslation('settings');
   return (
     <Confirmed
@@ -50,6 +50,7 @@ export function ResetSettings({ trigger }: { trigger: ReactElement }) {
       confirm={t('advanced.reset_all.confirm')}
       run={() => commands.settings_reset()}
       done={t('advanced.reset_all.done')}
+      onDone={onDone}
       danger
     >
       <p>{t('advanced.reset_all.body')}</p>

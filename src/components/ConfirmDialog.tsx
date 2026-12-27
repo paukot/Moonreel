@@ -25,9 +25,12 @@ interface ConfirmDialogProps extends ConfirmWords {
   danger?: boolean;
   /** The writes that have to be over first. */
   scope?: MutationScope;
+  /** After it was done and everything was read anew. */
+  onDone?: () => void;
 }
 
-export function ConfirmDialog({ trigger, title, confirm, children, run, done, danger, scope }: ConfirmDialogProps) {
+export function ConfirmDialog(props: ConfirmDialogProps) {
+  const { trigger, title, confirm, children, run, done, danger, scope, onDone } = props;
   const { t } = useTranslation(['common', 'errors']);
   const client = useQueryClient();
   const [asking, setAsking] = useState(false);
@@ -40,6 +43,7 @@ export function ConfirmDialog({ trigger, title, confirm, children, run, done, da
       await client.invalidateQueries();
       setAsking(false);
       showToast({ level: 'success', message: done });
+      onDone?.();
     },
     onError: (error) => {
       setAsking(false);
