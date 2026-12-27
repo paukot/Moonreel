@@ -22,7 +22,6 @@
     "waiting": "Waiting",
     "retry_at": "Trying again {{when}}",
     "resolving": "Finding the episode…",
-    "fragment": "Fragment {{done}} of {{total}}",
     "received": "{{size}} received",
     "left": "{{time}} left",
     "finishing": "Finishing",

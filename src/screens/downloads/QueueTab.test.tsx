@@ -59,15 +59,6 @@ it('shows where every job stands', async () => {
   await expectAccessible();
 });
 
-it('counts fragments where the size is not known', async () => {
-  queueOf([downloadFixture(1, { state: 'downloading', fragments_done: 120, fragments_total: 340 })]);
-
-  const [row] = await rows();
-
-  expect(row!.textContent).toContain('Fragment 120 of 340');
-  expect(within(row!).queryByRole('progressbar')).toBeNull();
-});
-
 it('pauses and resumes a job', async () => {
   const { sent } = queueOf([downloadFixture(1)]);
 

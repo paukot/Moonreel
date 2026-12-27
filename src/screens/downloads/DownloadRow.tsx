@@ -36,17 +36,14 @@ const ACTIVE = new Set(['resolving', 'downloading', 'finishing']);
 /** How far a job has come, in words and figures. */
 function Standing({ job }: { job: DownloadJob }) {
   const { t } = useTranslation(['downloads', 'errors']);
-  const { state, retry_at, progress, fragments_done, fragments_total, received_bytes, speed_bps, eta_seconds } = job;
+  const { state, retry_at, progress, received_bytes, speed_bps, eta_seconds } = job;
   // A paused queue tries nothing, whatever time a job had been given.
   const held = useQuery({ ...downloadsQuery, select: (list) => list.queue.paused }).data;
   const next = useTimeUntil(held ? null : retry_at);
 
   if (state === 'downloading') {
-    let share;
-    if (progress !== null) share = percent(progress);
-    else if (fragments_done !== null && fragments_total !== null) {
-      share = t('row.fragment', { done: fragments_done, total: fragments_total });
-    } else share = t('row.received', { size: byteSize(received_bytes) });
+    // The host works the share out of the fragments where the size is not known.
+    const share = progress === null ? t('row.received', { size: byteSize(received_bytes) }) : percent(progress);
     return (
       <p className="flex flex-wrap gap-x-4 text-numeric">
         <span>{share}</span>

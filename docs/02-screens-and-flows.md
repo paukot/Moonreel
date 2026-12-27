@@ -460,8 +460,9 @@ Two tabs.
 ```
 
 - Row states follow [06](06-downloads.md#states): Waiting, Finding the episode,
-  Downloading (percent, or "fragment 120 of 340" when the size is unknown, speed, time
-  left), Finishing, Paused, Failed (message and actions), Done.
+  Downloading (percent, which counts the fragments where the size is unknown, speed, time
+  left; how much has arrived where there is no percent), Finishing, Paused, Failed (message
+  and actions), Done.
 - `≡` drags to reorder; row menu has Move to top, Move up and Move down, so that nothing needs a
   drag. Keyboard: `Alt+Up`/`Alt+Down`. The drag uses pointer events, not the web view's drag and
   drop, which the host takes for files dropped on the window.
