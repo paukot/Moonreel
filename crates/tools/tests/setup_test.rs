@@ -345,6 +345,52 @@ async fn the_status_asks_nobody_and_says_what_it_does_not_know() {
     assert_eq!(ffmpeg.no_download, Some(NoDownload::NotListed));
 }
 
+/// Also not one that did not work: a page reads the status after every step of an installation.
+#[tokio::test]
+async fn the_status_starts_nothing_twice_unless_it_is_to_look_again() {
+    use std::os::unix::fs::PermissionsExt;
+    for wants_flatpak in [false, true] {
+        let world = World::with(
+            |parts| parts.wants_flatpak = Box::new(move || wants_flatpak),
+            false,
+        )
+        .await;
+        let bin = world.folder.path().join("bin");
+        std::fs::create_dir(&bin).unwrap();
+        let starts = world.folder.path().join("starts");
+        for (name, does) in [
+            ("mpv", "echo mpv v0.34.0"),
+            ("flatpak", "exit 1"),
+            ("yt-dlp", "echo 2023.01.01"),
+            ("curl_chrome136", "exit 1"),
+        ] {
+            let path = bin.join(name);
+            let script = format!("#!/bin/sh\necho {name} >> '{}'\n{does}\n", starts.display());
+            std::fs::write(&path, script).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let started = || {
+            let text = std::fs::read_to_string(&starts).unwrap();
+            let mut names: Vec<_> = text.lines().map(str::to_owned).collect();
+            names.sort();
+            names
+        };
+
+        world.setup.status(false).await;
+        let once = if wants_flatpak {
+            vec!["curl_chrome136", "flatpak", "yt-dlp"]
+        } else {
+            vec!["curl_chrome136", "flatpak", "mpv", "yt-dlp"]
+        };
+        assert_eq!(started(), once);
+        world.setup.status(false).await;
+        assert_eq!(started(), once);
+
+        world.setup.status(true).await;
+        assert_eq!(started().len(), 2 * once.len());
+    }
+}
+
 #[tokio::test]
 async fn a_build_without_keys_says_so_and_asks_nobody() {
     let world = World::with(|_| {}, true).await;

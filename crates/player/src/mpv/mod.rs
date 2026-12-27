@@ -180,7 +180,7 @@ impl Mpv {
 
     async fn find(&self) -> (ToolState, bool) {
         let wants_flatpak = (self.parts.settings)().flatpak;
-        self.parts.discovery.look_for_mpv(wants_flatpak).await
+        self.parts.discovery.mpv(wants_flatpak, true).await
     }
 
     /// None for a Flatpak whose sandbox does not let the socket through.

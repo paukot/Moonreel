@@ -268,16 +268,24 @@ impl Discovery {
     }
 
     /// The mpv a file is given to, and whether it is the Flatpak one: that one when the
-    /// settings ask for it, or when there is no other.
-    pub async fn look_for_mpv(&self, wants_flatpak: bool) -> (ToolState, bool) {
+    /// settings ask for it, or when there is no other. `once_more`: as [`Self::look`], where it
+    /// would otherwise be as [`Self::find`].
+    pub async fn mpv(&self, wants_flatpak: bool, once_more: bool) -> (ToolState, bool) {
+        let state_of = async |tool| {
+            if once_more {
+                self.look(tool).await
+            } else {
+                self.find(tool).await
+            }
+        };
         if wants_flatpak {
-            return (self.look(Tool::FlatpakMpv).await, true);
+            return (state_of(Tool::FlatpakMpv).await, true);
         }
-        let own = self.look(Tool::Mpv).await;
+        let own = state_of(Tool::Mpv).await;
         if own.path().is_some() {
             return (own, false);
         }
-        let flatpak = self.look(Tool::FlatpakMpv).await;
+        let flatpak = state_of(Tool::FlatpakMpv).await;
         if flatpak.path().is_some() {
             (flatpak, true)
         } else {

@@ -235,7 +235,7 @@ impl Setup {
     async fn tool(&self, id: SetupTool) -> ToolStatus {
         let discovery = &self.parts.discovery;
         let (state, is_flatpak) = if id == SetupTool::Mpv {
-            discovery.look_for_mpv((self.parts.wants_flatpak)()).await
+            discovery.mpv((self.parts.wants_flatpak)(), false).await
         } else {
             (discovery.find(id.tool()).await, false)
         };
