@@ -508,6 +508,7 @@ impl Queue {
     async fn hear(&mut self, id: i64, news: News) {
         let Some(job) = self.job(id) else { return };
         match news {
+            News::Answered => self.in_a_row.end(),
             News::Started(chosen) => {
                 let Some(mut row) = job.after(Event::LinksFound) else {
                     return;
@@ -519,8 +520,6 @@ impl Queue {
                     row.total_bytes = None;
                     row.tool = Some(chosen.tool);
                     row.quality_actual = Some(chosen.quality);
-                    // The engine has done its part, whatever becomes of the download.
-                    self.in_a_row.end();
                 }
                 self.keep(id, row).await;
             }

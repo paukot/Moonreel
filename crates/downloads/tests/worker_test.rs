@@ -321,7 +321,7 @@ async fn an_episode_is_downloaded_and_gets_the_right_container() {
         tool: Tool::YtDlp,
         quality: "1080p".into(),
     }));
-    assert_eq!(news[0], started);
+    assert_eq!(news[..2], [News::Answered, started]);
     assert!(news.iter().any(has_begun));
     let calls = stage.calls();
     assert_eq!([&calls[0][0], &calls[1][0]], ["yt-dlp", "ffmpeg"]);
@@ -343,7 +343,7 @@ async fn a_stopped_download_goes_on_where_it_was() {
     assert_eq!(stage.video(), whole(10));
     let first = news.iter().find_map(|news| match news {
         News::Progress(progress) => progress.fragments_done,
-        News::Started(_) => None,
+        _ => None,
     });
     assert_eq!(first, Some(5));
     assert_eq!(stage.engine.resolves.load(Ordering::Relaxed), 2);
@@ -447,7 +447,7 @@ async fn ffmpeg_takes_streams_with_their_own_sound_and_starts_over_each_time() {
 
     assert!(matches!(outcome, Outcome::Downloaded { .. }), "{outcome:?}");
     assert_eq!(stage.video(), b"MP4 of 2");
-    let News::Started(Some(chosen)) = &news[0] else {
+    let News::Started(Some(chosen)) = &news[1] else {
         panic!("{news:?}")
     };
     assert_eq!(chosen.tool, Tool::Ffmpeg);
@@ -467,7 +467,7 @@ async fn a_stream_that_yt_dlp_would_give_to_ffmpeg_is_fetched_by_moonreels_own()
             .iter()
             .filter_map(|news| match news {
                 News::Started(chosen) => Some(chosen.as_ref()?.tool),
-                News::Progress(_) => None,
+                _ => None,
             })
             .collect();
         assert_eq!(tools, [Tool::YtDlp, Tool::Ffmpeg]);
@@ -579,9 +579,11 @@ async fn ffmpeg_is_not_started_past_a_proxy_it_cannot_use() {
         .await;
     let worker = stage.worker().await;
 
-    let (outcome, _) = stage.run(&worker).await;
+    let (outcome, news) = stage.run(&worker).await;
     assert_eq!(code(&outcome), "downloads.proxy_unsupported");
     assert!(stage.calls().is_empty());
+    // The queue is to know that the engine works.
+    assert_eq!(news, [News::Answered]);
 
     // Nor for a stream that yt-dlp cannot read.
     let (outcome, _) = stage.run(&worker).await;

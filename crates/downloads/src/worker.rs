@@ -49,6 +49,8 @@ pub struct Order {
 /// What a run says while it lasts.
 #[derive(Debug, Clone, PartialEq)]
 pub enum News {
+    /// The engine has found a link, whatever becomes of the job then.
+    Answered,
     /// Now it downloads. None when an earlier run has done that, and only the container is left.
     Started(Option<Chosen>),
     Progress(Progress),
@@ -229,6 +231,7 @@ impl Worker {
             link = self.link(&order) => link?,
             () = stop.cancelled() => return Err(End::Stopped),
         };
+        (run.tell)(News::Answered);
         let ytdlp = match link.audio_url {
             Some(_) => None,
             None => self.find(discovery::Tool::YtDlp).await,

@@ -591,9 +591,9 @@ async fn three_jobs_that_the_engine_fails_for_stop_the_queue() {
     second.fail(engine_error());
     let third = stage.next_run().await;
     let fourth = stage.next_run().await;
-    fourth.start(Tool::YtDlp);
+    // The engine works, also when its link is one that cannot be used.
+    (fourth.tell)(News::Answered);
     stage.settle().await;
-    // The fourth one got its links, so the engine works.
     third.fail(engine_error());
     let fifth = stage.next_run().await;
     fifth.fail(engine_error());
