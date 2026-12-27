@@ -22,7 +22,10 @@ export function SetupGate() {
   // Nothing is drawn until it is known which it is: a screen of the app would start to load.
   if (!isFetched) return null;
   const due = isSetupDue(data);
-  if (pathname === SETUP_PAGE) return due ? <Outlet /> : <Navigate to="/" replace />;
+  // A redirect navigates once for each time it is mounted. Keyed by the address, one that
+  // another navigation has superseded is made again.
+  const to = (path: string) => <Navigate key={pathname} to={path} replace />;
+  if (pathname === SETUP_PAGE) return due ? <Outlet /> : to('/');
   // The gallery of development builds is no part of the app.
-  return !due || pathname.startsWith('/dev/') ? <Outlet /> : <Navigate to={SETUP_PAGE} replace />;
+  return !due || pathname.startsWith('/dev/') ? <Outlet /> : to(SETUP_PAGE);
 }

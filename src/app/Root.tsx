@@ -10,7 +10,7 @@ import { useSessionMirror } from '../features/player/useSessionMirror';
 import { useSetupMirror } from '../features/setup/useSetupMirror';
 import { useHostConnection } from './connection';
 import { useBootstrap, useSettings } from './queries';
-import { SetupGate } from './SetupGate';
+import { isSetupDue, SetupGate } from './SetupGate';
 import { useAppearance } from './useAppearance';
 import { useHeadingFocus } from './useHeadingFocus';
 import { useHostNavigation } from './useHostNavigation';
@@ -24,9 +24,9 @@ export function Root() {
   const settings = useSettings();
   useLanguage(settings.data?.['ui.language']);
   useAppearance(settings.data?.['ui.theme'], settings.data?.['ui.reduce_motion'], settings.data?.['ui.text_scale']);
-  useStartScreen(settings.data?.['ui.start_screen']);
   // What says whether the setup or the app is drawn.
   const bootstrap = useBootstrap();
+  useStartScreen(settings.data?.['ui.start_screen'], bootstrap.isFetched ? isSetupDue(bootstrap.data) : undefined);
   const hearsToasts = useHostToasts();
   const hearsEngine = useEngineMirror();
   // After the appearance, so that the first frame seen has it. And with this the host starts to
