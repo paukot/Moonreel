@@ -274,6 +274,17 @@ describe('--build and --join', () => {
     expect(built({ first: true }).sequence).toBe(8);
   });
 
+  it.each([Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER - 1, 1_000_001, undefined])(
+    'does not go on from the sequence %s',
+    (sequence) => {
+      built({ first: true });
+      const list = JSON.parse(fs.readFileSync(at('out/manifest.json'), 'utf8'));
+      fs.writeFileSync(at('out/manifest.json'), JSON.stringify({ ...list, sequence }));
+      const previous = publish();
+      expect(() => built({ previous })).toThrow('When a key is lost or stolen');
+    },
+  );
+
   it('asks where the list comes from', () => {
     expect(() => built({})).toThrow('--previous');
   });

@@ -118,13 +118,16 @@ it was the bridge that was bad.
 **The current key.** There is one published file with one signature, so the spare key takes over
 for good:
 
-1. Build a list as above, sign it with the **spare** key, then `--join --spare`, and publish it. An
-   app takes it whatever `sequence` the current key has used, and from then on never takes a
+1. Take the last list **that you signed yourself**, from the history of the branch `engine` or a copy
+   of your own, not the published one: a thief may have published it, with a `sequence` so high
+   that none is left after it. Pass it as `--previous` and build a list as above. The builder
+   refuses a `sequence` above a million.
+2. Sign the new list with the **spare** key, then `--join --spare`, and publish it. An app takes it whatever `sequence` the current key has used, and from then on never takes a
    list by the old current key. This cannot be undone. Until the next step is released, sign every
    further list with the spare key too.
-2. Make a new pair [as above](#once-the-keys), under a name that is not taken. Copy `spare.pub` over
+3. Make a new pair [as above](#once-the-keys), under a name that is not taken. Copy `spare.pub` over
    `current.pub`, then the new public key over `spare.pub`, and release an app version with them.
-3. Go on signing with the key that was the spare. Old versions know it as their spare key and
+4. Go on signing with the key that was the spare. Old versions know it as their spare key and
    the new one as its current key. `--join` no longer needs `--spare`.
 
 **The spare key.** Make a new pair in the same way, copy its public key over `spare.pub` and release

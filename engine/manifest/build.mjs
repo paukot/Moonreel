@@ -22,6 +22,11 @@ const OUT = `${FOLDER}/out`;
 const SOURCE = `${FOLDER}/manifest.source.json`;
 /** Kept with its signature: `--join` has to know which key made it. */
 const PREVIOUS = 'previous.signed';
+/**
+ * No list made by hand comes near it. Going on from a thief's number would leave the spare key
+ * none to count with: the app takes nothing above 2^53 - 1.
+ */
+const LARGEST_PLAUSIBLE_SEQUENCE = 1_000_000;
 /** What a signature adds is far less. */
 const ROOM_FOR_SIGNATURE = 4096;
 const SCRIPT_TIMEOUT_MS = 30_000;
@@ -136,6 +141,12 @@ export function build(root, options) {
     const { signature, json } = split(signed);
     previousBy = signer(root, signature, json);
     previous = JSON.parse(json);
+    if (!(previous.sequence <= LARGEST_PLAUSIBLE_SEQUENCE)) {
+      throw new Error(
+        `the previous list has the sequence ${previous.sequence}, which no list made here reaches: ` +
+          `see "When a key is lost or stolen" in ${FOLDER}/README.md`,
+      );
+    }
   }
   refuse([
     ...committedProblems(source.packs, show),
