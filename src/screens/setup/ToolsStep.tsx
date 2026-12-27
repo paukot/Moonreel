@@ -26,7 +26,11 @@ export function ToolsStep({ focus, onBack, onNext }: { focus?: string; onBack: (
   const listed = status?.tools ?? [];
   const missing = missingDownloads(listed);
   const installing = toolsOf(listed, 'downloads').some((tool) => tool.installing);
-  const size = missing.reduce((sum, id) => sum + (listed.find((tool) => tool.id === id)?.download?.size ?? 0), 0);
+  // "Install missing" stays while its installations run, and is named by all of them.
+  const offersInstall = missing.length > 0 || installing;
+  const size = toolsOf(listed, 'downloads')
+    .filter((tool) => tool.installing || missing.some((id) => id === tool.id))
+    .reduce((sum, tool) => sum + (tool.download?.size ?? 0), 0);
   const canGoOn = known && hasPlayer && rowStanding('shell', toolsOf(listed, 'shell'), hasPlayer) === 'ready';
   const withoutDownloads = canGoOn && toolsOf(listed, 'downloads').some((tool) => tool.place !== 'found');
 
@@ -60,12 +64,12 @@ export function ToolsStep({ focus, onBack, onNext }: { focus?: string; onBack: (
           <Button loading={tools.isChecking} onClick={() => void tools.checkAgain()}>
             {t('tools.check_again')}
           </Button>
-          {(missing.length > 0 || installing) && (
+          {offersInstall && (
             <Button variant="primary" loading={installing || install.isPending} onClick={() => install.mutate()}>
               {t('needs.install_missing', { size: byteSize(size) })}
             </Button>
           )}
-          <Button variant={missing.length > 0 ? 'secondary' : 'primary'} disabled={!canGoOn} onClick={onNext}>
+          <Button variant={offersInstall ? 'secondary' : 'primary'} disabled={!canGoOn} onClick={onNext}>
             {t('continue')}
           </Button>
         </>

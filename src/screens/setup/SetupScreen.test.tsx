@@ -353,3 +353,15 @@ it('keeps the focus in the step when the history can be read after all', async (
 
   await waitFor(() => expect(document.activeElement).toBe(button('Finish')));
 });
+
+it('names Install missing by what it installs while that runs, as the one gold button', async () => {
+  const runs = (tool: 'yt_dlp' | 'ffmpeg') =>
+    ({ tool, phase: 'downloading', received: 1, total: 2, error: null }) as const;
+  const system = { ...withoutPlayer, mpv: systemCopiesFixture.mpv };
+  const { user } = open([], {}, { system, installing: [runs('yt_dlp'), runs('ffmpeg')] });
+
+  await toTools(user);
+
+  expect(button('Install missing (96 MB)').getAttribute('aria-busy')).toBe('true');
+  expect(button('Continue').className).not.toContain('bg-accent');
+});
