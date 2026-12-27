@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode, type Ref, type Submi
 import { useTranslation } from 'react-i18next';
 import type { CatalogEpisode } from '../../api/bindings/CatalogEpisode';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
+import { uncovered } from '../../components/uncovered';
 import { EpisodeRow } from '../../components/EpisodeRow';
 import { ContextMenu } from '../../components/ui/ContextMenu';
 import { Button } from '../../components/ui/Button';
@@ -250,7 +251,7 @@ function Question({ text, onAccept, onDismiss }: { text: string; onAccept: () =>
   // or else the one nearest the question.
   const answer = (change: () => void) => {
     const question = box.current!;
-    const view = question.closest('main')!.getBoundingClientRect();
+    const view = uncovered(question.closest('main')!);
     const end = question.getBoundingClientRect().top;
     const inView = (item: Element) => {
       const { top, bottom } = item.getBoundingClientRect();
