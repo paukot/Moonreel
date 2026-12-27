@@ -19,7 +19,7 @@ mod subtitles;
 mod trash;
 mod worker;
 
-pub use batch::{Batch, BatchProgress};
+pub use batch::{Batch, BatchProgress, Notice, StopReason};
 pub use disk::{Disk, Estimate, Space, SystemDisk};
 pub use error::DownloadError;
 pub use files::{DownloadedFile, Files, Rescan, template_example};

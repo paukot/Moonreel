@@ -35,6 +35,9 @@ pub const LIBRARY_CHANGED_EVENT: &str = "moonreel://library/changed";
 /// Carries a `CloseRequest`, when the window was asked to close and is still there.
 pub const CLOSE_REQUESTED_EVENT: &str = "moonreel://app/close-requested";
 
+/// Carries a [`Destination`], when a click in the tray or on a notification asks for a screen.
+pub const NAVIGATE_EVENT: &str = "moonreel://app/navigate";
+
 /// Carries a `DownloadChanged`, at most twice a second for each job.
 pub const DOWNLOADS_CHANGED_EVENT: &str = "moonreel://downloads/changed";
 
@@ -43,6 +46,14 @@ pub const DOWNLOADS_QUEUE_EVENT: &str = "moonreel://downloads/queue";
 
 /// Carries a [`ConnectionState`], after each request that says whether there is a connection.
 pub const CONNECTION_EVENT: &str = "moonreel://app/connection";
+
+/// A screen the host asks the page for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum Destination {
+    Downloads,
+}
 
 /// Whom requests are made to. Each is reached, or not, on its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]

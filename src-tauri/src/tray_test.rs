@@ -15,6 +15,7 @@ fn texts() -> BTreeMap<String, String> {
             "Downloaded {{done}} of {{total}} · {{percent}} %",
         ),
         ("host.tray.paused", "Downloads paused"),
+        ("host.notify.done_title", "Downloads finished"),
     ]
     .map(|(key, text)| (key.to_string(), text.to_string()))
     .into()
@@ -29,14 +30,18 @@ fn the_line_says_how_far_the_downloads_are_or_that_they_wait() {
     };
     let view = TrayView {
         paused: false,
+        over: false,
         progress,
     };
     assert_eq!(line(&texts(), view), "Downloaded 3 of 24 · 14 %");
     let view = TrayView {
         paused: true,
+        over: false,
         progress,
     };
     assert_eq!(line(&texts(), view), "Downloads paused");
+    let view = TrayView { over: true, ..view };
+    assert_eq!(line(&texts(), view), "Downloads finished");
 }
 
 #[cfg(target_os = "linux")]

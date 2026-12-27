@@ -120,7 +120,7 @@ Tauri plugins (crates only):
 | `tauri-plugin-deep-link` | 2.6 | The `moonreel://` scheme for tracker sign-in. `register_all()` on every start on Linux and Windows covers AppImage and portable builds; it rewrites the entry only when the executable path changed, and on Linux it needs `xdg-mime` (a failure is logged and the paste fallback applies). It is not called on macOS, where it returns an error and the bundle's `Info.plist` is used (**checked**) |
 | `tauri-plugin-updater` | 2.14 | App updates ([12](12-updates.md#the-app)). `default-features = false` and no features (read from the source of 2.14.1; not compiled yet). The default `rustls-tls` brings ring back; without it the plugin shares the `reqwest` above and so its TLS. The default `system-proxy` would also switch system proxies on for Moonreel's own client, and the default `zip` only serves compressed bundles in the Tauri 1 format. The restart afterwards is Tauri core's (`AppHandle::request_restart()`); the process plugin is not used, because it only exposes commands to the page |
 | `tauri-plugin-dialog` | 2.9 | Folder and file pickers, opened from Rust with the callback calls (`save_file`, `pick_file`), not the `blocking_` ones, which would hold a runtime thread. Default feature `gtk3`. It brings `rfd` and the `tauri-plugin-fs` crate, which is not registered (**checked**) |
-| `tauri-plugin-notification` | 2.8 | Download finished, new episode |
+| `tauri-plugin-notification` | 2.8 | Download finished or stopped, new episode. Shown and heard from Rust only. `on_action` reports a click on Linux too, and `on_close`, Linux only, the end of one. It brings `notify-rust` 4.19, and with it a second `zbus` (6): `cargo-deny` warns about a duplicate and does not fail (**checked**) |
 | `tauri-plugin-window-state` | 2.5 | Remember window size and position |
 
 Development and test crates: `wiremock` 0.6 (fake HTTP servers), `insta` 1.49 (snapshots
@@ -311,6 +311,9 @@ Read in Tauri 2.13's source on 2026-12-26, then compiled: the asynchronous URI s
 protocol. Read in current documentation on the same day, then compiled: `jiff` 1.1's
 features and `ZonedDateTime::now`. Read in current documentation on the same day, then
 compiled: the file dialog builder of `tauri-plugin-dialog` 2.9.
+
+Read in the source of `tauri-plugin-notification` 2.8.1 on 2026-12-27, then compiled: showing,
+`on_action` and `on_close`.
 
 Read on 2026-12-26, then compiled and tested: `ts-rs` 12 (documentation and source), the TLS
 features of `reqwest` 0.13 and `rustls` 0.23 (documentation and source), Tauri's

@@ -12,6 +12,7 @@ import { Skeleton } from '../../components/ui/Skeleton';
 import { DownloadsPage } from './DownloadsPage';
 import { GeneralPage } from './GeneralPage';
 import { LibraryPage } from './LibraryPage';
+import { NotificationsPage } from './NotificationsPage';
 import { PlaybackPage } from './PlaybackPage';
 import { PlayersPage } from './PlayersPage';
 import { PrivacyPage } from './PrivacyPage';
@@ -24,6 +25,7 @@ const PAGES = [
   { page: 'players', label: 'players.title', Content: PlayersPage, resets: 'players' },
   { page: 'downloads', label: 'downloads.title', Content: DownloadsPage, resets: 'downloads' },
   { page: 'library', label: 'library.title', Content: LibraryPage, resets: 'library' },
+  { page: 'notifications', label: 'notifications.title', Content: NotificationsPage, resets: 'notifications' },
   // Holds no setting of its own.
   { page: 'privacy', label: 'privacy.title', Content: PrivacyPage, resets: null },
 ] as const;

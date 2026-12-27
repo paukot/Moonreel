@@ -486,8 +486,8 @@ The table of the cases is in [02](02-screens-and-flows.md#window-and-os-behaviou
 - `continue`: the window hides, a tray icon appears with progress, "Open Moonreel",
   "Pause all" and "Quit". "Pause all" turns into "Resume all", and the icon and the app stay.
   When nothing continues for any other reason, because the queue is empty, only failed jobs
-  are left or it has paused itself, the app quits if the window is still hidden
-  ([G16](17-decisions.md)). A tray is there only if something on the desktop shows icons: the
+  are left or it has paused itself, the app says so ([Batches](#batches)) and then quits if the
+  window is still hidden ([G16](17-decisions.md)). A tray is there only if something on the desktop shows icons: the
   desktop is asked when the window is closed, and without one the window is only minimised.
 - `pause`: jobs go to `Queued` and the app quits; they continue on next launch, once the window
   is there. Where a controlled player keeps the app, the queue is held instead: what runs goes
@@ -510,6 +510,19 @@ A batch is what happens since there was last nothing left to do: jobs added mean
 to it. The tray says how many of it are done, out of how many, and how far the whole is. A
 batch is known only for one run of the app: after a restart its counts are those of what was
 left.
+
+With `notifications.download_finished` on (the default), one notification says when the
+downloads go no further by themselves:
+
+| When nothing continues because | Notification |
+|---|---|
+| nothing is left to do, and at least one job got its file or failed | "Downloads finished", with how many were downloaded and, if any, how many failed |
+| the queue paused itself: the disk is full, several downloads failed one after another, or the database could not be used | "Downloads stopped", with the reason |
+| the user paused it, or took away what was left without any of the batch being over | none |
+
+While the window is hidden, Moonreel then stays until the notification is closed, and at most
+a minute; the tray icon stays with it. A click brings the window back on Downloads, and the
+app stays. Where nothing shows notifications, or they are off, it quits at once.
 
 ## Errors
 

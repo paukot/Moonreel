@@ -730,7 +730,8 @@ Navigation rules and the full mapping: [14](14-i18n-and-accessibility.md#spatial
 
   A second close while the question is on the screen counts as `pause`, so a page that
   cannot answer never keeps the window. Without a window Moonreel stays only while a
-  controlled player or downloads need it.
+  controlled player or downloads need it, and up to a minute longer for a click on the
+  notification that says the downloads are over.
 - **Close while an external player is running:**
 
   | Player | Closing the window | Quit (`Ctrl+Q`, tray Quit) |
@@ -743,8 +744,11 @@ Navigation rules and the full mapping: [14](14-i18n-and-accessibility.md#spatial
 - **Deep links:** only `moonreel://auth/<tracker>` is handled.
 - **Tray icon:** only while downloads continue, or wait paused from the tray, with the window
   hidden ([06](06-downloads.md#closing-the-window-with-downloads-running)).
-- **OS notifications:** download batch finished; new episode (if enabled). Clicking one
-  focuses the window on the related screen.
+- **OS notifications:** download batch finished or stopped
+  ([06](06-downloads.md#batches)); new episode (if enabled). Clicking one shows the window on
+  the related screen, as long as Moonreel runs. So do the tray icon and its "Open Moonreel",
+  on Downloads. Wayland may mark a window that was minimised or covered instead of raising it;
+  on Windows a click counts only while the toast is on screen.
 
 ## Flows
 

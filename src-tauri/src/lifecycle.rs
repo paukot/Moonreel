@@ -7,7 +7,8 @@ use moonreel_player::{Player, PlayerSnapshot};
 use tauri::{AppHandle, Emitter, Manager, Window, WindowEvent};
 
 use crate::background::{CloseChoice, CloseRequest, Input, Step};
-use crate::events::CLOSE_REQUESTED_EVENT;
+use crate::events::{CLOSE_REQUESTED_EVENT, Destination, NAVIGATE_EVENT};
+use crate::notification;
 use crate::state::AppState;
 use crate::tray;
 
@@ -96,6 +97,7 @@ fn take(app: &AppHandle, state: &AppState, step: Step) {
         }
         Step::PauseAll => command_all(app, DownloadCommand::Pause),
         Step::ResumeAll => command_all(app, DownloadCommand::Resume),
+        Step::Notify(notice, number) => notification::show(app, notice, number),
         Step::Exit => {
             tracing::info!("the window is closed, and nothing keeps Moonreel");
             // Gone at once, however long the end takes.
@@ -187,6 +189,12 @@ pub fn end_on_signal(app: &AppHandle) {
     }
     #[cfg(not(unix))]
     let _ = app;
+}
+
+/// For a click in the tray or on a notification about the downloads.
+pub fn open_downloads(app: &AppHandle) {
+    show_window(app);
+    let _ = app.emit(NAVIGATE_EVENT, Destination::Downloads);
 }
 
 /// For a second start of the app.

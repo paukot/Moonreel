@@ -35,6 +35,9 @@ fn word(texts: &BTreeMap<String, String>, key: &str) -> String {
 
 /// How far the downloads are, or that they wait. The page leaves `{{…}}` for the host.
 fn line(texts: &BTreeMap<String, String>, view: TrayView) -> String {
+    if view.over {
+        return word(texts, "host.notify.done_title");
+    }
     if view.paused {
         return word(texts, "host.tray.paused");
     }
@@ -73,6 +76,7 @@ impl Tray {
         if let Some(shown) = up.as_mut() {
             if shown.view != view {
                 shown.line.set_text(&text)?;
+                shown.toggle.set_enabled(!view.over)?;
                 shown.toggle.set_text(toggle_word(texts, view))?;
                 if let Some(icon) = app.tray_by_id(ICON) {
                     icon.set_tooltip(Some(&text))?;
@@ -83,7 +87,13 @@ impl Tray {
         }
         let open = MenuItem::with_id(app, OPEN, word(texts, "host.tray.open"), true, None::<&str>)?;
         let line = MenuItem::new(app, &text, false, None::<&str>)?;
-        let toggle = MenuItem::with_id(app, TOGGLE, toggle_word(texts, view), true, None::<&str>)?;
+        let toggle = MenuItem::with_id(
+            app,
+            TOGGLE,
+            toggle_word(texts, view),
+            !view.over,
+            None::<&str>,
+        )?;
         let quit = MenuItem::with_id(app, QUIT, word(texts, "host.tray.quit"), true, None::<&str>)?;
         let menu = Menu::with_items(
             app,
@@ -109,7 +119,7 @@ impl Tray {
                     ..
                 } = event
                 {
-                    lifecycle::show_window(icon.app_handle());
+                    lifecycle::open_downloads(icon.app_handle());
                 }
             });
         if let Some(image) = app.default_window_icon() {
@@ -145,7 +155,7 @@ pub fn redraw(app: &AppHandle) {
 /// was taken away.
 pub fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     match event.id().as_ref() {
-        OPEN => lifecycle::show_window(app),
+        OPEN => lifecycle::open_downloads(app),
         TOGGLE => {
             let view = app.state::<AppState>().background().tray();
             let input = if view.is_some_and(|view| view.paused) {

@@ -254,6 +254,13 @@ it('gives the host its texts once the language is known', async () => {
     'host.tray.resume_all': 'Resume all',
     'host.tray.quit': 'Quit',
     'host.sleep.reason': 'Downloading episodes',
+    'host.notify.done_title': 'Downloads finished',
+    'host.notify.done_body': expect.stringContaining('{{done}}') as string,
+    'host.notify.failed_body': expect.stringContaining('{{failed}}') as string,
+    'host.notify.stopped_title': 'Downloads stopped',
+    'host.notify.stopped_disk_full': 'The disk is full.',
+    'host.notify.stopped_errors': 'Several downloads failed one after another.',
+    'host.notify.stopped_other': 'Moonreel could not go on with the downloads.',
   };
   await waitFor(() => expect(sent).toHaveBeenCalledWith({ map }));
 });

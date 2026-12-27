@@ -151,7 +151,7 @@ it('writes one change after the other, also from another page', async () => {
 });
 
 const full = () => Promise.reject({ code: 'storage.io', retryable: false });
-const toasted = () => screen.getByRole('region', { name: 'Notifications' }).textContent;
+const toasted = () => screen.getByRole('region', { name: 'Messages' }).textContent;
 
 it.each([
   ['a refused value', refuse, 'That value is not allowed.'],

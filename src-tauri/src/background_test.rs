@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use moonreel_downloads::{BatchProgress, DownloadEvent, QueueSummary};
+use moonreel_common::error::CommandError;
+use moonreel_downloads::{BatchProgress, DownloadEvent, Notice, QueueSummary, StopReason};
 use moonreel_storage::settings::CloseAction::{self, Ask, Continue, Pause};
 
 use super::{Background, CloseChoice, CloseRequest, Input, Step, TrayView};
@@ -28,6 +29,26 @@ fn running() -> QueueSummary {
 
 fn empty() -> QueueSummary {
     QueueSummary::default()
+}
+
+/// Paused by the queue itself, as for a full disk.
+fn stopped() -> QueueSummary {
+    QueueSummary {
+        paused_by: Some(CommandError::new("downloads.disk_full")),
+        ..paused()
+    }
+}
+
+/// One episode has its file.
+fn ended() -> Input {
+    Input::Downloads(Box::new(DownloadEvent::Ended {
+        id: 1,
+        failed: false,
+    }))
+}
+
+fn finished(number: u32) -> Step {
+    Step::Notify(Notice::Done { done: 1, failed: 0 }, number)
 }
 
 /// With or without downloads that go on, and a player that does.
@@ -134,15 +155,49 @@ fn the_app_ends_when_nothing_keeps_a_hidden_window() {
 }
 
 #[test]
-fn a_queue_that_pauses_itself_ends_a_hidden_app() {
+fn a_queue_that_pauses_itself_says_so_before_a_hidden_app_ends() {
     let mut background = with(true, false);
     close(&mut background, Continue, true);
-    let paused = QueueSummary {
-        waiting: 2,
-        paused: true,
-        ..QueueSummary::default()
-    };
-    assert_eq!(background.step(heard(paused)), [Step::Exit]);
+    let notice = Step::Notify(Notice::Stopped(StopReason::DiskFull), 1);
+    assert_eq!(background.step(heard(stopped())), [notice]);
+    // The queue can still be resumed there.
+    let view = background.tray().map(|view| (view.paused, view.over));
+    assert_eq!(view, Some((true, false)));
+    assert_eq!(background.step(Input::NoticeOver(1)), [Step::Exit]);
+}
+
+#[test]
+fn a_hidden_app_stays_until_its_notification_is_over() {
+    let mut background = with(true, false);
+    close(&mut background, Continue, true);
+    assert_eq!(background.step(ended()), []);
+    assert_eq!(background.step(heard(empty())), [finished(1)]);
+    assert_eq!(background.tray().map(|view| view.over), Some(true));
+    assert_eq!(background.step(Input::NoticeOver(1)), [Step::Exit]);
+}
+
+#[test]
+fn a_window_that_the_notification_brought_back_stays() {
+    let mut background = with(true, false);
+    close(&mut background, Continue, true);
+    background.step(ended());
+    background.step(heard(empty()));
+    assert_eq!(background.step(Input::Shown), []);
+    assert_eq!(background.step(Input::NoticeOver(1)), []);
+}
+
+#[test]
+fn an_earlier_notification_ends_no_wait_for_a_later_one() {
+    let mut background = with(true, false);
+    // With the window there, there is something to say and nothing to wait for.
+    background.step(ended());
+    assert_eq!(background.step(heard(empty())), [finished(1)]);
+    background.step(heard(running()));
+    close(&mut background, Continue, true);
+    background.step(ended());
+    assert_eq!(background.step(heard(empty())), [finished(2)]);
+    assert_eq!(background.step(Input::NoticeOver(1)), []);
+    assert_eq!(background.step(Input::NoticeOver(2)), [Step::Exit]);
 }
 
 #[test]
@@ -183,6 +238,7 @@ fn a_window_that_is_there_again_lets_the_queue_go_on_and_keeps_the_app() {
 fn the_tray_shows_while_downloads_go_on_without_a_window() {
     let view = TrayView {
         paused: false,
+        over: false,
         progress: BatchProgress {
             done: 0,
             total: 5,

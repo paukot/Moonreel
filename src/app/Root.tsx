@@ -11,6 +11,7 @@ import { useHostConnection } from './connection';
 import { useSettings } from './queries';
 import { useAppearance } from './useAppearance';
 import { useHeadingFocus } from './useHeadingFocus';
+import { useHostNavigation } from './useHostNavigation';
 import { useHostToasts } from './useHostToasts';
 import { useLanguage } from './useLanguage';
 import { useShortcuts } from './useShortcuts';
@@ -26,6 +27,7 @@ export function Root() {
   useShowWindow(!settings.isPending);
   useHostConnection();
   useHostToasts();
+  useHostNavigation();
   useSessionMirror();
   useDownloadsMirror();
   useShortcuts();

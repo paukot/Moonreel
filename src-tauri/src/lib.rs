@@ -17,6 +17,7 @@ mod image_protocol;
 mod inhibit;
 mod lifecycle;
 mod logging;
+mod notification;
 mod overrides;
 mod player;
 mod state;
@@ -57,6 +58,7 @@ pub fn run() -> tauri::Result<()> {
         )
         // For the dialogs Rust opens. The page gets no permission of it (G44).
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .register_asynchronous_uri_scheme_protocol(image_protocol::SCHEME, image_protocol::handle)
         .invoke_handler(tauri::generate_handler![
             commands::app::app_bootstrap,
@@ -193,6 +195,7 @@ fn start(app: &mut App) -> tauri::Result<()> {
     lifecycle::end_on_signal(app.handle());
     app.handle().on_menu_event(tray::on_menu_event);
     lifecycle::stay_awake(app.handle());
+    notification::on_click(app.handle());
     report_the_connection(app.handle());
     tidy_the_catalog(app.handle().clone());
     let state = app.state::<AppState>();

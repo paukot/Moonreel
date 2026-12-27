@@ -4,7 +4,7 @@
 //! (docs/02-screens-and-flows.md, Window and OS behaviour). It knows nothing of the window:
 //! [`crate::lifecycle`] tells it what happens and does what it answers.
 
-use moonreel_downloads::{Batch, BatchProgress, DownloadEvent, QueueSummary};
+use moonreel_downloads::{Batch, BatchProgress, DownloadEvent, Notice, QueueSummary};
 use moonreel_storage::settings::CloseAction;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -45,6 +45,8 @@ pub enum Input {
     Shown,
     TrayPause,
     TrayResume,
+    /// The notification of that number was closed, or has had its time.
+    NoticeOver(u32),
     /// Boxed, as it is many times the size of the rest.
     Downloads(Box<DownloadEvent>),
     /// Whether a player goes on without the window.
@@ -60,6 +62,8 @@ pub enum Step {
     Release,
     PauseAll,
     ResumeAll,
+    /// Shows the notification, after which [`Input::NoticeOver`] with its number follows.
+    Notify(Notice, u32),
     Exit,
 }
 
@@ -68,6 +72,8 @@ pub enum Step {
 pub struct TrayView {
     /// Nothing goes on until the queue is resumed.
     pub paused: bool,
+    /// Nothing is left, and the notification that says so may still be answered.
+    pub over: bool,
     pub progress: BatchProgress,
 }
 
@@ -84,6 +90,10 @@ pub struct Background {
     asking: bool,
     /// The queue was paused in the tray, which stays to resume it.
     tray_paused: bool,
+    /// How many notifications there have been.
+    notices: u32,
+    /// The notification that the app, without a window, is still there for.
+    awaited: Option<u32>,
 }
 
 impl Background {
@@ -99,9 +109,11 @@ impl Background {
     /// None while there is to be no tray icon.
     pub fn tray(&self) -> Option<TrayView> {
         let goes_on = self.queue.continues();
-        let wanted = self.hidden && ((goes_on && !self.held) || self.tray_paused);
+        let waits = self.awaited.is_some();
+        let wanted = self.hidden && ((goes_on && !self.held) || self.tray_paused || waits);
         wanted.then(|| TrayView {
             paused: !goes_on,
+            over: waits && self.queue.active == 0 && self.queue.waiting == 0,
             progress: self.batch.progress(&self.queue),
         })
     }
@@ -135,6 +147,7 @@ impl Background {
             Input::Shown => {
                 self.hidden = false;
                 self.tray_paused = false;
+                self.awaited = None;
                 if std::mem::take(&mut self.held) {
                     vec![Step::Release]
                 } else {
@@ -146,8 +159,12 @@ impl Background {
                 vec![Step::PauseAll]
             }
             Input::TrayResume => vec![Step::ResumeAll],
+            Input::NoticeOver(number) => {
+                self.awaited.take_if(|awaited| *awaited == number);
+                Vec::new()
+            }
             Input::Downloads(event) => {
-                self.batch.hear(&event);
+                let notice = self.batch.hear(&event);
                 if let DownloadEvent::Queue(queue) = *event {
                     // Only a queue that goes on again, not one from before the pause.
                     self.tray_paused &= !(self.queue.paused && !queue.paused);
@@ -155,7 +172,10 @@ impl Background {
                     // The page takes the question back by itself.
                     self.asking &= self.queue.continues();
                 }
-                Vec::new()
+                notice
+                    .map(|notice| self.notify(notice))
+                    .into_iter()
+                    .collect()
             }
             Input::Player(player) => {
                 self.player = player;
@@ -166,6 +186,13 @@ impl Background {
             steps.push(Step::Exit);
         }
         steps
+    }
+
+    fn notify(&mut self, notice: Notice) -> Step {
+        self.notices = self.notices.wrapping_add(1);
+        // Only a window that is gone already is held back from ending.
+        self.awaited = self.hidden.then_some(self.notices);
+        Step::Notify(notice, self.notices)
     }
 
     fn close(&mut self, on_close: CloseAction, has_tray: bool) -> Vec<Step> {
@@ -201,9 +228,11 @@ impl Background {
         }
     }
 
-    /// Without a window, only a player, or downloads that go on or wait in the tray, keep the app.
+    /// Without a window, only a player, downloads that go on or wait in the tray, or a
+    /// notification that may still be answered keep the app.
     fn is_over(&self) -> bool {
-        self.hidden && !self.player && !self.keeps_awake() && !self.tray_paused
+        let waits = self.tray_paused || self.awaited.is_some();
+        self.hidden && !self.player && !self.keeps_awake() && !waits
     }
 }
 

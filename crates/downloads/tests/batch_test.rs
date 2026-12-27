@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use moonreel_common::error::CommandError;
 use moonreel_common::ids::{AnilistId, Mode};
 use moonreel_downloads::job::{DownloadStatus, JobState};
-use moonreel_downloads::{Batch, BatchProgress, DownloadChanged, DownloadEvent, QueueSummary};
+use moonreel_downloads::{
+    Batch, BatchProgress, DownloadChanged, DownloadEvent, Notice, QueueSummary, StopReason,
+};
 
 fn changed(id: i64, state: JobState, progress: Option<f64>) -> DownloadEvent {
     let patch = DownloadStatus {
@@ -99,4 +102,102 @@ fn the_count_starts_again_once_nothing_is_left_to_do() {
     batch.hear(&DownloadEvent::Queue(queue(0, 0, &[1])));
     let now = queue(1, 0, &[1, 2]);
     assert_eq!(at(&batch, &now), (0, 1, 0));
+}
+
+/// The queue as it pauses: by itself for `code`, or by hand.
+fn paused(active: u32, waiting: u32, code: Option<&str>) -> QueueSummary {
+    QueueSummary {
+        paused: true,
+        paused_by: code.map(CommandError::new),
+        ..queue(active, waiting, &[1, 2, 3])
+    }
+}
+
+/// What the batch says after each of the events.
+fn said(events: &[DownloadEvent]) -> Vec<Notice> {
+    let mut batch = Batch::default();
+    events
+        .iter()
+        .filter_map(|event| batch.hear(event))
+        .collect()
+}
+
+fn now(queue: QueueSummary) -> DownloadEvent {
+    DownloadEvent::Queue(queue)
+}
+
+#[test]
+fn what_there_is_to_say_once_the_downloads_go_no_further() {
+    let running = || now(queue(1, 1, &[1, 2, 3]));
+    let empty = || now(queue(0, 0, &[1, 2, 3]));
+    let done = |done, failed| vec![Notice::Done { done, failed }];
+    let stopped = |reason| vec![Notice::Stopped(reason)];
+    for (name, events, expected) in [
+        (
+            "one notice for the batch, whatever was added in between",
+            vec![
+                running(),
+                ended(1, false),
+                running(),
+                ended(2, true),
+                ended(3, false),
+                empty(),
+            ],
+            done(2, 1),
+        ),
+        (
+            "only failures",
+            vec![running(), ended(1, true), empty()],
+            done(0, 1),
+        ),
+        ("all taken away again", vec![running(), empty()], vec![]),
+        (
+            "nothing was running",
+            vec![ended(1, false), empty()],
+            vec![],
+        ),
+        (
+            "paused by hand",
+            vec![running(), ended(1, false), now(paused(0, 2, None))],
+            vec![],
+        ),
+        (
+            "a full disk",
+            vec![running(), now(paused(0, 2, Some("downloads.disk_full")))],
+            stopped(StopReason::DiskFull),
+        ),
+        (
+            "failures in a row, said when the last running one is over",
+            vec![
+                running(),
+                now(paused(1, 1, Some("engine.no_streams"))),
+                now(paused(0, 1, Some("engine.no_streams"))),
+            ],
+            stopped(StopReason::Failures),
+        ),
+        (
+            "the database",
+            vec![running(), now(paused(0, 2, Some("storage.failed")))],
+            stopped(StopReason::Other),
+        ),
+    ] {
+        assert_eq!(said(&events), expected, "{name}");
+    }
+}
+
+#[test]
+fn a_batch_that_stopped_counts_what_it_had_once_it_goes_on() {
+    let events = [
+        now(queue(1, 1, &[1, 2])),
+        ended(1, false),
+        now(paused(0, 1, Some("downloads.disk_full"))),
+        now(queue(1, 0, &[1, 2])),
+        ended(2, false),
+        now(queue(0, 0, &[1, 2])),
+    ];
+    let expected = [
+        Notice::Stopped(StopReason::DiskFull),
+        Notice::Done { done: 2, failed: 0 },
+    ];
+    assert_eq!(said(&events), expected);
 }

@@ -22,8 +22,37 @@ pub struct BatchProgress {
     pub percent: u8,
 }
 
+/// What to tell the user once the downloads go no further by themselves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Notice {
+    Done { done: u32, failed: u32 },
+    Stopped(StopReason),
+}
+
+/// Why the queue paused itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StopReason {
+    DiskFull,
+    Failures,
+    Other,
+}
+
+impl StopReason {
+    fn of(code: &str) -> Self {
+        if code == "downloads.disk_full" {
+            Self::DiskFull
+        } else if code.starts_with("engine.") {
+            // Only the engine's failures stop a queue by coming in a row.
+            Self::Failures
+        } else {
+            Self::Other
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Batch {
+    continues: bool,
     done: u32,
     failed: BTreeSet<i64>,
     /// How far each job that runs is, from 0 to 1.
@@ -32,7 +61,8 @@ pub struct Batch {
 
 impl Batch {
     /// Hears the events of the queue, in the order they come.
-    pub fn hear(&mut self, event: &DownloadEvent) {
+    pub fn hear(&mut self, event: &DownloadEvent) -> Option<Notice> {
+        let mut notice = None;
         match event {
             DownloadEvent::Changed(DownloadChanged { id, patch }) => {
                 if matches!(
@@ -55,6 +85,7 @@ impl Batch {
                 let listed = |id: &i64| queue.order.contains(id);
                 self.under_way.retain(|id, _| listed(id));
                 self.failed.retain(listed);
+                notice = self.notice(queue);
                 if queue.active == 0 && queue.waiting == 0 {
                     *self = Self::default();
                 }
@@ -69,10 +100,29 @@ impl Batch {
             }
             DownloadEvent::Library(_) => {}
         }
+        notice
+    }
+
+    fn notice(&mut self, queue: &QueueSummary) -> Option<Notice> {
+        let went_on = std::mem::replace(&mut self.continues, queue.continues());
+        if !went_on || self.continues {
+            return None;
+        }
+        if queue.paused {
+            // By hand, there is nothing to tell the one who did it.
+            let error = queue.paused_by.as_ref()?;
+            return Some(Notice::Stopped(StopReason::of(&error.code)));
+        }
+        let (done, failed) = (self.done, self.failures());
+        (done > 0 || failed > 0).then_some(Notice::Done { done, failed })
+    }
+
+    fn failures(&self) -> u32 {
+        u32::try_from(self.failed.len()).unwrap_or(u32::MAX)
     }
 
     pub fn progress(&self, queue: &QueueSummary) -> BatchProgress {
-        let failed = u32::try_from(self.failed.len()).unwrap_or(u32::MAX);
+        let failed = self.failures();
         let over = self.done.saturating_add(failed);
         let total = over.saturating_add(queue.active.saturating_add(queue.waiting));
         let so_far = f64::from(over) + self.under_way.values().sum::<f64>();
