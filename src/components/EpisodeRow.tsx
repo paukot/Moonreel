@@ -12,7 +12,6 @@ const downloads = {
   queued: { Icon: Clock, colour: 'text-text-secondary', key: 'episode.queued' },
   downloading: { Icon: Spinner, colour: 'text-info', key: 'episode.downloading' },
   downloaded: { Icon: HardDrive, colour: 'text-text-secondary', key: 'episode.downloaded' },
-  incomplete: { Icon: HardDrive, colour: 'text-text-secondary', key: 'episode.downloaded' },
 } as const;
 
 export interface EpisodeRowProps {
@@ -26,6 +25,8 @@ export interface EpisodeRowProps {
   /** How far it was watched, from 0 to 1. */
   progress?: number;
   download?: keyof typeof downloads;
+  /** The file that is here is possibly incomplete. Said beside `download`, whatever that is. */
+  incomplete?: boolean;
   onClick?: () => void;
   /** Set while episodes are being chosen: a click ticks the row instead of playing it. */
   selected?: boolean;
@@ -42,6 +43,7 @@ export function EpisodeRow({
   watched,
   progress,
   download,
+  incomplete,
   onClick,
   selected,
   actions,
@@ -91,7 +93,7 @@ export function EpisodeRow({
             {facts}
           </span>
         )}
-        {download === 'incomplete' && (
+        {incomplete && (
           <Badge icon={<TriangleAlert className="size-4 shrink-0 text-warning" />} className="shrink-0">
             {t('episode.incomplete')}
           </Badge>

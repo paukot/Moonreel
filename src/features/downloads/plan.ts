@@ -11,6 +11,8 @@ export interface Plan {
   downloaded: EpisodeNumber[];
   /** Those of `downloaded` whose file is possibly incomplete. */
   incomplete: EpisodeNumber[];
+  /** Those of `queued` and `failed` whose file is here, possibly incomplete. */
+  again: EpisodeNumber[];
   queued: EpisodeNumber[];
   /** A job for it failed. The host refuses a second one, so it is retried in Downloads. */
   failed: EpisodeNumber[];
@@ -31,15 +33,14 @@ export function plan(
       .filter((job) => job.mode === mode && job.state !== 'completed' && job.state !== 'cancelled')
       .map((job) => [job.episode, job.state]),
   );
-  const result: Plan = { add: [], downloaded: [], incomplete: [], queued: [], failed: [] };
+  const result: Plan = { add: [], downloaded: [], incomplete: [], again: [], queued: [], failed: [] };
   for (const episode of chosen) {
     const file = there.get(episode);
     const job = open.get(episode);
-    // A possibly incomplete file with an open job is being fetched again, and the job speaks for it.
-    if (file && !(file.incomplete && job)) {
-      result.downloaded.push(episode);
-      if (file.incomplete) result.incomplete.push(episode);
-    } else if (job === 'failed') result.failed.push(episode);
+    // A possibly incomplete file with an open job is being fetched again, and counts as the job does.
+    if (file?.incomplete) (job ? result.again : result.incomplete).push(episode);
+    if (file && !(file.incomplete && job)) result.downloaded.push(episode);
+    else if (job === 'failed') result.failed.push(episode);
     else if (job) result.queued.push(episode);
     else result.add.push(episode);
   }

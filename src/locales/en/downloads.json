@@ -151,6 +151,8 @@
     "downloaded_other": "{{count, number}} already downloaded",
     "incomplete_one": "Episode {{episodes}} is possibly incomplete. Download it again from the Library.",
     "incomplete_other": "Episodes {{episodes}} are possibly incomplete. Download them again from the Library.",
+    "incomplete_again_one": "Episode {{episodes}} is possibly incomplete.",
+    "incomplete_again_other": "Episodes {{episodes}} are possibly incomplete.",
     "queued_one": "{{count, number}} already in the queue",
     "queued_other": "{{count, number}} already in the queue",
     "failed_one": "{{count, number}} failed earlier. Retry it in Downloads.",

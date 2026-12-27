@@ -389,6 +389,9 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
                     })}
                   </p>
                 )}
+                {planned.again.length > 0 && (
+                  <p>{t('dialog.incomplete_again', { count: planned.again.length, episodes: names(planned.again) })}</p>
+                )}
                 {planned.queued.length > 0 && <p>{t('dialog.queued', count(planned.queued.length))}</p>}
                 {planned.failed.length > 0 && <p>{t('dialog.failed', count(planned.failed.length))}</p>}
                 {unlisted > 0 && <p>{t('dialog.unlisted', count(unlisted))}</p>}

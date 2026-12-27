@@ -191,7 +191,7 @@ function Show({ show }: { show: WantedShow }) {
   // The host answers with an error where there is no list. After a search of its own, a shifted
   // result is a show that the source does not have.
   const code = failed ? toIpcError(failed).code : undefined;
-  const { marks, here: onDisk } = useEpisodeMarks(catalog.data?.anilist_id ?? undefined, mode);
+  const { marks, incomplete, here: onDisk } = useEpisodeMarks(catalog.data?.anilist_id ?? undefined, mode);
   // Where the list cannot be loaded, what is on this computer can still be played. That the
   // source has no episode, or not the show, is an answer and is said as such.
   const unloaded = code !== undefined && code !== 'engine.no_episodes' && code !== 'engine.result_shifted';
@@ -396,6 +396,7 @@ function Show({ show }: { show: WantedShow }) {
           )
         }
         marks={marks}
+        incomplete={incomplete}
         saved={catalog.data?.episodes ?? []}
         // What is left over from an earlier visit may be out of date.
         settled={catalog.isFetchedAfterMount}

@@ -832,6 +832,8 @@ it('keeps a possibly incomplete episode in that list while it is fetched again',
 
   await screen.findByText(/These are the downloaded episodes/);
   await waitFor(async () => expect((await rows())[0]!.textContent).toContain('In the download queue'));
+  // Both are said: what the file that is here may be, and that another is on its way.
+  expect((await rows())[0]!.textContent).toContain('Possibly incomplete');
   expect(await rows()).toHaveLength(1);
 });
 

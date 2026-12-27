@@ -46,6 +46,7 @@ export function EpisodesSection({
   instead,
   notice,
   marks,
+  incomplete,
   saved,
   settled,
   progress,
@@ -67,6 +68,8 @@ export function EpisodesSection({
   /** What is said above the list. */
   notice?: ReactNode;
   marks: Marks;
+  /** Those whose file is possibly incomplete. */
+  incomplete: readonly EpisodeNumber[];
   saved: readonly CatalogEpisode[];
   /** Whether `saved` is this visit's own answer or it has failed, so that what follows from it can be decided. */
   settled: boolean;
@@ -140,6 +143,7 @@ export function EpisodesSection({
             show={show}
             episodes={listed}
             marks={marks}
+            incomplete={incomplete}
             saved={saved}
             settled={settled}
             chosen={chosen}
@@ -278,6 +282,7 @@ function List({
   show,
   episodes,
   marks,
+  incomplete,
   saved,
   settled,
   chosen,
@@ -289,6 +294,7 @@ function List({
   show: string;
   episodes: EpisodeNumber[];
   marks: Marks;
+  incomplete: readonly EpisodeNumber[];
   saved: readonly CatalogEpisode[];
   settled: boolean;
   chosen: ReadonlySet<EpisodeNumber> | null;
@@ -361,6 +367,7 @@ function List({
         number={episode}
         watched={kept?.watched}
         download={mark}
+        incomplete={incomplete.includes(episode)}
         progress={stopped && stopped.position / stopped.duration!}
         facts={
           stopped && t('stopped_at', { position: clockTime(stopped.position), duration: clockTime(stopped.duration!) })

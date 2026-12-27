@@ -4,7 +4,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../../api/mocks';
-import { downloadedFileFixture, downloadsMock } from '../../api/mocks/downloads';
+import { downloadedFileFixture, downloadFixture, downloadsMock } from '../../api/mocks/downloads';
 import { scenario } from '../../api/mocks/scenarios';
 import { settingsFixture } from '../../api/mocks/settings';
 import { openApp } from '../../test/app';
@@ -120,6 +120,18 @@ it('names an episode that is possibly incomplete and leaves it alone', async () 
   await open.user.click(download);
   await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
   expect(enqueued(add).map((item) => item.episode)).toEqual(['2.5', '3']);
+});
+
+it('names a possibly incomplete episode that is in the queue again, and counts it there', async () => {
+  const files = [downloadedFileFixture(2, { incomplete: { found_s: 600, expected_s: 1400 } })];
+  const open = await openDialog(downloadsMock([downloadFixture(2, { episode: '2' })], { files }));
+  await enabled(await confirm(open.dialog, 'Download 2'));
+
+  const said = open.within.getByRole('status').textContent;
+  expect(said).toContain('1 already in the queue');
+  expect(said).toContain('Episode 2 is possibly incomplete.');
+  // A second job would be refused.
+  expect(said).not.toContain('Download it again');
 });
 
 it('shows what a missing download tool needs', async () => {

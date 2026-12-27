@@ -264,6 +264,8 @@ Finish sets `setup.completed` and goes to Home.
 - Row marks: ✓ watched, ◐ in progress with position, ↓ downloaded (with "Possibly
   incomplete" where the file was kept although too short), a spinner while that episode is
   downloading, a clock while it waits in the queue. They are of the version the switch shows.
+  "Possibly incomplete" stays for as long as that file is in the library; while it is
+  downloaded again, the spinner or the clock stands beside it.
 - Where the list cannot be loaded and episodes of the show are downloaded, those are listed,
   with "The list from the source could not be loaded. These are the downloaded episodes."
   and [Retry].
@@ -518,7 +520,8 @@ Two tabs.
 - Over 50 episodes: the button becomes "Download 120…" and asks once more.
 - Not enough space: the summary turns into a warning and the button is disabled.
 - A possibly incomplete episode counts as downloaded and is named; [Download again] in the
-  Library replaces it. A failed job is left to Retry. A file marked as missing is looked for
+  Library replaces it. Once it has a job, it counts as queued or failed, as the job does, and
+  is still named. A failed job is left to Retry. A file marked as missing is looked for
   again before anything is counted.
 
 ## History
