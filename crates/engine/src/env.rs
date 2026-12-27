@@ -31,8 +31,6 @@ pub struct EngineEnv {
     pub curl_impersonate: Option<PathBuf>,
     /// See [`ca_bundle`]. Only for a curl-impersonate that was not built for this system.
     pub ca_bundle: Option<PathBuf>,
-    /// The folder of the shell runtime's programs, where that is not on `PATH`.
-    pub runtime: Option<PathBuf>,
     /// The setting `network.proxy`.
     pub proxy: String,
 }
@@ -71,15 +69,8 @@ pub struct Capture<'a> {
 }
 
 impl EngineEnv {
-    /// Windows usually calls it `Path`. The proxy variables are left alone: elsewhere
-    /// `http_proxy` and `HTTP_PROXY` are two variables, and curl ignores the second.
     pub fn users_path(&self) -> Option<&OsString> {
-        self.inherited.get("PATH").or_else(|| {
-            self.inherited
-                .iter()
-                .find(|(name, _)| name.eq_ignore_ascii_case("PATH"))
-                .map(|(_, value)| value)
-        })
+        self.inherited.get("PATH")
     }
 
     /// `capture` is None in bridge mode. Fails when a folder cannot be part of a `PATH`.
@@ -90,7 +81,6 @@ impl EngineEnv {
         let own = [
             capture.map(|capture| capture.shims.to_owned()),
             self.curl_impersonate.clone(),
-            self.runtime.clone(),
         ];
         let users = self.users_path().cloned().unwrap_or_default();
         // An empty entry would mean the working directory.
@@ -102,8 +92,7 @@ impl EngineEnv {
         set("PATH", path);
         set("HOME", self.home.clone().into());
         set("TMPDIR", self.scratch.clone().into());
-        // Git for Windows makes the `TEMP` of the user's first shell the `/tmp` of all of
-        // them, so it must not be a folder that goes away.
+        // The user's own, where one is set.
         set(
             "TEMP",
             self.inherited

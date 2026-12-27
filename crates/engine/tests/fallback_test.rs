@@ -66,7 +66,7 @@ impl Fixture {
                 runner: Arc::new(ProcessRunner::default()),
                 limits: Arc::new(Limits::default()),
                 shell: self.shell.clone(),
-                env: environment(&self.shell, &self.scratch),
+                env: environment(&self.scratch),
                 trust: self.trust.clone(),
                 typed: true,
             },
@@ -283,7 +283,6 @@ async fn two_resolves_at_once_do_not_mix_their_files() {
     }
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn the_users_menus_lose_against_the_stand_ins() {
     use std::os::unix::fs::PermissionsExt;
@@ -409,7 +408,6 @@ async fn a_message_does_not_spoil_a_run_that_succeeded() {
 }
 
 /// Reading a folder fails, as writing to a full disk does.
-#[cfg(unix)]
 #[test]
 fn a_menu_that_was_not_recorded_whole_leaves_no_capture() {
     let folder = TempDir::new().unwrap();

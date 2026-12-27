@@ -22,14 +22,7 @@ pub fn write(folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(unix)]
 fn make_executable(path: &Path) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
-}
-
-/// Git for Windows goes by the first line of a file.
-#[cfg(not(unix))]
-fn make_executable(_: &Path) -> io::Result<()> {
-    Ok(())
 }

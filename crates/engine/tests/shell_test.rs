@@ -44,7 +44,7 @@ async fn answer(shell: &Shell, script: PathBuf, args: &[&str]) -> String {
     let process = Process {
         program: shell.program.clone(),
         args: all_args,
-        env: environment(shell, &scratch).build(None).unwrap(),
+        env: environment(&scratch).build(None).unwrap(),
         folder: scratch.path().to_owned(),
         timeout: Duration::from_secs(20),
         output_limit: OUTPUT_LIMIT,
@@ -133,7 +133,7 @@ impl Fixture {
             launcher: Launcher {
                 runner: Arc::new(ProcessRunner::default()),
                 limits: Arc::new(Limits::default()),
-                env: environment(&shell, &scratch),
+                env: environment(&scratch),
                 shell,
                 trust: Trust {
                     packs: vec![ListedPack {
@@ -204,7 +204,6 @@ async fn too_much_output_is_refused() {
 
 /// The script and the process it starts hold a named pipe open, so its end proves that both
 /// are dead.
-#[cfg(unix)]
 #[tokio::test]
 async fn a_timeout_kills_the_script_and_what_it_started() {
     use std::io::{BufRead, BufReader, Read};
