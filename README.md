@@ -65,6 +65,9 @@ folder in your videos folder, or where you choose.
 Deleting the program leaves your data. To remove the data too, first use Settings →
 Advanced → Delete all data. Downloaded files stay.
 
+A build that used folders named `dev.moonreel.app` leaves its data there:
+[rename those folders by hand](docs/07-data-and-storage.md#where-things-live) to keep it.
+
 [What goes over the network](docs/13-legal-and-distribution.md#privacy)
 
 ## Official channels
