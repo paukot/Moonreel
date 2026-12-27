@@ -672,7 +672,9 @@ impl Updates {
                 }
                 Step::Update(id) => {
                     let test = world.installed.iter().find(|pack| pack.id == id);
-                    let passed = test.and_then(|pack| pack.test) == Some(Verdict::Passed);
+                    // An older result chose it, but does not show that the source works now.
+                    let passed =
+                        run.tested && test.and_then(|pack| pack.test) == Some(Verdict::Passed);
                     engine.use_pack(Some(&id), passed).await;
                     if engine.active().as_ref() == Some(&id) {
                         self.forget_other_providers(&id).await;

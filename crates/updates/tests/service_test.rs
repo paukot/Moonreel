@@ -719,6 +719,22 @@ async fn taking_the_pin_away_goes_back_to_the_newest() {
     assert_eq!((world.active().as_str(), world.tests().len()), (NEW, 1));
 }
 
+/// The health banner goes only when something has just shown that the source works.
+#[tokio::test]
+async fn only_a_test_of_now_speaks_for_a_pack() {
+    let world = World::new().await;
+    let entry = world.entry(NEW, "2026-12-01T00:00:00Z");
+    world.publish_list(1, &[entry]);
+    world.updates.check(Asked::Click).await.unwrap();
+    assert_eq!(world.engine.passed.lock().unwrap().last(), Some(&true));
+    world.updates.use_pack(Some(BUNDLED)).await.unwrap();
+    world.engine.banner.send_replace(true);
+
+    world.updates.use_pack(None).await.unwrap();
+    assert_eq!((world.active().as_str(), world.tests().len()), (NEW, 1));
+    assert_eq!(world.engine.passed.lock().unwrap().last(), Some(&false));
+}
+
 #[tokio::test]
 async fn a_pack_the_engine_does_not_take_is_not_pinned() {
     let world = World::new().await;

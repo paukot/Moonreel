@@ -277,7 +277,7 @@ One rule decides after every step; the first row that fits counts.
 | Nothing that may run is installed | The active pack is stopped first; a play or a download that is already running goes on. Then the candidate is installed and used without a test, by the next check or a click. With automatic updates off it is offered, also when it was offered before. Once another pack runs, the user is told that this one was withdrawn. Without a candidate, the engine reports `engine.pack_revoked` or `engine.no_pack` |
 | The active pack is the candidate | Nothing |
 | The candidate is not installed | It is installed, or offered with automatic updates off |
-| It passed its test | It becomes active. Toast "Engine updated" |
+| It passed its test | It becomes active. Toast "Engine updated". The health banner goes only if that test has just run |
 | It failed, and the active pack works | The active pack stays. The test is repeated only on a click |
 | It failed or was not tested, and the active pack does not work | It becomes active, since nothing is lost. The health banner stays. Behind a click it is tested first |
 | It was not tested, and the active pack works | It waits for [its test](#the-test-of-a-new-pack) |
