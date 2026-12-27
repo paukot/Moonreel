@@ -170,9 +170,6 @@ fn the_browser_gets_pages_of_the_listed_sites_only() {
     assert_eq!(browser_link(page).as_deref(), Some(page));
     assert!(browser_link("https://myanimelist.net/anime/1").is_some());
     assert!(browser_link("https://github.com/pystardust/ani-cli/commits/master").is_some());
-    // Moonreel's own pages, which About leads to.
-    let repository = env!("CARGO_PKG_REPOSITORY");
-    assert!(browser_link(&format!("{repository}/issues/new/choose")).is_some());
 
     for refused in [
         "",
@@ -186,10 +183,35 @@ fn the_browser_gets_pages_of_the_listed_sites_only() {
         "https://github.com/somebody/ani-cli/",
         "https://github.com/pystardust/ani-cli-copy/",
         "https://github.com/paukot/Moonreel-copy/",
+        "https://github.com/paukot/Moonreel-copy",
+        "https://github.com/pystardust/ani-cli-copy",
+        "https://github.com/paukot",
         "https://github.com/pystardust/ani-cli/../../somebody/ani-cli/",
         "file:///etc/passwd",
         "javascript:alert(1)",
     ] {
         assert_eq!(browser_link(refused), None, "{refused:?}");
+    }
+}
+
+/// Every address that a page passes: one that is refused is a button that only fails.
+#[test]
+fn the_browser_gets_every_address_that_a_page_passes() {
+    let repository = env!("CARGO_PKG_REPOSITORY");
+    for page in [
+        // About: the source of a build that is not published, and of one that is.
+        repository.to_owned(),
+        format!("{repository}/tree/v1.0.0"),
+        // About: the two buttons for reports.
+        format!("{repository}/issues/new/choose"),
+        format!(
+            "{repository}/blob/main/docs/13-legal-and-distribution.md#the-projects-public-face"
+        ),
+        // Where an engine that was not tested is offered.
+        "https://github.com/pystardust/ani-cli/commits/master/ani-cli".to_owned(),
+        // The show page.
+        "https://anilist.co/anime/154587".to_owned(),
+    ] {
+        assert_eq!(browser_link(&page), Some(page.clone()), "{page}");
     }
 }
