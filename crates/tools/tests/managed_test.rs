@@ -130,7 +130,6 @@ fn removing_takes_every_copy_of_that_tool_only() {
 
 /// The folder cannot be changed, as after a run of the app by the administrator. For the
 /// administrator every folder can be.
-#[cfg(unix)]
 #[test]
 fn a_copy_that_cannot_be_deleted_stays_in_use_or_is_let_go_and_says_which() {
     use moonreel_tools::managed::RemoveError;
@@ -188,7 +187,6 @@ fn a_version_that_is_no_folder_name_is_not_written() {
     assert_eq!(names(data.path()), ["tools"]);
 }
 
-#[cfg(unix)]
 #[test]
 fn a_link_among_the_copies_is_neither_followed_nor_emptied() {
     let (data, folder, store) = store();

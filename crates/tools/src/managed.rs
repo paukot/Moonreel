@@ -160,7 +160,6 @@ impl Store {
             .map_or(0, |copy| copy.record.installed_at.saturating_add(1));
         record.installed_at = unix_now().max(before);
         let new = staged.new_copy();
-        // Closed before the folder moves: Windows renames no folder with an open file in it.
         {
             let file = File::create_new(new.join(RECORD))?;
             serde_json::to_writer_pretty(&file, &record)?;

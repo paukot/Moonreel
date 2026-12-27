@@ -300,12 +300,6 @@ it('gives for an mpv that is too old the command of the Flatpak, which a package
   expect(screen.queryByText(/pacman/)).toBeNull();
 });
 
-it('names no Flatpak where mpv cannot come from one', async () => {
-  await open([], {}, { system: TOO_OLD, takes_flatpak: false, command: null });
-
-  expect(screen.queryByText(/flatpak/)).toBeNull();
-});
-
 it('gives the switch and the command where a Flatpak of mpv is asked for and none is there', async () => {
   const { answers, player, pictures, engine } = scenario([]);
   installMocks(answers, player, pictures, engine, { system: NO_VLC });

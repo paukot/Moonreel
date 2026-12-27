@@ -445,7 +445,7 @@ impl Discovery {
     /// Whether ani-cli takes the curl-impersonate at `path` once its folder is brought along.
     fn would_be_first(&self, path: &Path) -> bool {
         let first = self.first_on_path(path.parent());
-        first.is_some_and(|first| is_same_program(&first, path))
+        first.is_some_and(|first| first == path)
     }
 
     fn is_still_first(&self, known: &ToolState) -> bool {
@@ -532,9 +532,4 @@ impl Discovery {
             }
         }
     }
-}
-
-/// The search writes the extension of a program in its own way on Windows.
-pub(crate) fn is_same_program(one: &Path, other: &Path) -> bool {
-    one.parent() == other.parent() && one.file_stem() == other.file_stem()
 }

@@ -286,25 +286,12 @@ fn twice(name: &dyn Display, error: io::Error) -> UnpackError {
     }
 }
 
-#[cfg(unix)]
 fn set_mode(file: &File, executable: bool) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     let mode = if executable { 0o755 } else { 0o644 };
     file.set_permissions(fs::Permissions::from_mode(mode))
 }
 
-#[cfg(not(unix))]
-fn set_mode(_: &File, _: bool) -> io::Result<()> {
-    Ok(())
-}
-
-#[cfg(unix)]
 fn symlink(target: &str, path: &Path) -> io::Result<()> {
     std::os::unix::fs::symlink(target, path)
-}
-
-/// Making one needs a right that most accounts lack, and no archive for these systems has any.
-#[cfg(not(unix))]
-fn symlink(_: &str, _: &Path) -> io::Result<()> {
-    Err(ErrorKind::Unsupported.into())
 }
