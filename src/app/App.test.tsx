@@ -279,6 +279,29 @@ it('shows the window once, with the theme and motion of the settings in place', 
   await waitFor(() => expect(shown).toEqual([['light', 'reduced']]));
 });
 
+// The host keeps what it has to tell until then, and tells it once.
+it('shows the window only once it hears the toasts of the host', async () => {
+  const shown = vi.fn(() => null);
+  installMocks({ app_show_window: shown, settings_get_all: () => ({ ...settingsFixture, 'ui.reduce_motion': 'on' }) });
+  type Invoke = (command: string, args: { event?: string }, options: unknown) => Promise<unknown>;
+  const host = (window as unknown as { __TAURI_INTERNALS__: { invoke: Invoke } }).__TAURI_INTERNALS__;
+  const answer = host.invoke;
+  let listen = () => {};
+  const held = new Promise<void>((resolve) => (listen = resolve));
+  host.invoke = async (command, args, options) => {
+    if (command === 'plugin:event|listen' && args.event === 'moonreel://notify/toast') await held;
+    return answer(command, args, options);
+  };
+  openApp();
+  // All else that it waits for is there.
+  await waitFor(() => expect(document.documentElement.dataset.motion).toBe('reduced'));
+  expect(shown).not.toHaveBeenCalled();
+
+  listen();
+
+  await waitFor(() => expect(shown).toHaveBeenCalledTimes(1));
+});
+
 it('follows the system for the theme and for motion, also when the system changes', async () => {
   const matching = new Set<string>();
   const listeners = new Set<() => void>();

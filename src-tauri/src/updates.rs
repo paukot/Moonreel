@@ -199,10 +199,10 @@ pub fn begin(updates: &Arc<Updates>) {
 }
 
 /// The events of the engine updates (docs/03-architecture.md, Events).
-pub fn forward_events(app: &AppHandle, mut changes: Changes) {
+pub fn forward_events(app: &AppHandle, changes: Changes, page_listens: watch::Receiver<bool>) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        while let Some(change) = changes.recv().await {
+        hand_on(changes, page_listens, |change| {
             // An event that cannot be sent has no page to reach.
             let _ = match change {
                 Change::Toast(toast) => app.emit(TOAST_EVENT, toast),
@@ -215,8 +215,24 @@ pub fn forward_events(app: &AppHandle, mut changes: Changes) {
                 }
                 Change::Messages(messages) => app.emit(MESSAGES_EVENT, messages),
             };
-        }
+        })
+        .await;
     });
+}
+
+/// Keeps what is told while no page listens: the first check can be over before the page is
+/// there, and it tells each thing once.
+async fn hand_on(
+    mut changes: Changes,
+    mut page_listens: watch::Receiver<bool>,
+    mut to_the_page: impl FnMut(Change),
+) {
+    while let Some(change) = changes.recv().await {
+        if page_listens.wait_for(|listens| *listens).await.is_err() {
+            return;
+        }
+        to_the_page(change);
+    }
 }
 
 #[cfg(test)]

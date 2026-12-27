@@ -3,7 +3,8 @@
 //! `crates/updates`.
 
 use moonreel_engine::pack::Bundled;
-use moonreel_updates::read_time;
+use moonreel_updates::{Change, read_time};
+use tokio::sync::{mpsc, watch};
 
 #[test]
 fn the_pack_of_this_build_says_when_it_was_released() {
@@ -23,6 +24,33 @@ fn an_offer_names_the_pack_that_the_page_can_ask_for() {
         serde_json::to_value(offer).unwrap(),
         serde_json::json!({ "kind": "engine", "pack": "2.0-made-up-1", "version": "2.0" })
     );
+}
+
+/// The first check can be over before the page is there, and each thing is told once.
+#[tokio::test]
+async fn what_is_told_before_the_page_listens_is_kept_for_it() {
+    let (tell, changes) = mpsc::unbounded_channel();
+    let (send, mut heard) = mpsc::unbounded_channel();
+    let page = watch::Sender::new(false);
+    let to_the_page = move |change| send.send(change).unwrap();
+    let handing_on = tokio::spawn(super::hand_on(changes, page.subscribe(), to_the_page));
+    let messages = || Change::Messages(Vec::new());
+
+    // The second time it is a page that is loaded again.
+    for _ in 0..2 {
+        page.send_replace(false);
+        tell.send(messages()).unwrap();
+        // All on one thread: by then the other task waits for the page.
+        for _ in 0..9 {
+            tokio::task::yield_now().await;
+        }
+        assert!(heard.try_recv().is_err());
+        page.send_replace(true);
+        assert_eq!(heard.recv().await, Some(messages()));
+    }
+
+    drop(tell);
+    handing_on.await.unwrap();
 }
 
 /// Only an `e2e` build trusts a key made in a test.

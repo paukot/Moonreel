@@ -51,6 +51,8 @@ pub struct AppState {
     pub tray: Tray,
     /// Whether the computer is to be held awake.
     awake: watch::Sender<bool>,
+    /// Whether the page listens to events. One sent before is lost.
+    page_listens: watch::Sender<bool>,
 }
 
 /// What needs the database.
@@ -114,6 +116,7 @@ impl AppState {
             background: Mutex::default(),
             tray: Tray::default(),
             awake: watch::Sender::new(false),
+            page_listens: watch::Sender::new(false),
         };
         state.apply_settings().await;
         state
@@ -257,6 +260,14 @@ impl AppState {
         self.background
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn set_page_listens(&self, listens: bool) {
+        self.page_listens.send_replace(listens);
+    }
+
+    pub fn page_listens(&self) -> watch::Receiver<bool> {
+        self.page_listens.subscribe()
     }
 
     #[cfg(target_os = "linux")]
