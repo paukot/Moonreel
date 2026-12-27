@@ -31,9 +31,9 @@ export function DownloadIndicator() {
   // Written out, so that the check of the strings finds them.
   const name = {
     active: () => t('downloads_indicator.active', { count: now.jobs }),
-    paused: () => t('downloads_indicator.paused'),
+    paused: () => t('downloads_indicator.paused', { count: now.jobs }),
     failed: () => t('downloads_indicator.failed', { count: now.jobs }),
-    stopped: () => t('downloads_indicator.stopped'),
+    stopped: () => t('downloads_indicator.stopped', { count: now.jobs }),
   }[now.state]();
 
   return (

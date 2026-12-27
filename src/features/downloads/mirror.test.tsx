@@ -48,8 +48,9 @@ it('is not there without unfinished work', async () => {
 });
 
 it.each([
-  [[downloadFixture(1, { state: 'paused' })], 'Downloads, paused'],
+  [[downloadFixture(1, { state: 'paused' })], 'Downloads, 1 paused'],
   [[downloadFixture(1, { state: 'failed' }), downloadFixture(2, { state: 'paused' })], 'Downloads, 1 needs attention'],
+  [[downloadFixture(1, { state: 'paused' }), downloadFixture(2, { state: 'paused' })], 'Downloads, 2 paused'],
 ])('says how the queue stands', async (jobs, name) => {
   open(jobs);
 
@@ -138,4 +139,16 @@ it('says that downloads are paused when the reason does not say so', async () =>
   );
 
   expect(screen.getByText("Downloads are paused. Could not read or write Moonreel's data.")).toBeDefined();
+});
+
+it('says that the queue stopped, with the number that it shows', async () => {
+  const { host } = open([downloadFixture(1)]);
+  await indicator('Downloads, 1 in progress');
+  const { queue }: DownloadList = host.downloads_list();
+
+  await act(() =>
+    emit('moonreel://downloads/queue', { ...queue, paused_by: { code: 'engine.parse', retryable: true } }),
+  );
+
+  expect(await indicator('Downloads, 1 stopped')).toBeDefined();
 });
