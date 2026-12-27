@@ -83,6 +83,19 @@ fn the_arguments_of_ffmpeg() {
     insta::assert_snapshot!("ffmpeg_remux", written(&ffmpeg::remux_args()));
 }
 
+#[test]
+fn what_yt_dlp_needs_ffmpeg_for_is_known_in_any_capitals() {
+    for line in [
+        "WARNING: [hlsnative] extraction will be delegated to ffmpeg",
+        "WARNING: [hlsnative] none is available; decryption will be performed natively",
+        "WARNING: [hlsnative] none is available. Decryption will be performed natively",
+        "WARNING: ffmpeg is not installed. The formats won't be merged",
+    ] {
+        assert!(ytdlp::needs_ffmpeg(line), "{line}");
+    }
+    assert!(!ytdlp::needs_ffmpeg("[hlsnative] Total fragments: 10"));
+}
+
 fn env(variables: &[(&str, &str)]) -> ToolEnv {
     let inherited: BTreeMap<_, _> = variables
         .iter()

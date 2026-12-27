@@ -278,7 +278,7 @@ addresses, of which the first answered 403 from the stop on. The changes are in
 | Stopped at 40 % with SIGTERM or SIGKILL, then the second address | Goes on at segment 60. 75.6 MB fetched instead of 127.7 MB, and the decoded picture is the same as that of an unbroken run |
 | The same stream cut into 100 segments behind the second address | **Exit code 0 and a broken file** of 480 s or 476 s |
 | Stopped after 5 of 10 segments, then a playlist of 3 | **Exit code 0** without a fetch and without a progress line. Only "Total fragments: 3" tells |
-| AES-128, without pycryptodomex | Told where ffmpeg is, yt-dlp hands the stream on and prints no progress. Not told, it says that it decrypts slowly, which is where Moonreel's own ffmpeg takes over, also through an `http://` proxy |
+| AES-128, without pycryptodomex | Told where ffmpeg is, yt-dlp hands the stream on and prints no progress. Not told, it says that it decrypts slowly, which is where Moonreel's own ffmpeg takes over, also through an `http://` proxy. The words by which it is known were seen in this version only; they are matched without regard to case |
 | `video.mp4.part` without `video.mp4.ytdl` | **Exit code 0**, and the whole stream behind the old bytes |
 | Stopped while yt-dlp changes the container | The next run says "already downloaded" and does not repeat that step |
 | A single file | Goes on with a `Range` request, same result |

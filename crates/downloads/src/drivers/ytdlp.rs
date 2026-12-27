@@ -64,14 +64,16 @@ pub fn args(options: &Options) -> Vec<Arg> {
 }
 
 /// What yt-dlp says of a stream that it needs ffmpeg for, before the first fragment. The second is
-/// one that it can decrypt itself, but so slowly that it would seem to stand still.
+/// one that it can decrypt itself, but so slowly that it would seem to stand still. In lower case,
+/// because no version promises the same capitals.
 const NEEDS_FFMPEG: [&str; 3] = [
     "will be delegated to",
     "decryption will be performed natively",
-    "The formats won't be merged",
+    "the formats won't be merged",
 ];
 
 pub fn needs_ffmpeg(line: &str) -> bool {
+    let line = line.to_lowercase();
     NEEDS_FFMPEG.iter().any(|text| line.contains(text))
 }
 
