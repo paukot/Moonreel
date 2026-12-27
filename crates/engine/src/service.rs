@@ -1016,6 +1016,14 @@ impl EngineService {
         }
     }
 
+    /// Forgets every episode list and search result, to be asked for again. The addresses of
+    /// the shows stay.
+    pub async fn clear_lists(&self) -> Result<(), StorageError> {
+        self.parts.database.delete_all_source_episodes().await?;
+        self.cache.clear();
+        Ok(())
+    }
+
     /// The show has another address. Its lists in the database are gone already.
     pub fn forget_show(&self, id: AnilistId) {
         self.cache.forget_show(id);

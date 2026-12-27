@@ -207,6 +207,20 @@ impl Catalog {
         Ok(left)
     }
 
+    /// Deletes every kept picture, at the user's word.
+    pub async fn clear_images(&self) -> Result<(), CatalogError> {
+        self.images.clear().await
+    }
+
+    /// Forgets what was fetched and is asked for again when it is needed: the shows that
+    /// nothing of the user's refers to, the lists of the home screen and the times of openings.
+    pub async fn clear_metadata(&self) -> Result<(), CatalogError> {
+        self.database.prune_shows(i64::MAX).await?;
+        self.forget_home_lists().await?;
+        self.database.delete_skip_times().await?;
+        Ok(())
+    }
+
     /// What is done at start: rows and files that nothing uses are removed.
     pub async fn tidy(&self) {
         let cutoff = unix_now() - i64::try_from(KEPT_UNUSED.as_secs()).unwrap_or(i64::MAX);

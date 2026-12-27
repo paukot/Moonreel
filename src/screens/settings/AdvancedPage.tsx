@@ -11,6 +11,7 @@ import { Button } from '../../components/ui/Button';
 import { showToast } from '../../components/ui/toasts';
 import { ExportDiagnosticsDialog } from '../../features/diagnostics/ExportDiagnosticsDialog';
 import { LOOK_AGAIN_MS } from '../../features/time';
+import { ClearImages, ClearMetadata, DeleteAllData, ResetSettings } from './AdvancedActions';
 import { LEVEL_NAMES, LEVELS, LogDialog } from './LogDialog';
 import { NumberRow, SelectRow, TextRow } from './rows';
 
@@ -62,6 +63,18 @@ export function AdvancedPage() {
       </ActionRow>
       <ActionRow label={t('advanced.diagnostics.label')} help={t('advanced.diagnostics.help')}>
         {(named) => <ExportDiagnosticsDialog trigger={<Button {...named}>{t('common:diagnostics.open')}</Button>} />}
+      </ActionRow>
+      <ActionRow label={t('advanced.clear_images.label')} help={t('advanced.clear_images.help')}>
+        {(named) => <ClearImages trigger={<Button {...named}>{t('advanced.clear_images.open')}</Button>} />}
+      </ActionRow>
+      <ActionRow label={t('advanced.clear_metadata.label')} help={t('advanced.clear_metadata.help')}>
+        {(named) => <ClearMetadata trigger={<Button {...named}>{t('advanced.clear_metadata.open')}</Button>} />}
+      </ActionRow>
+      <ActionRow label={t('advanced.reset_all.label')} help={t('advanced.reset_all.help')}>
+        {(named) => <ResetSettings trigger={<Button {...named}>{t('advanced.reset_all.open')}</Button>} />}
+      </ActionRow>
+      <ActionRow label={t('advanced.delete_all.label')} help={t('advanced.delete_all.help')}>
+        {(named) => <DeleteAllData trigger={<Button {...named}>{t('advanced.delete_all.open')}</Button>} />}
       </ActionRow>
     </ul>
   );

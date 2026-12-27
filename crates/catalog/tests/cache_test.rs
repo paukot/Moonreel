@@ -13,7 +13,7 @@ use moonreel_catalog::{CatalogError, ImageRoute, MatchOutcome};
 use moonreel_common::http::HttpClient;
 use moonreel_common::ids::{AnilistId, SourceRef, SourceRefKind, SourceShow};
 use moonreel_common::time::unix_now;
-use moonreel_storage::CachedImage;
+use moonreel_storage::{CachedImage, LibraryStatus};
 use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, ResponseTemplate};
@@ -500,4 +500,49 @@ async fn the_answer_about_a_flagged_show_does_not_wait_for_its_picture() {
     while row().await.is_some() || files(&world) > 0 {
         tokio::task::yield_now().await;
     }
+}
+
+#[tokio::test]
+async fn cleared_pictures_are_asked_for_again() {
+    let world = knowing_the_show().await;
+    serves(&world, "/covers/7-extra.png", picture()).await;
+    let asked = route("cover/7/extra_large");
+    world.catalog.image(asked).await.unwrap();
+
+    world.catalog.clear_images().await.unwrap();
+
+    assert_eq!(files(&world), 0);
+    assert_eq!(
+        world.database.image("cover:7:extra_large").await.unwrap(),
+        None
+    );
+    // The show stays.
+    assert!(world.database.show(SHOW).await.unwrap().is_some());
+    world.catalog.image(asked).await.unwrap();
+    assert_eq!((downloads(&world).await, files(&world)), (2, 1));
+}
+
+#[tokio::test]
+async fn clearing_what_was_fetched_keeps_the_shows_of_the_library() {
+    let world = knowing_the_show().await;
+    world.server.reset().await;
+    world
+        .answers(json!({
+            "trending": { "media": [media(2)] },
+            "season": { "media": [] }
+        }))
+        .await;
+    world.catalog.refresh_home().await.unwrap();
+    world
+        .database
+        .set_library_status(SHOW, LibraryStatus::Watching, unix_now())
+        .await
+        .unwrap();
+
+    world.catalog.clear_metadata().await.unwrap();
+
+    assert!(world.database.show(SHOW).await.unwrap().is_some());
+    assert_eq!(world.database.show(AnilistId(2)).await.unwrap(), None);
+    let home = world.catalog.home().await.unwrap();
+    assert!(home.trending.stale && home.trending.fetched_at.is_none());
 }

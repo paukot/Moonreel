@@ -155,3 +155,90 @@ it('reads the settings again while the level is Debug, which the host ends by it
 
   await waitFor(() => expect(level.textContent).toContain('Info'));
 });
+
+it.each([
+  [/^Clear image cache/, 'Clear', { scope: 'image_cache' }, 'Image cache cleared.'],
+  [/^Clear metadata cache/, 'Clear', { scope: 'metadata_cache' }, 'Metadata cache cleared.'],
+])('asks before it does what %s says, with the safe button first', async (open_, confirm, wanted, done) => {
+  const asked: unknown[] = [];
+  const { user } = await open(
+    {},
+    {
+      app_reset: (args) => {
+        asked.push(args);
+        return null;
+      },
+    },
+  );
+
+  await user.click(button(open_));
+  const dialog = await screen.findByRole('dialog');
+  await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' })));
+  expect(asked).toEqual([]);
+  await expectAccessible();
+  await user.click(within(dialog).getByRole('button', { name: confirm }));
+
+  await waitFor(() => expect(screen.getByRole('region', { name: 'Messages' }).textContent).toContain(done));
+  expect(asked).toEqual([wanted]);
+});
+
+it('resets every page at once, after saying what is lost', async () => {
+  const asked: unknown[] = [];
+  const { user, store } = await open(
+    { 'network.proxy': 'socks5://127.0.0.1:9050' },
+    {
+      settings_reset: (args) => {
+        asked.push(args);
+        store({ 'network.proxy': '' });
+        return null;
+      },
+    },
+  );
+
+  await user.click(button(/^Reset all settings/));
+  const dialog = await screen.findByRole('dialog');
+  expect(dialog.textContent).toContain('engine version you held on to');
+  await user.click(within(dialog).getByRole('button', { name: 'Reset all' }));
+
+  await waitFor(() => expect((screen.getByRole('textbox', { name: 'Proxy' }) as HTMLInputElement).value).toBe(''));
+  // Without a page, which is every page.
+  expect(asked).toEqual([{ page: undefined }]);
+});
+
+it('names the download folder before it deletes all data, and stays busy until the app ends', async () => {
+  const asked: unknown[] = [];
+  const { user } = await open(
+    { 'downloads.folder': '/home/al/Videos/Moonreel' },
+    {
+      app_reset: (args) => {
+        asked.push(args);
+        return null;
+      },
+    },
+  );
+
+  await user.click(button(/^Delete all data/));
+  const dialog = await screen.findByRole('dialog');
+  expect(dialog.textContent).toContain('Your downloaded files stay in /home/al/Videos/Moonreel.');
+  await expectAccessible();
+  const confirm = within(dialog).getByRole('button', { name: 'Delete all data' });
+  await user.dblClick(confirm);
+
+  await waitFor(() => expect(asked).toEqual([{ scope: 'everything' }]));
+  await user.keyboard('{Escape}');
+  expect(screen.getByRole('dialog')).toBe(dialog);
+  expect(confirm.getAttribute('aria-busy')).toBe('true');
+  expect((within(dialog).getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it('tells once when the data cannot be deleted', async () => {
+  const { user } = await open({}, { app_reset: () => Promise.reject({ code: 'storage.io', retryable: false }) });
+
+  await user.click(button(/^Delete all data/));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete all data' }));
+
+  await waitFor(() => {
+    const told = screen.getByRole('region', { name: 'Messages' }).textContent ?? '';
+    expect(told.split("Could not read or write Moonreel's data.")).toHaveLength(2);
+  });
+});

@@ -614,8 +614,34 @@ to what [08](08-metadata-and-trackers.md#what-is-fetched) says of flagged and un
 
 ## Reset and uninstall
 
-Settings → Advanced offers: clear image cache; clear metadata cache; reset settings;
-"Delete all Moonreel data" (database, engine, tools, caches, keychain entries; not the
-download folder), each behind a confirmation that names what will be removed. The
-uninstallers remove the program only; the data folder's location is documented in the
+Settings → Advanced offers four actions, each behind a confirmation that names what goes.
+The uninstallers remove the program only; the data folder's location is documented in the
 README.
+
+| Action | Removes | Stays |
+|---|---|---|
+| Clear image cache | Every `images` row and its file | |
+| Clear metadata cache | `shows` rows that the library, history, progress and downloads do not refer to, whatever their age; `catalog.home_cache`; `source_episodes`; `skip_times` | The rows of the library, history and downloads, the addresses of shows (`source_refs`), unmatched shows, recent searches |
+| Reset all settings | Every setting with a control, the held engine version (`engine.pinned_pack`) among them | Internal keys, so the setup does not come back |
+| Delete all Moonreel data | The data, cache and log folders, the window-state file and the configuration folder once empty, the folder of the players' sockets, unfinished downloads | The download folder with its files, files the user saved, the trash, ani-cli's history, the program |
+
+**Delete all** cancels every unfinished download through the queue, which removes its job
+folder, writes `delete-all.pending` into the data folder and ends the app. After the event
+loop has ended, and with it the windows, the files go and the marker last. A marker that is
+found at a start means the deletion was cut off or a file would not go: it is finished
+before any folder is made or anything opened, and the marker goes whether or not every file
+did, so that a later start cannot delete what has been made since. A marker that cannot be
+read deletes nothing.
+
+The guard (`moonreel_storage::DeleteAll`):
+
+1. Targets come from `AppPaths` alone. A setting, a row, the marker or the page can only
+   protect a folder.
+2. A folder is emptied only if it is absolute, is neither the whole disk nor the home folder
+   or above it, and is named as the system names Moonreel's (the bundle identifier, and
+   `moonreel` for the sockets). A run for testing has its own one folder instead, and
+   touches neither the configuration nor the socket folder of the system.
+3. An entry that is or holds the download folder, the temporary folder or a folder with a
+   downloaded file is left. Where such a folder is one of Moonreel's folders or holds it,
+   only what is Moonreel's by name goes from there.
+4. Links are never followed. A folder of Moonreel's that is itself a link is emptied and left.

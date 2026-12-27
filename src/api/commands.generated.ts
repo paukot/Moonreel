@@ -9,6 +9,7 @@ export const COMMAND_NAMES = [
   'app_open_logs_folder',
   'app_quit',
   'app_read_log',
+  'app_reset',
   'app_set_host_strings',
   'app_show_window',
   'catalog_check_connection',

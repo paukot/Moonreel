@@ -210,6 +210,13 @@ impl Catalog {
         Ok(())
     }
 
+    pub(crate) async fn forget_home_lists(&self) -> Result<(), CatalogError> {
+        self.settings
+            .set(HOME_KEY, &serde_json::Value::Null)
+            .await?;
+        Ok(())
+    }
+
     async fn keep(
         &self,
         shows: &[ShowData],

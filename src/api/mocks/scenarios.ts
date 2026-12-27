@@ -679,6 +679,9 @@ export const scenarios = {
       app_export_diagnostics: fails(error('app.export_failed', { path: '/media/user/stick/report.zip' })),
     },
   },
+  'reset-fails': {
+    answers: { app_reset: fails(error('storage.io')), settings_reset: fails(error('storage.io')) },
+  },
   'queue-paused': { answers: downloadsMock(downloadsFixture, { paused: true }) },
   'queue-disk-full': {
     answers: downloadsMock(downloadsFixture, {

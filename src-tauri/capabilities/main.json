@@ -14,6 +14,7 @@
     "allow-app-log",
     "allow-app-open-external",
     "allow-app-read-log",
+    "allow-app-reset",
     "allow-app-open-logs-folder",
     "allow-app-export-diagnostics",
     "allow-app-quit",

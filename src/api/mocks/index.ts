@@ -72,6 +72,8 @@ export function installMocks(
       return logFixture.filter((entry) => graveness.indexOf(entry.level) <= graveness.indexOf(String(level)));
     },
     app_open_logs_folder: () => null,
+    // A browser tab cannot end with its data: nothing is seen to happen.
+    app_reset: () => null,
     app_show_window: () => null,
     // A browser tab is closed by its user.
     app_quit: () => null,

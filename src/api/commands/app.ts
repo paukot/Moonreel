@@ -3,6 +3,7 @@ import type { Bootstrap } from '../bindings/Bootstrap';
 import type { CloseChoice } from '../bindings/CloseChoice';
 import type { LogEntry } from '../bindings/LogEntry';
 import type { LogLevel } from '../bindings/LogLevel';
+import type { ResetScope } from '../bindings/ResetScope';
 import type { CommandName } from '../commands.generated';
 import { invoke } from '../ipc';
 
@@ -16,6 +17,8 @@ export const appCommands = {
   /** Ends the app and what plays in it. The answer may never come. */
   app_quit: () => invoke<null>('app_quit'),
   app_set_host_strings: (map: Record<string, string>) => invoke<null>('app_set_host_strings', { map }),
+  /** Clears a cache, or deletes all data, after which the app ends and may never answer. */
+  app_reset: (scope: ResetScope) => invoke<null>('app_reset', { scope }),
   /** The newest entries of the log at `level` or graver, the newest first. */
   app_read_log: (level: LogLevel) => invoke<LogEntry[]>('app_read_log', { level }),
   /** Opens the folder of the log files in the file manager. */

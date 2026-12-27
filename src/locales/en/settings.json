@@ -6,7 +6,8 @@
     "players": "The players go back to their defaults. Your extra mpv arguments, your own command and the programs you chose are lost.",
     "confirm": "Reset",
     "downloads": "The download settings go back to their defaults, the folders, the file names and the programs you chose among them. No file is moved or deleted.",
-    "engine": "The engine settings go back to their defaults, and the curl-impersonate program you chose is no longer used. No file is deleted."
+    "engine": "The engine settings go back to their defaults, and the curl-impersonate program you chose is no longer used. No file is deleted.",
+    "advanced": "The settings on this page go back to their defaults, the proxy address among them."
   },
   "general": {
     "title": "General",
@@ -410,6 +411,43 @@
     "diagnostics": {
       "label": "Diagnostics",
       "help": "A file to attach to a report of a problem."
+    },
+    "clear_images": {
+      "label": "Kept pictures",
+      "help": "Covers and banners. They come back when they are shown again.",
+      "open": "Clear image cache",
+      "title": "Clear the image cache?",
+      "body": "Every kept cover and banner is deleted. Each is fetched again when it is next shown.",
+      "confirm": "Clear",
+      "done": "Image cache cleared."
+    },
+    "clear_metadata": {
+      "label": "Fetched details",
+      "help": "What was fetched about shows, such as details and episode lists.",
+      "open": "Clear metadata cache",
+      "title": "Clear the metadata cache?",
+      "body": "Details of shows that are not in your library, history or downloads are forgotten, and so are the lists on Home, the episode lists and the times of openings. Episode lists need a connection again.",
+      "confirm": "Clear",
+      "done": "Metadata cache cleared."
+    },
+    "reset_all": {
+      "label": "All settings",
+      "help": "Every page back to its defaults.",
+      "open": "Reset all settings",
+      "title": "Reset all settings?",
+      "body": "Every setting goes back to its default, the download folder, the file names, the proxy, your own player command and the programs you chose among them. An engine version you held on to is let go. Your library, history and files stay.",
+      "confirm": "Reset all",
+      "done": "Settings reset."
+    },
+    "delete_all": {
+      "label": "All data",
+      "help": "Everything Moonreel keeps on this computer.",
+      "open": "Delete all data",
+      "title": "Delete all Moonreel data?",
+      "goes": "The library, history, settings, caches, logs, engine versions and the tools Moonreel installed are deleted, and unfinished downloads are cancelled. Moonreel then closes. This cannot be undone.",
+      "downloads": "Your downloaded files stay in {{folder}}.",
+      "stays": "So do files you saved yourself, such as a library export, and ani-cli's history.",
+      "confirm": "Delete all data"
     }
   }
 }

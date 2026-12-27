@@ -2,7 +2,7 @@
 
 //! What the queue keeps, and the settings it goes by.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -13,6 +13,11 @@ use moonreel_storage::{Database, DownloadFile, DownloadRow, NewDownload, NewFile
 
 /// The folder for unfinished downloads, inside the one for the finished ones.
 const TEMP_DIR: &str = ".moonreel-tmp";
+
+/// Where the job folders are when no temporary folder is set.
+pub fn own_temporary_folder(downloads_folder: &str) -> PathBuf {
+    Path::new(downloads_folder).join(TEMP_DIR)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QueueSettings {
@@ -57,7 +62,7 @@ impl JobStore for StoredJobs {
     fn settings(&self) -> QueueSettings {
         let settings = self.settings.current();
         let temp_dir = if settings.downloads_temp_dir.is_empty() {
-            let folder = Path::new(&settings.downloads_folder).join(TEMP_DIR);
+            let folder = own_temporary_folder(&settings.downloads_folder);
             folder.to_string_lossy().into_owned()
         } else {
             settings.downloads_temp_dir.clone()

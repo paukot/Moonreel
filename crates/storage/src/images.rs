@@ -84,6 +84,14 @@ impl Database {
     }
 
     /// The files that a row names.
+    /// Forgets every kept picture. The files are the cache's to delete.
+    pub async fn remove_all_images(&self) -> Result<(), StorageError> {
+        sqlx::query("DELETE FROM images")
+            .execute(self.writer()?)
+            .await?;
+        Ok(())
+    }
+
     pub async fn image_files(&self) -> Result<HashSet<String>, StorageError> {
         let files: Vec<String> = sqlx::query_scalar("SELECT file FROM images")
             .fetch_all(self.reader())

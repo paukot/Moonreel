@@ -360,7 +360,7 @@ types.
 | `app_show_window()` | The page has drawn itself and listens to `moonreel://notify/toast`: the window it started in is shown, and what the engine updates have told so far is handed on. If the page does not call it, both happen 5 s after it has loaded. A closed window stays closed when its page is loaded again | 03 |
 | `app_set_host_strings(map)` | Hand the host the translated strings it needs for the tray, notifications and mpv hints | 14 |
 | `app_quit()` | End the app, and with it a session that would outlive the window | 02 |
-| `app_reset(scope)` | Clear caches, reset settings or delete all data | 07 |
+| `app_reset(scope)` | `image_cache`, `metadata_cache` or `everything`, after which the app ends. Settings have `settings_reset` | 07 |
 | `settings_get_all()` / `settings_set(key, value)` / `settings_reset(page?)` | Read, write and reset settings | 09 |
 | `settings_choose_path(key)` | Opens the OS folder or file dialog in Rust for a path setting (download folder, temp folder, player paths) and stores the result; returns the new value or `null` if cancelled. A program that does not answer as that player is `app.setting_invalid` | 09 |
 | `setup_accept_notice()` / `setup_finish(anicli_offered)` | The notice of the first run was accepted; the first run is over, and whether the history of ani-cli was offered in it. Both answer the `SetupRecord` of `app_bootstrap`. Only these write the `setup.*` keys | 02, 09 |

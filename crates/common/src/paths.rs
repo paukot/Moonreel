@@ -12,6 +12,14 @@ pub struct AppPaths {
     cache: PathBuf,
     logs: PathBuf,
     videos: PathBuf,
+    config: Option<PathBuf>,
+    player_sockets: Option<PathBuf>,
+    is_for_testing: bool,
+}
+
+/// The folder of the players' control sockets in the system's folder for running programs.
+pub fn player_sockets_in(runtime: &Path) -> PathBuf {
+    runtime.join("moonreel")
 }
 
 impl AppPaths {
@@ -21,7 +29,41 @@ impl AppPaths {
             cache,
             logs,
             videos,
+            config: None,
+            player_sockets: None,
+            is_for_testing: false,
         }
+    }
+
+    /// The folders a normal run has outside its own three: the one of its configuration, and
+    /// the system's for running programs, where there is one.
+    pub fn with_system_folders(mut self, config: Option<PathBuf>, runtime: Option<&Path>) -> Self {
+        self.config = config;
+        self.player_sockets = runtime.map(player_sockets_in);
+        self
+    }
+
+    /// A run for testing, which keeps everything under one folder of its own.
+    pub fn for_testing(mut self) -> Self {
+        self.is_for_testing = true;
+        self
+    }
+
+    pub fn is_for_testing(&self) -> bool {
+        self.is_for_testing
+    }
+
+    pub fn cache(&self) -> &Path {
+        &self.cache
+    }
+
+    pub fn config(&self) -> Option<&Path> {
+        self.config.as_deref()
+    }
+
+    /// The folder of [`player_sockets_in`], where this run has one.
+    pub fn player_sockets(&self) -> Option<&Path> {
+        self.player_sockets.as_deref()
     }
 
     /// Creates the data, cache and log folders. The download folder is made by the first

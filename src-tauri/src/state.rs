@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -8,6 +9,7 @@ use moonreel_catalog::Catalog;
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::AnilistId;
 use moonreel_common::install_kind::InstallKind;
+use moonreel_common::paths::player_sockets_in;
 use moonreel_downloads::{Downloads, Files, free_space};
 use moonreel_engine::service::EngineService;
 use moonreel_engine::{Engine, EngineError, EngineStatus};
@@ -59,6 +61,7 @@ pub struct AppState {
     page_listens: watch::Sender<bool>,
     /// Whether the notice of the first run has been accepted.
     accepted: watch::Sender<bool>,
+    deleting: AtomicBool,
 }
 
 /// What needs the database.
@@ -130,6 +133,7 @@ impl AppState {
             awake: watch::Sender::new(false),
             page_listens: watch::Sender::new(false),
             accepted: watch::Sender::new(accepted),
+            deleting: AtomicBool::new(false),
         };
         state.apply_settings().await;
         state
@@ -181,7 +185,7 @@ impl AppState {
         let for_player = player::Places {
             home: places.home.clone(),
             sockets: match &places.runtime {
-                Some(folder) => folder.join("moonreel"),
+                Some(folder) => player_sockets_in(folder),
                 None => places.paths.sockets(),
             },
         };
@@ -439,6 +443,16 @@ impl AppState {
             Storage::Open { settings, .. } => settings.current(),
             Storage::Failed { defaults, .. } => defaults.clone(),
         }
+    }
+
+    /// False when "Delete all" was asked for already.
+    pub fn begin_deleting(&self) -> bool {
+        !self.deleting.swap(true, Ordering::SeqCst)
+    }
+
+    /// The deletion was not asked for after all.
+    pub fn stop_deleting(&self) {
+        self.deleting.store(false, Ordering::SeqCst);
     }
 
     pub fn database(&self) -> Result<&Database, CommandError> {

@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Clearing what was fetched, and deleting everything (docs/07-data-and-storage.md, Reset and
+//! uninstall). What may be deleted is decided by [`moonreel_storage::DeleteAll`].
+
+use std::path::PathBuf;
+
+use moonreel_common::error::CommandError;
+use moonreel_downloads::{DownloadCommand, DownloadTarget};
+use serde::Deserialize;
+use ts_rs::TS;
+
+use crate::folders::Folders;
+use crate::state::AppState;
+
+#[derive(Debug, Clone, Copy, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum ResetScope {
+    ImageCache,
+    MetadataCache,
+    Everything,
+}
+
+pub async fn clear_images(state: &AppState) -> Result<(), CommandError> {
+    Ok(state.catalog()?.clear_images().await?)
+}
+
+/// What was fetched about shows: the catalog's, and the engine's episode lists.
+pub async fn clear_metadata(state: &AppState) -> Result<(), CommandError> {
+    state.catalog()?.clear_metadata().await?;
+    // Without an engine there is nothing of its that it could hold.
+    match state.engine() {
+        Ok(engine) => engine.clear_lists().await?,
+        Err(_) => state.database()?.delete_all_source_episodes().await?,
+    }
+    Ok(())
+}
+
+/// Cancels the downloads and marks the data for deletion. The app has to end then: the files go
+/// after its windows have, or at the next start.
+pub async fn ask_to_delete_everything(
+    state: &AppState,
+    folders: &Folders,
+) -> Result<(), CommandError> {
+    let database = state.database()?;
+    if !state.begin_deleting() {
+        return Err(CommandError::internal("the deletion is under way already"));
+    }
+    let asked = async {
+        // Read before the jobs go, which name some of them.
+        let mut protected = database.download_folders().await?;
+        let settings = state.settings();
+        protected.push(PathBuf::from(&settings.downloads_folder));
+        if !settings.downloads_temp_dir.is_empty() {
+            protected.push(PathBuf::from(&settings.downloads_temp_dir));
+        }
+        // A database that cannot be written has no queue that could be told.
+        if state.storage_error().is_none()
+            && let Ok(downloads) = state.downloads()
+        {
+            // Stops their programs and removes their job folders.
+            downloads
+                .command(DownloadTarget::All, DownloadCommand::Cancel)
+                .await?;
+        }
+        folders
+            .delete_all()
+            .mark(protected)
+            .map_err(|error| CommandError::new("storage.io").with_detail(error.to_string()))
+    }
+    .await;
+    if asked.is_err() {
+        state.stop_deleting();
+    }
+    asked
+}
+
+#[cfg(test)]
+#[path = "reset_test.rs"]
+mod reset_test;

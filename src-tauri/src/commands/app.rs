@@ -25,6 +25,7 @@ use crate::events::HealthBanner;
 use crate::folders::Folders;
 use crate::lifecycle;
 use crate::logging::{self, LogEntry};
+use crate::reset::{self, ResetScope};
 use crate::state::AppState;
 
 /// A page stuck in a loop must not fill the disk with one message.
@@ -141,6 +142,28 @@ pub async fn app_open_external(url: String) -> Result<(), CommandError> {
         open_with_the_system(link)
             .await
             .map_err(|error| CommandError::internal(error.to_string()))
+    })
+    .await
+}
+
+/// Clears a cache, or deletes all data and ends the app. The settings have their own reset.
+#[tauri::command]
+pub async fn app_reset(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    folders: State<'_, Folders>,
+    scope: ResetScope,
+) -> Result<(), CommandError> {
+    guarded(async {
+        match scope {
+            ResetScope::ImageCache => reset::clear_images(&state).await,
+            ResetScope::MetadataCache => reset::clear_metadata(&state).await,
+            ResetScope::Everything => {
+                reset::ask_to_delete_everything(&state, &folders).await?;
+                app.exit(0);
+                Ok(())
+            }
+        }
     })
     .await
 }

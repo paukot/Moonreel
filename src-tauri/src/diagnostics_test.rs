@@ -36,6 +36,7 @@ fn folders(root: &Path) -> Folders {
     Folders {
         paths,
         home: Some(home),
+        identifier: "dev.moonreel.app".into(),
     }
 }
 

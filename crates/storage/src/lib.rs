@@ -6,6 +6,7 @@
 mod anicli_history;
 mod continue_watching;
 mod database;
+mod delete_all;
 mod diagnostics;
 mod download_files;
 mod downloads;
@@ -28,6 +29,7 @@ mod sources;
 pub use anicli_history::{AnicliHistory, AnicliImport, SkipReason, SkippedLine, history_file};
 pub use continue_watching::{Airing, ContinueEpisode, ContinueShow, UpNext};
 pub use database::Database;
+pub use delete_all::DeleteAll;
 pub use diagnostics::PrivateWords;
 pub use download_files::{DownloadFile, FileSubtitles, Incomplete, NewFile};
 pub use downloads::{

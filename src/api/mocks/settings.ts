@@ -102,7 +102,9 @@ function pageOf(key: keyof Settings): string {
 /** As `settings_reset`: one page, or all of them, without what only the host changes. */
 export function resetPage(settings: Settings, page?: Page): Settings {
   const keys = (Object.keys(settings) as (keyof Settings)[]).filter(
-    (key) => (!page || pageOf(key) === page) && key !== 'playback.embedded_disabled_reason',
+    // The held version of the engine goes only with every page.
+    (key) =>
+      (!page || (pageOf(key) === page && key !== 'engine.pinned_pack')) && key !== 'playback.embedded_disabled_reason',
   );
   return { ...settings, ...Object.fromEntries(keys.map((key) => [key, settingsFixture[key]])) };
 }

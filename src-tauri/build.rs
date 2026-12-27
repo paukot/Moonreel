@@ -9,6 +9,7 @@ const COMMANDS: &[&str] = &[
     "app_log",
     "app_open_external",
     "app_read_log",
+    "app_reset",
     "app_open_logs_folder",
     "app_export_diagnostics",
     "app_quit",

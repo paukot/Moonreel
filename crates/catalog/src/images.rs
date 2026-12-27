@@ -315,9 +315,22 @@ impl ImageCache {
         Ok(())
     }
 
+    /// Forgets every picture and deletes its file. One comes back when it is shown again.
+    pub(crate) async fn clear(&self) -> Result<(), CatalogError> {
+        let _writing = self.writing.write().await;
+        self.database.remove_all_images().await?;
+        self.delete_unnamed_files().await;
+        Ok(())
+    }
+
     /// Deletes every file of the cache that no row names, such as what a crash left.
     pub(crate) async fn sweep(&self) {
         let _writing = self.writing.write().await;
+        self.delete_unnamed_files().await;
+    }
+
+    /// The caller holds `writing`.
+    async fn delete_unnamed_files(&self) {
         let named = match self.database.image_files().await {
             Ok(named) => named,
             Err(error) => return tracing::warn!(%error, "the picture cache was not swept"),
