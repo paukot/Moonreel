@@ -49,7 +49,7 @@ streaming service ([Overview](../../../DESIGN.md#overview)).
 | Motion | Use the duration and easing tokens (`duration-(--duration-base)`). Animate `opacity` and `transform` only | [Motion](../../../DESIGN.md#motion--micro-interaction), [18](../../../docs/18-design-workflow.md#the-generated-theme) |
 | Both themes | Use semantic tokens (`bg-surface-2`, `text-text-muted`), which switch with the theme. Never read the theme in JavaScript | [18](../../../docs/18-design-workflow.md#the-generated-theme) |
 | Three inputs | Every interactive element works with a pointer, a keyboard and a controller: it is registered with the navigation manager in `src/nav/`, has a visible focus ring, and has the controller size. Until `src/nav/` and controller mode exist, check pointer, keyboard and focus ring, and still build the controller size | [Components](../../../DESIGN.md#components), [14](../../../docs/14-i18n-and-accessibility.md#spatial-navigation) |
-| Colour | One primary action (gold) per view. No blur, only slight gradients between neighbouring surface tokens, no pure black surfaces, no red accent | [Do's and Don'ts](../../../DESIGN.md#dos-and-donts) |
+| Colour | One primary action (gold) per view. No blur, no pure black surfaces, no red accent. Only slight gradients between neighbouring surface tokens, artwork fading into `canvas`, the wash ending above the player controls, the cut edge of a row of cards and the skeleton shimmer. Text over artwork stands on the `wash` | [Do's and Don'ts](../../../DESIGN.md#dos-and-donts) |
 | Class order | The formatter fixes it (Prettier with the Tailwind class-order plugin). Never sort classes by hand | G45 |
 
 ## Accessibility

@@ -626,9 +626,10 @@ keyboard and controller, the states listed, and a controller size.
 - Don't put two gold buttons on one view.
 - Don't draw glows or patterns on chrome. A slight gradient is allowed on a surface:
   two neighbouring surface tokens of the same hue, no accent colour, no more than one
-  step apart, and never behind body text without the contrast pair still passing. The one
-  other gradient is the fade of artwork into `canvas`. Strong, multi-colour or animated
-  gradients stay out.
+  step apart, and never behind body text without the contrast pair still passing. Besides
+  these there are four: artwork fading into `canvas`, the wash ending above the player
+  controls, the cut edge of a row of cards, and the shimmer of a skeleton. Strong,
+  multi-colour and other animated gradients stay out.
 - Don't use blur.
 - Don't put text on an image without the wash.
 - Don't rely on hover: everything a hover reveals must also be reachable by focus and by
