@@ -23,10 +23,12 @@ mod select;
 pub mod service;
 pub mod shims;
 mod source_ref;
+mod started_by;
 mod types;
 
 pub use error::EngineError;
 pub use moonreel_common::pack::{ModeScope, PackList, Verdict};
+pub use started_by::StartedBy;
 pub use types::{
     Engine, EngineHealth, EngineMode, EngineStatus, HealthStep, Operation, Resolved, SearchOpts,
     Shows, StepOutcome, WantedShow,

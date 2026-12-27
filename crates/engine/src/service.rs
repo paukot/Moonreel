@@ -33,6 +33,7 @@ use crate::pack::{Bundled, ModeScope, Pack, PackList, Trust, blocking};
 use crate::runner::Runner;
 use crate::select::{self, Active, Sources};
 use crate::source_ref::{self, Lookups, Other};
+use crate::started_by::StartedBy;
 use crate::types::{
     Engine, EngineHealth, EngineMode, EngineStatus, HealthStep, Operation, Resolved, SearchOpts,
     Shows, StepOutcome, WantedShow,
@@ -354,7 +355,8 @@ impl EngineService {
             Err(_) => true,
         };
         // A repeated failure can be one without a request.
-        if !repeats && result.as_ref().err().is_none_or(is_an_answer) {
+        let is_by_the_user = StartedBy::of_this_work() == StartedBy::User;
+        if is_by_the_user && !repeats && result.as_ref().err().is_none_or(is_an_answer) {
             self.source_used.send_replace(());
         }
         self.health

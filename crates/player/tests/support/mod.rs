@@ -15,7 +15,7 @@ use moonreel_common::ids::{
     StreamLink,
 };
 use moonreel_engine::{
-    Engine, EngineError, EngineHealth, EngineStatus, Resolved, SearchOpts, WantedShow,
+    Engine, EngineError, EngineHealth, EngineStatus, Resolved, SearchOpts, StartedBy, WantedShow,
 };
 use moonreel_player::media_controls::{MediaKey, MediaKeys, MediaPort, NowPlaying};
 use moonreel_player::port::{Media, PlayerPort, PortCommand, PortError, PortEvent, PortEvents};
@@ -64,6 +64,8 @@ pub fn link(quality: &str, run: usize) -> StreamLink {
 pub struct EngineState {
     /// Each resolve, as "7 episode mode" or "local 3 …".
     pub resolves: Vec<String>,
+    /// Who started each of them.
+    pub started_by: Vec<StartedBy>,
     pub lists: usize,
     /// Nothing is reached: every question is an error.
     pub is_offline: bool,
@@ -119,6 +121,8 @@ impl Engine for FakeEngine {
         _: &SourceRef,
         _: Mode,
     ) -> Result<Vec<EpisodeNumber>, EngineError> {
+        // It only looks for what comes after the episode.
+        assert_eq!(StartedBy::of_this_work(), StartedBy::Moonreel);
         let mut hangs = {
             let mut state = self.0.lock().unwrap();
             state.lists += 1;
@@ -151,6 +155,7 @@ impl Engine for FakeEngine {
         assert_eq!(wanted.map(|id| id.0.to_string()).as_ref(), known);
         let mut hangs = {
             let mut state = self.0.lock().unwrap();
+            state.started_by.push(StartedBy::of_this_work());
             state
                 .resolves
                 .push(format!("{token} {} {mode:?}", episode.0));
@@ -477,6 +482,7 @@ impl Stage {
     pub fn with(backends: &[Backend]) -> Self {
         let engine = Arc::new(FakeEngine(Mutex::new(EngineState {
             resolves: Vec::new(),
+            started_by: Vec::new(),
             lists: 0,
             is_offline: false,
             failures: VecDeque::new(),

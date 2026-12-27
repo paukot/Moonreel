@@ -362,7 +362,7 @@ types.
 | `setup_status()` / `setup_install(tool)` / `setup_choose_path(tool)` / `setup_remove(tool)` | First-run and tools page. `setup_choose_path` opens the OS file dialog in Rust, checks the chosen program and stores it | 11 |
 | `engine_status()` | `EngineStatus`: pack, mode, mode scope, runtime paths, user agent; empty without a pack. Also part of `app_bootstrap` | 04 |
 | `engine_search(query, opts)` | Search the source. A result without an AniList ID carries a `local_id` | 04 |
-| `engine_episodes(show, mode, refresh?)` | Episode list of a show named by `{ anilist }` or `{ local }`. `refresh` skips the kept list | 04 |
+| `engine_episodes(show, mode, refresh?, by_user?)` | Episode list of a show named by `{ anilist }` or `{ local }`. `refresh` skips the kept list. `by_user`: the user opened or refreshed the list, so a new engine pack may be tested behind it ([12](12-updates.md#the-test-of-a-new-pack)) | 04 |
 | `engine_self_test()` | Run the health check: each step with its duration and, if it failed, its `CommandError` | 04 |
 | `engine_packs()` | `EnginePacks`: the installed packs and those that can be installed, with their state, test, pin and use; the last check and its error; the pack that waits for a click; the newer app a newer pack needs | 12 |
 | `engine_check_updates()` / `engine_install_pack(id)` / `engine_use_pack(id \| null)` / `engine_remove_pack(id)` | Pack management. `engine_install_pack` takes the newest pack only; `engine_use_pack` installs any listed one, pins it and uses it, and `null` unpins. Each answers `EnginePacks` | 12 |

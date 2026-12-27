@@ -242,7 +242,7 @@ The list is made and checked by `engine/manifest/build.mjs` from `engine/manifes
 |---|---|---|---|
 | Start, once the window is up | yes | yes | **no** |
 | Every `engine.manifest_interval_h` hours | yes | yes | **no** |
-| The source has answered a search, an episode list or a resolve of the user | no | no | one test |
+| The source has answered [something the user started](#the-test-of-a-new-pack) | no | no | one test |
 | The health banner comes up | no | no | no, but the choice between the installed packs is made again |
 | `engine.auto_update` is turned on or off | no | yes | **no** |
 | "Check now", the banner's button, "Install", or a pin taken away | yes, every location | yes | one test |
@@ -302,6 +302,17 @@ One rule decides after every step; the first row that fits counts.
 The self-test of [04](04-engine-ani-cli.md#health) with the new pack, while the active one stays in use. It asks the
 source, so it runs only behind something the user did: a click, or the next time the source
 has answered them.
+
+What counts is that the user started this very operation. Each caller of the engine says so, and one
+that says nothing does not count.
+
+| Counts as the user | Does not count |
+|---|---|
+| A search | The download queue, with its retries |
+| Opening an episode list on the show page or in the download dialog, and its refresh | Asking for the list again after a play whose episode was not there |
+| A play, and going to another episode, also during the countdown | The next episode when the countdown ends, and the list a play asks for to know it |
+| Another quality during a play | Links asked for again after a stream has failed |
+| | Finding out which show a result is, and the self-test |
 
 - It waits behind the user's own calls, under the same limits, and uses no cache and no stored address.
 - Its steps are kept under the new pack's own ID and do not count for the health banner.

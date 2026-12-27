@@ -3,7 +3,8 @@
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{EpisodeNumber, Mode, SourceShow};
 use moonreel_engine::{
-    Engine, EngineHealth, EngineMode, EngineStatus, Operation, SearchOpts, StepOutcome, WantedShow,
+    Engine, EngineHealth, EngineMode, EngineStatus, Operation, SearchOpts, StartedBy, StepOutcome,
+    WantedShow,
 };
 use moonreel_updates::{Asked, EnginePacks};
 use serde::Serialize;
@@ -50,13 +51,14 @@ impl From<EngineHealth> for SelfTest {
     }
 }
 
+/// Only ever for a search the user has typed.
 pub async fn search(
     state: &AppState,
     query: &str,
     opts: SearchOpts,
 ) -> Result<Vec<SourceShow>, CommandError> {
     let engine = state.engine()?;
-    Ok(engine.search(query, opts).await?)
+    Ok(StartedBy::User.run(engine.search(query, opts)).await?)
 }
 
 pub async fn episodes(
@@ -124,8 +126,14 @@ pub async fn engine_episodes(
     show: WantedShow,
     mode: Mode,
     refresh: Option<bool>,
+    by_user: Option<bool>,
 ) -> Result<Vec<EpisodeNumber>, CommandError> {
-    guarded(episodes(&state, show, mode, refresh.unwrap_or(false))).await
+    let by = match by_user {
+        Some(true) => StartedBy::User,
+        _ => StartedBy::Moonreel,
+    };
+    let found = episodes(&state, show, mode, refresh.unwrap_or(false));
+    guarded(by.run(found)).await
 }
 
 /// Contacts the source. Only ever on the user's click.

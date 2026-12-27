@@ -19,7 +19,7 @@ use moonreel_engine::runner::Runner;
 use moonreel_engine::service::{EngineParts, EngineService};
 use moonreel_engine::{
     Engine, EngineError, EngineHealth, EngineMode, HealthStep, ModeScope, Operation, SearchOpts,
-    Shows, StepOutcome, Verdict, WantedShow,
+    Shows, StartedBy, StepOutcome, Verdict, WantedShow,
 };
 use moonreel_storage::{Database, Guess, GuessOutcome, LibraryRules, PackRow, StoredSource, Word};
 use moonreel_tools::discovery::{Discovery, Tool};
@@ -797,7 +797,7 @@ async fn a_pack_is_tried_beside_the_one_in_use() {
     fixture.source.started();
     let (reach, used) = (engine.reach(), engine.source_used());
 
-    let health = engine.test_pack(NEWER).await;
+    let health = StartedBy::User.run(engine.test_pack(NEWER)).await;
 
     assert_eq!(health.verdict(), Verdict::Passed);
     assert_eq!(health.mode, Some(EngineMode::Bridge));
@@ -1727,7 +1727,7 @@ async fn whatever_the_source_says_shows_that_it_is_in_use() {
     let engine = fixture.start().await;
     let mut used = engine.source_used();
     let mut asked = async |query: &str| {
-        let result = engine.search(query, SUB).await;
+        let result = StartedBy::User.run(engine.search(query, SUB)).await;
         let was_used = used.has_changed().unwrap();
         used.mark_unchanged();
         (code(result), was_used)
@@ -1739,6 +1739,28 @@ async fn whatever_the_source_says_shows_that_it_is_in_use() {
     assert_eq!(asked("two").await, ("engine.http_status", true));
     fixture.site().broken = Some("Connection error: could not fetch https://example.invalid/a");
     assert_eq!(asked("three").await, ("engine.network", false));
+}
+
+#[tokio::test]
+async fn only_what_the_user_started_shows_that_the_source_is_in_use() {
+    let fixture = Fixture::new().await;
+    let engine = fixture.start().await;
+    let used = engine.source_used();
+
+    // As the queue does it: it says nothing about who started it.
+    let show = engine.search("show", SUB).await.unwrap().remove(0);
+    let (address, one) = (&show.source_ref, EpisodeNumber("1".into()));
+    engine.episodes(None, address, Mode::Sub).await.unwrap();
+    engine
+        .resolve(None, address, &one, Mode::Sub)
+        .await
+        .unwrap();
+    engine.self_test().await;
+    assert!(!used.has_changed().unwrap());
+
+    let play = engine.resolve(None, address, &one, Mode::Sub);
+    StartedBy::User.run(play).await.unwrap();
+    assert!(used.has_changed().unwrap());
 }
 
 #[tokio::test]

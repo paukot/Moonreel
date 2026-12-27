@@ -16,7 +16,7 @@ use moonreel_common::error::{CommandError, ErrorParam};
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref, StreamLink};
 use moonreel_common::time::unix_now;
 use moonreel_common::toast::{Toast, ToastLevel};
-use moonreel_engine::{Engine, EngineError, Resolved, WantedShow, link_choice};
+use moonreel_engine::{Engine, EngineError, Resolved, StartedBy, WantedShow, link_choice};
 use moonreel_storage::settings::{Backend, ResumePolicy, Settings};
 use moonreel_storage::{Position, SegmentKind, StoredSegment};
 use moonreel_tools::distro;
@@ -740,7 +740,7 @@ impl Stage {
                 Input::SaveDue => {
                     self.save().await;
                 }
-                Input::NextDue => self.play_offer().await,
+                Input::NextDue => self.play_offer(StartedBy::Moonreel).await,
                 Input::Unanswered => self.finish(None).await,
             }
         }
@@ -850,7 +850,7 @@ impl Stage {
         tracing::info!(session = id, "a playback session starts");
         tracing::debug!(show = ?request.show, episode = %request.episode.0, "to play");
         self.session = Some(Session::new(id, request, &settings));
-        self.resolve();
+        self.resolve(StartedBy::User);
     }
 
     async fn on_moved(&mut self, from: WantedShow, to: AnilistId, title: Option<String>) {
@@ -883,12 +883,12 @@ impl Stage {
     }
 
     /// Nothing plays until the file or the links of the episode are there.
-    fn resolve(&mut self) {
+    fn resolve(&mut self, by: StartedBy) {
         let Some(session) = &mut self.session else {
             return;
         };
         session.file.new_links = None;
-        session.phase = Phase::Resolving(source_of(&self.parts, session));
+        session.phase = Phase::Resolving(source_of(&self.parts, session, by));
         self.ask_about_show();
         self.publish();
     }
@@ -1430,7 +1430,7 @@ impl Stage {
                 "the stream has failed, resolving again"
             );
             file.played_since_failure = Some(0.0);
-            return self.resolve();
+            return self.resolve(StartedBy::Moonreel);
         }
         let error = if file.sitting.is_some() {
             PlayerError::StreamFailed { detail }
@@ -1466,7 +1466,8 @@ impl Stage {
         };
         let seconds = settings.auto_next_seconds;
         if seconds == 0 {
-            return self.change_episode(next, StartAt::Beginning).await;
+            let by = StartedBy::Moonreel;
+            return self.change_episode(next, StartAt::Beginning, by).await;
         }
         session.phase = Phase::Ended(Some(Offer {
             next: next.clone(),
@@ -1482,12 +1483,12 @@ impl Stage {
         self.publish();
     }
 
-    async fn play_offer(&mut self) {
+    async fn play_offer(&mut self, by: StartedBy) {
         if let Some(session) = &self.session
             && let Phase::Ended(Some(offer)) = &session.phase
         {
             let next = offer.next.clone();
-            self.change_episode(next, StartAt::Beginning).await;
+            self.change_episode(next, StartAt::Beginning, by).await;
         }
     }
 
@@ -1498,11 +1499,11 @@ impl Stage {
             ResumePolicy::Never => StartAt::Beginning,
             ResumePolicy::Ask | ResumePolicy::Always => StartAt::Resume,
         };
-        self.change_episode(episode, start).await;
+        self.change_episode(episode, start, StartedBy::User).await;
     }
 
     /// Goes on to another episode in the same session.
-    async fn change_episode(&mut self, episode: EpisodeNumber, start: StartAt) {
+    async fn change_episode(&mut self, episode: EpisodeNumber, start: StartAt, by: StartedBy) {
         self.end_sitting().await;
         self.drop_offer().await;
         let Some(session) = &mut self.session else {
@@ -1523,7 +1524,7 @@ impl Stage {
         if !self.abandon(last).await {
             self.ask_port(PortCommand::Unload).await;
         }
-        self.resolve();
+        self.resolve(by);
     }
 
     // Commands
@@ -1568,7 +1569,7 @@ impl Stage {
                 }
                 return;
             }
-            PlayerCommand::Next if is_offering => return self.play_offer().await,
+            PlayerCommand::Next if is_offering => return self.play_offer(StartedBy::User).await,
             PlayerCommand::Next => {
                 if let Some(next) = session.neighbour(rules::next) {
                     // Also while its stream is replaced.
@@ -1589,7 +1590,8 @@ impl Stage {
             PlayerCommand::PlayEpisode(episode) => return self.go_to(episode).await,
             PlayerCommand::Replay if matches!(session.phase, Phase::Ended(_)) => {
                 let episode = file.episode.clone();
-                return self.change_episode(episode, StartAt::Beginning).await;
+                let by = StartedBy::User;
+                return self.change_episode(episode, StartAt::Beginning, by).await;
             }
             PlayerCommand::SetQuality(quality) => return self.set_quality(quality).await,
             PlayerCommand::SkipSegment => {
@@ -1733,7 +1735,8 @@ impl Stage {
             let (show, mode) = (session.show, session.mode);
             let episode = file.episode.clone();
             file.new_links = Some(work(async move {
-                links_of(&*engine, show, &episode, mode).await
+                let links = links_of(&*engine, show, &episode, mode);
+                StartedBy::User.run(links).await
             }));
         } else if file.choose(quality) {
             self.load().await;
@@ -1969,7 +1972,11 @@ fn in_range(speed: f64) -> f64 {
 
 /// The downloaded file of the episode, or else its links. Where there is a file the engine is
 /// not asked for anything.
-fn source_of(parts: &PlayerParts, session: &Session) -> Work<Result<Source, CommandError>> {
+fn source_of(
+    parts: &PlayerParts,
+    session: &Session,
+    by: StartedBy,
+) -> Work<Result<Source, CommandError>> {
     let (engine, store) = (parts.engine.clone(), parts.store.clone());
     let (show, mode) = (session.show, session.mode);
     let episode = session.file.episode.clone();
@@ -1980,7 +1987,7 @@ fn source_of(parts: &PlayerParts, session: &Session) -> Work<Result<Source, Comm
             let list = store.known_episodes(id, &episode, mode).await;
             return Ok(Source::File { file, list });
         }
-        let links = links_of(&*engine, show, &episode, mode).await?;
+        let links = by.run(links_of(&*engine, show, &episode, mode)).await?;
         Ok(Source::Stream(links))
     })
 }

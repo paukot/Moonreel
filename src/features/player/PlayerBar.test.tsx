@@ -276,6 +276,8 @@ it.each(['engine.invalid_episode', 'engine.episode_not_released'])(
     await failure(code);
 
     await waitFor(() => expect(episodes.mock.calls.at(-1)?.[0]).toMatchObject({ refresh: true }));
+    // Nobody has asked for it, so no new engine is tested behind it.
+    expect(episodes.mock.calls.at(-1)?.[0]).not.toHaveProperty('byUser');
   },
 );
 

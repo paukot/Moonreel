@@ -38,14 +38,14 @@ describe('the engine commands', () => {
     });
 
     await commands.engine_search('a show', { mode: 'dub', exact: true });
-    await commands.engine_episodes({ local: 7 }, 'sub', true);
+    await commands.engine_episodes({ local: 7 }, 'sub', { refresh: true, byUser: true });
     await commands.engine_install_pack('1');
     await commands.engine_use_pack(null);
     await commands.engine_remove_pack('2');
 
     expect(sent).toEqual([
       ['engine_search', { query: 'a show', opts: { mode: 'dub', exact: true } }],
-      ['engine_episodes', { show: { local: 7 }, mode: 'sub', refresh: true }],
+      ['engine_episodes', { show: { local: 7 }, mode: 'sub', refresh: true, byUser: true }],
       ['engine_install_pack', { id: '1' }],
       ['engine_use_pack', { id: null }],
       ['engine_remove_pack', { id: '2' }],

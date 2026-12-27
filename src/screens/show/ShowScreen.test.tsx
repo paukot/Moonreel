@@ -136,7 +136,8 @@ it('asks for the list again when told to, past the cache', async () => {
   await user.click(screen.getByRole('button', { name: 'Refresh the episode list' }));
 
   expect(await screen.findByText('1 available')).toBeTruthy();
-  expect(asked).toHaveBeenLastCalledWith({ show: { anilist: 1 }, mode: 'sub', refresh: true });
+  expect(asked).toHaveBeenNthCalledWith(1, { show: { anilist: 1 }, mode: 'sub', byUser: true });
+  expect(asked).toHaveBeenLastCalledWith({ show: { anilist: 1 }, mode: 'sub', refresh: true, byUser: true });
 });
 
 it('asks for the dub when it is chosen', async () => {
@@ -340,7 +341,7 @@ it('repeats a refresh that failed, past the cache', async () => {
 
   expect(await rows()).toHaveLength(4);
   expect(asked).toHaveBeenCalledTimes(3);
-  expect(asked).toHaveBeenLastCalledWith({ show: { anilist: 1 }, mode: 'sub', refresh: true });
+  expect(asked).toHaveBeenLastCalledWith({ show: { anilist: 1 }, mode: 'sub', refresh: true, byUser: true });
 });
 
 it.each(['succeeds', 'fails'])('keeps a refresh to the version it was started for, when it %s', async (ending) => {

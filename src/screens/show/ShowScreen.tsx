@@ -109,13 +109,13 @@ function Show({ show }: { show: WantedShow }) {
   const key = episodesKey(show, mode, scope);
   const episodes = useQuery({
     queryKey: key,
-    queryFn: () => commands.engine_episodes(show, mode),
+    queryFn: () => commands.engine_episodes(show, mode, { byUser: true }),
     // Both say which list this is: asked before them, the source would be asked twice.
     enabled: !settings.isPending && !status.isPending,
   });
   // The version is the call's own: the page may show the other by the time it ends.
   const refresh = useMutation({
-    mutationFn: (asked: Mode) => commands.engine_episodes(show, asked, true),
+    mutationFn: (asked: Mode) => commands.engine_episodes(show, asked, { refresh: true, byUser: true }),
     onSuccess: (list, asked) => {
       client.setQueryData(episodesKey(show, asked, scope), list);
       useShowStore.getState().setDubMissing(id, false);

@@ -26,7 +26,7 @@ use moonreel_downloads::{
     ShowNames, ShowTitles, StoredJobs, Tell, Trash, TrashError, Worker, WorkerParts,
 };
 use moonreel_engine::{
-    Engine, EngineError, EngineHealth, EngineStatus, ModeScope, Resolved, SearchOpts,
+    Engine, EngineError, EngineHealth, EngineStatus, ModeScope, Resolved, SearchOpts, StartedBy,
 };
 use moonreel_storage::settings::{SettingsDefaults, SettingsStore, SubtitleHandling};
 use moonreel_storage::{
@@ -150,6 +150,8 @@ impl Engine for FakeEngine {
         episode: &EpisodeNumber,
         _: Mode,
     ) -> Result<Resolved, EngineError> {
+        // The queue never counts as the user, or it would let a new pack be tested.
+        assert_eq!(StartedBy::of_this_work(), StartedBy::Moonreel);
         self.resolves.fetch_add(1, Ordering::Relaxed);
         let mut scenarios = self.scenarios.lock().unwrap();
         let found = match scenarios.get_mut(&episode.0) {
