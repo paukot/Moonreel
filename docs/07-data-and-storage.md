@@ -5,15 +5,15 @@
 Paths come from Tauri's path API with the bundle identifier `dev.moonreel.client`
 ([D1](17-decisions.md)).
 
-| Kind | Linux | Windows | macOS |
-|---|---|---|---|
-| Data | `~/.local/share/dev.moonreel.client/` | `%APPDATA%\dev.moonreel.client\` | `~/Library/Application Support/dev.moonreel.client/` |
-| Cache | `~/.cache/dev.moonreel.client/` | `%LOCALAPPDATA%\dev.moonreel.client\` | `~/Library/Caches/dev.moonreel.client/` |
-| Logs | `<data>/logs/` | `<data>\logs\` | `~/Library/Logs/dev.moonreel.client/` |
-| Downloads (default) | `$XDG_VIDEOS_DIR/Moonreel` | `%USERPROFILE%\Videos\Moonreel` | `~/Movies/Moonreel` |
+| Kind | Folder |
+|---|---|
+| Data | `~/.local/share/dev.moonreel.client/` |
+| Cache | `~/.cache/dev.moonreel.client/` |
+| Logs | `<data>/logs/` |
+| Downloads (default) | `$XDG_VIDEOS_DIR/Moonreel` |
 
 **Folders of an older identifier.** A build from before `dev.moonreel.client` kept its files
-under `dev.moonreel.app`, and nothing moves them. On Linux, with Moonreel not running, rename
+under `dev.moonreel.app`, and nothing moves them. With Moonreel not running, rename
 the three folders (under `$XDG_DATA_HOME`, `$XDG_CONFIG_HOME` and `$XDG_CACHE_HOME` where
 those are set):
 
@@ -37,7 +37,7 @@ anything, where it would put the old one inside it: move the new one out of the 
     .partial/moonreel-…/      one that is being installed; removed at startup
   secrets.json                only when no OS keychain exists (0600)
   logs/moonreel.log.<date>    one file per day, the newest seven kept
-  WebKitCache/, storage/, …   what the WebView keeps for itself (seen on Linux)
+  WebKitCache/, storage/, …   what the WebView keeps for itself
 <cache>/
   images/<2 hex>/<sha256>     posters and banners
   moonreel-scratch/           engine scratch folder; emptied at startup
@@ -48,16 +48,15 @@ Nothing is written outside these folders and the download folder, with six excep
 
 - the window-state file of `tauri-plugin-window-state` ([19](19-stack.md#rust)), which
   the plugin keeps in the app's own config folder as `.window-state.json`
-  (`~/.config/dev.moonreel.client/` on Linux). "Delete all" has to include it;
+  (`~/.config/dev.moonreel.client/`). "Delete all" has to include it;
 - files saved through an OS dialog the user confirmed (library export, diagnostics), which
   may not lie in a folder of Moonreel's own ([Reset and uninstall](#reset-and-uninstall));
 - the trash of the system, when the user deletes or replaces a downloaded file;
-- the control socket for external players on Linux and BSD, in
-  `$XDG_RUNTIME_DIR/moonreel/` (on macOS it sits in the cache folder, and Windows uses a
-  named pipe; [05](05-player.md#starting));
-- the registration of the `moonreel://` link scheme, which the installer or the first
-  start writes where the OS keeps such things (a desktop file on Linux, the per-user
-  registry on Windows, the app bundle's own `Info.plist` on macOS);
+- the control socket for external players, in
+  `$XDG_RUNTIME_DIR/moonreel/`, or in the cache folder where there is no runtime folder
+  ([05](05-player.md#starting));
+- the registration of the `moonreel://` link scheme, a desktop file that the package or the
+  first start writes;
 - ani-cli's own history file, only when the write-back setting is on
   (`library.anicli_writeback`, [G7](17-decisions.md)).
 
@@ -480,8 +479,8 @@ through the query cache after `settings_set`.
 
 ## Secrets
 
-Tracker access and refresh tokens are stored through the `keyring` crate: Secret Service
-(GNOME Keyring, KWallet) on Linux, Credential Manager on Windows, Keychain on macOS.
+Tracker access and refresh tokens are stored through the `keyring` crate in the Secret Service
+(GNOME Keyring, KWallet).
 Service name `dev.moonreel.client`, account `tracker:<name>`, value a JSON object
 `{access, refresh, expires_at}`.
 
@@ -520,8 +519,7 @@ stores only what the user has looked at.
 
 From Settings → Library, and in the first-run setup, Moonreel reads the
 history file that ani-cli would use: `ani-hsts` in `$ANI_CLI_HIST_DIR`, else in
-`${XDG_STATE_HOME:-$HOME/.local/state}/ani-cli` (on Windows: under the Git Bash home,
-which is `%USERPROFILE%`). A relative folder is ignored. Each line is
+`${XDG_STATE_HOME:-$HOME/.local/state}/ani-cli`. A relative folder is ignored. Each line is
 `<episode>\tal:<AniList id>\t<title>`, the last episode played of one show, and the lines
 are in the order in which the shows were played. A file over 16 MiB is not read.
 

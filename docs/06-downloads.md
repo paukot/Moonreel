@@ -318,9 +318,9 @@ ffmpeg -nostdin -hide_banner -loglevel warning -progress pipe:1 -nostats
 | Cancel | Terminate; delete the job folder | Same |
 | App quits | As pause, but state returns to `Queued` on next start | Same |
 
-Termination (Unix): SIGINT to the process group, SIGTERM after 1 s, SIGKILL after another 4 s.
+Termination: SIGINT to the process group, SIGTERM after 1 s, SIGKILL after another 4 s.
 SIGINT comes first because yt-dlp then still writes down how far it has come; Python does not
-handle SIGTERM. On Windows the job object is terminated. The group is killed as a whole also when
+handle SIGTERM. The group is killed as a whole also when
 the tool itself has ended and a child of it has not.
 
 **Automatic retries.** A job that fails in `Resolving` or `Downloading` is retried up to
@@ -425,12 +425,13 @@ Rules:
   marks that cannot be seen go, except the joiners that emoji and some scripts need; runs of
   whitespace become one space; spaces at both ends and dots at the end go; a dot at the beginning,
   which would hide the file, becomes `_`.
-- Windows reserved names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`9`, `LPT1`–`9`, also with `¹²³` and before
+- The names Windows reserves for devices (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`9`, `LPT1`–`9`, also with `¹²³` and before
   an ending such as `.txt`) get a `_`. An empty segment becomes `_`.
 - A segment has at most 120 UTF-8 bytes, and the name of a file 96 before its ending, so that additions
   and the ending of a subtitle file fit. Only the title gets shorter, never within a character with
   its marks; episode, mode, quality, ID and ending stay.
-- The same rules hold on every OS so a library moves between systems unchanged. For the same reason
+- The rules are those of the strictest place a library may be in: people download to exFAT and NTFS
+  drives, SD cards and network shares, and copy files to other computers. For the same reason
   two names count as one when they differ only in capitals or in Unicode form.
 - **Two episodes with one name.** When another job or an indexed file has the path, the file gets an
   addition before `.mp4`: ` (dub)` or ` (sub)` against the other version of the show, ` [<AniList ID>]`
@@ -458,12 +459,11 @@ quality, subtitle state, added time).
   ones once more and forgets those that are still gone.
 - **Delete** moves the file and its subtitle file to the OS trash, after a confirmation. It is never
   deleted for good unasked: where there is no trash, or it does not take the file, the answer is
-  `downloads.trash_unavailable`, and the page asks again. Only Linux has the trash so far, through the
-  desktop's own library.
+  `downloads.trash_unavailable`, and the page asks again. The desktop's own library does it.
 - **Remove from list** is for a file that is gone. It looks once more first: one that is back stays, its
   entry is put right and the page says so. No file is ever touched by it.
 - **Reveal** asks the file manager over D-Bus (`org.freedesktop.FileManager1`) to show the file. Where
-  none answers, and on other systems, the folder is opened.
+  none answers, the folder is opened.
 - Files the user drops into the folder by hand are not imported in 1.0.
 
 ## Enqueueing from the UI
@@ -500,12 +500,12 @@ The table of the cases is in [02](02-screens-and-flows.md#window-and-os-behaviou
 ## Keeping the computer awake
 
 While downloads continue (as above, retry waits included) and `downloads.prevent_sleep` is on
-(the default), the computer is kept from suspending. On Linux a logind `sleep` lock of mode
+(the default), the computer is kept from suspending. A logind `sleep` lock of mode
 `block` does it: it refuses every suspend request, one made by hand too. The screen still turns
 off and locks, and closing a laptop's lid still suspends. Where there is no logind, the desktop
 portal is asked to hold off suspend. Where neither is there, the computer may sleep; that never
 fails a download. No lock is held while the queue is paused or held. The lock goes when the app
-does, however it ends. Windows and macOS follow with those systems.
+does, however it ends.
 
 ## Batches
 

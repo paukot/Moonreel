@@ -99,24 +99,23 @@ packages; both go into the app with the GPL text.
 | Component | Licence | How Moonreel uses it | Obligation |
 |---|---|---|---|
 | ani-cli | GPL-3.0-or-later | One version bundled in the installer; others downloaded from upstream | Ship the licence; the script is its own source; credit the authors |
-| mpv, libmpv | GPL-2.0-or-later (LGPL builds exist) | libmpv linked and bundled on Windows, macOS and in the AppImage; `mpv` executable bundled in the AppImage | For every bundled binary: licence text and the corresponding source (see below) |
+| mpv, libmpv | GPL-2.0-or-later (LGPL builds exist) | libmpv linked, and bundled in the AppImage; `mpv` executable bundled in the AppImage | For every bundled binary: licence text and the corresponding source (see below) |
 | FFmpeg libraries (inside mpv builds) | LGPL or GPL depending on the build; never use a "nonfree" build | Bundled with libmpv | Same |
-| ffmpeg, yt-dlp, Git for Windows, curl-impersonate as managed tools | GPL / Unlicense (yt-dlp's release binaries are GPL-3.0-or-later as a whole) / GPL-2.0 and others / MIT | **Downloaded from their own release pages** onto the user's machine, not redistributed by Moonreel | None beyond naming them; this is one reason for [G11](17-decisions.md) |
+| ffmpeg, yt-dlp, curl-impersonate as managed tools | GPL / Unlicense (yt-dlp's release binaries are GPL-3.0-or-later as a whole) / MIT | **Downloaded from their own release pages** onto the user's machine, not redistributed by Moonreel | None beyond naming them; this is one reason for [G11](17-decisions.md) |
 | WebKitGTK (inside the AppImage) | LGPL-2.1-or-later and BSD | Bundled | Licence texts; source availability |
-| WebView2 bootstrapper (inside the Windows installer) | Microsoft's redistribution terms | Bundled | **Check** the current terms |
 | Tauri, React, Vite, Tailwind CSS, TanStack, Zustand, i18next, React Router, Base UI (the list is in [19](19-stack.md#frontend)) | MIT (Tauri: MIT or Apache-2.0) | Linked | Notices in the third-party list |
 | clsx, tailwind-merge (MIT) and class-variance-authority (Apache-2.0) | As named | Linked | Notices in the third-party list |
 | Rust crates (sqlx, reqwest, gilrs, keyring, souvlaki, tracing and others; the list is in [19](19-stack.md#rust)) | MIT or Apache-2.0, except `libmpv2`, which is LGPL-2.1 (read from the registry on 2026-12-25), `unicode-normalization`, which is MIT or Apache-2.0 and also Unicode-3.0 for its data (read from version 0.1.26), `rfd`, under the dialog plugin, which is MIT (read from version 0.18.0), and `ksni`, under the tray, which is the Unlicense (read from version 0.3.9) | Linked | Notices, with the Unicode licence for `unicode-normalization`; LGPL-2.1 is compatible with GPL-3.0-or-later. CI refuses any licence outside the allowed list ([19](19-stack.md#dependencies-and-the-supply-chain)) |
 | SQLite | Public domain | Compiled in through sqlx | None |
 | Rust standard library, and the crates it is made of | MIT or Apache-2.0, with parts under Unicode-3.0 and BSD-2-Clause (read from the notice of toolchain 1.101.0) | Compiled in | Its notices, from `share/doc/rust` of the toolchain |
-| GStreamer plugin of Tauri (`libgsttauriasset.so`, release `gst-plugin-tauri-v0.0.2`) with the crates built into it | MIT, chosen where a crate offers more (read from that release's lock file and crates) | Put by the bundler into every `.deb` and `.rpm`, with no setting against it (read at CLI 2.13.1), and so into `moonreel-bin`. Not used: the WebView plays no media | Notices, kept in `packaging/gst-plugin-tauri.txt`; the list in the app names it on Linux, the packages without it included |
+| GStreamer plugin of Tauri (`libgsttauriasset.so`, release `gst-plugin-tauri-v0.0.2`) with the crates built into it | MIT, chosen where a crate offers more (read from that release's lock file and crates) | Put by the bundler into every `.deb` and `.rpm`, with no setting against it (read at CLI 2.13.1), and so into `moonreel-bin`. Not used: the WebView plays no media | Notices, kept in `packaging/gst-plugin-tauri.txt`; the list in the app names it, the packages without it included |
 | liblzma (xz) | 0BSD, the library part (read from `liblzma-sys` 0.4.11) | Compiled in through `liblzma` | None |
 | Lucide icons | ISC | Bundled | Notice |
 | Manrope font | SIL Open Font License 1.1 | Bundled | Ship the OFL text; do not sell the font by itself |
 
 **Corresponding source for bundled GPL binaries.** Where a package contains GPL or LGPL
-binaries Moonreel did not build from its own repository (mpv, FFmpeg libraries, WebKitGTK
-in the AppImage; libmpv on Windows and macOS), the release must say exactly which
+binaries Moonreel did not build from its own repository (mpv, libmpv, FFmpeg libraries, WebKitGTK
+in the AppImage), the release must say exactly which
 upstream version or distribution source package each came from and keep those sources
 obtainable (a link to the pinned tag or source package, mirrored in the release if the
 origin might disappear). The build scripts record this in a `THIRD-PARTY-SOURCES.md`
@@ -148,7 +147,7 @@ approved on 2026-12-26. None of it is shipped.
 
 - "Moonreel" was checked for clashes on GitHub, npm, crates.io, PyPI and the AUR
   ([D1](17-decisions.md)). **No trademark search was done.**
-- "AniList", "MyAnimeList", "Kitsu", "mpv", "VLC", "IINA" and "Syncplay" are
+- "AniList", "MyAnimeList", "Kitsu", "mpv", "VLC" and "Syncplay" are
   used as plain text only, to say what Moonreel connects to. No logos, no use in the app
   name or icon. AniList's naming rule and MyAnimeList's mark rule are in
   [08](08-metadata-and-trackers.md#terms-moonreel-must-respect).
@@ -160,9 +159,9 @@ approved on 2026-12-26. None of it is shipped.
 | Channel | What | Notes |
 |---|---|---|
 | GitHub repository | Source, issues | Under the publisher's account |
-| GitHub Releases | AppImage, `.deb`, `.rpm`, Windows installer and portable zip, macOS `.dmg`, checksums, updater files | Unsigned builds; SHA-256 sums published |
+| GitHub Releases | AppImage, `.deb`, `.rpm`, checksums, updater files | Unsigned builds; SHA-256 sums published |
 | AUR | `moonreel`, `moonreel-bin` | Maintained by the publisher |
-| Not used | Flathub, Snap Store, winget, Chocolatey, Homebrew core, Microsoft Store, Mac App Store, any mobile store | [D3](17-decisions.md). Each has content rules this app would fail, or needs signing |
+| Not used | Flathub, Snap Store, any other store | [D3](17-decisions.md). Each has content rules this app would fail, or needs signing |
 
 Third parties may package Moonreel elsewhere; the licence allows it. The README states
 which channels are official.

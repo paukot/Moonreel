@@ -19,10 +19,10 @@ version plus its matching bridge) without needing an app release.
 |                     |                                                                                                              |
 | ------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Audience            | People who would not use a terminal. No accounts, no telemetry                                               |
-| Platforms           | Linux, Windows, macOS, Steam Deck. BSD from source                                                           |
+| Platforms           | Linux on x86-64, on any distribution, and the Steam Deck                                                     |
 | Stack               | Tauri 2, React, TypeScript, Rust                                                                             |
 | ani-cli integration | A bridge that calls the script's own functions, with a slower outside-in fallback                            |
-| Player              | In-window (libmpv), plus external mpv, IINA, VLC, Syncplay or a custom command                               |
+| Player              | In-window (libmpv), plus external mpv, VLC, Syncplay or a custom command                                     |
 | Tracking            | Local history always; optional sync with AniList, MyAnimeList, Kitsu                                         |
 | Downloads           | Full queue with pause, resume, batches, naming templates, offline playback                                   |
 | Updates             | App: signed, on a click. Engine: signed packs, automatic. Unsigned newest script: only by an explicit button |
@@ -42,13 +42,13 @@ Read in this order to build the app.
 | 2   | [Screens and flows](02-screens-and-flows.md)                          | Every screen with a text sketch, every state, the main flows                 |
 | 3   | [Architecture](03-architecture.md)                                    | Modules, core types, process model, the IPC contract, security model         |
 | 4   | [Engine: integrating ani-cli](04-engine-ani-cli.md)                   | The contract with ani-cli, both modes, the bridge, failure handling          |
-| 5   | [Player](05-player.md)                                                | Back ends, the session rules, mpv control, the in-window player per OS       |
+| 5   | [Player](05-player.md)                                                | Back ends, the session rules, mpv control, the in-window player              |
 | 6   | [Downloads](06-downloads.md)                                          | Jobs, queue, tools, naming, the offline library                              |
 | 7   | [Data and storage](07-data-and-storage.md)                            | Paths, the database schema, secrets, caches, import and export               |
 | 8   | [Metadata and trackers](08-metadata-and-trackers.md)                  | AniList, AniSkip, title matching, the three trackers, sync rules             |
 | 9   | [Settings](09-settings.md)                                            | Every setting, default and range                                             |
 | 10  | [Errors and recovery](10-errors-and-recovery.md)                      | The error catalogue, automatic recovery, logs, diagnostics                   |
-| 11  | [Platforms and packaging](11-platforms-and-packaging.md)              | Support matrix, tools, packages per OS, build                                |
+| 11  | [Platforms and packaging](11-platforms-and-packaging.md)              | Support matrix, tools, packages, build                                       |
 | 12  | [Updates](12-updates.md)                                              | App updater, engine manifest, the escape hatch, keys, release procedures     |
 | 13  | [Legal and distribution](13-legal-and-distribution.md)                | Risks, licences, network endpoints, privacy, questions for a lawyer          |
 | 14  | [Translations, input and accessibility](14-i18n-and-accessibility.md) | String files, spatial navigation, controller mapping, shortcuts, WCAG        |
@@ -69,12 +69,12 @@ After cloning, `node scripts/skills.mjs install` makes both sets available to an
 
 | Verified by reading the source or official documentation on 2026-12-25                                                                                              | Not verified                                                                                         |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| ani-cli 5.2.4's behaviour, flags, hooks and messages; the bridge and fallback mode on Linux, against a made-up site and in one live run with one show (S1, S2, S22) | That both modes work on macOS and Windows, and with other shows than the one tried                   |
-| Tauri 2 updater, deep links, packaging options                                                                                                                      | The in-window player on Linux and macOS (S8, S10)                                                    |
+| ani-cli 5.2.4's behaviour, flags, hooks and messages; the bridge and fallback mode on Linux, against a made-up site and in one live run with one show (S1, S2, S22) | That both modes work with other shows than the one tried                                             |
+| Tauri 2 updater, deep links, packaging options                                                                                                                      | The in-window player (S8)                                                                            |
 | AniList terms, rate limit and sign-in; MyAnimeList sign-in and API agreement; AniSkip endpoints                                                                     | Everything about Kitsu's API (S12); MyAnimeList list endpoints (S11)                                 |
 | Tailwind v4 theme variables; the DESIGN.md format, and that its linter accepts the file (S17); mpv's control socket on Linux (S4)                                   |                                                                                                      |
 | WCAG contrast ratios of the palette (computed)                                                                                                                      | Third-party download pages and exact file names for managed tools                                    |
-| Version, licence and upkeep of every package in [19](19-stack.md), on the npm and crates.io registries                                                         | That packages not yet in use build and work together: only those in use have been compiled, on Linux |
+| Version, licence and upkeep of every package in [19](19-stack.md), on the npm and crates.io registries                                                         | That packages not yet in use build and work together: only those in use have been compiled           |
 | Every pinned skill, read in full at its pinned commit                                                                                                               |                                                                                                      |
 
 Read [13](13-legal-and-distribution.md) before publishing anything.
