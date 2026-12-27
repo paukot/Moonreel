@@ -25,14 +25,16 @@ every list. The **spare** key stays unused until the current one is lost or stol
    connected otherwise:
 
    ```bash
-   minisign -G -E -p engine/manifest/keys/current.pub -s <offline>/moonreel-manifest.key
+   minisign -G -E -p <offline>/moonreel-manifest.pub -s <offline>/moonreel-manifest.key
+   cp <offline>/moonreel-manifest.pub engine/manifest/keys/current.pub
    ```
 
 2. Make the spare pair the same way, with another password and on another medium that is kept
    somewhere else:
 
    ```bash
-   minisign -G -E -p engine/manifest/keys/spare.pub -s <other-offline>/moonreel-manifest-spare.key
+   minisign -G -E -p <other-offline>/moonreel-manifest-spare.pub -s <other-offline>/moonreel-manifest-spare.key
+   cp <other-offline>/moonreel-manifest-spare.pub engine/manifest/keys/spare.pub
    ```
 
 3. Make a copy of each secret file, and sign something with every copy to see that it can be
@@ -40,6 +42,10 @@ every list. The **spare** key stays unused until the current one is lost or stol
 4. Commit the two `.pub` files, together. Never a `.key` file.
 
 `-E` asks for Ed25519. The app reads no other kind, and the build fails on one.
+
+minisign stops when one of the two files is there already. **Never add `-f`**, which it suggests
+then: it also overwrites a secret key. Give the new pair another name instead. This is why the
+public key is not made in `keys/`, where a file always is.
 
 Until both files are there, they say `PLACEHOLDER`, and a build trusts no list and asks for
 none. A build with `MOONREEL_PUBLISH=1`, which a release build has to set, refuses to go on
@@ -113,12 +119,13 @@ for good:
 1. Build a list as above, sign it with the **spare** key, then `--join --spare`, and publish it. An
    app takes it whatever `sequence` the current key has used, and from then on never takes a
    list by the old current key. This cannot be undone.
-2. Make a new pair. Put the public half of the spare key into `current.pub` and the new one into
-   `spare.pub`, and release an app version with them.
+2. Make a new pair [as above](#once-the-keys), under a name that is not taken. Copy `spare.pub` over
+   `current.pub`, then the new public key over `spare.pub`, and release an app version with them.
 3. Go on signing with the key that was the spare. Old versions know it as their spare key and
    the new one as its current key. `--join` no longer needs `--spare`.
 
-**The spare key.** Make a new pair, replace `spare.pub` and release an app version. Lists are
+**The spare key.** Make a new pair in the same way, copy its public key over `spare.pub` and release
+an app version. Lists are
 signed with the current key as before.
 
 **Both.** Two new pairs and a new app version. Older versions keep what they have and get no list
