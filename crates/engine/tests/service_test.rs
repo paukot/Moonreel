@@ -1752,7 +1752,7 @@ async fn failures_are_logged_and_raise_the_banner() {
     let engine = fixture.start().await;
     let mut banner = engine.banner();
     let shows = engine.search("show", SUB).await.unwrap();
-    fixture.site().broken = Some("Request failed: HTTP 503 from https://example.invalid/a");
+    fixture.site().broken = Some("Request failed: HTTP 404 from https://example.invalid/a");
 
     for show in [0, 1, 1] {
         assert!(!banner.has_changed().unwrap());
@@ -1776,7 +1776,7 @@ async fn a_pack_that_has_just_passed_takes_the_banner_down() {
     let engine = fixture.start_with(list).await;
     let banner = engine.banner();
     let shows = engine.search("show", SUB).await.unwrap();
-    fixture.site().broken = Some("Request failed: HTTP 503 from https://example.invalid/a");
+    fixture.site().broken = Some("Request failed: HTTP 404 from https://example.invalid/a");
     for show in [0, 1, 1] {
         let address = &shows[show].source_ref;
         engine.episodes(None, address, Mode::Sub).await.unwrap_err();
@@ -1891,7 +1891,7 @@ async fn a_changed_proxy_setting_reaches_the_next_run() {
 // What a search again leaves behind
 
 const SECOND: WantedShow = WantedShow::Anilist(AnilistId(2));
-const UNAVAILABLE: &str = "Request failed: HTTP 503 from https://example.invalid/a";
+const REFUSED: &str = "Request failed: HTTP 404 from https://example.invalid/a";
 
 /// An engine in fallback mode that has an address there for each show it knew in bridge mode.
 async fn with_known_shows(fixture: &Fixture) -> EngineService {
@@ -2136,7 +2136,7 @@ async fn one_failed_play_is_one_failure_of_one_show() {
     {
         let mut site = fixture.site();
         site.shows.insert(0, (9, "New Show"));
-        site.broken_search = Some(UNAVAILABLE);
+        site.broken_search = Some(REFUSED);
     }
     let banner = engine.banner();
     let play = async |show: usize| {

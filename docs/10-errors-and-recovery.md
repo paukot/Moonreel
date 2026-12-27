@@ -63,7 +63,7 @@ are stable; never rename one, add a new one instead.
 | `engine.dependency_missing` | `program` | A program the engine needs is missing: {program}. | Opens Tools |
 | `engine.cloudflare_blocked` | | The site's protection blocked the request. | [Install protection helper] (curl-impersonate) if absent; otherwise "Try again later" and Retry |
 | `engine.network` | | Could not reach the source. Check your connection. | Retry |
-| `engine.http_status` | `status` | The source answered with an error ({status}). | Retry; counts toward the health banner |
+| `engine.http_status` | `status` | The source answered with an error ({status}). | Retry; counts toward the health banner, except 5xx, 408 and 429 |
 | `engine.timeout` | `seconds` | The source took too long to answer. | Retry |
 | `engine.no_episodes` | | No episodes are out yet. | None |
 | `engine.no_sources` | `mode` | There is no {mode} version from the current source. | [Play sub] or [Play dub], whichever exists |

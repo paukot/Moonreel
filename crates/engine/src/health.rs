@@ -134,6 +134,7 @@ fn show_key(show: &str) -> String {
     hex::encode(&Sha256::digest(show)[..8])
 }
 
+/// A source that is only down says nothing about the pack, and no other pack would help.
 fn points_at_the_source(error: &EngineError) -> bool {
     matches!(
         error,
@@ -141,5 +142,5 @@ fn points_at_the_source(error: &EngineError) -> bool {
             | EngineError::NoValidSources
             | EngineError::HttpStatus { .. }
             | EngineError::UpstreamFailed { .. }
-    )
+    ) && !error.is_outage()
 }

@@ -26,6 +26,27 @@ fn broken() -> EngineError {
 }
 
 #[tokio::test]
+async fn a_source_that_is_down_does_not_count() {
+    let (_folder, health) = health().await;
+    let banner = health.banner();
+    let answers = |status: &str| {
+        for show in ["a", "b", "a"] {
+            let error = EngineError::HttpStatus {
+                status: status.into(),
+                detail: String::new(),
+            };
+            health.apply_rule(Episodes, show, Some(&error));
+        }
+        *banner.borrow()
+    };
+
+    for status in ["500", "503", "408", "429"] {
+        assert!(!answers(status), "{status}");
+    }
+    assert!(answers("404"));
+}
+
+#[tokio::test]
 async fn three_failures_of_two_shows_raise_the_banner_and_a_success_lowers_it() {
     let (_folder, health) = health().await;
     let banner = health.banner();

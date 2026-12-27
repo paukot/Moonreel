@@ -62,7 +62,7 @@ mod e2e {
     use moonreel_common::pack::{PackOrigin, Verdict};
     use moonreel_engine::LimitedBy;
     use moonreel_updates::testing::{ThrowawayKeys, list, pack};
-    use moonreel_updates::{Change, Fetched, SignedBy};
+    use moonreel_updates::{Asked, Change, Fetched, SignedBy};
     use serde_json::{Value, json};
     use tauri::async_runtime::block_on;
     use tokio::sync::mpsc;
@@ -273,6 +273,52 @@ mod e2e {
             }
         }
         assert_eq!(codes, ["updates.engine_updated", "updates.pack_withdrawn"]);
+        block_on(state.close());
+    }
+
+    /// Three failures of two shows would call the engine broken, and then a pack that failed its
+    /// test takes over.
+    #[cfg(unix)]
+    #[test]
+    fn a_source_that_is_down_does_not_cost_the_engine_that_works() {
+        let host = Host::new();
+        let keys = ThrowawayKeys::default();
+        let server = block_on(MockServer::start());
+        let shelf = Shelf::default();
+        block_on(
+            Mock::given(any())
+                .respond_with(shelf.clone())
+                .mount(&server),
+        );
+        let (script, bridge) = scripts("no-marker");
+        shelf.put(&format!("/{NEW}/ani-cli"), script.clone());
+        shelf.put(&format!("/{NEW}/moonreel-bridge.sh"), bridge.clone());
+        let (script, bridge) = (script.as_bytes(), bridge.as_bytes());
+        let mut broken = pack(NEW, &server.uri(), script, Some(bridge));
+        broken["released_at"] = "2027-01-01T00:00:00Z".into();
+        let signed = keys.sign(SignedBy::Current, &list(1, &[broken]));
+        shelf.put("/engine-manifest.signed", signed);
+        let works = fake_pack_of("fallback", &host.path("fake"), |_| {});
+        let (state, _told) = host.start_telling(&Overrides {
+            manifest: Some(*server.address()),
+            manifest_key: Some(keys.line(SignedBy::Current)),
+            ..host.overrides(Some(works))
+        });
+        let first = state.engine_status().pack;
+        block_on(check_updates(&state)).unwrap();
+        let known = block_on(packs(&state)).unwrap().packs;
+        let new = known.iter().find(|pack| pack.id == NEW).unwrap();
+        assert_eq!((new.test, new.active), (Some(Verdict::Failed), false));
+
+        for query in ["unavailable", "unavailable too", "unavailable"] {
+            let opts = serde_json::from_value(json!({ "mode": "sub", "exact": false })).unwrap();
+            let error = block_on(search(&state, query, opts)).unwrap_err();
+            assert_eq!(error.code, "engine.http_status");
+        }
+        let answer = serde_json::to_value(bootstrap(&state)).unwrap();
+        assert_eq!(answer["banner"], Value::Null);
+        block_on(state.updates().unwrap().check(Asked::Banner)).unwrap();
+        assert_eq!(state.engine_status().pack, first);
         block_on(state.close());
     }
 
