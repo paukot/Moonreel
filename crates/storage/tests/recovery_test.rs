@@ -126,6 +126,7 @@ async fn starting_fresh_keeps_the_damaged_one_and_the_backups() {
     write(&folder, "moonreel.db", NOT_A_DATABASE);
     write(&folder, "moonreel.db-wal", "old log");
     write(&folder, "moonreel.db.bak-1", "a backup");
+    write(&folder, "moonreel.db.restore.tmp", "half a backup");
 
     start_fresh(&file, 100).unwrap();
 
@@ -155,4 +156,28 @@ fn nothing_goes_when_the_damaged_one_cannot_be_copied() {
 
     assert_eq!(read(&folder, "moonreel.db"), NOT_A_DATABASE);
     assert_eq!(read(&folder, "moonreel.db-wal"), "old log");
+    // Nothing of the tries is left to fill the disk.
+    assert_eq!(
+        names(&folder),
+        [
+            "moonreel.db",
+            "moonreel.db-wal",
+            "moonreel.db.bak-1",
+            "moonreel.db.damaged-100",
+        ]
+    );
+
+    // Nor when the copy of the database was made before the one beside it failed.
+    std::fs::create_dir(folder.path().join("moonreel.db.damaged-200-wal")).unwrap();
+    assert!(restore_backup(&file, 200).is_err());
+    assert_eq!(
+        names(&folder),
+        [
+            "moonreel.db",
+            "moonreel.db-wal",
+            "moonreel.db.bak-1",
+            "moonreel.db.damaged-100",
+            "moonreel.db.damaged-200-wal",
+        ]
+    );
 }

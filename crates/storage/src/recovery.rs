@@ -16,6 +16,8 @@ use crate::migrate::{self, MIGRATIONS};
 
 /// What SQLite keeps beside a database, and reads as a part of it.
 const BESIDE: [&str; 3] = ["-wal", "-shm", "-journal"];
+/// The backup as it is written out, before it takes the database's place.
+const RESTORED: &str = ".restore.tmp";
 
 /// A copy that was made before a migration.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,13 +64,13 @@ pub fn restore_backup(database: &Path, now: i64) -> Result<(), StorageError> {
     let backup = newest_backup(database)?
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "there is no backup to restore"))?;
     // Written out first: what replaces the database has to be whole before anything goes.
-    let restored = beside(database, ".restore.tmp");
-    std::fs::copy(&backup.file, &restored)?;
-    std::fs::File::options()
-        .write(true)
-        .open(&restored)?
-        .sync_all()?;
-    keep_damaged(database, now)?;
+    let restored = beside(database, RESTORED);
+    let prepared = write_out(&backup.file, &restored).and_then(|()| keep_damaged(database, now));
+    if let Err(error) = prepared {
+        // On a full disk, what stays of this try would take the room of the next.
+        let _ = remove(&restored);
+        return Err(error.into());
+    }
     remove_beside(database)?;
     std::fs::rename(&restored, database)?;
     Ok(())
@@ -76,22 +78,39 @@ pub fn restore_backup(database: &Path, now: i64) -> Result<(), StorageError> {
 
 /// Removes the damaged database, so that the next start makes a new one.
 pub fn start_fresh(database: &Path, now: i64) -> Result<(), StorageError> {
+    // Left by a restore that was cut off.
+    remove(&beside(database, RESTORED))?;
     keep_damaged(database, now)?;
     remove_beside(database)?;
     remove(database)?;
     Ok(())
 }
 
-/// Copies the database, and what is beside it, to `<database>.damaged-<now>`.
+fn write_out(backup: &Path, to: &Path) -> io::Result<()> {
+    std::fs::copy(backup, to)?;
+    std::fs::File::options().write(true).open(to)?.sync_all()
+}
+
+/// Copies the database, and what is beside it, to `<database>.damaged-<now>`: all of it, or
+/// nothing stays.
 fn keep_damaged(database: &Path, now: i64) -> io::Result<()> {
-    for part in std::iter::once("").chain(BESIDE) {
+    let mut made = Vec::new();
+    let copied = std::iter::once("").chain(BESIDE).try_for_each(|part| {
         let copy = beside(database, &format!(".damaged-{now}{part}"));
+        if !copy.exists() {
+            made.push(copy.clone());
+        }
         match std::fs::copy(beside(database, part), copy) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-            _ => {}
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
+    });
+    if copied.is_err() {
+        for copy in &made {
+            let _ = remove(copy);
         }
     }
-    Ok(())
+    copied
 }
 
 /// The new database must not be read together with what belonged to the old one.
