@@ -115,6 +115,15 @@ fn a_chosen_curl_impersonate_is_what_the_engine_uses_unless_it_is_off() {
     let unusable = program(host.path("a:b/curl_chrome136"), "curl 8.0");
     choose(&state, SetupTool::CurlImpersonate, &unusable).unwrap_err();
 
+    let better = program(host.path("bin/curl_firefox135"), "curl 8.0");
+    let loser = program(host.path("own/curl_chrome116"), "curl 8.0");
+    let error = choose(&state, SetupTool::CurlImpersonate, &loser).unwrap_err();
+    let error = serde_json::to_value(error).unwrap();
+    assert_eq!(error["code"], "setup.other_first");
+    let params = json!({ "tool": "curl-impersonate", "path": better });
+    assert_eq!(error["params"], params);
+    std::fs::remove_file(better).unwrap();
+
     let chosen = program(host.path("own/curl_chrome136"), "curl 8.0");
     choose(&state, SetupTool::CurlImpersonate, &chosen).unwrap();
     assert_eq!(state.engine_status().curl, Some(chosen.clone()));

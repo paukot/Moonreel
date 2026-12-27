@@ -121,8 +121,11 @@ fails to start, and at app start.
    cannot install tools, and shows the package command and "Choose a file instead…".
 7. A file chosen by hand is checked as a copy that is found is. Beside ffmpeg there has to be
    a working ffprobe, and a curl-impersonate has to have one of its names in a folder that can be
-   part of `PATH`. If several of the names are in that folder, the script takes the first of
-   them in its own order, whichever was chosen.
+   part of `PATH`. The script looks for its first name in every folder of `PATH` before it
+   looks for the second, so a file with a better name wins wherever it lies, also over one in
+   the folder that Moonreel puts first. A chosen file that would lose is refused
+   (`setup.other_first`). If the better one appears later, or the script would take a copy that
+   does not work, that copy is what the status names. The same holds for Moonreel's own copy.
 
 Moonreel never runs a tool's own self-updater (`yt-dlp -U` is never called).
 

@@ -5,7 +5,6 @@
 //! (docs/04-engine-ani-cli.md).
 
 use std::collections::HashMap;
-use std::env::join_paths;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
@@ -315,11 +314,6 @@ impl EngineService {
         let ToolState::Found(found) = state else {
             return None;
         };
-        // The script finds it by its name on `PATH`, and not every folder can be in one.
-        if found.origin != Origin::System && join_paths(found.path.parent()).is_err() {
-            tracing::warn!("curl-impersonate lies in a folder that cannot be part of PATH");
-            return None;
-        }
         Some(found)
     }
 

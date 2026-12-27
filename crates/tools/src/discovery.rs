@@ -5,8 +5,9 @@
 //! Moonreel's own copy.
 
 use std::collections::{HashMap, HashSet};
+use std::env::{join_paths, split_paths};
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use tokio::sync::Mutex;
@@ -233,8 +234,11 @@ impl Discovery {
         // Held during the check, so that two callers do not run it twice.
         let mut state = self.state.lock().await;
         // A program that was found and has since gone is looked for again.
-        let still_there = |known: &&ToolState| known.path().is_none_or(|path| path.is_file());
-        if let Some(known) = state.known.get(&tool).filter(still_there) {
+        let still_holds = |known: &&ToolState| match tool {
+            Tool::CurlImpersonate => self.is_still_first(known),
+            _ => known.path().is_none_or(|path| path.is_file()),
+        };
+        if let Some(known) = state.known.get(&tool).filter(still_holds) {
             return known.clone();
         }
         let folder = tokio::fs::create_dir_all(&self.folder).await;
@@ -289,13 +293,13 @@ impl Discovery {
     }
 
     /// Whether the file at `path` can be `tool`.
-    pub async fn accepts(&self, tool: Tool, path: &std::path::Path) -> bool {
+    pub async fn accepts(&self, tool: Tool, path: &Path) -> bool {
         matches!(self.judge(tool, path).await, ToolState::Found(_))
     }
 
     /// What the file at `path` is as `tool`: checked as discovery checks a path of the settings,
     /// and nothing else is looked at.
-    pub async fn judge(&self, tool: Tool, path: &std::path::Path) -> ToolState {
+    pub async fn judge(&self, tool: Tool, path: &Path) -> ToolState {
         // A tool without a version check is not run here, so it has to be runnable at least.
         if tool.check().is_none() && which::which(path).is_err() {
             return ToolState::Missing;
@@ -310,7 +314,7 @@ impl Discovery {
     /// Whether `program` can be run as it is written: a file that can be executed, or the name
     /// of one on the search path.
     pub fn is_program(&self, program: &str) -> bool {
-        let path = std::path::Path::new(program);
+        let path = Path::new(program);
         // A relative path would be read from another folder by whatever starts it.
         let is_whole = path.is_absolute() || path.components().count() == 1;
         is_whole && which::which_in(path, Some(&self.search_path), &self.folder).is_ok()
@@ -346,8 +350,21 @@ impl Discovery {
         } else {
             None
         };
-        let copies = user.into_iter().chain(self.on_path(tool)).chain(managed);
+        let is_curl_impersonate = tool == Tool::CurlImpersonate;
+        let first = self.first_on_path(None).filter(|_| is_curl_impersonate);
+        let system: Vec<_> = if is_curl_impersonate {
+            first.iter().cloned().collect()
+        } else {
+            self.on_path(tool).collect()
+        };
+        let system = system.into_iter().map(|path| (path, Origin::System));
+        let copies = user.into_iter().chain(system).chain(managed);
         for (path, origin) in copies {
+            let is_brought = is_curl_impersonate && origin != Origin::System;
+            if is_brought && !self.would_be_first(&path) {
+                tracing::warn!(?origin, "ani-cli would not use this curl-impersonate");
+                continue;
+            }
             match self.check(tool, path, origin).await {
                 Some(found @ ToolState::Found(_)) => return found,
                 Some(old) => {
@@ -356,7 +373,42 @@ impl Discovery {
                 None => {}
             }
         }
+        // The script does not ask whether it works.
+        if let Some(path) = first {
+            return ToolState::Found(Found {
+                path,
+                origin: Origin::System,
+                version: None,
+            });
+        }
         too_old.unwrap_or(ToolState::Missing)
+    }
+
+    /// The curl-impersonate that ani-cli takes when the folder `brought` comes first on `PATH`:
+    /// it looks for one name in every folder before it looks for the next name.
+    pub fn first_on_path(&self, brought: Option<&Path>) -> Option<PathBuf> {
+        let users = split_paths(&self.search_path).filter(|folder| !folder.as_os_str().is_empty());
+        let folders = brought.map(Path::to_owned).into_iter().chain(users);
+        // Not every folder can be in a `PATH`.
+        let path = join_paths(folders).ok()?;
+        let mut names = Tool::CurlImpersonate.names().iter();
+        names.find_map(|name| which::which_in(name, Some(&path), &self.folder).ok())
+    }
+
+    /// Whether ani-cli takes the curl-impersonate at `path` once its folder is brought along.
+    fn would_be_first(&self, path: &Path) -> bool {
+        let first = self.first_on_path(path.parent());
+        first.is_some_and(|first| is_same_program(&first, path))
+    }
+
+    fn is_still_first(&self, known: &ToolState) -> bool {
+        match known {
+            ToolState::Found(found) if found.origin == Origin::System => {
+                self.first_on_path(None).as_ref() == Some(&found.path)
+            }
+            ToolState::Found(found) => self.would_be_first(&found.path),
+            ToolState::TooOld { .. } | ToolState::Missing => self.first_on_path(None).is_none(),
+        }
     }
 
     /// What the file at `path` is. None when it does not work.
@@ -392,18 +444,17 @@ impl Discovery {
         Some((path, Origin::Managed))
     }
 
-    fn on_path(&self, tool: Tool) -> impl Iterator<Item = (PathBuf, Origin)> {
+    fn on_path(&self, tool: Tool) -> impl Iterator<Item = PathBuf> {
         tool.names()
             .iter()
             .filter_map(|name| {
                 which::which_in_all(name, Some(&self.search_path), &self.folder).ok()
             })
             .flatten()
-            .map(|path| (path, Origin::System))
     }
 
     /// The outer None means that the program does not work.
-    async fn version_of(&self, tool: Tool, path: &std::path::Path) -> Option<Option<Version>> {
+    async fn version_of(&self, tool: Tool, path: &Path) -> Option<Option<Version>> {
         let process = Process {
             program: path.to_owned(),
             args: tool.version_args().iter().map(Arg::plain).collect(),
@@ -434,4 +485,9 @@ impl Discovery {
             }
         }
     }
+}
+
+/// The search writes the extension of a program in its own way on Windows.
+pub(crate) fn is_same_program(one: &Path, other: &Path) -> bool {
+    one.parent() == other.parent() && one.file_stem() == other.file_stem()
 }

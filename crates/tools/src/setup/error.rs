@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::path::PathBuf;
+
 use moonreel_common::error::CommandError;
 
 use super::SetupTool;
@@ -41,6 +43,9 @@ pub enum SetupError {
     PathInvalid(SetupTool),
     #[error("the chosen {0:?} is {1:?} and has to be {2} at least")]
     TooOld(SetupTool, Option<Version>, Version),
+    /// The file that ani-cli would use all the same.
+    #[error("ani-cli finds another {0:?} first")]
+    Outranked(SetupTool, PathBuf),
     #[error("downloads need it")]
     InUse(ManagedTool),
     #[error("not removed: {1}")]
@@ -91,6 +96,9 @@ impl From<SetupError> for CommandError {
                     found.map(|found| found.to_string()).unwrap_or_default(),
                 )
                 .with_param("needed", needed.to_string()),
+            SetupError::Outranked(tool, first) => Self::new("setup.other_first")
+                .with_param("tool", tool.name())
+                .with_param("path", first.display().to_string()),
             SetupError::InUse(tool) => new("setup.in_use", *tool),
             SetupError::Remove(tool, RemoveError::StillThere(_)) => {
                 new("setup.remove_failed", *tool).retryable()

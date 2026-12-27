@@ -377,6 +377,47 @@ async fn moonreels_own_copy_comes_after_those_of_the_system() {
 }
 
 #[tokio::test]
+async fn a_curl_impersonate_that_the_script_passes_over_is_never_the_answer() {
+    let root = TempDir::new().unwrap();
+    const TOOL: Tool = Tool::CurlImpersonate;
+    let answer = "echo curl 8.15.0";
+    let (store, own) = managed(
+        &root,
+        ManagedTool::CurlImpersonate,
+        "curl_chrome136",
+        answer,
+    );
+    let chosen = program(&root.path().join("own"), "curl_chrome116", answer);
+    let discovery = discovery(&root, &["bin"], &[(TOOL, &chosen)]).with_managed(store);
+    let used = async || path_of(&discovery.find(TOOL).await).to_owned();
+    assert_eq!(used().await, chosen);
+
+    // Each is noticed without a new search.
+    let bin = root.path().join("bin");
+    let worse = program(&bin, "curl_ff117", answer);
+    assert_eq!(used().await, chosen);
+    let better = program(&bin, "curl_firefox135", answer);
+    assert_eq!(used().await, better);
+    assert_eq!(
+        discovery.first_on_path(chosen.parent()),
+        Some(better.clone())
+    );
+
+    // The script does not ask whether it works, and takes it before Moonreel's copy too.
+    program(&bin, "curl_firefox135", "exit 1");
+    discovery.forget(TOOL).await;
+    assert_eq!(used().await, better);
+
+    fs::remove_file(better).unwrap();
+    assert_eq!(used().await, chosen);
+    discovery.set_user_paths(HashMap::new()).await;
+    assert_eq!(used().await, worse);
+    program(&bin, "curl_ff117", "exit 1");
+    discovery.forget(TOOL).await;
+    assert_eq!(used().await, own);
+}
+
+#[tokio::test]
 async fn system_only_passes_over_the_users_path_and_moonreels_copy() {
     let root = TempDir::new().unwrap();
     const TOOL: Tool = Tool::CurlImpersonate;

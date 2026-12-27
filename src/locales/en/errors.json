@@ -143,6 +143,10 @@
       "title": "Not removed completely",
       "body": "Moonreel's copy of {{tool}} is no longer used, but some of its files could not be deleted. Moonreel tries again at the next start."
     },
+    "other_first": {
+      "title": "Another file comes first",
+      "body": "ani-cli would still use {{path}}, because it looks for that name first. Choose that file, or remove it."
+    },
     "path_invalid": { "title": "File does not work", "body": "That file is not a working {{tool}}." },
     "unsupported_platform": {
       "title": "Cannot install",
