@@ -104,7 +104,7 @@ Rules for all settings:
 | `downloads.parallel` | 1–4 | 2 | |
 | `downloads.fragments` | 1–16 | 8 | yt-dlp `-N`: connections per job. ffmpeg has one ([06](06-downloads.md#4-download)). |
 | `downloads.speed_limit` | 0 or KiB/s | 0 | 0 means unlimited. For each job as a whole: with `downloads.parallel` jobs at once the total can be that many times as much. yt-dlp limits each connection, so an HLS job gets the figure divided by `downloads.fragments`, and stays below it when fewer connections are busy. Jobs of ffmpeg are not limited ([06](06-downloads.md#4-download)). A change holds from the next start of a job |
-| `downloads.min_free_space` | 0–100 (GB of 10⁹ bytes) | 2 | Looked at before a job is started and before its file is placed. |
+| `downloads.min_free_space` | 0–100 (GB of 10⁹ bytes) | 2 | Looked at before a job is started. |
 | `downloads.retries` | 0–10 | 3 | |
 | `downloads.on_close` | `ask`, `continue`, `pause` | `ask` | |
 | `downloads.prevent_sleep` | bool | true | |
