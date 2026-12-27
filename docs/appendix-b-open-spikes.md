@@ -39,6 +39,7 @@ S22 were run for Linux on 2026-12-26, S6 on 2026-12-27; the last step of S3 wait
 | [S21](#s21-small-api-facts) | AniSkip response shape; AniList token lifetime | P2, P7 | Low |
 | [S22](#s22-fallback-mode-facts) | Are the fallback-mode behaviours read from source right? | P1 | High |
 | [S23](#s23-end-to-end-driver) | Is `tauri-driver` usable in CI? | P4 | Low |
+| [S24](#s24-a-floating-bar-and-artwork) | Does a bar floating over the content leave focus clear, and does a picture behind a long grid scroll evenly? | The top bar | Medium |
 
 ---
 
@@ -534,3 +535,48 @@ on a Windows runner; run one flow ten times.
 
 **If it is flaky:** end-to-end flows become scripted manual checks
 ([15](15-testing.md#end-to-end)).
+
+## S24. A floating bar and artwork
+
+In the Linux WebView: does `scroll-padding-top` on the scroller keep a focused control clear
+of a bar that floats over it (Shift+Tab upwards, `scrollIntoView` with `start` and
+`nearest`, `focus()`), and does a long grid scroll evenly over a still picture under the
+wash of [`DESIGN.md`](../DESIGN.md#colors)?
+
+**If focus is not kept clear:** the bar stands above the content and takes its own room,
+with the same look.
+
+**Result (2026-12-27): pass, for Linux.** Versions: WebKitGTK 2.54.6, a debug build with the
+`e2e` feature, KWin's virtual output off the screen, a window of 1280×800 at scale 1. The
+page was made in the running app through WebKitWebDriver; nothing of it is in the app.
+
+**Focus.** A full-height scroller, a fixed bar over its upper 56 px, and 64 px of top
+padding. Each case was tried with 40 px rows and with 222 px cards.
+
+| Case | With `scroll-padding-top: 64px` | Without |
+|---|---|---|
+| Shift+Tab through 60 rows and 120 cards, upwards | never under the bar | under it in 11 of 59 and 70 of 119 steps |
+| Shift+Tab or `focus()` onto one partly or wholly behind the bar | brought clear | stays covered |
+| `scrollIntoView` with `start`, or with `nearest` from above | stops below the bar | stops behind it |
+
+WebKit centres what was out of sight, and puts what was partly hidden just at the padding.
+The padding has to be more than the bar's lower edge by at least the focus ring and its
+offset (4 px, 5 px in controller mode); 8 px was used. So the bar floats.
+
+**Scrolling.** 400 cards with pictures, scrolled by 24 px in each of 240 frames, five passes
+of each arrangement. The median frame took 16 or 17 ms in all of them.
+
+| The picture under the wash | Frames over 25 ms, of 1200 | Longest frame |
+|---|---|---|
+| none | 0 | 18 ms |
+| in the page, scrolling with it | 0 | 18 ms |
+| behind the scroller, staying still | 6, five of them in one pass | 51 ms |
+
+So the layer has no steady cost here. The still one was now and then late, for a reason not
+found, and the picture therefore scrolls with the page
+([`DESIGN.md`](../DESIGN.md#using-colour)).
+
+**Not shown by this trial:** how fast it is on real hardware. An off-screen output has no
+display to keep pace with, and WebKit does not tell whether a GPU drew the frames. Not tried:
+a Steam Deck, pictures decoded while scrolling, scrolling by wheel or touch, and the
+WebViews of Windows and macOS.
