@@ -168,6 +168,19 @@ it('offers no Delete all where no file of the show is there', async () => {
   expect(screen.queryByRole('menuitem', { name: 'Delete all' })).toBeNull();
 });
 
+it('says once how many files stayed', async () => {
+  const denied = { code: 'downloads.permission_denied', params: { path: '/videos' }, retryable: false };
+  open(undefined, { ...downloadsMock(), downloads_delete_file: () => Promise.reject(denied) });
+
+  await press(`More actions for ${LANTERN}`);
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete all' }));
+  await press('Move to trash');
+
+  // The words are drawn once and read out once, in one toast.
+  await screen.findAllByText('Moonreel cannot write to this folder. 2 files stayed.');
+  expect(document.querySelectorAll('[role="alertdialog"]')).toHaveLength(1);
+});
+
 it('deletes all files of a show that are there', async () => {
   const remove = watched('downloads_delete_file');
 

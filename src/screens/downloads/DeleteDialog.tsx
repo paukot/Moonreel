@@ -5,10 +5,11 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DownloadedFile } from '../../api/bindings/DownloadedFile';
 import { commands } from '../../api/commands';
-import { toIpcError } from '../../api/ipc';
+import { toIpcError, type IpcError } from '../../api/ipc';
+import { errorText } from '../../app/errorText';
 import { Button } from '../../components/ui/Button';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
-import { toastFailure } from '../../features/downloads/commands';
+import { showToast } from '../../components/ui/toasts';
 import { byteSize } from '../../features/units';
 
 export interface Deletion {
@@ -19,18 +20,20 @@ export interface Deletion {
   all: boolean;
 }
 
-/** Those the trash did not take. A file that fails for another reason is said in a toast. */
-async function remove(files: readonly DownloadedFile[], permanently: boolean): Promise<DownloadedFile[]> {
-  const refused = [];
+/** The files the trash did not take, and by code those that stayed for another reason. */
+async function remove(files: readonly DownloadedFile[], permanently: boolean) {
+  const refused: DownloadedFile[] = [];
+  const failed = new Map<string, { error: IpcError; count: number }>();
   for (const file of files) {
     try {
       await commands.downloads_delete_file(file.id, permanently);
-    } catch (error) {
-      if (toIpcError(error).code === 'downloads.trash_unavailable') refused.push(file);
-      else toastFailure(error);
+    } catch (thrown) {
+      const error = toIpcError(thrown);
+      if (error.code === 'downloads.trash_unavailable') refused.push(file);
+      else failed.set(error.code, { error, count: (failed.get(error.code)?.count ?? 0) + 1 });
     }
   }
-  return refused;
+  return { refused, failed: [...failed.values()] };
 }
 
 export function DeleteDialog({
@@ -76,7 +79,12 @@ export function DeleteDialog({
     setBusy(true);
     const left = await remove(files, refused !== undefined);
     setBusy(false);
-    if (left.length) setRefused(left);
+    // One toast for each reason, however many files have it.
+    for (const { error, count } of left.failed) {
+      const { title, body: reason } = errorText(error);
+      showToast({ level: 'danger', title, message: t('delete.stayed', { count, reason }) });
+    }
+    if (left.refused.length) setRefused(left.refused);
     else onOpenChange(false);
   };
 

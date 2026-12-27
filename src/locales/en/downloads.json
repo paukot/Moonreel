@@ -89,7 +89,7 @@
     "again": "Download again",
     "again_named": "Download episode {{episode}} of {{title}}, {{version}}, again",
     "queued": "Added to the queue",
-    "reveal": "Show {{title}}, episode {{episode}}, in the folder",
+    "reveal": "Show {{title}}, episode {{episode}}, {{version}}, in the folder",
     "delete": "Delete {{title}}, episode {{episode}}, {{version}}",
     "total": "Total {{size}}",
     "change_folder": "Change…",
@@ -110,7 +110,9 @@
     "forever_title": "Delete permanently?",
     "forever_body_one": "The trash cannot take episode {{episode}} of {{title}}, {{version}}, {{size}}. Deleted now, it is gone for good.",
     "forever_body_other": "The trash cannot take {{count, number}} files of {{title}}, {{size}}. Deleted now, they are gone for good.",
-    "forever": "Delete permanently"
+    "forever": "Delete permanently",
+    "stayed_one": "{{reason}} {{count, number}} file stayed.",
+    "stayed_other": "{{reason}} {{count, number}} files stayed."
   },
   "subtitle_choice": {
     "embed": "Inside the video file",
