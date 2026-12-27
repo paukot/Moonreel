@@ -126,3 +126,63 @@ fn a_chosen_folder_is_where_new_downloads_go() {
     assert_eq!(state.settings().downloads_temp_dir, text);
     block_on(state.close());
 }
+
+/// Only an `e2e` build asks servers of the test.
+#[cfg(feature = "e2e")]
+mod pin {
+    use moonreel_updates::SignedBy;
+    use moonreel_updates::testing::ThrowawayKeys;
+    use serde_json::json;
+    use tauri::async_runtime::block_on;
+    use tokio::sync::mpsc;
+    use wiremock::matchers::path;
+    use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
+
+    use crate::commands::setup;
+    use crate::engine::engine_test::{Host, fake_pack};
+    use crate::overrides::Overrides;
+    use crate::start::go_on;
+
+    struct Asked(mpsc::UnboundedSender<()>);
+
+    impl Respond for Asked {
+        fn respond(&self, _: &Request) -> ResponseTemplate {
+            let _ = self.0.send(());
+            ResponseTemplate::new(404)
+        }
+    }
+
+    #[test]
+    fn a_pin_that_goes_with_all_settings_looks_for_the_newest_pack_at_once() {
+        let host = Host::new();
+        let keys = ThrowawayKeys::default();
+        let server = block_on(MockServer::start());
+        let (asked, mut requests) = mpsc::unbounded_channel();
+        let list = Mock::given(path("/engine-manifest.signed")).respond_with(Asked(asked));
+        block_on(list.mount(&server));
+        let bundled = fake_pack(&host.path("fake"), |_| {});
+        let state = host.start(&Overrides {
+            manifest: Some(*server.address()),
+            manifest_key: Some(keys.line(SignedBy::Current)),
+            ..host.overrides(Some(bundled))
+        });
+        let store = state.settings_store().unwrap();
+        block_on(store.set("engine.pinned_pack", &json!("5.2.4-e2e-1"))).unwrap();
+        block_on(state.apply_settings());
+        go_on(&state, || {});
+        block_on(setup::accept_notice(&state)).unwrap();
+        // The look of the start.
+        block_on(requests.recv()).unwrap();
+
+        // One page of the settings leaves the pin, and nothing is asked.
+        let page = serde_json::from_value(json!("advanced")).unwrap();
+        block_on(super::super::reset(&state, Some(page))).unwrap();
+        assert!(state.settings().engine_pinned_pack.is_some());
+        assert!(requests.try_recv().is_err());
+
+        block_on(super::super::reset(&state, None)).unwrap();
+        assert_eq!(state.settings().engine_pinned_pack, None);
+        assert!(requests.try_recv().is_ok());
+        block_on(state.close());
+    }
+}

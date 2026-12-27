@@ -140,12 +140,22 @@ pub async fn settings_reset(
     state: State<'_, AppState>,
     page: Option<Page>,
 ) -> Result<(), CommandError> {
-    guarded(async {
-        state.settings_store()?.reset(page).await?;
-        state.apply_settings().await;
-        Ok(())
-    })
-    .await
+    guarded(reset(&state, page)).await
+}
+
+pub async fn reset(state: &AppState, page: Option<Page>) -> Result<(), CommandError> {
+    let was_pinned = state.settings().engine_pinned_pack.is_some();
+    state.settings_store()?.reset(page).await?;
+    state.apply_settings().await;
+    // A pin that went with it is taken away as on the Engine page, which looks for the newest
+    // pack at once.
+    if was_pinned
+        && state.settings().engine_pinned_pack.is_none()
+        && let Ok(updates) = state.updates()
+    {
+        updates.use_pack(None).await?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

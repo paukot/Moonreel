@@ -29,7 +29,8 @@ Rules for all settings:
 - Each page with settings has "Reset this page". Advanced has "Reset all settings". Neither
   touches the [internal keys](#internal-keys), the keys the host sets itself or keys this
   version does not know. `engine.pinned_pack` stays on "Reset this page" and goes with
-  "Reset all settings", back to automatic. A reset asks first where it would drop something
+  "Reset all settings", back to automatic, which looks for the newest pack at once, as taking
+  the pin away on the Engine page does. A reset asks first where it would drop something
   that is hard to type again: extra mpv arguments, the custom command, a chosen program, the
   proxy. "Reset all settings" always asks.
 
