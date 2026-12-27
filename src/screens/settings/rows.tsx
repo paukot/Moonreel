@@ -105,7 +105,7 @@ export function TextRow({
   /** Why the host does not take a value, where its own words say too little. */
   refusal?: string;
 }) {
-  const { value, write, error, forget } = useSetting(setting);
+  const { value, write, error, forget } = useSetting(setting, refusal);
   const stored = value as string;
   const { draft, type, commit, drop } = useDraft<string>((typed) => {
     if (typed !== stored) write(typed as Settings[typeof setting]);
@@ -115,7 +115,7 @@ export function TextRow({
     drop();
   };
   return (
-    <SettingRow label={label} help={help} error={error && (refusal ?? error)}>
+    <SettingRow label={label} help={help} error={error}>
       {(tied) => (
         <Input
           id={tied.id}

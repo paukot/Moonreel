@@ -11,7 +11,7 @@ import { errorText } from '../../app/errorText';
 import { useBackends } from '../../app/queries';
 import { SettingRow } from '../../components/SettingRow';
 import { Button } from '../../components/ui/Button';
-import { readAgain, usePageSettings, useSetting, WRITES } from './useSetting';
+import { readAgain, usePageSettings, useSetting, useToastOnceGone, WRITES } from './useSetting';
 
 export function PathRow({
   setting,
@@ -29,9 +29,11 @@ export function PathRow({
   const { value, write, error: clearError, forget } = useSetting(setting);
   const chooseButton = useRef<HTMLButtonElement>(null);
   const chooseId = useId();
+  const tellOnceGone = useToastOnceGone();
   const choose = useMutation({
     mutationFn: () => commands.settings_choose_path(setting),
     scope: WRITES,
+    onError: tellOnceGone,
     onSettled: () => readAgain(client, [setting]),
   });
   const info = backends.data?.find((one) => one.backend === backend);

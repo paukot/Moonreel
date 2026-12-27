@@ -31,7 +31,7 @@ export function ArgumentsRow({
   /** What is stored of the fields: an empty one that was left is no argument. */
   written: (fields: string[]) => string[];
 }) {
-  const { value, write, error, forget } = useSetting(setting);
+  const { value, write, error, forget } = useSetting(setting, refusal);
   const { draft, type, commit, drop } = useDraft<string[]>((fields) => {
     const entries = written(fields);
     if (JSON.stringify(entries) !== JSON.stringify(value)) write(entries);
@@ -48,7 +48,7 @@ export function ArgumentsRow({
   }, [focusAt]);
 
   return (
-    <SettingRow label={label} help={help} error={error && refusal} stacked>
+    <SettingRow label={label} help={help} error={error} stacked>
       {(tied) => (
         <div
           ref={box}

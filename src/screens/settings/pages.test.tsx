@@ -149,6 +149,52 @@ it('writes one change after the other, also from another page', async () => {
   await waitFor(() => expect(asked).toEqual([true, false, true]));
 });
 
+const full = () => Promise.reject({ code: 'storage.io', retryable: false });
+const toasted = () => screen.getByRole('region', { name: 'Notifications' }).textContent;
+
+it.each([
+  ['a refused value', refuse, 'That value is not allowed.'],
+  ['a write that fails', full, "Could not read or write Moonreel's data."],
+])('tells of %s with a toast once its row is gone', async (_, answer, words) => {
+  const { user } = await open('players', {}, { settings_set: answer });
+
+  await user.type(screen.getByRole('textbox', { name: 'Name of your own player' }), 'x');
+  // The field is left, and so written, by going to another page.
+  await user.click(screen.getByRole('link', { name: 'Playback' }));
+
+  await DRAWN.playback();
+  // Once: the title and the words of one toast.
+  await waitFor(() => expect(toasted().split(words)).toHaveLength(2));
+});
+
+it('tells of a refusal beside the row only, while the row is there', async () => {
+  const { user } = await open('players', {}, { settings_set: refuse });
+
+  await user.type(screen.getByRole('textbox', { name: 'Key to skip' }), 'x{Enter}');
+
+  expect((await screen.findByRole('alert')).textContent).toBe('mpv has no key of that name.');
+  expect(toasted()).toBe('');
+});
+
+it('tells nothing again when a page is left after its refusal was on screen', async () => {
+  const { user } = await open('players', {}, { settings_set: refuse });
+  await user.type(screen.getByRole('textbox', { name: 'Key to skip' }), 'x{Enter}');
+  await screen.findByRole('alert');
+
+  await user.click(screen.getByRole('link', { name: 'Playback' }));
+
+  await DRAWN.playback();
+  expect(toasted()).toBe('');
+});
+
+it('explains a write that failed for another reason as that', async () => {
+  const { user } = await open('players', {}, { settings_set: full });
+
+  await user.type(screen.getByRole('textbox', { name: 'Key to skip' }), 'x{Enter}');
+
+  expect((await screen.findByRole('alert')).textContent).toBe("Could not read or write Moonreel's data.");
+});
+
 it('writes a typed value when the field is left, not at each key', async () => {
   const { written, user } = await open('players');
   const field = screen.getByRole('textbox', { name: 'Key to skip' });
