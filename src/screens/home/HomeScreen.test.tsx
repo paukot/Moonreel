@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { emit } from '@tauri-apps/api/event';
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../../api/mocks';
@@ -209,6 +209,27 @@ it('has the first show of the season at the top while there is nothing to go on 
   await waitFor(() => expect(router.state.location.pathname).toBe('/show/2'));
 });
 
+it('features no show of the season that stands in Continue watching', async () => {
+  const [, , waiting] = continueFixture();
+  const [first, following] = listingsFixture().season.shows;
+  const card = { ...waiting, show: homeShowFixture(first.anilist_id) };
+  let season = [first, following];
+  const home = () => ({ ...listingsFixture(), season: { ...listingsFixture().season, shows: season } });
+  const answers: Answers = {
+    catalog_home: ({ part }) => (part === 'local' ? { continue_watching: [card], planned: [] } : home()),
+  };
+  open(undefined, answers);
+  const top = await featured('Tide Tables');
+  expect(within(top).getByRole('button', { name: 'Open show' })).toBeTruthy();
+  expect(screen.queryByRole('region', { name: second.name })).toBeNull();
+  cleanup();
+
+  season = [first];
+  open(undefined, answers);
+  await rail('Airing this season');
+  expect(screen.queryByRole('button', { name: 'Open show' })).toBeNull();
+});
+
 it('asks AniList once for the details of the show at the top, and shows it without them meanwhile', async () => {
   let answer = () => {};
   const asked = vi.fn();
@@ -274,6 +295,29 @@ it('has the menu of a card at the top too, by its button and by a right click', 
 
   fireEvent.contextMenu(within(next).getByRole('button', { name: 'Continue episode 4' }));
   expect(await screen.findByRole('menuitem', { name: 'Play episode 4' })).toBeTruthy();
+});
+
+it.each(['its button', 'a right click'])('closes the menu opened by %s when another show takes the top', async (by) => {
+  const [first, following] = continueFixture();
+  let shown = [first, following];
+  open(undefined, {
+    catalog_home: ({ part }) => (part === 'local' ? { continue_watching: shown, planned: [] } : listingsFixture()),
+  });
+  const user = userEvent.setup();
+  const top = await featured('The Lantern Keeper');
+  const opener = within(top).getByRole('button', { name: by === 'its button' ? 'More' : 'Continue episode 2' });
+  opener.focus();
+  if (by === 'its button') await user.keyboard('{Enter}');
+  else await user.keyboard('{Shift>}{F10}{/Shift}');
+  await screen.findByRole('menuitem', { name: 'Play episode 2' });
+  await waitFor(() => expect(screen.getByRole('menu').contains(document.activeElement)).toBe(true));
+
+  shown = [following, first];
+  await act(() => emit('moonreel://library/changed', {}));
+
+  await featured(second.name);
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(opener));
 });
 
 it('names no episode to wait for unless the host says it is the next one', async () => {

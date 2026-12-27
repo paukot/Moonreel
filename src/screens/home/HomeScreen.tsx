@@ -63,6 +63,8 @@ export function HomeScreen() {
   // One that only waits for its next episode is nothing to go on with.
   const next = continuing.find((card) => card.episode !== null);
   const others = continuing.filter((card) => card !== next);
+  // One that waits has its card below, and is not said twice.
+  const fresh = season.find((info) => !continuing.some((card) => card.show.anilist_id === info.anilist_id));
   const empty = local.data && !asking && !continuing.length && !planned.length && !season.length && !trending.length;
 
   const day = useHomeStore((state) => state.day);
@@ -100,10 +102,10 @@ export function HomeScreen() {
         <>
           {next ? (
             <FeaturedContinuing card={next} />
-          ) : season[0] ? (
-            <FeaturedShow info={season[0]} />
+          ) : fresh ? (
+            <FeaturedShow info={fresh} />
           ) : (
-            asking && !failed && <FeaturedSkeleton on="anilist" />
+            asking && !failed && !season.length && <FeaturedSkeleton on="anilist" />
           )}
           {others.length > 0 && (
             <Rail

@@ -27,8 +27,16 @@ import { CardMenu } from './CardMenu';
 import { useContinuingShow } from './continuing';
 import { opening } from './opening';
 
-/** As tall with a picture as without, so that the page stays where it is when one comes. */
-const BOX = 'flex min-h-54 items-center';
+/**
+ * As tall with a picture as without, and what is in it stands on its lower edge: the button stays
+ * where it is when the story and the picture come, and only the title moves up.
+ */
+const BOX = '@container min-h-54';
+const ROW = 'flex min-h-54 items-end gap-6';
+/** As wide without a picture as over one, so that no line breaks anew. */
+const WORDS = 'flex w-full max-w-2xl shrink-0 flex-col items-start gap-4';
+/** After the words, where there is room left for it. */
+const POSTER = 'hidden aspect-2/3 w-36 shrink-0 @min-[52.5rem]:block';
 
 export function FeaturedContinuing({ card }: { card: ContinueCard }) {
   const { t } = useTranslation('home');
@@ -137,48 +145,51 @@ function Spotlight({
 
   return (
     <section aria-labelledby={heading}>
-      <ContextMenu menu={menu}>
+      <ContextMenu menu={menu} subject={id}>
         <ArtBackdrop image={banner} onFail={() => banner && fail(banner)}>
-          <div className={cn(BOX, 'gap-6')}>
-            {!banner && poster && (
-              // The heading names the show, so its poster is not read.
-              <div
-                aria-hidden="true"
-                className="aspect-2/3 w-36 shrink-0 overflow-hidden rounded-md bg-surface-3"
-                style={{ backgroundColor: info?.cover_color ?? undefined }}
-              >
-                <img src={poster} alt="" className="size-full object-cover" onError={() => fail(poster)} />
+          <div className={BOX}>
+            <div className={ROW}>
+              <div className={cn(WORDS, 'wrap-anywhere')}>
+                <div className="flex flex-col gap-2">
+                  <h2 id={heading} lang={titleLang(title)} className="line-clamp-2 text-display">
+                    {title}
+                  </h2>
+                  {story && (
+                    // AniList writes it in English.
+                    <p lang="en" className="line-clamp-2 max-w-prose text-body-lg">
+                      {story}
+                    </p>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <Button ref={button} variant="primary" size="lg" icon={icon} onClick={onAction}>
+                    {action}
+                  </Button>
+                  <Menu
+                    subject={id}
+                    trigger={
+                      <IconButton
+                        label={t('show:more')}
+                        icon={<EllipsisVertical />}
+                        variant={banner ? 'on-video' : 'ghost'}
+                      />
+                    }
+                  >
+                    {menu}
+                  </Menu>
+                  {note && <p>{note}</p>}
+                </div>
               </div>
-            )}
-            <div className="flex min-w-0 flex-col items-start gap-4 wrap-anywhere">
-              <div className="flex flex-col gap-2">
-                <h2 id={heading} lang={titleLang(title)} className="line-clamp-2 text-display">
-                  {title}
-                </h2>
-                {story && (
-                  // AniList writes it in English.
-                  <p lang="en" className="line-clamp-2 max-w-prose text-body-lg">
-                    {story}
-                  </p>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <Button ref={button} variant="primary" size="lg" icon={icon} onClick={onAction}>
-                  {action}
-                </Button>
-                <Menu
-                  trigger={
-                    <IconButton
-                      label={t('show:more')}
-                      icon={<EllipsisVertical />}
-                      variant={banner ? 'on-video' : 'ghost'}
-                    />
-                  }
+              {!banner && poster && (
+                // The heading names the show, so its poster is not read.
+                <div
+                  aria-hidden="true"
+                  className={cn(POSTER, 'overflow-hidden rounded-md bg-surface-3')}
+                  style={{ backgroundColor: info?.cover_color ?? undefined }}
                 >
-                  {menu}
-                </Menu>
-                {note && <p>{note}</p>}
-              </div>
+                  <img src={poster} alt="" className="size-full object-cover" onError={() => fail(poster)} />
+                </div>
+              )}
             </div>
           </div>
         </ArtBackdrop>
@@ -190,15 +201,15 @@ function Spotlight({
 /** Keeps the room while it is not known yet which show it will be. */
 export function FeaturedSkeleton({ on }: { on: 'anilist' | 'computer' }) {
   return (
-    <div className={cn(BOX, 'box-content pb-4')}>
+    <div className={cn(BOX, 'pb-4')}>
       <Waiting on={on}>
-        <div className="flex items-center gap-6">
-          <Skeleton className="aspect-2/3 w-36" />
-          <div className="flex flex-col gap-4">
+        <div className={ROW}>
+          <div className={WORDS}>
             <Skeleton className="h-10 w-80" />
             <Skeleton className="h-6 w-96" />
             <Skeleton className="h-12 w-48 rounded-full" />
           </div>
+          <Skeleton className={POSTER} />
         </div>
       </Waiting>
     </div>

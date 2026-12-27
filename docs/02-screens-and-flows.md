@@ -198,15 +198,16 @@ leads to Home.
 - **The featured show** stands above the rails. It is the first card of Continue watching that
   names an episode, and that card is left out of the rail. Its button is "Continue episode N",
   which plays, resuming, where the source was seen to have the episode, and "Open show" where it
-  was not. Where no show can be gone on with, it is the first show of this season, with "Open
-  show"; that one stays in its rail. With neither, and where what is on this computer cannot be
-  read, there is no featured show.
+  was not. Where no show can be gone on with, it is the first show of this season that is not in
+  Continue watching, with "Open show"; that one stays in its rail. With neither, and where what is
+  on this computer cannot be read, there is no featured show.
 - It shows the title, at most two lines of AniList's description, in whole sentences where they
   fit, what is left of the episode, and a menu button with the menu of its card. The description
   and the wide picture are not in AniList's lists: they come from the show's stored details, at once
   where there are any, and are asked of AniList once where those are missing or out of date
   ([08](08-metadata-and-trackers.md#freshness)). Nothing waits for them, and the button is the
-  same one before and after. A show without a wide picture has its poster beside the text.
+  same one before and after, in the same place. A show without a wide picture has its poster after
+  the text, where the window has room for it.
 - A rail with no items is not shown. If all rails are empty (fresh install, offline):
   an empty state, "Search for a show to start", with a button that puts the focus in the
   search field.
