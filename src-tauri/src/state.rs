@@ -62,6 +62,7 @@ pub struct AppState {
     /// Whether the notice of the first run has been accepted.
     accepted: watch::Sender<bool>,
     replacing: AtomicBool,
+    restarting: AtomicBool,
 }
 
 /// What needs the database.
@@ -137,6 +138,7 @@ impl AppState {
             page_listens: watch::Sender::new(false),
             accepted: watch::Sender::new(accepted),
             replacing: AtomicBool::new(false),
+            restarting: AtomicBool::new(false),
         };
         state.apply_settings().await;
         state
@@ -465,6 +467,15 @@ impl AppState {
     /// It did not happen after all.
     pub fn release_data(&self) {
         self.replacing.store(false, Ordering::SeqCst);
+    }
+
+    /// Has Moonreel start again once it has ended.
+    pub fn want_restart(&self) {
+        self.restarting.store(true, Ordering::SeqCst);
+    }
+
+    pub fn restart_is_wanted(&self) -> bool {
+        self.restarting.load(Ordering::SeqCst)
     }
 
     pub fn database(&self) -> Result<&Database, CommandError> {

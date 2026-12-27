@@ -58,13 +58,16 @@ fn an_image_counts_only_for_the_program_inside_it() {
         ("nothing", None, None, &outside, InstallKind::System),
     ];
     for (name, image, image_folder, program, expected) in cases {
-        let found = InstallKind::of(&Installation {
+        let installation = Installation {
             os: "linux",
             program,
             image: image.map(OsStr::new),
             image_folder: image_folder.map(Path::as_os_str),
-        });
-        assert_eq!(found, expected, "{name}");
+        };
+        assert_eq!(InstallKind::of(&installation), expected, "{name}");
+        // An image that is only inherited is another program.
+        let own = (expected == InstallKind::Appimage).then_some(Path::new(IMAGE));
+        assert_eq!(installation.own_image(), own, "{name}");
     }
 }
 

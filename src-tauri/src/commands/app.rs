@@ -210,7 +210,7 @@ pub async fn app_restore_backup(
 ) -> Result<(), CommandError> {
     guarded(async {
         reset::replace_damaged(&state, restore_backup).await?;
-        app.request_restart();
+        lifecycle::restart(&app);
         Ok(())
     })
     .await
@@ -224,7 +224,7 @@ pub async fn app_start_fresh(
 ) -> Result<(), CommandError> {
     guarded(async {
         reset::replace_damaged(&state, start_fresh).await?;
-        app.request_restart();
+        lifecycle::restart(&app);
         Ok(())
     })
     .await

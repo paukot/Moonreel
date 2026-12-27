@@ -303,6 +303,12 @@ and stored as text.
   Each step has at most 10 seconds. From the last one on no program can be started, so
   nothing outlives the app. SIGTERM, SIGHUP and SIGINT run all of it. A crash, SIGKILL or the
   loss of the display server skips all of it.
+- **After the end**, once the windows are gone and the files are closed, comes what cannot be done
+  while the app runs: the files of "Delete all data" go, and Moonreel starts again where that was
+  asked for, after an update or a repaired database. It is started like a program of the user's,
+  from the AppImage it runs from or from its own file (`src-tauri/src/restart.rs`). Tauri's own
+  restart is not used: it starts whatever `APPIMAGE` names, which may be another program, hands on
+  the environment of the image, and never gets to this point.
   Launch-only players (VLC, Syncplay, custom command) are started detached and are not
   killed by it; Stop and a new play close them ([05](05-player.md#launch-only-back-ends-vlc-syncplay-custom)). Closing the window is not always a shutdown: with a controlled external player
   running the process stays alive without a window until the session ends

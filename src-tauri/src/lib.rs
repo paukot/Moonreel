@@ -24,6 +24,7 @@ mod notification;
 mod overrides;
 mod player;
 mod reset;
+mod restart;
 mod setup;
 mod start;
 mod state;
@@ -50,6 +51,7 @@ use crate::events::Service;
 use crate::folders::Folders;
 use crate::logging::Logging;
 use crate::overrides::Overrides;
+use crate::restart::ThisProgram;
 use crate::state::AppState;
 
 /// Longer than a slow machine needs to draw the first screen.
@@ -169,16 +171,24 @@ pub fn run() -> tauri::Result<()> {
             tauri::async_runtime::block_on(state.close());
             let folders = app.state::<Folders>().inner().clone();
             let temporary = own_temporary_folder(&state.settings().downloads_folder);
+            let again = state
+                .restart_is_wanted()
+                .then(|| app.state::<ThisProgram>().inner().clone());
             // Set once: the loop ends once.
-            let _ = at_exit.set((folders, temporary));
+            let _ = at_exit.set((folders, temporary, again));
         }
     });
-    // The loop is over and its windows with it: what "Delete all" was asked for goes now.
-    if let Some((folders, temporary)) = ended.get()
-        && folders.delete_all().at_exit().is_some()
-    {
-        // Only when empty, and it is Moonreel's own.
-        let _ = std::fs::remove_dir(temporary);
+    if let Some((folders, temporary, again)) = ended.get() {
+        // The loop is over and its windows with it: what "Delete all" was asked for goes now.
+        if folders.delete_all().at_exit().is_some() {
+            // Only when empty, and it is Moonreel's own.
+            let _ = std::fs::remove_dir(temporary);
+        }
+        // Last, when the files are closed and the name of the single instance is given up. There
+        // is neither a window nor a log left that could say that it failed.
+        if let Some(program) = again {
+            let _ = program.start(std::env::vars_os(), folders.home.as_deref());
+        }
     }
     if code != 0 {
         std::process::exit(code);
@@ -206,6 +216,8 @@ fn go_on_if_the_page_does_not_report(window: Window) {
 /// the player, then the window. An error returned here ends the app without a window, so a storage
 /// failure is kept in the state for the page to show.
 fn start(app: &mut App) -> tauri::Result<()> {
+    // Before anything could put another file in its place.
+    let this_program = ThisProgram::read();
     let overrides = overrides::read(|name| std::env::var_os(name));
     let paths = app_paths(app, &overrides)?;
     let folders = Folders {
@@ -262,6 +274,7 @@ fn start(app: &mut App) -> tauri::Result<()> {
     let told = tauri::async_runtime::block_on(state.start_services(places, &overrides));
     app.manage(state);
     app.manage(folders);
+    app.manage(this_program);
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         start::keep_debug_bounded(&handle.state::<AppState>()).await;

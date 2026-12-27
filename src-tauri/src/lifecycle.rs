@@ -216,6 +216,12 @@ pub fn end_on_signal(app: &AppHandle) {
     let _ = app;
 }
 
+/// Ends the app as Quit does, and starts it again once everything is closed.
+pub fn restart(app: &AppHandle) {
+    app.state::<AppState>().want_restart();
+    app.exit(0);
+}
+
 /// For a page that has drawn itself. One that is loaded again behind a closed window does not
 /// bring it back.
 pub fn page_is_drawn(app: &AppHandle) {

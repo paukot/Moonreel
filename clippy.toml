@@ -12,4 +12,7 @@ disallowed-types = [
 ]
 disallowed-methods = [
     { path = "reqwest::get", reason = "use moonreel_common::http::HttpClient" },
+    # They start whatever `APPIMAGE` names, with the environment of the image, and inside the event loop.
+    { path = "tauri::AppHandle::restart", reason = "use lifecycle::restart" },
+    { path = "tauri::AppHandle::request_restart", reason = "use lifecycle::restart" },
 ]
