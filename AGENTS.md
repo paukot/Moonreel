@@ -8,7 +8,7 @@ in front, Rust behind. Do not write application code that was not explicitly ask
 | Need                                              | Read                                                                                                     |
 | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | What was decided, and why                         | [docs/17-decisions.md](docs/17-decisions.md). It wins over every other document                          |
-| What to build                                     | [README.md](README.md) lists the documents in reading order                                              |
+| What to build                                     | [docs/README.md](docs/README.md) lists the documents in reading order                                    |
 | Which library, which version, which checks to run | [docs/19-stack.md](docs/19-stack.md). It wins over every other document on libraries                     |
 | How UI must look and behave                       | [`DESIGN.md`](DESIGN.md) and the skill [`skills/design/moonreel-ui`](skills/design/moonreel-ui/SKILL.md) |
 | What is still unproven                            | [docs/appendix-b-open-spikes.md](docs/appendix-b-open-spikes.md)                                         |

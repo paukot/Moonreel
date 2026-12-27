@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // @vitest-environment node
-// Every relative link in the README leads to a file that is there, and every anchor to a
-// heading of it. Addresses outside the repository are not fetched.
+// Every relative link in the README and in the index of the documents leads to a file that
+// is there, and every anchor to a heading of it. Addresses outside the repository are not
+// fetched.
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,9 +35,9 @@ function broken(document) {
     });
 }
 
-describe('the links of the README', () => {
-  it('lead to files and headings that are there', () => {
-    expect(broken('README.md')).toEqual([]);
+describe('the links of the README and the index of the documents', () => {
+  it.each(['README.md', 'docs/README.md'])('lead to files and headings that are there: %s', (document) => {
+    expect(broken(document)).toEqual([]);
   });
 
   it('are compared with anchors made as GitHub makes them', () => {
