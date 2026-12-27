@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { asText, collect, shippedCrates, shippedNpm } from './third-party.mjs';
+import { asText, collect, shippedCrates, shippedNpm, standardLibrary } from './third-party.mjs';
 
 let root;
 beforeEach(() => {
@@ -92,43 +92,103 @@ describe('collect', () => {
   });
 });
 
-it('walks the crates that are built into the program, and no others', () => {
-  const crate = (name, source = 'registry') => ({
-    id: name,
+it('takes the crates that cargo tree names, whatever the metadata reaches', () => {
+  const crate = (name, version = '1.0.0', source = 'registry') => ({
     name,
-    version: '1.0.0',
+    version,
     license: 'MIT',
     source,
-    manifest_path: `/crates/${name}/Cargo.toml`,
+    manifest_path: `/crates/${name}-${version}/Cargo.toml`,
     authors: [],
   });
-  const needs = (pkg, kind = null) => ({ pkg, dep_kinds: [{ kind }] });
-  const node = (id, deps = []) => ({ id, deps });
   const metadata = {
-    packages: [crate('moonreel-desktop', null), crate('own', null), crate('used'), crate('built'), crate('tested')],
-    resolve: {
-      nodes: [
-        node('moonreel-desktop', [needs('own'), needs('built', 'build'), needs('tested', 'dev')]),
-        node('own', [needs('used')]),
-        node('used'),
-        node('built'),
-        node('tested'),
-      ],
-    },
+    packages: [
+      crate('moonreel-desktop', '0.1.0', null),
+      crate('used'),
+      crate('used', '2.0.0'),
+      crate('derive'),
+      // Switched on by a feature that only the tests ask for.
+      crate('minisign'),
+    ],
   };
+  const tree = [
+    'moonreel-desktop v0.1.0 (/home/someone/moonreel/src-tauri)',
+    'used v2.0.0',
+    'derive v1.0.0 (proc-macro)',
+    'used v2.0.0 (*)',
+    '',
+  ].join('\n');
 
-  expect(shippedCrates(metadata).map((one) => [one.name, one.folder])).toEqual([['used', '/crates/used']]);
+  expect(shippedCrates(metadata, tree).map((one) => [one.name, one.folder])).toEqual([
+    ['used', '/crates/used-2.0.0'],
+    ['derive', '/crates/derive-1.0.0'],
+  ]);
 });
 
 it('takes the npm packages that are shipped', () => {
+  const entry = (more = {}) => ({ version: '1.0.0', license: 'MIT', ...more });
   const lock = {
     packages: {
       '': {},
-      'node_modules/react': { version: '1.0.0', license: 'MIT' },
-      'node_modules/vite': { version: '1.0.0', license: 'MIT', dev: true },
-      'node_modules/tailwindcss': { version: '1.0.0', license: 'MIT', dev: true },
+      'node_modules/react': entry(),
+      'node_modules/native': entry({ optional: true }),
+      'node_modules/vite': entry({ dev: true }),
+      'node_modules/tailwindcss': entry({ dev: true }),
+      // A shipped package would accept it, and it is there for development only.
+      'node_modules/typescript': entry({ devOptional: true, optionalDependencies: { 'typescript-linux': '1.0.0' } }),
+      'node_modules/typescript-linux': entry({ optional: true }),
     },
   };
 
-  expect(shippedNpm(lock, root).map((one) => one.name)).toEqual(['react', 'tailwindcss']);
+  expect(shippedNpm(lock, root).map((one) => one.name)).toEqual(['react', 'native', 'tailwindcss']);
+});
+
+describe('standardLibrary', () => {
+  const notice = `<h1>Copyright notices</h1>
+<p>Copyright: The Rust Project Developers</p>
+<h2 id="out-of-tree-dependencies">Out-of-tree dependencies</h2>
+<h3>📦 one-1.0.0</h3>
+<p><b>Authors:</b> Ada &#60;ada@example.org&#62;</p>
+<pre>
+Copyright (c) Ada
+</pre>
+<h3>📦 two-2.0.0</h3>
+<pre>
+   Copyright (c) Ada
+</pre>
+`;
+  const toolchain = (files) => {
+    for (const [file, content] of Object.entries(files)) {
+      const at = path.join(root, 'share/doc/rust', file);
+      fs.mkdirSync(path.dirname(at), { recursive: true });
+      fs.writeFileSync(at, content);
+    }
+  };
+  const licences = Object.fromEntries(
+    ['Apache-2.0', 'MIT', 'BSD-2-Clause', 'Unicode-3.0', 'LLVM-exception'].map((id) => [`licenses/${id}.txt`, id]),
+  );
+
+  it('gives the notice, that of each crate it is made of once, and the licences', () => {
+    toolchain({ 'COPYRIGHT-library.html': notice, ...licences });
+
+    const { name, version, texts } = standardLibrary(root, '1.2.3');
+
+    expect([name, version]).toEqual(['Rust standard library', '1.2.3']);
+    expect(texts[0]).toContain('The Rust Project Developers');
+    expect(texts[0]).toContain('one-1.0.0: Ada <ada@example.org>\ntwo-2.0.0');
+    expect(texts.slice(1).map((text) => text.trim())).toEqual([
+      'Copyright (c) Ada',
+      'Apache-2.0',
+      'MIT',
+      'BSD-2-Clause',
+      'Unicode-3.0',
+      'LLVM-exception',
+    ]);
+  });
+
+  it('fails where the toolchain has no notice', () => {
+    toolchain(licences);
+
+    expect(() => standardLibrary(root, '1.2.3')).toThrow(/COPYRIGHT-library/);
+  });
 });

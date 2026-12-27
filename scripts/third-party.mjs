@@ -7,8 +7,8 @@
 //   node scripts/third-party.mjs     after `npm ci`; runs `cargo metadata`
 //
 // Crates: what `moonreel-desktop` reaches through normal dependencies on the target being built.
-// npm: what package-lock.json does not mark as for development. By hand: ani-cli, SQLite, and
-// Tailwind CSS, a development dependency whose base styles are shipped.
+// npm: what package-lock.json does not mark as for development. By hand: ani-cli, SQLite, the Rust
+// standard library, and Tailwind CSS, a development dependency whose base styles are shipped.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,24 +24,22 @@ const TEXT_FILE = /^(licen[cs]e|copying|notice|copyright|unlicense)/i;
 // first those whose text names nobody.
 const STANDARD = ['Apache-2.0', 'MPL-2.0', 'MIT', 'BSD-3-Clause'];
 
-/** The crates that are part of the program, from `cargo metadata`. */
-export function shippedCrates(metadata, root = ROOT) {
-  const packages = new Map(metadata.packages.map((one) => [one.id, one]));
-  const nodes = new Map(metadata.resolve.nodes.map((one) => [one.id, one]));
-  const start = metadata.packages.find((one) => one.name === root && one.source === null);
-  if (!start) throw new Error(`cargo names no crate ${root}`);
-  const reached = new Set([start.id]);
-  for (const id of reached) {
-    for (const dependency of nodes.get(id).deps) {
-      // A dependency of a build script or a test is not in the program.
-      if (dependency.dep_kinds.some((kind) => kind.kind === null)) reached.add(dependency.pkg);
-    }
-  }
+/**
+ * The crates that are part of the program. Which they are is what `cargo tree -e normal` prints:
+ * `cargo metadata` switches features on for the whole workspace, tests included, so it only says
+ * where each crate is.
+ */
+export function shippedCrates(metadata, tree) {
+  const reached = new Set(
+    tree.split('\n').map((line) => {
+      const [, name, version] = /^(\S+) v(\S+)/.exec(line) ?? [];
+      return `${name}@${version}`;
+    }),
+  );
   return (
-    [...reached]
-      .map((id) => packages.get(id))
+    metadata.packages
       // Moonreel's own crates come from no registry.
-      .filter((one) => one.source !== null)
+      .filter((one) => one.source !== null && reached.has(`${one.name}@${one.version}`))
       .map((one) => ({
         name: one.name,
         version: one.version,
@@ -54,24 +52,86 @@ export function shippedCrates(metadata, root = ROOT) {
 
 /** The npm packages that are part of the interface, from `package-lock.json` in `root`. */
 export function shippedNpm(lock, root) {
-  return Object.entries(lock.packages)
+  const nameOf = (location) => location.split('node_modules/').pop();
+  const entries = Object.entries(lock.packages).filter(([location, entry]) => location !== '' && !entry.link);
+  // What a package of development brings for one system or another is as little shipped as it is.
+  const ofDevelopment = new Set(
+    entries
+      .filter(([, entry]) => entry.dev || entry.devOptional)
+      .flatMap(([, entry]) => Object.keys(entry.optionalDependencies ?? {})),
+  );
+  return entries
     .filter(([location, entry]) => {
-      if (location === '' || entry.link) return false;
-      const name = location.split('node_modules/').pop();
-      return !entry.dev || SHIPPED_DEVELOPMENT_PACKAGES.includes(name);
+      const name = nameOf(location);
+      if (SHIPPED_DEVELOPMENT_PACKAGES.includes(name)) return true;
+      // `devOptional`: a development dependency that a shipped package would also accept.
+      return !entry.dev && !entry.devOptional && !(entry.optional && ofDevelopment.has(name));
     })
     .map(([location, entry]) => {
       const folder = path.join(root, location);
       const manifest = path.join(folder, 'package.json');
       const { author } = fs.existsSync(manifest) ? JSON.parse(fs.readFileSync(manifest, 'utf8')) : {};
       return {
-        name: entry.name ?? location.split('node_modules/').pop(),
+        name: entry.name ?? nameOf(location),
         version: entry.version,
         licence: entry.license,
         folder,
         authors: author ? [typeof author === 'string' ? author : author.name] : [],
       };
     });
+}
+
+/** HTML as it reads: without its tags, and with the characters it writes as numbers. */
+function plain(html) {
+  return html
+    .replaceAll(/<[^>]*>/g, '')
+    .replaceAll(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&amp;', '&')
+    .replaceAll(/^[ \t]+/gm, '')
+    .replaceAll(/\n{3,}/g, '\n\n');
+}
+
+/** The licences the notice of the standard library names. */
+const OF_THE_STANDARD_LIBRARY = ['Apache-2.0', 'MIT', 'BSD-2-Clause', 'Unicode-3.0', 'LLVM-exception'];
+
+/**
+ * The standard library is in every program the compiler makes. What is owed for it is in the
+ * toolchain at `sysroot`: its notice, the notices of the crates it is made of, and the licences.
+ * A missing file fails the run.
+ */
+export function standardLibrary(sysroot, version) {
+  const folder = path.join(sysroot, 'share/doc/rust');
+  const notice = fs.readFileSync(path.join(folder, 'COPYRIGHT-library.html'), 'utf8');
+  const at = notice.indexOf('<h2 id="out-of-tree-dependencies">');
+  if (at < 0) throw new Error('the notice of the standard library is not as it was');
+  const own = notice.slice(Math.max(0, notice.indexOf('<h1')), at);
+  const theirs = notice.slice(at);
+  const crates = theirs
+    .split('<h3>')
+    .slice(1)
+    .map((section) => {
+      const name = plain(section.slice(0, section.indexOf('</h3>')))
+        .replace('📦', '')
+        .trim();
+      const authors = /<b>Authors:<\/b>(.*?)<\/p>/s.exec(section)?.[1];
+      return authors ? `${name}: ${plain(authors).trim()}` : name;
+    });
+  // The same text is printed for many crates, and indented as each of them has it.
+  const notices = new Map(
+    [...theirs.matchAll(/<pre>(.*?)<\/pre>/gs)].map(([, one]) => [one.replaceAll(/\s+/g, ' ').trim(), plain(one)]),
+  );
+  return {
+    name: 'Rust standard library',
+    version,
+    licence: 'Apache-2.0 OR MIT',
+    texts: [
+      `${plain(own).trim()}\n\nCrates it is made of:\n${crates.join('\n')}`,
+      ...notices.values(),
+      ...OF_THE_STANDARD_LIBRARY.map((id) => fs.readFileSync(path.join(folder, 'licenses', `${id}.txt`), 'utf8')),
+    ],
+  };
 }
 
 /** The licence and notice files at the top of a package, and of a folder of such a name. */
@@ -193,21 +253,24 @@ function targetTriple() {
 }
 
 export function build(root) {
+  const run = (program, args) =>
+    execFileSync(program, args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const target = targetTriple();
   const metadata = JSON.parse(
-    execFileSync('cargo', ['metadata', '--locked', '--format-version', '1', '--filter-platform', targetTriple()], {
-      cwd: root,
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-    }),
+    run('cargo', ['metadata', '--locked', '--format-version', '1', '--filter-platform', target]),
   );
-  const crates = shippedCrates(metadata);
+  const tree = ['tree', '--locked', '-p', ROOT, '-e', 'normal', '--target', target, '--prefix', 'none', '-f', '{p}'];
+  const crates = shippedCrates(metadata, run('cargo', tree));
+  const release = /^release: (.+)$/m.exec(run('rustc', ['-vV']))[1];
+  const std = standardLibrary(run('rustc', ['--print', 'sysroot']).trim(), release);
   const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
   const standard = new Map(
     fs
       .readdirSync(path.join(root, 'scripts/licences'))
       .map((name) => [path.parse(name).name, fs.readFileSync(path.join(root, 'scripts/licences', name), 'utf8')]),
   );
-  return collect([...crates, ...shippedNpm(lock, root)], { standard, given: byHand(root, crates) });
+  const given = [...byHand(root, crates), std];
+  return collect([...crates, ...shippedNpm(lock, root)], { standard, given });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
