@@ -191,7 +191,7 @@ impl Origin {
 
     fn client(&self, _version: &str, _proxy: &str) -> Option<HttpClient> {
         let (address, _) = self.0.as_ref()?;
-        HttpClient::for_tests(&address.to_string()).ok()
+        HttpClient::only_for_tests(&address.to_string()).ok()
     }
 }
 

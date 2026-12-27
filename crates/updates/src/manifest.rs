@@ -266,8 +266,7 @@ impl Manifest {
         });
         packs
             .chain(self.tools.iter().map(|tool| &tool.file))
-            .flat_map(|file| &file.urls)
-            .filter_map(|url| url.host_str().map(Into::into))
+            .flat_map(Wanted::hosts)
             .collect()
     }
 

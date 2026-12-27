@@ -84,12 +84,15 @@ struct AllowList {
     more: BTreeSet<String>,
     /// A mock server on this machine, as `host:port`, reached without TLS.
     test_server: Option<String>,
+    /// Then nothing else is reached, whatever a list names.
+    is_closed: bool,
 }
 
 impl AllowList {
     fn check(&self, url: &Url) -> Result<(), String> {
         let host = url.host_str().unwrap_or_default();
-        let listed = url.scheme() == "https"
+        let listed = !self.is_closed
+            && url.scheme() == "https"
             && url.port_or_known_default() == Some(443)
             && (ALLOWED_HOSTS.contains(&host) || self.more.contains(host));
         let is_test_server = self
@@ -150,6 +153,18 @@ impl HttpClient {
     pub fn for_tests(test_server: &str) -> Result<Self, HttpError> {
         let allowed = AllowList {
             test_server: Some(test_server.into()),
+            ..AllowList::default()
+        };
+        Self::build("test", "", allowed)
+    }
+
+    /// A client that reaches this server and nothing else, not even the hosts of a list. For the
+    /// app under test, whose list may name the real place of a file.
+    #[cfg(feature = "test-support")]
+    pub fn only_for_tests(test_server: &str) -> Result<Self, HttpError> {
+        let allowed = AllowList {
+            test_server: Some(test_server.into()),
+            is_closed: true,
             ..AllowList::default()
         };
         Self::build("test", "", allowed)

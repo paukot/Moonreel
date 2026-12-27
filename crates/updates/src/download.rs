@@ -3,6 +3,7 @@
 //! The one way a file named by the engine manifest gets on disk (docs/12-updates.md,
 //! Verification).
 
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::io;
 use std::path::Path;
@@ -23,6 +24,14 @@ pub struct Wanted {
     /// In lower-case hex.
     pub sha256: String,
     pub size: u64,
+}
+
+impl Wanted {
+    /// For [`HttpClient::also_allowing`].
+    pub fn hosts(&self) -> BTreeSet<String> {
+        let names = self.urls.iter().filter_map(Url::host_str);
+        names.map(Into::into).collect()
+    }
 }
 
 /// Begins at 0 again with each address.
