@@ -17,7 +17,10 @@ const variants = {
   /** A switch between a few views of one page. */
   segment: {
     list: segment.track,
-    tab: cn(segment.choice, 'data-active:bg-accent-subtle data-active:text-accent'),
+    tab: cn(
+      segment.choice,
+      'data-active:bg-accent-subtle data-active:text-accent data-active:inset-ring data-active:inset-ring-accent',
+    ),
   },
 };
 

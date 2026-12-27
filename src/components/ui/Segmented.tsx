@@ -36,7 +36,11 @@ export function Segmented<T extends string>({
           <Radio.Root
             key={option.value}
             value={option.value}
-            className={cn(segment.choice, 'data-checked:bg-accent-subtle data-checked:text-accent')}
+            className={cn(
+              segment.choice,
+              // The ring, not only the colour, says which one is chosen.
+              'data-checked:bg-accent-subtle data-checked:text-accent data-checked:inset-ring data-checked:inset-ring-accent',
+            )}
           >
             {option.label}
           </Radio.Root>
