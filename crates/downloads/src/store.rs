@@ -27,8 +27,8 @@ pub struct QueueSettings {
 pub trait JobStore: Send + Sync {
     fn settings(&self) -> QueueSettings;
     async fn set_paused(&self, paused: bool) -> Result<(), StorageError>;
-    /// The jobs of the last run. What was running then is in the queue again.
-    async fn restore(&self) -> Result<Vec<DownloadRow>, StorageError>;
+    /// Puts what ran in the last run of the app back into the queue.
+    async fn requeue(&self) -> Result<(), StorageError>;
     async fn read(&self) -> Result<Vec<DownloadRow>, StorageError>;
     async fn add(&self, jobs: &[NewDownload]) -> Result<Vec<DownloadRow>, StorageError>;
     async fn save(&self, row: &DownloadRow) -> Result<(), StorageError>;
@@ -66,9 +66,8 @@ impl JobStore for StoredJobs {
             .await
     }
 
-    async fn restore(&self) -> Result<Vec<DownloadRow>, StorageError> {
-        self.database.requeue_downloads().await?;
-        self.database.downloads().await
+    async fn requeue(&self) -> Result<(), StorageError> {
+        self.database.requeue_downloads().await
     }
 
     async fn read(&self) -> Result<Vec<DownloadRow>, StorageError> {

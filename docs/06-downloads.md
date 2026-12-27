@@ -81,6 +81,11 @@ pub struct DownloadJob {
   alone: active jobs go back to `Queued`, and a job that was paused by itself stays `Paused`
   when the queue goes on. Reorder is drag and drop or
   "move to top".
+- **When nothing can be stored** (a full disk, or a database of a newer version, which is
+  read-only) the jobs are listed all the same, and none starts: at the first that would, the queue
+  pauses with the `storage.*` error as its reason. When the jobs cannot even be read, every
+  command of the queue answers with that error, never with an empty queue, and the next one
+  tries again.
 - A job is a duplicate if a non-cancelled job or an indexed file exists for the same
   show, episode and mode. Enqueuing a duplicate is refused per item with
   `downloads.duplicate`; a batch reports how many were skipped.

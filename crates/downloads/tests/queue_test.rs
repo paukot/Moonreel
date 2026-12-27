@@ -31,7 +31,9 @@ use tokio_util::sync::CancellationToken;
 struct Store {
     rows: Mutex<Vec<DownloadRow>>,
     settings: Mutex<QueueSettings>,
+    /// Nothing can be written, as in a database of a newer version.
     fails: AtomicBool,
+    is_unreadable: AtomicBool,
 }
 
 impl Store {
@@ -55,18 +57,21 @@ impl JobStore for Store {
         Ok(())
     }
 
-    async fn restore(&self) -> Result<Vec<DownloadRow>, StorageError> {
+    async fn requeue(&self) -> Result<(), StorageError> {
         use JobState::*;
+        self.result()?;
         for row in self.rows.lock().unwrap().iter_mut() {
             if matches!(row.state, Resolving | Downloading | Finishing) {
                 row.state = Queued;
             }
         }
-        self.read().await
+        Ok(())
     }
 
     async fn read(&self) -> Result<Vec<DownloadRow>, StorageError> {
-        self.result()?;
+        if self.is_unreadable.load(Ordering::Relaxed) {
+            return Err(StorageError::NewerSchema { found: 9, known: 7 });
+        }
         Ok(self.rows.lock().unwrap().clone())
     }
 
@@ -233,6 +238,7 @@ impl Stage {
             rows: Mutex::new(rows.collect()),
             settings: Mutex::new(settings),
             fails: AtomicBool::new(false),
+            is_unreadable: AtomicBool::new(false),
         };
         Self::on(Arc::new(store), folder)
     }
@@ -730,6 +736,53 @@ async fn after_a_crash_every_job_is_there_once_and_none_seems_to_run() {
     assert_eq!(stage.state(7).await, Completed);
     assert_eq!(stage.list().await.queue.order, [1, 2, 3, 4, 5, 6, 7, 9]);
     assert!(stage.stored(8).is_none() && !stage.has_folder(8));
+}
+
+#[tokio::test(start_paused = true)]
+async fn jobs_are_shown_but_not_started_when_nothing_can_be_stored() {
+    use JobState::*;
+    let states = [Downloading, Queued, Paused, Completed];
+    let rows = (1..).zip(states).map(|(id, state)| stored_row(id, state));
+    let stage = Stage::with(rows.collect());
+    // The first queue has not looked yet: it needs a turn for that.
+    stage.store.fails.store(true, Ordering::Relaxed);
+    let mut stage = Stage::on(stage.store.clone(), stage.folder.clone());
+    stage.assert_no_run().await;
+
+    let list = stage.list().await;
+    let found: Vec<_> = list.jobs.iter().map(|job| job.status.state).collect();
+    assert_eq!(found, [Queued, Queued, Paused, Completed]);
+    assert!(list.queue.paused);
+    assert_eq!(list.queue.paused_by.unwrap().code, "storage.newer_schema");
+    let same = stage.downloads.enqueue(vec![item(7, 1)]).await.unwrap();
+    assert_eq!(same.refused.len(), 1);
+
+    // Once there is room again, the user lets it go on.
+    stage.store.fails.store(false, Ordering::Relaxed);
+    stage.all(DownloadCommand::Resume).await;
+    assert_eq!(stage.next_run().await.order.id, 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_queue_that_cannot_be_read_is_not_an_empty_one() {
+    let stage = Stage::with(vec![stored_row(1, JobState::Queued)]);
+    stage.store.is_unreadable.store(true, Ordering::Relaxed);
+    let mut stage = Stage::on(stage.store.clone(), stage.folder.clone());
+    let downloads = &stage.downloads;
+
+    let unread = |error| matches!(error, DownloadError::Storage(_));
+    assert!(unread(downloads.list().await.unwrap_err()));
+    assert!(unread(
+        downloads.enqueue(vec![item(7, 1)]).await.unwrap_err()
+    ));
+    let all = (DownloadTarget::All, DownloadCommand::Pause);
+    assert!(unread(downloads.command(all.0, all.1).await.unwrap_err()));
+    assert!(unread(downloads.reorder(vec![1]).await.unwrap_err()));
+
+    stage.store.is_unreadable.store(false, Ordering::Relaxed);
+    let again = downloads.enqueue(vec![item(7, 1)]).await.unwrap();
+    assert_eq!((again.added.len(), again.refused.len()), (0, 1));
+    assert_eq!(stage.next_run().await.order.id, 1);
 }
 
 #[tokio::test(start_paused = true)]

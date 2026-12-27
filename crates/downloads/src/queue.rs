@@ -263,6 +263,8 @@ impl Job {
 struct Queue {
     parts: DownloadsParts,
     jobs: Vec<Job>,
+    /// Whether `jobs` is what is stored. The first look may have failed.
+    is_loaded: bool,
     has_begun: bool,
     is_closing: bool,
     is_paused: bool,
@@ -282,6 +284,7 @@ impl Queue {
             is_paused: parts.store.settings().paused,
             parts,
             jobs: Vec::new(),
+            is_loaded: false,
             has_begun: false,
             is_closing: false,
             paused_by: None,
@@ -294,7 +297,9 @@ impl Queue {
     }
 
     async fn work(mut self, mut messages: mpsc::UnboundedReceiver<Message>) {
-        self.load().await;
+        if let Err(error) = self.load().await {
+            tracing::error!(%error, "the downloads could not be read");
+        }
         loop {
             self.start_due().await;
             let wake = [self.flush(), self.next_due()].into_iter().flatten().min();
@@ -319,17 +324,26 @@ impl Queue {
         // Whoever asked may have gone. The change holds all the same.
         match message {
             Message::Enqueue(items, answer) => {
-                let _ = answer.send(self.enqueue(items).await);
+                let _ = answer.send(match self.load().await {
+                    Ok(()) => self.enqueue(items).await,
+                    Err(error) => Err(error),
+                });
             }
             Message::List(answer) => {
-                let _ = answer.send(Ok(self.list()));
+                let _ = answer.send(self.load().await.map(|()| self.list()));
             }
             Message::Command(target, command, answer) => {
-                let done = self.command(target, command).await;
+                let done = match self.load().await {
+                    Ok(()) => self.command(target, command).await,
+                    Err(error) => Err(error),
+                };
                 let _ = answer.send(done.map(|()| self.list()));
             }
             Message::Reorder(ids, answer) => {
-                let done = self.reorder(&ids).await;
+                let done = match self.load().await {
+                    Ok(()) => self.reorder(&ids).await,
+                    Err(error) => Err(error),
+                };
                 let _ = answer.send(done.map(|()| self.list()));
             }
             Message::Moved(shows) => self.moved(&shows).await,
@@ -343,16 +357,29 @@ impl Queue {
 
     // What the jobs are
 
-    async fn load(&mut self) {
-        match self.parts.store.restore().await {
-            Ok(rows) => self.jobs = rows.into_iter().map(Job::new).collect(),
-            Err(error) => tracing::error!(%error, "the downloads could not be read"),
+    /// Reads the jobs of the last run, unless that is done. As long as it fails nobody is told
+    /// that there are none.
+    async fn load(&mut self) -> Result<(), DownloadError> {
+        if self.is_loaded {
+            return Ok(());
+        }
+        let mut rows = self.parts.store.read().await?;
+        self.is_loaded = true;
+        for row in &mut rows {
+            // Nothing runs yet, whatever the rows say.
+            row.state = next(row.state, Event::Requeue).unwrap_or(row.state);
+        }
+        self.jobs = rows.into_iter().map(Job::new).collect();
+        // They can be seen without it. Before one of them starts, its row is written again.
+        if let Err(error) = self.parts.store.requeue().await {
+            tracing::error!(%error, "the downloads could not be put back into the queue");
         }
         for id in self.ids(|job| !job.is_listed()) {
             self.remove(id).await;
         }
         self.settle_duplicates().await;
         self.told = Some(self.summary());
+        Ok(())
     }
 
     fn ids(&self, wanted: impl Fn(&Job) -> bool) -> Vec<i64> {
@@ -427,6 +454,29 @@ impl Queue {
 
     // Starting
 
+    /// Stores that a job starts. When that fails it does not, and the queue pauses itself: what
+    /// the job brings could not be stored either, and the next one would fare no better.
+    async fn keep_start(&mut self, id: i64, row: DownloadRow) -> bool {
+        if let Err(error) = self.parts.store.save(&row).await {
+            tracing::error!(%error, job = id, "a download cannot be stored, so none starts");
+            self.pause_for(DownloadError::from(error).into()).await;
+            return false;
+        }
+        if let Some(job) = self.job(id) {
+            job.put(row);
+        }
+        true
+    }
+
+    async fn pause_for(&mut self, error: CommandError) {
+        tracing::warn!(code = error.code, "the queue pauses itself");
+        self.is_paused = true;
+        self.paused_by = Some(error);
+        if let Err(error) = self.parts.store.set_paused(true).await {
+            tracing::error!(%error, "the pause of the queue could not be stored");
+        }
+    }
+
     fn may_start(&self) -> bool {
         self.has_begun && !self.is_closing && !self.is_paused
     }
@@ -471,7 +521,7 @@ impl Queue {
             row.downloaded = false;
             row.received_bytes = 0;
         }
-        self.keep(id, row).await;
+        self.keep_start(id, row).await;
     }
 
     async fn start(&mut self, mut row: DownloadRow) {
@@ -490,7 +540,9 @@ impl Queue {
         if let Some(job) = self.job(id) {
             job.forget_error(&mut row);
         }
-        self.keep(id, row).await;
+        if !self.keep_start(id, row).await {
+            return;
+        }
 
         let stop = CancellationToken::new();
         let (runner, names) = (self.parts.runner.clone(), self.parts.names.clone());
@@ -631,12 +683,7 @@ impl Queue {
 
         let stops = self.in_a_row.failed(id, &error.code);
         if is_full || stops {
-            tracing::warn!(code = error.code, "the queue pauses itself");
-            self.is_paused = true;
-            self.paused_by = Some(error);
-            if let Err(error) = self.parts.store.set_paused(true).await {
-                tracing::error!(%error, "the pause of the queue could not be stored");
-            }
+            self.pause_for(error).await;
         }
         if is_full {
             // The others would only fail as well.
@@ -859,6 +906,10 @@ impl Queue {
     }
 
     async fn readdressed(&mut self, show: AnilistId, by_user: bool) {
+        if let Err(error) = self.load().await {
+            tracing::error!(%error, "the downloads could not be read");
+            return;
+        }
         // The rows say which jobs went along to another show.
         let rows = match self.parts.store.read().await {
             Ok(rows) => rows,
