@@ -328,6 +328,9 @@ struct Queue {
     paused_by: Option<CommandError>,
     in_a_row: InARow,
     told: Option<QueueSummary>,
+    /// What a command was answered since the last event. The page has that as well, so it can
+    /// be out of date where no event was.
+    answered: Option<QueueSummary>,
     runs: JoinSet<Outcome>,
     news: mpsc::UnboundedReceiver<(i64, Said)>,
     /// Cloned into every run.
@@ -347,6 +350,7 @@ impl Queue {
             paused_by: None,
             in_a_row: InARow::default(),
             told: None,
+            answered: None,
             runs: JoinSet::new(),
             news,
             teller,
@@ -396,7 +400,9 @@ impl Queue {
                     Ok(()) => self.command(target, command).await,
                     Err(error) => Err(error),
                 };
-                let _ = answer.send(done.map(|()| self.list()));
+                let list = done.map(|()| self.list());
+                self.answered = list.as_ref().ok().map(|list| list.queue.clone());
+                let _ = answer.send(list);
             }
             Message::Reorder(ids, answer) => {
                 let done = match self.load().await {
@@ -499,7 +505,8 @@ impl Queue {
             );
         }
         let summary = self.summary();
-        if self.told.as_ref() != Some(&summary) {
+        let outdated = self.answered.take().is_some_and(|said| said != summary);
+        if outdated || self.told.as_ref() != Some(&summary) {
             self.told = Some(summary.clone());
             send(&self.parts, DownloadEvent::Queue(summary));
         }
