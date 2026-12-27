@@ -198,8 +198,6 @@ fn start(app: &mut App) -> tauri::Result<()> {
     app.handle().on_menu_event(tray::on_menu_event);
     lifecycle::stay_awake(app.handle());
     notification::on_click(app.handle());
-    #[cfg(target_os = "linux")]
-    web_process::watch(app.handle())?;
     report_the_connection(app.handle());
     tidy_the_catalog(app.handle().clone());
     let state = app.state::<AppState>();
@@ -219,6 +217,8 @@ fn start(app: &mut App) -> tauri::Result<()> {
     for window in &windows {
         let window = WebviewWindowBuilder::from_config(app.handle(), window)?;
         let window = appearance::prepare(window, &settings).build()?;
+        #[cfg(target_os = "linux")]
+        web_process::watch(&window)?;
         // Fails only on a window that is gone already.
         if let Err(error) = appearance::follow_the_system(&window, &settings) {
             tracing::warn!(%error, "the window kept its background");

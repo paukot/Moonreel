@@ -15,17 +15,14 @@ fn load_again(last_death: Option<Instant>, now: Instant) -> bool {
 
 /// Windows and macOS are not watched yet.
 #[cfg(target_os = "linux")]
-pub fn watch(app: &tauri::AppHandle) -> tauri::Result<()> {
+pub fn watch(window: &tauri::WebviewWindow) -> tauri::Result<()> {
     use tauri::Manager;
     use webkit2gtk::WebViewExt;
 
     use crate::background::Input;
     use crate::lifecycle;
 
-    let Some(window) = app.get_webview_window("main") else {
-        return Ok(());
-    };
-    let app = app.clone();
+    let app = window.app_handle().clone();
     window.with_webview(move |webview| {
         let last_death = std::cell::Cell::new(None);
         webview
@@ -47,6 +44,8 @@ pub fn watch(app: &tauri::AppHandle) -> tauri::Result<()> {
                     );
                 }
             });
+        // Without this line in the log, a dead page stays dead.
+        tracing::info!("the page's process is watched");
     })
 }
 
