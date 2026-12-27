@@ -268,8 +268,10 @@ and stored as text.
   window on Windows (`CREATE_NO_WINDOW`).
 - **The environment of a program of the user's**, a player or the browser, is the user's own: it
   needs their display, sound and theme settings. When Moonreel runs from an AppImage, what the
-  image added goes first: `APPDIR`, `APPIMAGE`, `ARGV0`, `OWD`, the `GTK_THEME` its GTK hook sets, and every path into the image in
-  any other variable, so that the program does not load the image's libraries. Such a program is
+  image added goes first: `APPDIR`, `APPIMAGE`, `ARGV0`, `OWD`, `PYTHONDONTWRITEBYTECODE`,
+  the `GTK_THEME` its GTK hook sets, the `/usr/share` that the hook puts into `XDG_DATA_DIRS`,
+  and every path into the image in any variable, so that the program does not load the
+  image's libraries. Such a program is
   left running when Moonreel ends. The browser and the file manager start in the home folder, not
   in the image. An AppImage can stay mounted all the same until every program that Moonreel
   started and left running has ended: they inherit the descriptors that the AppImage runtime

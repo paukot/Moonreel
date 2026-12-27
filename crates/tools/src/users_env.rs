@@ -8,9 +8,16 @@ use std::env::{join_paths, split_paths};
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
-/// Set about the image, not by the user: by the AppImage runtime, and `GTK_THEME` by the image's
-/// GTK hook, which writes it over the user's own.
-const OF_THE_IMAGE: [&str; 5] = ["APPDIR", "APPIMAGE", "ARGV0", "OWD", "GTK_THEME"];
+/// Set about the image, not by the user: by the AppImage runtime, `PYTHONDONTWRITEBYTECODE` by the
+/// image's starter, and `GTK_THEME` by its GTK hook, which writes it over the user's own.
+const OF_THE_IMAGE: [&str; 6] = [
+    "APPDIR",
+    "APPIMAGE",
+    "ARGV0",
+    "OWD",
+    "GTK_THEME",
+    "PYTHONDONTWRITEBYTECODE",
+];
 
 /// A program of the system must not load the libraries and plugins of the image, so every
 /// path into it goes. A variable that held nothing else goes as well.
@@ -27,16 +34,34 @@ pub fn users_env(
     };
     vars.into_iter()
         .filter(|(name, _)| !OF_THE_IMAGE.iter().any(|one| name == one))
-        .filter_map(|(name, value)| Some((name, without(&value, Path::new(&image))?)))
+        .filter_map(|(name, value)| {
+            let value = without(&name, &value, Path::new(&image))?;
+            Some((name, value))
+        })
         .collect()
 }
 
-fn without(value: &OsStr, image: &Path) -> Option<OsString> {
-    if !split_paths(value).any(|path| path.starts_with(image)) {
+fn without(name: &OsStr, value: &OsStr, image: &Path) -> Option<OsString> {
+    let paths: Vec<_> = split_paths(value).collect();
+    if !paths.iter().any(|path| path.starts_with(image)) {
         return Some(value.to_owned());
     }
-    let kept: Vec<_> = split_paths(value)
-        .filter(|path| !path.starts_with(image) && !path.as_os_str().is_empty())
-        .collect();
+    // The GTK hook also puts `/usr/share` into `XDG_DATA_DIRS`, between the image's folder and
+    // what was there. Left in, it would hide that nothing was, and go before what was.
+    let of_the_hook = (name == "XDG_DATA_DIRS")
+        .then(|| {
+            paths
+                .windows(2)
+                .position(|pair| pair[0].starts_with(image) && pair[1] == Path::new("/usr/share"))
+        })
+        .flatten()
+        .map(|before| before + 1);
+    let kept = paths
+        .iter()
+        .enumerate()
+        .filter(|(at, path)| {
+            Some(*at) != of_the_hook && !path.starts_with(image) && !path.as_os_str().is_empty()
+        })
+        .map(|(_, path)| path);
     join_paths(kept).ok().filter(|kept| !kept.is_empty())
 }
