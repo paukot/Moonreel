@@ -112,7 +112,7 @@ pub type Changes = mpsc::UnboundedReceiver<Change>;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ListState {
     pub list: Option<Arc<SignedList>>,
-    /// None until the first attempt of this run has ended.
+    /// None until the first attempt of this run has ended, and always in a build without keys.
     pub last: Option<Result<(), CommandError>>,
     /// When an attempt last got a list, also one with nothing new.
     got_at: Option<Instant>,
@@ -541,6 +541,12 @@ impl Updates {
     /// `every_place`: the first place can be held back by whoever controls it, so a click asks
     /// the others too and takes the newest list there is.
     async fn refresh(&self, every_place: bool) -> Result<(), UpdatesError> {
+        if self.keys.is_empty() {
+            // Nobody was asked, so there is no attempt to record: this is how such a build is.
+            return Err(UpdatesError::ManifestUnreachable(
+                "this build trusts none".into(),
+            ));
+        }
         let found = self.look_around(every_place).await;
         let _changing = self.changing.lock().await;
         let result = match found {
@@ -570,9 +576,6 @@ impl Updates {
         every_place: bool,
     ) -> Result<Option<(SignedList, Vec<u8>)>, UpdatesError> {
         let unreachable = |why: &str| UpdatesError::ManifestUnreachable(why.into());
-        if self.keys.is_empty() {
-            return Err(unreachable("this build trusts none"));
-        }
         let http = self
             .connection
             .client()

@@ -938,6 +938,10 @@ async fn a_build_without_keys_asks_for_no_list() {
     world.restart(Keys::new("", "")).await;
     assert!(world.updates.check(Asked::Click).await.is_err());
     assert_eq!(world.requests("/first").await, 0);
+    // Nor does it say that a check has failed.
+    let status = world.updates.packs().await.unwrap();
+    assert_eq!((status.can_check, status.check_error), (false, None));
+    assert_eq!(status.checked_at, None);
 }
 
 #[tokio::test]

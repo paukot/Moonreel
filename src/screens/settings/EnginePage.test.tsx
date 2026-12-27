@@ -148,6 +148,7 @@ it('offers no check and no switch where no list is trusted', async () => {
   within(updates).getByText(/^This build of Moonreel gets no checked engine updates/);
   expect(within(updates).queryByRole('button')).toBeNull();
   expect(within(updates).queryByRole('switch')).toBeNull();
+  expect(within(updates).queryByText('Could not check for engine updates.')).toBeNull();
   button('Try newest ani-cli (untested)');
 });
 
