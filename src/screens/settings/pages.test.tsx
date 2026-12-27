@@ -265,6 +265,44 @@ it('goes back to the stored command when the host refuses one', async () => {
   expect(program().value).toBe('vlc');
 });
 
+it.each([
+  ['the button that adds', [], () => screen.getByRole('button', { name: 'Add argument' })],
+  ['the last field left', ['--fs'], () => screen.getByRole('textbox', { name: 'Argument 1' })],
+])('takes the focus to %s when a refused field goes', async (_, stored, left) => {
+  const { user } = await open('players', { 'players.mpv_extra_args': stored }, { settings_set: refuse });
+
+  await user.click(screen.getByRole('button', { name: 'Add argument' }));
+  await user.keyboard('fs{Enter}');
+
+  await screen.findByRole('alert');
+  const added = () => screen.queryByRole('textbox', { name: `Argument ${stored.length + 1}` });
+  await waitFor(() => expect(added()).toBeNull());
+  expect(document.activeElement).toBe(left());
+});
+
+it('leaves the focus where it went when a list is refused later', async () => {
+  let answer = () => {};
+  const { user } = await open(
+    'players',
+    {},
+    {
+      settings_set: () =>
+        new Promise((_, reject) => {
+          answer = () => reject({ code: 'app.setting_invalid', retryable: false });
+        }),
+    },
+  );
+  await user.click(screen.getByRole('button', { name: 'Add argument' }));
+  await user.keyboard('fs{Enter}');
+  const elsewhere = screen.getByRole('textbox', { name: 'Name of your own player' });
+  await user.click(elsewhere);
+
+  await act(async () => answer());
+
+  await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Argument 1' })).toBeNull());
+  expect(document.activeElement).toBe(elsewhere);
+});
+
 it('keeps what is typed while another window has the focus', async () => {
   const { written, user } = await open('players');
   // The browser blurs the field then, and keeps it as the active element.

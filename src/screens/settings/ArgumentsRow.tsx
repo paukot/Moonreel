@@ -7,6 +7,7 @@ import { SettingRow } from '../../components/SettingRow';
 import { Button } from '../../components/ui/Button';
 import { IconButton } from '../../components/ui/IconButton';
 import { Input } from '../../components/ui/Input';
+import { useFocusAfter } from '../../components/useHeldFocus';
 import { useDraft } from './useDraft';
 import { useSetting } from './useSetting';
 
@@ -47,6 +48,8 @@ export function ArgumentsRow({
     const inputs = box.current?.querySelectorAll('input');
     (inputs?.[focusAt.index] ?? addButton.current)?.focus();
   }, [focusAt]);
+  // A refused list takes its fields with it. Fields go from the end, so the last one is nearest.
+  const holding = useFocusAfter(() => [...(box.current?.querySelectorAll('input') ?? [])].at(-1) ?? addButton.current);
 
   return (
     <SettingRow label={label} help={help} error={error} stacked>
@@ -57,7 +60,9 @@ export function ArgumentsRow({
           aria-labelledby={tied['aria-labelledby']}
           aria-describedby={tied['aria-describedby']}
           className="flex flex-col items-start gap-2"
+          onFocus={holding.onFocus}
           onBlur={(event) => {
+            holding.onBlur(event);
             if (!event.currentTarget.contains(event.relatedTarget)) leave(event);
           }}
         >
