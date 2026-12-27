@@ -112,10 +112,12 @@ Source: [`DESIGN.md`](../../../DESIGN.md#voice--content-strategy); for errors, a
 - **Never name or link the source site** in a value, a key or a translator note. Write
   "the source" ([`AGENTS.md`](../../../AGENTS.md#rules-that-hold-for-every-task), G28).
   The provider-key exception does not reach `src/locales/`.
-- `deslop-ui` (pinned from outside) keeps text down to what the user needs. It bans
-  `a · b` separators, which the sketches in 02 use, and prefers logos to brand names,
-  where [13](../../../docs/13-legal-and-distribution.md#names-and-marks) allows service
-  names as plain text only. The documents win on both (D18).
+- Facts about one thing are separate elements with space between them, not one string
+  with dots or other separator characters (G68).
+- `deslop-ui` (pinned from outside) keeps text down to what the user needs. It prefers
+  logos to brand names, where
+  [13](../../../docs/13-legal-and-distribution.md#names-and-marks) allows service names as
+  plain text only. The documents win (D18).
 
 ## Other languages
 

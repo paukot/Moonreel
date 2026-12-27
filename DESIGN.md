@@ -546,6 +546,8 @@ break the transparent player region
 - Sentence case. No exclamation marks. No jokes in errors.
 - Buttons are verbs: "Play", "Download 21", "Keep mine". Never "OK" where a verb fits.
 - Numbers are specific: "12 min left", "3 already downloaded".
+- Facts about one thing stand apart by spacing. No dot, bar or other character between
+  them.
 - "Sub" and "Dub" are accepted terms and stay as they are.
 - Never promise what Moonreel does not control: not "always available", not "free".
 - Empty states say what goes there and offer one way to fill it.
@@ -603,8 +605,9 @@ keyboard and controller, the states listed, and a controller size.
 - Don't put two gold buttons on one view.
 - Don't draw glows or patterns on chrome. A slight gradient is allowed on a surface:
   two neighbouring surface tokens of the same hue, no accent colour, no more than one
-  step apart, and never behind body text without the contrast pair still passing. Strong,
-  multi-colour or animated gradients stay out.
+  step apart, and never behind body text without the contrast pair still passing. The one
+  other gradient is the fade of artwork into `canvas`. Strong, multi-colour or animated
+  gradients stay out.
 - Don't use blur.
 - Don't put text on an image without the wash.
 - Don't rely on hover: everything a hover reveals must also be reachable by focus and by

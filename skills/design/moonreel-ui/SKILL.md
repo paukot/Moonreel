@@ -101,7 +101,7 @@ Keys, plurals and files belong to `i18n-strings`.
 
 | When | Pinned skill | What it does, and its caveat |
 |---|---|---|
-| Building or cleaning up a screen | `deslop-ui` | Keeps text and decoration down. It bans every gradient, but `DESIGN.md` allows the scrim and slight surface gradients. It prefers logos to brand names and bans `a · b` separators; the documents win on both |
+| Building or cleaning up a screen | `deslop-ui` | Keeps text and decoration down. It bans every gradient, but `DESIGN.md` allows artwork to fade into the page and slight surface gradients. It prefers logos to brand names; the documents win on both |
 | A component or screen works | `break-ui` | Hunts for what breaks: long text, empty and very large data, narrow windows, keyboard-only use. Its data switch lives in the gallery and the mock fixtures, never in a release build |
 | Motion was added or changed | `review-animations` | Ask for it by name; it does not load by itself. It suggests blur to hide a crossfade; `DESIGN.md` forbids blur and wins |
 | A component grows variants or slots | `vercel-composition-patterns` | Compound components instead of boolean props. Some of its examples use React Native components; only the patterns apply |
