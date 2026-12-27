@@ -36,7 +36,7 @@ pub fn write_replacing(file: &Path, content: &[u8]) -> io::Result<()> {
 
 /// The file a path leads to, also one that is not there yet: a rename over a link would
 /// replace the link.
-fn behind_links(path: &Path) -> io::Result<PathBuf> {
+pub(crate) fn behind_links(path: &Path) -> io::Result<PathBuf> {
     let mut path = path.to_owned();
     for _ in 0..LINKS_FOLLOWED {
         let is_link = std::fs::symlink_metadata(&path).is_ok_and(|found| found.is_symlink());

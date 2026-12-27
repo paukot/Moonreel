@@ -20,7 +20,7 @@ use moonreel_common::picture;
 use moonreel_common::tool;
 use serde::{Deserialize, Serialize};
 
-use crate::write_replacing;
+use crate::replace::{behind_links, write_replacing};
 
 /// While it is there, a deletion is under way: the next start finishes it.
 const MARKER: &str = "delete-all.pending";
@@ -82,17 +82,22 @@ impl DeleteAll<'_> {
             .map_err(|error| io::Error::from(error.kind()))
     }
 
-    /// Whether a file saved here would lie in a folder of Moonreel's, which a deletion empties.
+    /// Whether a file saved here would lie in a folder that Moonreel uses for its own files, or
+    /// in one that such a folder leads to.
     pub fn holds(&self, file: &Path) -> bool {
         let paths = self.paths;
         let folders = [Some(paths.data()), Some(paths.cache()), Some(paths.logs())];
-        let file = names_of(file);
+        let mut places = names_of(file);
+        // Where a write would really go: it follows a link, also one that leads to nothing yet.
+        if let Ok(target) = behind_links(file) {
+            places.extend(names_of(&target));
+        }
         folders
             .into_iter()
             .chain([paths.config()])
             .flatten()
             .flat_map(names_of)
-            .any(|folder| file.iter().any(|file| lies_in(file, &folder)))
+            .any(|folder| places.iter().any(|place| lies_in(place, &folder)))
     }
 
     /// Deletes what was asked for, when nothing of the app is left running. None when nothing

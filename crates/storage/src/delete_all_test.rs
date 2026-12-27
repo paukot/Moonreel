@@ -469,6 +469,28 @@ mod links {
     }
 
     #[test]
+    fn a_link_that_leads_to_no_file_yet_is_followed_as_a_write_follows_it() {
+        let computer = Computer::new();
+        let paths = computer.paths();
+        let deletion = deletion(&computer, &paths);
+        // As an earlier deletion leaves it, and relative to the link's own folder.
+        symlink(
+            computer.at(&data("gone.json")),
+            computer.at("home/whole.json"),
+        )
+        .unwrap();
+        let relative = format!(".local/share/{ID}/gone.json");
+        symlink(relative, computer.at("home/short.json")).unwrap();
+        symlink("whole.json", computer.at("home/twice.json")).unwrap();
+        symlink("elsewhere.json", computer.at("home/away.json")).unwrap();
+
+        for link in ["home/whole.json", "home/short.json", "home/twice.json"] {
+            assert!(deletion.holds(&computer.at(link)), "{link}");
+        }
+        assert!(!deletion.holds(&computer.at("home/away.json")));
+    }
+
+    #[test]
     fn a_folder_that_is_a_link_to_the_home_folder_is_left() {
         let computer = Computer::new();
         fs::remove_dir_all(computer.data()).unwrap();
