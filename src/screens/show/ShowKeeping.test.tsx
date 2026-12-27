@@ -310,6 +310,27 @@ it('changes the score from the watchlist button, which has the focus again', asy
   expect((await screen.findByRole('dialog')).textContent).toContain('10 out of 10');
 });
 
+it('opens "Wrong show?" after the score dialog without their taking one place', async () => {
+  const said = vi.spyOn(console, 'error');
+  installMocks();
+  const user = userEvent.setup();
+  openApp('/show/4');
+  await title('Harbour Lights');
+  await user.click(screen.getByRole('button', { name: 'Add to watchlist' }));
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Watching' }));
+  await user.click(await screen.findByRole('button', { name: 'Watching' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Score and dates…' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Score and dates' });
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+  await user.click(screen.getByRole('button', { name: /Check match/ }));
+  await screen.findByRole('dialog');
+
+  expect(said).not.toHaveBeenCalled();
+  said.mockRestore();
+});
+
 it('identifies a show without an ID before it keeps anything, and takes its new address', async () => {
   let answer: (id: number) => void = () => {};
   const identify = vi.fn(() => new Promise<number>((resolve) => (answer = resolve)));
