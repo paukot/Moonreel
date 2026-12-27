@@ -203,8 +203,8 @@ leads to Home.
   read, there is no featured show.
 - It shows the title, at most two lines of AniList's description, in whole sentences where they
   fit, what is left of the episode, and a menu button with the menu of its card. The description
-  and the wide picture are not in the lists: they come from the show's cached details, and are
-  asked of AniList once where those are out of date
+  and the wide picture are not in AniList's lists: they come from the show's stored details, at once
+  where there are any, and are asked of AniList once where those are missing or out of date
   ([08](08-metadata-and-trackers.md#freshness)). Nothing waits for them, and the button is the
   same one before and after. A show without a wide picture has its poster beside the text.
 - A rail with no items is not shown. If all rails are empty (fresh install, offline):

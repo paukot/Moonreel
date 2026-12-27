@@ -138,13 +138,18 @@ const UNLISTED: Record<number, string> = {
   50: 'Last Orders at the Harbour',
 };
 
+/** The shows whose details are stored, as after a visit to their page. */
+const STORED: ReadonlySet<number> = new Set([1]);
+
 /**
- * A show of an AniList list, airing at so many seconds from now where that is given. A list says
- * nothing of its story, and names no wide picture: that comes with the show itself.
+ * A show of an AniList list, airing at so many seconds from now where that is given. AniList's lists
+ * say nothing of its story, and name no wide picture. The host adds both once the show's details
+ * are stored.
  */
 function listed(anilist: number, airs?: { episode: number; in: number }): ShowInfo {
   const title = searchFixture.find((result) => result.anilist_id === anilist)?.title ?? UNLISTED[anilist];
-  const info = { ...showInfoFixture(anilist, title), ...DETAILS[anilist]?.(), synopsis: null, banner: false };
+  const known = { ...showInfoFixture(anilist, title), ...DETAILS[anilist]?.() };
+  const info = STORED.has(anilist) ? known : { ...known, synopsis: null, banner: false };
   if (!airs) return info;
   return {
     ...info,

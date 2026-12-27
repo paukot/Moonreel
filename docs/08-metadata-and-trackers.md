@@ -82,7 +82,8 @@ The cache answers first. `catalog_show` and `catalog_home` return what is stored
 when it was fetched and whether it is out of date
 ([07](07-data-and-storage.md#caches-and-their-limits)). The page then asks again with
 `refresh`, which asks AniList only for what is out of date. Home does the same with
-`catalog_show` for the one show it features, whose description and banner are not in the lists.
+`catalog_show` for the one show it features: AniList's lists have no description and no banner, and
+`catalog_home` gives them only for a show whose details are stored.
 
 ### Images
 

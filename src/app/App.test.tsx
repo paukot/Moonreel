@@ -15,6 +15,7 @@ import { catalogFixture, continueFixture, homeShowFixture, listingsFixture } fro
 import { enginePacksFixture, engineStatusFixture, episodesFixture, searchFixture } from '../api/mocks/engine';
 import { settingsFixture } from '../api/mocks/settings';
 import { systemCopiesFixture } from '../api/mocks/setup';
+import { opening } from '../features/home/opening';
 import { TOOL_NAMES } from '../features/setup/tools';
 import { anicliFixture } from '../api/mocks/library';
 import { backendsFixture } from '../api/mocks/player';
@@ -106,6 +107,7 @@ const DATA = new Set([
   ...(({ title_native, synopsis, genres, relations }) => [
     title_native!,
     synopsis!,
+    opening(synopsis!),
     ...genres,
     ...relations.map((related) => related.title_english!),
   ])(catalogFixture({ anilist: 1 }).info!),
