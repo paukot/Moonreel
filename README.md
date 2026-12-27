@@ -4,9 +4,10 @@ A free desktop anime client: browse, search, watch, track and download, with no 
 Moonreel is a graphical front end for [ani-cli](https://github.com/pystardust/ani-cli).
 It targets Linux, Windows, macOS and Steam Deck.
 
-> **Status: early.** Built from source on Linux, the app can search, open a show and play
-> its episodes in an external mpv, with resume and automatic next episode. The catalog,
-> library, downloads, trackers and in-window player that the documents describe are not
+> **Status: early.** Built from source on Linux, the app can search and browse, play a
+> show's episodes in an external player, with resume and automatic next episode, keep a
+> watchlist and a history, take over ani-cli's history, and be set up on its settings
+> pages. The downloads, trackers and in-window player that the documents describe are not
 > built, there are no packages or releases, and nothing has been built or run on Windows or
 > macOS. The app as a whole has been tried with a made-up source only. To build it, see [Build](docs/11-platforms-and-packaging.md#build). The documents
 > were written on 2026-12-25 against ani-cli 5.2.4; the experiments that must confirm them,

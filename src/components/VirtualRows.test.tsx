@@ -61,6 +61,39 @@ it('guesses the rows of a grid it has not drawn by the card it has drawn', () =>
   expect(list.style.height).toBe(`${67 * 350 + 66 * 16}px`);
 });
 
+it('guesses the rows of a list by those it has drawn, so that a place further down is found', () => {
+  // As at a larger text size: every row is taller than was guessed, one in ten by more.
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(640);
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return Number(this.dataset.index ?? 0) % 10 === 0 ? 132 : 72;
+  });
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400);
+  // The list begins where its scroll area does, and moves up as that is scrolled.
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const above = this.getAttribute('role') === 'list' ? (this.closest('main')?.scrollTop ?? 0) : 0;
+    return { top: -above } as DOMRect;
+  });
+
+  render(
+    <main>
+      <VirtualRows
+        label="Items"
+        items={items}
+        keyOf={(item) => item}
+        rowHeight={(item) => ((Number(item.slice(5)) - 1) % 10 === 0 ? 84 : 44)}
+      >
+        {(item) => <button type="button">{item}</button>}
+      </VirtualRows>
+    </main>,
+  );
+
+  const list = screen.getByRole('list', { name: 'Items' });
+  expect(list.style.height).toBe(`${20 * 132 + 180 * 72}px`);
+  // Back sets the place it left, in pixels: the fifth row of the fifth ten.
+  fireEvent.scroll(screen.getByRole('main'), { target: { scrollTop: 4 * (132 + 9 * 72) + 132 + 3 * 72 } });
+  expect(drawn().map((item) => item.getAttribute('aria-posinset'))).toContain('45');
+});
+
 it('brings a card of a grid that takes the focus into view, and leaves a row of a list to the browser', () => {
   const scrolled = vi.fn();
   Element.prototype.scrollIntoView = scrolled;

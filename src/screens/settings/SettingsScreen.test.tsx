@@ -21,7 +21,8 @@ function open(name?: ScenarioName, more: Answers = {}, path = '/settings/library
   return openApp(path);
 }
 
-const page = () => screen.findByRole('heading', { level: 2, name: 'Library' });
+/** Once the page is drawn: its settings are there. */
+const page = () => screen.findByRole('switch', { name: 'Add shows to Watching' });
 const press = async (name: string) => {
   const user = userEvent.setup();
   await page();
@@ -48,11 +49,11 @@ it('names the settings, the page that is open and its three actions', async () =
   await expectAccessible();
 });
 
-it.each(['/settings', '/settings/nonsense'])('shows the Library page at %s', async (path) => {
+it.each(['/settings', '/settings/nonsense'])('shows the General page at %s', async (path) => {
   const router = open(undefined, {}, path);
 
-  await page();
-  expect(router.state.location.pathname).toBe('/settings/library');
+  await screen.findByRole('heading', { level: 2, name: 'General' });
+  expect(router.state.location.pathname).toBe('/settings/general');
 });
 
 it('opens with Ctrl and comma, and Escape there goes to the rail', async () => {
@@ -61,7 +62,7 @@ it('opens with Ctrl and comma, and Escape there goes to the rail', async () => {
   await screen.findByRole('heading', { level: 1, name: 'History' });
 
   await user.keyboard('{Control>},{/Control}');
-  await page();
+  await screen.findByRole('switch', { name: 'Exact match' });
   await user.keyboard('{Escape}');
 
   const rail = screen.getByRole('navigation', { name: 'Main' });

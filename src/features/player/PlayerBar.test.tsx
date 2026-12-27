@@ -34,6 +34,23 @@ const press = (name: string) => within(bar()).getByRole('button', { name });
 const failure = (code: string, more: Partial<PlayerSnapshot> = {}, params?: Record<string, string>) =>
   tell({ state: 'error', error: { code, params, retryable: true }, ...more });
 
+it('tells the toasts how tall it is, and takes that back as it goes', async () => {
+  // Two rows of it, as there is no layout here to measure.
+  const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(104);
+  onTestFinished(() => height.mockRestore());
+  const told = () => document.documentElement.style.getPropertyValue('--now-playing-height');
+  await open();
+  expect(told()).toBe('');
+
+  await tell();
+  await screen.findByRole('region', { name: 'Now playing' });
+  expect(told()).toBe('104px');
+
+  await tell({ state: 'idle' });
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Now playing' })).toBeNull());
+  expect(told()).toBe('');
+});
+
 it('is there while a session is', async () => {
   await open();
   expect(screen.queryByRole('region', { name: 'Now playing' })).toBeNull();

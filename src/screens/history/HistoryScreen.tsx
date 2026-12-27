@@ -81,19 +81,22 @@ const Sitting = memo(function Sitting({ item, title }: { item: HistoryItem; titl
         <Menu trigger={<IconButton label={t('row.open_menu', { title, episode })} icon={<Ellipsis />} />}>{menu}</Menu>
       }
     >
-      <span className="grid grid-cols-[5rem_minmax(0,1fr)_4rem_7rem_1.25rem] items-center gap-3">
-        <span className="text-numeric">{time}</span>
-        <span className="flex min-w-0 gap-x-2">
+      {/* What follows the title takes a line of its own before the title is squeezed away. */}
+      <span className="flex flex-wrap items-center gap-x-3">
+        <span className="w-20 shrink-0 text-numeric">{time}</span>
+        <span className="flex min-w-0 grow basis-48 gap-x-2">
           <span lang={titleLang(title)} className="min-w-0 truncate">
             {title}
           </span>
           <span className="shrink-0 text-text-secondary">{t('episode', { episode })}</span>
         </span>
-        <span className="text-numeric text-text-muted">
-          {t('minutes', { minutes: Math.max(1, Math.round(item.seconds_watched / 60)) })}
+        <span className="ms-auto flex shrink-0 items-center gap-3 text-text-muted">
+          <span className="min-w-16 text-numeric whitespace-nowrap">
+            {t('minutes', { minutes: Math.max(1, Math.round(item.seconds_watched / 60)) })}
+          </span>
+          <span className="w-28 text-caption wrap-anywhere">{player ? t(player) : item.backend}</span>
+          <Play aria-hidden="true" className="size-4 text-text" />
         </span>
-        <span className="text-caption wrap-anywhere text-text-muted">{player ? t(player) : item.backend}</span>
-        <Play aria-hidden="true" className="size-4" />
       </span>
     </ListRow>
   );

@@ -258,7 +258,7 @@ export function WatchlistScreen() {
     );
   } else {
     shown = (
-      <div className="flex flex-col gap-1">
+      <div className="@container flex flex-col gap-1">
         {/* Each cell says its column itself, so the header is for the eye. */}
         <div aria-hidden="true" className="flex gap-1 text-caption text-text-muted">
           <span className={`${COLUMNS} min-w-0 flex-1 px-3`}>

@@ -8,7 +8,14 @@ export interface SliderProps {
   /** The accessible name. */
   label: string;
   value: number;
+  /** 0 unless said. */
+  min?: number;
   max: number;
+  /** What an arrow key moves by, and a drag stops at. 1 unless said. */
+  step?: number;
+  /** The IDs of what says more of it. */
+  describedBy?: string;
+  id?: string;
   /** What a screen reader says for a value, where the number alone does not do. */
   valueText?: (value: number) => string;
   /** For a seek bar: how far it is loaded, from 0 to `max`. */
@@ -27,9 +34,10 @@ export interface SliderProps {
 }
 
 export function Slider(props: SliderProps) {
-  const { label, value, max, valueText, buffered, marks = [], onCommit, onChange, disabled, className } = props;
+  const { label, value, min = 0, max, step, valueText, buffered, marks = [], onCommit, onChange } = props;
+  const { disabled, className, describedBy, id } = props;
   const description = useId();
-  const share = (of: number) => `${Math.min(Math.max(of / max, 0), 1) * 100}%`;
+  const share = (of: number) => `${Math.min(Math.max((of - min) / (max - min), 0), 1) * 100}%`;
   // Shown in place of `value`: a drag, then what was asked for while the answer is on its way.
   const [own, setOwn] = useState<{ to: number; from?: number }>();
   // Said during the render, so that the old value is not drawn once more.
@@ -38,7 +46,10 @@ export function Slider(props: SliderProps) {
   return (
     <BaseSlider.Root
       value={own?.to ?? value}
+      id={id}
+      min={min}
       max={max}
+      step={step}
       disabled={disabled}
       onValueChange={(next) => {
         setOwn({ to: next as number });
@@ -51,11 +62,11 @@ export function Slider(props: SliderProps) {
       className={cn('min-w-0', className)}
     >
       <BaseSlider.Control className="group flex h-9 w-full items-center px-1.5 controller:h-12">
-        <BaseSlider.Track className="relative h-1 w-full rounded-full bg-surface-3 group-hover:h-1.5">
+        <BaseSlider.Track className="relative h-1 w-full rounded-full bg-track group-hover:h-1.5">
           {buffered !== undefined && max > 0 && (
             <span
               aria-hidden="true"
-              className="absolute inset-y-0 start-0 rounded-full bg-text-muted/50"
+              className="absolute inset-y-0 start-0 rounded-full bg-text-muted"
               style={{ width: share(buffered) }}
             />
           )}
@@ -75,7 +86,7 @@ export function Slider(props: SliderProps) {
           <BaseSlider.Thumb
             getAriaLabel={() => label}
             getAriaValueText={valueText ? (_, now) => valueText(now) : undefined}
-            aria-describedby={marks.length > 0 ? description : undefined}
+            aria-describedby={marks.length > 0 ? description : describedBy}
             // Alt and the arrows go through the history (docs/14): the thumb lets them pass.
             onKeyDown={(event) => {
               // Base UI hands its own event here, which the prop's type does not say.

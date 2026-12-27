@@ -15,6 +15,7 @@ colors:
   border: "#263247"
   border-strong: "#3A4A66"
   control-border: "#5B6B88"
+  track: "#657695"
   text: "#E6EAF2"
   text-secondary: "#A7B1C4"
   text-muted: "#8B98AE"
@@ -43,6 +44,7 @@ colors:
     border: "#D5DAE3"
     border-strong: "#B8C0CE"
     control-border: "#7C8799"
+    track: "#848FA1"
     text: "#151A24"
     text-secondary: "#4A5568"
     text-muted: "#5E6A7E"
@@ -179,7 +181,7 @@ components:
     padding: 0 16px
     height: 36px
   button-secondary-hover:
-    backgroundColor: "{colors.surface-4}"
+    backgroundColor: "{colors.selected}"
     textColor: "{colors.text}"
   button-ghost:
     backgroundColor: transparent
@@ -255,6 +257,8 @@ components:
     typography: "{typography.body}"
     rounded: "{rounded.md}"
     padding: 4px
+  slider:
+    backgroundColor: "{colors.track}"
   toast:
     backgroundColor: "{colors.surface-4}"
     textColor: "{colors.text}"
@@ -329,10 +333,11 @@ no copied layouts.
 | `surface-2` | Resting cards and panels |
 | `surface-3` | Hover on rows and cards; secondary buttons |
 | `surface-4` | Raised layers: menus, dialogs, toasts, tooltips |
-| `selected` | A selected row or tab that is not the primary action |
+| `selected` | A selected row or tab that is not the primary action; a secondary button under the pointer, which keeps its shape on every surface |
 | `border` | Hairlines between regions. Decorative only |
 | `border-strong` | Dividers that need to read as dividers. Still decorative |
 | `control-border` | The outline of inputs, checkboxes, switches: the boundary a person needs to see to use the control |
+| `track` | The unfilled part of a slider: how far it goes, seen on every surface a slider stands on |
 | `text` | Titles and body |
 | `text-secondary` | Facts lines, descriptions |
 | `text-muted` | Captions, timestamps, placeholders |
@@ -368,6 +373,7 @@ see-through token.
 | `info` / `success` / `warning` / `danger` on `surface-4` | 7.0 / 8.4 / 8.6 / 6.4 | AA or better |
 | `on-danger` on `danger` | 8.0 | AAA |
 | `control-border` on `canvas` / `surface-1` / `surface-2` | 3.5 / 3.3 / 3.2 | 3:1 for control boundaries |
+| `track` on `canvas` / `surface-2` / `surface-4` | 4.2 / 3.8 / 3.1 | 3:1 for the parts of a control |
 | `border` and `border-strong` on any surface | under 3 | Decorative only; never the sole boundary of a control |
 
 | Pair (light) | Ratio | Passes |
@@ -383,6 +389,7 @@ see-through token.
 | `info` / `success` / `warning` / `danger` on `surface-4` | 5.8 / 5.4 / 5.9 / 6.5 | AA |
 | `on-danger` on `danger` | 6.5 | AA |
 | `control-border` on `canvas` / `surface-1` / `surface-2` | 3.4 / 3.2 / 3.6 | 3:1 for control boundaries |
+| `track` on `canvas` / `surface-2` / `surface-4` | 3.0 / 3.3 / 3.3 | 3:1 for the parts of a control |
 | `border` and `border-strong` on any surface | under 3 | Decorative only; never the sole boundary of a control |
 
 `text-disabled` is exempt from contrast rules, so it may only ever label something that
@@ -532,11 +539,11 @@ keyboard and controller, the states listed, and a controller size.
 | Input, search field | one line, several lines | rest, hover, focus, invalid, disabled | 1 px `control-border`; focus adds the ring; invalid adds `danger` border, icon and message below. A `text-muted` hint may stand below. The search field lists what was searched before under it, as a menu does; Enter with nothing highlighted searches what was typed |
 | Select, menu | | open, item hover, item current, item disabled | Menus are `surface-4`, 4 px padding, items 36 px tall. An item may have a `text-secondary` line below that says why it is disabled; it stays readable and the item can still be reached by keyboard and controller |
 | Switch, checkbox, radio | | off, on, focus, disabled | On = `accent` fill with `on-accent` mark |
-| Slider | plain, seek bar | rest, hover, dragging, focus | Seek bar: 4 px track that grows to 6 px on hover; played `accent`, buffered `text-muted` at 50 %, segments `info` and 2 px taller than the track above and below, so that more than their hue tells them from what was played |
+| Slider | plain, seek bar | rest, hover, dragging, focus | 4 px track in `track`, so that its length is seen at any value. Seek bar: the track grows to 6 px on hover; played `accent`, buffered `text-muted`, segments `info` and 2 px taller than the track above and below, so that more than their hue tells them from what was played |
 | Tabs | underline (in-page), pill (status filters) | rest, hover, current, focus | Current underline is `accent`, 2 px |
 | Chip, badge | neutral, selected, status | | Status badges: icon plus word |
 | Poster card | default, large; with progress bar; with corner badge | rest, hover, focus, loading, missing art | Hover raises to `surface-3` and shows a play affordance; missing art shows the title on `surface-3` |
-| Episode row | | rest, hover, focus, watched (60 % opacity on the number, tick icon), in progress (thin bar under the row), downloading, downloaded, selected (a tick box leads the row) | Whole row is the hit target; its menu button stands beside it |
+| Episode row | | rest, hover, focus, watched (number in `text-muted`, in `text-secondary` on a ticked row; tick icon), in progress (thin bar under the row), downloading, downloaded, selected (a tick box leads the row) | Whole row is the hit target; its menu button stands beside it |
 | List row | one line, two lines | rest, hover, focus, selected | |
 | Rail | | loading (skeleton cards), scrolled | No scrollbar; arrow buttons appear on pointer hover only, and the edge with more beyond it fades |
 | Dialog | | open | Title, body, actions right-aligned with the primary last; Escape closes unless destructive work is in flight |
@@ -544,7 +551,7 @@ keyboard and controller, the states listed, and a controller size.
 | Banner | info, warning, blocking | | One line, one primary action, at most one secondary text link, optional dismiss |
 | Tooltip | | | 500 ms delay for pointer; shown immediately on keyboard focus |
 | Popover | | open | Controls that do not fit beside their trigger. `surface-4`, level 3 elevation, opens above; Escape closes and returns focus |
-| Progress bar, spinner, skeleton | | | Skeletons use `surface-3` on `surface-2` |
+| Progress bar, spinner, skeleton | | | On a picture the track of a progress bar is solid `surface-2`, so that the fill is seen whatever lies under it. Skeletons use `surface-3` on `surface-2` |
 | Nav rail item | | rest, hover, current, focus | Icon over a caption label; at least 56 px tall, 64 px wide so that the longest label fits |
 | Now-playing bar, mini player | | | Level 3 elevation |
 | Player controls | | visible, hidden | White on a bottom `scrim` gradient; the only place text sits directly on video |

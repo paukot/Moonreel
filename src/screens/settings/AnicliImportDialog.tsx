@@ -49,7 +49,7 @@ function Details({ preview: { added, updated, unchanged, episodes, skipped } }: 
   return (
     <div className="mt-3 flex flex-col gap-3 empty:hidden">
       {(added > 0 || updated > 0 || episodes > 0) && (
-        <ul className="list-disc pl-5">
+        <ul className="list-disc ps-5">
           {added > 0 && <li>{t('anicli.added', { count: added })}</li>}
           {updated > 0 && <li>{t('anicli.updated', { count: updated })}</li>}
           {unchanged > 0 && <li>{t('anicli.unchanged', { count: unchanged })}</li>}
@@ -59,7 +59,7 @@ function Details({ preview: { added, updated, unchanged, episodes, skipped } }: 
       {skipped.length > 0 && (
         <div className="flex flex-col gap-1">
           <p>{t('anicli.skipped', { count: skipped.length })}</p>
-          <ul className="list-disc pl-5 text-text-secondary">
+          <ul className="list-disc ps-5 text-text-secondary">
             {skipped.slice(0, LINES_SHOWN).map(({ title, reason }, at) => (
               // The lines have nothing else to tell them apart, and never move.
               <li key={at}>

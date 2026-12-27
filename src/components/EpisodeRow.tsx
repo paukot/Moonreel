@@ -70,7 +70,13 @@ export function EpisodeRow({
           {watched && <Check />}
           {watched && <span className="sr-only">{t('episode.watched')}</span>}
         </span>
-        <span className={cn('max-w-20 min-w-12 shrink-0 truncate text-numeric', watched && 'opacity-60')}>
+        <span
+          className={cn(
+            'max-w-20 min-w-12 shrink-0 truncate text-numeric',
+            // Muted text is too faint on the ticked row's fill.
+            watched && (selected ? 'text-text-secondary' : 'text-text-muted'),
+          )}
+        >
           <span aria-hidden="true">{number}</span>
           <span className="sr-only">{t('episode.number', { number })}</span>
         </span>

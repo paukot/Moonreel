@@ -4,6 +4,7 @@
 import { CircleAlert, Ellipsis, Pause, Play, SkipBack, SkipForward, Square, Volume2, VolumeX, X } from 'lucide-react';
 import { useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SPEEDS } from '../features/player/speeds';
 import { Link } from 'react-router';
 import type { Backend } from '../api/bindings/Backend';
 import type { EpisodeNumber } from '../api/bindings/EpisodeNumber';
@@ -22,8 +23,6 @@ import { RadioGroup } from './ui/RadioGroup';
 import { Slider } from './ui/Slider';
 import { Spinner } from './ui/Spinner';
 import { useFocusAfter } from './useHeldFocus';
-
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 // Each key in full: `i18n:check` finds only what is written out.
 const INTRO = { skip: 'skip.intro', offered: 'skip.offered_intro', mark: 'marks.intro' } as const;
@@ -80,6 +79,20 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
   // Controls come and go with the session. The focus one of them takes along stays in the bar.
   const holding = useFocusAfter(() => section.current?.querySelector<HTMLElement>('[data-takes-focus]'));
   const said = useRef<HTMLParagraphElement>(null);
+  // Toasts keep clear of the bar, which takes as many rows as it needs.
+  useLayoutEffect(() => {
+    const bar = section.current;
+    if (!bar) return;
+    const { style } = document.documentElement;
+    const tell = () => style.setProperty('--now-playing-height', `${bar.offsetHeight}px`);
+    const observer = new ResizeObserver(tell);
+    observer.observe(bar, { box: 'border-box' });
+    tell();
+    return () => {
+      observer.disconnect();
+      style.removeProperty('--now-playing-height');
+    };
+  }, []);
   // A player that cannot be controlled, while it plays and while it is asked about.
   const mayAsk = snapshot.asks_if_watched || (snapshot.state === 'playing' && !snapshot.capabilities.control);
   const question = snapshot.asks_if_watched ? t('bar.mark_watched', { episode: snapshot.episode }) : '';
@@ -95,8 +108,6 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
     <section
       ref={section}
       {...holding}
-      // Toasts keep clear of it.
-      data-now-playing=""
       aria-label={t('bar.label')}
       className="flex min-h-16 shrink-0 flex-wrap items-center gap-3 bg-surface-4 px-4 py-2 text-text shadow-raised light:border-t light:border-border"
     >
@@ -106,7 +117,7 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
         <>
           <Spinner />
           <Title {...props} />
-          <p role="status" className="min-w-0 flex-1 text-text-secondary">
+          <p role="status" className="min-w-0 grow basis-48 text-text-secondary">
             {/* Takes the focus from a control of the episode that is being left. Not the button
                 beside it: a second press of the same key would end the session. */}
             <span data-takes-focus="" tabIndex={-1} className="rounded-sm">
@@ -120,7 +131,7 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
       ) : snapshot.state === 'ended' && offer ? (
         <>
           <Title {...props} />
-          <p className="min-w-0 flex-1 text-end">{t('bar.next_in', { ...offer })}</p>
+          <p className="min-w-0 grow basis-48 text-end">{t('bar.next_in', { ...offer })}</p>
           {/* Not the gold one: the screen above has its own. */}
           <Button data-takes-focus="" {...ownPress(() => props.onCommand('next'))}>
             {t('bar.play_now')}
@@ -134,7 +145,7 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
       ) : (
         <>
           <Title {...props} />
-          <p className="min-w-0 flex-1 text-text-secondary">
+          <p className="min-w-0 grow basis-48 text-text-secondary">
             {/* A lost connection says why there are no controls. */}
             {snapshot.error ? errorText(snapshot.error).body : t('bar.playing_in', { player: props.playerName })}
           </p>
@@ -186,7 +197,7 @@ function Question(props: NowPlayingBarProps) {
   return (
     <>
       <Title {...props} />
-      <p className="min-w-0 flex-1 text-end">
+      <p className="min-w-0 grow basis-48 text-end">
         {/* Takes the focus of Stop, which was there before. Not Yes or No: a second press of the
             same key would answer a question that was not read. */}
         <span data-takes-focus="" tabIndex={-1} className="rounded-sm">
@@ -388,7 +399,7 @@ function Failed(props: NowPlayingBarProps) {
     <>
       <CircleAlert className="text-danger" />
       <Title {...props} />
-      <div role="alert" className="min-w-0 flex-1 wrap-anywhere">
+      <div role="alert" className="min-w-0 grow basis-64 wrap-anywhere">
         <p>{body}</p>
         {code && <p className="text-caption text-text-muted">{code}</p>}
         {snapshot.error.code === 'player.no_backend' &&
@@ -401,21 +412,23 @@ function Failed(props: NowPlayingBarProps) {
             advice && <p className="text-caption text-text-secondary">{advice}</p>
           ))}
       </div>
-      {onOtherMode && (
-        <Button onClick={onOtherMode.play}>{t(onOtherMode.mode === 'sub' ? 'bar.play_sub' : 'bar.play_dub')}</Button>
-      )}
-      {onSearchAgain && <Button onClick={onSearchAgain}>{t('bar.search_again')}</Button>}
-      {onRetry && <Button onClick={onRetry}>{t('common:retry')}</Button>}
-      {playWith && playWith.length > 0 && (
-        <Menu trigger={<Button>{t('play_with')}</Button>}>
-          {playWith.map(({ backend, name, play }) => (
-            <MenuItem key={backend} onClick={play}>
-              {name}
-            </MenuItem>
-          ))}
-        </Menu>
-      )}
-      <IconButton label={t('a11y:dismiss')} icon={<X />} onClick={() => onCommand('stop')} />
+      <div className="ms-auto flex flex-wrap items-center gap-3">
+        {onOtherMode && (
+          <Button onClick={onOtherMode.play}>{t(onOtherMode.mode === 'sub' ? 'bar.play_sub' : 'bar.play_dub')}</Button>
+        )}
+        {onSearchAgain && <Button onClick={onSearchAgain}>{t('bar.search_again')}</Button>}
+        {onRetry && <Button onClick={onRetry}>{t('common:retry')}</Button>}
+        {playWith && playWith.length > 0 && (
+          <Menu trigger={<Button>{t('play_with')}</Button>}>
+            {playWith.map(({ backend, name, play }) => (
+              <MenuItem key={backend} onClick={play}>
+                {name}
+              </MenuItem>
+            ))}
+          </Menu>
+        )}
+        <IconButton label={t('a11y:dismiss')} icon={<X />} onClick={() => onCommand('stop')} />
+      </div>
     </>
   );
 }

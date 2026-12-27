@@ -68,22 +68,22 @@ fn fake_pack_of(script: &str, root: &Path, edit: impl FnOnce(&mut Value)) -> Pat
     folder
 }
 
-struct Host {
+pub(crate) struct Host {
     folder: TempDir,
 }
 
 impl Host {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             folder: TempDir::new().unwrap(),
         }
     }
 
-    fn path(&self, name: &str) -> PathBuf {
+    pub(crate) fn path(&self, name: &str) -> PathBuf {
         self.folder.path().join(name)
     }
 
-    fn overrides(&self, pack: Option<PathBuf>) -> Overrides {
+    pub(crate) fn overrides(&self, pack: Option<PathBuf>) -> Overrides {
         Overrides {
             data: Some(self.path("data")),
             pack,
@@ -113,8 +113,15 @@ impl Host {
         folder.into()
     }
 
+    /// The host with its services. An `e2e` build has them only with a made-up pack, which a
+    /// normal build passes over.
+    pub(crate) fn start_with_services(&self) -> AppState {
+        let pack = fake_pack(&self.path("fake"), |_| {});
+        self.start(&self.overrides(Some(pack)))
+    }
+
     /// The host after its start, with an app that brings no pack of its own.
-    fn start(&self, overrides: &Overrides) -> AppState {
+    pub(crate) fn start(&self, overrides: &Overrides) -> AppState {
         self.start_telling(overrides).0
     }
 

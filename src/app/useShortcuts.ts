@@ -2,10 +2,12 @@
 // Back, the screens and quitting (docs/14-i18n-and-accessibility.md, Keyboard shortcuts). Layers
 // come first: they close themselves on Escape and keep the event, and while a dialog or a
 // menu is open nothing here acts on the screen under it.
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { commands } from '../api/commands';
 import { toggleFullscreen } from '../api/window';
+import { settingsWritten } from './queries';
 import { onRail } from './rail';
 import { focusSearch } from './search';
 
@@ -51,7 +53,8 @@ export const keyIsTaken = (event: KeyboardEvent) => event.defaultPrevented || ev
 
 // Toasts are dialogs too, but they are never marked open and block nothing.
 export const layerIsOpen = () =>
-  document.querySelector(':is([role="dialog"], [role="alertdialog"], [role="menu"])[data-open]') !== null;
+  document.querySelector(':is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"])[data-open]') !==
+  null;
 
 /** Back, for the topmost layer: the Escape it closes on, so that a busy one stays. */
 const dismissTopLayer = () =>
@@ -61,6 +64,7 @@ const dismissTopLayer = () =>
 
 export function useShortcuts(): void {
   const navigate = useNavigate();
+  const client = useQueryClient();
   const { pathname, search } = useLocation();
 
   useEffect(() => {
@@ -72,8 +76,14 @@ export function useShortcuts(): void {
       // Wherever the focus is, also under a dialog.
       if (command && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'q') {
         event.preventDefault();
+        // What is typed is written when its field or its list is left, so what has the focus is
+        // left, a button beside a field too. The write is sent a moment later, and has to be done
+        // before the app ends.
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
         // The answer may never come.
-        void commands.app_quit().catch(() => undefined);
+        void settingsWritten(client)
+          .then(() => commands.app_quit())
+          .catch(() => undefined);
         return;
       }
       if (event.key === 'F11' && !command && !event.altKey && !event.shiftKey) {
@@ -136,5 +146,5 @@ export function useShortcuts(): void {
     window.addEventListener('mousedown', onMouse, { ...options, capture: true });
     window.addEventListener('mouseup', onMouse, { ...options, capture: true });
     return () => events.abort();
-  }, [navigate, pathname, search]);
+  }, [client, navigate, pathname, search]);
 }

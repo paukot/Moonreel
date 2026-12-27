@@ -10,6 +10,8 @@ use serde_json::Value;
 use ts_rs::TS;
 use url::Url;
 
+use super::mpv_keys;
+
 /// What the defaults depend on besides this table.
 #[derive(Debug, Clone)]
 pub struct SettingsDefaults {
@@ -180,15 +182,15 @@ settings! {
         Players {
             "players.mpv_path" mpv_path: String = String::new(), Dialog, |v| is_empty_or_path(v);
             "players.mpv_flatpak" mpv_flatpak: bool = false, Page;
-            "players.mpv_extra_args" mpv_extra_args: Vec<String> = Vec::new(), Page, |v| are_arguments(v);
+            "players.mpv_extra_args" mpv_extra_args: Vec<String> = Vec::new(), Page, |v| are_options(v);
             "players.iina_path" iina_path: String = String::new(), Dialog, |v| is_empty_or_path(v);
             "players.vlc_path" vlc_path: String = String::new(), Dialog, |v| is_empty_or_path(v);
             "players.syncplay_path" syncplay_path: String = String::new(), Dialog, |v| is_empty_or_path(v);
             "players.custom_name" custom_name: String = "Custom".into(), Page, |v| !v.trim().is_empty();
-            "players.custom_command" custom_command: Vec<String> = Vec::new(), Page, |v| are_arguments(v);
-            "players.mpv_key_skip" mpv_key_skip: String = "TAB".into(), Page, |v| is_mpv_key(v);
-            "players.mpv_key_next" mpv_key_next: String = "Shift+n".into(), Page, |v| is_mpv_key(v);
-            "players.mpv_key_cancel_next" mpv_key_cancel_next: String = "ESC".into(), Page, |v| is_mpv_key(v);
+            "players.custom_command" custom_command: Vec<String> = Vec::new(), Page, |v| is_command(v);
+            "players.mpv_key_skip" mpv_key_skip: String = "TAB".into(), Page, |v| mpv_keys::is_key(v);
+            "players.mpv_key_next" mpv_key_next: String = "Shift+n".into(), Page, |v| mpv_keys::is_key(v);
+            "players.mpv_key_cancel_next" mpv_key_cancel_next: String = "ESC".into(), Page, |v| mpv_keys::is_key(v);
             "playback.embedded_load_mpv_conf" embedded_load_mpv_conf: bool = false, Page;
             "playback.embedded_disabled_reason" embedded_disabled_reason: Option<String> = None, Host;
         }
@@ -302,8 +304,38 @@ fn are_arguments(arguments: &[String]) -> bool {
     arguments.iter().all(|argument| !argument.contains('\0'))
 }
 
-fn is_mpv_key(name: &str) -> bool {
-    !name.is_empty() && is_one_word(name)
+fn is_option(argument: &str) -> bool {
+    let name = argument
+        .strip_prefix("--")
+        .or_else(|| argument.strip_prefix('-'));
+    !argument.contains('\0') && name.is_some_and(|name| !matches!(name, "" | "{" | "}"))
+}
+
+/// A stored list of options that holds another entry too keeps the rest, where a write of it
+/// is refused: the row may be of an earlier build.
+pub(super) fn readable(key: &str, mut value: Value) -> Value {
+    if key == "players.mpv_extra_args"
+        && let Value::Array(entries) = &mut value
+    {
+        let before = entries.len();
+        // What is no text at all makes the row unreadable, as for every list.
+        entries.retain(|entry| entry.as_str().is_none_or(is_option));
+        if entries.len() < before {
+            tracing::warn!(key, "a stored entry is left out, it is no option");
+        }
+    }
+    value
+}
+
+/// Each entry one option of mpv, as the command line takes it: what is a file to play, or
+/// changes how mpv reads what follows, would be left out without a word.
+fn are_options(arguments: &[String]) -> bool {
+    arguments.iter().all(|argument| is_option(argument))
+}
+
+/// A program and its arguments, or nothing at all.
+fn is_command(entries: &[String]) -> bool {
+    are_arguments(entries) && entries.first().is_none_or(|program| !program.is_empty())
 }
 
 fn is_one_word(text: &str) -> bool {

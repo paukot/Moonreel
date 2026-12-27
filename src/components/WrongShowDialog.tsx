@@ -88,7 +88,7 @@ export function WrongShowDialog({
 
   const failed = rematch.error && toIpcError(rematch.error);
   const problem = failed && (
-    <p role="alert" className="text-danger">
+    <p role="alert" className="w-full text-danger">
       {failed.code === 'engine.result_shifted' ? t('wrong_show.no_address') : errorText(failed).body}
     </p>
   );
@@ -101,31 +101,34 @@ export function WrongShowDialog({
       busy={rematch.isPending}
       returnFocus={returnFocus}
       actions={
-        step === 'confirm' ? (
-          <>
-            {/* The one that changes nothing has the focus. */}
-            <Button key="back" autoFocus disabled={rematch.isPending} onClick={() => setStep('back')}>
-              {t('wrong_show.back')}
-            </Button>
-            <Button key="move" variant="primary" loading={rematch.isPending} onClick={() => pick && save(pick)}>
-              {t(catalog.moves_along ? 'wrong_show.confirm_action' : 'wrong_show.save')}
-            </Button>
-          </>
-        ) : (
-          <>
-            <DialogClose render={<Button disabled={rematch.isPending}>{t('common:cancel')}</Button>} />
-            <Button
-              key="save"
-              variant="primary"
-              autoFocus={step === 'back'}
-              disabled={!pick}
-              loading={rematch.isPending}
-              onClick={() => pick && save(pick)}
-            >
-              {t('wrong_show.save')}
-            </Button>
-          </>
-        )
+        <>
+          {problem}
+          {step === 'confirm' ? (
+            <>
+              {/* The one that changes nothing has the focus. */}
+              <Button key="back" autoFocus disabled={rematch.isPending} onClick={() => setStep('back')}>
+                {t('wrong_show.back')}
+              </Button>
+              <Button key="move" variant="primary" loading={rematch.isPending} onClick={() => pick && save(pick)}>
+                {t(catalog.moves_along ? 'wrong_show.confirm_action' : 'wrong_show.save')}
+              </Button>
+            </>
+          ) : (
+            <>
+              <DialogClose render={<Button disabled={rematch.isPending}>{t('common:cancel')}</Button>} />
+              <Button
+                key="save"
+                variant="primary"
+                autoFocus={step === 'back'}
+                disabled={!pick}
+                loading={rematch.isPending}
+                onClick={() => pick && save(pick)}
+              >
+                {t('wrong_show.save')}
+              </Button>
+            </>
+          )}
+        </>
       }
     >
       {step === 'confirm' && (
@@ -138,7 +141,6 @@ export function WrongShowDialog({
               components={[<span key="title" lang={titleLang(pickedTitle)} />]}
             />
           </p>
-          {problem}
         </div>
       )}
       {/* Hidden and not gone during the question: the search and its choice are there on the way back. */}
@@ -183,7 +185,6 @@ export function WrongShowDialog({
         <div hidden={kind !== 'result'}>
           <Results {...side} pick={kind === 'result' ? pick : undefined} />
         </div>
-        {step !== 'confirm' && problem}
       </div>
     </Dialog>
   );

@@ -206,6 +206,10 @@ impl AppState {
         Ok(&self.running()?.engine)
     }
 
+    pub fn discovery(&self) -> Result<&Discovery, CommandError> {
+        Ok(&self.running()?.discovery)
+    }
+
     pub fn player(&self) -> Result<&Player, CommandError> {
         Ok(&self.running()?.player)
     }

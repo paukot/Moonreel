@@ -549,8 +549,9 @@ setting that needs a restart says so beside it.
 | Advanced | Proxy, image cache size, log level, log viewer, open logs folder, export diagnostics, clear image cache, clear metadata cache, reset settings, delete all data |
 | About | Version, "What's new" ([12](12-updates.md#changelog)), check for updates with channel and auto-check ([09](09-settings.md#updates)), licences, source link, the notices from [13](13-legal-and-distribution.md) |
 
-A page is listed once it has something to show; an address that names no page shows the
-first one. The Library page's actions:
+A page, and a setting on it, is listed once it has something to show or to change; an
+address that names no page shows the first one. A setting that takes effect later says when
+beside it. "Reset this page" is on the pages with settings. The Library page's actions:
 
 - **Import history…** opens a dialog with the preview of
   [07](07-data-and-storage.md#ani-cli-history-g7): where the file is, what will be added,

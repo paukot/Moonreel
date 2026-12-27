@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use moonreel_common::error::CommandError;
-use moonreel_storage::settings::{Page, Settings};
-use serde_json::Value;
-use tauri::State;
+use std::path::Path;
 
+use moonreel_common::error::CommandError;
+use moonreel_storage::settings::{Backend, Page, Settings};
+use moonreel_tools::discovery::Tool;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tauri::{State, WebviewWindow};
+
+use crate::dialog;
 use crate::error::guarded;
 use crate::state::AppState;
 
@@ -19,12 +24,84 @@ pub async fn settings_set(
     key: String,
     value: Value,
 ) -> Result<(), CommandError> {
+    guarded(set(&state, &key, &value)).await
+}
+
+pub(crate) async fn set(state: &AppState, key: &str, value: &Value) -> Result<(), CommandError> {
+    check_here(state, key, value).await?;
+    state.settings_store()?.set_from_page(key, value).await?;
+    state.apply_settings().await;
+    Ok(())
+}
+
+/// What the table of settings cannot know: which players can be used on this machine, and which
+/// programs there are.
+async fn check_here(state: &AppState, key: &str, value: &Value) -> Result<(), CommandError> {
+    let can_be = match key {
+        "playback.default_backend" => {
+            let wanted = Backend::deserialize(value).ok();
+            let backends = state.player()?.backends().await;
+            backends
+                .iter()
+                .any(|info| info.available && Some(info.backend) == wanted)
+        }
+        "players.custom_command" => match value.get(0).and_then(Value::as_str) {
+            Some(program) => state.discovery()?.is_program(program),
+            None => true,
+        },
+        _ => true,
+    };
+    if can_be { Ok(()) } else { Err(invalid(key)) }
+}
+
+fn invalid(key: &str) -> CommandError {
+    CommandError::new("app.setting_invalid").with_param("key", key)
+}
+
+/// Lets the user choose the program of a player, and stores it. None when the dialog is closed.
+#[tauri::command]
+pub async fn settings_choose_path(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    key: String,
+) -> Result<Option<String>, CommandError> {
     guarded(async {
-        state.settings_store()?.set_from_page(&key, &value).await?;
-        state.apply_settings().await;
-        Ok(())
+        // Before the dialog: nothing else is chosen for yet.
+        let tool = program_of(&key).ok_or_else(|| invalid(&key))?;
+        let Some(path) = dialog::open_program(&window).await? else {
+            return Ok(None);
+        };
+        use_program(&state, &key, tool, &path).await.map(Some)
     })
     .await
+}
+
+fn program_of(key: &str) -> Option<Tool> {
+    match key {
+        "players.mpv_path" => Some(Tool::Mpv),
+        "players.vlc_path" => Some(Tool::Vlc),
+        "players.syncplay_path" => Some(Tool::Syncplay),
+        _ => None,
+    }
+}
+
+/// Stores `path` under `key` if it works as `tool`, and leaves the old one otherwise.
+pub(crate) async fn use_program(
+    state: &AppState,
+    key: &str,
+    tool: Tool,
+    path: &Path,
+) -> Result<String, CommandError> {
+    let discovery = state.discovery()?;
+    let text = path.to_str().ok_or_else(|| invalid(key))?;
+    if !discovery.accepts(tool, path).await {
+        return Err(invalid(key));
+    }
+    state.settings_store()?.set(key, &json!(text)).await?;
+    state.apply_settings().await;
+    // Also for the same path once more, over which another version may have been installed.
+    discovery.forget(tool).await;
+    Ok(text.into())
 }
 
 /// Resets one page of the settings screen, or all of them.
@@ -40,3 +117,7 @@ pub async fn settings_reset(
     })
     .await
 }
+
+#[cfg(test)]
+#[path = "settings_test.rs"]
+mod settings_test;

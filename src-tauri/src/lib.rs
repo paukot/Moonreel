@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod appearance;
 mod catalog;
 mod commands;
 mod dialog;
@@ -84,6 +85,7 @@ pub fn run() -> tauri::Result<()> {
             commands::player::player_play,
             commands::player::player_state,
             commands::library::progress_set,
+            commands::settings::settings_choose_path,
             commands::settings::settings_get_all,
             commands::settings::settings_reset,
             commands::settings::settings_set,
@@ -180,8 +182,14 @@ fn start(app: &mut App) -> tauri::Result<()> {
     // `create` is false in the configuration, because Tauri makes such windows before this
     // function runs, and a page must not call a command before the state is there.
     let windows = app.config().app.windows.clone();
+    let settings = state.settings();
     for window in &windows {
-        let window = WebviewWindowBuilder::from_config(app.handle(), window)?.build()?;
+        let window = WebviewWindowBuilder::from_config(app.handle(), window)?;
+        let window = appearance::prepare(window, &settings).build()?;
+        // Fails only on a window that is gone already.
+        if let Err(error) = appearance::follow_the_system(&window, &settings) {
+            tracing::warn!(%error, "the window kept its background");
+        }
         if let Some(media) = &media {
             player::give_window(media, &window);
         }

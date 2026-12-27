@@ -11,11 +11,13 @@ import { useHostToasts } from './useHostToasts';
 import { useLanguage } from './useLanguage';
 import { useShortcuts } from './useShortcuts';
 import { useShowWindow } from './useShowWindow';
+import { useStartScreen } from './useStartScreen';
 
 export function Root() {
   const settings = useSettings();
   useLanguage(settings.data?.['ui.language']);
-  useAppearance(settings.data?.['ui.theme'], settings.data?.['ui.reduce_motion']);
+  useAppearance(settings.data?.['ui.theme'], settings.data?.['ui.reduce_motion'], settings.data?.['ui.text_scale']);
+  useStartScreen(settings.data?.['ui.start_screen']);
   // After the appearance, so that the first frame seen has it.
   useShowWindow(!settings.isPending);
   useHostConnection();

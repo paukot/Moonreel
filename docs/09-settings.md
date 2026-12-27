@@ -11,11 +11,25 @@ Rules for all settings:
 - `settings_set` validates type and range in Rust and rejects bad values with
   `app.setting_invalid`; the frontend never trusts its own validation alone.
 - Paths are chosen through the OS dialog (opened by Rust) and stored as absolute paths.
-  `settings_set` refuses them, except the empty value that clears an optional path.
+  `settings_set` refuses them, except the empty value that clears an optional path. A chosen
+  program is stored only if it answers as that player: its version check for mpv and VLC, in
+  which it names itself, a file that can be run for the rest. One that is gone or stops working later is said beside
+  the row.
+- A value that cannot work on this computer is refused like a wrong one: a player that was
+  not found, a custom command whose program cannot be run, a key mpv does not know.
+- A refused value is said beside its control, which goes back to what is stored. Where the
+  control has gone, or goes with the very click that wrote the value, a toast says why. So
+  does a write that fails for another reason. Writes go one after another, also across a
+  change of page. A text field writes when it is left or Enter is pressed, not at every key;
+  another window taking the focus does not leave it. Ctrl+Q writes an open field before it
+  quits. Closing the window by its button does not: what was typed and not yet written is
+  dropped.
 - `settings_set` also refuses what the host sets itself: the internal keys, the keys marked
   "Internal" and `engine.pinned_pack`.
-- Each page has "Reset this page". Advanced has "Reset all settings". Neither touches the
-  [internal keys](#internal-keys) or keys this version does not know.
+- Each page with settings has "Reset this page". Advanced has "Reset all settings". Neither
+  touches the [internal keys](#internal-keys), the keys the host sets itself or keys this
+  version does not know. A reset asks first where it would drop something that is hard to
+  type again: extra mpv arguments, the custom command, a chosen program.
 
 ## General
 
@@ -29,7 +43,7 @@ Rules for all settings:
 | `ui.controller_remote` | `auto`, `on`, `off` | `auto` | Let the controller drive an external mpv or IINA session while Moonreel's window is not in front ([14](14-i18n-and-accessibility.md#input-modes)). `auto` means on only in Steam's Gaming Mode. |
 | `ui.gamepad_glyphs` | `auto`, `xbox`, `playstation`, `nintendo`, `steamdeck` | `auto` | Hint-bar button pictures. |
 | `ui.reduce_motion` | `system`, `on`, `off` | `system` | [14](14-i18n-and-accessibility.md#accessibility) |
-| `ui.start_screen` | `home`, `watchlist`, `downloads` | `home` | |
+| `ui.start_screen` | `home`, `watchlist`, `downloads` | `home` | Read once, when the app starts. `downloads` is offered once there is a Downloads screen and until then opens Home. |
 | `search.exact` | bool | false | Default of the Exact match toggle. Moonreel applies ani-cli's own rule itself ([04](04-engine-ani-cli.md#exact-match)). |
 | `search.remember` | bool | true | Keep recent searches. |
 
@@ -37,7 +51,7 @@ Rules for all settings:
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `playback.default_backend` | `embedded`, `mpv`, `iina`, `vlc`, `syncplay`, `custom` | Per platform, see [05](05-player.md#which-back-end-a-play-uses) | Only available back ends can be chosen. |
+| `playback.default_backend` | `embedded`, `mpv`, `iina`, `vlc`, `syncplay`, `custom` | Per platform, see [05](05-player.md#which-back-end-a-play-uses) | Only available back ends can be chosen. A stored one that has gone is kept, and the row says which is used instead. |
 | `playback.mode` | `sub`, `dub` | `sub` | Default version for play, search and downloads. |
 | `playback.quality` | `best`, `worst`, `1080`, `720`, `480`, `360` | `best` | |
 | `playback.resume` | `ask`, `always`, `never` | `ask` | |
@@ -66,13 +80,13 @@ Rules for all settings:
 |---|---|---|---|
 | `players.mpv_path` | path or empty | empty | Empty means auto-detected. |
 | `players.mpv_flatpak` | bool | false | Use `flatpak run io.mpv.Mpv` (Linux), also where another mpv is found. Without it, the Flatpak is used only where no other mpv is found; the setting is never written for the user. |
-| `players.mpv_extra_args` | list of strings | `[]` | Added to the external mpv command line, one argument per entry. What Moonreel itself needs wins over them, and an entry that is not an option is left out ([05](05-player.md#starting)). |
+| `players.mpv_extra_args` | list of strings | `[]` | Added to the external mpv command line, one argument per entry. What Moonreel itself needs wins over them. An entry that is not an option is refused, and a stored one is left out ([05](05-player.md#starting)). |
 | `players.iina_path` | path or empty | empty | macOS. |
 | `players.vlc_path` | path or empty | empty | |
 | `players.syncplay_path` | path or empty | empty | |
 | `players.custom_name` | string | `Custom` | Label in "Play with…". |
-| `players.custom_command` | list of strings | `[]` | Program and arguments with placeholders ([05](05-player.md#launch-only-back-ends-vlc-syncplay-custom)). Empty hides the back end. |
-| `players.mpv_key_skip` | mpv key name | `TAB` | Key bound in external mpv for skipping a segment. |
+| `players.custom_command` | list of strings | `[]` | Program and arguments with placeholders ([05](05-player.md#launch-only-back-ends-vlc-syncplay-custom)). The program is a full path or a name on `PATH`. Empty hides the back end. |
+| `players.mpv_key_skip` | mpv key name | `TAB` | Key bound in external mpv for skipping a segment. A key name is one of `mpv --input-keylist`, or one character, with `Shift+`, `Ctrl+`, `Alt+` or `Meta+` before it. |
 | `players.mpv_key_next` | mpv key name | `Shift+n` | Key bound in external mpv for the next episode. |
 | `players.mpv_key_cancel_next` | mpv key name | `ESC` | Bound only while the auto-next countdown is showing, so it does not take the key away from mpv the rest of the time. |
 | `playback.embedded_load_mpv_conf` | bool | false | [G19](17-decisions.md). Warns that a user config can break the in-window player. |

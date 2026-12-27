@@ -1,7 +1,203 @@
 {
   "pages": "Settings pages",
+  "reset": {
+    "open": "Reset this page",
+    "title": "Reset this page?",
+    "players": "The players go back to their defaults. Your extra mpv arguments, your own command and the programs you chose are lost.",
+    "confirm": "Reset"
+  },
+  "general": {
+    "title": "General",
+    "language": {
+      "label": "Language",
+      "system": "Same as the system",
+      "pseudo": "Pseudo-locale"
+    },
+    "theme": {
+      "label": "Theme",
+      "dark": "Dark",
+      "light": "Light",
+      "system": "Same as the system"
+    },
+    "titles": {
+      "label": "Show titles",
+      "help": "Which of its titles a show is listed under.",
+      "english": "English",
+      "romaji": "Romaji",
+      "native": "Native"
+    },
+    "text_size": {
+      "label": "Text size"
+    },
+    "motion": {
+      "label": "Reduce motion",
+      "system": "Same as the system",
+      "on": "On",
+      "off": "Off"
+    },
+    "start": {
+      "label": "Start screen",
+      "help": "Shown from the next start."
+    },
+    "exact": {
+      "label": "Exact match",
+      "help": "Show only titles that are the words you searched for. Each search can change it."
+    },
+    "remember": {
+      "label": "Remember searches",
+      "help": "Searches already kept stay. Clear them on the Privacy page."
+    }
+  },
+  "playback": {
+    "title": "Playback",
+    "player": {
+      "label": "Player",
+      "help": "Only players found on this computer can be chosen. From the next time you press play.",
+      "none": "No video player was found.",
+      "missing": "{{player}} is not available. {{used}} is used instead."
+    },
+    "mode": {
+      "label": "Version"
+    },
+    "quality": {
+      "label": "Quality",
+      "help": "The best one is used where a stream does not have it. From the next time you press play.",
+      "best": "Best",
+      "worst": "Worst",
+      "height": "{{height}}p"
+    },
+    "resume": {
+      "label": "Resume",
+      "help": "For an episode that was left part way.",
+      "ask": "Ask",
+      "always": "Always",
+      "never": "Never"
+    },
+    "threshold": {
+      "label": "Watched after",
+      "help": "How much of an episode marks it as watched."
+    },
+    "auto_next": {
+      "label": "Play the next episode",
+      "help": "Counts down when an episode ends."
+    },
+    "countdown": {
+      "label": "Countdown before the next episode",
+      "seconds_one": "{{count, number}} second",
+      "seconds_other": "{{count, number}} seconds",
+      "none": "No countdown"
+    },
+    "skip_intro": {
+      "label": "Skip intros by themselves"
+    },
+    "skip_outro": {
+      "label": "Skip outros by themselves"
+    },
+    "skip_recap": {
+      "label": "Skip recaps by themselves"
+    },
+    "skip_times": {
+      "label": "Look up skip times",
+      "help": "Asks AniSkip where intros and outros are. Off hides the skip controls. Turned on, it counts from the next episode."
+    },
+    "subtitles": {
+      "label": "Show subtitles",
+      "help": "From the next time you press play."
+    },
+    "subtitle_size": {
+      "label": "Subtitle size",
+      "help": "In mpv, from the next time you press play."
+    },
+    "volume": {
+      "label": "Volume",
+      "help": "From the next time you press play."
+    },
+    "speed": {
+      "label": "Speed",
+      "help": "From the next time you press play."
+    },
+    "remember_speed": {
+      "label": "Remember the speed",
+      "help": "Keeps the speed you play at for next time."
+    }
+  },
+  "players": {
+    "title": "Players",
+    "found": "Players on this computer",
+    "missing": "Not found",
+    "version": "Version {{version}}",
+    "path": {
+      "help": "Empty uses the one that is found. From the next episode.",
+      "chosen": "From the next episode. Chosen: {{path}}",
+      "gone": "The chosen program is not there or does not work. {{path}}",
+      "choose": "Choose…",
+      "clear": "Use the one found",
+      "refused": "That file is not a player Moonreel can use."
+    },
+    "mpv": "mpv program",
+    "vlc": "VLC program",
+    "syncplay": "Syncplay program",
+    "flatpak": {
+      "label": "Use the Flatpak of mpv",
+      "help": "Also where another mpv is installed. From the next episode."
+    },
+    "args": {
+      "label": "Extra mpv arguments",
+      "help": "One option in each field, such as --fs. What Moonreel needs wins over them. From the next episode.",
+      "add": "Add argument",
+      "field": "Argument {{number}}",
+      "remove": "Remove argument {{number}}",
+      "refused": "Each field takes one option that starts with a dash."
+    },
+    "name": {
+      "label": "Name of your own player",
+      "help": "Listed under Play with."
+    },
+    "command": {
+      "label": "Your own command",
+      "help": "The program first, then one argument in each field. {url}, {referer}, {origin}, {audio}, {subtitle}, {title} and {episode} are filled in. Empty hides it. From the next episode.",
+      "add": "Add field",
+      "program": "Program",
+      "field": "Argument {{number}}",
+      "remove_program": "Remove the program",
+      "remove": "Remove argument {{number}}",
+      "refused": "The first field has to name a program that can be run."
+    },
+    "keys": {
+      "help": "A key as mpv names it, such as TAB or Shift+n. From the next time you press play.",
+      "refused": "mpv has no key of that name."
+    },
+    "key_skip": {
+      "label": "Key to skip"
+    },
+    "key_next": {
+      "label": "Key for the next episode"
+    },
+    "key_cancel": {
+      "label": "Key to cancel the countdown"
+    }
+  },
   "library": {
     "title": "Library",
+    "auto_add": {
+      "label": "Add shows to Watching",
+      "help": "When you first finish an episode."
+    },
+    "auto_complete": {
+      "label": "Move finished shows to Completed",
+      "help": "When you watch the last episode of a show that has ended."
+    },
+    "writeback": {
+      "label": "Write to the history of ani-cli",
+      "help": "Edits ani-cli's own history file, so that ani-cli knows what you watched here."
+    },
+    "continue_days": {
+      "label": "Continue watching looks back",
+      "help": "Shows left longer ago are not offered there.",
+      "days_one": "{{count, number}} day",
+      "days_other": "{{count, number}} days"
+    },
+    "actions": "Import and export",
     "anicli": {
       "title": "ani-cli history",
       "body": "Take what ani-cli has played on this computer into your watchlist.",
@@ -32,6 +228,60 @@
       "history_other": "{{count, number}} history entries",
       "hidden_one": "{{count, number}} show removed from Continue watching",
       "hidden_other": "{{count, number}} shows removed from Continue watching"
+    }
+  },
+  "privacy": {
+    "title": "Privacy",
+    "intro": "No account, no telemetry and no crash reports. Moonreel goes online only as this table says, and each address sees your IP address.",
+    "columns": {
+      "host": "Where",
+      "when": "When",
+      "learns": "What it learns"
+    },
+    "table": "Where Moonreel goes online",
+    "source": {
+      "host": "The source site and its video hosts",
+      "when": "Search, episode lists and playing, by the engine and your player",
+      "learns": "What you search for and watch"
+    },
+    "anilist": {
+      "when": "Home, show pages, matching, shows in your library that have no details yet, and Retry while offline",
+      "learns": "The titles and IDs looked up"
+    },
+    "images": {
+      "when": "Posters and banners, which are then kept",
+      "learns": "Which pictures"
+    },
+    "aniskip": {
+      "when": "When an episode starts, unless looking up skip times is off",
+      "learns": "The show’s MyAnimeList ID, the episode and its length"
+    },
+    "trackers": {
+      "when": "Only once you connect that tracker",
+      "learns": "Changes to your list"
+    },
+    "github": {
+      "when": "Update checks and downloads",
+      "learns": "That a copy of Moonreel asked"
+    },
+    "tools": {
+      "host": "Other download hosts, named by the signed list",
+      "when": "Only when you install a tool",
+      "learns": "That a file was downloaded"
+    },
+    "mirror": {
+      "host": "A mirror, if one is built in",
+      "when": "When the first address for updates fails",
+      "learns": "The same as GitHub"
+    },
+    "browser": {
+      "host": "Your browser",
+      "when": "When you open a show’s page there, or sign in",
+      "learns": "Which show, and what you enter there"
+    },
+    "clear": {
+      "label": "History",
+      "help": "Forget what was played, the watched marks or your searches."
     }
   },
   "anicli": {
