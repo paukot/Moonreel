@@ -44,7 +44,7 @@ are in `common.json`. How a lookup names its namespace is i18next API: look it u
 | Name a key for its place and purpose, not its English words | `show.header.continue_episode`, not `continue_ep_n` |
 | Variables use i18next interpolation | `"Continue Ep {{episode}}"` |
 | Plurals use i18next plural suffixes, never string building | `downloads.count_one`, `downloads.count_other`, and the forms each language needs |
-| Never assemble a sentence from fragments | One key for "{{count}} episodes · about {{size}}", not three |
+| Never assemble a sentence from fragments | One key for "{{count}} episodes need about {{size}}", not three |
 | Format units, dates, times and numbers with `Intl` in the active locale. No date library is installed ([19](../../../docs/19-stack.md#frontend)) | `Intl.RelativeTimeFormat` for "in 2 days" |
 | Show titles, episode numbers and anything from AniList or the source are data: never translate them. Which title is shown follows `ui.title_language`, not the UI language | |
 | No text in images or icons | |
