@@ -66,6 +66,10 @@ Known places:
 | yt-dlp, ffmpeg, ffprobe | Homebrew paths on macOS; Scoop and Chocolatey shims on Windows |
 | curl-impersonate | The names ani-cli 5.2.4 looks for: `curl_firefox135`, `curl_chrome136`, `curl_chrome116`, `curl_ff117` |
 
+On Linux, `vlc` and `syncplay` are looked for on `PATH` under those names. VLC is asked its
+version; Syncplay is not, as asking it can open its window. The Flatpak mpv is the last place
+mpv is looked for, and is asked by `flatpak run io.mpv.Mpv --version`.
+
 A macOS app started from Finder does not inherit the shell's `PATH`, so the known places
 matter there.
 

@@ -166,3 +166,50 @@ async fn a_missing_folder_is_not_taken_for_a_missing_tool() {
     fs::remove_file(&parent).unwrap();
     assert_eq!(path_of(&discovery.find(Tool::Mpv).await), mpv);
 }
+
+#[tokio::test]
+async fn the_flatpak_of_mpv_is_asked_through_flatpak() {
+    let root = TempDir::new().unwrap();
+    let answer = r#"[ "$*" = "run io.mpv.Mpv --version" ] && echo mpv v0.42.0-dirty || exit 1"#;
+    let flatpak = program(&root.path().join("bin"), "flatpak", answer);
+
+    let discovery = discovery(&root, &["bin"], &[]);
+
+    let ToolState::Found(found) = discovery.find(Tool::FlatpakMpv).await else {
+        panic!("not found")
+    };
+    assert_eq!(found.path, flatpak);
+    assert_eq!(found.version, Some(Version(0, 42, 0)));
+    // The `mpv` in the Flatpak is no `mpv` of the system.
+    assert_eq!(discovery.find(Tool::Mpv).await, ToolState::Missing);
+}
+
+#[tokio::test]
+async fn flatpak_without_mpv_is_no_mpv() {
+    let root = TempDir::new().unwrap();
+    program(&root.path().join("bin"), "flatpak", "exit 1");
+
+    let state = discovery(&root, &["bin"], &[]).find(Tool::FlatpakMpv).await;
+
+    assert_eq!(state, ToolState::Missing);
+}
+
+#[tokio::test]
+async fn syncplay_is_found_without_being_run_and_vlc_is_asked() {
+    let root = TempDir::new().unwrap();
+    let syncplay = program(&root.path().join("bin"), "syncplay", "exit 1");
+    program(
+        &root.path().join("bin"),
+        "vlc",
+        "echo VLC version 3.0.24 Vetinari",
+    );
+
+    let discovery = discovery(&root, &["bin"], &[]);
+
+    assert_eq!(path_of(&discovery.find(Tool::Syncplay).await), syncplay);
+    assert_eq!(calls(&syncplay), 0);
+    let ToolState::Found(found) = discovery.find(Tool::Vlc).await else {
+        panic!("not found")
+    };
+    assert_eq!(found.version, Some(Version(3, 0, 24)));
+}
