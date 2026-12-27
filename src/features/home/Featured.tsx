@@ -18,6 +18,7 @@ import { ContextMenu } from '../../components/ui/ContextMenu';
 import { IconButton } from '../../components/ui/IconButton';
 import { Menu } from '../../components/ui/Menu';
 import { Skeleton } from '../../components/ui/Skeleton';
+import { Tooltip } from '../../components/ui/Tooltip';
 import { Waiting } from '../../components/Waiting';
 import { useCatalogRefresh } from '../catalog/useCatalogRefresh';
 import { titleLang } from '../show/facts';
@@ -153,9 +154,11 @@ function Spotlight({
             <div className={ROW}>
               <div className={cn(WORDS, 'wrap-anywhere')}>
                 <div className="flex flex-col gap-2">
-                  <h2 id={heading} lang={titleLang(title)} className="line-clamp-2 text-display">
-                    {title}
-                  </h2>
+                  <Tooltip label={title}>
+                    <h2 id={heading} lang={titleLang(title)} className="line-clamp-2 text-display">
+                      {title}
+                    </h2>
+                  </Tooltip>
                   {story && (
                     // AniList writes it in English.
                     <p lang="en" className="line-clamp-2 max-w-prose text-body-lg">
