@@ -22,7 +22,10 @@ export function ListNotice({ status, busy, onRetry }: { status: SetupStatus; bus
   if (list.state !== 'unavailable') return null;
   return (
     <div role="alert" className="flex flex-col items-start gap-2 rounded-md bg-surface-2 p-4 wrap-anywhere">
-      <p>{errorText(list.error).body}</p>
+      {/* The one list serves the engine and the tools, and the host's words speak of the engine. */}
+      <p>
+        {list.error.code === 'updates.manifest_unreachable' ? t('tools.list.unreachable') : errorText(list.error).body}
+      </p>
       <p className="text-text-secondary">{t('tools.list.without')}</p>
       <Button loading={busy} onClick={onRetry}>
         {t('common:retry')}

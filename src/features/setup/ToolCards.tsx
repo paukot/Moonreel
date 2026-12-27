@@ -58,13 +58,7 @@ export function ToolCards({
 
   return (
     <div className="flex flex-col gap-4">
-      <ul className="flex flex-col gap-3">
-        {TOOL_ROWS.map(({ id }) => (
-          <li key={id}>
-            <Card row={id} tools={toolsOf(tools, id)} hasPlayer={hasPlayer} variant={variant} more={more} />
-          </li>
-        ))}
-      </ul>
+      {/* Above the rows: where nothing can be installed here, it is the way on. */}
       <Advice
         isShellMissing={shellMissing}
         isWanted={commandWouldHelp(tools, hasPlayer)}
@@ -72,6 +66,13 @@ export function ToolCards({
         flatpak={status.image_based && !hasPlayer && mpv?.place !== 'found'}
         command={command}
       />
+      <ul className="flex flex-col gap-3">
+        {TOOL_ROWS.map(({ id }) => (
+          <li key={id}>
+            <Card row={id} tools={toolsOf(tools, id)} hasPlayer={hasPlayer} variant={variant} more={more} />
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

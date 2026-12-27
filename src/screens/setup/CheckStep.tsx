@@ -30,7 +30,7 @@ export function CheckStep({
   isLast: boolean;
   isFinishing: boolean;
 }) {
-  const { t } = useTranslation(['setup', 'common', 'errors']);
+  const { t } = useTranslation(['setup', 'engine', 'common', 'errors']);
   const test = useQuery(setupTestQuery);
   const running = test.isFetching;
   const result = running ? undefined : test.data;
@@ -74,8 +74,10 @@ export function CheckStep({
       )}
       {/* There from the start, so that what comes into it is announced. */}
       <div role="status" className="flex flex-col gap-1">
+        {/* The result says it to the eye. */}
         {running && <p className="sr-only">{t('check.running')}</p>}
-        {ok && <p className="text-label">{t('check.works')}</p>}
+        {ok && <p className="sr-only">{t('check.works')}</p>}
+        {result && !ok && <p className="sr-only">{t('engine:test.failed')}</p>}
         {ok && result?.mode === 'fallback' && <p>{t('check.limited')}</p>}
       </div>
       <div className="flex flex-wrap gap-2 empty:hidden">

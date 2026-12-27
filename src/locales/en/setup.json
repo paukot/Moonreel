@@ -112,7 +112,8 @@
       "disabled": "This copy of Moonreel does not download tools.",
       "untrusted": "This version of Moonreel cannot install tools itself. Install them on your system, or choose their files.",
       "loading": "Loading the list of downloads…",
-      "without": "Install the programs yourself, or choose their files."
+      "without": "Install the programs yourself, or choose their files.",
+      "unreachable": "Could not fetch the list of tools. Check your connection."
     },
     "use": {
       "label": "Use it",

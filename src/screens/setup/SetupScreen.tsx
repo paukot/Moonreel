@@ -54,7 +54,9 @@ export function SetupScreen() {
   };
 
   return (
-    <main className="h-dvh overflow-y-auto">
+    // `relative`, so that what is placed for screen readers alone scrolls with it and not the
+    // document under it.
+    <main className="relative h-dvh overflow-y-auto">
       <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col justify-center gap-4 p-6">
         {!settings.data || !record ? (
           settings.error || bootstrap.error ? (

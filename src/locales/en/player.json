@@ -60,7 +60,7 @@
     "start_over": "Start over"
   },
   "install": {
-    "with": "Install one with:",
+    "with": "Install with:",
     "fedora": "ffmpeg may need the RPM Fusion repository.",
     "not_installed": "Install mpv with your system's software manager.",
     "too_old": "The installed mpv is too old. Update it, then try again.",
