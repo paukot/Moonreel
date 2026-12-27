@@ -56,7 +56,9 @@ export function DragHandle({ label, onDrop }: { label: string; onDrop: (insert: 
     const scroller = handle.closest('main');
     if (!at || !scroller) return;
     const { top, bottom } = scroller.getBoundingClientRect();
-    const way = at.y < top + EDGE ? -1 : at.y > bottom - EDGE ? 1 : 0;
+    // The bars lie over the top of the screen, and what is behind them is not seen.
+    const covered = parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0;
+    const way = at.y < top + covered + EDGE ? -1 : at.y > bottom - EDGE ? 1 : 0;
     if (way) {
       scroller.scrollBy?.(0, way * SPEED * (now - last));
       aim(handle);

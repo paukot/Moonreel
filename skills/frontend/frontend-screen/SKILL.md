@@ -102,7 +102,7 @@ When the screen needs a command or event that 03 IPC contract does not list:
 - Register each focusable with the nav manager in `src/nav/`, inside a section with a
   policy: `grid`, `row`, `column` or `trap` (14 Spatial navigation).
 - Back closes the topmost layer; else leaves a text field; else goes back in history; on
-  a root screen it moves focus to the rail (14 Spatial navigation).
+  a page of the top bar it moves focus to its item there (14 Spatial navigation).
 - Shortcuts are the tables in 14 Keyboard shortcuts. Single-letter ones are off while a
   text field has focus.
 - In controller mode the hints in the hint bar change per screen (02 Controller mode).

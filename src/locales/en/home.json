@@ -11,6 +11,7 @@
   "airs": "Ep {{episode}} {{when}}",
   "aired": "Ep {{episode}} aired",
   "waiting": "No date yet",
+  "list": "List",
   "day": "Day of the week",
   "all_days": "All",
   "nothing_airs": "Nothing airs on {{day}}.",

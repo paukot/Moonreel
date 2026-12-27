@@ -153,8 +153,8 @@ over rectangles, so it can be unit-tested without a browser layout.
   | Policy | Behaviour |
   |---|---|
   | `grid` | Free movement in four directions (poster grids) |
-  | `row` | Left and right move inside; up and down leave (Home rails, tab bars) |
-  | `column` | Up and down move inside; left and right leave (rail, lists, settings) |
+  | `row` | Left and right move inside; up and down leave (top bar, Home rails, tab bars) |
+  | `column` | Up and down move inside; left and right leave (lists, settings) |
   | `trap` | Focus cannot leave (dialogs, menus, the on-screen keyboard) |
 
 - Each section remembers its last focused item. Entering a section focuses that item, or
@@ -183,7 +183,8 @@ Given the focused rectangle `F` and a direction:
 - Opening a layer (dialog, menu, drawer) pushes a trap and focuses its primary control;
   closing it restores focus to the opener.
 - **Back** (Escape, controller B, mouse back): close the topmost layer; else leave a text
-  field; else go back in history; on a root screen, move focus to the rail.
+  field; else go back in history; on a page of the top bar, move focus to
+  its item there.
 - Disabled controls are skipped but remain reachable by screen readers. A disabled menu item
   is the exception and is not skipped: it may say why it cannot be picked.
 - On route change, focus goes to the screen's main heading target, then the first
@@ -246,7 +247,7 @@ is that of the step ([02](02-screens-and-flows.md#first-run-setup)).
 | `Enter`, `Space` | Activate |
 | `Escape` | Back (rules above) |
 | `Ctrl+K` or `/` | Focus search |
-| `Ctrl+1` … `Ctrl+5` | Home, Search, Watchlist, Downloads, History. By the physical digit key, whatever the layout writes there, and by the numeric keypad |
+| `Ctrl+1` … `Ctrl+5` | Home, Browse, Watchlist, Downloads, History. By the physical digit key, whatever the layout writes there, and by the numeric keypad |
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` | Next, previous list on the Watchlist |
 | `Ctrl+,` | Settings |
 | `Alt+Left`, `Alt+Right` | History back, forward. Not while a text field has focus: there, Alt (Option on macOS) and the arrows move the caret. Under an open dialog or menu, back closes it and forward does nothing |
@@ -289,14 +290,14 @@ third-party player windows are outside that claim.
 |---|---|---|
 | Contrast | Text 4.5:1; large text and meaningful graphics 3:1 | Token pairs and their measured ratios are listed in `DESIGN.md`; only those pairs may be used for text |
 | Colour alone | Never the only signal | Watched = tick plus dimming; errors = icon plus text; focus = ring, not colour change |
-| Focus | Always visible, at least 2 px, 3:1 against neighbours; never hidden under sticky bars | Focus ring token; nav scroll margin |
+| Focus | Always visible, at least 2 px, 3:1 against neighbours; never hidden under sticky bars | Focus ring token; nav scroll margin; `scroll-padding-top` of the content, as high as what floats over it |
 | Keyboard | Everything operable; no traps except modal layers that Escape closes | Shortcut table; spatial nav rules; tested per screen |
 | Target size | At least 24×24 px (pointer), 48 px tall in controller mode | Component sizes in `DESIGN.md` |
 | Text size | Usable from 90 % to 150 % text scale and at 200 % OS zoom, with no loss of content at 1280×800 | `ui.text_scale`; rem units; checked in the release checklist |
 | Motion | `ui.reduce_motion` (default: follow the OS) removes slides, scales and the focus bump; fades stay under 100 ms | A single CSS switch on the root |
 | Timing | Auto-next can be cancelled, lengthened to 30 s, or turned off; the resume prompt's automatic choice is the non-destructive one; toasts with actions stay 10 s and are also listed in the sync or downloads views | Settings |
 | Names and roles | Native elements first; every icon button has a translated accessible name (`a11y.json`); posters have `alt` = show title; decorative images have empty `alt` | Lint rule; component tests with axe |
-| Structure | One `h1` per screen; landmarks for rail (`nav`), top bar (`banner`), content (`main`); lists are lists | Component tests |
+| Structure | One `h1` per screen; landmarks for the top bar (`banner`, with one `nav` around its pages, search and Settings) and content (`main`); lists are lists | Component tests |
 | Status messages | Toasts, download progress milestones, "Searching…", "3 results" announced through polite live regions; errors through assertive ones | |
 | Dialogs | Focus moves in, is trapped, returns to the opener; labelled by their title | Shared `Dialog` primitive |
 | Player | Controls are real buttons with names and states ("Pause", "Subtitles, on"); the seek bar is a slider with a text value ("12 minutes 4 seconds of 23 minutes 40 seconds"); controls do not auto-hide while a control has keyboard focus or a screen reader is detected by focus pattern | |

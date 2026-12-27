@@ -26,6 +26,7 @@ live in the translation files ([14](14-i18n-and-accessibility.md)).
 |---|---|
 | `/setup` | [First-run setup](#first-run-setup) |
 | `/` | [Home](#home) |
+| `/browse?list=` | [Browse](#browse) |
 | `/search?q=` | [Search](#search) |
 | `/show/:anilistId` | [Show page](#show-page) |
 | `/show/local/:localId` | Show page for an unmatched result |
@@ -42,29 +43,29 @@ from.
 ## App shell
 
 ```
-┌────┬───────────────────────────────────────────────────────────────────────────┐
-│ ☾  │  [ 🔍 Search anime…                         ]        ⟳ sync   ↓ 2   ⚙      │  top bar
-│    ├───────────────────────────────────────────────────────────────────────────┤
-│ ⌂  │  ⚠ The source may have changed. [Check for engine update]            [×]  │  banner slot
-│ 🔍 ├───────────────────────────────────────────────────────────────────────────┤
-│ ☰  │                                                                           │
-│ ↓  │                         screen content                                    │
-│ ◷  │                                                                           │
-│    │                                                                           │
-│    ├───────────────────────────────────────────────────────────────────────────┤
-│ ⚙  │  ▶ Frieren · Episode 7    ────●──────────    ⏮ ⏯ ⏭   12:04 / 23:40    ⤢  │  now-playing bar
-└────┴───────────────────────────────────────────────────────────────────────────┘
- rail
+  ( ☾  [Home]  Browse  Watchlist  Downloads  History )   ( 🔍 Search anime…   ↓ 2   ⚠   ⚙ )   top bar
+  ( ⚠ The source may have changed. [Check for engine update]                         [×] )   banner slot
+
+                               screen content, which scrolls under the bars
+
+┌─────────────────────────────────────────────────────────────────────────────────────────┐
+│  ▶ Frieren   Episode 7    ────●──────────    ⏮ ⏯ ⏭   12:04 / 23:40    ⤢                 │  now-playing bar
+└─────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 | Part | Content | Behaviour |
 |---|---|---|
-| Rail | Home, Search, Watchlist, Downloads, History; Settings at the bottom | 72 px wide with icons and labels under them. The current item has the accent mark. |
-| Top bar | Search field; sync indicator (only when a tracker is connected); downloads indicator (only while a job is unfinished) with the number that wait or run, and another icon when they are paused or need attention; the "Untested engine" chip while an untested script is active ([Engine page](#engine-page)); nothing else | Search field: Enter goes to `/search?q=`; focus shows recent searches. Sync indicator opens the sync status popover. Downloads indicator opens `/downloads/queue`. |
+| Top bar, left | The mark; Home, Browse, Watchlist, Downloads, History | The mark is decoration and leads nowhere. The current page has the accent tint; `/search` counts as Browse. |
+| Top bar, right | Search field; sync indicator (only when a tracker is connected); downloads indicator (only while a job is unfinished) with the number that wait or run, and another icon when they are paused or need attention; the "Untested engine" mark while an untested script is active ([Engine page](#engine-page)); Settings, as an icon; nothing else | Search field: Enter goes to `/search?q=`; focus shows recent searches. Sync indicator opens the sync status popover. Downloads indicator opens `/downloads/queue`. |
 | Banner slot | At most one banner, by priority: data that cannot be used, such as that of a newer version → a warning of the project ([12](12-updates.md#the-manifest)) → engine health → other notices of the project → app update available → tracker needs sign-in → offline | Each has one primary action, at most one secondary text link and, unless it blocks use, a dismiss button. Dismissed banners return when the condition next changes. The one of an app update is not shown on About, which says the same. |
 | Now-playing bar | Shown while a session exists on an **external** back end | See [External playback](#external-playback). |
 | Mini player | Shown instead of the now-playing bar for the **in-window** back end when the user leaves `/watch` while playing | 320×180 tile, bottom right, above content. Play/pause, close, expand. |
 | Toasts | Bottom centre, above the now-playing bar; at most three stacked | 5 s; 10 s when the toast carries an action; errors stay until dismissed. Each may carry one action. |
+
+The two bars and the banner float over the top of the content, which begins below them and
+scrolls under them ([S24](appendix-b-open-spikes.md#s24-a-floating-bar-and-artwork)). Where the
+window, the text size or the language leaves too little room, the bars give way in the order that
+[`DESIGN.md`](../DESIGN.md#components) names; no page and no mark ever loses its name.
 
 The shell hides entirely on `/setup` and on `/watch` (fullscreen or not).
 
@@ -73,7 +74,7 @@ The shell hides entirely on `/setup` and on `/watch` (fullscreen or not).
 Shown when `setup.completed` is false: every address of the app leads to `/setup`, and once
 it is finished `/setup` leads to Home. Where the stored data cannot be read, or cannot be
 changed, there is no setup, because nothing could record it. Four steps, one screen each, with
-no rail, top bar or banners. A step is no address of its own. Back, which is also `Escape`,
+no top bar or banners. A step is no address of its own. Back, which is also `Escape`,
 `Alt+Left` and the mouse's back button, goes to the step before; no other shortcut leads out
 of the setup ([14](14-i18n-and-accessibility.md#keyboard-shortcuts)). Nothing is downloaded
 without a click, and the source is not asked before the notice was accepted and a button was
@@ -192,8 +193,7 @@ leads to Home.
   an empty state, "Search for a show to start", with a button that puts the focus in the
   search field.
 - Each rail scrolls horizontally. The titles of the two rails from AniList link to the
-  full grid, which reuses the Search grid and shows what is cached: 50 shows of the season
-  (`/search?list=season`), 20 that are trending (`?list=trending`).
+  whole list on [Browse](#browse).
 - "Ep N · new": the episode aired after the last watched one was finished. It is judged
   from AniList's stored airing time of the next episode, taking one episode a week, so a
   show that has finished airing never says it. The source is not asked.
@@ -209,6 +209,14 @@ leads to Home.
 - AniList unreachable: one line "Could not load listings" with Retry. A rail shows what
   is cached of it and is left out when there is nothing cached. Continue watching still
   works.
+
+## Browse
+
+The two lists of Home as whole grids, one at a time: `/browse?list=season`, which is also what
+`/browse` shows, and `?list=trending`. A switch at the top changes between them; the choice is in
+the address, so Back from a show finds the list that was open. Both show what is cached: 50 shows
+of the season, 20 that are trending. Cards, menus and states are those of the
+[rails of Home](#home).
 
 ## Search
 
@@ -756,7 +764,7 @@ Active when the last input came from a gamepad, or always when `ui.controller_mo
 `on` (default `auto`; on a Steam Deck in Gaming Mode `auto` starts in controller mode).
 
 - Base text size rises one step; poster cards, rows and buttons use the large sizes in
-  `DESIGN.md`; the rail shows labels.
+  `DESIGN.md`; the top bar gives way as it does elsewhere.
 - The focused element has the thick focus ring and a slight scale.
 - A hint bar replaces the bottom 40 px of the shell:
   `Ⓐ Select   Ⓑ Back   Ⓧ Options   Ⓨ Search   LB/RB Tabs`. Hints change per screen.

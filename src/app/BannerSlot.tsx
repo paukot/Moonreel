@@ -35,7 +35,11 @@ export function BannerSlot() {
   useTranslation(['errors', 'notices']);
   // A banner's buttons go with it, however it went, and the focus one had goes to the heading.
   const holding = useFocusAfter(() => document.querySelector<HTMLElement>('h1'));
-  return <div {...holding}>{useBanner()}</div>;
+  return (
+    <div {...holding} className="pointer-events-auto empty:hidden">
+      {useBanner()}
+    </div>
+  );
 }
 
 function useBanner(): ReactNode {

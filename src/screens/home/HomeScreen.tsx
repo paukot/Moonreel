@@ -103,7 +103,7 @@ export function HomeScreen() {
         <Rail
           id="season"
           title={t('season')}
-          to="/search?list=season"
+          to="/browse?list=season"
           items={onDay}
           keyOf={byId}
           empty={day === 'all' ? undefined : t('nothing_airs', { day: weekday(Number(day), 'long', i18n.language) })}
@@ -127,7 +127,7 @@ export function HomeScreen() {
         t('trending'),
         'trending',
         trending,
-        <Rail id="trending" title={t('trending')} to="/search?list=trending" items={trending} keyOf={byId}>
+        <Rail id="trending" title={t('trending')} to="/browse?list=trending" items={trending} keyOf={byId}>
           {(info) => <ShowItem id={info.anilist_id} info={info} facts={facts.trending(info)} />}
         </Rail>,
       )}

@@ -60,7 +60,7 @@ export function SearchField({
       </span>
       <Autocomplete.Portal>
         <Autocomplete.Positioner sideOffset={4} align="start">
-          <Autocomplete.Popup className="max-h-(--available-height) w-(--anchor-width) overflow-y-auto rounded-lg bg-surface-4 p-1 shadow-raised light:border light:border-border">
+          <Autocomplete.Popup className="max-h-(--available-height) w-(--anchor-width) min-w-80 overflow-y-auto rounded-lg bg-surface-4 p-1 shadow-raised light:border light:border-border">
             <p aria-hidden="true" className="px-3 py-1 text-caption text-text-muted">
               {suggestionsLabel}
             </p>

@@ -429,7 +429,7 @@ it('leaves the focus where the user has taken it', async () => {
   press('Next episode').focus();
   // Nothing in this state takes the focus, so the bar still waits to give it back.
   await tell({ state: 'error', error: { code: 'player.stream_failed', retryable: true } });
-  const elsewhere = screen.getByRole('link', { name: 'Search' });
+  const elsewhere = screen.getByRole('link', { name: 'Browse' });
   elsewhere.focus();
   elsewhere.blur();
 

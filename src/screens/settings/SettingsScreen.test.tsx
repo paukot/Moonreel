@@ -43,8 +43,8 @@ it('names the settings, the page that is open and its three actions', async () =
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Settings');
   const pages = screen.getByRole('navigation', { name: 'Settings pages' });
   expect(within(pages).getByRole('link', { name: 'Library' }).getAttribute('aria-current')).toBe('page');
-  const rail = screen.getByRole('navigation', { name: 'Main' });
-  expect(within(rail).getByRole('link', { name: 'Settings' }).getAttribute('aria-current')).toBe('page');
+  const bar = screen.getByRole('navigation', { name: 'Main' });
+  expect(within(bar).getByRole('link', { name: 'Settings' }).getAttribute('aria-current')).toBe('page');
   for (const name of ['Import history…', 'Export…', 'Import…']) screen.getByRole('button', { name });
   await expectAccessible();
 });
@@ -56,7 +56,7 @@ it.each(['/settings', '/settings/nonsense'])('shows the General page at %s', asy
   expect(router.state.location.pathname).toBe('/settings/general');
 });
 
-it('opens with Ctrl and comma, and Escape there goes to the rail', async () => {
+it('opens with Ctrl and comma, and Escape there goes to the bar', async () => {
   const user = userEvent.setup();
   open(undefined, {}, '/history');
   await screen.findByRole('heading', { level: 1, name: 'History' });
@@ -65,8 +65,8 @@ it('opens with Ctrl and comma, and Escape there goes to the rail', async () => {
   await screen.findByRole('switch', { name: 'Exact match' });
   await user.keyboard('{Escape}');
 
-  const rail = screen.getByRole('navigation', { name: 'Main' });
-  expect(document.activeElement).toBe(within(rail).getByRole('link', { name: 'Settings' }));
+  const bar = screen.getByRole('navigation', { name: 'Main' });
+  expect(document.activeElement).toBe(within(bar).getByRole('link', { name: 'Settings' }));
 });
 
 it('says where an export went, and nothing when no file was chosen', async () => {

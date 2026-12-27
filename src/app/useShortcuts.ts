@@ -9,7 +9,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { commands } from '../api/commands';
 import { toggleFullscreen } from '../api/window';
 import { settingsWritten } from './queries';
-import { onRail } from './rail';
+import { onPage } from './pages';
 import { focusSearch } from './search';
 import { SETUP_PAGE } from './SetupGate';
 
@@ -39,10 +39,10 @@ const HISTORY_KEYS = new Map([
 const digit = ({ code, key }: KeyboardEvent) =>
   /^Digit[1-9]$/.test(code) || code === `Numpad${key}` ? code.slice(-1) : undefined;
 
-/** The screens of Ctrl and a number: those of the rail in docs/02. */
+/** The screens of Ctrl and a number: the pages of the top bar. */
 const NUMBERED = new Map([
   ['1', '/'],
-  ['2', '/search'],
+  ['2', '/browse'],
   ['3', '/watchlist'],
   // The queue itself: its own address takes its own place when it is open already.
   ['4', '/downloads/queue'],
@@ -131,7 +131,7 @@ export function useShortcuts(): void {
       } else if (event.key === 'Escape') {
         event.preventDefault();
         if (typing) event.target.blur();
-        else if (onRail(pathname)) {
+        else if (onPage(pathname)) {
           document.querySelector<HTMLElement>('nav a[aria-current="page"]')?.focus();
         } else void navigate(-1);
       }

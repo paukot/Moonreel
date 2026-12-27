@@ -26,7 +26,10 @@ export function Banner({
   const { t } = useTranslation('a11y');
   const { Icon, colour, role } = levels[level];
   return (
-    <div role={role} className="flex min-h-10 items-center gap-3 bg-surface-2 px-4 py-2 text-body text-text">
+    <div
+      role={role}
+      className="flex min-h-10 items-center gap-3 rounded-lg bg-surface-2 px-4 py-2 text-body text-text shadow-raised light:border light:border-border"
+    >
       <Icon className={colour} />
       <p className="min-w-0 flex-1 wrap-anywhere">{children}</p>
       {action}

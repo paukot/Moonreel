@@ -137,14 +137,14 @@ it('leaves Escape to an input method that is composing, which cancels its own te
   expect(document.activeElement).toBe(search());
 });
 
-it('goes to the screens of the rail on Ctrl and their number', async () => {
+it('goes to the pages of the bar on Ctrl and their number', async () => {
   const user = userEvent.setup();
   const router = await openOver('/history', 'History');
 
   await user.keyboard('{Control>}1{/Control}');
   await waitFor(() => expect(router.state.location.pathname).toBe('/'));
   await user.keyboard('{Control>}2{/Control}');
-  await waitFor(() => expect(router.state.location.pathname).toBe('/search'));
+  await waitFor(() => expect(router.state.location.pathname).toBe('/browse'));
   await user.keyboard('{Control>}3{/Control}');
   await waitFor(() => expect(router.state.location.pathname).toBe('/watchlist'));
   await user.keyboard('{Control>}5{/Control}');
@@ -179,7 +179,7 @@ it('takes the digits by where the key is, on a layout that writes something else
   fireEvent.keyDown(document.body, { key: '&', code: 'Digit1', ctrlKey: true });
   await heading('Home');
   fireEvent.keyDown(document.body, { key: 'é', code: 'Digit2', ctrlKey: true });
-  await heading('Search');
+  await heading('Browse');
   fireEvent.keyDown(document.body, { key: '1', code: 'Numpad1', ctrlKey: true });
   await heading('Home');
   // Without Num Lock the keypad's 2 is an arrow.

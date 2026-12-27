@@ -263,7 +263,9 @@ it('leads from a rail title to the whole list', async () => {
   await user.click(await screen.findByRole('link', { name: 'Trending now' }));
 
   await waitFor(() => expect(router.state.location.search).toBe('?list=trending'));
-  expect(await screen.findByRole('heading', { level: 1, name: 'Trending now' })).toBeTruthy();
+  expect(router.state.location.pathname).toBe('/browse');
+  expect(await screen.findByRole('heading', { level: 1, name: 'Browse' })).toBeTruthy();
+  expect(screen.getByRole('tab', { name: 'Trending now' }).getAttribute('aria-selected')).toBe('true');
   await expectAccessible();
 });
 
@@ -381,31 +383,6 @@ it('does not scroll the page when the heading takes the focus of a card that wen
   await act(() => emit('moonreel://library/changed', { anilist_id: 1 }));
 
   await waitFor(() => expect(focus).toHaveBeenCalledWith({ preventScroll: true }));
-});
-
-it('keeps the shape of a whole list while it is read, and says what is waited for', async () => {
-  vi.useFakeTimers();
-  const { answers } = scenario(['slow']);
-  installMocks(answers);
-  openApp('/search?list=season');
-
-  await act(() => vi.advanceTimersByTimeAsync(8000));
-
-  expect(screen.getByRole('heading', { level: 1, name: 'Airing this season' })).toBeTruthy();
-  expect(screen.getByText('Asking AniList…')).toBeTruthy();
-  vi.useRealTimers();
-  await expectAccessible();
-});
-
-it('says why a whole list is not there, and offers to ask again', async () => {
-  const { answers } = scenario(['listings-fail']);
-  installMocks(answers);
-  openApp('/search?list=season');
-
-  expect(await screen.findByText('Could not load listings.')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
-  expect(screen.queryByRole('list', { name: 'Airing this season' })).toBeNull();
-  await expectAccessible();
 });
 
 it('gives the focus back to the card whose download question is closed', async () => {

@@ -289,7 +289,7 @@ of its own without a network, and presses and reads through `WebKitWebDriver`.
 | Download two episodes | Files exist with the expected names; Library tab lists them; offline play uses the file |
 | Engine failure and pack update | Banner appears after scripted failures; a pack from a locally signed test manifest installs and clears it |
 | Tracker connect and sync | Mock AniList receives the expected mutations |
-| Keyboard-only walk | Every rail item reachable; player controls operable |
+| Keyboard-only walk | Every item of the top bar reachable; player controls operable |
 
 Whether `tauri-driver` is stable enough on CI is spike S23; if not, these become scripted
 manual checks and the same flows are covered at the Rust integration level in `src-tauri/tests/`.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The routes of docs/02-screens-and-flows.md.
 import { Navigate, type RouteObject } from 'react-router';
+import { BrowseScreen } from '../screens/browse/BrowseScreen';
 import { HistoryScreen } from '../screens/history/HistoryScreen';
 import { HomeScreen } from '../screens/home/HomeScreen';
 import { DownloadsScreen } from '../screens/downloads/DownloadsScreen';
@@ -41,6 +42,7 @@ export const routes: RouteObject[] = [
         Component: Shell,
         children: [
           { index: true, Component: HomeScreen, ErrorBoundary: ScreenError },
+          screen('browse', BrowseScreen),
           screen('search', SearchScreen),
           screen('show/:anilistId', ShowScreen),
           screen('show/local/:localId', ShowScreen),

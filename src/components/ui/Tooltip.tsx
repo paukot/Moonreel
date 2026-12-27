@@ -13,9 +13,18 @@ export function TooltipProvider({ children }: { children: ReactNode }) {
  * Text that shows beside its trigger. It is seen, not read out: a trigger without text of
  * its own needs `aria-label` too.
  */
-export function Tooltip({ label, children }: { label: string; children: ReactElement }) {
+export function Tooltip({
+  label,
+  disabled,
+  children,
+}: {
+  label: string;
+  /** While the trigger shows the same words itself. */
+  disabled?: boolean;
+  children: ReactElement;
+}) {
   return (
-    <BaseTooltip.Root>
+    <BaseTooltip.Root disabled={disabled}>
       <BaseTooltip.Trigger render={children} />
       <BaseTooltip.Portal>
         <BaseTooltip.Positioner sideOffset={8}>
