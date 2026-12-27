@@ -14,7 +14,7 @@ use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref, StreamLi
 use moonreel_engine::{Engine, EngineError, link_choice};
 use moonreel_storage::settings::SettingsStore;
 use moonreel_tools::discovery::{self, Discovery};
-use moonreel_tools::process::{Arg, Process, Processes, Program};
+use moonreel_tools::process::{Arg, Process, ProcessError, Processes, Program};
 use tokio::fs;
 use tokio::io::AsyncReadExt;
 use tokio::sync::oneshot;
@@ -259,7 +259,7 @@ impl Worker {
     }
 
     async fn find(&self, tool: discovery::Tool) -> Option<PathBuf> {
-        self.parts.discovery.find(tool).await.path().cloned()
+        self.parts.discovery.look(tool).await.path().cloned()
     }
 
     /// Asks the engine, every time: an address is good for a while only.
@@ -472,6 +472,10 @@ impl Worker {
     ) -> Result<Watched, End> {
         let lock = run.parts.lock().map_err(|error| run.broken(&error))?;
         let watched = watch(&self.parts.processes, program, lock, run.stop, on_line).await;
+        if let Err(ProcessError::Start { .. }) = &watched {
+            // Another copy may do better the next time.
+            self.parts.discovery.forget(discovered(tool)).await;
+        }
         watched.map_err(|error| {
             if run.stop.is_cancelled() {
                 return End::Stopped;
@@ -510,6 +514,13 @@ impl Worker {
                 false
             }
         }
+    }
+}
+
+fn discovered(tool: Tool) -> discovery::Tool {
+    match tool {
+        Tool::YtDlp => discovery::Tool::YtDlp,
+        Tool::Ffmpeg => discovery::Tool::Ffmpeg,
     }
 }
 

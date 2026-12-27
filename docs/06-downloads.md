@@ -95,7 +95,9 @@ pub struct DownloadJob {
 ### 1. Before starting
 
 - **Tools:** yt-dlp and ffmpeg must be known to `tools`. Missing ffmpeg is fatal for the
-  job (`downloads.tool_missing`); missing yt-dlp only removes the preferred path. The oldest
+  job (`downloads.tool_missing`); missing yt-dlp only removes the preferred path. One that was
+  missing is looked for again at each start of a job, and one that could not be started at the
+  next: it may have been installed since. The oldest
   versions are yt-dlp 2024.01.01 and ffmpeg 5.0.
 - **Disk space:** free space on the target volume must be at least
   `downloads.min_free_space` (default 2 GB) plus an estimate for this job (height-based:

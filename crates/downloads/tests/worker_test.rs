@@ -142,16 +142,13 @@ impl Stage {
         let root = TempDir::new().unwrap();
         let bin = root.path().join("bin");
         fs::create_dir(&bin).unwrap();
-        for tool in tools {
-            symlink(env!("CARGO_BIN_EXE_fake-download-tool"), bin.join(tool)).unwrap();
-        }
         let database = Database::open(&root.path().join("test.db")).await.unwrap();
         let defaults = SettingsDefaults {
             downloads_folder: root.path().join("videos").to_string_lossy().into_owned(),
             pre_release: false,
         };
         let settings = SettingsStore::load(database.clone(), defaults).await;
-        Self {
+        let stage = Self {
             engine: Arc::default(),
             database,
             settings: Arc::new(settings.unwrap()),
@@ -161,7 +158,14 @@ impl Stage {
                 scratch: root.path().join("scratch"),
             },
             root,
-        }
+        };
+        tools.iter().for_each(|tool| stage.install(tool));
+        stage
+    }
+
+    fn install(&self, tool: &str) {
+        let place = self.root.path().join("bin").join(tool);
+        symlink(env!("CARGO_BIN_EXE_fake-download-tool"), place).unwrap();
     }
 
     fn finds(&self, episode: &str, links: impl IntoIterator<Item = StreamLink>) {
@@ -486,6 +490,39 @@ async fn ffmpeg_does_it_alone_without_yt_dlp_but_nothing_goes_without_ffmpeg() {
     let (outcome, _) = stage.run(&stage.worker().await).await;
     assert_eq!(code(&outcome), "downloads.tool_missing");
     assert_eq!(stage.engine.resolves.load(Ordering::Relaxed), 0);
+}
+
+#[tokio::test]
+async fn a_tool_that_was_missing_is_looked_for_again() {
+    let stage = Stage::new(&[]).await;
+    let worker = stage.worker().await;
+    let (outcome, _) = stage.run(&worker).await;
+    assert_eq!(code(&outcome), "downloads.tool_missing");
+
+    for tool in ["ffmpeg", "yt-dlp"] {
+        stage.install(tool);
+        let (outcome, _) = stage.run(&worker).await;
+        assert!(matches!(outcome, Outcome::Downloaded { .. }), "{outcome:?}");
+        assert_eq!(stage.calls()[0][0], tool);
+        fs::remove_file(stage.root.path().join("calls.log")).unwrap();
+        fs::remove_dir_all(stage.folder()).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_tool_that_could_not_be_started_is_looked_for_again() {
+    let stage = Stage::new(&["yt-dlp", "ffmpeg"]).await;
+    let worker = stage.worker().await;
+    // Still there, but no program any more.
+    let ytdlp = stage.root.path().join("bin/yt-dlp");
+    fs::remove_file(&ytdlp).unwrap();
+    fs::write(&ytdlp, "").unwrap();
+    let (outcome, _) = stage.run(&worker).await;
+    assert_eq!(code(&outcome), "downloads.tool_missing");
+
+    let (outcome, _) = stage.run(&worker).await;
+    assert!(matches!(outcome, Outcome::Downloaded { .. }), "{outcome:?}");
+    assert_eq!(stage.calls()[0][0], "ffmpeg");
 }
 
 #[tokio::test]

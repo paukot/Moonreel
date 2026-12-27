@@ -76,16 +76,6 @@ impl Launched {
     }
 }
 
-/// Where `tool` is, looking once more where it was not: it may have been installed since.
-pub(crate) async fn look(discovery: &Discovery, tool: Tool) -> ToolState {
-    let state = discovery.find(tool).await;
-    if state.path().is_some() {
-        return state;
-    }
-    discovery.forget(tool).await;
-    discovery.find(tool).await
-}
-
 impl LaunchOnly {
     /// `backend` is one of `vlc`, `syncplay` and `custom`.
     pub fn new(backend: Backend, parts: Arc<LaunchOnlyParts>) -> Self {
@@ -108,7 +98,7 @@ impl LaunchOnly {
     async fn program(&self, media: &Media) -> Result<Program, PortError> {
         let (program, args) = match self.tool() {
             Some(tool) => {
-                let state = look(&self.parts.discovery, tool).await;
+                let state = self.parts.discovery.look(tool).await;
                 let Some(path) = state.path() else {
                     return Err(PortError("the player is not installed".into()));
                 };
@@ -180,7 +170,7 @@ impl PlayerPort for LaunchOnly {
 
     async fn info(&self) -> BackendInfo {
         let (path, version) = match self.tool() {
-            Some(tool) => match look(&self.parts.discovery, tool).await {
+            Some(tool) => match self.parts.discovery.look(tool).await {
                 ToolState::Found(found) => (Some(found.path), found.version),
                 ToolState::TooOld { .. } | ToolState::Missing => (None, None),
             },

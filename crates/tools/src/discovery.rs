@@ -207,6 +207,17 @@ impl Discovery {
         found
     }
 
+    /// As [`Self::find`], but looks once more where the tool was not: it may have been installed
+    /// since.
+    pub async fn look(&self, tool: Tool) -> ToolState {
+        let state = self.find(tool).await;
+        if state.path().is_some() {
+            return state;
+        }
+        self.forget(tool).await;
+        self.find(tool).await
+    }
+
     /// Takes the paths from the settings. A new one makes every answer an old one.
     pub async fn set_user_paths(&self, user_paths: HashMap<Tool, PathBuf>) {
         if self.state.lock().await.user_paths != user_paths {
