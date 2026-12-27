@@ -271,12 +271,12 @@
     },
     "tools": {
       "host": "Other download hosts, named by the signed list",
-      "when": "When you install a tool, and when an engine update cannot be had from GitHub. Engine updates install by themselves unless you turn that off",
+      "when": "When you install a tool, and when an engine version cannot be had from GitHub. Newer versions install by themselves unless you turn that off. A pinned version with missing or damaged files is still downloaded again, and an untested one still replaced",
       "learns": "That a file was downloaded"
     },
     "mirror": {
       "host": "A mirror, if one is built in",
-      "when": "When the first address for updates fails, and when you check for updates yourself",
+      "when": "When the first address for updates fails, and when you check for updates, install an engine version or go back to the newest one",
       "learns": "The same as GitHub"
     },
     "browser": {
