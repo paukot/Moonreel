@@ -69,8 +69,10 @@ export function EnginePage() {
   }
   return (
     <Waiting on="computer">
-      <Skeleton className="h-48 w-full rounded-lg" />
-      <Skeleton className="h-32 w-full rounded-lg" />
+      <div className="flex flex-col gap-8">
+        <Skeleton className="h-48 w-full rounded-lg" />
+        <Skeleton className="h-32 w-full rounded-lg" />
+      </div>
     </Waiting>
   );
 }

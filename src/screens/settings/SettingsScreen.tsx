@@ -121,7 +121,10 @@ export function SettingsScreen() {
             )}
           </div>
           {settings.data ? (
-            <open.Content key={resets} />
+            // Further apart than a heading is from its card (DESIGN.md, Layout).
+            <div className="flex flex-col gap-8">
+              <open.Content key={resets} />
+            </div>
           ) : error ? (
             <div {...holding}>
               <LoadError error={error} busy={settings.isFetching} onAction={() => void settings.refetch()} />

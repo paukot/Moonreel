@@ -21,7 +21,7 @@ export function ToolsPage() {
   // A box with Retry goes once what it asked for is there.
   const holding = useFocusAfter(() => check.current);
   const held = (content: ReactNode) => (
-    <div className="contents" {...holding}>
+    <div className="flex flex-col gap-4" {...holding}>
       {content}
     </div>
   );

@@ -493,7 +493,8 @@ Rules:
   fade at the cut edge. 32 px between rails.
 - **Lists:** rows 44 px tall (56 px in controller mode), 12 px inner padding.
 - **Settings:** the pages are listed at the left in groups, each under a `caption` in
-  `text-muted`; beside the list stands a column of setting groups, at most 768 px wide.
+  `text-muted`; beside the list stands a column of setting groups, at most 768 px wide, 32 px
+  apart, so that a heading stands clearly nearer to its own card than to the one above.
 - **Dialogs:** 480 px wide (640 px for the two-column conflict dialog and the log viewer),
   centred, at most 80 % of the window height with an inner scroll.
 - **Density:** one density. Controller mode is the only size change.
