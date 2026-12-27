@@ -92,8 +92,9 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
   const dubMissing = useShowStore((store) => store.dubMissing[wanted ? showKey(wanted) : key]);
 
   const catalog = useQuery({ ...catalogQuery(wanted ?? asked.show), enabled: wanted !== undefined });
+  const episodesAsked = episodesKey(wanted ?? asked.show, mode, scope);
   const episodes = useQuery({
-    queryKey: episodesKey(wanted ?? asked.show, mode, scope),
+    queryKey: episodesAsked,
     queryFn: () => commands.engine_episodes(wanted!, mode, { byUser: true }),
     enabled: wanted !== undefined && settings !== undefined && !status.isPending,
   });
@@ -119,7 +120,7 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
   // A failure stays, with its Retry, while it is asked for again.
   const identifyError = useHeldError(identify);
   const catalogError = useHeldError(catalog);
-  const episodesError = useHeldError(episodes, `${mode} ${scope}`);
+  const episodesError = useHeldError(episodes, JSON.stringify(episodesAsked));
   const filesError = useHeldError(files);
   const jobsError = useHeldError(jobs);
   const inside = useRef<HTMLDivElement>(null);

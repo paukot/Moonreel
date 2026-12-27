@@ -273,6 +273,30 @@ it.each([
   expect(document.activeElement).toBe(retry);
 });
 
+it('keeps Retry when the other version is chosen while one list, for both, is asked again', async () => {
+  let asks = 0;
+  const episodes = () =>
+    ++asks === 1 ? Promise.reject({ code: 'storage.io', retryable: false }) : new Promise(() => {});
+  // The mocks' engine lists the same episodes for both versions.
+  installMocks({ ...downloadsMock([], { files: [] }), engine_episodes: episodes });
+  const user = userEvent.setup();
+  openApp('/history');
+  await screen.findByRole('heading', { name: 'History' });
+  show('The Lantern Keeper', { anilist: 1 });
+  const dialog = within(await screen.findByRole('dialog', { name: NAME }));
+  const retry = await dialog.findByRole('button', { name: 'Retry' });
+  await user.click(retry);
+  await waitFor(() => expect(asks).toBe(2));
+
+  const dub = dialog.getByRole('radio', { name: 'Dub' });
+  await user.click(dub);
+
+  expect(dialog.getByRole('button', { name: /Retry/ })).toBe(retry);
+  expect(dialog.getByRole('radio', { name: 'Dub' })).toBe(dub);
+  expect(document.activeElement).toBe(dub);
+  expect(asks).toBe(2);
+});
+
 it('gives the focus to the form when a Retry works', async () => {
   const host = downloadsMock([], { files: [] });
   let broken = true;
