@@ -133,7 +133,7 @@ function Answers({ job, onAsk }: { job: DownloadJob; onAsk: (question: Question)
               <Button onClick={() => send(target, 'use_sub')}>{t('action.use_sub')}</Button>
             )}
             {code === 'downloads.proxy_unsupported' && (
-              <Link to="/settings/general" className="self-center text-label text-accent underline">
+              <Link to="/settings/advanced" className="self-center text-label text-accent underline">
                 {t('queue.open_settings')}
               </Link>
             )}
