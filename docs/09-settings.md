@@ -188,7 +188,7 @@ Stored in the same table, never shown as controls.
 | `updates.last_app_check` | Timestamp |
 | `catalog.home_cache` | Cached Home rails with timestamps |
 | `downloads.queue_paused` | Queue-wide pause state |
-| `downloads.last_rescan` | When the folder was last looked through for files that are gone ([06](06-downloads.md#library-view)) |
+| `downloads.last_rescan` | When the folder was last looked through for files that are gone ([06](06-downloads.md#the-offline-library)) |
 
 Window size and position are not stored here: `tauri-plugin-window-state` keeps them in a
 file of its own ([19](19-stack.md#rust)).

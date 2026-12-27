@@ -5,18 +5,22 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use moonreel_common::error::CommandError;
 use moonreel_downloads::drivers::env::ToolEnv;
 use moonreel_downloads::{
-    DownloadEvent, Downloads, DownloadsParts, ShowNames, StoredJobs, SystemDisk, Worker,
-    WorkerParts,
+    DownloadEvent, DownloadItem, Downloads, DownloadsParts, Estimate, Files, ShowNames, StoredJobs,
+    SystemDisk, Trash, Worker, WorkerParts, missing_tool,
 };
 use moonreel_engine::service::EngineService;
 use moonreel_storage::Database;
 use moonreel_storage::settings::SettingsStore;
 use moonreel_tools::discovery::Discovery;
+use moonreel_tools::distro;
 use moonreel_tools::process::Processes;
+use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc;
+use ts_rs::TS;
 
 use crate::desktop::DesktopTrash;
 use crate::engine::inherited;
@@ -39,8 +43,39 @@ pub struct Modules {
     pub names: Arc<dyn ShowNames>,
 }
 
+/// What the page is told before it adds anything.
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct DownloadEstimate {
+    #[serde(flatten)]
+    #[ts(flatten)]
+    room: Estimate,
+    /// `downloads.tool_missing`, with the command that installs it where there is one.
+    tools_missing: Option<CommandError>,
+}
+
+pub async fn estimate(
+    downloads: &Downloads,
+    discovery: &Discovery,
+    items: &[DownloadItem],
+) -> DownloadEstimate {
+    let mut tools_missing = missing_tool(discovery).await.map(CommandError::from);
+    if tools_missing.is_some()
+        && let Some(install) = distro::install_command().await
+    {
+        tools_missing = tools_missing.map(|error| {
+            let error = error.with_param("command", install.command);
+            error.with_param("family", install.family)
+        });
+    }
+    DownloadEstimate {
+        room: downloads.estimate(items).await,
+        tools_missing,
+    }
+}
+
 /// Needs a runtime. No job starts before the queue is told to begin.
-pub fn start(modules: Modules, places: Places) -> (Downloads, Events) {
+pub fn start(modules: Modules, places: Places) -> (Downloads, Files, Events) {
     let Modules {
         engine,
         discovery,
@@ -49,6 +84,15 @@ pub fn start(modules: Modules, places: Places) -> (Downloads, Events) {
         settings,
         names,
     } = modules;
+    let (told, events) = mpsc::unbounded_channel();
+    let trash: Arc<dyn Trash> = Arc::new(DesktopTrash);
+    let files = Files {
+        database: database.clone(),
+        settings: settings.clone(),
+        names: names.clone(),
+        trash: trash.clone(),
+        events: told.clone(),
+    };
     let store = Arc::new(StoredJobs {
         database,
         settings: settings.clone(),
@@ -64,17 +108,16 @@ pub fn start(modules: Modules, places: Places) -> (Downloads, Events) {
             home: places.home,
             scratch: places.scratch,
         },
-        trash: Arc::new(DesktopTrash),
+        trash,
     }));
-    let (events, told) = mpsc::unbounded_channel();
     let downloads = Downloads::new(DownloadsParts {
         store,
         runner,
         names,
         disk: Arc::new(SystemDisk),
-        events,
+        events: told,
     });
-    (downloads, told)
+    (downloads, files, events)
 }
 
 /// The events of the downloads (docs/03-architecture.md, Events).

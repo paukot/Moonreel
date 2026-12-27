@@ -7,7 +7,7 @@ use std::time::Duration;
 use moonreel_catalog::Catalog;
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::AnilistId;
-use moonreel_downloads::Downloads;
+use moonreel_downloads::{Downloads, Files};
 use moonreel_engine::service::EngineService;
 use moonreel_engine::{Engine, EngineError, EngineStatus};
 use moonreel_player::Player;
@@ -52,6 +52,7 @@ struct Services {
     discovery: Arc<Discovery>,
     player: Arc<Player>,
     downloads: Arc<Downloads>,
+    files: Arc<Files>,
     identity: Arc<Identity>,
 }
 
@@ -188,7 +189,7 @@ impl AppState {
             settings: settings.clone(),
             names: identity.clone(),
         };
-        let (downloads, downloads_told) = downloads::start(modules, for_downloads);
+        let (downloads, files, downloads_told) = downloads::start(modules, for_downloads);
         let downloads = Arc::new(downloads);
         let modules = player::Modules {
             engine: engine.clone(),
@@ -207,6 +208,7 @@ impl AppState {
             discovery,
             player,
             downloads,
+            files: Arc::new(files),
             identity,
         };
         let told = Told {
@@ -236,6 +238,11 @@ impl AppState {
 
     pub fn downloads(&self) -> Result<&Downloads, CommandError> {
         Ok(&self.running()?.downloads)
+    }
+
+    /// The downloaded files.
+    pub fn files(&self) -> Result<&Arc<Files>, CommandError> {
+        Ok(&self.running()?.files)
     }
 
     /// What was watched of `show`, or of every show, has been forgotten. A session that plays

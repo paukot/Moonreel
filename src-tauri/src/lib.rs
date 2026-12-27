@@ -65,10 +65,17 @@ pub fn run() -> tauri::Result<()> {
             commands::catalog::catalog_search_metadata,
             commands::catalog::catalog_check_connection,
             commands::catalog::catalog_show,
+            commands::downloads::downloads_clean_missing,
             commands::downloads::downloads_command,
+            commands::downloads::downloads_delete_file,
             commands::downloads::downloads_enqueue,
+            commands::downloads::downloads_estimate,
+            commands::downloads::downloads_files,
             commands::downloads::downloads_list,
             commands::downloads::downloads_reorder,
+            commands::downloads::downloads_rescan,
+            commands::downloads::downloads_reveal_file,
+            commands::downloads::downloads_template_example,
             commands::engine::engine_episodes,
             commands::engine::engine_search,
             commands::engine::engine_self_test,
@@ -204,6 +211,10 @@ fn start(app: &mut App) -> tauri::Result<()> {
     // The last of the start-up order, so that the window is not kept waiting by it.
     if let Ok(downloads) = state.downloads() {
         downloads.begin();
+    }
+    if let Ok(files) = state.files() {
+        let files = files.clone();
+        tauri::async_runtime::spawn(async move { files.rescan_when_due().await });
     }
     Ok(())
 }

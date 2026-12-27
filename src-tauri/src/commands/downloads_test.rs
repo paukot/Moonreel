@@ -33,3 +33,25 @@ fn a_download_is_still_there_after_a_restart() {
     assert_eq!(list.jobs[0].episode, EpisodeNumber("2".into()));
     block_on(state.close());
 }
+
+/// The host is asked how much room there is, and what is missing.
+#[test]
+fn an_estimate_names_the_tool_without_which_nothing_works() {
+    let host = Host::new();
+    let state = host.start_with_services();
+    let item = DownloadItem {
+        anilist_id: AnilistId(7),
+        episode: EpisodeNumber("2".into()),
+        mode: Mode::Sub,
+        quality: QualityPref::Height(720),
+        subtitles: SubtitleHandling::Embed,
+    };
+    let (downloads, discovery) = (state.downloads().unwrap(), state.discovery().unwrap());
+    let found = block_on(crate::downloads::estimate(downloads, discovery, &[item]));
+    let found = serde_json::to_value(found).unwrap();
+    assert_eq!(found["needed_bytes"], 320_000_000);
+    assert!(found["free_bytes"].is_u64(), "{found}");
+    assert_eq!(found["tools_missing"]["code"], "downloads.tool_missing");
+    assert_eq!(found["tools_missing"]["params"]["tool"], "ffmpeg");
+    block_on(state.close());
+}

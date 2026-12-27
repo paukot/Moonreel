@@ -3,12 +3,15 @@
 // page is reloaded. Nothing downloads.
 import { emit } from '@tauri-apps/api/event';
 import type { DownloadCommand } from '../bindings/DownloadCommand';
+import type { DownloadedFile } from '../bindings/DownloadedFile';
+import type { DownloadEstimate } from '../bindings/DownloadEstimate';
 import type { DownloadItem } from '../bindings/DownloadItem';
 import type { DownloadJob } from '../bindings/DownloadJob';
 import type { DownloadList } from '../bindings/DownloadList';
 import type { DownloadState } from '../bindings/DownloadState';
 import type { DownloadTarget } from '../bindings/DownloadTarget';
 import type { Enqueued } from '../bindings/Enqueued';
+import type { Rescan } from '../bindings/Rescan';
 import { homeShowFixture } from './catalog';
 
 const MIB = 1024 * 1024;
@@ -77,6 +80,44 @@ export const downloadsFixture: DownloadJob[] = [
   }),
 ];
 
+export const downloadedFileFixture = (id: number, change: Partial<DownloadedFile> = {}): DownloadedFile => ({
+  id,
+  anilist_id: 1,
+  title: homeShowFixture(1).title,
+  episode: String(id),
+  mode: 'sub',
+  size_bytes: 580 * MIB,
+  quality: '1080p',
+  subtitles: 'embedded',
+  missing: false,
+  incomplete: null,
+  added_at: 1_782_000_000 + id,
+  ...change,
+});
+
+/** Of two shows: one file is gone, and one was kept although it is too short. */
+export const downloadedFilesFixture: DownloadedFile[] = [
+  downloadedFileFixture(1),
+  downloadedFileFixture(2, { subtitles: 'sidecar' }),
+  downloadedFileFixture(3, { missing: true }),
+  downloadedFileFixture(4, {
+    anilist_id: 2,
+    title: homeShowFixture(2).title,
+    episode: '1',
+    mode: 'dub',
+    quality: '720p',
+    size_bytes: 290 * MIB,
+    subtitles: 'none',
+  }),
+  downloadedFileFixture(5, {
+    anilist_id: 2,
+    title: homeShowFixture(2).title,
+    episode: '2',
+    size_bytes: 210 * MIB,
+    incomplete: { found_s: 12 * 60, expected_s: 24 * 60 },
+  }),
+];
+
 const idle = { speed_bps: null, eta_seconds: null };
 const ACTIVE: DownloadState[] = ['resolving', 'downloading', 'finishing'];
 
@@ -107,6 +148,7 @@ function after(job: DownloadJob, command: DownloadCommand): DownloadJob | null {
 
 export function downloadsMock() {
   let jobs = downloadsFixture;
+  let files = downloadedFilesFixture;
   let paused = false;
   let last = Math.max(...jobs.map(({ id }) => id));
 
@@ -135,6 +177,14 @@ export function downloadsMock() {
     const changed = list();
     void emit('moonreel://downloads/queue', changed.queue);
     return changed;
+  };
+  const forget = (gone: (file: DownloadedFile) => boolean) => {
+    const removed = files.filter(gone);
+    files = files.filter((file) => !gone(file));
+    for (const anilist_id of new Set(removed.map((file) => file.anilist_id))) {
+      void emit('moonreel://library/changed', { anilist_id });
+    }
+    return removed.length;
   };
   const sorted = (ids: number[]) => {
     const place = ({ id }: DownloadJob) => (ids.includes(id) ? ids.indexOf(id) : ids.length);
@@ -177,5 +227,25 @@ export function downloadsMock() {
       return change(jobs.flatMap((job) => (isMeant(job) ? (after(job, command) ?? []) : job)));
     },
     downloads_reorder: ({ ids }) => change(sorted(ids as number[])),
+    downloads_estimate: ({ items }): DownloadEstimate => {
+      const needed_bytes = (items as DownloadItem[]).length * 600_000_000;
+      const free_bytes = 148_000_000_000;
+      return { needed_bytes, free_bytes, fits: needed_bytes < free_bytes, tools_missing: null };
+    },
+    downloads_files: ({ anilistId }) => files.filter((file) => (anilistId ?? file.anilist_id) === file.anilist_id),
+    downloads_delete_file: ({ id }) => {
+      forget((file) => file.id === id);
+      return null;
+    },
+    downloads_reveal_file: () => null,
+    downloads_rescan: (): Rescan => ({
+      checked: files.length,
+      missing: files.filter((file) => file.missing).length,
+    }),
+    downloads_clean_missing: () => forget((file) => file.missing),
+    downloads_template_example: ({ template }) =>
+      String(template)
+        .replaceAll('{title}', "Frieren_ Beyond Journey's End")
+        .replace(/\{episode(:0\d)?\}/g, '7'),
   } satisfies Record<string, (args: Record<string, unknown>) => unknown>;
 }

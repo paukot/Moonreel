@@ -6,6 +6,7 @@
 mod disk;
 pub mod drivers;
 mod error;
+mod files;
 pub mod job;
 mod naming;
 mod parts;
@@ -19,6 +20,7 @@ mod worker;
 
 pub use disk::{Disk, Estimate, Space, SystemDisk};
 pub use error::DownloadError;
+pub use files::{DownloadedFile, Files, Rescan, template_example};
 pub use job::{
     DownloadChanged, DownloadCommand, DownloadItem, DownloadJob, DownloadList, DownloadTarget,
     Enqueued, QueueSummary, RefusedItem,
@@ -29,5 +31,5 @@ pub use store::{JobStore, QueueSettings, StoredJobs};
 pub use trash::{Trash, TrashError};
 pub use worker::{
     Chosen, FinishOrder, Gate, Lengths, News, Order, Outcome, Replaced, Runner, Tell, Worker,
-    WorkerParts,
+    WorkerParts, missing_tool,
 };

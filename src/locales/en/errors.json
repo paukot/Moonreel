@@ -51,6 +51,8 @@
       "title": "Not enough space",
       "body": "There is not enough free space. Downloads are paused."
     },
+    "file_missing": { "title": "File gone", "body": "The downloaded file is gone." },
+    "trash_unavailable": { "title": "No trash", "body": "This file cannot be put in the trash." },
     "file_exists": { "title": "File already there", "body": "A file with this name already exists." },
     "duplicate": { "title": "Already there", "body": "Already downloaded or in the queue." },
     "permission_denied": { "title": "Folder not writable", "body": "Moonreel cannot write to this folder." },

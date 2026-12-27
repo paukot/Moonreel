@@ -383,9 +383,13 @@ types.
 | `library_export()` / `library_import()` | The library as one file. Rust opens the OS save or open dialog; null when the user closes it | 07 |
 | `history_import_anicli(preview)` | Take ani-cli's history into the library, or with `preview` only say what that would do | 07 |
 | `downloads_enqueue(items)` | Add jobs, for shows with an AniList ID; answers which were added and which refused | 06 |
-| `downloads_list()` / `downloads_command(target, command)` / `downloads_reorder(ids)` | Queue control. `target` is `"all"` or `{ job: id }`. Each answers with the jobs in order and a `QueueSummary` | 06 |
-| `downloads_files(anilist_id?)` / `downloads_delete_file(id)` / `downloads_rescan()` | Offline files | 06 |
+| `downloads_list()` / `downloads_command(target, command)` / `downloads_reorder(ids)` | Queue control. `target` is `"all"` or `{ job: id }`. `command` is `pause`, `resume`, `cancel`, `retry`, `move_to_top`, `clear_finished`, and for a failed job `add_to_library`, `replace`, `keep` or `use_sub`. Each answers with the jobs in order and a `QueueSummary` | 06 |
+| `downloads_estimate(items)` | Before anything is added: about how many bytes, how many are free, whether that is enough, and `downloads.tool_missing` when nothing could be downloaded | 06 |
+| `downloads_files(anilist_id?)` | The downloaded files, of one show or of all, with the title in the set language | 06 |
+| `downloads_delete_file(id, permanently)` | To the trash. Only with `permanently` for good; without a trash it answers `downloads.trash_unavailable` and deletes nothing | 06 |
 | `downloads_reveal_file(id)` | Show a downloaded file in the OS file manager. Rust finds the path from the ID | 06 |
+| `downloads_rescan()` / `downloads_clean_missing()` | Look which files are there: `{ checked, missing }`. Forget those that are gone: how many | 06 |
+| `downloads_template_example(template)` | What a file would be called, or `app.setting_invalid` | 06 |
 | `trackers_accounts()` / `trackers_begin_login(tracker)` / `trackers_finish_login(tracker, payload)` / `trackers_logout(tracker)` | Accounts | 08 |
 | `trackers_sync_now(tracker?)` / `trackers_conflicts()` / `trackers_resolve_conflict(id, choice)` | Sync | 08 |
 | `updates_check_app()` / `updates_install_app()` | App updater | 12 |

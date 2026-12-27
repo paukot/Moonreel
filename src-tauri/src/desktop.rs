@@ -38,6 +38,19 @@ impl Trash for DesktopTrash {
     }
 }
 
+/// Shows a file in the file manager, or where that cannot be asked opens the folder it is in.
+pub async fn reveal(path: &Path) -> std::io::Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        let file = path.to_owned();
+        let shown = tokio::task::spawn_blocking(move || linux::show(&file)).await;
+        if shown.unwrap_or(false) {
+            return Ok(());
+        }
+    }
+    open_with_the_system(path.parent().unwrap_or(path)).await
+}
+
 /// Opens the browser of the user, or the program for a folder. It is theirs: it gets their
 /// environment, without what an AppImage adds, and it stays open after Moonreel.
 #[cfg(unix)]

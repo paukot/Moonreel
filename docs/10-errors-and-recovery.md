@@ -101,6 +101,8 @@ the app itself stopped, such as a search replaced by a newer one.
 | `downloads.file_exists` | `path` | A file with this name already exists. | no | [Add to library], [Replace] |
 | `downloads.duplicate` | | Already downloaded or in the queue. | no | None |
 | `downloads.permission_denied` | `path` | Moonreel cannot write to this folder. | no | [Choose another folder] |
+| `downloads.trash_unavailable` | | This file cannot be put in the trash. | | [Delete permanently] |
+| `downloads.file_missing` | | The downloaded file is gone. | | The row turns grey |
 | `downloads.proxy_unsupported` | | This download cannot use the proxy that is set. It needs an http:// proxy. | no | [Open settings] |
 | `downloads.tool_failed` | `tool`, `exit_code` | The download stopped unexpectedly. | yes | Retry |
 | `downloads.stalled` | | The download stopped making progress. | yes | Retry |

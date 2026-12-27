@@ -234,6 +234,14 @@ impl Runner for Worker {
     }
 }
 
+/// The tool without which nothing can be downloaded, when it is not there. yt-dlp is only the
+/// better way.
+pub async fn missing_tool(discovery: &Discovery) -> Option<DownloadError> {
+    let ffmpeg = discovery.look(discovery::Tool::Ffmpeg).await;
+    let missing = ffmpeg.path().is_none();
+    missing.then_some(DownloadError::ToolMissing(Tool::Ffmpeg))
+}
+
 impl Worker {
     pub fn new(parts: WorkerParts) -> Self {
         Self {

@@ -438,10 +438,15 @@ quality, subtitle state, added time).
   file manager, delete.
 - **Rescan** (`downloads_rescan`, also at startup, at most once a day unless asked): for
   each indexed row check the file exists. Missing files are marked `missing`, not
-  removed, so a detached drive does not wipe the index; a "Clean up missing" action
-  removes them.
-- **Delete** moves the file to the OS trash where the platform supports it, otherwise
-  deletes it, after a confirmation.
+  removed, so a detached drive does not wipe the index, and the mark goes when the file is back. A
+  size that has changed is stored. "Clean up missing" (`downloads_clean_missing`) looks for the marked
+  ones once more and forgets those that are still gone.
+- **Delete** moves the file and its subtitle file to the OS trash, after a confirmation. It is never
+  deleted for good unasked: where there is no trash, or it does not take the file, the answer is
+  `downloads.trash_unavailable`, and the page asks again. Only Linux has the trash so far, through the
+  desktop's own library. A file that is gone is just removed from the list.
+- **Reveal** asks the file manager over D-Bus (`org.freedesktop.FileManager1`) to show the file. Where
+  none answers, and on other systems, the folder is opened.
 - Files the user drops into the folder by hand are not imported in 1.0.
 
 ## Enqueueing from the UI
@@ -455,7 +460,8 @@ The "Download" dialog on a show page ([02](02-screens-and-flows.md#download-dial
 | Quality | Best; 1080p; 720p; 480p; 360p; worst (default from `downloads.quality`) |
 | Subtitles | Embed; separate file; none |
 
-A batch larger than 50 episodes asks for confirmation and states the estimated size.
+A batch larger than 50 episodes asks for confirmation and states the estimated size
+(`downloads_estimate`, by the same rule as [Before starting](#1-before-starting)).
 
 ## Closing the window with downloads running
 
@@ -481,7 +487,9 @@ default on), using the same OS mechanisms as the player.
 | `downloads.tool_failed` (params `tool`, `exit_code`) | Tool exited non-zero | yes |
 | `downloads.stalled` | No progress for 120 s: neither bytes nor fragments nor time grew, whether or not lines still come | yes (process is killed first) |
 | `downloads.output_invalid` (params `found_s`, `expected_s`, only when it is just too short) | The check of the finish failed | started over once |
-| `downloads.permission_denied` | Cannot write to the folder | no |
+| `downloads.permission_denied` (param `path`) | Cannot write to the folder | no |
+| `downloads.trash_unavailable` | Delete: there is no trash for the file, or it does not take it | |
+| `downloads.file_missing` | Reveal: the file is gone. It is marked as missing | |
 | `downloads.proxy_unsupported` | The job needs ffmpeg, which cannot use the proxy in force | no |
 | `downloads.pause_restarts` | Informational | |
 | any `engine.*` | From resolve | per the list above |
