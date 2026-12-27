@@ -2,22 +2,12 @@
 // Settings → Engine (docs/02, Engine page): how the engine does, its updates, the newest
 // ani-cli, and the versions on this computer.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  CircleAlert,
-  CircleCheck,
-  CircleDashed,
-  CircleMinus,
-  CircleX,
-  Pin,
-  TriangleAlert,
-  type LucideIcon,
-} from 'lucide-react';
+import { CircleAlert, CircleCheck, CircleDashed, CircleX, Pin, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { EnginePack } from '../../api/bindings/EnginePack';
 import type { EnginePacks } from '../../api/bindings/EnginePacks';
 import type { EngineStatus } from '../../api/bindings/EngineStatus';
-import type { SelfTest } from '../../api/bindings/SelfTest';
 import { commands } from '../../api/commands';
 import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
@@ -31,10 +21,9 @@ import { useFocusAfter } from '../../components/useHeldFocus';
 import { Waiting } from '../../components/Waiting';
 import { enginePacksQuery, toastError, usePackChange, useUpdateCheck } from '../../features/engine/queries';
 import { newerPack, standing, triedPack, type Standing } from '../../features/engine/state';
-import { stepName, STEPS } from '../../features/engine/steps';
+import { TestResult } from '../../features/engine/TestResult';
 import { openUntested } from '../../features/engine/untested';
 import { timeAgo } from '../../features/time';
-import { secondsLong } from '../../features/units';
 import { SwitchRow } from './rows';
 
 export function EnginePage() {
@@ -238,37 +227,6 @@ function Fact({ name, children }: { name: string; children: ReactNode }) {
       <dt className="text-text-secondary">{name}</dt>
       <dd className="min-w-0 wrap-anywhere">{children}</dd>
     </>
-  );
-}
-
-function TestResult({ test }: { test: SelfTest }) {
-  const { t } = useTranslation(['engine', 'common', 'errors']);
-  const failed = test.steps.some((step) => step.error);
-  return (
-    <div className="flex flex-col gap-2">
-      <p className="text-label">{failed ? t('test.failed') : t('test.passed')}</p>
-      <ul className="flex flex-col gap-1">
-        {STEPS.map((name) => {
-          const step = test.steps.find((one) => one.operation === name);
-          const Icon = !step ? CircleMinus : step.error ? CircleX : CircleCheck;
-          return (
-            <li key={name} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <Icon
-                className={
-                  !step ? 'size-5 text-text-secondary' : step.error ? 'size-5 text-danger' : 'size-5 text-success'
-                }
-              />
-              <span className="min-w-28">{stepName(t, name)}</span>
-              <span className="text-text-secondary">
-                {!step ? t('test.step_skipped') : step.error ? t('test.step_failed') : t('test.step_passed')}
-              </span>
-              {step && <span className="text-numeric text-text-secondary">{secondsLong(step.duration_ms / 1000)}</span>}
-              {step?.error && <span className="w-full ps-8 text-text-secondary">{errorText(step.error).body}</span>}
-            </li>
-          );
-        })}
-      </ul>
-    </div>
   );
 }
 

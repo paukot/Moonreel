@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { cn } from './cn';
 
 /** The moon of the empty states (DESIGN.md, Shapes): one path, drawn in the text colour. */
-function Crescent({ className }: { className?: string }) {
+export function Crescent({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 64 64" aria-hidden="true" className={className} fill="currentColor">
       <path d="M38 6.7A26 26 0 1 0 57.3 40 21 21 0 0 1 38 6.7Z" />

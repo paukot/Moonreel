@@ -9,6 +9,7 @@ import type { Bootstrap } from '../../api/bindings/Bootstrap';
 import { commands } from '../../api/commands';
 import { onHostEvent } from '../../api/events';
 import { showToast } from '../../components/ui/toasts';
+import { SETUP_PAGE } from '../../app/SetupGate';
 import { enginePacksQuery } from './queries';
 import { useBannerStore } from './store';
 
@@ -49,8 +50,8 @@ export function useEngineMirror(): boolean {
       }),
       onHostEvent('moonreel://updates/messages', (messages) => keep({ messages })),
       onHostEvent('moonreel://updates/available', ({ version }) => {
-        // There it is on the page.
-        if (now.current.pathname === ENGINE_PAGE) return;
+        // There it is on the page. And the setup leads nowhere else.
+        if (now.current.pathname === ENGINE_PAGE || now.current.pathname === SETUP_PAGE) return;
         showToast({
           level: 'info',
           title: i18next.t('notices:engine_available.title'),

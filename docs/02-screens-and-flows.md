@@ -70,8 +70,14 @@ The shell hides entirely on `/setup` and on `/watch` (fullscreen or not).
 
 ## First-run setup
 
-Shown when `setup.completed` is false. Four steps, one screen each, with Back and
-Continue. Nothing is downloaded without a click.
+Shown when `setup.completed` is false: every address of the app leads to `/setup`, and once
+it is finished `/setup` leads to Home. Where the stored data cannot be read, or cannot be
+changed, there is no setup, because nothing could record it. Four steps, one screen each, with
+no rail, top bar or banners. A step is no address of its own. Back, which is also `Escape`,
+`Alt+Left` and the mouse's back button, goes to the step before; no other shortcut leads out
+of the setup ([14](14-i18n-and-accessibility.md#keyboard-shortcuts)). Nothing is downloaded
+without a click, and the source is not asked before the notice was accepted and a button was
+pressed.
 
 **1. Welcome**
 
@@ -79,58 +85,66 @@ Continue. Nothing is downloaded without a click.
             ☾ Moonreel
 
    Watch, track and download anime.
-   Moonreel is free. It hosts no video; it finds streams with ani-cli,
-   an open-source script, from a third-party site.
+   Moonreel hosts no video. It finds streams with ani-cli, an open-source
+   script, from a third-party site.
 
    Language   [ English            ▾ ]
 
    [x] I understand that the streams come from a third-party site that
-       Moonreel does not control.                     What does this mean?
-
+       Moonreel does not control.
+       What does this mean?
                                               [ Continue ]
 ```
 
-Continue is disabled until the box is ticked. "What does this mean?" opens the text in
+Continue is disabled until the box is ticked, and records the acceptance
+(`setup_accept_notice`). "What does this mean?" opens the text in
 [13](13-legal-and-distribution.md#in-app-notices).
 
-**2. Tools.** Runs `setup_status()` and lists what Moonreel needs on this OS.
+**2. Tools.** Runs `setup_status()` and lists what Moonreel needs on this OS, one card for
+each row.
 
 ```
    What Moonreel needs
 
-   ✓ Shell runtime         Git for Windows 2.47 found
-   ✓ Player                mpv 0.39 found
-   ! Download tools        yt-dlp missing, ffmpeg missing        [ Install (96 MB) ]
-   ○ Site protection help  curl-impersonate, optional            [ Install (11 MB) ]
+   [ Shell                    Ready     sh, sed, grep, curl found      ]
+   [ Video player             Ready     mpv found                      ]
+   [ Download tools           Missing                                  ]
+   [   yt-dlp   Not found     [ Install (42 MB) ] [ Choose a file… ]   ]
+   [   ffmpeg   Not found     [ Install (55 MB) ] [ Choose a file… ]   ]
+   [ Site protection help     Optional  [ Install (11 MB) ]            ]
 
-   Tools are downloaded from their official release pages into Moonreel's own
-   folder. Nothing is installed system-wide.          [ Choose a file instead… ]
+   Next, Moonreel checks that it works: it asks the source for one show.
 
-                                     [ Back ]   [ Install missing ]  [ Continue ]
+   [ Back ]          [ Check again ]  [ Install missing (96 MB) ]  [ Continue ]
 ```
 
-- Rows: required rows show ✓ or !; optional rows show ○. Each missing row offers Install
-  (managed download, [11](11-platforms-and-packaging.md#tools)) or "Choose a file
-  instead…" (OS file dialog, `setup_choose_path`).
+- The rows and what each offers are those of the Tools page ([Settings](#settings)): a managed
+  download ([11](11-platforms-and-packaging.md#tools)) or "Choose a file…" (OS file dialog,
+  `setup_choose_path`).
 - Linux packages that the system should provide are shown as a copyable command for the
   detected distribution instead of an Install button.
-- Progress per row from `moonreel://setup/progress`: "Downloading 34 of 96 MB",
-  "Unpacking", "Testing". The checksum is taken while the bytes arrive, so checking it is no step of
-  its own.
+- Progress per tool from `moonreel://setup/progress`: "Downloading 34 MB of 96 MB",
+  "Unpacking", "Testing". The checksum is taken while the bytes arrive, so checking it is no
+  step of its own.
 - A build without manifest keys offers no Install button: it says that it cannot install tools,
-  and shows the package command and "Choose a file instead…".
+  and shows the package command and "Choose a file…".
 - Continue is allowed when the shell runtime and at least one player are present.
   Missing download tools only disable downloads (with a notice on the Downloads screen).
 
-**3. Check.** Runs the engine self-test ([04](04-engine-ani-cli.md#health)) and shows its
-three steps turning green. On failure: the mapped error, Retry, and "Continue anyway".
+**3. Check.** Runs the engine self-test ([04](04-engine-ani-cli.md#health)), which the step
+says it does and which starts on arrival: the button before it was pressed below the sentence
+that announces it. Its three steps show their result when the test has ended. It can be left
+with "Skip the check" while it runs. On failure: the mapped error of the step that failed,
+"Check again" and "Continue anyway", and a way back to step 2 where a tool is the matter. A
+test that passed is not run again on coming back to the step.
 
-**4. Your library.** Offered only when something applies:
+**4. Your library.** Only where an import of ani-cli's history would add something: "Import
+14 shows from your ani-cli history? The file is …", with what would be skipped, [Skip]
+[Import 14 shows]. A history that cannot be read is said here, with Retry. Connecting a
+tracker is offered here once trackers exist.
 
-- ani-cli history found: "Import 14 shows from your ani-cli history?" [Import] [Skip]
-- "Connect a tracker" with three buttons (AniList, MyAnimeList, Kitsu) and "Later".
-
-Finish sets `setup.completed` and goes to Home.
+The last step's button is Finish: it records that the setup is done (`setup_finish`) and
+leads to Home.
 
 ## Home
 

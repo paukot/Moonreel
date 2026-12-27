@@ -6,7 +6,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import i18next from 'i18next';
 import { afterEach, expect, it, vi } from 'vitest';
-import { pseudo } from '../../scripts/i18n-pseudo.mjs';
+import { pseudo, pseudoText } from '../../scripts/i18n-pseudo.mjs';
 import { installMocks, type Answers } from '../api/mocks';
 import { recentSearchesFixture } from '../api/mocks/library';
 import { playingFixture } from '../api/mocks/player';
@@ -15,6 +15,7 @@ import { enginePacksFixture, engineStatusFixture, episodesFixture, searchFixture
 import { settingsFixture } from '../api/mocks/settings';
 import { systemCopiesFixture } from '../api/mocks/setup';
 import { TOOL_NAMES } from '../features/setup/tools';
+import { anicliFixture } from '../api/mocks/library';
 import { backendsFixture } from '../api/mocks/player';
 import languages from '../locales/languages.json';
 import { openApp } from '../test/app';
@@ -54,7 +55,6 @@ const SCREENS = [
   ['/settings/engine', 'Settings'],
   ['/settings/tools', 'Settings'],
   ['/settings/privacy', 'Settings'],
-  ['/setup', 'Setup'],
   ['/watch', 'Player'],
 ] as const;
 
@@ -76,12 +76,17 @@ it('leads from an unknown address to home', async () => {
 });
 
 it.each(['/setup', '/watch'])('has no rail or search field at %s', async (path) => {
-  installMocks();
+  const completed = path !== '/setup';
+  installMocks({
+    app_bootstrap: () =>
+      bootstrap({ setup: { completed, notice_accepted: completed, anicli_import_offered: completed } }),
+  });
   openApp(path);
 
   await screen.findByRole('heading', { level: 1 });
   expect(screen.queryByRole('navigation')).toBeNull();
-  expect(screen.queryByRole('combobox')).toBeNull();
+  // The setup has a list of languages, which is no search field.
+  expect(screen.queryByRole('combobox', { name: 'Search' })).toBeNull();
 });
 
 const messages = import.meta.glob<{ default: object }>(['../locales/en/*.json', '!../locales/en/_notes.json'], {
@@ -108,7 +113,12 @@ const DATA = new Set([
   'TAB',
   'Shift+n',
   'ESC',
+  // Titles as the history file has them.
+  ...anicliFixture.skipped.map((one) => one.title),
   'graphql.anilist.co',
+  // The notice of the first run lists the hosts of a purpose in one line.
+  'myanimelist.net, api.myanimelist.net',
+  'github.com, raw.githubusercontent.com, codeload.github.com, objects.githubusercontent.com, release-assets.githubusercontent.com',
   's4.anilist.co',
   'api.aniskip.com',
   'myanimelist.net',
@@ -143,7 +153,7 @@ const DATA = new Set([
 
 /** Numbers, sizes, times of a video or of a day, and the day itself, are written by `Intl`. */
 const BY_INTL =
-  /^(\d+|\d{1,3}%|\d+(\.\d)? [kMG]B(\/s)?|\d{1,2}:\d\d(\s[AP]M)?|(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, [A-Z][a-z]+ \d{1,2}(, \d{4})?)$/;
+  /^(\d+|\d{1,3}%|\d+(\.\d)? [kMG]B(\/s)?|\d+(\.\d)? seconds|\d{1,2}:\d\d(\s[AP]M)?|(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, [A-Z][a-z]+ \d{1,2}(, \d{4})?)$/;
 
 /** Every text a person can see or hear that does not come out of the pseudo-locale. */
 function untranslated() {
@@ -186,6 +196,37 @@ it('draws every text of the player from the locale files', async () => {
   expect(untranslated()).toEqual([]);
 });
 
+it('draws every text of the setup from the locale files', async () => {
+  let record = { completed: false, notice_accepted: false, anicli_import_offered: false };
+  installPseudo({
+    app_bootstrap: () => bootstrap({ setup: record }),
+    setup_accept_notice: () => (record = { ...record, notice_accepted: true }),
+  });
+  const user = userEvent.setup();
+  openApp('/');
+  const press = async (name: string) => user.click(await screen.findByRole('button', { name: pseudoText(name) }));
+  const step = (name: string) => screen.findByRole('heading', { level: 1, name: pseudoText(name) });
+
+  await press('What does this mean?');
+  await screen.findByRole('dialog');
+  expect(untranslated()).toEqual([]);
+  await user.keyboard('{Escape}');
+  await user.click(screen.getByRole('checkbox'));
+  await press('Continue');
+
+  await screen.findByRole('heading', { level: 2, name: pseudoText('Video player') });
+  expect(untranslated()).toEqual([]);
+  await press('Continue');
+
+  await screen.findByText(pseudoText('It works.'));
+  expect(untranslated()).toEqual([]);
+  await press('Continue');
+
+  await step('Your library');
+  await screen.findByRole('button', { name: /13/ });
+  expect(untranslated()).toEqual([]);
+});
+
 it.each(SCREENS)('draws every text at %s from the locale files', async (path) => {
   installPseudo({
     app_bootstrap: () => bootstrap({ storage_error: { code: 'storage.newer_schema', retryable: false } }),
@@ -199,7 +240,7 @@ it.each(SCREENS)('draws every text at %s from the locale files', async (path) =>
   });
   // The episodes arrive after the title.
   if (path.startsWith('/show')) await screen.findAllByText(/^\[É.*2\.5/);
-  if (path !== '/setup' && path !== '/watch') await screen.findByRole('alert');
+  if (path !== '/watch') await screen.findByRole('alert');
   if (path === '/settings/engine') await screen.findByText(enginePacksFixture.packs[1].id);
   if (path === '/settings/tools') await screen.findByText('/usr/bin/mpv');
   expect(untranslated()).toEqual([]);

@@ -179,7 +179,7 @@ tracker:
 - **First run** (the checkbox in setup step 1): "I understand that the streams come from
   a third-party site that Moonreel does not control." The "What does this mean?" link
   shows: the README disclaimer; one sentence that downloads are copies saved on this
-  computer; and a link to the Privacy page.
+  computer; and what Moonreel contacts and when, as on the Privacy page.
 - **About:** the disclaimer, licence, third-party list, source link.
 - **Download dialog:** no extra warning per download; the first-run notice covers it.
 - **Tracker pages:** "Moonreel is an unofficial client" next to each sign-in button.

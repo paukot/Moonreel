@@ -1,5 +1,49 @@
 {
-  "empty": "First-run setup appears here.",
+  "back": "Back",
+  "continue": "Continue",
+  "finish": "Finish",
+  "welcome": {
+    "title": "Moonreel",
+    "lead": "Watch, track and download anime.",
+    "source": "Moonreel hosts no video. It finds streams with ani-cli, an open-source script, from a third-party site.",
+    "accept": "I understand that the streams come from a third-party site that Moonreel does not control.",
+    "what": "What does this mean?"
+  },
+  "notice": {
+    "title": "What this means",
+    "disclaimer": "Moonreel is a graphical front end for ani-cli. It does not host, store or distribute any video. Streams are found by ani-cli on third-party sites that Moonreel's authors do not control and are not affiliated with. Whether using such sites is lawful depends on where you live; you are responsible for how you use this software. Moonreel is not affiliated with ani-cli, AniList, MyAnimeList, Kitsu or any studio or streaming service. It is free software under the GPL-3.0-or-later, provided without warranty.",
+    "downloads": "A download is a copy saved on this computer.",
+    "contacts": "What Moonreel contacts, and when"
+  },
+  "needs": {
+    "title": "What Moonreel needs",
+    "required": "Continue needs a shell and a video player.",
+    "without_downloads": "Without these, downloading is off. Everything else works.",
+    "next": "Next, Moonreel checks that it works: it asks the source for one show.",
+    "install_missing": "Install missing ({{size}})"
+  },
+  "check": {
+    "title": "Checking that it works",
+    "what": "Moonreel asks the source for one show: it searches, lists the episodes and finds a video link. This can take up to two and a half minutes.",
+    "running": "Checking…",
+    "works": "It works.",
+    "limited": "Moonreel runs in limited mode.",
+    "skip": "Skip the check",
+    "anyway": "Continue anyway",
+    "to_tools": "Go back to the tools",
+    "helper": "Install protection helper"
+  },
+  "library": {
+    "title": "Your library",
+    "offer_one": "Import {{count}} show from your ani-cli history? The file is {{file}}.",
+    "offer_other": "Import {{count}} shows from your ani-cli history? The file is {{file}}.",
+    "nothing": "There is nothing to import.",
+    "import_one": "Import {{count}} show",
+    "import_other": "Import {{count}} shows",
+    "done_one": "Imported {{count}} show.",
+    "done_other": "Imported {{count}} shows.",
+    "skip": "Skip"
+  },
   "tools": {
     "downloads_note": "Downloads of tools come from their official release pages and go into Moonreel's own folder. Nothing is installed system-wide.",
     "check_again": "Check again",

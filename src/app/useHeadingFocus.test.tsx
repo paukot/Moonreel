@@ -14,7 +14,7 @@ beforeEach(() => startI18n('en'));
 afterEach(() => clearMocks());
 
 it.each([
-  ['/setup', 'Setup', '/history', 'History'],
+  ['/search', 'Search', '/history', 'History'],
   ['/watch', 'Player', '/watchlist', 'Watchlist'],
 ])('focuses the heading on the way from %s, also while its words load', async (from, name, to, next) => {
   installMocks();

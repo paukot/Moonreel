@@ -42,7 +42,7 @@ function Headline({ preview: { file, found, shows, added, updated, episodes, ski
   );
 }
 
-function Details({ preview: { added, updated, unchanged, episodes, skipped } }: { preview: AnicliImport }) {
+export function Details({ preview: { added, updated, unchanged, episodes, skipped } }: { preview: AnicliImport }) {
   const { t } = useTranslation('settings');
   const more = skipped.length - LINES_SHOWN;
 

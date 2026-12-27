@@ -49,7 +49,8 @@
     "failed": "The test failed",
     "step_passed": "Passed",
     "step_failed": "Failed",
-    "step_skipped": "Not run"
+    "step_skipped": "Not run",
+    "step_running": "Checking…"
   },
   "updates": {
     "heading": "Updates",

@@ -33,11 +33,6 @@ function Placeholder({ title, message }: { title: ReactNode; message: string }) 
   );
 }
 
-export function SetupScreen() {
-  const { t } = useTranslation(['nav', 'setup']);
-  return <Placeholder title={t('setup')} message={t('setup:empty')} />;
-}
-
 export function PlayerScreen() {
   const { t } = useTranslation(['nav', 'player']);
   return <Placeholder title={t('player')} message={t('player:empty')} />;
