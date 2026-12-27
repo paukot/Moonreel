@@ -136,6 +136,19 @@ fn the_answers_to_the_question() {
 }
 
 #[test]
+fn an_open_question_hears_that_the_player_came_or_went() {
+    let reword = |with_player| [Step::Page(CloseRequest::Reword { with_player })];
+    let mut background = with(true, true);
+    close(&mut background, Ask, true);
+    // The same news again changes no word.
+    assert_eq!(background.step(Input::Player(true)), []);
+    assert_eq!(background.step(Input::Player(false)), reword(false));
+    assert_eq!(background.step(Input::Player(true)), reword(true));
+    answer(&mut background, CloseChoice::Cancel, true);
+    assert_eq!(background.step(Input::Player(false)), []);
+}
+
+#[test]
 fn an_answer_that_comes_when_nothing_downloads_any_more_means_nothing() {
     let mut background = with(true, false);
     close(&mut background, Ask, true);

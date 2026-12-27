@@ -26,6 +26,8 @@ pub enum CloseChoice {
 pub enum CloseRequest {
     /// It asks what is to become of the downloads.
     Ask { with_player: bool },
+    /// The open question is about something else now. It asks nothing anew.
+    Reword { with_player: bool },
     /// It has decided without an answer: the question is over.
     Withdrawn,
     /// There is no tray to go to, so the window is only minimised.
@@ -193,9 +195,13 @@ impl Background {
                     .into_iter()
                     .collect()
             }
-            Input::Player(player) => {
-                self.player = player;
-                Vec::new()
+            Input::Player(with_player) => {
+                let is_news = std::mem::replace(&mut self.player, with_player) != with_player;
+                let reword = Step::Page(CloseRequest::Reword { with_player });
+                (self.asking && is_news)
+                    .then_some(reword)
+                    .into_iter()
+                    .collect()
             }
         };
         if self.is_over() && !steps.contains(&Step::Exit) {

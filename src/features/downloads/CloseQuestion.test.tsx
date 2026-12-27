@@ -100,6 +100,31 @@ it('takes the question back when the host has decided without an answer', async 
   expect(calls).toEqual([]);
 });
 
+it('words the question by whether a player is still there, and keeps the tick', async () => {
+  const { user, calls } = await closeWindow({ kind: 'ask', with_player: true });
+  await user.click(within(await dialog()).getByRole('checkbox', { name: 'Do not ask again' }));
+
+  await act(() => emit('moonreel://app/close-requested', { kind: 'reword', with_player: false }));
+
+  await press(user, 'Pause and quit');
+  await waitFor(() =>
+    expect(calls).toEqual([
+      ['set', 'downloads.on_close', 'pause'],
+      ['answer', 'pause'],
+    ]),
+  );
+});
+
+it('opens no question again for new words that come after the answer', async () => {
+  const { user } = await closeWindow({ kind: 'ask', with_player: true });
+  await press(user, 'Cancel');
+  await gone();
+
+  await act(() => emit('moonreel://app/close-requested', { kind: 'reword', with_player: false }));
+
+  expect(screen.queryByRole('dialog', { name: NAME })).toBeNull();
+});
+
 it('says why the window stays where there is no tray', async () => {
   await closeWindow({ kind: 'no_tray' });
 

@@ -730,6 +730,8 @@ Navigation rules and the full mapping: [14](14-i18n-and-accessibility.md#spatial
 
   A second close while the question is on the screen counts as `pause`, so a page that
   cannot answer never keeps the window; an app that stays takes the question off the page.
+  An open question follows the player: once its session is over, the words are those of the
+  column without one.
   Without a window Moonreel stays only while a controlled player or downloads need it, and up
   to a minute longer for a click on the notification that says the downloads are over.
 - **Close while an external player is running:**
