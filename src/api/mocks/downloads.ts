@@ -2,6 +2,7 @@
 // The queue for `npm run dev:mock`: one job in each state, which the commands change until the
 // page is reloaded. Nothing downloads.
 import { emit } from '@tauri-apps/api/event';
+import type { CommandError } from '../bindings/CommandError';
 import type { DownloadCommand } from '../bindings/DownloadCommand';
 import type { DownloadedFile } from '../bindings/DownloadedFile';
 import type { DownloadEstimate } from '../bindings/DownloadEstimate';
@@ -118,12 +119,14 @@ export const downloadedFilesFixture: DownloadedFile[] = [
   }),
 ];
 
+const DUPLICATE: CommandError = { code: 'downloads.duplicate', retryable: false };
 const idle = { speed_bps: null, eta_seconds: null };
 const ACTIVE: DownloadState[] = ['resolving', 'downloading', 'finishing'];
 
-/** What becomes of a job, or null when it leaves the list. */
+/** What becomes of a job, or null when it leaves the list. An answer to another failure changes nothing. */
 function after(job: DownloadJob, command: DownloadCommand): DownloadJob | null {
-  const { state } = job;
+  const { state, error } = job;
+  const again: DownloadJob = { ...job, state: 'queued', attempts: 0, error: null };
   const is = (...states: DownloadState[]) => states.includes(state);
   switch (command) {
     case 'pause':
@@ -131,23 +134,51 @@ function after(job: DownloadJob, command: DownloadCommand): DownloadJob | null {
     case 'resume':
       return is('paused') ? { ...job, state: 'queued' } : job;
     case 'retry':
+      return is('failed') ? again : job;
     case 'keep':
+      return error?.code === 'downloads.output_invalid' && error.params?.found_s !== undefined ? again : job;
     case 'replace':
+      return error?.code === 'downloads.file_exists' ? again : job;
     case 'use_sub':
-      return is('failed') ? { ...job, state: 'queued', attempts: 0, error: null } : job;
+      return is('failed') && job.mode === 'dub' ? { ...again, mode: 'sub', progress: null, received_bytes: 0 } : job;
     case 'cancel':
       return is('completed') ? job : null;
     case 'clear_finished':
       return is('completed') ? null : job;
     case 'add_to_library':
-      return is('failed') ? { ...job, state: 'completed', error: null } : job;
+      return error?.code === 'downloads.file_exists' ? { ...job, state: 'completed', error: null } : job;
     case 'move_to_top':
       return job;
   }
 }
 
-export function downloadsMock() {
-  let jobs = downloadsFixture;
+const EXAMPLE: Record<string, string> = {
+  title: "Frieren_ Beyond Journey's End",
+  title_romaji: 'Sousou no Frieren',
+  title_english: "Frieren_ Beyond Journey's End",
+  episode: '7',
+  'episode:02': '07',
+  'episode:03': '007',
+  mode: 'sub',
+  quality: '1080p',
+  year: '2023',
+  anilist_id: '154587',
+};
+
+/** Null for a template that the host refuses. */
+function example(template: string): string | null {
+  const segments = template.replace(/\.mp4$/, '').split('/');
+  const isGood =
+    template.endsWith('.mp4') &&
+    segments.length <= 5 &&
+    segments.every((segment) => !['', '.', '..'].includes(segment.trim()) && !segment.includes('\\')) &&
+    /\{episode(:0[23])?\}/.test(template);
+  // What is no token stays, and with it a bracket.
+  const filled = template.replace(/\{([^{}]*)\}/g, (token, name: string) => EXAMPLE[name] ?? token);
+  return isGood && !/[{}]/.test(filled) ? filled : null;
+}
+
+export function downloadsMock(jobs = downloadsFixture) {
   let files = downloadedFilesFixture;
   let paused = false;
   let last = Math.max(...jobs.map(({ id }) => id));
@@ -178,6 +209,14 @@ export function downloadsMock() {
     void emit('moonreel://downloads/queue', changed.queue);
     return changed;
   };
+  const isKnown = (wanted: Pick<DownloadItem, 'anilist_id' | 'episode' | 'mode'>, open: DownloadJob[]) => {
+    const isIt = (one: DownloadJob | DownloadedFile) =>
+      one.anilist_id === wanted.anilist_id && one.episode === wanted.episode && one.mode === wanted.mode;
+    const isWhole = (file: DownloadedFile) => !file.missing && !file.incomplete;
+    return (
+      open.some((job) => job.state !== 'completed' && isIt(job)) || files.some((file) => isWhole(file) && isIt(file))
+    );
+  };
   const forget = (gone: (file: DownloadedFile) => boolean) => {
     const removed = files.filter(gone);
     files = files.filter((file) => !gone(file));
@@ -195,11 +234,8 @@ export function downloadsMock() {
     downloads_enqueue: ({ items }): Enqueued => {
       const answer: Enqueued = { added: [], refused: [] };
       for (const { anilist_id, episode, mode, ...wanted } of items as DownloadItem[]) {
-        const known = [...jobs, ...answer.added].some(
-          (job) => job.anilist_id === anilist_id && job.episode === episode && job.mode === mode,
-        );
-        if (known) {
-          answer.refused.push({ anilist_id, episode, mode, error: { code: 'downloads.duplicate', retryable: false } });
+        if (isKnown({ anilist_id, episode, mode }, [...jobs, ...answer.added])) {
+          answer.refused.push({ anilist_id, episode, mode, error: DUPLICATE });
         } else {
           last += 1;
           const { title } = homeShowFixture(anilist_id);
@@ -223,7 +259,14 @@ export function downloadsMock() {
       if (target !== 'all' && command === 'move_to_top') {
         return change(sorted([target.job]));
       }
+      if (target === 'all' && !['cancel', 'retry', 'clear_finished'].includes(command)) {
+        return list();
+      }
       const isMeant = ({ id }: DownloadJob) => target === 'all' || target.job === id;
+      const isDouble = (job: DownloadJob) => isMeant(job) && isKnown({ ...job, mode: 'sub' }, jobs);
+      if (command === 'use_sub' && jobs.some((job) => job.mode === 'dub' && job.state === 'failed' && isDouble(job))) {
+        return Promise.reject(DUPLICATE);
+      }
       return change(jobs.flatMap((job) => (isMeant(job) ? (after(job, command) ?? []) : job)));
     },
     downloads_reorder: ({ ids }) => change(sorted(ids as number[])),
@@ -244,8 +287,7 @@ export function downloadsMock() {
     }),
     downloads_clean_missing: () => forget((file) => file.missing),
     downloads_template_example: ({ template }) =>
-      String(template)
-        .replaceAll('{title}', "Frieren_ Beyond Journey's End")
-        .replace(/\{episode(:0\d)?\}/g, '7'),
+      example(String(template)) ??
+      Promise.reject({ code: 'app.setting_invalid', params: { key: 'downloads.template' }, retryable: false }),
   } satisfies Record<string, (args: Record<string, unknown>) => unknown>;
 }
