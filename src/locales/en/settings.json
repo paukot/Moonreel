@@ -52,7 +52,7 @@
     "title": "Playback",
     "player": {
       "label": "Player",
-      "help": "Only players found on this computer can be chosen.",
+      "help": "Only players found on this computer can be chosen. From the next time you press play.",
       "none": "No video player was found.",
       "missing": "{{player}} is not available. {{used}} is used instead."
     },
@@ -61,7 +61,7 @@
     },
     "quality": {
       "label": "Quality",
-      "help": "The nearest one is used where a stream does not have it.",
+      "help": "The best one is used where a stream does not have it. From the next time you press play.",
       "best": "Best",
       "worst": "Worst",
       "height": "{{height}}p"
@@ -127,8 +127,8 @@
     "missing": "Not found",
     "version": "Version {{version}}",
     "path": {
-      "help": "Empty uses the one that is found.",
-      "chosen": "Chosen: {{path}}",
+      "help": "Empty uses the one that is found. From the next episode.",
+      "chosen": "From the next episode. Chosen: {{path}}",
       "gone": "The chosen program is not there or does not work. {{path}}",
       "choose": "Choose…",
       "clear": "Use the one found",
@@ -155,7 +155,7 @@
     },
     "command": {
       "label": "Your own command",
-      "help": "The program first, then one argument in each field. {url}, {referer}, {origin}, {audio}, {subtitle}, {title} and {episode} are filled in. Empty hides it.",
+      "help": "The program first, then one argument in each field. {url}, {referer}, {origin}, {audio}, {subtitle}, {title} and {episode} are filled in. Empty hides it. From the next episode.",
       "add": "Add field",
       "program": "Program",
       "field": "Argument {{number}}",
@@ -245,7 +245,7 @@
       "learns": "What you search for and watch"
     },
     "anilist": {
-      "when": "Home, show pages and matching",
+      "when": "Home, show pages, matching, shows in your library that have no details yet, and Retry while offline",
       "learns": "The titles and IDs looked up"
     },
     "images": {
