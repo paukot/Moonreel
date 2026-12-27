@@ -180,6 +180,14 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
   // The host leaves this much of the drive alone, so "fits" is more than "needed is less than free".
   const kept = (settings?.['downloads.min_free_space'] ?? 0) * 1_000_000_000;
 
+  // One sentence for all that is known of the choice, so that a translation can order it.
+  const summary = () => {
+    const given = { ...count(items.length), size, free, folder };
+    if (size && free) return t('dialog.summary', given);
+    if (size) return t('dialog.summary_sized', given);
+    return free ? t('dialog.summary_free', given) : t('dialog.count', given);
+  };
+
   let body;
   if (identify.isError) {
     const failed = toIpcError(identify.error);
@@ -341,13 +349,7 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
                     </div>
                   </div>
                 ) : (
-                  items.length > 0 && (
-                    <p className="flex flex-wrap gap-x-4 text-body text-text">
-                      <span>{t('dialog.count', count(items.length))}</span>
-                      {size && <span>{t('dialog.about', { size })}</span>}
-                      {free && <span className="wrap-anywhere">{t('dialog.free', { free, folder })}</span>}
-                    </p>
-                  )
+                  items.length > 0 && <p className="text-body wrap-anywhere text-text">{summary()}</p>
                 )}
                 {short && (
                   <Link

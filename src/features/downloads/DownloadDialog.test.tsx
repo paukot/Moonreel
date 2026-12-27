@@ -191,3 +191,11 @@ it('names the space that is kept free where that is what leaves no room', async 
   expect(await open.within.findByText(/^Not enough space: about 1.2 GB needed, 2 GB free/)).toBeTruthy();
   expect(open.within.getByRole('status').textContent).toContain('Moonreel always keeps 2 GB free.');
 });
+
+it('sums up the choice in one line', async () => {
+  const open = await openDialog(downloadsMock([], { files: [] }));
+
+  expect(
+    await open.within.findByText('3 episodes · about 1.8 GB · 148 GB free in /home/user/Videos/Moonreel'),
+  ).toBeTruthy();
+});
