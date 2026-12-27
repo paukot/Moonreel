@@ -331,3 +331,22 @@ it('offers no update of its own copy where the one of the system is used', async
   none(/^Update to/);
   expect(button('Remove yt-dlp')).toBeTruthy();
 });
+
+it('copies the command from the keyboard, and says that it did', async () => {
+  const user = await open(['tools-nolist']);
+
+  button('Copy').focus();
+  await user.keyboard('{Enter}');
+
+  expect(await screen.findAllByText('Command copied')).not.toHaveLength(0);
+  expect(await navigator.clipboard.readText()).toBe('sudo pacman -S --needed mpv yt-dlp ffmpeg');
+});
+
+it('says that the command could not be copied', async () => {
+  const user = await open(['tools-nolist']);
+  vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('denied'));
+
+  await user.click(button('Copy'));
+
+  expect(await screen.findAllByText('The command could not be copied.')).not.toHaveLength(0);
+});

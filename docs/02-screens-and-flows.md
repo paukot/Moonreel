@@ -124,7 +124,7 @@ each row.
 - The rows and what each offers are those of the Tools page ([Settings](#settings)): a managed
   download ([11](11-platforms-and-packaging.md#tools)) or "Choose a file…" (OS file dialog,
   `setup_choose_path`).
-- Linux packages that the system should provide are shown as a copyable command for the
+- Linux packages that the system should provide are shown as a command with a [Copy] button, for the
   detected distribution instead of an Install button.
 - Progress per tool from `moonreel://setup/progress`: "Downloading 34 MB of 96 MB",
   "Unpacking", "Testing". The checksum is taken while the bytes arrive, so checking it is no

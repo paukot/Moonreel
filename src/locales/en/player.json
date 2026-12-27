@@ -61,6 +61,9 @@
   },
   "install": {
     "with": "Install with:",
+    "copy": "Copy",
+    "copied": "Command copied",
+    "copy_failed": "The command could not be copied.",
     "fedora": "ffmpeg may need the RPM Fusion repository.",
     "not_installed": "Install mpv with your system's software manager.",
     "too_old": "The installed mpv is too old. Update it, then try again.",
