@@ -201,3 +201,66 @@ fn a_batch_that_stopped_counts_what_it_had_once_it_goes_on() {
     ];
     assert_eq!(said(&events), expected);
 }
+
+/// Out of three jobs, of which `paused_jobs` were paused by hand, each on its own.
+fn set_aside(active: u32, waiting: u32, paused_jobs: u32) -> QueueSummary {
+    QueueSummary {
+        paused_jobs,
+        ..queue(active, waiting, &[1, 2, 3])
+    }
+}
+
+#[test]
+fn a_job_that_was_paused_by_hand_is_still_to_be_done() {
+    let done = |done, failed| Notice::Done { done, failed };
+    for (name, events, expected) in [
+        (
+            "the last one is paused, and the batch goes on with it later",
+            vec![
+                now(set_aside(1, 1, 0)),
+                ended(1, false),
+                now(set_aside(0, 0, 1)),
+                now(set_aside(1, 0, 0)),
+                ended(2, false),
+                now(set_aside(0, 0, 0)),
+            ],
+            vec![done(2, 0)],
+        ),
+        (
+            "paused while another still ran",
+            vec![
+                now(set_aside(2, 0, 0)),
+                now(set_aside(1, 0, 1)),
+                ended(1, false),
+                now(set_aside(0, 0, 1)),
+            ],
+            vec![],
+        ),
+        (
+            "one that was paused before the batch began does not hold it back",
+            vec![
+                now(set_aside(0, 0, 1)),
+                now(set_aside(1, 0, 1)),
+                ended(1, false),
+                now(set_aside(0, 0, 1)),
+                now(set_aside(1, 0, 1)),
+                ended(2, false),
+                now(set_aside(0, 0, 1)),
+            ],
+            vec![done(1, 0), done(1, 0)],
+        ),
+        (
+            "the old one goes on, and another is paused in its place",
+            vec![
+                now(set_aside(0, 0, 1)),
+                now(set_aside(0, 2, 0)),
+                now(set_aside(1, 0, 1)),
+                ended(1, false),
+                now(set_aside(0, 0, 1)),
+            ],
+            vec![],
+        ),
+    ] {
+        assert_eq!(said(&events), expected, "{name}");
+    }
+}

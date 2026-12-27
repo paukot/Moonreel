@@ -57,6 +57,8 @@ pub struct Batch {
     failed: BTreeSet<i64>,
     /// How far each job that runs is, from 0 to 1.
     under_way: BTreeMap<i64, f64>,
+    /// How many jobs had been paused by hand before this batch began: those are not part of it.
+    paused_before: Option<u32>,
 }
 
 impl Batch {
@@ -85,8 +87,16 @@ impl Batch {
                 let listed = |id: &i64| queue.order.contains(id);
                 self.under_way.retain(|id, _| listed(id));
                 self.failed.retain(listed);
-                notice = self.notice(queue);
-                if queue.active == 0 && queue.waiting == 0 {
+                // Fewer than before, when one of them goes on again or is taken away.
+                let before = self
+                    .paused_before
+                    .unwrap_or(u32::MAX)
+                    .min(queue.paused_jobs);
+                self.paused_before = Some(before);
+                // One of this batch is paused by hand, and so still to be done.
+                let is_set_aside = queue.paused_jobs > before;
+                notice = self.notice(queue, is_set_aside);
+                if queue.active == 0 && queue.waiting == 0 && !is_set_aside {
                     *self = Self::default();
                 }
             }
@@ -103,7 +113,7 @@ impl Batch {
         notice
     }
 
-    fn notice(&mut self, queue: &QueueSummary) -> Option<Notice> {
+    fn notice(&mut self, queue: &QueueSummary, is_set_aside: bool) -> Option<Notice> {
         let went_on = std::mem::replace(&mut self.continues, queue.continues());
         if !went_on || self.continues {
             return None;
@@ -112,6 +122,9 @@ impl Batch {
             // By hand, there is nothing to tell the one who did it.
             let error = queue.paused_by.as_ref()?;
             return Some(Notice::Stopped(StopReason::of(&error.code)));
+        }
+        if is_set_aside {
+            return None;
         }
         let (done, failed) = (self.done, self.failures());
         (done > 0 || failed > 0).then_some(Notice::Done { done, failed })
