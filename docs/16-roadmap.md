@@ -255,7 +255,7 @@ in-window player.
 
 - Accessibility pass to WCAG 2.2 AA; light theme polish; second-language review with at
   least one complete community translation.
-- F-UI-5 new-episode notifications; F-UI-6 Discord presence.
+- F-UI-5 new-episode notifications.
 - Performance budgets measured and met ([15](15-testing.md#performance-checks)).
 - End-to-end flows in CI; the full release checklist on all tier 1 platforms.
 - BSD build note; `CONTRIBUTING.md`; troubleshooting page.
@@ -277,7 +277,7 @@ in-window player.
 
 ## What can be cut without breaking the product
 
-In the order to cut if time runs short: Discord presence; new-episode notifications;
+In the order to cut if time runs short: new-episode notifications;
 Kitsu; the portable zip; the `.rpm`; MyAnimeList; the in-window player on macOS; light
 theme; the in-window player on Linux. Never cut: engine packs and the escape hatch, the
 first-run setup, translations scaffolding, keyboard operation.

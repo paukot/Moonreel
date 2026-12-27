@@ -148,7 +148,6 @@ the keychain.
 |---|---|---|---|
 | `notifications.download_finished` | bool | true | One OS notification per finished batch. |
 | `notifications.new_episodes` | bool | false | [G15](17-decisions.md). While the app is open, checks once an hour whether a Watching show has a newly aired episode, using the AniList airing time only. No request goes to the source on a timer ([01](01-product-scope.md#anti-goals)); the notification says the episode has aired, and the source is asked when the user opens the show. |
-| `integrations.discord_presence` | bool | false | [G15](17-decisions.md). Shows "Watching <title>, Episode N" through Discord's local socket. Never sends anything when off. |
 
 ## Engine
 

@@ -230,7 +230,6 @@ settings! {
         Notifications {
             "notifications.download_finished" notify_download_finished: bool = true, Page;
             "notifications.new_episodes" notify_new_episodes: bool = false, Page;
-            "integrations.discord_presence" discord_presence: bool = false, Page;
         }
         Engine {
             "engine.auto_update" engine_auto_update: bool = true, Page;

@@ -328,7 +328,6 @@ Identifiers read at build time ([08](08-metadata-and-trackers.md#client-identifi
 |---|---|---|
 | `MOONREEL_ANILIST_CLIENT_ID` | Built-in AniList sign-in | The committed default is used |
 | `MOONREEL_MAL_CLIENT_ID` | Built-in MyAnimeList sign-in (CI secret) | MyAnimeList offers only "Use my own client ID". This is the case for source builds, including the AUR source package |
-| `MOONREEL_DISCORD_APP_ID` | Discord presence | The committed default is used |
 
 Cargo features of `moonreel-desktop`:
 

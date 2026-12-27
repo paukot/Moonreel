@@ -594,7 +594,7 @@ setting that needs a restart says so beside it.
 | Downloads | Folder, folder for unfinished files, naming template with live example, quality, subtitles, parallel jobs, connections per job, speed limit, free-space floor, retries, close behaviour, keeping the computer awake |
 | Library | Auto-add, ani-cli history import and write-back, export, import |
 | Trackers | One card per tracker: connect or account, last sync, pending count, Sync now, Sign out; open conflicts |
-| Notifications | Download finished, new episodes, Discord presence |
+| Notifications | Download finished, new episodes |
 | Engine | [Engine page](#engine-page) |
 | Tools | The rows of setup step 2, every tool listed with its version, where it is from and its path; Install, Update and Remove for Moonreel's own copies (no Update for one that is not used, as where the system has its own); "Choose a file…" and "Forget the chosen file"; "Check again"; the switch of "Site protection help" ([09](09-settings.md#advanced)) |
 | Privacy | The list of hosts Moonreel contacts and why; clear history |

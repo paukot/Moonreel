@@ -37,8 +37,7 @@ in front, Rust behind. Do not write application code that was not explicitly ask
 - **The upstream ani-cli script is not committed** to this repository. It is fetched by
   commit and checksum.
 - **Never commit secrets:** the MyAnimeList client ID, updater keys, manifest keys. (The
-  AniList client ID and the Discord application ID are public identifiers and are
-  committed.)
+  AniList client ID is a public identifier and is committed.)
 - **Nothing is published by an agent.** No pushes, releases, tags or manifest signatures
   without explicit instruction.
 - **Look a library up before using it.** The versions in

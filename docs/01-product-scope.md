@@ -160,7 +160,6 @@ Features are numbered so other documents and the roadmap can refer to them.
 | F-UI-3 | Controller mode: spatial navigation, larger targets, on-screen hints |
 | F-UI-4 | All strings translatable; language switch without restart |
 | F-UI-5 | New-episode notifications while the app is open (off by default) |
-| F-UI-6 | Discord presence (off by default, late phase) |
 
 ## Parity with ani-cli 5.2.4
 
