@@ -179,7 +179,7 @@ components:
     padding: 0 16px
     height: 36px
   button-secondary-hover:
-    backgroundColor: "{colors.surface-4}"
+    backgroundColor: "{colors.selected}"
     textColor: "{colors.text}"
   button-ghost:
     backgroundColor: transparent
@@ -329,7 +329,7 @@ no copied layouts.
 | `surface-2` | Resting cards and panels |
 | `surface-3` | Hover on rows and cards; secondary buttons |
 | `surface-4` | Raised layers: menus, dialogs, toasts, tooltips |
-| `selected` | A selected row or tab that is not the primary action |
+| `selected` | A selected row or tab that is not the primary action; a secondary button under the pointer, which keeps its shape on every surface |
 | `border` | Hairlines between regions. Decorative only |
 | `border-strong` | Dividers that need to read as dividers. Still decorative |
 | `control-border` | The outline of inputs, checkboxes, switches: the boundary a person needs to see to use the control |
@@ -544,7 +544,7 @@ keyboard and controller, the states listed, and a controller size.
 | Banner | info, warning, blocking | | One line, one primary action, at most one secondary text link, optional dismiss |
 | Tooltip | | | 500 ms delay for pointer; shown immediately on keyboard focus |
 | Popover | | open | Controls that do not fit beside their trigger. `surface-4`, level 3 elevation, opens above; Escape closes and returns focus |
-| Progress bar, spinner, skeleton | | | Skeletons use `surface-3` on `surface-2` |
+| Progress bar, spinner, skeleton | | | On a picture the track of a progress bar is solid `surface-2`, so that the fill is seen whatever lies under it. Skeletons use `surface-3` on `surface-2` |
 | Nav rail item | | rest, hover, current, focus | Icon over a caption label; at least 56 px tall, 64 px wide so that the longest label fits |
 | Now-playing bar, mini player | | | Level 3 elevation |
 | Player controls | | visible, hidden | White on a bottom `scrim` gradient; the only place text sits directly on video |

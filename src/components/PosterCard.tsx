@@ -73,7 +73,12 @@ export function PosterCard({ title, lang, facts, image, size = 'default', progre
             </span>
           )}
           {progress !== undefined && (
-            <ProgressBar value={progress} label={t('watch_progress')} className="absolute inset-x-0 bottom-0" />
+            <ProgressBar
+              value={progress}
+              label={t('watch_progress')}
+              onPicture
+              className="absolute inset-x-0 bottom-0"
+            />
           )}
         </span>
         <span className="flex w-full flex-col gap-1 p-2">
