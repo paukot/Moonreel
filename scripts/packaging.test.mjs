@@ -89,6 +89,21 @@ describe.runIf(process.platform === 'linux')('the work folder of build-linux.sh'
     expect(fs.readdirSync(path.join(folder, 'mine'))).toEqual(['src']);
   });
 
+  // The clone in `src` of a work folder has the script too, and `src` is deleted.
+  it.each(['src', 'out/clone'])('is not one that holds the repository, at %s', (inside) => {
+    const work = path.join(folder, 'work');
+    write(path.join(work, '.moonreel-build'), '');
+    fs.mkdirSync(path.dirname(path.join(work, inside)), { recursive: true });
+    fs.renameSync(repo, path.join(work, inside));
+    repo = path.join(work, inside);
+
+    const run = build(work);
+
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('holds the repository');
+    expect(fs.readFileSync(path.join(repo, 'src/kept'), 'utf8')).toBe('kept');
+  });
+
   it('may be a new one, and then the same one again', () => {
     for (const _ of [1, 2]) {
       const run = build('../work');

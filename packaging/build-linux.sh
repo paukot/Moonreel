@@ -19,6 +19,8 @@ refuse() {
 # empty one, or one it has left its mark in.
 mark=.moonreel-build
 case $work/ in "$repo"/*) refuse "is in the repository" ;; esac
+# The other way round, as for the script of the clone in a work folder.
+case $repo/ in "$work"/*) refuse "holds the repository" ;; esac
 if [ -e "$work" ] && [ ! -f "$work/$mark" ]; then
   entries=$(ls -A -- "$work")
   [ -z "$entries" ] || refuse "holds files that this script did not put there"
