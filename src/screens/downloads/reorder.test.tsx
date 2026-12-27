@@ -92,6 +92,30 @@ it('drops a dragged job where the line is', async () => {
   expect(document.querySelector('[data-drop-line]')).toBeNull();
 });
 
+it('neither scrolls nor moves for a press near the edge that stays where it is', async () => {
+  const reorder = await open();
+  layOut();
+  const main = screen.getByRole('main');
+  vi.spyOn(main, 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 300 } as DOMRect);
+  const scrollBy = vi.fn();
+  main.scrollBy = scrollBy;
+  vi.useFakeTimers();
+
+  fireEvent.pointerDown(handle(1), at(290));
+  // A hand does not hold quite still.
+  fireEvent.pointerMove(handle(1), at(292));
+  vi.advanceTimersByTime(500);
+  expect(document.querySelector('[data-drop-line]')).toBeNull();
+  expect(scrollBy).not.toHaveBeenCalled();
+
+  fireEvent.pointerMove(handle(1), at(280));
+  vi.advanceTimersByTime(100);
+  expect(scrollBy).toHaveBeenCalled();
+  fireEvent.keyDown(handle(1), { key: 'Escape' });
+  vi.useRealTimers();
+  expect(sent(reorder)).toEqual([]);
+});
+
 it('drops nothing after Escape, and stays on the screen', async () => {
   const reorder = await open();
   layOut();

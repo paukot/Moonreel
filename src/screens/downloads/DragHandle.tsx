@@ -9,10 +9,15 @@ import { dropAt, type Box } from './drop';
 
 /** How near to the top or bottom of the screen's scroll area the list goes on by itself. */
 const EDGE = 48;
-const STEP = 8;
+/** Pixels a millisecond, so that it is as fast on every screen. */
+const SPEED = 0.5;
+/** How far a pointer goes before a press is a drag: a hand does not hold quite still. */
+const SLACK = 4;
 
 interface Drag {
   pointer: number;
+  /** Where it was pressed. */
+  from: number;
   y: number;
   /** The place between the rows where it would land, counted from the top. */
   insert: number;
@@ -45,17 +50,18 @@ export function DragHandle({ label, onDrop }: { label: string; onDrop: (insert: 
     setLine({ top: y, left, width });
   };
 
-  const follow = (handle: Element) => {
+  /** Goes on with the list while the pointer is at an end of it, frame by frame. */
+  const follow = (handle: Element, last: number) => (now: number) => {
     const at = drag.current;
     const scroller = handle.closest('main');
     if (!at || !scroller) return;
     const { top, bottom } = scroller.getBoundingClientRect();
-    const step = at.y < top + EDGE ? -STEP : at.y > bottom - EDGE ? STEP : 0;
-    if (step) {
-      scroller.scrollBy?.(0, step);
+    const way = at.y < top + EDGE ? -1 : at.y > bottom - EDGE ? 1 : 0;
+    if (way) {
+      scroller.scrollBy?.(0, way * SPEED * (now - last));
       aim(handle);
     }
-    at.frame = requestAnimationFrame(() => follow(handle));
+    at.frame = requestAnimationFrame(follow(handle, now));
   };
 
   return (
@@ -71,12 +77,17 @@ export function DragHandle({ label, onDrop }: { label: string; onDrop: (insert: 
           // WebKit does not focus a pressed button, and the list keeps the row with the focus.
           handle.focus({ preventScroll: true });
           handle.setPointerCapture?.(event.pointerId);
-          drag.current = { pointer: event.pointerId, y: event.clientY, insert: -1, frame: 0 };
-          drag.current.frame = requestAnimationFrame(() => follow(handle));
+          const { pointerId, clientY } = event;
+          drag.current = { pointer: pointerId, from: clientY, y: clientY, insert: -1, frame: 0 };
         }}
         onPointerMove={(event: PointerEvent<HTMLElement>) => {
-          if (drag.current?.pointer !== event.pointerId) return;
-          drag.current.y = event.clientY;
+          const at = drag.current;
+          if (at?.pointer !== event.pointerId) return;
+          at.y = event.clientY;
+          if (!at.frame) {
+            if (Math.abs(at.y - at.from) < SLACK) return;
+            at.frame = requestAnimationFrame(follow(event.currentTarget, performance.now()));
+          }
           aim(event.currentTarget);
         }}
         onPointerUp={(event: PointerEvent<HTMLElement>) => {
