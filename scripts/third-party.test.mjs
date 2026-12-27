@@ -186,6 +186,20 @@ Copyright (c) Ada
     ]);
   });
 
+  it('reads them where the Rust package of Arch keeps them', () => {
+    const at = (file, content) => {
+      fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      fs.writeFileSync(path.join(root, file), content);
+    };
+    at('share/licenses/rust/COPYRIGHT-library.html.rustc', notice);
+    for (const [file, content] of Object.entries(licences)) at(`share/doc/rustc/${file}`, content);
+
+    const { texts } = standardLibrary(root, '1.2.3');
+
+    expect(texts[0]).toContain('one-1.0.0: Ada <ada@example.org>');
+    expect(texts.at(-1)).toBe('LLVM-exception');
+  });
+
   it('fails where the toolchain has no notice', () => {
     toolchain(licences);
 

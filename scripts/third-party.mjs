@@ -97,14 +97,20 @@ function plain(html) {
 /** The licences the notice of the standard library names. */
 const OF_THE_STANDARD_LIBRARY = ['Apache-2.0', 'MIT', 'BSD-2-Clause', 'Unicode-3.0', 'LLVM-exception'];
 
+/** Where a toolchain keeps them: as Rust ships it, and as the `rust` package of Arch does. */
+const TOOLCHAIN_LAYOUTS = [
+  { notice: 'share/doc/rust/COPYRIGHT-library.html', licences: 'share/doc/rust/licenses' },
+  { notice: 'share/licenses/rust/COPYRIGHT-library.html.rustc', licences: 'share/doc/rustc/licenses' },
+];
+
 /**
  * The standard library is in every program the compiler makes. What is owed for it is in the
  * toolchain at `sysroot`: its notice, the notices of the crates it is made of, and the licences.
  * A missing file fails the run.
  */
 export function standardLibrary(sysroot, version) {
-  const folder = path.join(sysroot, 'share/doc/rust');
-  const notice = fs.readFileSync(path.join(folder, 'COPYRIGHT-library.html'), 'utf8');
+  const layout = TOOLCHAIN_LAYOUTS.find((one) => fs.existsSync(path.join(sysroot, one.notice))) ?? TOOLCHAIN_LAYOUTS[0];
+  const notice = fs.readFileSync(path.join(sysroot, layout.notice), 'utf8');
   const at = notice.indexOf('<h2 id="out-of-tree-dependencies">');
   if (at < 0) throw new Error('the notice of the standard library is not as it was');
   const own = notice.slice(Math.max(0, notice.indexOf('<h1')), at);
@@ -130,7 +136,7 @@ export function standardLibrary(sysroot, version) {
     texts: [
       `${plain(own).trim()}\n\nCrates it is made of:\n${crates.join('\n')}`,
       ...notices.values(),
-      ...OF_THE_STANDARD_LIBRARY.map((id) => fs.readFileSync(path.join(folder, 'licenses', `${id}.txt`), 'utf8')),
+      ...OF_THE_STANDARD_LIBRARY.map((id) => fs.readFileSync(path.join(sysroot, layout.licences, `${id}.txt`), 'utf8')),
     ],
   };
 }
