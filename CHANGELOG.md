@@ -64,5 +64,16 @@ needs mpv. VLC works too, with fewer controls.
 - A right click on a show's card plays it, opens it, changes its watchlist status or removes it
   from Continue watching. Shift+F10 opens the same menu from the keyboard.
 - Without a connection a banner says so, and what is kept on your computer stays there to use.
-- Ctrl+1 opens Home, Ctrl+2 Search, Ctrl+3 the Watchlist and Ctrl+5 History. Ctrl+Tab goes
-  through the lists of the Watchlist, and F11 switches full screen.
+- Download episodes and watch them without a connection: one, several, a range, or everything you
+  have not watched. Moonreel says first how much space it takes. It needs ffmpeg. With yt-dlp
+  it is faster, and a download that was stopped goes on where it was.
+- The Downloads screen has the queue, which can be paused, resumed and put in another order, and
+  the library with the files that are there. The queue is kept when Moonreel is closed.
+- An episode that comes out shorter than it should be is not passed off as whole. Moonreel says
+  so, and you can keep it all the same. It stays marked, and can be downloaded again.
+- When a dub cannot be played and the sub is on your computer, or the other way round, Moonreel
+  offers that one. It never switches by itself.
+- Choose where downloads go, what the files are called, their quality and subtitles, how many run
+  at once, how fast, and how much space is kept free.
+- Ctrl+1 opens Home, Ctrl+2 Search, Ctrl+3 the Watchlist, Ctrl+4 Downloads and Ctrl+5 History.
+  Ctrl+Tab goes through the lists of the Watchlist, and F11 switches full screen.
