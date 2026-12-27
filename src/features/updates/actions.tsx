@@ -123,19 +123,28 @@ export function ChangesDialog({ offer, onLater }: { offer: AppOffer; onLater: ()
   );
 }
 
-/** How much of it is here, and the way to stop it. Nothing once it is all here. */
-export function DownloadProgress({ state }: { state: AppUpdateState }) {
+/**
+ * How much of it is here, and the way to stop it. Nothing once it is all here. The bar is always
+ * drawn, where the pressed button was: the second press of a double click would cancel otherwise.
+ */
+export function DownloadProgress({ state, atEnd }: { state: AppUpdateState; atEnd?: boolean }) {
   const { t } = useTranslation(['notices', 'common']);
   const cancel = useMutation({ mutationFn: commands.updates_cancel_app, onError: toastError });
   if (state.kind !== 'downloading') return null;
+  const bar = (
+    <ProgressBar
+      value={state.total ? state.received / state.total : 0}
+      label={t('app_update.progress')}
+      className="w-40"
+    />
+  );
   return (
     <>
-      {state.total !== undefined && state.total > 0 && (
-        <ProgressBar value={state.received / state.total} label={t('app_update.progress')} className="w-40" />
-      )}
+      {!atEnd && bar}
       <Button loading={cancel.isPending} onClick={() => cancel.mutate()}>
         {t('common:cancel')}
       </Button>
+      {atEnd && bar}
     </>
   );
 }

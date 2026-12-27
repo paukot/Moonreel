@@ -22,7 +22,7 @@ export function UpdateBanner({ update }: { update: AppUpdate }) {
               <GetButton offer={offer} />
             </>
           )}
-          {stage === 'running' && <DownloadProgress state={state} />}
+          {stage === 'running' && <DownloadProgress state={state} atEnd />}
           {stage === 'installed' && <RestartButton />}
           {stage === 'failed' && offer && <DownloadPageButton offer={offer} />}
         </>

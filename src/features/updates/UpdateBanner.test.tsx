@@ -46,6 +46,19 @@ it('offers a new version, downloads it and can stop that', async () => {
   await screen.findByText(AVAILABLE);
 });
 
+it.each([
+  // The buttons of the banner stand at its end, those of the page at their start.
+  ['/history', Node.DOCUMENT_POSITION_FOLLOWING],
+  ['/settings/about', Node.DOCUMENT_POSITION_PRECEDING],
+])('has no Cancel where Install was at %s', async (path, position) => {
+  await open(['update'], { path });
+
+  await tell({ state: { kind: 'downloading', received: 0 }, offer: appOfferFixture });
+
+  const cancel = await screen.findByRole('button', { name: 'Cancel' });
+  expect(cancel.compareDocumentPosition(screen.getByRole('progressbar'))).toBe(position);
+});
+
 it('asks before it stops downloads and playback, and does nothing without a yes', async () => {
   const user = await open(['update-busy']);
   await press(user, 'Install and restart');
