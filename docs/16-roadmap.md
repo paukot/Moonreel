@@ -114,7 +114,10 @@ exit's first half is open.** Proven:
   the tests of `crates/storage`. Skip segments, launch-only players, range play: the tests
   of `crates/player`, the media controls among them.
 - The screens: their tests beside them, the pseudo-locale walk of `src/app/App.test.tsx`, and
-  a look in both themes, at 150 % text and at 960×600 in `npm run dev:mock`.
+  a look in `npm run dev:mock` at 960×600: every built screen in both themes and at 150 %
+  text, and its other states in at least one theme. Buffering looks like playing on the
+  now-playing bar; the spinner [02](02-screens-and-flows.md) names belongs to the in-window
+  player, which is not built.
 - "With AniList unreachable, search and playback still work": walked in a built app with
   AniList pointed at a closed port, a made-up engine pack and a real mpv.
 
