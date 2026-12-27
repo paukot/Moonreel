@@ -1,17 +1,109 @@
 # Moonreel
 
-A free desktop anime client: browse, search, watch, track and download, with no terminal.
-Moonreel is a graphical front end for [ani-cli](https://github.com/pystardust/ani-cli).
-It targets Linux, Windows, macOS and Steam Deck.
+A desktop client for [ani-cli](https://github.com/pystardust/ani-cli): search, watch, keep
+a watchlist and download, without a terminal.
 
-> **Status: early.** Built from source on Linux, the app can search and browse, play a
-> show's episodes in an external player, with resume and automatic next episode, keep a
-> watchlist and a history, take over ani-cli's history, and be set up on its settings
-> pages. The downloads, trackers and in-window player that the documents describe are not
-> built, there are no packages or releases, and nothing has been built or run on Windows or
-> macOS. The app as a whole has been tried with a made-up source only. To build it, see [Build](docs/11-platforms-and-packaging.md#build). The documents
-> were written on 2026-12-25 against ani-cli 5.2.4; the experiments that must confirm them,
-> and the results so far, are in [appendix B](docs/appendix-b-open-spikes.md).
+> **Early.** There are no releases and no packages yet. To use it you build it yourself. It
+> has been built and run on Linux only, and as a whole it has been tried with a made-up
+> source only.
+
+## What it does
+
+- Searches and lists episodes through an unchanged copy of ani-cli.
+- Plays in mpv, VLC, Syncplay or a command of your own. With mpv it remembers where you
+  stopped and goes on with the next episode.
+- Shows posters and show pages from AniList, and keeps a watchlist and a history.
+- Downloads episodes and plays them without a connection.
+- Takes over the history of ani-cli.
+- Keeps what it records on your computer. No account, no analytics, no crash reports.
+
+Not there yet: a player inside the window, and sync with tracking services.
+
+## What you need
+
+- Linux with WebKitGTK 4.1.
+- curl.
+- mpv 0.35 or newer. VLC and other players work too, with fewer controls.
+- For downloads: yt-dlp from 2024 or newer, and ffmpeg 5 or newer.
+
+Install these with your system's package manager. Moonreel cannot install them for you yet.
+
+## Install
+
+Building needs [Rust through rustup](https://rustup.rs), which picks the version this
+repository asks for, Node 26, and the packages listed under
+[Build](docs/11-platforms-and-packaging.md#build). Then:
+
+```sh
+npm ci
+npm run engine:fetch
+npm run tauri build -- --no-bundle
+```
+
+`engine:fetch` downloads the ani-cli script from its own repository and checks that it is
+the expected file. The program is then `target/release/moonreel`. Keep it where it
+was built: it reads files that lie beside it.
+
+## The first start
+
+1. Choose a language and confirm that you have read what the app is.
+2. See which of the programs it needs were found.
+3. Wait for the self-test to pass.
+4. If you used ani-cli, take over its history.
+
+## Your data
+
+| System  | Data folder                                       |
+| ------- | ------------------------------------------------- |
+| Linux   | `~/.local/share/dev.moonreel.app/`                |
+| Windows | `%APPDATA%\dev.moonreel.app\`                     |
+| macOS   | `~/Library/Application Support/dev.moonreel.app/` |
+
+Moonreel also keeps a cache in your system's cache folder. Downloads go to a `Moonreel`
+folder in your videos folder, or where you choose.
+
+Deleting the program leaves your data. To remove the data too, first use Settings →
+Advanced → Delete all data. Downloaded files stay.
+
+[What goes over the network](docs/13-legal-and-distribution.md#privacy)
+
+## Official channels
+
+Only this repository and, once there are any, its releases. A package from anywhere else is
+not from the project.
+
+## Accessibility
+
+Screen reader support depends on the web view of your system; on Linux (WebKitGTK with
+Orca) it is the weakest. External players have their own accessibility. Right-to-left
+languages are not supported.
+
+## Disclaimer
+
+Moonreel is a graphical front end for ani-cli. It does not host, store or distribute any
+video. Streams are found by ani-cli on third-party sites that Moonreel's authors do not
+control and are not affiliated with. Whether using such sites is lawful depends on where
+you live; you are responsible for how you use this software. Moonreel is not affiliated
+with ani-cli, AniList, MyAnimeList, Kitsu or any studio or streaming service. It is free
+software under the GPL-3.0-or-later, provided without warranty.
+
+## Reporting a problem
+
+In the app: Settings → About → Report a problem. Attach the diagnostics file (Settings →
+Advanced → Export diagnostics) and look through it first. No links to streams or streaming
+sites, and no requests for sources. The rules for the project's pages are in
+[the legal and distribution document](docs/13-legal-and-distribution.md#the-projects-public-face).
+
+## Licence
+
+GPL-3.0-or-later, see [LICENSE](LICENSE).
+
+---
+
+The rest of this page is for those who work on Moonreel. It describes what Moonreel is
+meant to be, not only what works today. The documents were written on 2026-12-25 against
+ani-cli 5.2.4; the experiments that must confirm them, and the results so far, are in
+[appendix B](docs/appendix-b-open-spikes.md).
 
 ## The idea in one paragraph
 
@@ -26,7 +118,7 @@ version plus its matching bridge) without needing an app release.
 
 |                     |                                                                                                              |
 | ------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Audience            | People who would not use a terminal. Free, no accounts, no telemetry                                         |
+| Audience            | People who would not use a terminal. No accounts, no telemetry                                               |
 | Platforms           | Linux, Windows, macOS, Steam Deck. BSD from source                                                           |
 | Stack               | Tauri 2, React, TypeScript, Rust                                                                             |
 | ani-cli integration | A bridge that calls the script's own functions, with a slower outside-in fallback                            |
@@ -85,28 +177,5 @@ After cloning, `node scripts/skills.mjs install` makes both sets available to an
 | Version, licence and upkeep of every package in [19](docs/19-stack.md), on the npm and crates.io registries                                                         | That packages not yet in use build and work together: only those in use have been compiled, on Linux |
 | Every pinned skill, read in full at its pinned commit                                                                                                               |                                                                                                      |
 
-## Where an installed copy would keep its data
-
-| OS      | Data folder                                       |
-| ------- | ------------------------------------------------- |
-| Linux   | `~/.local/share/dev.moonreel.app/`                |
-| Windows | `%APPDATA%\dev.moonreel.app\`                     |
-| macOS   | `~/Library/Application Support/dev.moonreel.app/` |
-
-(The identifier `dev.moonreel.app` is a placeholder to settle before the first release.)
-
-## Disclaimer
-
-Moonreel is a graphical front end for ani-cli. It does not host, store or distribute any
-video. Streams are found by ani-cli on third-party sites that Moonreel's authors do not
-control and are not affiliated with. Whether using such sites is lawful depends on where
-you live; you are responsible for how you use this software. Moonreel is not affiliated
-with ani-cli, AniList, MyAnimeList, Kitsu or any studio or streaming service. It is free
-software under the GPL-3.0-or-later, provided without warranty.
-
-See [docs/13-legal-and-distribution.md](docs/13-legal-and-distribution.md) before
-publishing anything.
-
-## Licence
-
-GPL-3.0-or-later. See [`LICENSE`](LICENSE).
+The bundle identifier `dev.moonreel.app` is a placeholder to settle before the first
+release. Read [13](docs/13-legal-and-distribution.md) before publishing anything.
