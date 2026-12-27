@@ -286,7 +286,7 @@
     },
     "browser": {
       "host": "Your browser",
-      "when": "When you open a show’s page there, sign in, or look at the changes of ani-cli",
+      "when": "When you open a show’s page there, sign in, look at the changes of ani-cli, or open the page of a new version or another of Moonreel’s own pages",
       "learns": "Which page, and what you enter there"
     },
     "clear": {
