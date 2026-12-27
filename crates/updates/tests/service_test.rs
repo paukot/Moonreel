@@ -515,6 +515,39 @@ async fn a_withdrawn_pack_is_stopped_before_another_one_is_offered() {
 
     world.updates.install(NEW).await.unwrap();
     assert_eq!(world.active(), NEW);
+    assert_eq!(world.told(), ["updates.pack_withdrawn"]);
+    world.updates.check(Asked::Timer).await.unwrap();
+    assert!(world.told().is_empty(), "once is enough");
+}
+
+#[tokio::test]
+async fn an_offer_is_repeated_when_the_engine_has_stopped() {
+    let mut world = World::new().await;
+    world.set("engine.auto_update", json!(false)).await;
+    let entry = world.entry(NEW, "2026-12-01T00:00:00Z");
+    world.publish_list(1, std::slice::from_ref(&entry));
+    world.updates.check(Asked::Timer).await.unwrap();
+    assert_eq!(world.told(), [format!("available {NEW}")]);
+
+    world.publish_list(2, &[json!({ "id": BUNDLED, "state": "revoked" }), entry]);
+    for told in [vec![format!("available {NEW}")], vec![]] {
+        world.updates.check(Asked::Timer).await.unwrap();
+        assert_eq!(world.engine.active(), None);
+        assert_eq!(world.told(), told);
+    }
+}
+
+#[tokio::test]
+async fn a_pack_that_comes_back_was_not_replaced() {
+    let mut world = World::new().await;
+    world.publish_list(1, &[json!({ "id": BUNDLED, "state": "revoked" })]);
+    world.updates.check(Asked::Timer).await.unwrap();
+    assert_eq!(world.engine.active(), None);
+
+    world.publish_list(2, &[]);
+    world.updates.check(Asked::Timer).await.unwrap();
+    assert_eq!(world.active(), BUNDLED);
+    assert!(world.told().is_empty());
 }
 
 #[tokio::test]
@@ -536,8 +569,12 @@ async fn a_withdrawn_pack_is_stopped_before_another_one_is_downloaded() {
         world.updates.check(asked).await.unwrap();
         assert_eq!(world.engine.active(), None);
     }
-    world.updates.check(Asked::Timer).await.unwrap();
-    assert_eq!(world.active(), NEW);
+    assert!(world.told().is_empty());
+    for told in [vec!["updates.pack_withdrawn"], vec![]] {
+        world.updates.check(Asked::Timer).await.unwrap();
+        assert_eq!(world.active(), NEW);
+        assert_eq!(world.told(), told);
+    }
 }
 
 #[tokio::test]

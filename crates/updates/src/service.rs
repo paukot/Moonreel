@@ -3,7 +3,7 @@
 //! Keeps the signed list and the engine packs up to date (docs/12-updates.md, Engine packs).
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -148,6 +148,9 @@ pub struct Updates {
     list: watch::Sender<ListState>,
     /// The pack the user was last told about, so that no check repeats it.
     offered: Mutex<Option<String>>,
+    /// The active pack that the list has taken back and that nothing has replaced yet. That can
+    /// take a click or another check.
+    withdrawn: Mutex<Option<String>>,
     settings_changed: Notify,
     changes: mpsc::UnboundedSender<Change>,
 }
@@ -188,6 +191,7 @@ impl Updates {
                 ..ListState::default()
             }),
             offered: Mutex::default(),
+            withdrawn: Mutex::default(),
             settings_changed: Notify::new(),
             changes,
         };
@@ -597,7 +601,9 @@ impl Updates {
                 Step::Rest => break,
                 Step::Stop => {
                     tracing::error!("no installed engine pack may run");
-                    run.withdrawn = world.withdrawn().cloned();
+                    *lock(&self.withdrawn) = world.withdrawn().cloned();
+                    // Nothing plays without it now, so it is worth telling again.
+                    *lock(&self.offered) = None;
                     engine.use_pack(None, false).await;
                 }
                 Step::Offer(id) => {
@@ -612,9 +618,13 @@ impl Updates {
                     engine.use_pack(Some(&id), false).await;
                     if engine.active().as_ref() != Some(&id) {
                         run.refused.insert(id);
-                    } else if let Some(withdrawn) = world.withdrawn().or(run.withdrawn.as_ref()) {
-                        self.toast("updates.pack_withdrawn", ToastLevel::Warning, withdrawn);
-                        run.withdrawn = None;
+                    } else {
+                        let stopped = lock(&self.withdrawn).take();
+                        let withdrawn = world.withdrawn().cloned().or(stopped);
+                        // A later list can have given it back.
+                        if let Some(withdrawn) = withdrawn.filter(|withdrawn| *withdrawn != id) {
+                            self.toast("updates.pack_withdrawn", ToastLevel::Warning, &withdrawn);
+                        }
                     }
                 }
                 Step::Update(id) => {
@@ -850,7 +860,7 @@ impl Updates {
     }
 
     fn offer(&self, id: &str) {
-        let mut offered = self.offered.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut offered = lock(&self.offered);
         if offered.as_deref() != Some(id) {
             *offered = Some(id.into());
             self.tell(Change::Available(self.offer_of(id)));
@@ -899,8 +909,10 @@ struct Run {
     tested: bool,
     tried_install: bool,
     refused: std::collections::HashSet<String>,
-    /// The active pack that the list has taken back and that nothing has replaced yet.
-    withdrawn: Option<String>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn is_removable(world: &World, id: &str) -> bool {

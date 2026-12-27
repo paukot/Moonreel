@@ -274,7 +274,7 @@ One rule decides after every step; the first row that fits counts.
 | The pinned pack may run | It is used. Nothing else is installed or tested |
 | The pinned pack is missing or damaged | Another one runs meanwhile. It is installed again, also with automatic updates off; without any list the pin waits for one |
 | The active pack is revoked, damaged, unlisted or out of range | The best installed pack takes over at once, without a test and also with automatic updates off: one that did not fail its test, then `current`, then the newest |
-| Nothing that may run is installed | The active pack is stopped first; a play or a download that is already running goes on. Then the candidate is installed and used without a test, by the next check or a click. With automatic updates off it is offered. Without one, the engine reports `engine.pack_revoked` or `engine.no_pack` |
+| Nothing that may run is installed | The active pack is stopped first; a play or a download that is already running goes on. Then the candidate is installed and used without a test, by the next check or a click. With automatic updates off it is offered, also when it was offered before. Once another pack runs, the user is told that this one was withdrawn. Without a candidate, the engine reports `engine.pack_revoked` or `engine.no_pack` |
 | The active pack is the candidate | Nothing |
 | The candidate is not installed | It is installed, or offered with automatic updates off |
 | It passed its test | It becomes active. Toast "Engine updated" |
