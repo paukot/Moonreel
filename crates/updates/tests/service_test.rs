@@ -734,6 +734,9 @@ async fn installing_the_newest_pack_takes_the_pin_away_once_it_is_there() {
     world.publish(&format!("/{NEW}/ani-cli"), script);
     world.updates.install(NEW).await.unwrap();
     assert_eq!((world.active(), pin()), (NEW.into(), None));
+    let packs = world.updates.packs().await.unwrap().packs;
+    let new = packs.iter().find(|pack| pack.id == NEW).unwrap();
+    assert!(new.activated_at.is_some());
     assert_eq!(world.tests(), [NEW]);
 }
 

@@ -514,7 +514,11 @@ const engineScenes = {
       active: false,
     },
   },
-  'engine-untested-failed': withPack({ ...untestedPackFixture, test: 'failed', tested_at: 1_766_795_000 }),
+  'engine-untested-failed': withPack({
+    ...untestedPackFixture,
+    test: 'failed',
+    tested_at: Math.floor(Date.now() / 1000) - 3600,
+  }),
   'engine-untested-unclear': withPack({ ...untestedPackFixture, test: 'unclear', tested_at: 1_766_795_000 }),
   'engine-slow': { slow: ['test', 'check', 'fetch', 'accept'] },
   'accept-slow': { slow: ['accept'] },

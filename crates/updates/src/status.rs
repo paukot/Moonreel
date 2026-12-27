@@ -49,6 +49,8 @@ pub struct EnginePack {
     pub pinned: bool,
     pub test: Option<Verdict>,
     pub tested_at: Option<i64>,
+    /// When it was last taken into use.
+    pub activated_at: Option<i64>,
     pub removable: bool,
 }
 

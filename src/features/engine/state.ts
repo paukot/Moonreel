@@ -34,8 +34,10 @@ export type Advice =
   | { kind: 'nothing_works' }
   | { kind: 'try_newest' };
 
-/** For an engine whose banner is due. */
-export function advice(packs: EnginePacks): Advice {
+const DAY_S = 24 * 60 * 60;
+
+/** For an engine whose banner is due. `now` is in seconds. */
+export function advice(packs: EnginePacks, now: number): Advice {
   const active = packs.packs.find((pack) => pack.active);
   if (active?.origin === 'untested') return { kind: 'leave_untested', pack: active.id };
   const newer = newerPack(packs);
@@ -46,5 +48,9 @@ export function advice(packs: EnginePacks): Advice {
     if (packs.check_error) return { kind: 'check_failed' };
     if (!packs.checked_recently) return { kind: 'check' };
   }
-  return triedPack(packs)?.test === 'failed' ? { kind: 'nothing_works' } : { kind: 'try_newest' };
+  const tried = triedPack(packs);
+  // By tomorrow there can be a newer one, and one from before the engine in use broke tells nothing.
+  const isFresh =
+    tried?.tested_at != null && now - tried.tested_at < DAY_S && tried.tested_at > (active?.activated_at ?? 0);
+  return tried?.test === 'failed' && isFresh ? { kind: 'nothing_works' } : { kind: 'try_newest' };
 }

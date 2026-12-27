@@ -458,6 +458,7 @@ impl Updates {
                 pinned: world.pin.as_ref() == Some(&row.pack.id),
                 test: row.test_result.as_deref().and_then(Verdict::named),
                 tested_at: row.tested_at,
+                activated_at: row.activated_at,
                 removable: is_removable(&world, &row.pack.id),
             })
             .collect();
@@ -475,6 +476,7 @@ impl Updates {
                     pinned: world.pin.as_ref() == Some(&entry.id),
                     test: None,
                     tested_at: None,
+                    activated_at: None,
                     removable: false,
                 });
             }

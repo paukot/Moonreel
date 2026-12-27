@@ -641,7 +641,7 @@ The health banner has one button, for the first of these that is true:
 | The newest one needs a newer Moonreel | Open engine page |
 | The last check failed | Check again |
 | No check within the last hour | Check for engine update |
-| The newest ani-cli was tried and failed | Open engine page |
+| The newest ani-cli was tried and failed, less than a day ago and since the engine in use was taken into use | Open engine page |
 | None of these | Try newest ani-cli (untested) |
 
 One that was dismissed comes back when an update is found, or when the engine has worked and

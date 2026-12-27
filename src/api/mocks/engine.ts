@@ -44,6 +44,7 @@ export const enginePacksFixture: EnginePacks = {
       pinned: false,
       test: null,
       tested_at: null,
+      activated_at: 1_766_700_500,
       removable: false,
     },
     {
@@ -57,6 +58,7 @@ export const enginePacksFixture: EnginePacks = {
       pinned: false,
       test: 'passed',
       tested_at: 1_764_200_000,
+      activated_at: 1_764_200_000,
       removable: true,
     },
   ],
@@ -125,6 +127,7 @@ export const untestedPackFixture: EnginePack = {
   pinned: false,
   test: null,
   tested_at: null,
+  activated_at: null,
   removable: true,
 };
 
@@ -140,6 +143,7 @@ export const newerPackFixture: EnginePack = {
   pinned: false,
   test: null,
   tested_at: null,
+  activated_at: null,
   removable: false,
 };
 
@@ -216,6 +220,7 @@ export function engineMock(scene: EngineScene, settings: () => Settings) {
       ...next,
       installed: true,
       active: true,
+      activated_at: now(),
       pinned,
       removable: next.origin === 'untested',
       ...(passed && { test: 'passed' as const, tested_at: now() }),

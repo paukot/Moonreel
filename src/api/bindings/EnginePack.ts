@@ -3,4 +3,8 @@ import type { PackOrigin } from "./PackOrigin";
 import type { PackState } from "./PackState";
 import type { Verdict } from "./Verdict";
 
-export type EnginePack = { id: string, ani_cli_version: string, origin: PackOrigin, state: PackState, released_at: number | null, installed: boolean, active: boolean, pinned: boolean, test: Verdict | null, tested_at: number | null, removable: boolean, };
+export type EnginePack = { id: string, ani_cli_version: string, origin: PackOrigin, state: PackState, released_at: number | null, installed: boolean, active: boolean, pinned: boolean, test: Verdict | null, tested_at: number | null, 
+/**
+ * When it was last taken into use.
+ */
+activated_at: number | null, removable: boolean, };

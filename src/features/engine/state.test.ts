@@ -14,7 +14,9 @@ const packs = (list: EnginePack[], more: Partial<EnginePacks> = {}): EnginePacks
 });
 const PINNED = { ...ACTIVE, pinned: true };
 const UNTESTED = { ...untestedPackFixture, active: true };
-const FAILED = { ...untestedPackFixture, test: 'failed' } as const;
+const NOW = 1_766_900_000;
+const HOUR = 60 * 60;
+const FAILED = { ...untestedPackFixture, test: 'failed', tested_at: NOW - HOUR } as const;
 const NEWER = { pack: newerPackFixture.id, version: newerPackFixture.ani_cli_version };
 const NEEDS_APP = { needs_app: { pack: '9.0.0-fixture-1', version: '9.0.0' } };
 const CHECK_ERROR = { check_error: { code: 'updates.manifest_unreachable', retryable: true } } as Partial<EnginePacks>;
@@ -40,12 +42,15 @@ it.each<[string, EnginePacks]>([
   ['check', packs([ACTIVE], { checked_recently: false })],
   ['nothing_works', packs([ACTIVE, FAILED])],
   ['try_newest', packs([ACTIVE])],
+  // One of long ago, or from before the engine in use, says nothing about the newest now.
+  ['try_newest', packs([ACTIVE, { ...FAILED, tested_at: NOW - 24 * HOUR }])],
+  ['try_newest', packs([{ ...ACTIVE, activated_at: NOW - HOUR + 1 }, FAILED])],
   // A test without an answer says nothing about it.
   ['try_newest', packs([ACTIVE, { ...FAILED, test: 'unclear' }])],
   // Without a key no list is asked for.
   ['try_newest', packs([ACTIVE], { can_check: false, checked_recently: false })],
 ])('advises %s', (kind, state) => {
-  expect(advice(state).kind).toBe(kind);
+  expect(advice(state, NOW).kind).toBe(kind);
 });
 
 it('leaves it to the host which pack is newer', () => {
