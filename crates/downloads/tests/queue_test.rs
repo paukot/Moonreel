@@ -826,7 +826,14 @@ async fn a_command_that_cannot_be_stored_changes_nothing() {
     run.start(Tool::YtDlp);
     run.end(DONE);
     stage.settle().await;
-    assert_eq!(stage.state(1).await, JobState::Finishing);
+    let list = stage.list().await;
+    assert_eq!(list.jobs[0].status.state, JobState::Queued);
+    assert!(list.queue.paused_by.is_some());
+    // And goes on once it can be stored.
+    stage.store.fails.store(false, Ordering::Relaxed);
+    stage.all(DownloadCommand::Resume).await;
+    assert_eq!(stage.next_finish().await.order.row.id, 1);
+    stage.assert_no_run().await;
 }
 
 #[tokio::test(start_paused = true)]

@@ -672,6 +672,12 @@ impl Queue {
             job.forget_error(&mut row);
         }
         if !self.keep_start(id, row.clone()).await {
+            // As above.
+            if let Some(job) = self.job(id)
+                && let Some(row) = job.after(Event::Requeue)
+            {
+                job.put(row);
+            }
             return;
         }
         let lengths = self.parts.names.lengths(row.anilist_id, &row.episode).await;
