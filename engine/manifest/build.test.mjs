@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import prettier from 'prettier';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import names from '../fixtures/manifest/names.json';
 import { build, check, checkOnline, joinSigned, pin, pinTool } from './build.mjs';
@@ -295,43 +296,49 @@ describe('--check --online', () => {
 });
 
 describe('--pin', () => {
-  it('writes the checksums of the script on disk and of the bridge', () => {
+  it('writes the checksums of the script on disk and of the bridge', async () => {
     const empty = { sha256: '', size: 0 };
     const { ani_cli, bridge } = pack();
     write(source({ packs: [pack({ ani_cli: { ...ani_cli, ...empty }, bridge: { ...bridge, ...empty } })] }));
     fs.writeFileSync(path.join(root, 'read-before'), SCRIPT);
 
-    pin(root, '1.0-made-up-1', path.join(root, 'read-before'));
+    await pin(root, '1.0-made-up-1', path.join(root, 'read-before'));
     expect(JSON.parse(fs.readFileSync(at('manifest.source.json'), 'utf8'))).toEqual(source());
   });
 
-  it('needs an entry', () => {
-    expect(() => pin(root, '2.0-made-up-1', path.join(root, BRIDGE_FILE))).toThrow('has no pack');
+  it('needs an entry', async () => {
+    await expect(pin(root, '2.0-made-up-1', path.join(root, BRIDGE_FILE))).rejects.toThrow('has no pack');
   });
 });
 
 describe('--pin-tool', () => {
   const FILE = Buffer.from('made-up archive');
-  const pinned = (entry) => {
+  const pinned = async (entry) => {
     write(source({ tools: { tool: [entry, tool({ arch: 'aarch64' })] } }));
     fs.writeFileSync(path.join(root, 'downloaded'), FILE);
-    pinTool(root, 'tool', 'linux', 'x86_64', path.join(root, 'downloaded'));
+    await pinTool(root, 'tool', 'linux', 'x86_64', path.join(root, 'downloaded'));
     return JSON.parse(fs.readFileSync(at('manifest.source.json'), 'utf8')).tools.tool;
   };
 
-  it('writes the checksum of another file and forgets how large the one before was unpacked', () => {
-    const [entry, other] = pinned(tool());
+  it('writes the checksum of another file and forgets how large the one before was unpacked', async () => {
+    const [entry, other] = await pinned(tool());
     expect(entry).toEqual(tool({ ...pinOf(FILE), unpacked_size: null }));
     expect(other).toEqual(tool({ arch: 'aarch64' }));
   });
 
-  it('leaves the unpacked size of the same file', () => {
-    expect(pinned(tool(pinOf(FILE)))[0].unpacked_size).toBe(100);
+  it('writes the file as the format check wants it', async () => {
+    await pinned(tool());
+    const written = fs.readFileSync(at('manifest.source.json'), 'utf8');
+    await expect(prettier.check(written, { filepath: at('manifest.source.json') })).resolves.toBe(true);
   });
 
-  it('needs an entry', () => {
+  it('leaves the unpacked size of the same file', async () => {
+    expect((await pinned(tool(pinOf(FILE))))[0].unpacked_size).toBe(100);
+  });
+
+  it('needs an entry', async () => {
     write(source({ tools: { tool: [tool()] } }));
-    expect(() => pinTool(root, 'tool', 'windows', 'x86_64', at('manifest.source.json'))).toThrow(
+    await expect(pinTool(root, 'tool', 'windows', 'x86_64', at('manifest.source.json'))).rejects.toThrow(
       'write its entry first',
     );
   });

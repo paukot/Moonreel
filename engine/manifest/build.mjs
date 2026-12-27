@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import prettier from 'prettier';
 import { isSignedBy, join, readKey, split } from './minisign.mjs';
 import { bridgeAt, changeProblems, LARGEST_LIST, pinOf, SCHEMA, sourceProblems } from './rules.mjs';
 
@@ -85,11 +86,18 @@ export async function checkOnline({ packs, tools }, get = fetch) {
   return files.length;
 }
 
+/** As the format check wants it, so that only what has changed differs. */
+async function writeSource(root, source) {
+  const file = path.join(root, SOURCE);
+  const options = { ...(await prettier.resolveConfig(file)), filepath: file };
+  fs.writeFileSync(file, await prettier.format(JSON.stringify(source, null, 2), options));
+}
+
 /**
  * Writes the checksums of a pack: of the script from a file that was read before, never from a
  * download, and of the bridge from the repository.
  */
-export function pin(root, id, script) {
+export async function pin(root, id, script) {
   const source = readJson(root, SOURCE);
   const entry = source.packs.find((pack) => pack.id === id);
   if (!entry) throw new Error(`${SOURCE} has no pack ${id}: write its entry first`);
@@ -99,12 +107,12 @@ export function pin(root, id, script) {
     if (!bridge) throw new Error(`${id}: its bridge is not in this repository`);
     Object.assign(entry.bridge, pinOf(fs.readFileSync(path.join(root, bridge.file))));
   }
-  fs.writeFileSync(path.join(root, SOURCE), `${JSON.stringify(source, null, 2)}\n`);
+  await writeSource(root, source);
   return entry;
 }
 
 /** Writes the checksum of a tool from the file whose checksum was compared with its project's. */
-export function pinTool(root, tool, os, arch, file) {
+export async function pinTool(root, tool, os, arch, file) {
   const source = readJson(root, SOURCE);
   const entry = source.tools[tool]?.find((one) => one.os === os && one.arch === arch);
   if (!entry) throw new Error(`${SOURCE} has no ${tool} for ${os} ${arch}: write its entry first`);
@@ -113,7 +121,7 @@ export function pinTool(root, tool, os, arch, file) {
   Object.assign(entry, pinned);
   // That of the file before, and a wrong one fails every installation.
   if (isOther) entry.unpacked_size = null;
-  fs.writeFileSync(path.join(root, SOURCE), `${JSON.stringify(source, null, 2)}\n`);
+  await writeSource(root, source);
   return entry;
 }
 
@@ -254,10 +262,10 @@ async function main(root) {
     console.log(`${SOURCE} agrees with bundled.json and the bridges`);
     if (values.online) console.log(`${await checkOnline(source)} addresses give the files of the list`);
   } else if (values.pin) {
-    const { ani_cli: script } = pin(root, values.pin, positionals[0]);
-    console.log(`${values.pin}: ${script.size} bytes, SHA-256 ${script.sha256}\nNow: npx prettier --write ${SOURCE}`);
+    const { ani_cli: script } = await pin(root, values.pin, positionals[0]);
+    console.log(`${values.pin}: ${script.size} bytes, SHA-256 ${script.sha256}`);
   } else if (values['pin-tool']) {
-    const entry = pinTool(root, values['pin-tool'], ...positionals);
+    const entry = await pinTool(root, values['pin-tool'], ...positionals);
     console.log(`${values['pin-tool']}: ${entry.size} bytes, SHA-256 ${entry.sha256}`);
     if (entry.archive !== 'none' && entry.unpacked_size == null) {
       console.log(`Its unpacked_size is missing: see "A new version of a tool" in ${FOLDER}/README.md`);
