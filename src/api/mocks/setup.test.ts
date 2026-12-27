@@ -46,6 +46,15 @@ it('installs a tool, uses it and removes it', async () => {
   expect(await tool('yt_dlp')).toMatchObject({ place: 'missing', managed: null });
 });
 
+it('names no other mpv while the Flatpak is asked for', async () => {
+  start();
+  expect((await tool('mpv')).origin).toBe('system');
+
+  await settingsCommands.settings_set('players.mpv_flatpak', true);
+
+  expect((await tool('mpv')).place).toBe('missing');
+});
+
 it('keeps the reason of a failed installation', async () => {
   start('tools-failed');
   const { over } = await ended();

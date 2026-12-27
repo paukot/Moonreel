@@ -75,6 +75,8 @@ export interface SetupScene {
   kind?: InstallKind;
   /** The copies of the system. */
   system?: SystemCopies;
+  /** mpv as a Flatpak. */
+  flatpak?: SystemCopy;
   /** Moonreel's own copies, by their version. */
   own?: Partial<Record<ManagedTool, string>>;
   list?: ToolList;
@@ -122,7 +124,10 @@ export function setupMock(
       { copy: system[id], origin: 'system' as const },
       { copy: isOff ? undefined : managed, origin: 'managed' as const },
     ].filter((one): one is typeof one & { copy: SystemCopy } => one.copy !== undefined);
-    const used = copies.find(({ copy }) => !copy.too_old) ?? copies[0];
+    const flatpak = id === 'mpv' && scene.flatpak ? { copy: scene.flatpak, origin: 'flatpak' as const } : undefined;
+    const isFlatpakWanted = id === 'mpv' && settings()['players.mpv_flatpak'];
+    const works = copies.find(({ copy }) => !copy.too_old);
+    const used = isFlatpakWanted ? flatpak : (works ?? flatpak ?? copies[0]);
     const reason = whyNot(id);
     const download = isManaged(id) && !reason ? listFixture[id] : null;
     return {

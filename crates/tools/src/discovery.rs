@@ -267,6 +267,24 @@ impl Discovery {
         self.find(tool).await
     }
 
+    /// The mpv a file is given to, and whether it is the Flatpak one: that one when the
+    /// settings ask for it, or when there is no other.
+    pub async fn look_for_mpv(&self, wants_flatpak: bool) -> (ToolState, bool) {
+        if wants_flatpak {
+            return (self.look(Tool::FlatpakMpv).await, true);
+        }
+        let own = self.look(Tool::Mpv).await;
+        if own.path().is_some() {
+            return (own, false);
+        }
+        let flatpak = self.look(Tool::FlatpakMpv).await;
+        if flatpak.path().is_some() {
+            (flatpak, true)
+        } else {
+            (own, false)
+        }
+    }
+
     /// Takes the paths from the settings. A new one makes every answer an old one.
     pub async fn set_user_paths(&self, user_paths: HashMap<Tool, PathBuf>) {
         if self.state.lock().await.user_paths != user_paths {

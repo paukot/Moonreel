@@ -73,6 +73,8 @@ pub struct SetupParts {
     pub discovery: Arc<Discovery>,
     pub store: Store,
     pub kind: InstallKind,
+    /// Whether the settings ask for mpv from a Flatpak.
+    pub wants_flatpak: Box<dyn Fn() -> bool + Send + Sync>,
     /// The free bytes where the store is.
     pub free_space: fn(&Path) -> io::Result<u64>,
 }

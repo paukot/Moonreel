@@ -106,6 +106,28 @@ fn a_file_is_chosen_only_if_it_does_all_the_tool_is_for() {
 }
 
 #[test]
+fn the_status_names_the_mpv_that_the_player_would_start() {
+    let host = Host::new();
+    let state = host.start_with_services();
+    let own = program(host.path("bin/mpv"), "mpv v0.41.0");
+    let flatpak = program(host.path("bin/flatpak"), "mpv v0.42.0");
+    let used = || {
+        let mpv = status(&state, SetupTool::Mpv);
+        (mpv.path.map(PathBuf::from), mpv.origin)
+    };
+    assert_eq!(used(), (Some(own), Some(ToolOrigin::System)));
+
+    let store = state.settings_store().unwrap();
+    block_on(store.set_from_page("players.mpv_flatpak", &json!(true))).unwrap();
+    assert_eq!(used(), (Some(flatpak.clone()), Some(ToolOrigin::Flatpak)));
+
+    // The player starts no other one then.
+    std::fs::remove_file(flatpak).unwrap();
+    assert_eq!(used(), (None, None));
+    block_on(state.close());
+}
+
+#[test]
 fn a_chosen_curl_impersonate_is_what_the_engine_uses_unless_it_is_off() {
     let host = Host::new();
     let state = host.start_with_services();

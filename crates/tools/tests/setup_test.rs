@@ -141,6 +141,7 @@ impl World {
             discovery: Arc::new(discovery.with_managed(store.clone())),
             store,
             kind: InstallKind::System,
+            wants_flatpak: Box::new(|| false),
             free_space: |_| Ok(u64::MAX),
         };
         change(&mut parts);

@@ -220,11 +220,13 @@ impl AppState {
         )
         .await?;
         updates.join(engine.clone());
+        let for_setup = settings.clone();
         let (setup, setup_told) = Setup::open(SetupParts {
             updates: updates.service.clone(),
             discovery: discovery.clone(),
             store: tools,
             kind: InstallKind::of_this_program(),
+            wants_flatpak: Box::new(move || for_setup.current().mpv_flatpak),
             free_space,
         })
         .await;

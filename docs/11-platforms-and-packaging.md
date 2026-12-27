@@ -72,7 +72,7 @@ Known places:
 
 On Linux, `vlc` and `syncplay` are looked for on `PATH` under those names. VLC is asked its
 version; Syncplay is not, as asking it can open its window. The Flatpak mpv is the last place
-mpv is looked for, and is asked by `flatpak run io.mpv.Mpv --version`, with `XDG_DATA_HOME` and
+mpv is looked for, or the only one while `players.mpv_flatpak` is on, and is asked by `flatpak run io.mpv.Mpv --version`, with `XDG_DATA_HOME` and
 `FLATPAK_USER_DIR` where they are set: a user installation moved by one of them is not found
 without it.
 

@@ -231,14 +231,11 @@ impl Setup {
 
     async fn tool(&self, id: SetupTool) -> ToolStatus {
         let discovery = &self.parts.discovery;
-        let mut state = discovery.find(id.tool()).await;
-        let mut is_flatpak = false;
-        if id == SetupTool::Mpv && state.path().is_none() {
-            let flatpak = discovery.find(Tool::FlatpakMpv).await;
-            if flatpak.path().is_some() {
-                (state, is_flatpak) = (flatpak, true);
-            }
-        }
+        let (state, is_flatpak) = if id == SetupTool::Mpv {
+            discovery.look_for_mpv((self.parts.wants_flatpak)()).await
+        } else {
+            (discovery.find(id.tool()).await, false)
+        };
         let (place, found) = match state {
             ToolState::Found(found) => (ToolPlace::Found, Some(found)),
             ToolState::TooOld { found, .. } => (ToolPlace::TooOld, Some(found)),
