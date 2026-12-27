@@ -211,7 +211,12 @@ The list is made and checked by `engine/manifest/build.mjs` from `engine/manifes
   list by the current key any more.
 - Order of checks: download (at most 1 MB) → signature over the exact bytes → parse → `schema` and
   `sequence` → accept and store as one row of the database, as it was signed
-  ([07](07-data-and-storage.md)). It is verified again at every start.
+  ([07](07-data-and-storage.md)). At every start its signature and its format are checked again,
+  but not its number: that is a rule for a list that is fetched, and a build with a higher
+  `min-sequence` keeps what the installation has accepted.
+- After a change of keys, a stored list signed by a key that the new build does not carry no longer
+  counts. Until the next check gets a list, the app has none: the bundled pack runs, and a
+  pinned signed pack waits.
 - A list that fails any check is discarded; the stored one stays in use.
 - A fresh installation has no stored list. `engine/manifest/min-sequence` is compiled in, and a list with
   a lower number is refused from the beginning.

@@ -153,7 +153,7 @@ pub struct Updates {
 }
 
 impl Updates {
-    /// Reads the stored list and checks it again. Contacts nothing.
+    /// Reads the stored list and checks its signature again. Contacts nothing.
     pub async fn open(parts: UpdatesParts) -> (Arc<Self>, Changes) {
         let (changes, told) = mpsc::unbounded_channel();
         let packs = Packs(parts.packs);
@@ -162,10 +162,9 @@ impl Updates {
         }
         let stored = parts.database.engine_manifest().await;
         let list = or_default(stored).and_then(|row| {
-            let list = parts.keys.open(&row.signed).and_then(|list| {
-                list.replaces(None, parts.lowest_sequence)?;
-                Ok(Arc::new(list))
-            });
+            // Its number counted when it was fetched. The lowest one of a newer build does not
+            // take away what this installation has accepted.
+            let list = parts.keys.open(&row.signed).map(Arc::new);
             // Signed by a key that this build has given up, for one.
             list.inspect_err(|error| tracing::warn!(%error, "the stored list does not count"))
                 .ok()

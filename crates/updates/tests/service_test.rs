@@ -180,13 +180,19 @@ impl World {
 
     /// The app starts again with the same data and these keys.
     async fn restart(&mut self, keys: Keys) {
-        let parts = parts(
+        self.restart_as(keys, |_| ()).await;
+    }
+
+    /// The same as another build of the app.
+    async fn restart_as(&mut self, keys: Keys, change: impl FnOnce(&mut UpdatesParts)) {
+        let mut parts = parts(
             &self.folder,
             &self.server,
             &self.database,
             &self.settings,
             keys,
         );
+        change(&mut parts);
         (self.updates, self.changes) = Updates::open(parts).await;
         self.updates.join(self.engine.clone());
     }
@@ -582,6 +588,25 @@ async fn an_older_list_changes_nothing_also_after_a_restart() {
         assert_eq!(world.updates.for_engine().packs.len(), 1);
         world.restart(world.signing.keys()).await;
     }
+}
+
+#[tokio::test]
+async fn a_build_with_a_higher_lowest_number_keeps_the_stored_list() {
+    let mut world = World::new().await;
+    let entry = world.entry(NEW, "2026-12-01T00:00:00Z");
+    world.publish_list(5, &[entry]);
+    world.updates.check(Asked::Click).await.unwrap();
+    assert_eq!(world.active(), NEW);
+
+    let keys = world.signing.keys();
+    world
+        .restart_as(keys, |parts| parts.lowest_sequence = 9)
+        .await;
+    assert_eq!(world.updates.for_engine().packs.len(), 1);
+    // The same list again: the number counts for what is fetched.
+    let refused = world.updates.check(Asked::Timer).await;
+    assert!(matches!(refused, Err(UpdatesError::ManifestRollback)));
+    assert_eq!(world.active(), NEW);
 }
 
 #[tokio::test]
