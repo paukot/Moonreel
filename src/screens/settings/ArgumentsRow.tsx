@@ -32,7 +32,7 @@ export function ArgumentsRow({
   written: (fields: string[]) => string[];
 }) {
   const { value, write, error, forget } = useSetting(setting, refusal);
-  const { draft, type, commit, drop, leave } = useDraft<string[]>((fields) => {
+  const { draft, type, commit, leave } = useDraft<string[]>((fields, drop) => {
     const entries = written(fields);
     // A refused list goes back to what is stored, also where the focus stays in the group.
     if (JSON.stringify(entries) !== JSON.stringify(value)) write(entries, { onError: () => drop() });
