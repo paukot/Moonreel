@@ -47,6 +47,8 @@ export function SettingsScreen() {
                   to={`/settings/${one.page}`}
                   // The pages take each other's place: Back leaves the settings.
                   replace
+                  // The screen stays, so the focus goes to the heading of the page.
+                  state={{ heading: 'settings-page' }}
                   className={({ isActive }) =>
                     cn(
                       'flex min-h-9 items-center rounded-md px-3 py-1.5 text-label wrap-anywhere controller:min-h-12',
@@ -64,7 +66,7 @@ export function SettingsScreen() {
         </nav>
         <section aria-labelledby="settings-page" className="flex max-w-3xl min-w-0 flex-1 flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="settings-page" className="text-title wrap-anywhere">
+            <h2 id="settings-page" tabIndex={-1} className="rounded-sm text-title wrap-anywhere">
               {t(open.label)}
             </h2>
             {open.resets && settings.data && (

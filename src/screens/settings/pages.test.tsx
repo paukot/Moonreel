@@ -365,3 +365,21 @@ it.each([
 
   expect(router.state.location.pathname).toBe(path);
 });
+
+it('names the page it opens to the focus, and leaves the screen’s heading to the way in', async () => {
+  const { router, user } = await open('general');
+
+  screen.getByRole('link', { name: 'Playback' }).focus();
+  await user.keyboard('{Enter}');
+  await DRAWN.playback();
+
+  const heading = screen.getByRole('heading', { level: 2, name: 'Playback' });
+  expect(document.activeElement).toBe(heading);
+  await user.tab();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Reset this page' }));
+
+  await act(() => router.navigate('/history'));
+  await act(() => router.navigate('/settings'));
+  await DRAWN.general();
+  expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Settings' }));
+});
