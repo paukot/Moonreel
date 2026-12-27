@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The one show at the top of Home (docs/02, Home): the first that can be gone on with, else the
-// first of this season.
+// first of this season that is not in Continue watching.
 import { useQuery } from '@tanstack/react-query';
 import { EllipsisVertical, Play } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode, type RefObject } from 'react';
@@ -28,8 +28,9 @@ import { useContinuingShow } from './continuing';
 import { opening } from './opening';
 
 /**
- * As tall with a picture as without, and what is in it stands on its lower edge: the button stays
- * where it is when the story and the picture come, and only the title moves up.
+ * Tall enough for two lines of title and two of story, with a picture or without. What is in it
+ * stands on its lower edge: the button stays where it is when the story and the picture come, and
+ * only the title moves up.
  */
 const HEIGHT = 'min-h-54 controller:min-h-56';
 const BOX = `@container ${HEIGHT}`;
@@ -94,9 +95,9 @@ export function FeaturedShow({ info }: { info: ShowInfo }) {
 }
 
 /**
- * What a list says of a show has no story and no wide picture. Both come with the show itself,
- * from what is stored of it and, where that is old, once from AniList. Nothing waits for them, and
- * where AniList is away the page says so elsewhere.
+ * AniList's lists have no story and no wide picture, so `listed` has them only where the show's
+ * details are stored. Where those are missing or old, AniList is asked once. Nothing waits for them,
+ * and where AniList is away the page says so elsewhere.
  */
 function useDetails(id: AnilistId, listed: ShowInfo | null) {
   const show = { anilist: id };
