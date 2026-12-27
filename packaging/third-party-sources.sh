@@ -16,28 +16,46 @@ fail() {
 }
 
 # The package that owns the file of the system that `linuxdeploy` or the bundler copied. It
-# flattens folders and takes the name a library is linked by, which may be a link.
-owners_of() { # <path below the AppImage>
-  local rel=$1 name=${1##*/} candidate real found
-  for candidate in "/$rel" "/usr/lib/x86_64-linux-gnu/${rel#usr/lib/}" "/usr/lib/x86_64-linux-gnu/$name" \
-    "/lib/x86_64-linux-gnu/$name" "/usr/bin/$name"; do
+# flattens the folders of libraries and takes the name one is linked by, which may be a link, so a
+# program or library is also looked for by its name alone. Anything else keeps its folder.
+owners_of() { # <path below the AppImage> <whether it is a program or library>
+  local rel=$1 name=${1##*/} is_elf=$2 candidate real found
+  local candidates=("/$rel" "/usr/lib/x86_64-linux-gnu/${rel#usr/lib/}")
+  ! "$is_elf" || candidates+=("/usr/lib/x86_64-linux-gnu/$name" "/lib/x86_64-linux-gnu/$name" "/usr/bin/$name")
+  for candidate in "${candidates[@]}"; do
     [ -e "$candidate" ] || continue
     real=$(readlink -f "$candidate")
     # The database may name the folder as it was before /usr was merged.
     found=$(dpkg -S "$real" 2>/dev/null || dpkg -S "${real#/usr}" 2>/dev/null) || continue
     break
   done
-  [ -n "${found:-}" ] || found=$(dpkg -S "*/$name" 2>/dev/null) || return 0
+  if [ -z "${found:-}" ]; then
+    "$is_elf" && found=$(dpkg -S "*/$name" 2>/dev/null) || return 0
+  fi
   sed -n 's|: /.*||p' <<<"$found" | tr -d ' ' | tr ',' '\n' | cut -d: -f1 | sort -u
+}
+
+# What Debian did not ship: Moonreel's own files, what starts it (listed by hand below), what is
+# made from the system's data while the image is put together, and the licence texts.
+is_not_from_debian() { # <path below the AppImage>
+  case $1 in
+    usr/bin/moonreel | usr/lib/Moonreel/* | usr/share/applications/Moonreel.desktop) ;;
+    usr/share/icons/hicolor/*/apps/moonreel.png | Moonreel.png) ;;
+    AppRun | AppRun.wrapped | apprun-hooks/*) ;;
+    usr/share/glib-2.0/schemas/gschemas.compiled | usr/lib/gtk-3.0/3.0.0/immodules.cache) ;;
+    usr/lib/gio/modules/giomodule.cache | usr/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache) ;;
+    usr/share/doc/* | usr/share/common-licenses/*) ;;
+    *) return 1 ;;
+  esac
 }
 
 declare -A packages
 while IFS= read -r -d '' file; do
-  [ "$(head -c4 "$file" | tail -c3)" = ELF ] || continue
-  # Moonreel itself, and AppImageKit's starter, which is listed by hand below.
   rel=${file#"$root"/}
-  case $rel in usr/bin/moonreel | AppRun | AppRun.wrapped) continue ;; esac
-  owners=$(owners_of "$rel")
+  ! is_not_from_debian "$rel" || continue
+  is_elf=false
+  [ "$(head -c4 "$file" | tail -c3)" != ELF ] || is_elf=true
+  owners=$(owners_of "$rel" "$is_elf")
   [ -n "$owners" ] || fail "no package of the build image owns $rel"
   for owner in $owners; do
     packages[$owner]=1
