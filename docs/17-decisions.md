@@ -70,6 +70,9 @@ lists.
 Moonreel's own in-window player is the default once it exists. Any play can
 instead go to external mpv, VLC, Syncplay or a custom command.
 
+Changed, with approval, on 2026-12-27: IINA, a player for macOS, went with that system
+([D4](#d4-platforms-linux-x86-64-and-the-steam-deck-settled)).
+
 Alternatives considered: external only; in-window only (drops Syncplay and VLC, which
 ani-cli supports).
 
@@ -119,6 +122,8 @@ Detail: [04-engine-ani-cli.md](04-engine-ani-cli.md).
 Why Tauri: nine tenths of the app is in a stack already in daily use, and the risk is
 confined to one component behind an interface, with external mpv as a working fallback.
 The cost is accepted: the in-window player arrives later than external mpv.
+Changed, with approval, on 2026-12-27: that cost was "one OS at a time" while there was more
+than one ([D4](#d4-platforms-linux-x86-64-and-the-steam-deck-settled)).
 
 Dropped: Electron with a browser video element (no mpv, so referers, separate audio and
 subtitles need re-engineering; about 90 MB installs), and pure-Rust GUI toolkits (too
