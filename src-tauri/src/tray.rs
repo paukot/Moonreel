@@ -49,7 +49,7 @@ fn line(texts: &BTreeMap<String, String>, view: TrayView) -> String {
 }
 
 fn toggle_word(texts: &BTreeMap<String, String>, view: TrayView) -> String {
-    let key = if view.paused {
+    let key = if view.paused && !view.over {
         "host.tray.resume_all"
     } else {
         "host.tray.pause_all"
