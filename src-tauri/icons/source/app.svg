@@ -1,13 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- The app icon: a crescent moon whose inner edge reads as film. -->
+  <!-- The app icon: a cat sitting on a crescent moon. -->
   <mask id="moon">
       <circle cx="512" cy="512" r="320" fill="white"/>
-      <circle cx="640" cy="420" r="260" fill="black"/>
-      <rect x="-33" y="-42" width="66" height="84" rx="18" fill="black" transform="translate(569.4 726) rotate(103)"/>
-      <rect x="-33" y="-42" width="66" height="84" rx="18" fill="black" transform="translate(459.9 677.2) rotate(125)"/>
-      <rect x="-33" y="-42" width="66" height="84" rx="18" fill="black" transform="translate(376.7 591) rotate(147)"/>
-      <rect x="-33" y="-42" width="66" height="84" rx="18" fill="black" transform="translate(331.8 479.9) rotate(169)"/>
-      <rect x="-33" y="-42" width="66" height="84" rx="18" fill="black" transform="translate(331.8 360.1) rotate(191)"/>
+      <circle cx="600" cy="380" r="280" fill="black"/>
+      <path d="M-92 40C-104 -56 -78 -112 -46 -140C-78 -162 -84 -208 -70 -290L-28 -254Q0 -261 28 -254L70 -290C84 -208 78 -162 46 -140C78 -112 104 -56 92 40Z" fill="white" transform="translate(588 680) scale(1.25)"/>
   </mask>
   <rect x="32" y="32" width="960" height="960" rx="220" fill="#0C1018"/>
   <rect width="1024" height="1024" fill="#E9D8A6" mask="url(#moon)"/>
