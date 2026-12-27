@@ -145,7 +145,6 @@ async fn a_request_that_waited_while_its_show_was_removed_stores_nothing() {
 }
 
 /// The cache folder can be a link to a folder with other things in it.
-#[cfg(unix)]
 #[tokio::test]
 async fn only_what_has_the_shape_of_a_picture_of_moonreels_is_swept() {
     let folder = TempDir::new().unwrap();

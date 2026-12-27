@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(unix)]
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 //! The worker, and the whole queue on top of it, with programs that stand in for the tools.

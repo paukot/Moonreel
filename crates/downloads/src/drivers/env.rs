@@ -27,15 +27,8 @@ pub struct ProxyUnsupported;
 impl ToolEnv {
     fn base(&self) -> Env {
         let mut env: Env = Vec::new();
-        for name in ["PATH", "SystemRoot"] {
-            // Windows writes the first one `Path`.
-            let found = self
-                .inherited
-                .iter()
-                .find(|(known, _)| known.eq_ignore_ascii_case(name));
-            if let Some((_, value)) = found {
-                env.push((name.into(), value.clone()));
-            }
+        if let Some(path) = self.inherited.get("PATH") {
+            env.push(("PATH".into(), path.clone()));
         }
         env.push(("HOME".into(), self.home.clone().into()));
         for name in ["TMPDIR", "TEMP"] {

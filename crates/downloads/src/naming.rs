@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The name of a downloaded file (docs/06-downloads.md, Naming). The same on every system, so
-//! that a library can be carried from one to another.
+//! The name of a downloaded file (docs/06-downloads.md, Naming). It fits the strictest
+//! file system a library may lie on or be copied to: an exFAT or NTFS drive, an SD card, a
+//! network share, another computer.
 
 use std::path::Path;
 
@@ -82,8 +83,8 @@ pub(crate) fn with_quality(path: &str, quality: Option<&str>) -> String {
     filled.collect::<Vec<_>>().join("/")
 }
 
-/// Two paths that are one file somewhere: Windows and macOS do not tell cases apart, and macOS
-/// not the forms of a letter.
+/// Two paths that are one file somewhere: exFAT, NTFS and most network shares do not tell cases
+/// apart, and some computers not the forms of a letter.
 pub(crate) fn key(path: &str) -> String {
     path.nfc().flat_map(char::to_lowercase).nfc().collect()
 }
@@ -288,7 +289,7 @@ fn tidy(segment: &str) -> String {
     }
     let words = text.replace(NOTHING, "");
     let words: Vec<&str> = words.split_whitespace().collect();
-    // Windows drops these at the end without a word.
+    // Windows drops these at the end without a word, also on a share.
     let text = words.join(" ");
     let text = text.trim_end_matches(['.', ' ']);
     let base = text.split('.').next().unwrap_or_default().trim_end();

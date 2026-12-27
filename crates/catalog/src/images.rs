@@ -305,8 +305,8 @@ impl ImageCache {
         Ok(())
     }
 
-    /// Deletes a file that no row names any more. One that is open may refuse on Windows: the
-    /// sweep at the next start takes it.
+    /// Deletes a file that no row names any more. The sweep at the next
+    /// start takes one that refuses to go.
     async fn remove_unnamed(&self, file: &str) -> Result<(), CatalogError> {
         if !self.database.image_files().await?.contains(file)
             && let Err(error) = tokio::fs::remove_file(self.folder.join(file)).await

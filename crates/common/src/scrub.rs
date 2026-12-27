@@ -88,7 +88,8 @@ impl Scrub {
         let folder = folder.trim_end_matches(['/', '\\']);
         let on_a_server = folder.starts_with(r"\\") || folder.starts_with("//");
         if !folder.is_empty() && folder != "~" && !on_a_server {
-            // Windows separates with either, and a field of the log doubles each "\".
+            // Another program may write a path with either, as Wine does, and a field of the log
+            // doubles each "\".
             for form in [folder.to_owned(), as_logged(folder)] {
                 self.folders.push(format!("{form}/"));
                 self.folders.push(format!("{form}\\"));
@@ -341,7 +342,7 @@ fn is_kept(host: &str) -> bool {
 
 /// Whether the letter before `at` is the log's escape for a line break, a tab or a carriage
 /// return: `n`, `t` or `r` behind an odd number of backslashes. It is no part of the word that
-/// follows. A Windows path that is written as it is looks the same, so this only ever adds a
+/// follows. A path with backslashes, such as one of Wine, looks the same, so this only ever adds a
 /// place to read from.
 fn after_an_escape(text: &str, at: usize) -> bool {
     let Some([before @ .., b'n' | b't' | b'r']) = text.as_bytes().get(..at) else {

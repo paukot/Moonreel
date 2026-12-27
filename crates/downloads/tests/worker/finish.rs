@@ -432,7 +432,6 @@ async fn a_video_is_placed_without_ffprobe() {
 }
 
 /// `/dev/shm` is a file system of its own.
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_video_gets_to_another_disk() {
     use std::os::unix::fs::MetadataExt;
