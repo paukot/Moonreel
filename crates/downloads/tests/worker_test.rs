@@ -450,6 +450,32 @@ async fn ffmpeg_takes_streams_with_their_own_sound_and_starts_over_each_time() {
 }
 
 #[tokio::test]
+async fn a_stream_that_yt_dlp_would_give_to_ffmpeg_is_fetched_by_moonreels_own() {
+    for scenario in ["delegated", "encrypted-long", "two-formats"] {
+        let stage = Stage::new(&["yt-dlp", "ffmpeg"]).await;
+        stage.finds("1", [link(scenario)]);
+
+        let (outcome, news) = stage.run(&stage.worker().await).await;
+
+        assert!(matches!(outcome, Outcome::Downloaded { .. }), "{outcome:?}");
+        assert_eq!(stage.video(), b"MP4 of 1", "{scenario}");
+        let tools: Vec<_> = news
+            .iter()
+            .filter_map(|news| match news {
+                News::Started(chosen) => Some(chosen.as_ref()?.tool),
+                News::Progress(_) => None,
+            })
+            .collect();
+        assert_eq!(tools, [Tool::YtDlp, Tool::Ffmpeg]);
+        assert!(news.iter().any(has_begun));
+        assert_eq!(stage.engine.resolves.load(Ordering::Relaxed), 1);
+        let calls = stage.calls();
+        assert!(calls[0][1].contains("--ffmpeg-location no-ffmpeg"));
+        assert!(calls[1][1].contains("-progress pipe:1"));
+    }
+}
+
+#[tokio::test]
 async fn ffmpeg_does_it_alone_without_yt_dlp_but_nothing_goes_without_ffmpeg() {
     let stage = Stage::new(&["ffmpeg"]).await;
     let (outcome, _) = stage.run(&stage.worker().await).await;
@@ -507,7 +533,10 @@ async fn a_tool_that_gets_nowhere_is_ended() {
 #[tokio::test]
 async fn ffmpeg_is_not_started_past_a_proxy_it_cannot_use() {
     let stage = Stage::new(&["yt-dlp", "ffmpeg"]).await;
-    stage.finds("1", [with_audio("ok"), link("delegated"), link("ok")]);
+    stage.finds(
+        "1",
+        [with_audio("ok"), link("delegated"), link("encrypted")],
+    );
     stage
         .set("network.proxy", json!("socks5://127.0.0.1:9"))
         .await;
@@ -517,16 +546,19 @@ async fn ffmpeg_is_not_started_past_a_proxy_it_cannot_use() {
     assert_eq!(code(&outcome), "downloads.proxy_unsupported");
     assert!(stage.calls().is_empty());
 
-    // Nor does yt-dlp get to know where ffmpeg is.
+    // Nor for a stream that yt-dlp cannot read.
     let (outcome, _) = stage.run(&worker).await;
     assert_eq!(code(&outcome), "downloads.proxy_unsupported");
-    let [_, args, variables] = &stage.calls()[0];
-    assert!(args.contains("--ffmpeg-location no-ffmpeg"), "{args}");
+    let calls = stage.calls();
+    assert_eq!(calls.len(), 1);
+    let [name, _, variables] = &calls[0];
+    assert_eq!(name, "yt-dlp");
     assert!(variables.contains("all_proxy"), "{variables}");
 
-    // A stream that needs no ffmpeg goes on as ever.
+    // One that yt-dlp reads slowly is better than none.
     let (outcome, _) = stage.run(&worker).await;
     assert!(matches!(outcome, Outcome::Downloaded { .. }), "{outcome:?}");
+    assert_eq!(stage.video(), whole(10));
 }
 
 /// Counts how many runs there are at once.
@@ -755,128 +787,228 @@ fn run_tool(name: &str, args: &str, folder: &Path) -> String {
     String::from_utf8(done.stdout).unwrap() + &String::from_utf8_lossy(&done.stderr)
 }
 
-/// The one test that runs the real programs: against this computer, with a made-up video.
-#[tokio::test]
-#[ignore = "needs yt-dlp, ffmpeg and ffprobe"]
-async fn the_real_tools_stop_go_on_and_leave_a_whole_video() {
-    let stage = Stage::new(&[]).await;
-    let bin = stage.root.path().join("bin");
-    for tool in ["yt-dlp", "ffmpeg"] {
-        let path = std::env::var_os("PATH").unwrap();
-        let mut places = std::env::split_paths(&path).map(|folder| folder.join(tool));
-        symlink(
-            places.find(|place| place.is_file()).unwrap(),
-            bin.join(tool),
-        )
-        .unwrap();
-    }
-    let media = stage.root.path().join("media");
-    fs::create_dir(&media).unwrap();
-    let hls = "-g 50 -f hls -hls_time 2 -hls_playlist_type vod -hls_segment_filename";
-    let video = "-f lavfi -i testsrc2=s=320x180:r=25:d=20";
-    let sound = "-f lavfi -i sine=d=20 -c:a aac";
-    for args in [
-        format!("{video} {sound} -pix_fmt yuv420p {hls} both-%03d.ts both.m3u8"),
-        format!("{video} -pix_fmt yuv420p {hls} only-%03d.ts video.m3u8"),
-        format!("{sound} {hls} tone-%03d.ts sound.m3u8"),
-    ] {
-        run_tool("ffmpeg", &format!("-v error {args}"), &media);
-    }
-    let (shut, is_shut) = watch::channel(true);
-    let asked = Arc::new(Mutex::new(Vec::new()));
-    let server = serve(media, is_shut, asked.clone()).await;
-    let both = StreamLink {
-        url: format!("{server}/both.m3u8"),
-        referer: Some("https://page.example".into()),
-        ..link("")
-    };
-    let apart = StreamLink {
-        url: format!("{server}/video.m3u8"),
-        audio_url: Some(format!("{server}/sound.m3u8")),
-        ..both.clone()
-    };
-    let worker = stage
-        .worker_in(vec![(
-            String::from("PATH"),
-            "/usr/local/bin:/usr/bin:/bin".into(),
-        )])
-        .await;
-    let is_whole = |folder: &Path| {
-        let about = run_tool(
-            "ffprobe",
-            "-v error -show_entries format=format_name,duration:stream=codec_name -of csv=p=0 video.mp4",
-            folder,
-        );
-        let duration: f64 = about
-            .lines()
-            .last()
-            .unwrap()
-            .rsplit(',')
-            .next()
-            .unwrap()
-            .parse()
-            .unwrap();
-        assert!(
-            about.contains("h264") && about.contains("aac") && about.contains("mp4"),
-            "{about}"
-        );
-        assert!((19.5..20.5).contains(&duration), "{about}");
-        // Says so when a frame is broken or missing.
-        assert_eq!(
-            run_tool("ffmpeg", "-v error -xerror -i video.mp4 -f null -", folder),
-            ""
-        );
-    };
+/// The real programs, against this computer and with a made-up video of 20 seconds.
+struct Real {
+    stage: Stage,
+    worker: Worker,
+    media: PathBuf,
+    server: String,
+    shut: watch::Sender<bool>,
+    asked: Arc<Mutex<Vec<String>>>,
+}
 
-    let runs = [
-        (&both, Tool::YtDlp, ""),
-        (&apart, Tool::Ffmpeg, ""),
-        // No other proxy is needed than the server itself.
-        (&both, Tool::YtDlp, &server),
-        (&apart, Tool::Ffmpeg, &server),
-    ];
-    for (link, tool, proxy) in runs {
-        stage.set("network.proxy", json!(proxy)).await;
-        stage.finds("1", [link.clone()]);
-        shut.send(true).unwrap();
-        asked.lock().unwrap().clear();
+const HLS: &str = "-g 50 -f hls -hls_time 2 -hls_playlist_type vod";
+const VIDEO: &str = "-f lavfi -i testsrc2=s=320x180:r=25:d=20";
+const SOUND: &str = "-f lavfi -i sine=d=20 -c:a aac";
+
+impl Real {
+    async fn new() -> Self {
+        let stage = Stage::new(&[]).await;
+        let bin = stage.root.path().join("bin");
+        for tool in ["yt-dlp", "ffmpeg"] {
+            let path = std::env::var_os("PATH").unwrap();
+            let mut places = std::env::split_paths(&path).map(|folder| folder.join(tool));
+            let place = places.find(|place| place.is_file()).unwrap();
+            symlink(place, bin.join(tool)).unwrap();
+        }
+        let media = stage.root.path().join("media");
+        fs::create_dir(&media).unwrap();
+        let (shut, is_shut) = watch::channel(false);
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let server = serve(media.clone(), is_shut, asked.clone()).await;
+        let path = "/usr/local/bin:/usr/bin:/bin".into();
+        let worker = stage.worker_in(vec![(String::from("PATH"), path)]).await;
+        Self {
+            stage,
+            worker,
+            media,
+            server,
+            shut,
+            asked,
+        }
+    }
+
+    fn make(&self, args: &str) {
+        run_tool("ffmpeg", &format!("-v error {args}"), &self.media);
+    }
+
+    /// Both in one.
+    fn make_both(&self) {
+        self.make(&format!(
+            "{VIDEO} {SOUND} -pix_fmt yuv420p {HLS} -hls_segment_filename both-%03d.ts both.m3u8"
+        ));
+    }
+
+    fn make_apart(&self) {
+        self.make(&format!(
+            "{VIDEO} -pix_fmt yuv420p {HLS} -hls_segment_filename only-%03d.ts video.m3u8"
+        ));
+        self.make(&format!(
+            "{SOUND} {HLS} -hls_segment_filename tone-%03d.ts sound.m3u8"
+        ));
+    }
+
+    fn link(&self, name: &str) -> StreamLink {
+        StreamLink {
+            url: format!("{}/{name}", self.server),
+            referer: Some("https://page.example".into()),
+            ..link("")
+        }
+    }
+
+    fn link_apart(&self) -> StreamLink {
+        StreamLink {
+            audio_url: Some(format!("{}/sound.m3u8", self.server)),
+            ..self.link("video.m3u8")
+        }
+    }
+
+    fn has_asked_for(&self, end: &str) -> bool {
+        let asked = self.asked.lock().unwrap();
+        asked.iter().any(|name| name.ends_with(end))
+    }
+
+    /// Stops when `tool` has the first five fragments and waits for the sixth.
+    async fn stop_half_way(&self, tool: Tool) {
+        self.shut.send(true).unwrap();
+        self.asked.lock().unwrap().clear();
         let stop = CancellationToken::new();
-        let state = stage.folder().join("video.mp4.ytdl");
+        let state = self.stage.folder().join("video.mp4.ytdl");
         let half = async {
             loop {
                 let has_five =
                     fs::read_to_string(&state).is_ok_and(|text| text.contains("\"index\": 5"));
-                let waits = asked
-                    .lock()
-                    .unwrap()
-                    .iter()
-                    .any(|name| name.ends_with("005.ts"));
-                if waits && (has_five || tool == Tool::Ffmpeg) {
+                if self.has_asked_for("005.ts") && (has_five || tool == Tool::Ffmpeg) {
                     return stop.cancel();
                 }
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
         };
-        let run = worker.run(stage.order("1"), stop.clone(), Box::new(|_| {}));
+        let run = self
+            .worker
+            .run(self.stage.order("1"), stop.clone(), Box::new(|_| {}));
         let (outcome, ()) = tokio::join!(run, half);
         assert!(matches!(outcome, Outcome::Stopped), "{outcome:?}");
-        stage.assert_nothing_runs();
+        self.stage.assert_nothing_runs();
+        self.shut.send(false).unwrap();
+        self.asked.lock().unwrap().clear();
+    }
 
-        shut.send(false).unwrap();
-        asked.lock().unwrap().clear();
-        let (outcome, news) = stage.run(&worker).await;
+    /// The video has all of its frames, its sound and its length, in the right container.
+    fn assert_whole(&self, seconds: f64) {
+        let folder = self.stage.folder();
+        let about = run_tool(
+            "ffprobe",
+            "-v error -show_entries format=format_name,duration:stream=codec_name -of csv=p=0 video.mp4",
+            &folder,
+        );
+        let last = about.lines().last().unwrap();
+        let duration: f64 = last.rsplit(',').next().unwrap().parse().unwrap();
+        assert!(
+            about.contains("h264") && about.contains("aac") && about.contains("mp4"),
+            "{about}"
+        );
+        assert!((duration - seconds).abs() < 0.5, "{about}");
+        // Says so when a frame is broken or missing.
+        let decoded = run_tool("ffmpeg", "-v error -xerror -i video.mp4 -f null -", &folder);
+        assert_eq!(decoded, "");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs yt-dlp, ffmpeg and ffprobe"]
+async fn the_real_tools_stop_go_on_and_leave_a_whole_video() {
+    let real = Real::new().await;
+    real.make_both();
+    real.make_apart();
+    let (both, apart) = (real.link("both.m3u8"), real.link_apart());
+
+    let runs = [
+        (&both, Tool::YtDlp, ""),
+        (&apart, Tool::Ffmpeg, ""),
+        // No other proxy is needed than the server itself.
+        (&both, Tool::YtDlp, &real.server),
+        (&apart, Tool::Ffmpeg, &real.server),
+    ];
+    for (link, tool, proxy) in runs {
+        real.stage.set("network.proxy", json!(proxy)).await;
+        real.stage.finds("1", [link.clone()]);
+        real.stop_half_way(tool).await;
+
+        let (outcome, news) = real.stage.run(&real.worker).await;
         assert!(matches!(outcome, Outcome::Downloaded { .. }), "{outcome:?}");
         assert!(
             news.iter()
                 .any(|news| matches!(news, News::Progress(now) if now.fraction.is_some()))
         );
-        is_whole(&stage.folder());
-        let again = asked
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|name| name.ends_with("-000.ts"));
-        assert_eq!(again, tool == Tool::Ffmpeg);
-        fs::remove_dir_all(stage.folder()).unwrap();
+        real.assert_whole(20.0);
+        assert_eq!(real.has_asked_for("-000.ts"), tool == Tool::Ffmpeg);
+        fs::remove_dir_all(real.stage.folder()).unwrap();
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs yt-dlp, ffmpeg and ffprobe"]
+async fn the_real_yt_dlp_does_not_take_old_parts_for_a_shorter_stream() {
+    let real = Real::new().await;
+    real.make_both();
+    real.stage.finds("1", [real.link("both.m3u8")]);
+    real.stop_half_way(Tool::YtDlp).await;
+
+    let playlist = fs::read_to_string(real.media.join("both.m3u8")).unwrap();
+    let (start, _) = playlist.split_once("both-003.ts").unwrap();
+    let (start, _) = start.rsplit_once("#EXTINF").unwrap();
+    fs::write(
+        real.media.join("both.m3u8"),
+        format!("{start}#EXT-X-ENDLIST\n"),
+    )
+    .unwrap();
+
+    let (outcome, _) = real.stage.run(&real.worker).await;
+    assert!(matches!(outcome, Outcome::Downloaded { .. }), "{outcome:?}");
+    real.assert_whole(6.0);
+    assert!(real.has_asked_for("-000.ts"));
+}
+
+#[tokio::test]
+#[ignore = "needs yt-dlp, ffmpeg and ffprobe"]
+async fn the_real_ffmpeg_does_not_get_away_with_a_hole() {
+    let real = Real::new().await;
+    real.make_apart();
+    fs::remove_file(real.media.join("only-003.ts")).unwrap();
+    real.stage.finds("1", [real.link_apart()]);
+
+    let (outcome, _) = real.stage.run(&real.worker).await;
+    let Outcome::Failed(error) = outcome else {
+        panic!("{outcome:?}")
+    };
+    assert!(
+        error
+            .to_string()
+            .contains("a part of the episode is missing"),
+        "{error}"
+    );
+    assert!(!real.stage.folder().join("video.mp4").exists());
+}
+
+/// With pycryptodomex yt-dlp does it itself.
+#[tokio::test]
+#[ignore = "needs yt-dlp, ffmpeg and ffprobe"]
+async fn an_encrypted_stream_becomes_a_whole_video_with_the_real_tools() {
+    let real = Real::new().await;
+    fs::write(real.media.join("key.bin"), [7; 16]).unwrap();
+    fs::write(real.media.join("key.info"), "key.bin\nkey.bin\n").unwrap();
+    real.make(&format!(
+        "{VIDEO} {SOUND} -pix_fmt yuv420p {HLS} -hls_key_info_file key.info \
+         -hls_segment_filename safe-%03d.ts safe.m3u8"
+    ));
+    for proxy in ["", &real.server] {
+        real.stage.set("network.proxy", json!(proxy)).await;
+        real.stage.finds("1", [real.link("safe.m3u8")]);
+        let (outcome, news) = real.stage.run(&real.worker).await;
+        assert!(matches!(outcome, Outcome::Downloaded { .. }), "{outcome:?}");
+        assert!(news.iter().any(has_begun));
+        real.assert_whole(20.0);
+        fs::remove_dir_all(real.stage.folder()).unwrap();
     }
 }

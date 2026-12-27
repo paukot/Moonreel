@@ -119,14 +119,23 @@ does not silently download the sub version.
 Same rule as ani-cli 5.2.4: **yt-dlp** when the link has no separate audio URL and yt-dlp
 is available; otherwise **ffmpeg**.
 
+**What yt-dlp would give to ffmpeg.** yt-dlp hands some streams on: encrypted ones it cannot read
+(or, with AES-128 and without the Python package pycryptodomex, only very slowly), and those whose
+picture and sound it would have to join. Under yt-dlp ffmpeg reports no progress, so a good
+download would count as stalled, and nobody would see that a segment is missing. yt-dlp is
+therefore never told where ffmpeg is. When it says that it needs it ("will be delegated to",
+"decryption will be performed natively", "The formats won't be merged"), Moonreel ends it before
+the first fragment and downloads the same link with ffmpeg as described below. The job then shows
+ffmpeg as its tool.
+
 **ffmpeg and a proxy.** ffmpeg reads `http_proxy` alone, for `https` addresses too, and only
 one that is written `http://`. It ignores every other proxy, `all_proxy` included, and connects
 directly without a word. A job that needs ffmpeg is therefore refused with
 `downloads.proxy_unsupported` when the proxy in force is of another kind: the setting
 `network.proxy`, or, while that is empty, any of the proxy variables of the system
-([G58](17-decisions.md)). It is not tried again by itself. yt-dlp would also hand some streams
-(encrypted ones it cannot read itself) to ffmpeg; with any proxy in force it is not told where
-ffmpeg is, and such a job is refused in the same way. All other yt-dlp jobs are unaffected.
+([G58](17-decisions.md)). It is not tried again by itself. The same goes for a stream that yt-dlp
+cannot do without ffmpeg; one that it decrypts slowly is left to it then. All other yt-dlp jobs are
+unaffected.
 
 ### 4. Download
 
@@ -142,7 +151,7 @@ in [03](03-architecture.md#process-and-threading-model).
 
 ```
 yt-dlp --ignore-config
-       --ffmpeg-location <ffmpeg path, or a name that does not exist while a proxy is in force>
+       --ffmpeg-location no-ffmpeg     # a name that does not exist
        [--add-headers "Referer:<referer>"]
        [--add-headers "Origin:<origin>"]
        --no-skip-unavailable-fragments

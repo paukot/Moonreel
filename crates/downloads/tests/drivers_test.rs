@@ -2,7 +2,6 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use moonreel_common::ids::StreamLink;
 use moonreel_downloads::drivers::env::ToolEnv;
@@ -37,7 +36,6 @@ fn the_arguments_of_yt_dlp() {
     let link = link();
     let options = ytdlp::Options {
         link: &link,
-        ffmpeg: Some(Path::new("/tools/ffmpeg")),
         connections: 8,
         speed_limit: 1000,
     };
@@ -50,7 +48,6 @@ fn a_speed_limit_is_for_the_whole_job() {
         let link = StreamLink { hls, ..link() };
         let args = ytdlp::args(&ytdlp::Options {
             link: &link,
-            ffmpeg: None,
             connections,
             speed_limit,
         });
@@ -152,13 +149,14 @@ fn ffmpeg_is_refused_with_a_proxy_that_it_would_go_past() {
         for name in ["all_proxy", "ALL_PROXY", "https_proxy", "HTTPS_PROXY"] {
             let env = env(&[(name, proxy)]);
             assert!(env.for_ffmpeg("").is_err(), "{name} {proxy}");
-            assert!(!env.is_direct(""));
             // The setting is in force then.
             assert!(env.for_ffmpeg("http://own:2").is_ok());
         }
     }
     let usable = env(&[("HTTPS_PROXY", "HTTP://a:1"), ("all_proxy", "")]);
     assert!(usable.for_ffmpeg("").is_ok());
-    assert!(!usable.is_direct(""));
-    assert!(env(&[("all_proxy", " ")]).is_direct(""));
+    assert_eq!(
+        env(&[("all_proxy", " ")]).for_ffmpeg(""),
+        env(&[]).for_ffmpeg("")
+    );
 }

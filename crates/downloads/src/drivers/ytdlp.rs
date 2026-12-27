@@ -2,22 +2,19 @@
 
 //! yt-dlp, for a stream that brings its sound with it.
 
-use std::path::Path;
-
 use moonreel_common::ids::StreamLink;
 use moonreel_tools::process::Arg;
 
 use crate::parts::VIDEO;
 use crate::progress::TEMPLATE;
 
-/// A name that nothing in a job folder has. yt-dlp then does without ffmpeg.
+/// A name that nothing in a job folder has. yt-dlp then does without ffmpeg: under it ffmpeg would
+/// report no progress, not say that a segment is missing, and go past some proxies.
 const NO_FFMPEG: &str = "no-ffmpeg";
 
 #[derive(Debug, Clone, Copy)]
 pub struct Options<'a> {
     pub link: &'a StreamLink,
-    /// None keeps yt-dlp from handing the stream to ffmpeg.
-    pub ffmpeg: Option<&'a Path>,
     pub connections: u8,
     /// For the whole job, in KiB per second. 0 is no limit.
     pub speed_limit: u32,
@@ -30,11 +27,8 @@ pub fn args(options: &Options) -> Vec<Arg> {
     let mut args = vec![
         Arg::plain("--ignore-config"),
         Arg::plain("--ffmpeg-location"),
+        Arg::plain(NO_FFMPEG),
     ];
-    args.push(match options.ffmpeg {
-        Some(path) => Arg::plain(path),
-        None => Arg::plain(NO_FFMPEG),
-    });
     for (name, value) in [("Referer", &link.referer), ("Origin", &link.origin)] {
         if let Some(value) = value {
             args.push(Arg::plain("--add-headers"));
@@ -67,6 +61,26 @@ pub fn args(options: &Options) -> Vec<Arg> {
     args.push(Arg::plain("--"));
     args.push(Arg::Stream(link.url.clone()));
     args
+}
+
+/// How much yt-dlp needs ffmpeg for a stream.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Need {
+    /// Without it there is no video.
+    Must,
+    /// It decrypts the stream itself, but very slowly.
+    Better,
+}
+
+/// What a line of output says about that. All of these come before the first fragment.
+pub fn need_of_ffmpeg(line: &str) -> Option<Need> {
+    let must = ["will be delegated to", "The formats won't be merged"];
+    if must.iter().any(|text| line.contains(text)) {
+        Some(Need::Must)
+    } else {
+        let slow = "decryption will be performed natively";
+        line.contains(slow).then_some(Need::Better)
+    }
 }
 
 /// Bytes per second for each connection, which is what yt-dlp counts by. A single file has one.

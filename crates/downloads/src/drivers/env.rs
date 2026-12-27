@@ -79,11 +79,6 @@ impl ToolEnv {
         self.base()
     }
 
-    /// Whether yt-dlp may hand a stream to ffmpeg, which would get the environment of yt-dlp.
-    pub fn is_direct(&self, proxy: &str) -> bool {
-        self.proxy_in_force(proxy) == Ok(None)
-    }
-
     /// With several proxies in the environment, the one for `https`. One that ffmpeg cannot use
     /// stands for all: which addresses a stream leads to is not known before.
     fn proxy_in_force(&self, setting: &str) -> Result<Option<String>, ProxyUnsupported> {

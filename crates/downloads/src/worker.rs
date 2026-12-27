@@ -22,6 +22,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::DownloadError;
 use crate::drivers::env::ToolEnv;
+use crate::drivers::ytdlp::Need;
 use crate::drivers::{Cause, Seen, Watched, ffmpeg, watch, ytdlp};
 use crate::job::Tool;
 use crate::parts::{Cut, Origin, Parts, VIDEO, folder_of};
@@ -232,43 +233,25 @@ impl Worker {
             Some(_) => None,
             None => self.find(discovery::Tool::YtDlp).await,
         };
-        let tool = if ytdlp.is_some() {
-            Tool::YtDlp
-        } else {
-            Tool::Ffmpeg
-        };
-        let origin = Origin {
-            server: link.server.clone(),
-            quality: link.quality.clone(),
-            tool,
-            hls: link.hls,
-        };
-        // Before the page is told that it downloads: this is no matter of the network.
-        let env = match tool {
-            Tool::YtDlp => None,
-            Tool::Ffmpeg => {
-                let env = self.parts.env.for_ffmpeg(&self.proxy());
-                Some(env.map_err(|_| DownloadError::ProxyUnsupported)?)
-            }
-        };
-        let resumes = run
-            .parts
-            .prepare(origin.clone())
-            .await
-            .map_err(|error| run.broken(&error))?;
+        if let Some(ytdlp) = ytdlp
+            && self.with_ytdlp(&run, &ytdlp, &link).await? == Fetched::Whole
+        {
+            return self.finish(&run).await;
+        }
+        self.with_ffmpeg(&run, &link).await?;
+        self.finish(&run).await
+    }
+
+    /// Makes the folder ready for `tool` and says that it downloads now. True when there are parts
+    /// to go on with.
+    async fn begin(&self, run: &Run<'_>, link: &StreamLink, tool: Tool) -> Result<bool, End> {
+        let prepared = run.parts.prepare(Origin::of(link, tool)).await;
+        let resumes = prepared.map_err(|error| run.broken(&error))?;
         (run.tell)(News::Started(Some(Chosen {
             tool,
             quality: link.quality.clone(),
         })));
-        match (ytdlp, env) {
-            (Some(ytdlp), _) => {
-                self.with_ytdlp(&run, &ytdlp, &link, origin, resumes)
-                    .await?
-            }
-            (None, Some(env)) => self.with_ffmpeg(&run, &link, env).await?,
-            (None, None) => return Err(DownloadError::Internal("no tool was chosen").into()),
-        }
-        self.finish(&run).await
+        Ok(resumes)
     }
 
     fn proxy(&self) -> String {
@@ -299,15 +282,12 @@ impl Worker {
         run: &Run<'_>,
         ytdlp: &Path,
         link: &StreamLink,
-        origin: Origin,
-        mut resumes: bool,
-    ) -> Result<(), End> {
+    ) -> Result<Fetched, End> {
+        let mut resumes = self.begin(run, link, Tool::YtDlp).await?;
         let settings = self.parts.settings.current();
-        // Handed to ffmpeg, the stream would be fetched past the proxy.
-        let may_delegate = self.parts.env.is_direct(&settings.proxy);
+        let ffmpeg_can = self.parts.env.for_ffmpeg(&settings.proxy).is_ok();
         let options = ytdlp::Options {
             link,
-            ffmpeg: may_delegate.then_some(run.ffmpeg.as_path()),
             connections: settings.downloads_fragments,
             speed_limit: settings.downloads_speed_limit,
         };
@@ -318,7 +298,9 @@ impl Worker {
                 self.parts.env.for_ytdlp(&settings.proxy),
             );
             let had = run.parts.cut().await.filter(|_| resumes);
-            let (watched, heard) = self.watch_ytdlp(run, program, link.hls, had).await?;
+            let (watched, heard) = self
+                .watch_ytdlp(run, program, link.hls, had, ffmpeg_can)
+                .await?;
             let is_done = watched.is_success() && run.parts.has_video().await;
             let is_foreign = match heard.cut {
                 Some(cut) => had.is_some_and(|had| had != cut),
@@ -328,7 +310,7 @@ impl Worker {
             if is_foreign {
                 tracing::info!("the stream is cut differently now, so the download starts over");
                 // Also when the job was stopped meanwhile: the next run would take what is there.
-                self.start_over(run, &origin).await?;
+                self.start_over(run, link).await?;
                 if run.stop.is_cancelled() {
                     return Err(End::Stopped);
                 }
@@ -336,21 +318,22 @@ impl Worker {
                 continue;
             }
             if is_done {
-                return Ok(());
+                return Ok(Fetched::Whole);
             }
-            if watched.cause == Some(Cause::NeedsFfmpeg) && !may_delegate && !watched.stalled {
-                return Err(DownloadError::ProxyUnsupported.into());
+            if heard.needs_ffmpeg && !run.stop.is_cancelled() {
+                return Ok(Fetched::NeedsFfmpeg);
             }
             if resumes && !heard.moved && watched.cause == Some(Cause::NoData) {
                 // It would say the same every time.
-                self.start_over(run, &origin).await?;
+                self.start_over(run, link).await?;
             }
             return Err(run.failure(Tool::YtDlp, &watched));
         }
     }
 
-    async fn start_over(&self, run: &Run<'_>, origin: &Origin) -> Result<(), End> {
-        let cleared = run.parts.start_over(origin.clone()).await;
+    async fn start_over(&self, run: &Run<'_>, link: &StreamLink) -> Result<(), End> {
+        let origin = Origin::of(link, Tool::YtDlp);
+        let cleared = run.parts.start_over(origin).await;
         cleared.map_err(|error| run.broken(&error))
     }
 
@@ -363,6 +346,7 @@ impl Worker {
         program: Program,
         hls: bool,
         had: Option<Cut>,
+        ffmpeg_can: bool,
     ) -> Result<(Watched, Heard), End> {
         let heard = Arc::new(Mutex::new(Heard::default()));
         let (name, named) = oneshot::channel();
@@ -372,6 +356,12 @@ impl Worker {
         let mut begun = false;
         let on_line = move |line: &str| {
             let mut heard = shared.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(need) = ytdlp::need_of_ffmpeg(line)
+                && (need == Need::Must || ffmpeg_can)
+            {
+                heard.needs_ffmpeg = true;
+                return Seen::Enough;
+            }
             let reading = parse_ytdlp(line);
             if let Some(cut) = cut_of(line, reading.as_ref(), hls) {
                 if *heard.cut.get_or_insert(cut) != cut {
@@ -416,7 +406,11 @@ impl Worker {
         Ok((watched?, heard))
     }
 
-    async fn with_ffmpeg(&self, run: &Run<'_>, link: &StreamLink, env: Env) -> Result<(), End> {
+    async fn with_ffmpeg(&self, run: &Run<'_>, link: &StreamLink) -> Result<(), End> {
+        // Before the page is told that it downloads: this is no matter of the network.
+        let env = self.parts.env.for_ffmpeg(&self.proxy());
+        let env = env.map_err(|_| DownloadError::ProxyUnsupported)?;
+        self.begin(run, link, Tool::Ffmpeg).await?;
         let picky = link.hls && self.is_picky(run).await;
         let program = run.program(&run.ffmpeg, ffmpeg::args(link, picky), env);
         let tell = run.tell.clone();
@@ -526,6 +520,15 @@ struct Heard {
     cut: Option<Cut>,
     /// Something was added to what was there.
     moved: bool,
+    /// The stream is one for ffmpeg.
+    needs_ffmpeg: bool,
+}
+
+/// What came of a run of yt-dlp that did not fail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Fetched {
+    Whole,
+    NeedsFfmpeg,
 }
 
 fn cut_of(line: &str, reading: Option<&Reading>, hls: bool) -> Option<Cut> {

@@ -45,6 +45,7 @@ fn every_event_in_every_state_does_what_the_table_says() {
         (
             Downloading,
             vec![
+                (LinksFound, Downloading),
                 (Downloaded, Finishing),
                 (Requeue, Queued),
                 (GiveUp, Failed),

@@ -97,9 +97,29 @@ fn ytdlp(args: &[String]) -> io::Result<()> {
         "silent" => hold(),
         "delegated" => {
             eprintln!(
-                "WARNING: Live HLS streams are not supported; {address} will be delegated to ffmpeg"
+                "WARNING: [hlsnative] Unsupported features have been detected; \
+                 extraction will be delegated to ffmpeg"
             );
+            eprintln!("ERROR: m3u8 download detected but ffmpeg could not be found");
             exit(1);
+        }
+        "encrypted" | "encrypted-long" => {
+            eprintln!(
+                "WARNING: [hlsnative] The stream has AES-128 encryption and neither ffmpeg nor \
+                 pycryptodomex are available; decryption will be performed natively, but will be \
+                 extremely slow"
+            );
+            if scenario == "encrypted-long" {
+                hold();
+            }
+        }
+        "two-formats" => {
+            eprintln!(
+                "WARNING: You have requested merging of multiple formats but ffmpeg is not \
+                 installed. The formats won't be merged"
+            );
+            // Two files would come, and none with the name of the video.
+            return Ok(());
         }
         "no-data" => {
             eprintln!("ERROR: Did not get any data blocks");

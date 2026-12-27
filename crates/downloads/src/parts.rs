@@ -9,6 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use moonreel_common::ids::StreamLink;
 use serde::{Deserialize, Serialize};
 use tokio::fs;
 use tokio::time::sleep;
@@ -35,6 +36,17 @@ pub(crate) struct Origin {
     pub quality: String,
     pub tool: Tool,
     pub hls: bool,
+}
+
+impl Origin {
+    pub fn of(link: &StreamLink, tool: Tool) -> Self {
+        Self {
+            server: link.server.clone(),
+            quality: link.quality.clone(),
+            tool,
+            hls: link.hls,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

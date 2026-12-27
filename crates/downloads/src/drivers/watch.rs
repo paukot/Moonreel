@@ -23,8 +23,6 @@ pub(crate) enum Cause {
     NoData,
     /// ffmpeg left out a segment, and would end as if nothing were wrong.
     SegmentMissing,
-    /// yt-dlp wants to hand the stream to ffmpeg.
-    NeedsFfmpeg,
     PermissionDenied,
     DiskFull,
 }
@@ -36,8 +34,6 @@ impl Cause {
             Some(Self::DiskFull)
         } else if has("Permission denied") || has("[Errno 13]") || has("Read-only file system") {
             Some(Self::PermissionDenied)
-        } else if has("will be delegated to") {
-            Some(Self::NeedsFfmpeg)
         } else if has("Failed to open segment ") {
             Some(Self::SegmentMissing)
         } else if has("Did not get any data blocks") {
@@ -61,7 +57,6 @@ impl Cause {
             Some(Self::Http(status)) => format!("the server answered {status}"),
             Some(Self::NoData) => "the parts do not fit the stream".into(),
             Some(Self::SegmentMissing) => "a part of the episode is missing".into(),
-            Some(Self::NeedsFfmpeg) => "the stream needs ffmpeg".into(),
             Some(Self::PermissionDenied) => "a file could not be written".into(),
             Some(Self::DiskFull) => "no space left".into(),
             None => "the cause is not known".into(),

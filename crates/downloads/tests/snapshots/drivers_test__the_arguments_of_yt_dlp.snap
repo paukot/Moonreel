@@ -4,7 +4,7 @@ expression: "written(&ytdlp::args(&options))"
 ---
 "--ignore-config"
 "--ffmpeg-location"
-"/tools/ffmpeg"
+"no-ffmpeg"
 "--add-headers"
 secret: "Referer:https://page.example"
 "--add-headers"

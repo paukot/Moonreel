@@ -43,7 +43,8 @@ pub fn next(state: JobState, event: Event) -> Option<JobState> {
     match (state, event) {
         (Queued, Event::Start) => Some(Resolving),
         (Queued, Event::StartFinished) => Some(Finishing),
-        (Resolving, Event::LinksFound) => Some(Downloading),
+        // Twice when yt-dlp leaves the stream to ffmpeg.
+        (Resolving | Downloading, Event::LinksFound) => Some(Downloading),
         (Downloading, Event::Downloaded) => Some(Finishing),
         (Finishing, Event::Placed) => Some(Completed),
         (_, Event::Requeue) if is_active => Some(Queued),
