@@ -77,3 +77,26 @@ check_glibc() {
   [ -n "$newest" ] || fail "no program in it asks for a C library"
   printf '%s\n' "$newest" GLIBC_2.36 | sort -VC || fail "something asks for $newest, newer than the build image"
 }
+
+# Every library that something in the package is linked with is in it, or in the list of those
+# left to the system. The loader cannot tell: where this runs, all of them are installed.
+check_libraries() { # <list>
+  local needed have missing
+  needed=$(
+    find "$root" -type f -print0 | while IFS= read -r -d '' file; do
+      if is_elf "$file"; then objdump -p "$file"; fi
+    done | awk '$1 == "NEEDED" { print $2 }' | LC_ALL=C sort -u
+  )
+  [ -n "$needed" ] || fail "no program in it is linked with a library"
+  # A link counts when what it leads to is inside as well.
+  have=$(
+    {
+      grep -v '^#' "$1"
+      find "$root" \( -type f -o -type l \) -print0 | while IFS= read -r -d '' file; do
+        case $(realpath -qe "$file") in "$root"/*) echo "${file##*/}" ;; esac
+      done
+    } | LC_ALL=C sort -u
+  )
+  missing=$(LC_ALL=C comm -23 <(echo "$needed") <(echo "$have") | tr '\n' ' ')
+  [ -z "$missing" ] || fail "linked with, but neither inside nor left to the system: $missing"
+}

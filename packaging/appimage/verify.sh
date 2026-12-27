@@ -22,6 +22,7 @@ check_pack
 check_notices
 check_desktop_entry
 check_glibc
+check_libraries "$(dirname "$0")/system-libraries.txt"
 
 # mpv comes with its libraries and finds them by itself, not by an environment variable.
 mpv=$root/usr/bin/mpv

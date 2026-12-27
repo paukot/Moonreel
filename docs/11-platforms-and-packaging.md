@@ -191,7 +191,9 @@ what it keeps in the work folder, so it takes only a new or empty one outside th
 or one an earlier run left its mark in. It clones the commit, builds
 the image of `packaging/Containerfile` with Podman, without root, and leaves the AppImage, the
 `.deb`, the `.rpm`, `SHA256SUMS` and `THIRD-PARTY-SOURCES.md` in `<work folder>/out`, after the
-checks of `packaging/{appimage,deb,rpm}/verify.sh`. The AUR packages are built on an Arch
+checks of `packaging/{appimage,deb,rpm}/verify.sh`. The one of the AppImage refuses a library
+that something in it is linked with and that is neither inside nor in
+`packaging/appimage/system-libraries.txt`. The AUR packages are built on an Arch
 system and checked by `packaging/aur/verify.sh`. The upstream script is a `source` entry of the
 AUR package, at the commit and checksum of `engine/manifest/bundled.json`
 (`scripts/packaging.test.mjs` holds the two together).
