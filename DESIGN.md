@@ -609,7 +609,7 @@ keyboard and controller, the states listed, and a controller size.
 | List row | one line, two lines | rest, hover, focus, selected | |
 | Setting group | with a title, with a sentence for all its rows | | Settings that belong together in one card (`surface-2`, `rounded.lg`), the rows apart by a hairline and without boxes of their own. The title is in `heading` style above it. What holds for every row, such as from when a change counts, is said once under the title and is read with each control |
 | Rail | | loading (skeleton cards), scrolled | No scrollbar; arrow buttons appear on pointer hover only, and the edge with more beyond it fades |
-| Dialog | | open | Title, body, actions right-aligned with the primary last; Escape closes unless destructive work is in flight. In the download dialog, whose title ends in the show's name, the title has at most two lines, so that a long name leaves the choices their room |
+| Dialog | | open | Title, body, actions right-aligned with the primary last; Escape closes unless destructive work is in flight. In the download dialog, whose title ends in the show's name, the title has at most two lines, so that a long name leaves the choices their room, and a tooltip holds the whole of it |
 | Toast | info, success, warning, danger | | Icon, text, optional single action |
 | Banner | info, warning, blocking | | One line, one primary action, at most one secondary text link, optional dismiss. It floats below the top bar, with `rounded.lg` and the shadow of level 3 |
 | Tooltip | | | 500 ms delay for pointer; shown immediately on keyboard focus |

@@ -2,6 +2,7 @@
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import { useCallback, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { cn } from './cn';
+import { Tooltip } from './Tooltip';
 
 /** Wraps the button that closes the dialog it is in: `<DialogClose render={<Button />} />`. */
 export const DialogClose = BaseDialog.Close;
@@ -13,8 +14,9 @@ export interface DialogProps {
   trigger?: ReactElement;
   title: string;
   /**
-   * Cuts the title at two lines. For one that ends in a name, which may be long enough to leave
-   * no room for what the dialog holds: the name is still read out whole.
+   * Cuts the title at two lines, with the whole of it in a tooltip. For one that ends in a name,
+   * which may be long enough to leave no room for what the dialog holds. It is still read out
+   * whole.
    */
   clampTitle?: boolean;
   children: ReactNode;
@@ -44,6 +46,9 @@ export function Dialog(props: DialogProps) {
     observer.observe(text);
     return () => observer.disconnect();
   }, []);
+  const heading = (
+    <BaseDialog.Title className={cn('text-title', clampTitle && 'line-clamp-2 shrink-0')}>{title}</BaseDialog.Title>
+  );
   const body = {
     ref: watchOverflow,
     tabIndex: scrolls ? 0 : undefined,
@@ -75,9 +80,7 @@ export function Dialog(props: DialogProps) {
             long ? 'w-160' : 'w-120',
           )}
         >
-          <BaseDialog.Title className={cn('text-title', clampTitle && 'line-clamp-2 shrink-0')}>
-            {title}
-          </BaseDialog.Title>
+          {clampTitle ? <Tooltip label={title}>{heading}</Tooltip> : heading}
           {long ? (
             <div {...body}>{children}</div>
           ) : (
