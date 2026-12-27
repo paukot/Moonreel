@@ -568,6 +568,45 @@ async fn an_installation_that_failed_is_not_repeated_behind_the_user() {
 }
 
 #[tokio::test]
+async fn a_failed_installation_does_not_keep_a_withdrawn_pack_running() {
+    let mut world = World::new().await;
+    let (mut old, mut new) = (
+        world.entry(NEW, "2026-12-01T00:00:00Z"),
+        world.entry(NEWER, "2026-12-02T00:00:00Z"),
+    );
+    world.publish_list(1, std::slice::from_ref(&old));
+    world.updates.check(Asked::Click).await.unwrap();
+    assert_eq!(world.active(), NEW);
+    world.told();
+
+    (old["state"], new["state"]) = (json!("revoked"), json!("revoked"));
+    world.publish_list(2, &[old, new]);
+    let refused = world.updates.install(NEWER).await;
+    assert!(matches!(refused, Err(UpdatesError::PackUnknown(_))));
+    assert_eq!(world.active(), BUNDLED);
+    assert_eq!(world.told(), ["updates.pack_withdrawn"]);
+}
+
+#[tokio::test]
+async fn only_the_newest_pack_is_installed_and_an_older_one_is_pinned() {
+    let world = World::new().await;
+    world.set("engine.auto_update", json!(false)).await;
+    let mut old = world.entry(NEW, "2026-12-01T00:00:00Z");
+    old["state"] = json!("superseded");
+    let new = world.entry(NEWER, "2026-12-02T00:00:00Z");
+    world.publish_list(1, &[old, new]);
+
+    let refused = world.updates.install(NEW).await;
+    assert!(matches!(refused, Err(UpdatesError::PackNotNewest(_))));
+    assert_eq!(world.requests(&format!("/{NEW}/ani-cli")).await, 0);
+    assert_eq!(world.installed().await, [BUNDLED]);
+
+    world.updates.use_pack(Some(NEW)).await.unwrap();
+    world.updates.check(Asked::Click).await.unwrap();
+    assert_eq!(world.active(), NEW);
+}
+
+#[tokio::test]
 async fn the_newer_pack_of_a_new_build_is_tested_once() {
     let mut world = World::new().await;
     let entry = world.entry(NEW, "2026-12-01T00:00:00Z");

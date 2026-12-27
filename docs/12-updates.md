@@ -256,7 +256,9 @@ Installing a pack: download script and bridge to a temporary folder, trying the 
 order, verify both checksums, write `pack.json` ([04](04-engine-ani-cli.md#the-engine-pack)), move the folder into place and check it
 again there. One pack is installed and one is tested in each run.
 
-With `engine.auto_update` off, a new pack is only offered, and the user installs it.
+With `engine.auto_update` off, a new pack is only offered, and the user installs it. "Install"
+takes the candidate and nothing else (`updates.pack_not_newest`): an older pack is not needed and
+would be deleted again at once. "Use" installs an older one and pins it.
 
 ### Choosing a pack
 
@@ -292,7 +294,7 @@ One rule decides after every step; the first row that fits counts.
   that a brief fault does not cost the user their "Wrong show?" choices.
 - After a change, signed packs are deleted that are not active, pinned, the candidate, the one before or
   the one that would take over.
-- "Use" on the engine page pins a pack and makes it active without a test: it is the user's word.
+- "Use" on the engine page installs a pack if needed, pins it and makes it active without a test: it is the user's word.
   The active, the pinned and the bundled pack and the candidate cannot be removed.
 
 ### The test of a new pack

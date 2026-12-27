@@ -22,6 +22,8 @@ pub enum UpdatesError {
     PackInstallFailed { pack: String, detail: String },
     #[error("{0} is not a pack that can be used")]
     PackUnknown(String),
+    #[error("{0} is not the newest pack")]
+    PackNotNewest(String),
     #[error("{0} has to stay")]
     PackInUse(String),
     #[error(transparent)]
@@ -46,6 +48,7 @@ impl UpdatesError {
                 .with_param("pack", pack)
                 .retryable(),
             Self::PackUnknown(pack) => new("updates.pack_unknown").with_param("pack", pack),
+            Self::PackNotNewest(pack) => new("updates.pack_not_newest").with_param("pack", pack),
             Self::PackInUse(pack) => new("updates.pack_in_use").with_param("pack", pack),
             Self::Storage(_) => new("storage.io").retryable(),
         };

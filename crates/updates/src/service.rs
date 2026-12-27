@@ -21,7 +21,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::error::UpdatesError;
 use crate::fetch::{FetchError, fetch_bounded};
-use crate::manifest::{EntryState, Message};
+use crate::manifest::{EntryState, Message, PackEntry};
 use crate::packs::Packs;
 use crate::select::{Asked, Bundled, Installed, Listed, Step, Untested, World};
 use crate::status::{EnginePack, EnginePacks, NeedsApp, PackOffer, PackState};
@@ -266,7 +266,7 @@ impl Updates {
                 }
             };
             let _changing = self.changing.lock().await;
-            quietly(self.settle(&asked).await);
+            quietly(self.settle(&asked, Run::default()).await);
         }
     }
 
@@ -285,7 +285,7 @@ impl Updates {
         let refreshed = self.refresh(asked.is_by_the_user()).await;
         let _changing = self.changing.lock().await;
         // What an older list says still counts.
-        let settled = self.settle(&asked).await;
+        let settled = self.settle(&asked, Run::default()).await;
         refreshed.and(settled)
     }
 
@@ -294,15 +294,35 @@ impl Updates {
         self.refresh(true).await
     }
 
-    /// Installs a pack of the list, tests it and switches to it if that is the better one.
+    /// Installs the newest pack, tests it and switches to it if that is the better one. An older
+    /// one would be deleted again at once: [`Updates::use_pack`] installs and keeps it.
     pub async fn install(&self, id: &str) -> Result<(), UpdatesError> {
         let refreshed = self.refresh(true).await;
-        if self.signed_list().is_none() {
-            refreshed?;
-        }
         let _changing = self.changing.lock().await;
-        self.put_in_place(id).await?;
-        self.settle(&Asked::Install(id.into())).await
+        let asked = Asked::Install(id.into());
+        let mut run = Run::default();
+        let installed = match refreshed {
+            Err(error) if self.signed_list().is_none() => Err(error),
+            _ => match self.check_newest(id, &asked).await {
+                Ok(()) => {
+                    run.tried_install = true;
+                    self.put_in_place(id).await
+                }
+                Err(error) => Err(error),
+            },
+        };
+        // The list may have withdrawn the active pack, whatever became of this one.
+        let settled = self.settle(&asked, run).await;
+        installed.and(settled)
+    }
+
+    async fn check_newest(&self, id: &str, asked: &Asked) -> Result<(), UpdatesError> {
+        self.entry(id)?;
+        let world = self.world(asked, Run::default()).await;
+        match world.candidate() {
+            Some(newest) if newest.id == id => Ok(()),
+            _ => Err(UpdatesError::PackNotNewest(id.into())),
+        }
     }
 
     /// Pins a pack and uses it, without a test: it is the user's word. None takes the pin away
@@ -320,7 +340,7 @@ impl Updates {
         self.put_in_place(id).await?;
         let before = self.settings.current().engine_pinned_pack.clone();
         self.set_pin(Some(id)).await?;
-        self.settle(&Asked::Timer).await?;
+        self.settle(&Asked::Timer, Run::default()).await?;
         if self.active().as_deref() == Some(id) {
             return Ok(());
         }
@@ -566,11 +586,10 @@ impl Updates {
 
     /// Goes step by step until there is nothing left to do. The error is that of an
     /// installation that failed on the way.
-    async fn settle(&self, asked: &Asked) -> Result<(), UpdatesError> {
+    async fn settle(&self, asked: &Asked, mut run: Run) -> Result<(), UpdatesError> {
         let Some(engine) = self.engine.get() else {
             return Ok(());
         };
-        let mut run = Run::default();
         let mut result = Ok(());
         for _ in 0..MOST_STEPS {
             let world = self.world(asked, run.clone()).await;
@@ -752,33 +771,41 @@ impl Updates {
         self.engine.get().and_then(|engine| engine.active())
     }
 
-    /// Makes sure a pack of the list is installed and whole.
-    async fn put_in_place(&self, id: &str) -> Result<(), UpdatesError> {
+    /// What the list says about a pack that this app may run. None for the bundled one, which
+    /// is always there.
+    fn entry(&self, id: &str) -> Result<Option<(Arc<SignedList>, PackEntry)>, UpdatesError> {
         let unknown = || UpdatesError::PackUnknown(id.into());
         let list = self.signed_list();
-        let manifest = list.as_ref().map(|list| &list.manifest);
-        if manifest.is_some_and(|manifest| manifest.is_revoked(id)) {
+        if list
+            .as_ref()
+            .is_some_and(|list| list.manifest.is_revoked(id))
+        {
             return Err(unknown());
         }
         if id == self.bundled.info.id {
+            return Ok(None);
+        }
+        let list = list.ok_or_else(unknown)?;
+        let entry = list.manifest.pack(id).cloned().ok_or_else(unknown)?;
+        if entry.apps.fits(self.app) {
+            return Ok(Some((list, entry)));
+        }
+        Err(match entry.apps.min.filter(|min| self.app < *min) {
+            Some(min) => UpdatesError::PackNeedsNewerApp {
+                pack: id.into(),
+                version: min.to_string(),
+            },
+            None => unknown(),
+        })
+    }
+
+    /// Makes sure a pack of the list is installed and whole.
+    async fn put_in_place(&self, id: &str) -> Result<(), UpdatesError> {
+        let Some((list, entry)) = self.entry(id)? else {
             return Ok(());
-        }
-        let (Some(manifest), Some(entry)) =
-            (manifest, manifest.and_then(|manifest| manifest.pack(id)))
-        else {
-            return Err(unknown());
         };
-        if !entry.apps.fits(self.app) {
-            return Err(match entry.apps.min.filter(|min| self.app < *min) {
-                Some(min) => UpdatesError::PackNeedsNewerApp {
-                    pack: id.into(),
-                    version: min.to_string(),
-                },
-                None => unknown(),
-            });
-        }
         let rows = self.database.packs().await?;
-        if rows.iter().any(|row| row.pack.id == id) && self.packs.is_intact(entry).await {
+        if rows.iter().any(|row| row.pack.id == id) && self.packs.is_intact(&entry).await {
             return Ok(());
         }
         let failed = |detail: String| UpdatesError::PackInstallFailed {
@@ -789,9 +816,9 @@ impl Updates {
             .connection
             .client()
             .ok_or_else(|| failed("no usable connection".into()))?
-            .also_allowing(&manifest.hosts())
+            .also_allowing(&list.manifest.hosts())
             .map_err(|error| failed(error.to_string()))?;
-        let info = self.packs.install(&http, entry).await?;
+        let info = self.packs.install(&http, &entry).await?;
         // The folder first: a row without one would claim a pack that is not there.
         self.database.add_pack(&row(&info)).await?;
         tracing::info!(pack = %id, "an engine pack was installed");
