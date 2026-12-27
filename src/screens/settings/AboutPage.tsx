@@ -65,7 +65,7 @@ export function AboutPage() {
   // The shell has it before any page is drawn.
   const { data } = useBootstrap();
   if (!data) return null;
-  const { version, repository, install_kind: kind } = data;
+  const { version, repository, install_kind: kind, published } = data;
   return (
     <div className="flex flex-col gap-8">
       <Part title={t('about.app.title')}>
@@ -76,7 +76,10 @@ export function AboutPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <OwnLicence />
-          <Page address={`${repository}/tree/v${version}`}>{t('about.source')}</Page>
+          {/* Only a published version has a tag to lead to. */}
+          <Page address={published ? `${repository}/tree/v${version}` : repository}>
+            {t(published ? 'about.source' : 'about.source_code')}
+          </Page>
           <Changes />
         </div>
       </Part>

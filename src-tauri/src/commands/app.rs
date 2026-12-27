@@ -41,6 +41,8 @@ pub struct Bootstrap {
     install_kind: InstallKind,
     /// Where the source is, without a slash at its end.
     repository: &'static str,
+    /// Built to be published, so that its version has a tag in the repository.
+    published: bool,
     settings: Settings,
     /// Without a pack it says only why.
     engine: EngineStatus,
@@ -64,6 +66,7 @@ pub fn bootstrap(state: &AppState) -> Bootstrap {
         version: state.version().into(),
         install_kind: InstallKind::of_this_program(),
         repository: env!("CARGO_PKG_REPOSITORY"),
+        published: moonreel_updates::is_published_build(),
         settings: (*state.settings()).clone(),
         engine: state.engine_status(),
         banner: state

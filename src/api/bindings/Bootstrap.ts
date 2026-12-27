@@ -14,7 +14,11 @@ export type Bootstrap = { version: string, install_kind: InstallKind,
 /**
  * Where the source is, without a slash at its end.
  */
-repository: string, settings: Settings, 
+repository: string, 
+/**
+ * Built to be published, so that its version has a tag in the repository.
+ */
+published: boolean, settings: Settings, 
 /**
  * Without a pack it says only why.
  */

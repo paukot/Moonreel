@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import changelog from 'virtual:changelog';
 import { installMocks, type Answers } from '../../api/mocks';
-import { licencesFixture } from '../../api/mocks/settings';
+import { licencesFixture, settingsFixture } from '../../api/mocks/settings';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 
@@ -41,8 +41,29 @@ it('shows what changed when asked', async () => {
   dialog.getByText(changelog[0]!.intro[0]!);
 });
 
+it('leads to the tag of a version that was published', async () => {
+  const external = vi.fn(() => null);
+  const user = await open({
+    app_bootstrap: () => ({
+      version: '0.0.0-mock',
+      install_kind: 'appimage',
+      repository: 'https://github.com/paukot/Moonreel',
+      published: true,
+      settings: settingsFixture,
+      setup: { completed: true, notice_accepted: true, anicli_import_offered: true },
+    }),
+    app_open_external: external,
+  });
+
+  await user.click(screen.getByRole('button', { name: 'Source for this version' }));
+
+  await waitFor(() =>
+    expect(external).toHaveBeenCalledWith({ url: 'https://github.com/paukot/Moonreel/tree/v0.0.0-mock' }),
+  );
+});
+
 it.each([
-  ['Source for this version', 'https://github.com/paukot/Moonreel/tree/v0.0.0-mock'],
+  ['Source code', 'https://github.com/paukot/Moonreel'],
   ['Report a problem', 'https://github.com/paukot/Moonreel/issues/new/choose'],
   [
     'Rules of the issue tracker',

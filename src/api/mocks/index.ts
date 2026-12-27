@@ -58,6 +58,7 @@ export function installMocks(
       version: '0.0.0-mock',
       install_kind: 'appimage',
       repository: 'https://github.com/paukot/Moonreel',
+      published: false,
       settings,
       engine: engine.status(),
       banner: engine.banner(),
