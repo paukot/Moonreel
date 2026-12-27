@@ -184,7 +184,8 @@ Given the focused rectangle `F` and a direction:
   closing it restores focus to the opener.
 - **Back** (Escape, controller B, mouse back): close the topmost layer; else leave a text
   field; else go back in history; on a root screen, move focus to the rail.
-- Disabled controls are skipped but remain reachable by screen readers.
+- Disabled controls are skipped but remain reachable by screen readers. A disabled menu item
+  is the exception and is not skipped: it may say why it cannot be picked.
 - On route change, focus goes to the screen's main heading target, then the first
   focusable on the next directional press.
 

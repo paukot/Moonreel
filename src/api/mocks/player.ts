@@ -13,7 +13,25 @@ import { catalogFixture } from './catalog';
 import { episodesFixture } from './engine';
 
 export const backendsFixture: BackendInfo[] = [
-  { backend: 'mpv', available: true, path: '/usr/bin/mpv', version: '0.42.0', reason: null },
+  { backend: 'mpv', available: true, path: '/usr/bin/mpv', version: '0.42.0', reason: null, control: true, used: true },
+  {
+    backend: 'vlc',
+    available: true,
+    path: '/usr/bin/vlc',
+    version: '3.0.21',
+    reason: null,
+    control: false,
+    used: false,
+  },
+  {
+    backend: 'syncplay',
+    available: false,
+    path: null,
+    version: null,
+    reason: 'not_installed',
+    control: false,
+    used: false,
+  },
 ];
 
 /** What a scenario has happen to a session. */
@@ -68,6 +86,8 @@ export const playingFixture: PlayerSnapshot = {
   skip_offer: null,
   has_next: true,
   has_previous: true,
+  asks_if_watched: false,
+  range: null,
   error: null,
 };
 
@@ -81,6 +101,7 @@ const offered = (position: number) =>
   SEGMENTS.find(({ start, end }) => position >= start && position < end - 1) ?? null;
 const STEP_MS = 700;
 const COUNTDOWN = 8;
+const ASKS_FOR = 30_000;
 
 const NOTHING: PlayerSnapshot['capabilities'] = {
   control: false,
@@ -123,6 +144,8 @@ export function playerMock(scene: PlayerScene = {}) {
   let session: PlayerSnapshot | null = null;
   let sessions = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** The episodes of the range that is being played. Empty without one. */
+  let queue: EpisodeNumber[] = [];
 
   const change = (patch: Partial<PlayerSnapshot>) => {
     if (!session) return;
@@ -142,8 +165,12 @@ export function playerMock(scene: PlayerScene = {}) {
   };
   const stop = () => {
     clearTimeout(timer);
-    change({ state: 'idle', capabilities: NOTHING, next_offer: null });
+    change({ state: 'idle', capabilities: NOTHING, next_offer: null, asks_if_watched: false });
   };
+
+  /** The one after this: the next of the range, where one is being played. */
+  const following = (episode: EpisodeNumber) =>
+    queue.length > 0 ? queue[queue.indexOf(episode) + 1] : neighbour(episode, 1);
 
   const run = () =>
     after(1000, () => {
@@ -157,7 +184,7 @@ export function playerMock(scene: PlayerScene = {}) {
   const end = () => {
     if (!session) return;
     if (session.anilist_id !== null) tell('moonreel://library/changed', { anilist_id: session.anilist_id });
-    const next = neighbour(session.episode, 1);
+    const next = following(session.episode);
     if (next === undefined) return stop();
     change({ state: 'ended', next_offer: { episode: next, seconds: COUNTDOWN } });
     tell('moonreel://player/next-offer', { episode: next, seconds: COUNTDOWN });
@@ -192,6 +219,8 @@ export function playerMock(scene: PlayerScene = {}) {
         quality_fallback: scene.qualityFallback ?? false,
       });
       after(STEP_MS, () => {
+        // A player that is only started says nothing further.
+        if (session?.backend !== 'mpv') return change({ state: 'playing', duration: null });
         change({ state: 'playing', capabilities: MPV, duration: DURATION, segments: SEGMENTS });
         run();
       });
@@ -208,9 +237,17 @@ export function playerMock(scene: PlayerScene = {}) {
     if (session?.state === 'playing' || session?.state === 'paused')
       change({ position: Math.min(Math.max(to, 0), DURATION) });
   };
+  /** Plays an episode that the user chose. As in the host, one outside the range ends it. */
+  const choose = (episode: EpisodeNumber) => {
+    if (!queue.includes(episode)) {
+      queue = [];
+      change({ range: null });
+    }
+    open(episode, 0);
+  };
   const openNeighbour = (step: number) => {
     const episode = session && neighbour(session.episode, step);
-    if (episode) open(episode, 0);
+    if (episode) choose(episode);
   };
 
   const command = (wanted: PlayerCommand) => {
@@ -218,6 +255,24 @@ export function playerMock(scene: PlayerScene = {}) {
     if (session.state === 'error') {
       // Stop reads the error.
       if (wanted === 'stop') change({ state: 'idle', error: null });
+      return;
+    }
+    if (session.backend !== 'mpv') {
+      // All that can be done with one that was only started is to end it, and then the host
+      // asks what it cannot know.
+      clearTimeout(timer);
+      if (session.asks_if_watched) {
+        if (typeof wanted === 'object' && 'answer_watched' in wanted) {
+          if (wanted.answer_watched && session.anilist_id !== null)
+            tell('moonreel://library/changed', { anilist_id: session.anilist_id });
+          stop();
+        }
+      } else if (wanted === 'stop') {
+        if (session.state !== 'playing') return stop();
+        change({ state: 'ended', asks_if_watched: true });
+        // No answer means no.
+        after(ASKS_FOR, stop);
+      }
       return;
     }
     if (typeof wanted === 'string') {
@@ -247,18 +302,19 @@ export function playerMock(scene: PlayerScene = {}) {
     else if ('set_speed' in wanted) change({ speed: wanted.set_speed });
     else if ('set_subtitles_visible' in wanted) change({ subtitles_visible: wanted.set_subtitles_visible });
     else if ('set_quality' in wanted) change({ quality_wanted: wanted.set_quality });
-    else if ('play_episode' in wanted) open(wanted.play_episode, 0);
+    else if ('play_episode' in wanted) choose(wanted.play_episode);
   };
 
   return {
     player_list_backends: () => backendsFixture,
     player_state: () => session,
     player_play: ({ request }: Record<string, unknown>) => {
-      const { show, title, episode, mode, quality, start } = request as PlaybackRequest;
+      const { show, title, episode, mode, quality, start, backend, queue: wanted_queue } = request as PlaybackRequest;
       sessions += 1;
+      queue = wanted_queue ?? [];
       session = {
         session_id: sessions,
-        backend: 'mpv',
+        backend: backend ?? 'mpv',
         capabilities: NOTHING,
         state: 'resolving',
         anilist_id: 'anilist' in show ? show.anilist : null,
@@ -285,6 +341,8 @@ export function playerMock(scene: PlayerScene = {}) {
         skip_offer: null,
         has_next: false,
         has_previous: false,
+        asks_if_watched: false,
+        range: queue.length > 0 ? { first: queue[0]!, last: queue.at(-1)! } : null,
         error: null,
       };
       const saved = catalogFixture(show).episodes.find((row) => row.episode === episode)?.resume_at;

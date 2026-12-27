@@ -4,7 +4,10 @@
 use std::path::Path;
 
 use moonreel_common::ids::StreamLink;
-use moonreel_player::args::{MpvOptions, mpv_command_line, mpv_options};
+use moonreel_player::args::{
+    MpvOptions, custom_command_line, mpv_command_line, mpv_options, mpv_play_command_line,
+    syncplay_command_line, vlc_command_line,
+};
 use moonreel_player::port::Media;
 use moonreel_tools::process::Arg;
 use serde_json::{Value, json};
@@ -180,4 +183,212 @@ fn the_users_arguments_cannot_take_away_the_control() {
             Arg::plain("--input-ipc-server=/run/a b.sock"),
         ]
     );
+}
+
+// Command lines. A stream's values are text from elsewhere: none may become a second argument,
+// an option or a placeholder.
+
+const URL: &str = "https://example.invalid/a b/%20,x:y/'\"q\".m3u8?t=1&u={referer}";
+
+fn awkward() -> StreamLink {
+    StreamLink {
+        url: URL.into(),
+        referer: Some("https://example.invalid/r %,:'\"".into()),
+        origin: Some("https://example.invalid".into()),
+        hls: true,
+        audio_url: Some("https://example.invalid/audio,1:2.m3u8".into()),
+        subtitle_url: Some("https://example.invalid/sub title.vtt#cut".into()),
+        ..link()
+    }
+}
+
+fn words(args: &[Arg]) -> Vec<String> {
+    let word = |arg: &Arg| match arg {
+        Arg::Plain(value) => value.to_string_lossy().into_owned(),
+        Arg::Query(value) | Arg::Title(value) | Arg::User(value) => value.clone(),
+    };
+    args.iter().map(word).collect()
+}
+
+fn of_show(link: &StreamLink) -> Media {
+    Media {
+        show: "-Big \"Show\" {url}".into(),
+        episode: "2.5".into(),
+        ..media(link)
+    }
+}
+
+/// VLC on macOS does not know the option.
+fn own_instance() -> Vec<&'static str> {
+    if cfg!(target_os = "macos") {
+        vec!["--play-and-exit"]
+    } else {
+        vec!["--no-one-instance", "--play-and-exit"]
+    }
+}
+
+#[test]
+fn vlc_is_told_the_stream_the_referrer_and_the_other_files() {
+    let cases = [
+        (
+            media(&link()),
+            vec![
+                "--meta-title=Big Show Episode 2.5",
+                "https://example.invalid/master.m3u8",
+            ],
+        ),
+        (
+            Media {
+                start: 61.5,
+                ..media(&awkward())
+            },
+            vec![
+                "--http-referrer=https://example.invalid/r %,:'\"",
+                "--meta-title=Big Show Episode 2.5",
+                "--start-time=61.5",
+                URL,
+                ":input-slave=https://example.invalid/sub title.vtt\
+                 #https://example.invalid/audio,1:2.m3u8",
+            ],
+        ),
+        (
+            media(&StreamLink {
+                audio_url: Some("https://example.invalid/audio.m3u8".into()),
+                ..link()
+            }),
+            vec![
+                "--meta-title=Big Show Episode 2.5",
+                "https://example.invalid/master.m3u8",
+                ":input-slave=https://example.invalid/audio.m3u8",
+            ],
+        ),
+    ];
+    for (media, expected) in cases {
+        let expected: Vec<_> = own_instance().into_iter().chain(expected).collect();
+        assert_eq!(words(&vlc_command_line(&media)), expected);
+    }
+}
+
+#[test]
+fn syncplay_passes_on_what_follows_the_dashes_to_its_player() {
+    let plain = words(&syncplay_command_line(&media(&link())));
+    assert_eq!(
+        plain,
+        [
+            "https://example.invalid/master.m3u8",
+            "--",
+            "--force-media-title=Big Show Episode 2.5",
+        ]
+    );
+    // A forced format would apply to the subtitle file too.
+    let full = Media {
+        start: 90.0,
+        ..media(&awkward())
+    };
+    assert_eq!(
+        words(&syncplay_command_line(&full)),
+        [
+            URL,
+            "--",
+            "--referrer=https://example.invalid/r %,:'\"",
+            "--http-header-fields=Origin: https://example.invalid",
+            "--audio-file=https://example.invalid/audio,1:2.m3u8",
+            "--sub-file=https://example.invalid/sub title.vtt#cut",
+            "--force-media-title=Big Show Episode 2.5",
+            "--start=90",
+        ]
+    );
+    let hls = StreamLink {
+        hls: true,
+        ..link()
+    };
+    let hls = words(&syncplay_command_line(&media(&hls)));
+    assert_eq!(hls[2], "--demuxer-lavf-format=hls");
+}
+
+#[test]
+fn each_placeholder_stays_inside_its_argument() {
+    let template: Vec<String> = [
+        "/opt/my player/{url}",
+        "{url}",
+        "--referrer={referer}",
+        "{title}|{episode}|{origin}",
+        "{audio}",
+        "{subtitle}",
+        "{unknown} {url {title}",
+        "",
+        "100%",
+    ]
+    .map(String::from)
+    .into();
+
+    let (program, args) = custom_command_line(&template, &of_show(&awkward())).unwrap();
+
+    // What runs is what the user wrote.
+    assert_eq!(program, Path::new("/opt/my player/{url}"));
+    assert_eq!(
+        words(&args),
+        [
+            URL,
+            "--referrer=https://example.invalid/r %,:'\"",
+            "-Big \"Show\" {url}|2.5|https://example.invalid",
+            "https://example.invalid/audio,1:2.m3u8",
+            "https://example.invalid/sub title.vtt#cut",
+            "{unknown} {url -Big \"Show\" {url}",
+            "",
+            "100%",
+        ]
+    );
+}
+
+#[test]
+fn an_argument_that_is_only_an_empty_placeholder_is_left_out() {
+    let template: Vec<String> = ["cast", "{referer}", "--sub={subtitle}", "{audio}", "{url}"]
+        .map(String::from)
+        .into();
+
+    let (_, args) = custom_command_line(&template, &media(&link())).unwrap();
+
+    assert_eq!(
+        words(&args),
+        ["--sub=", "https://example.invalid/master.m3u8"]
+    );
+    assert_eq!(custom_command_line(&[], &media(&link())), None);
+}
+
+#[test]
+fn mpv_without_a_socket_gets_the_file_on_its_command_line() {
+    let media = Media {
+        start: 30.0,
+        subtitles_visible: false,
+        ..media(&awkward())
+    };
+    let users = ["--mute=yes".to_string(), "file.mkv".to_string()];
+
+    let words = words(&mpv_play_command_line(&users, &media));
+
+    let expected = [
+        "--mute=yes",
+        "--force-window=immediate",
+        "--keep-open=no",
+        "--no-terminal",
+        "--referrer=https://example.invalid/r %,:'\"",
+        "--http-header-fields-append=Origin: https://example.invalid",
+        "--audio-files-append=https://example.invalid/audio,1:2.m3u8",
+        "--sub-files-append=https://example.invalid/sub title.vtt#cut",
+        "--force-media-title=Big Show Episode 2.5",
+        "--start=30",
+        "--resume-playback=no",
+        "--aid=auto",
+        "--sid=auto",
+        "--sub-visibility=no",
+        "--sub-scale=1.0",
+        "--volume=100",
+        "--mute=no",
+        "--speed=1.0",
+        "--pause=no",
+        "--",
+        URL,
+    ];
+    assert_eq!(words, expected);
 }

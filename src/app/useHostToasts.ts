@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { commands } from '../api/commands';
 import { onHostEvent } from '../api/events';
 import { showToast } from '../components/ui/toasts';
+import { namedPlayers } from '../features/player/names';
 import { noticeText } from './errorText';
+import { settingsQuery } from './queries';
 
 /** Shows what the host reports by `moonreel://notify/toast`. */
 export function useHostToasts(): void {
+  const client = useQueryClient();
   useEffect(() => {
     const listening = onHostEvent('moonreel://notify/toast', ({ code, params, level }) => {
-      const { title, body } = noticeText({ code, params });
+      // The custom command goes by the name the user gave it.
+      const custom = client.getQueryData(settingsQuery.queryKey)?.['players.custom_name'];
+      const { title, body } = noticeText({ code, params: params && namedPlayers(params, custom) });
       showToast({ level, title, message: body });
     });
     listening.catch((error: unknown) =>
@@ -18,5 +24,5 @@ export function useHostToasts(): void {
     return () => {
       listening.then((stop) => stop()).catch(() => undefined);
     };
-  }, []);
+  }, [client]);
 }

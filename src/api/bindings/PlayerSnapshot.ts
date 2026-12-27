@@ -4,6 +4,7 @@ import type { Backend } from "./Backend";
 import type { Capabilities } from "./Capabilities";
 import type { CommandError } from "./CommandError";
 import type { EpisodeNumber } from "./EpisodeNumber";
+import type { EpisodeRange } from "./EpisodeRange";
 import type { Mode } from "./Mode";
 import type { NextOffer } from "./NextOffer";
 import type { PlayerState } from "./PlayerState";
@@ -42,13 +43,17 @@ start: StartAt,
  */
 next_offer: NextOffer | null, 
 /**
+ * The player has ended, and the user is asked whether the episode was watched.
+ */
+asks_if_watched: boolean, 
+/**
  * What can be skipped in this file, in its order. Known once its length is.
  */
 segments: Array<SkipSegment>, 
 /**
  * The one of them that plays and can be skipped now.
  */
-skip_offer: SkipSegment | null, has_next: boolean, has_previous: boolean, 
+skip_offer: SkipSegment | null, has_next: boolean, has_previous: boolean, range: EpisodeRange | null, 
 /**
  * Why the session ended. With another state than `Error`: what does not work any more.
  */

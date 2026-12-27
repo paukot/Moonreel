@@ -241,8 +241,15 @@ Finish sets `setup.completed` and goes to Home.
 **Header**
 
 - Primary button: "Play Ep 1" (nothing watched), "Continue Ep N" (in progress or next
-  unwatched), "Watch again" (all watched). Its menu arrow offers "Play with…" (each
-  available back end), "Play from the beginning", "Play a range…" (F-PLAY-13).
+  unwatched), "Watch again" (all watched). Its menu arrow offers "Play from the beginning",
+  "Play a range…" (F-PLAY-13) and, under "Play with…", each available back end, for that play
+  only. "Play with…" is left out where the only one available is the one a play would use
+  anyway.
+- "Play a range…" asks for the first and the last episode (from the next one to the end until
+  others are written) and plays the episodes of the list between them. Where the player that a
+  play would use now cannot be controlled, the item is greyed but can still be reached, and a
+  line under it says why: "Not available in VLC. Switch to mpv.", or "Range play needs mpv."
+  where no controllable player is found ([05](05-player.md#range-play)).
 - Watchlist button: "+ Add to watchlist" or the current status; menu with the five
   statuses, "Score and dates…", "Remove from watchlist".
 - Download opens the [download dialog](#download-dialog) with "all unwatched" preselected.
@@ -257,8 +264,8 @@ Finish sets `setup.completed` and goes to Home.
 - Row marks: ✓ watched, ◐ in progress with position, ↓ downloaded, a spinner while that
   episode is downloading.
 - Click, Enter or A plays the episode. A row shows that it can be clicked only under the
-  pointer or with focus; whether it needs a cue at rest is not settled. Row menu: Play, Play with…, Play from the
-  beginning, Download, Mark watched / unwatched, Mark all up to here as watched.
+  pointer or with focus; whether it needs a cue at rest is not settled. Row menu: Play, Play from the beginning,
+  Download, Mark watched / unwatched, Mark all up to here as watched, and "Play with…" as above.
 - Lists over 100 episodes show range tabs (1–100, 101–200, …) and a "Jump to episode"
   field. The list is virtualised.
 - "Select" turns on checkboxes for batch download or batch mark.
@@ -370,7 +377,7 @@ bar at the bottom of the shell is the whole interface, and it has four states:
 |---|---|---|
 | Starting | Session is Resolving or Loading | The step in words ("Finding the episode…", "Loading the stream…", "Starting mpv…") and Cancel |
 | Playing (mpv, IINA) | Session has the `control` capability | Title (opens the show page), previous, play/pause, next, seek bar with segment marks, time, `⋯` More, `⤢` Bring player to front (not built yet: no command raises the player's window), `■` Stop |
-| Launched (VLC, Syncplay, custom) | Launch-only back end | Title, "Playing in <player>", Stop |
+| Launched (VLC, Syncplay, custom) | Launch-only back end | Title, "Playing in <player>", Stop, which closes the player |
 | Error | The session failed | The mapped message and its actions; dismiss returns the bar to hidden. This is the one surface for playback errors of external sessions |
 
 **More (`⋯`)** opens a popover above the bar with what the bar has no room for: volume
@@ -383,7 +390,10 @@ and in the bar: a skip segment adds [Skip intro] to the bar's right side and is 
 place of the button is held while the file has segments, so that nothing moves when it comes
 or goes. The auto-next countdown turns the bar into "Next: Episode 8 in 7" [Play now] [Cancel]; the second click of a double click and a held key do not press Play now. After a
 launch-only player exits without a clear result, the bar asks "Mark Episode 7 as
-watched?" [Yes] [No] for 30 s.
+watched?" [Yes] [No] for 30 s; the focus goes to the question, not to a button.
+
+During a range the line under the title reads "Episode 4 · range 3–8". Where a stream or a
+player failed, "Play with…" offers the other available players.
 
 ## Watchlist
 

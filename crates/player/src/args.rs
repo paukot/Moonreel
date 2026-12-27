@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What the players of the mpv family are told for a file (docs/05-player.md, Arguments
-//! Moonreel passes): the same as ani-cli tells them.
+//! What the players are told for a file (docs/05-player.md, Arguments Moonreel passes): the
+//! same as ani-cli tells them. Each builds an argument list, never a command line for a shell.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use moonreel_tools::process::Arg;
 use serde_json::{Value, json};
@@ -93,4 +93,141 @@ pub fn mpv_options(media: &Media) -> MpvOptions {
             Vec::new()
         },
     }
+}
+
+/// An mpv that cannot be controlled gets the file with everything it needs on its command line.
+pub fn mpv_play_command_line(users: &[String], media: &Media) -> Vec<Arg> {
+    let options = mpv_options(media);
+    let users = users.iter().filter_map(|entry| option(entry));
+    let mut args: Vec<_> = users.map(Arg::User).collect();
+    let own = [
+        "--force-window=immediate",
+        "--keep-open=no",
+        "--no-terminal",
+    ];
+    args.extend(own.map(Arg::plain));
+    for (name, value) in &options.properties {
+        match value {
+            None => {}
+            // A list option splits what it is given in one piece, addresses included.
+            Some(Value::Array(entries)) => args.extend(
+                entries
+                    .iter()
+                    .map(|entry| Arg::plain(format!("--{name}-append={}", text(entry)))),
+            ),
+            Some(value) => args.push(Arg::plain(format!("--{name}={}", text(value)))),
+        }
+    }
+    let load = options.load.iter();
+    args.extend(load.map(|(name, value)| Arg::plain(format!("--{name}={value}"))));
+    // What follows is a file, however it begins.
+    args.extend([Arg::plain("--"), Arg::plain(&media.url)]);
+    args
+}
+
+/// A value as mpv reads it on its command line.
+fn text(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        Value::Bool(true) => "yes".into(),
+        Value::Bool(false) => "no".into(),
+        other => other.to_string(),
+    }
+}
+
+pub fn vlc_command_line(media: &Media) -> Vec<Arg> {
+    let mut args = Vec::new();
+    // A VLC of its own: one that hands the file to another ends at once, and then nothing says
+    // how long it was watched. VLC on macOS does not have the option.
+    if cfg!(not(target_os = "macos")) {
+        args.push("--no-one-instance".into());
+    }
+    args.push("--play-and-exit".into());
+    args.extend(present(&media.referer).map(|url| format!("--http-referrer={url}")));
+    args.push(format!("--meta-title={}", media.title));
+    if media.start > 0.0 {
+        args.push(format!("--start-time={}", media.start));
+    }
+    args.push(media.url.clone());
+    // VLC splits the value at `#`, and a server is never sent what follows one in an address.
+    let slaves: Vec<_> = [&media.subtitle_url, &media.audio_url]
+        .into_iter()
+        .filter_map(present)
+        .map(|url| url.split('#').next().unwrap_or(url))
+        .collect();
+    if !slaves.is_empty() {
+        args.push(format!(":input-slave={}", slaves.join("#")));
+    }
+    args.into_iter().map(Arg::plain).collect()
+}
+
+pub fn syncplay_command_line(media: &Media) -> Vec<Arg> {
+    // What follows `--` goes to the player that Syncplay runs.
+    let mut args = vec![media.url.clone(), "--".into()];
+    args.extend(present(&media.referer).map(|url| format!("--referrer={url}")));
+    let origin = present(&media.origin);
+    args.extend(origin.map(|origin| format!("--http-header-fields=Origin: {origin}")));
+    if media.hls && media.subtitle_url.is_none() {
+        args.push("--demuxer-lavf-format=hls".into());
+    }
+    args.extend(present(&media.audio_url).map(|url| format!("--audio-file={url}")));
+    args.extend(present(&media.subtitle_url).map(|url| format!("--sub-file={url}")));
+    args.push(format!("--force-media-title={}", media.title));
+    if media.start > 0.0 {
+        args.push(format!("--start={}", media.start));
+    }
+    args.into_iter().map(Arg::plain).collect()
+}
+
+/// The user's own command: the program, and its arguments with the placeholders filled in.
+/// None without a program.
+///
+/// Each argument stays one argument, whatever the values hold, and what a value holds is never
+/// read as a placeholder. The program is taken as it is written: nothing of a stream chooses
+/// what runs. An argument that is nothing but a placeholder without a value is left out.
+pub fn custom_command_line(template: &[String], media: &Media) -> Option<(PathBuf, Vec<Arg>)> {
+    let (program, arguments) = template.split_first()?;
+    let values = [
+        ("{url}", media.url.as_str()),
+        ("{referer}", media.referer.as_deref().unwrap_or_default()),
+        ("{origin}", media.origin.as_deref().unwrap_or_default()),
+        ("{audio}", media.audio_url.as_deref().unwrap_or_default()),
+        (
+            "{subtitle}",
+            media.subtitle_url.as_deref().unwrap_or_default(),
+        ),
+        ("{title}", media.show.as_str()),
+        ("{episode}", media.episode.as_str()),
+    ];
+    let filled = arguments.iter().filter_map(|argument| {
+        let is_empty = values
+            .iter()
+            .any(|(name, value)| argument == name && value.is_empty());
+        (!is_empty).then(|| Arg::plain(filled(argument, &values)))
+    });
+    Some((PathBuf::from(program), filled.collect()))
+}
+
+/// Reads the text once, from left to right.
+fn filled(text: &str, values: &[(&str, &str)]) -> String {
+    let mut filled = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find('{') {
+        filled.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let placeholder = values.iter().find(|(name, _)| rest.starts_with(name));
+        if let Some((name, value)) = placeholder {
+            filled.push_str(value);
+            rest = &rest[name.len()..];
+        } else {
+            filled.push('{');
+            rest = &rest[1..];
+        }
+    }
+    filled.push_str(rest);
+    filled
+}
+
+fn present(value: &Option<String>) -> Option<&str> {
+    value.as_deref().filter(|value| !value.is_empty())
 }

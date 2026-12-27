@@ -279,7 +279,7 @@ and stored as text.
   Each step has at most 10 seconds. From the last one on no program can be started, so
   nothing outlives the app. A crash or a kill of Moonreel skips all of it.
   Launch-only players (VLC, Syncplay, custom command) are started detached and are not
-  killed. Closing the window is not always a shutdown: with a controlled external player
+  killed by it; Stop and a new play close them ([05](05-player.md#launch-only-back-ends-vlc-syncplay-custom)). Closing the window is not always a shutdown: with a controlled external player
   running the process stays alive without a window until the session ends
   ([02](02-screens-and-flows.md#window-and-os-behaviour)).
 
@@ -358,7 +358,7 @@ types.
 | `catalog_check_connection()` | Retry of the offline banner: one small request to AniList, never to the source, and the page asks for no search or episode list after it. The connection event tells what it found | 02 |
 | `catalog_rematch(show, to)` | Fix a wrong match. `show` is `{ anilist }` or `{ local }`, `to` is another `{ anilist }` or a result, `{ source }`. Answers with the show to go on with; `engine.result_shifted` for another `{ anilist }` when no address leads to the show any more | 08 |
 | `player_play(request)` | Start a playback session. Answers with its ID at once; how it goes is told by `player/state` | 05 |
-| `player_command(cmd)` | pause, seek, volume, speed, subtitle, quality, next, previous, stop | 05 |
+| `player_command(cmd)` | pause, seek, volume, speed, subtitle, quality, next, previous, stop, and the answer to "was it watched?" | 05 |
 | `player_state()` | Current session snapshot, or `null` before the first session | 05 |
 | `player_list_backends()` | The back ends of this build, and which are available on this machine | 05 |
 | `library_list(filter)` | The shows of one list (`filter.status`), the one added last first, and the size of every list. The page sorts and filters them | 07 |

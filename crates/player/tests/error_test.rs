@@ -38,15 +38,16 @@ fn every_variant_is_a_row_of_the_catalogue() {
         PlayerError::IpcLost,
     ];
     for error in all.map(CommandError::from) {
-        // Why nothing started, and what would install a missing player, only the
-        // session knows: it adds them.
-        let error = if error.code == "player.no_backend" {
-            ["reason", "command", "family"]
-                .into_iter()
-                .fold(error, |error, param| error.with_param(param, "text"))
-        } else {
-            error
+        // Why nothing started, what would install a missing player and which one is used
+        // instead, only the session knows: it adds them.
+        let added: &[&str] = match error.code.as_str() {
+            "player.no_backend" => &["reason", "command", "family"],
+            "player.backend_start_failed" => &["used"],
+            _ => &[],
         };
+        let error = added
+            .iter()
+            .fold(error, |error, param| error.with_param(param, "text"));
         let mut params: Vec<_> = error.params.into_keys().collect();
         params.sort();
         let row = (error.code, params, error.retryable);

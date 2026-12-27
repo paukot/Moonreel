@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Runs other programs: no standard input, an explicit environment, and a process group of
-//! their own (a job object on Windows), so that nothing of them outlives Moonreel
-//! (docs/03-architecture.md, Process and threading model).
+//! their own (a job object on Windows). Nothing of them outlives Moonreel, except the players
+//! that are started for the user to go on with (docs/03-architecture.md, Process and threading
+//! model).
 
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 #[cfg(unix)]
@@ -19,6 +21,10 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::sync::oneshot;
 use tokio_util::sync::{CancellationToken, DropGuard};
 use tokio_util::task::TaskTracker;
+
+/// What a program from [`Processes::detach`] gets to end by itself once it is asked to.
+#[cfg(unix)]
+const CLOSE_GRACE: Duration = Duration::from_secs(2);
 
 /// One argument. What the user typed and what a show is called stay out of the log below
 /// the debug level.
@@ -149,8 +155,24 @@ impl Processes {
         started.await.unwrap_or_else(gone).map(|()| running)
     }
 
+    /// Starts a program for the user to go on with, such as a player that Moonreel cannot
+    /// control. It is not ended with Moonreel, only by [`Detached::close`]. Its arguments are
+    /// not logged: they hold the address of a stream.
+    pub async fn detach(&self, program: Program) -> Result<Detached, ProcessError> {
+        if self.stop.is_cancelled() {
+            return Err(ProcessError::Cancelled);
+        }
+        let child = spawn(program, Stdio::null, Tie::Detached).await?;
+        let close = CancellationToken::new();
+        let ended = CancellationToken::new();
+        let code = Arc::new(OnceLock::new());
+        // Not one of `owners`: a shutdown neither ends it nor waits for it.
+        tokio::spawn(watch(child, close.clone(), ended.clone(), code.clone()));
+        Ok(Detached { close, ended, code })
+    }
+
     /// Kills whatever still runs, with everything it started, and waits until it is dead.
-    /// Nothing can be started afterwards.
+    /// Nothing can be started afterwards. What was detached stays.
     pub async fn shutdown(&self) {
         self.stop.cancel();
         self.owners.close();
@@ -170,6 +192,72 @@ impl Running {
     pub fn ended(&self) -> &CancellationToken {
         &self.ended
     }
+}
+
+/// A program from [`Processes::detach`]. Dropping this leaves it running.
+#[derive(Debug, Clone)]
+pub struct Detached {
+    close: CancellationToken,
+    ended: CancellationToken,
+    code: Arc<OnceLock<Option<i32>>>,
+}
+
+impl Detached {
+    /// Fires when the program has ended, for whatever reason.
+    pub fn ended(&self) -> &CancellationToken {
+        &self.ended
+    }
+
+    /// The exit code. None while the program runs, and when a signal ended it.
+    pub fn code(&self) -> Option<i32> {
+        self.code.get().copied().flatten()
+    }
+
+    /// Asks the program and what it started to end, and after a grace period kills what is
+    /// still there. Returns at once: [`Detached::ended`] tells when it is done, on Unix only
+    /// after the grace period.
+    pub fn close(&self) {
+        self.close.cancel();
+    }
+}
+
+/// Reaps a detached program when it ends, so that no zombie is left, and ends it on request.
+/// It is signalled only while it is not reaped, so that no other process can have taken its
+/// number.
+async fn watch(
+    mut child: Box<dyn ChildWrapper>,
+    close: CancellationToken,
+    ended: CancellationToken,
+    code: Arc<OnceLock<Option<i32>>>,
+) {
+    let _end = ended.drop_guard();
+    let status = tokio::select! {
+        status = child.wait() => status,
+        () = close.cancelled() => ask_to_end(child.as_mut()).await,
+    };
+    match status {
+        Ok(status) => drop(code.set(status.code())),
+        Err(error) => tracing::debug!(%error, "following a program failed"),
+    }
+}
+
+/// Politely first, so that a player can save what it keeps.
+async fn ask_to_end(child: &mut dyn ChildWrapper) -> io::Result<ExitStatus> {
+    #[cfg(unix)]
+    {
+        /// The same number on every Unix that Moonreel runs on.
+        const SIGTERM: i32 = 15;
+        // To the whole group: a launcher does not always pass a signal on.
+        if child.signal(SIGTERM).is_ok() {
+            // Not waited for here. A launcher may end and leave its player behind, and the
+            // group can be killed only while its leader is not reaped.
+            tokio::time::sleep(CLOSE_GRACE).await;
+        }
+    }
+    if let Err(error) = child.start_kill() {
+        tracing::debug!(%error, "stopping a program failed");
+    }
+    child.wait().await
 }
 
 async fn own(
@@ -194,7 +282,7 @@ async fn own(
         env,
         folder,
     };
-    let mut child = spawn(program, Stdio::piped).await?;
+    let mut child = spawn(program, Stdio::piped, Tie::Owned).await?;
 
     let stopped = tokio::select! {
         result = follow(child.as_mut(), output_limit) => match result {
@@ -218,7 +306,7 @@ async fn own_running(
     let started = if stop.is_cancelled() {
         Err(ProcessError::Cancelled)
     } else {
-        spawn(program, Stdio::null).await
+        spawn(program, Stdio::null, Tie::Owned).await
     };
     let mut child = match started {
         Ok(child) => child,
@@ -237,9 +325,17 @@ async fn own_running(
     kill(child).await;
 }
 
+/// Whether a program ends with Moonreel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Tie {
+    Owned,
+    Detached,
+}
+
 async fn spawn(
     program: Program,
     output: fn() -> Stdio,
+    tie: Tie,
 ) -> Result<Box<dyn ChildWrapper>, ProcessError> {
     let Program {
         program,
@@ -247,7 +343,10 @@ async fn spawn(
         env,
         folder,
     } = program;
-    log_start(&program, &args);
+    match tie {
+        Tie::Owned => log_start(&program, &args),
+        Tie::Detached => tracing::info!(program = %program.display(), "starting a program"),
+    }
 
     let mut command = CommandWrap::with_new(&program, |command| {
         command
@@ -259,7 +358,9 @@ async fn spawn(
             .stdout(output())
             .stderr(output());
     });
-    command.wrap(KillOnDrop);
+    if tie == Tie::Owned {
+        command.wrap(KillOnDrop);
+    }
     #[cfg(unix)]
     command.wrap(ProcessGroup::leader());
     #[cfg(windows)]

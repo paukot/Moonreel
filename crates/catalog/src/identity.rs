@@ -86,6 +86,12 @@ impl Catalog {
         or_default(self.database.show(id).await).map(|stored| stored.data)
     }
 
+    /// How long an episode of the show usually runs, in minutes, from what is kept of it:
+    /// AniList is not asked.
+    pub async fn episode_minutes(&self, id: AnilistId) -> Option<u32> {
+        or_default(self.database.show(id).await)?.data.duration_min
+    }
+
     /// The titles to look for a show at the source, in the order of docs/04-engine-ani-cli.md.
     pub async fn titles_of(&self, id: AnilistId) -> Vec<String> {
         let Some(show) = self.known_show(id).await else {

@@ -7,7 +7,7 @@ import type { StartAt } from '../../api/bindings/StartAt';
 import { commands } from '../../api/commands';
 import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
-import { settingsQuery } from '../../app/queries';
+import { backendsQuery, settingsQuery } from '../../app/queries';
 import { showToast } from '../../components/ui/toasts';
 import { catalogQuery } from '../show/show';
 import { usePlayerStore, type Wish } from './store';
@@ -17,6 +17,9 @@ import { usePlayerStore, type Wish } from './store';
  * Ep 7". `saved` leaves it to the setting and, when that says so, to the user.
  */
 export type Intent = 'saved' | 'resume' | 'beginning';
+
+/** What a play is asked to do beyond its episode. */
+export type How = Pick<Wish, 'backend' | 'queue'>;
 
 /** A command that never got as far as a session: the bar has nothing to show it in. */
 function report(error: unknown): void {
@@ -37,12 +40,20 @@ export async function start(client: QueryClient, wish: Wish, at: StartAt): Promi
       mode: wish.mode,
       quality: settings['playback.quality'],
       start: at,
-      backend: null,
+      backend: wish.backend ?? null,
+      queue: wish.queue ?? [],
     });
     usePlayerStore.setState({ asked: { session, wish } });
   } catch (error) {
     report(error);
   }
+}
+
+/** The custom command cannot be told where to start, so there would be nothing to ask. */
+async function canResume(client: QueryClient, wish: Wish): Promise<boolean> {
+  if (wish.backend) return wish.backend !== 'custom';
+  const backends = await client.query(backendsQuery);
+  return backends.find((one) => one.used)?.backend !== 'custom';
 }
 
 export async function play(client: QueryClient, wish: Wish, intent: Intent): Promise<void> {
@@ -53,6 +64,7 @@ export async function play(client: QueryClient, wish: Wish, intent: Intent): Pro
     const shown = await client.query(catalogQuery(wish.show));
     const position = shown.episodes.find((saved) => saved.episode === wish.episode)?.resume_at;
     if (position === null || position === undefined) return start(client, wish, 'beginning');
+    if (!(await canResume(client, wish))) return start(client, wish, 'beginning');
     usePlayerStore.setState({ question: { ...wish, position } });
   } catch (error) {
     report(error);

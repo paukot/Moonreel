@@ -8,6 +8,7 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
+use std::io::Write;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -48,6 +49,7 @@ impl Setup {
     fn finding(user_paths: HashMap<Tool, PathBuf>, search_path: OsString, mode: &str) -> Self {
         let folder = TempDir::new().unwrap();
         let settings = Arc::new(Mutex::new(MpvSettings {
+            flatpak: false,
             extra_args: vec!["--fs".into()],
             key_next: "Shift+n".into(),
             key_cancel_next: "ESC".into(),
@@ -103,6 +105,21 @@ impl Setup {
         log[known..].into()
     }
 
+    /// Waits until the log has `count` whole lines, and gives all of them.
+    async fn lines(&self, count: usize) -> String {
+        let lines = async {
+            loop {
+                let log = fs::read_to_string(self.folder.path().join("log")).unwrap_or_default();
+                if log.matches('\n').count() >= count {
+                    break log;
+                }
+                tokio::task::yield_now().await;
+            }
+        };
+        let lines = tokio::time::timeout(Duration::from_secs(20), lines).await;
+        lines.unwrap_or_else(|_| panic!("mpv did not write {count} lines"))
+    }
+
     /// Waits until no mpv runs any more.
     async fn mpv_is_gone(&self) {
         let log = fs::File::open(self.folder.path().join("log")).unwrap();
@@ -123,6 +140,8 @@ impl Setup {
 fn media(what: &str) -> Media {
     Media {
         title: "Big Show Episode 2".into(),
+        show: "Big Show".into(),
+        episode: "2".into(),
         url: format!("https://example.invalid/{what}"),
         referer: Some("https://referer.invalid/".into()),
         origin: None,
@@ -780,4 +799,101 @@ async fn a_real_mpv_takes_another_quality_whatever_the_user_has_set() {
         assert!(sockets[0].to_str().unwrap().ends_with("-0.sock"));
         setup.mpv.quit().await;
     }
+}
+
+/// A `flatpak` that runs the fake in the place of the mpv of a Flatpak, and writes down what it
+/// was told to share.
+fn flatpak(folder: &TempDir) -> OsString {
+    let program = folder.path().join("flatpak");
+    let script = format!(
+        "#!/bin/sh\n\
+         [ \"$*\" = \"run io.mpv.Mpv --version\" ] && {{ echo mpv v0.42.0; exit 0; }}\n\
+         [ \"$1\" = run ] || exit 1\n\
+         shift\n\
+         case $1 in --filesystem=*) echo \"$1\" >> '{}'; shift ;; esac\n\
+         [ \"$1\" = io.mpv.Mpv ] || exit 1\n\
+         shift\n\
+         exec '{}' \"$@\"\n",
+        folder.path().join("shared").display(),
+        env!("CARGO_BIN_EXE_fake-mpv"),
+    );
+    fs::write(&program, script).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    folder.path().into()
+}
+
+#[tokio::test]
+async fn a_flatpak_mpv_is_driven_over_a_socket_it_may_see() {
+    let bin = TempDir::new().unwrap();
+    // Without another mpv, and then over one that works when the settings ask for it.
+    for asked_for in [false, true] {
+        let own = asked_for.then(|| (Tool::Mpv, env!("CARGO_BIN_EXE_fake-mpv").into()));
+        let setup = Setup::finding(own.into_iter().collect(), flatpak(&bin), "");
+        setup.settings.lock().unwrap().flatpak = asked_for;
+
+        let mut events = setup.load("plays").await;
+
+        assert_eq!(some(&mut events, 3).await, beginning());
+        let told = setup.told();
+        // The last of two wins: no window before the socket is known to work.
+        assert!(told.contains(r#""--force-window=immediate""#), "{told}");
+        assert!(
+            told.contains(r#""--no-terminal","--force-window=no"]"#),
+            "{told}"
+        );
+        let shared = fs::read_to_string(bin.path().join("shared")).unwrap();
+        let sockets = setup.folder.path().join("sockets");
+        assert_eq!(
+            shared.lines().last().unwrap(),
+            format!("--filesystem={}", sockets.display())
+        );
+        setup.mpv.quit().await;
+        setup.processes.shutdown().await;
+    }
+}
+
+#[tokio::test]
+async fn a_flatpak_mpv_without_a_socket_gets_its_file_on_the_command_line() {
+    let bin = TempDir::new().unwrap();
+    let setup = Setup::finding(HashMap::new(), flatpak(&bin), "no socket");
+    let go = setup.folder.path().join("go");
+    let made = std::process::Command::new("mkfifo").arg(&go).status();
+    assert!(made.unwrap().success());
+
+    let load = setup.load("plays");
+    tokio::pin!(load);
+    // The wait for the socket runs on a paused clock. It is paused only once the first fake has
+    // said that it runs, which it could not do in the time that is left after that.
+    tokio::select! {
+        _ = &mut load => panic!("loaded without a word from mpv"),
+        _ = setup.lines(1) => {}
+    }
+    tokio::time::pause();
+    let mut events = load.await;
+    tokio::time::resume();
+
+    let first = [PortEvent::LaunchOnly, PortEvent::Loaded];
+    assert_eq!(some(&mut events, 2).await, first);
+    let told = setup.lines(2).await;
+    let second = told.lines().last().unwrap();
+    assert!(
+        second.ends_with(r#""--","https://example.invalid/plays"]"#),
+        "{second}"
+    );
+    assert!(!second.contains("input-ipc-server"), "{second}");
+    assert!(
+        second.contains(r#""--fs","--force-window=immediate""#),
+        "{second}"
+    );
+
+    // It stays when Moonreel ends, and is ended by a stop.
+    setup.mpv.quit().await;
+    // A close would be carried out by a task of its own, which gets its turn here.
+    tokio::task::yield_now().await;
+    // Open for reading as well, so that this does not wait for an mpv that is gone.
+    let mut ask = fs::File::options().read(true).write(true).open(go).unwrap();
+    writeln!(ask, "go").unwrap();
+    assert_eq!(setup.lines(3).await.lines().last(), Some("still"));
+    setup.mpv.stop().await;
+    setup.mpv_is_gone().await;
 }

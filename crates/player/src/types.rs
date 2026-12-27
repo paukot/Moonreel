@@ -23,6 +23,18 @@ pub struct PlaybackRequest {
     pub start: StartAt,
     /// From "Play with…". Otherwise the setting decides.
     pub backend: Option<Backend>,
+    /// The episodes of a range to play one after the other, `episode` among them. Empty
+    /// without a range.
+    #[serde(default)]
+    pub queue: Vec<EpisodeNumber>,
+}
+
+/// The range of episodes a session plays.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct EpisodeRange {
+    pub first: EpisodeNumber,
+    pub last: EpisodeNumber,
 }
 
 /// The page has asked the user already, where the settings want that.
@@ -61,6 +73,9 @@ pub enum PlayerCommand {
     PlayEpisode(EpisodeNumber),
     CancelAutoNext,
     Stop,
+    /// The answer to whether the episode was watched, which a player that cannot be controlled
+    /// leaves open.
+    AnswerWatched(bool),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -129,6 +144,8 @@ pub struct PlayerSnapshot {
     pub start: StartAt,
     /// The countdown to the next episode, while it runs.
     pub next_offer: Option<NextOffer>,
+    /// The player has ended, and the user is asked whether the episode was watched.
+    pub asks_if_watched: bool,
     /// What can be skipped in this file, in its order. Known once its length is.
     pub segments: Vec<SkipSegment>,
     /// The one of them that plays and can be skipped now.
@@ -139,6 +156,7 @@ pub struct PlayerSnapshot {
     pub offer_due: Option<Instant>,
     pub has_next: bool,
     pub has_previous: bool,
+    pub range: Option<EpisodeRange>,
     /// Why the session ended. With another state than `Error`: what does not work any more.
     pub error: Option<CommandError>,
 }
@@ -163,6 +181,10 @@ pub struct BackendInfo {
     pub version: Option<String>,
     /// Null when it is available.
     pub reason: Option<Unavailable>,
+    /// It can be controlled: without that there is no seek, no next episode and no range.
+    pub control: bool,
+    /// It is the one a play would use now, as the settings are.
+    pub used: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]

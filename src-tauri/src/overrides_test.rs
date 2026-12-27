@@ -21,12 +21,14 @@ fn an_e2e_build_takes_the_folders_and_the_mock_server_from_its_variables() {
         "MOONREEL_E2E_DATA_DIR" => Some("/tmp/data".into()),
         "MOONREEL_E2E_PACK" => Some("/tmp/pack".into()),
         "MOONREEL_E2E_ANILIST" => Some("127.0.0.1:4010".into()),
+        "MOONREEL_E2E_SEARCH_PATH" => Some("/tmp/bin".into()),
         _ => None,
     });
 
     assert_eq!(overrides.data, Some("/tmp/data".into()));
     assert_eq!(overrides.pack, Some("/tmp/pack".into()));
     assert_eq!(overrides.anilist, "127.0.0.1:4010".parse().ok());
+    assert_eq!(overrides.search_path, Some("/tmp/bin".into()));
 }
 
 #[cfg(feature = "e2e")]

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! External mpv, driven over its control socket (docs/05-player.md, External mpv and IINA).
-//! One mpv serves a session and the ones after it, until it has been idle for a while.
+//! One mpv serves a session and the ones after it, until it has been idle for a while. A
+//! Flatpak whose sandbox does not let the socket through is started once per file instead,
+//! and only waited for.
 
 mod client;
 mod follower;
@@ -19,8 +21,8 @@ use async_trait::async_trait;
 use moonreel_common::host_text;
 use moonreel_storage::SegmentKind;
 use moonreel_storage::settings::{Backend, SettingsStore};
-use moonreel_tools::discovery::{Discovery, Tool, ToolState};
-use moonreel_tools::process::{Processes, Program, Running};
+use moonreel_tools::discovery::{Discovery, FLATPAK_MPV, Tool, ToolState};
+use moonreel_tools::process::{Arg, Processes, Program, Running};
 use serde_json::{Map, Value, json};
 use tokio::sync::Mutex;
 use tokio::time::{Instant, interval, sleep, timeout};
@@ -29,7 +31,8 @@ use tokio_util::task::AbortOnDropHandle;
 use self::client::{AskError, Client};
 use self::follower::{CANCEL_NEXT, NEXT, OBSERVED, SKIP};
 use self::keys::Binding;
-use crate::args::{mpv_command_line, mpv_options};
+use crate::args::{mpv_command_line, mpv_options, mpv_play_command_line};
+use crate::launch_only::{self, Launched, SETTLES, look};
 use crate::port::{Media, PlayerPort, PortCommand, PortError, PortEvents};
 use crate::segments::{BySort, SkipSegment};
 use crate::types::{BackendInfo, Capabilities, NextOffer, Unavailable};
@@ -64,6 +67,8 @@ pub struct MpvParts {
 /// What the user has set, for external mpv alone.
 #[derive(Debug, Clone)]
 pub struct MpvSettings {
+    /// Takes the mpv of the Flatpak although there is another one.
+    pub flatpak: bool,
     pub extra_args: Vec<String>,
     pub key_next: String,
     pub key_cancel_next: String,
@@ -82,6 +87,7 @@ impl MpvSettings {
         let texts = &store.internal().host_strings;
         let text = |key: &str| texts.get(key).cloned();
         Self {
+            flatpak: settings.mpv_flatpak,
             extra_args: settings.mpv_extra_args.clone(),
             key_next: settings.mpv_key_next.clone(),
             key_cancel_next: settings.mpv_key_cancel_next.clone(),
@@ -106,13 +112,26 @@ pub struct Mpv {
     sockets_made: AtomicU32,
     /// Held while it starts, so that there is never a second one.
     instance: Mutex<Option<Instance>>,
+    /// The mpv that could not be reached and only plays its file.
+    launched: Mutex<Option<Launched>>,
 }
 
 /// What an mpv was started with. Another one is needed when it changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Launch {
+    /// mpv, or the `flatpak` that runs it.
     program: PathBuf,
+    flatpak: bool,
     extra_args: Vec<String>,
+}
+
+/// What became of a started mpv.
+enum Reach {
+    Reached(Running, Socket, Box<dyn transport::Stream>),
+    /// It ended before it could be reached.
+    Ended,
+    /// It runs, and makes no socket.
+    Silent(Running, PortError),
 }
 
 /// A socket file is left behind by an mpv that was killed.
@@ -153,36 +172,57 @@ impl Mpv {
             parts,
             sockets_made: AtomicU32::new(0),
             instance: Mutex::new(None),
+            launched: Mutex::new(None),
         }
     }
 
-    async fn find(&self) -> ToolState {
+    /// The mpv a file would be given to, and whether it is the Flatpak one: that one when
+    /// the settings ask for it, or when there is no other.
+    async fn find(&self) -> (ToolState, bool) {
         let discovery = &self.parts.discovery;
-        let state = discovery.find(Tool::Mpv).await;
-        if state.path().is_some() {
-            return state;
+        if (self.parts.settings)().flatpak {
+            return (look(discovery, Tool::FlatpakMpv).await, true);
         }
-        // It may have been installed since.
-        discovery.forget(Tool::Mpv).await;
-        discovery.find(Tool::Mpv).await
+        let own = look(discovery, Tool::Mpv).await;
+        if own.path().is_some() {
+            return (own, false);
+        }
+        let flatpak = look(discovery, Tool::FlatpakMpv).await;
+        if flatpak.path().is_some() {
+            (flatpak, true)
+        } else {
+            (own, false)
+        }
     }
 
-    async fn start(&self, launch: Launch) -> Result<Instance, PortError> {
-        let mut running = self.run(&launch.program, &launch.extra_args).await?;
-        if running.is_none() && !launch.extra_args.is_empty() {
+    /// None for a Flatpak whose sandbox does not let the socket through.
+    async fn start(&self, launch: &Launch) -> Result<Option<Instance>, PortError> {
+        let mut reach = self.run(launch, &launch.extra_args).await?;
+        if matches!(reach, Reach::Ended) && !launch.extra_args.is_empty() {
             tracing::warn!("mpv ended at once, trying it without the extra arguments");
-            running = self.run(&launch.program, &[]).await?;
+            reach = self.run(launch, &[]).await?;
         }
-        let Some((process, socket, stream)) = running else {
-            return Err(PortError("mpv ended at once".into()));
+        let (process, socket, stream) = match reach {
+            Reach::Reached(process, socket, stream) => (process, socket, stream),
+            Reach::Ended => return Err(PortError("mpv ended at once".into())),
+            Reach::Silent(process, error) if launch.flatpak => {
+                tracing::warn!(%error, "mpv is started without a control socket");
+                // Before another one opens its window.
+                let ended = process.ended().clone();
+                drop(process);
+                drop(timeout(ENDS, ended.cancelled()).await);
+                return Ok(None);
+            }
+            Reach::Silent(_, error) => return Err(error),
         };
+        let launch = launch.clone();
         let client = Arc::new(Client::new(stream, process.ended().clone()));
         for (number, name) in OBSERVED.iter().enumerate() {
             client
                 .ask(json!(["observe_property", number + 1, name]))
                 .await?;
         }
-        Ok(Instance {
+        Ok(Some(Instance {
             launch,
             client,
             process,
@@ -193,15 +233,10 @@ impl Mpv {
             hint_shown: false,
             countdown: None,
             idle: None,
-        })
+        }))
     }
 
-    /// None when mpv ended before it could be reached.
-    async fn run(
-        &self,
-        program: &Path,
-        extra_args: &[String],
-    ) -> Result<Option<(Running, Socket, Box<dyn transport::Stream>)>, PortError> {
+    async fn run(&self, launch: &Launch, extra_args: &[String]) -> Result<Reach, PortError> {
         let folder = &self.parts.sockets;
         let not_private = |error| PortError(format!("no folder for the control socket: {error}"));
         transport::private_folder(folder)
@@ -213,16 +248,48 @@ impl Mpv {
         // Left by an earlier Moonreel that had the same process number.
         let _ = tokio::fs::remove_file(&socket.0).await;
 
-        let program = Program {
-            program: program.to_owned(),
-            args: mpv_command_line(extra_args, &socket.0),
+        let mut args = mpv_command_line(extra_args, &socket.0);
+        if launch.flatpak {
+            // The sandbox sees the folder of the socket only when it is told to.
+            let mut shared = OsString::from("--filesystem=");
+            shared.push(folder);
+            let sandbox = [
+                Arg::plain("run"),
+                Arg::Plain(shared),
+                Arg::plain(FLATPAK_MPV),
+            ];
+            args.splice(0..0, sandbox);
+            // No window before the socket is known to work: another mpv may take its place.
+            args.push(Arg::plain("--force-window=no"));
+        }
+        let started = self.parts.processes.start(self.program(launch, args)).await;
+        let process = started.map_err(|error| PortError(error.to_string()))?;
+        Ok(match connect(&socket.0, &process).await {
+            Ok(Some(stream)) => Reach::Reached(process, socket, stream),
+            Ok(None) => Reach::Ended,
+            Err(error) => Reach::Silent(process, error),
+        })
+    }
+
+    fn program(&self, launch: &Launch, args: Vec<Arg>) -> Program {
+        Program {
+            program: launch.program.clone(),
+            args,
             env: self.parts.env.clone(),
             folder: self.parts.home.clone(),
-        };
-        let started = self.parts.processes.start(program).await;
-        let process = started.map_err(|error| PortError(error.to_string()))?;
-        let stream = connect(&socket.0, &process).await?;
-        Ok(stream.map(|stream| (process, socket, stream)))
+        }
+    }
+
+    /// Gives the file to an mpv of the Flatpak on its command line.
+    async fn play_without_socket(
+        &self,
+        launch: &Launch,
+        media: &Media,
+    ) -> Result<PortEvents, PortError> {
+        let mut args = vec![Arg::plain("run"), Arg::plain(FLATPAK_MPV)];
+        args.extend(mpv_play_command_line(&launch.extra_args, media));
+        let program = self.program(launch, args);
+        launch_only::launch(&self.parts.processes, program, SETTLES, &self.launched).await
     }
 }
 
@@ -472,7 +539,7 @@ impl PlayerPort for Mpv {
     }
 
     async fn info(&self) -> BackendInfo {
-        let state = self.find().await;
+        let (state, _) = self.find().await;
         let reason = match &state {
             _ if !transport::IS_SUPPORTED => Some(Unavailable::NotSupportedOnOs),
             ToolState::Found(_) => None,
@@ -493,6 +560,9 @@ impl PlayerPort for Mpv {
                 .and_then(|found| found.version)
                 .map(|version| version.to_string()),
             reason,
+            // The player fills these in.
+            control: false,
+            used: false,
         }
     }
 
@@ -502,13 +572,17 @@ impl PlayerPort for Mpv {
         }
         let settings = (self.parts.settings)();
         let mut instance = self.instance.lock().await;
-        let program = match self.find().await {
+        // The one before makes way.
+        launch_only::close(&self.launched).await;
+        let (state, flatpak) = self.find().await;
+        let program = match state {
             ToolState::Found(found) => found.path,
             ToolState::TooOld { .. } => return Err(PortError("mpv is too old".into())),
             ToolState::Missing => return Err(PortError("mpv is not installed".into())),
         };
         let launch = Launch {
             program,
+            flatpak,
             extra_args: settings.extra_args.clone(),
         };
         let usable = |mpv: &&mut Instance| mpv.launch == launch && mpv.client.is_open();
@@ -521,21 +595,26 @@ impl PlayerPort for Mpv {
         }
         *instance = None;
         let loaded = async {
-            let mut mpv = self.start(launch).await?;
+            let Some(mut mpv) = self.start(&launch).await? else {
+                return Ok(None);
+            };
             let events = mpv.load(&media, &settings).await?;
-            Ok::<_, PortError>((mpv, events))
+            Ok::<_, PortError>(Some((mpv, events)))
         };
-        match loaded.await {
-            Ok((mpv, events)) => {
+        let outcome = match loaded.await {
+            Ok(Some((mpv, events))) => {
                 *instance = Some(mpv);
                 Ok(events)
             }
-            Err(error) => {
-                // Another copy may do better the next time.
-                self.parts.discovery.forget(Tool::Mpv).await;
-                Err(error)
-            }
+            Ok(None) => self.play_without_socket(&launch, &media).await,
+            Err(error) => Err(error),
+        };
+        if outcome.is_err() {
+            // Another copy may do better the next time.
+            let tool = if flatpak { Tool::FlatpakMpv } else { Tool::Mpv };
+            self.parts.discovery.forget(tool).await;
         }
+        outcome
     }
 
     async fn command(&self, command: PortCommand) -> Result<(), PortError> {
@@ -583,6 +662,7 @@ impl PlayerPort for Mpv {
     }
 
     async fn stop(&self) {
+        launch_only::close(&self.launched).await;
         let mut instance = self.instance.lock().await;
         // Out of its place meanwhile: when nobody waits for this any more, mpv is dropped, and
         // killed with it.
@@ -596,6 +676,7 @@ impl PlayerPort for Mpv {
         }
     }
 
+    /// The one that only plays its file stays: the user goes on watching.
     async fn quit(&self) {
         if let Some(mpv) = self.instance.lock().await.take() {
             mpv.quit().await;

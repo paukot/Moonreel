@@ -27,6 +27,7 @@ import { useHeldError } from '../../components/useHeldError';
 import { useHeldFocus } from '../../components/useHeldFocus';
 import { VirtualRows } from '../../components/VirtualRows';
 import { Waiting } from '../../components/Waiting';
+import { PLAYERS } from '../../features/player/names';
 import { play } from '../../features/player/play';
 import { titleLang } from '../../features/show/facts';
 import { useNaming } from '../../features/show/named';
@@ -38,18 +39,6 @@ const PAGE = 100;
 /** A row, and one that carries the heading of its day. */
 const ROW = 44;
 const FIRST_ROW = 84;
-
-// Named in full, so that the check of the translation files finds them.
-const PLAYERS = {
-  embedded: 'backend.embedded',
-  mpv: 'backend.mpv',
-  iina: 'backend.iina',
-  vlc: 'backend.vlc',
-  syncplay: 'backend.syncplay',
-  custom: 'backend.custom',
-  // A sitting of an import that did not say what played it.
-  unknown: 'backend.unknown',
-} as const;
 
 function remove(id: number) {
   commands.history_remove(id).catch((error: unknown) => {

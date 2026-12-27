@@ -14,4 +14,9 @@ title: string, episode: EpisodeNumber, mode: Mode, quality: QualityPref, start: 
 /**
  * From "Play with…". Otherwise the setting decides.
  */
-backend: Backend | null, };
+backend: Backend | null, 
+/**
+ * The episodes of a range to play one after the other, `episode` among them. Empty
+ * without a range.
+ */
+queue: Array<EpisodeNumber>, };

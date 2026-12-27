@@ -3,6 +3,7 @@
 //! changes to the page. The rules are the crate's.
 
 use std::collections::{BTreeMap, HashMap};
+use std::env::JoinPathsError;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -57,12 +58,13 @@ pub async fn start(
         ..EngineEnv::default()
     };
     // Fails only for a folder that cannot be part of a PATH, and none is added here.
-    let checks = env.build(None).map_err(|error| EngineError::Internal {
+    let checks = check_env(&env).map_err(|error| EngineError::Internal {
         detail: error.to_string(),
     })?;
+    let search_path = overrides.search_path.clone();
     let discovery = Arc::new(Discovery::new(
         processes.clone(),
-        std::env::var_os("PATH").unwrap_or_default(),
+        search_path.unwrap_or_else(|| std::env::var_os("PATH").unwrap_or_default()),
         checks,
         paths.scratch(),
         user_paths(settings),
@@ -83,10 +85,30 @@ pub async fn start(
     Ok((Arc::new(engine), discovery))
 }
 
+/// What a program is asked its version with: what an engine program gets, and what says where
+/// the user's Flatpak apps are, without which `flatpak` does not find one that was moved.
+fn check_env(env: &EngineEnv) -> Result<Vec<(OsString, OsString)>, JoinPathsError> {
+    let mut checks = env.build(None)?;
+    for name in ["FLATPAK_USER_DIR", "XDG_DATA_HOME"] {
+        if let Some(value) = env.inherited.get(name) {
+            checks.push((name.into(), value.clone()));
+        }
+    }
+    Ok(checks)
+}
+
 /// The programs the user has chosen by hand.
 pub fn user_paths(settings: &Settings) -> HashMap<Tool, PathBuf> {
-    let mpv = &settings.mpv_path;
-    HashMap::from_iter((!mpv.is_empty()).then(|| (Tool::Mpv, mpv.into())))
+    let chosen = [
+        (Tool::Mpv, &settings.mpv_path),
+        (Tool::Vlc, &settings.vlc_path),
+        (Tool::Syncplay, &settings.syncplay_path),
+    ];
+    chosen
+        .into_iter()
+        .filter(|(_, path)| !path.is_empty())
+        .map(|(tool, path)| (tool, path.into()))
+        .collect()
 }
 
 /// The list of the pack this build brings, and the folder it is copied from.

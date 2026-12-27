@@ -223,8 +223,8 @@ Added when the back end was built, with 0.35.1 and 0.42.0:
 | `${…}` in an array or named command | Not expanded |
 | A real window (0.42.0, Wayland) | Opens, shows the title and the countdown, and goes after `stop` |
 
-Not tested: Windows named pipes, macOS, Flatpak mpv and IINA (S5), real streams from the
-source and hardware decoding.
+Not tested: Windows named pipes, macOS, Flatpak mpv and IINA ([S5](#s5-flatpak-mpv-and-iina)), real
+streams from the source and hardware decoding.
 
 ## S5. Flatpak mpv and IINA
 
@@ -233,6 +233,32 @@ creates a socket Moonreel can open; `iina-cli` accepts `--mpv-input-ipc-server` 
 `--mpv-` option prefix, and `--keep-running` behaves as assumed.
 
 **If it fails:** those players become launch-only.
+
+### Result, Flatpak half: 2026-12-27, passes
+
+CachyOS, Flatpak 1.18.6, `io.mpv.Mpv` 0.42.0 from Flathub (user installation), with no window
+and clips served from loopback. The app's permissions as installed include `network`,
+`filesystems=xdg-run/pipewire-0:ro;/tmp;host:ro;…`. The IINA half waits for a Mac.
+
+| Point | Answer |
+|---|---|
+| Socket in a passed runtime folder | Connected; mode 600 in a 700 folder. Properties, `loadfile`, `keybind`, `keypress` and `quit` work |
+| Referer, Origin, separate audio, subtitle | Reach the server on all three requests |
+| Folder not passed, or missing before the start, or under the home folder | `Could not bind IPC socket`, and mpv **keeps running** |
+| `--filesystem=<absolute path>` | Works for a folder under `~/.cache` and one under `$XDG_RUNTIME_DIR`, so one rule covers both places a socket can be |
+| Files the sandbox reads | `~/.cache`, `/tmp` and the passed folder. Not the rest of the runtime folder |
+| `--input-conf=<file under ~/.cache>` | Read. Moonreel writes no input file |
+| Configuration folder | `~/.var/app/io.mpv.Mpv/config/mpv` |
+| The `pid` property | The pid inside the sandbox, not the host's |
+| `SIGTERM` or `SIGKILL` to the process group | `bwrap`, `bwrap` and `mpv` all end |
+| The same to `flatpak run` alone | The sandbox **runs on** and its socket answers |
+| A file on the command line, no socket | Plays and ends by itself at the end, with referer and Origin |
+| Exit codes | mpv's own, through `flatpak run` |
+| `flatpak run io.mpv.Mpv --version` with `PATH` and `HOME` alone | Works, exit 0 in 52 ms. Without the app installed: exit 1, nothing is asked |
+
+`flatpak ps` went on listing instances after their processes were gone: it cannot say whether
+mpv runs. Not tested: a real window and sound output, hardware decoding, a system-wide
+installation, user overrides that take `host:ro` or `network` away, a cold start after a reboot.
 
 ## S6. Resuming a download with a fresh link
 

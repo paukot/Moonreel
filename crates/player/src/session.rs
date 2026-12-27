@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use moonreel_common::error::CommandError;
+use moonreel_common::error::{CommandError, ErrorParam};
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref, StreamLink};
 use moonreel_common::time::unix_now;
 use moonreel_common::toast::{Toast, ToastLevel};
@@ -33,8 +33,8 @@ use crate::progress::{SessionStore, Sitting};
 use crate::rules;
 use crate::segments::{self, SkipSegment};
 use crate::types::{
-    BackendInfo, Capabilities, NextOffer, PlaybackRequest, PlayerCommand, PlayerEvent,
-    PlayerSnapshot, PlayerState, StartAt, Unavailable, backend_name,
+    BackendInfo, Capabilities, EpisodeRange, NextOffer, PlaybackRequest, PlayerCommand,
+    PlayerEvent, PlayerSnapshot, PlayerState, StartAt, Unavailable, backend_name,
 };
 
 const SAVE_EVERY: Duration = Duration::from_secs(5);
@@ -51,6 +51,8 @@ const PORT_ANSWERS: Duration = Duration::from_secs(2);
 const LOUDEST: u8 = 100;
 /// So close to its target a jump has arrived where it was asked to go.
 const NEAR: f64 = 2.0;
+/// For how long the user is asked whether they watched an episode.
+const ASKS_FOR: Duration = Duration::from_secs(30);
 
 pub struct PlayerParts {
     pub engine: Arc<dyn Engine>,
@@ -69,6 +71,7 @@ pub struct Player {
     closing: CancellationToken,
     snapshots: watch::Receiver<Option<PlayerSnapshot>>,
     ports: Vec<Arc<dyn PlayerPort>>,
+    store: Arc<dyn SessionStore>,
     last_id: AtomicU64,
 }
 
@@ -92,6 +95,7 @@ impl Player {
         let (events, told) = mpsc::unbounded_channel();
         let (sender, snapshots) = watch::channel(None);
         let ports = parts.ports.clone();
+        let store = parts.store.clone();
         // Weak: the player ends when its handle is dropped, whoever else could send.
         let keys = messages.downgrade();
         parts.media.listen(Arc::new(move |key| {
@@ -116,6 +120,7 @@ impl Player {
             closing,
             snapshots,
             ports,
+            store,
             last_id: AtomicU64::new(0),
         };
         (player, told)
@@ -168,11 +173,21 @@ impl Player {
         self.snapshots.clone()
     }
 
-    /// The back ends of this build.
+    /// The back ends of this build that can be picked.
     pub async fn backends(&self) -> Vec<BackendInfo> {
         let mut backends = Vec::new();
-        for port in &self.ports {
-            backends.push(port.info().await);
+        for port in self.ports.iter().filter(|port| port.is_listed()) {
+            let info = port.info().await;
+            let control = port.capabilities().control;
+            backends.push(BackendInfo { control, ..info });
+        }
+        let wanted = self.store.settings().default_backend;
+        let used = rules::backends_to_try(wanted).find_map(|backend| {
+            let is_it = |info: &BackendInfo| info.backend == backend && info.available;
+            backends.iter().position(is_it)
+        });
+        if let Some(used) = used {
+            backends[used].used = true;
         }
         backends
     }
@@ -219,6 +234,8 @@ enum Phase {
     Playing,
     /// Without an offer the episode list is still awaited.
     Ended(Option<Offer>),
+    /// The user is asked whether the episode was watched. No answer by then means no.
+    Asking(Instant),
 }
 
 struct Offer {
@@ -249,11 +266,17 @@ struct Session {
     /// player itself counts, until another file is loaded.
     events_are_old: bool,
     control_lost: bool,
+    /// The player of this file was started and cannot be controlled: nothing is heard of it
+    /// until it ends.
+    launched: bool,
     volume: u8,
     muted: bool,
     speed: f64,
     subtitles_visible: bool,
     subtitle_scale: f64,
+    /// The episodes to play one after the other, the one on screen among them. Empty without
+    /// a range.
+    range: Vec<EpisodeNumber>,
     list: Option<Vec<EpisodeNumber>>,
     listing: Option<Work<Option<Vec<EpisodeNumber>>>>,
     poster: Poster,
@@ -444,11 +467,15 @@ impl Session {
             events: None,
             events_are_old: false,
             control_lost: false,
+            launched: false,
             volume: settings.volume,
             muted: false,
             speed: settings.speed,
             subtitles_visible: settings.subtitles,
             subtitle_scale: settings.subtitle_scale,
+            range: Some(request.queue)
+                .filter(|queue| queue.contains(&request.episode))
+                .unwrap_or_default(),
             list: None,
             listing: None,
             poster: Poster::NotAsked,
@@ -468,7 +495,7 @@ impl Session {
             Phase::Playing if self.file.paused => PlayerState::Paused,
             Phase::Playing if self.file.buffering => PlayerState::Buffering,
             Phase::Playing => PlayerState::Playing,
-            Phase::Ended(_) => PlayerState::Ended,
+            Phase::Ended(_) | Phase::Asking(_) => PlayerState::Ended,
         }
     }
 
@@ -485,7 +512,7 @@ impl Session {
 
     fn capabilities(&self) -> Capabilities {
         match &self.port {
-            Some(port) if !self.control_lost => port.capabilities(),
+            Some(port) if !self.control_lost && !self.launched => port.capabilities(),
             _ => Capabilities::default(),
         }
     }
@@ -527,10 +554,19 @@ impl Session {
                 seconds: seconds_left(offer.due),
             }),
             offer_due: offer.map(|offer| offer.due),
+            asks_if_watched: matches!(self.phase, Phase::Asking(_)),
             segments: file.skips.fitting.clone(),
             skip_offer: file.skips.offer.filter(|_| self.is_playing()),
             has_next: self.neighbour(rules::next).is_some(),
             has_previous: self.neighbour(rules::previous).is_some(),
+            range: self
+                .range
+                .first()
+                .zip(self.range.last())
+                .map(|(first, last)| EpisodeRange {
+                    first: first.clone(),
+                    last: last.clone(),
+                }),
             error: self.control_lost.then(|| PlayerError::IpcLost.into()),
         }
     }
@@ -552,6 +588,8 @@ impl Session {
         // As ani-cli titles its player.
         let title = format!("{} Episode {}", self.title, self.file.episode.0);
         Media {
+            show: self.title.clone(),
+            episode: self.file.episode.0.clone(),
             start: self.file.position,
             paused: self.file.paused,
             volume: self.volume,
@@ -577,6 +615,7 @@ enum Input {
     Event(PortEvent),
     SaveDue,
     NextDue,
+    Unanswered,
 }
 
 impl Phase {
@@ -592,6 +631,10 @@ impl Phase {
             Self::Ended(Some(offer)) => {
                 sleep_until(offer.due).await;
                 Input::NextDue
+            }
+            Self::Asking(due) => {
+                sleep_until(*due).await;
+                Input::Unanswered
             }
             Self::Loading(None) | Self::Playing | Self::Ended(None) => std::future::pending().await,
         }
@@ -654,6 +697,7 @@ impl Stage {
                     self.save().await;
                 }
                 Input::NextDue => self.play_offer().await,
+                Input::Unanswered => self.finish(None).await,
             }
         }
     }
@@ -937,6 +981,7 @@ impl Stage {
         // What still comes from the last file is of no interest.
         session.events = None;
         session.events_are_old = false;
+        session.launched = false;
         session.file.buffering = false;
         session.file.buffered_until = None;
         session.file.skips.reload();
@@ -1043,7 +1088,27 @@ impl Stage {
             PortEvent::CancelNextPressed => {
                 return self.command(PlayerCommand::CancelAutoNext).await;
             }
+            PortEvent::Closed if session.launched && is_playing => {
+                return self.on_launched_over().await;
+            }
             PortEvent::Closed => return self.finish(None).await,
+            PortEvent::LaunchOnly => {
+                session.launched = true;
+                // It cannot pause, whatever the player before it did.
+                file.paused = false;
+                // A range needs a player that says when a file has ended: this episode plays,
+                // and the range ends with it.
+                let goes_on = rules::next(&session.range, &file.episode).is_some();
+                session.range.clear();
+                if goes_on {
+                    let backend = backend_name(session.backend).into();
+                    self.tell(PlayerEvent::Toast(Toast {
+                        code: "player.range_ended".into(),
+                        params: [("backend".into(), ErrorParam::Text(backend))].into(),
+                        level: ToastLevel::Warning,
+                    }));
+                }
+            }
 
             PortEvent::Position(at) if is_playing => {
                 file.move_to(at);
@@ -1226,7 +1291,8 @@ impl Stage {
         });
         // Only now, so that it does not hold up the picture: the engine asks the source for one
         // thing after the other.
-        if session.list.is_none() && session.listing.is_none() {
+        // Nothing goes on from a player that cannot be controlled.
+        if session.list.is_none() && session.listing.is_none() && !session.launched {
             let engine = self.parts.engine.clone();
             let (show, mode) = (session.show, session.mode);
             session.listing = Some(work(async move {
@@ -1291,18 +1357,23 @@ impl Stage {
 
     // What comes next
 
-    /// The episode is over: counts down to the next one, or ends the session.
+    /// The episode is over: counts down to the next one, or ends the session. In a range the
+    /// next one is that of the range, also with auto-next off, and after its last nothing.
     async fn offer_next(&mut self) {
         let settings = self.parts.store.settings();
         let Some(session) = &mut self.session else {
             return;
         };
-        if settings.auto_next && session.listing.is_some() {
-            return;
-        }
-        let next = session
-            .neighbour(rules::next)
-            .filter(|_| settings.auto_next);
+        let next = if session.range.is_empty() {
+            if settings.auto_next && session.listing.is_some() {
+                return;
+            }
+            session
+                .neighbour(rules::next)
+                .filter(|_| settings.auto_next)
+        } else {
+            rules::next(&session.range, &session.file.episode).cloned()
+        };
         let Some(next) = next else {
             return self.finish(None).await;
         };
@@ -1353,6 +1424,10 @@ impl Stage {
         tracing::debug!(session = session.id, episode = %episode.0, "another episode");
         let counts_down = matches!(session.phase, Phase::Ended(Some(_)));
         let last = std::mem::replace(&mut session.phase, Phase::Ended(None));
+        // Picked by hand outside of it, the range is over.
+        if !session.range.contains(&episode) {
+            session.range.clear();
+        }
         session.file = File::new(episode, start);
         session.events_are_old = true;
         if counts_down {
@@ -1393,6 +1468,10 @@ impl Stage {
         };
         let is_playing = session.is_playing();
         let is_offering = matches!(session.phase, Phase::Ended(Some(_)));
+        // A player that cannot be controlled can only be ended.
+        if session.launched {
+            return self.command_launched(command).await;
+        }
         let file = &session.file;
         let to_port = match command {
             PlayerCommand::Stop => return self.finish(None).await,
@@ -1464,6 +1543,8 @@ impl Stage {
                 PortCommand::SubtitleScale(scale)
             }
             PlayerCommand::SetAudioDelay(delay) => PortCommand::AudioDelay(delay),
+            // Only a player that cannot be controlled leaves the question.
+            PlayerCommand::AnswerWatched(_) => return,
         };
         // Only what the user queued is left out: what the session itself sends has to arrive.
         if self.player_hangs {
@@ -1471,6 +1552,78 @@ impl Stage {
             return;
         }
         self.ask_port(to_port).await;
+    }
+
+    async fn command_launched(&mut self, command: PlayerCommand) {
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        let asks = matches!(session.phase, Phase::Asking(_));
+        match command {
+            PlayerCommand::Stop if session.is_playing() => {
+                // Its end is not waited for: what it ran is all that can be known.
+                if let Some(port) = session.port.clone() {
+                    stop(&[port]).await;
+                }
+                self.on_launched_over().await;
+            }
+            PlayerCommand::Stop => self.finish(None).await,
+            PlayerCommand::AnswerWatched(watched) if asks => {
+                if watched {
+                    self.mark_watched().await;
+                }
+                self.finish(None).await;
+            }
+            _ => {}
+        }
+    }
+
+    /// A player that cannot be controlled has ended. Where the time it ran does not say that
+    /// the episode was watched, the user is asked.
+    async fn on_launched_over(&mut self) {
+        let counts = self.count_launched().await;
+        let Some(session) = &mut self.session else {
+            return;
+        };
+        // Its events have ended, and the end of them must not end the question.
+        session.events = None;
+        // Nothing can be marked for a show that AniList does not know.
+        if counts || session.anilist_id.is_none() {
+            return self.finish(None).await;
+        }
+        self.end_sitting().await;
+        if let Some(session) = &mut self.session {
+            session.phase = Phase::Asking(Instant::now() + ASKS_FOR);
+        }
+        self.publish();
+    }
+
+    /// Marks the episode of a player that cannot be controlled watched, if it has run long
+    /// enough for that. True when it has.
+    async fn count_launched(&mut self) -> bool {
+        let Some(session) = &mut self.session else {
+            return false;
+        };
+        if !session.launched || !session.is_playing() {
+            return false;
+        }
+        session.run_clock();
+        let Some(ran) = session.file.sitting.as_ref().map(|clock| clock.ran) else {
+            return false;
+        };
+        let cut = session.file.skips.known.first();
+        let length = cut
+            .map(|segment| segment.episode_length)
+            .filter(|length| *length > 0.0);
+        let length = match (length, session.anilist_id) {
+            (None, Some(id)) => self.parts.extras.episode_length(id).await,
+            (length, _) => length,
+        };
+        if !rules::ran_long_enough(ran, length) {
+            return false;
+        }
+        self.mark_watched().await;
+        true
     }
 
     async fn set_quality(&mut self, quality: QualityPref) {
@@ -1500,7 +1653,8 @@ impl Stage {
         let Some(session) = &self.session else {
             return false;
         };
-        let Some(port) = session.port.as_ref().filter(|_| !session.control_lost) else {
+        let is_reached = !session.control_lost && !session.launched;
+        let Some(port) = session.port.as_ref().filter(|_| is_reached) else {
             return false;
         };
         let answer = tokio::select! {
@@ -1530,6 +1684,12 @@ impl Stage {
         let mode = session.mode;
         let file = &mut session.file;
         file.save_at = Instant::now() + SAVE_EVERY;
+        // Nothing says how far a player that cannot be controlled has got: what was saved of
+        // the episode stays.
+        if session.launched {
+            self.store_watched().await;
+            return false;
+        }
         let (Some(id), Some(_)) = (session.anilist_id, &file.sitting) else {
             return false;
         };
@@ -1559,7 +1719,8 @@ impl Stage {
         let reached = self.session.as_ref().is_some_and(|session| {
             let file = &session.file;
             let (at, duration) = (file.position, file.duration);
-            !file.watched
+            !session.launched
+                && !file.watched
                 && (rules::reaches_threshold(at, duration, threshold)
                     || segments::in_late_outro(&file.skips.fitting, at, duration))
         });
@@ -1618,6 +1779,8 @@ impl Stage {
 
     /// Ends the session, for a reason or because it is over.
     async fn finish(&mut self, error: Option<CommandError>) {
+        // A player that still runs is left to the time it has run, without a question.
+        self.count_launched().await;
         self.end_sitting().await;
         // The player is not asked to take its words back: the stop takes its window, or the
         // player itself, away, and one that hangs would be waited for twice.
@@ -1637,6 +1800,7 @@ impl Stage {
             capabilities: Capabilities::default(),
             next_offer: None,
             offer_due: None,
+            asks_if_watched: false,
             ..session.snapshot()
         };
 
@@ -1644,16 +1808,24 @@ impl Stage {
         drop(session.poster);
         drop(session.file.new_links);
         drop(session.file.skips);
+        // What Moonreel has only started stays open when Moonreel quits, also while it is being
+        // started. What it controls is ended by `quit`, which follows then.
+        let closing = self.closing.is_cancelled();
         let ports = match session.phase {
             Phase::Loading(Some(work)) => {
                 end(work).await;
                 // Any of them may have been about to start.
-                self.parts.ports.clone()
+                if closing {
+                    Vec::new()
+                } else {
+                    self.parts.ports.clone()
+                }
             }
             phase => {
                 // Before the player is asked, which can take a moment: it ends the engine's run.
                 drop(phase);
-                Vec::from_iter(session.port)
+                let stays = closing && session.launched;
+                Vec::from_iter(session.port.filter(|_| !stays))
             }
         };
         stop(&ports).await;

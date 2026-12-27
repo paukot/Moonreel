@@ -17,7 +17,11 @@
     "play_now": "Play now",
     "play_sub": "Play sub",
     "play_dub": "Play dub",
-    "search_again": "Search again"
+    "search_again": "Search again",
+    "range": "Episode {{episode}} · range {{from}}–{{to}}",
+    "mark_watched": "Mark Episode {{episode}} as watched?",
+    "yes": "Yes",
+    "no": "No"
   },
   "more": {
     "label": "More controls",
@@ -57,5 +61,16 @@
     "not_installed": "Install mpv with your system's software manager.",
     "too_old": "The installed mpv is too old. Update it, then try again.",
     "not_started": "The installed mpv did not start."
+  },
+  "play_with": "Play with…",
+  "range_play": {
+    "menu": "Play a range…",
+    "switch": "Not available in {{player}}. Switch to {{other}}.",
+    "needs_mpv": "Range play needs mpv.",
+    "title": "Play a range",
+    "from": "First episode",
+    "to": "Last episode",
+    "backwards": "Choose episode {{number}} or a later one.",
+    "play": "Play"
   }
 }

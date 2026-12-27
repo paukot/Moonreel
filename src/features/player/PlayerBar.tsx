@@ -4,11 +4,16 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
+import { useBackends, useSettings } from '../../app/queries';
 import { NowPlayingBar } from '../../components/NowPlayingBar';
 import { ResumePrompt } from '../../components/ResumePrompt';
 import { showPath, wantedShow } from '../show/show';
+import { playerName } from './names';
 import { sendPlayer, start } from './play';
 import { usePlayerStore, type Wish } from './store';
+
+/** Errors after which another player may do better. */
+const OTHER_PLAYER = new Set(['player.no_backend', 'player.load_failed', 'player.stream_failed']);
 
 /** Errors after which playing the same again would only fail again. */
 const NO_RETRY = new Set([
@@ -43,12 +48,23 @@ function Session({ snapshot }: { snapshot: PlayerSnapshot }) {
   const offer = usePlayerStore((state) => state.offer);
   const asked = usePlayerStore((state) => state.asked);
   const seconds = useSecondsLeft(offer);
+  const custom = useSettings().data?.['players.custom_name'];
+  const backends = useBackends().data;
 
   // The session keeps the show, but goes on to other episodes and may learn the show's ID.
   const show =
     wantedShow(snapshot.anilist_id, null) ?? (asked?.session === snapshot.session_id ? asked.wish.show : null);
+  // What the play asked for beyond the episode goes along when it is played again.
+  const how = asked?.session === snapshot.session_id ? asked.wish : undefined;
   const wish: Wish | undefined = show
-    ? { show, title: snapshot.title, episode: snapshot.episode, mode: snapshot.mode }
+    ? {
+        show,
+        title: snapshot.title,
+        episode: snapshot.episode,
+        mode: snapshot.mode,
+        backend: how?.backend,
+        queue: snapshot.range ? how?.queue : undefined,
+      }
     : undefined;
   const code = snapshot.error?.code;
   const canRetry = wish && code && !NO_RETRY.has(code) && (snapshot.error?.retryable || code === 'player.no_backend');
@@ -60,7 +76,18 @@ function Session({ snapshot }: { snapshot: PlayerSnapshot }) {
       snapshot={snapshot}
       offer={offer && seconds !== undefined ? { episode: offer.episode, seconds } : undefined}
       showPath={path}
-      playerName={snapshot.backend}
+      playerName={playerName(snapshot.backend, custom)}
+      playWith={
+        wish && code && OTHER_PLAYER.has(code)
+          ? backends
+              ?.filter((one) => one.available && one.backend !== snapshot.backend)
+              .map(({ backend }) => ({
+                backend,
+                name: playerName(backend, custom),
+                play: () => void start(client, { ...wish, backend }, snapshot.start),
+              }))
+          : undefined
+      }
       onCommand={(command) => void sendPlayer(command)}
       onEpisodes={() => {
         if (path) void navigate(path, { state: { toEpisodes: true } });

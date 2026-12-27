@@ -82,7 +82,7 @@ contract. Each rule names the document or decision behind it.
 | VLC, Syncplay, custom command | None: started detached, outside the group Moonreel kills on exit | | [05](../../../docs/05-player.md#launch-only-back-ends-vlc-syncplay-custom) |
 
 Unproven until its spike in [appendix B](../../../docs/appendix-b-open-spikes.md) has run:
-the mpv socket on Windows and macOS (S4; Linux is done), Flatpak mpv and IINA (S5), yt-dlp
+the mpv socket on Windows and macOS (S4; Linux is done), IINA (S5; Flatpak mpv is done), yt-dlp
 resume (S6).
 
 ## HTTP

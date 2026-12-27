@@ -9,5 +9,13 @@ export const settingsQuery = queryOptions({ queryKey: ['settings_get_all'], quer
 
 export const useSettings = () => useQuery(settingsQuery);
 
+/** What could play here, and which of them a play would use now. */
+export const backendsQuery = queryOptions({
+  queryKey: ['player_list_backends'],
+  queryFn: commands.player_list_backends,
+});
+
+export const useBackends = () => useQuery(backendsQuery);
+
 /** Kept current by `moonreel://engine/status`. */
 export const useEngineStatus = () => useQuery({ queryKey: ['engine_status'], queryFn: commands.engine_status });

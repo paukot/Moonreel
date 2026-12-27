@@ -1,7 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A show and its episodes (docs/02, Show page).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, CircleHelp, Copy, Ellipsis, ExternalLink, Play, RefreshCw, RotateCcw } from 'lucide-react';
+import {
+  ChevronDown,
+  CircleHelp,
+  Copy,
+  Ellipsis,
+  ExternalLink,
+  ListVideo,
+  Play,
+  RefreshCw,
+  RotateCcw,
+} from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation, useNavigate, useNavigationType, useParams } from 'react-router';
@@ -13,7 +23,7 @@ import { commands } from '../../api/commands';
 import { bannerUrl, coverUrl } from '../../api/images';
 import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
-import { useEngineStatus, useSettings } from '../../app/queries';
+import { useBackends, useEngineStatus, useSettings } from '../../app/queries';
 import { LoadError } from '../../components/LoadError';
 import { useHeldError } from '../../components/useHeldError';
 import { useFocusAfter } from '../../components/useHeldFocus';
@@ -31,7 +41,9 @@ import { ScoreDatesDialog } from '../../components/ScoreDatesDialog';
 import { WatchlistButton } from '../../components/WatchlistButton';
 import { WrongShowDialog } from '../../components/WrongShowDialog';
 import { useCatalogRefresh } from '../../features/catalog/useCatalogRefresh';
-import { play, type Intent } from '../../features/player/play';
+import { playerName } from '../../features/player/names';
+import { play, type How, type Intent } from '../../features/player/play';
+import { PlayWith } from '../../features/player/PlayWith';
 import { usePlayerStore } from '../../features/player/store';
 import { nextAiring, pageFacts, showTitle, startsOn, titleLang } from '../../features/show/facts';
 import { nextUp } from '../../features/show/nextUp';
@@ -41,6 +53,7 @@ import { useShowActions } from '../../features/show/useShowActions';
 import { timeAgo } from '../../features/time';
 import { EpisodesSection } from './EpisodesSection';
 import { Header } from './Header';
+import { RangeDialog } from './RangeDialog';
 import { Related } from './Related';
 import { Synopsis } from './Synopsis';
 
@@ -168,7 +181,8 @@ function Show({ show }: { show: WantedShow }) {
   const refreshList = () => {
     if (!refresh.isPending && !episodes.isFetching) refresh.mutate(mode);
   };
-  const start = (episode: EpisodeNumber, intent: Intent) => void play(client, { show, title, episode, mode }, intent);
+  const start = (episode: EpisodeNumber, intent: Intent, how?: How) =>
+    void play(client, { show, title, episode, mode, ...how }, intent);
   // The host answers with an error where there is no list. After a search of its own, a shifted
   // result is a show that the source does not have.
   const code = failed ? toIpcError(failed).code : undefined;
@@ -410,10 +424,13 @@ function Primary({
 }: {
   episodes: EpisodeNumber[] | undefined;
   saved: CatalogShow['episodes'];
-  onPlay: (episode: EpisodeNumber, intent: Intent) => void;
+  onPlay: (episode: EpisodeNumber, intent: Intent, how?: How) => void;
 }) {
   const { t } = useTranslation('show');
   const next = nextUp(episodes ?? [], saved);
+  const arrow = useRef<HTMLButtonElement>(null);
+  // Counted, so that each opening starts from what is next then.
+  const [range, setRange] = useState({ open: false, openings: 0 });
   return (
     <div className="flex max-w-full items-center gap-1">
       <Button
@@ -426,12 +443,51 @@ function Primary({
       >
         {next ? t(LABELS[next.kind], { number: next.episode }) : t('play_nothing')}
       </Button>
-      <Menu trigger={<IconButton label={t('play_menu')} icon={<ChevronDown />} disabled={!next} />}>
+      <Menu trigger={<IconButton ref={arrow} label={t('play_menu')} icon={<ChevronDown />} disabled={!next} />}>
         <MenuItem icon={<RotateCcw />} onClick={() => next && onPlay(next.episode, 'beginning')}>
           {t('from_beginning')}
         </MenuItem>
+        <RangeItem onClick={() => setRange(({ openings }) => ({ open: true, openings: openings + 1 }))} />
+        <PlayWith onPick={(backend) => next && onPlay(next.episode, INTENTS[next.kind], { backend })} />
       </Menu>
+      {range.openings > 0 && episodes && next && (
+        <RangeDialog
+          key={range.openings}
+          open={range.open}
+          onClose={() => setRange((before) => ({ ...before, open: false }))}
+          episodes={episodes}
+          first={next.episode}
+          onPlay={(queue) => onPlay(queue[0]!, 'beginning', { queue })}
+          returnFocus={() => arrow.current}
+        />
+      )}
     </div>
+  );
+}
+
+/**
+ * Range play needs a player that says when a file has ended. It goes by the one a play would
+ * use now, also where that is what is left after others.
+ */
+function RangeItem({ onClick }: { onClick: () => void }) {
+  const { t } = useTranslation('player');
+  const custom = useSettings().data?.['players.custom_name'];
+  const backends = useBackends().data;
+  const used = backends?.find((one) => one.used);
+  const other = backends?.find((one) => one.available && one.control);
+  const note =
+    !backends || used?.control
+      ? undefined
+      : used && other
+        ? t('range_play.switch', {
+            player: playerName(used.backend, custom),
+            other: playerName(other.backend, custom),
+          })
+        : t('range_play.needs_mpv');
+  return (
+    <MenuItem icon={<ListVideo />} disabled={!used?.control} note={note} onClick={onClick}>
+      {t('range_play.menu')}
+    </MenuItem>
   );
 }
 

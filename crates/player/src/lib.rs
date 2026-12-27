@@ -6,6 +6,7 @@
 pub mod args;
 mod error;
 mod extras;
+pub mod launch_only;
 pub mod media_controls;
 pub mod mpv;
 pub mod port;
@@ -20,6 +21,6 @@ pub use extras::ShowExtras;
 pub use progress::{Progress, SessionStore, Sitting};
 pub use session::{Player, PlayerParts};
 pub use types::{
-    BackendInfo, Capabilities, NextOffer, PlaybackRequest, PlayerCommand, PlayerEvent,
-    PlayerSnapshot, PlayerState, StartAt, Unavailable, backend_name,
+    BackendInfo, Capabilities, EpisodeRange, NextOffer, PlaybackRequest, PlayerCommand,
+    PlayerEvent, PlayerSnapshot, PlayerState, StartAt, Unavailable, backend_name,
 };

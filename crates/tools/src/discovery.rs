@@ -16,6 +16,8 @@ use crate::version::Version;
 
 const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
 const VERSION_OUTPUT_LIMIT: usize = 64 * 1024;
+/// The ID of mpv as a Flatpak.
+pub const FLATPAK_MPV: &str = "io.mpv.Mpv";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Tool {
@@ -25,6 +27,10 @@ pub enum Tool {
     Curl,
     CurlImpersonate,
     Mpv,
+    /// mpv from a Flatpak. What is found is the `flatpak` program that runs it.
+    FlatpakMpv,
+    Vlc,
+    Syncplay,
 }
 
 impl Tool {
@@ -43,16 +49,28 @@ impl Tool {
                 "curl_ff117",
             ],
             Self::Mpv => &["mpv"],
+            Self::FlatpakMpv => &["flatpak"],
+            Self::Vlc => &["vlc"],
+            Self::Syncplay => &["syncplay"],
         }
     }
 
-    /// None for a tool that is not asked: dash has no `--version`, and BusyBox answers with
-    /// an apology.
+    /// What a version check calls it with.
+    fn version_args(self) -> &'static [&'static str] {
+        match self {
+            // Asks the mpv in the sandbox, which fails when it is not installed.
+            Self::FlatpakMpv => &["run", FLATPAK_MPV, "--version"],
+            _ => &["--version"],
+        }
+    }
+
+    /// None for a tool that is not asked: dash has no `--version`, BusyBox answers with an
+    /// apology, and Syncplay is a graphical program whose answer is not known.
     fn check(self) -> Option<Check> {
         match self {
-            Self::Sh | Self::Sed | Self::Grep => None,
-            Self::Curl | Self::CurlImpersonate => Some(Check { minimum: None }),
-            Self::Mpv => Some(Check {
+            Self::Sh | Self::Sed | Self::Grep | Self::Syncplay => None,
+            Self::Curl | Self::CurlImpersonate | Self::Vlc => Some(Check { minimum: None }),
+            Self::Mpv | Self::FlatpakMpv => Some(Check {
                 minimum: Some(Version(0, 35, 0)),
             }),
         }
@@ -186,7 +204,7 @@ impl Discovery {
                 }
                 continue;
             };
-            let Some(version) = self.version_of(&path).await else {
+            let Some(version) = self.version_of(tool, &path).await else {
                 continue;
             };
             let found = Found {
@@ -216,10 +234,10 @@ impl Discovery {
     }
 
     /// The outer None means that the program does not work.
-    async fn version_of(&self, path: &std::path::Path) -> Option<Option<Version>> {
+    async fn version_of(&self, tool: Tool, path: &std::path::Path) -> Option<Option<Version>> {
         let process = Process {
             program: path.to_owned(),
-            args: vec![Arg::plain("--version")],
+            args: tool.version_args().iter().map(Arg::plain).collect(),
             env: self.env.clone(),
             folder: self.folder.clone(),
             timeout: VERSION_TIMEOUT,

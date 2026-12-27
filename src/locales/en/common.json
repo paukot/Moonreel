@@ -37,5 +37,14 @@
     "dropped": "Dropped"
   },
   "check_match_of": "Check match: {{title}}",
-  "offline": "You are offline"
+  "offline": "You are offline",
+  "backend": {
+    "embedded": "In-window",
+    "mpv": "mpv",
+    "iina": "IINA",
+    "vlc": "VLC",
+    "syncplay": "Syncplay",
+    "custom": "Custom player",
+    "unknown": "Unknown player"
+  }
 }

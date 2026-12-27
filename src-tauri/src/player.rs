@@ -6,10 +6,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use moonreel_engine::service::EngineService;
+use moonreel_player::launch_only::{LaunchOnly, LaunchOnlyParts, SETTLES};
 use moonreel_player::media_controls::SystemMedia;
 use moonreel_player::mpv::{Mpv, MpvParts, MpvSettings};
+use moonreel_player::port::PlayerPort;
 use moonreel_player::{Player, PlayerEvent, PlayerParts, Progress, ShowExtras};
-use moonreel_storage::settings::SettingsStore;
+use moonreel_storage::settings::{Backend, SettingsStore};
 use moonreel_storage::{AnicliHistory, Database};
 use moonreel_tools::discovery::Discovery;
 use moonreel_tools::process::Processes;
@@ -57,21 +59,31 @@ pub fn start(modules: Modules, places: Places) -> (Player, Events, Arc<SystemMed
         extras,
     } = modules;
     let for_mpv = settings.clone();
+    let for_command = settings.clone();
     let texts = settings.clone();
     let media = Arc::new(SystemMedia::new(move || {
         texts.internal().host_strings.get(EPISODE_TEXT).cloned()
     }));
+    let env = users_env(std::env::vars_os());
+    let launch_only = Arc::new(LaunchOnlyParts {
+        discovery: discovery.clone(),
+        processes: processes.clone(),
+        env: env.clone(),
+        home: places.home.clone(),
+        custom_command: Box::new(move || for_command.current().custom_command.clone()),
+        settles: SETTLES,
+    });
     let mpv = Mpv::new(MpvParts {
         discovery,
         processes,
-        env: users_env(std::env::vars_os()),
+        env,
         home: places.home,
         sockets: places.sockets,
         settings: Box::new(move || MpvSettings::of(&for_mpv)),
     });
     let (player, told) = Player::start(PlayerParts {
         engine,
-        ports: vec![Arc::new(mpv)],
+        ports: ports(mpv, &launch_only),
         store: Arc::new(Progress {
             database,
             settings,
@@ -81,6 +93,17 @@ pub fn start(modules: Modules, places: Places) -> (Player, Events, Arc<SystemMed
         media: media.clone(),
     });
     (player, told, media)
+}
+
+/// mpv, and the players that can only be started.
+fn ports(mpv: Mpv, launch_only: &Arc<LaunchOnlyParts>) -> Vec<Arc<dyn PlayerPort>> {
+    let launched = [Backend::Vlc, Backend::Syncplay, Backend::Custom].map(|backend| {
+        let port = LaunchOnly::new(backend, launch_only.clone());
+        Arc::new(port) as Arc<dyn PlayerPort>
+    });
+    std::iter::once(Arc::new(mpv) as _)
+        .chain(launched)
+        .collect()
 }
 
 /// Windows shows its media controls for a window, and wants to know which.

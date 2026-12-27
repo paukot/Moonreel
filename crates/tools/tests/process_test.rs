@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use std::fs::File;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -249,4 +249,117 @@ async fn a_shutdown_leaves_nothing_running_and_starts_nothing_more() {
     assert!(matches!(late, Err(ProcessError::Cancelled)));
     let late = processes.start(endless_program(&TempDir::new().unwrap()));
     assert!(matches!(late.await, Err(ProcessError::Cancelled)));
+}
+
+/// A script that holds the named pipe `alive`, with its standard handle 3.
+fn player(folder: &TempDir, script: &str) -> Program {
+    let program = endless_program(folder);
+    Program {
+        args: vec![
+            Arg::plain("-c"),
+            Arg::plain(format!("exec 3>alive; {script}")),
+        ],
+        ..program
+    }
+}
+
+/// The next line that a [`player`] wrote. Empty once every process of it is dead.
+async fn line(mut pipe: BufReader<File>) -> (String, BufReader<File>) {
+    tokio::task::spawn_blocking(move || {
+        let mut line = String::new();
+        pipe.read_line(&mut line).unwrap();
+        (line, pipe)
+    })
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_detached_program_outlives_its_handle_and_a_shutdown() {
+    let folder = TempDir::new().unwrap();
+    let processes = Processes::default();
+    let script = "echo started >&3; read go < go; echo still >&3";
+    let program = player(&folder, script);
+    let made = std::process::Command::new("mkfifo")
+        .arg(folder.path().join("go"))
+        .status();
+    assert!(made.unwrap().success());
+    let detached = processes.detach(program).await.unwrap();
+    let pipe = started(&folder).await;
+
+    drop(detached);
+    processes.shutdown().await;
+
+    // Open for reading as well, so that this does not wait for a program that is gone.
+    let path = folder.path().join("go");
+    let mut go = File::options().read(true).write(true).open(path).unwrap();
+    writeln!(go, "go").unwrap();
+    assert_eq!(line(pipe).await.0, "still\n");
+}
+
+#[tokio::test]
+async fn closing_a_detached_program_asks_it_to_end_with_all_it_started() {
+    let folder = TempDir::new().unwrap();
+    let script = "trap 'echo asked >&3; exit 7' TERM; sleep 1000 & echo started >&3; wait";
+    let program = player(&folder, script);
+    let detached = Processes::default().detach(program).await.unwrap();
+    let pipe = started(&folder).await;
+
+    detached.close();
+    detached.ended().cancelled().await;
+
+    assert_eq!(detached.code(), Some(7));
+    let (asked, pipe) = line(pipe).await;
+    assert_eq!(asked, "asked\n");
+    all_dead(pipe).await;
+}
+
+#[tokio::test]
+async fn a_detached_program_that_will_not_end_is_killed() {
+    let folder = TempDir::new().unwrap();
+    let script = "trap '' TERM; sleep 1000 & echo started >&3; wait";
+    let program = player(&folder, script);
+    let detached = Processes::default().detach(program).await.unwrap();
+    let pipe = started(&folder).await;
+
+    detached.close();
+    detached.ended().cancelled().await;
+
+    assert_eq!(detached.code(), None);
+    all_dead(pipe).await;
+}
+
+#[tokio::test]
+async fn closing_a_launcher_also_ends_what_it_leaves_behind() {
+    let folder = TempDir::new().unwrap();
+    // The child inherits the ignored signal; the launcher itself ends on it.
+    let script = "trap '' TERM; sleep 1000 & trap - TERM; echo started >&3; wait";
+    let program = player(&folder, script);
+    let detached = Processes::default().detach(program).await.unwrap();
+    let pipe = started(&folder).await;
+
+    detached.close();
+    detached.ended().cancelled().await;
+
+    all_dead(pipe).await;
+}
+
+#[tokio::test]
+async fn the_end_of_a_detached_program_is_told() {
+    let folder = TempDir::new().unwrap();
+    let processes = Processes::default();
+    let program = Program {
+        args: vec![Arg::plain("-c"), Arg::plain("exit 3")],
+        ..endless_program(&folder)
+    };
+
+    let detached = processes.detach(program.clone()).await.unwrap();
+    detached.ended().cancelled().await;
+    assert_eq!(detached.code(), Some(3));
+    // Too late to matter.
+    detached.close();
+
+    processes.shutdown().await;
+    let late = processes.detach(program).await;
+    assert!(matches!(late, Err(ProcessError::Cancelled)), "{late:?}");
 }

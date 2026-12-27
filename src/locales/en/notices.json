@@ -14,6 +14,14 @@
       "quality_fallback": {
         "title": "Another quality",
         "body": "{{wanted}}p is not available. Playing {{playing}}."
+      },
+      "backend_start_failed": {
+        "title": "Player did not start",
+        "body": "{{backend}} did not start. Using {{used}} instead."
+      },
+      "range_ended": {
+        "title": "Range ended",
+        "body": "{{backend}} does not say when an episode is over, so the range ends with this one."
       }
     }
   }

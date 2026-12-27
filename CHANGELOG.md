@@ -5,7 +5,7 @@ What changed for people who use Moonreel, newest first. The technical side is in
 ## 2026-12-26
 
 The first version that plays something. It runs on Linux, has to be built from source and
-needs mpv.
+needs mpv. VLC works too, with fewer controls.
 
 ### New
 
@@ -19,6 +19,12 @@ needs mpv.
   whose times AniSkip knows. The seek bar shows where they are.
 - The media keys and the desktop's media controls work with what plays: they show the show, the
   episode and the poster, and can pause, seek and go to the next episode.
+- "Play with…" plays an episode in another player, such as VLC or Syncplay, for that one time.
+  When a player fails, the bar offers the others. mpv from Flathub is found as well.
+- Moonreel can start VLC and Syncplay, but not control them. An episode counts as watched there
+  when the player ran long enough; otherwise Moonreel asks.
+- "Play a range…" plays the episodes from one number to another, one after the other. It needs
+  mpv.
 - When a stream breaks off, Moonreel looks it up again and goes on at the same place.
 - A show's page has its poster and its title from AniList. Both are kept, so they are there
   without a connection too, and the page says how old they are when they could not be renewed.

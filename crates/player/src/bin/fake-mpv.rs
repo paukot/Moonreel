@@ -16,6 +16,7 @@ mod fake {
     use std::fs::{File, OpenOptions};
     use std::io::{self, BufRead, BufReader, Write};
     use std::os::unix::net::{UnixListener, UnixStream};
+    use std::path::Path;
     use std::thread::park;
 
     use serde_json::{Value, json};
@@ -51,7 +52,7 @@ mod fake {
             return Ok(());
         }
         let path = std::env::var_os("FAKE_MPV_LOG").unwrap_or_default();
-        let mut log = OpenOptions::new().create(true).append(true).open(path)?;
+        let mut log = OpenOptions::new().create(true).append(true).open(&path)?;
         // Held until the end of the process, which a test can see.
         log.lock_shared()?;
         let socket = args
@@ -59,9 +60,17 @@ mod fake {
             .rev()
             .find_map(|arg| arg.strip_prefix("--input-ipc-server="))
             .unwrap_or_default();
-        let others: Vec<_> = args.iter().filter(|arg| !arg.ends_with(socket)).collect();
+        let others = args.iter();
+        let others: Vec<_> = others
+            .filter(|arg| socket.is_empty() || !arg.ends_with(socket))
+            .collect();
         writeln!(log, "started {}", json!(others))?;
         if mode == "no socket" {
+            // A test that asks whether this one still runs makes a pipe `go` beside the log.
+            if let Ok(go) = File::open(Path::new(&path).with_file_name("go")) {
+                BufReader::new(go).read_line(&mut String::new())?;
+                writeln!(log, "still")?;
+            }
             loop {
                 park();
             }

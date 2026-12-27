@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
 import { installMocks, type Answers } from '../../api/mocks';
-import { playingFixture } from '../../api/mocks/player';
+import { backendsFixture, playingFixture } from '../../api/mocks/player';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 
@@ -444,4 +444,73 @@ it('keeps the focus in the menu when the offer goes while it is open', async () 
   await tell({ segments: [intro] });
 
   await waitFor(() => expect(more.contains(document.activeElement)).toBe(true));
+});
+
+it('asks whether an episode was watched where the player does not say', async () => {
+  const { user, sent } = await open();
+  await tell({ backend: 'vlc', capabilities: { ...playingFixture.capabilities, control: false } });
+  expect((await screen.findByRole('region', { name: 'Now playing' })).textContent).toContain('Playing in VLC');
+  press('Stop').focus();
+
+  await tell({ backend: 'vlc', state: 'ended', asks_if_watched: true });
+
+  expect(bar().textContent).toContain('Mark Episode 2 as watched?');
+  // Stop had the focus. A second press of the same key must not answer.
+  expect(document.activeElement?.textContent).toBe('Mark Episode 2 as watched?');
+  // Read from where the focus is, so not said a second time.
+  expect(within(bar()).getByRole('status').textContent).toBe('');
+  await expectAccessible();
+  await user.click(press('Yes'));
+  await user.click(press('No'));
+
+  expect(sent()).toEqual([{ answer_watched: true }, { answer_watched: false }]);
+});
+
+it('says the question where the focus does not go to it', async () => {
+  await open();
+  const launched = { backend: 'vlc', capabilities: { ...playingFixture.capabilities, control: false } } as const;
+  await tell(launched);
+  const region = await screen.findByRole('region', { name: 'Now playing' });
+  const said = within(region).getByRole('status');
+  expect(said.textContent).toBe('');
+
+  // The player was closed by itself, with the focus elsewhere.
+  await tell({ ...launched, state: 'ended', asks_if_watched: true });
+
+  expect(said.isConnected).toBe(true);
+  expect(said.textContent).toBe('Mark Episode 2 as watched?');
+  await expectAccessible();
+});
+
+it('says which range is being played', async () => {
+  await open();
+
+  await tell({ range: { first: '1', last: '3' } });
+
+  expect((await screen.findByRole('region', { name: 'Now playing' })).textContent).toContain('Episode 2 · range 1–3');
+});
+
+it('offers a player that was not tried where none started', async () => {
+  const only = backendsFixture.map((one) => ({ ...one, available: one.backend === 'syncplay', used: false }));
+  const { user, play } = await open({ player_list_backends: () => only });
+  await failure('player.no_backend');
+
+  await user.click(await screen.findByRole('button', { name: 'Play with…' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Syncplay' }));
+
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+  expect(play.mock.calls[0][0].request).toMatchObject({ episode: '2', backend: 'syncplay' });
+});
+
+it('offers another player where one failed', async () => {
+  const { user, play } = await open();
+  await failure('player.load_failed');
+
+  await user.click(await screen.findByRole('button', { name: 'Play with…' }));
+  // Neither the one that failed nor one that is not there.
+  expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['VLC']);
+  await user.click(screen.getByRole('menuitem', { name: 'VLC' }));
+
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+  expect(play.mock.calls[0][0].request).toMatchObject({ episode: '2', backend: 'vlc' });
 });

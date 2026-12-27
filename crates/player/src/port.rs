@@ -26,6 +26,11 @@ pub trait PlayerPort: Send + Sync {
 
     fn capabilities(&self) -> Capabilities;
 
+    /// Whether the user can pick it. Their own command cannot be picked while it is empty.
+    fn is_listed(&self) -> bool {
+        true
+    }
+
     /// Whether it could play here. Starts nothing but a version check.
     async fn info(&self) -> BackendInfo;
 
@@ -43,7 +48,8 @@ pub trait PlayerPort: Send + Sync {
     /// Does nothing when the player does not run.
     async fn stop(&self);
 
-    /// The app ends, and with it a player that Moonreel controls.
+    /// The app ends, and with it a player that Moonreel controls. One that it has only started
+    /// stays.
     async fn quit(&self);
 }
 
@@ -52,6 +58,9 @@ pub trait PlayerPort: Send + Sync {
 pub struct Media {
     /// For the player's window. Not translated.
     pub title: String,
+    /// The show's title and the episode's number on their own, for the user's own command.
+    pub show: String,
+    pub episode: String,
     pub url: String,
     pub referer: Option<String>,
     pub origin: Option<String>,
@@ -72,6 +81,8 @@ impl Media {
     /// `link` at the beginning, with nothing changed about how it plays.
     pub fn of(title: String, link: &StreamLink) -> Self {
         Self {
+            show: title.clone(),
+            episode: String::new(),
             title,
             url: link.url.clone(),
             referer: link.referer.clone(),
@@ -114,6 +125,9 @@ pub enum PortCommand {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum PortEvent {
+    /// The player cannot be controlled: it was started and is only waited for. Comes before
+    /// `Loaded`, and of what follows only `Closed` matters.
+    LaunchOnly,
     /// The file plays, or would if it were not paused. A launch-only player says so once it
     /// runs.
     Loaded,

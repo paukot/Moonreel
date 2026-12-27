@@ -2,6 +2,7 @@
 // The mirror of the playback session, and what only the page knows about it.
 import { create } from 'zustand';
 import type { AnilistId } from '../../api/bindings/AnilistId';
+import type { Backend } from '../../api/bindings/Backend';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
 import type { LocalId } from '../../api/bindings/LocalId';
 import type { Mode } from '../../api/bindings/Mode';
@@ -15,6 +16,10 @@ export interface Wish {
   title: string;
   episode: EpisodeNumber;
   mode: Mode;
+  /** For this play only. Without it the setting decides. */
+  backend?: Backend;
+  /** The episodes of a range, the one asked for among them. */
+  queue?: EpisodeNumber[];
 }
 
 interface PlayerState {
