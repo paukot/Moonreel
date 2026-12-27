@@ -77,11 +77,21 @@ $rows
 
 ## Not from Debian
 
+Their licence texts are in the AppImage under \`usr/share/doc/appimage-parts/\`. The versions of
+musl, zlib, zstd and mimalloc are those that Alpine 3.21, which the runtime is built on, had on
+the day of its release.
+
 | Part | Source |
 |---|---|
 | \`AppRun.wrapped\` (AppImageKit, MIT) | https://github.com/AppImage/AppImageKit |
 | \`AppRun\`, the script that starts it (linuxdeploy, MIT) | https://github.com/linuxdeploy/linuxdeploy |
-| AppImage runtime, release 20251108 (MIT; holds libfuse, squashfuse, zlib and zstd) | https://github.com/AppImage/type2-runtime/tree/20251108 |
 | \`apprun-hooks/linuxdeploy-plugin-gtk.sh\` (MIT) | https://github.com/tauri-apps/tauri/tree/tauri-cli-v2.13.1/crates/tauri-bundler/src/bundle/linux/appimage |
+| AppImage runtime, release 20251108 (MIT) | https://github.com/AppImage/type2-runtime/tree/20251108 |
+| In the runtime: libfuse 3.15.0 (LGPL-2.1), as the runtime's \`patches/libfuse\` change it | https://github.com/libfuse/libfuse/tree/fuse-3.15.0 |
+| In the runtime: squashfuse 0.5.2 (BSD-2-Clause) | https://github.com/vasi/squashfuse/tree/0.5.2 |
+| In the runtime: musl 1.2.5 (MIT) | https://musl.libc.org/releases/musl-1.2.5.tar.gz |
+| In the runtime: zstd 1.5.6 (BSD-3-Clause) | https://github.com/facebook/zstd/tree/v1.5.6 |
+| In the runtime: zlib 1.3.1 (Zlib) | https://github.com/madler/zlib/tree/v1.3.1 |
+| In the runtime: mimalloc 2.1.7 (MIT) | https://github.com/microsoft/mimalloc/tree/v2.1.7 |
 | ani-cli (GPL-3.0-or-later), unchanged | https://github.com/pystardust/ani-cli |
 END

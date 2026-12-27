@@ -123,8 +123,11 @@ attached to each release.
 For the AppImage, `packaging/third-party-sources.sh` writes it from the package database of
 the build image: every bundled Debian package with its version and its source on
 `snapshot.debian.org`, which keeps every version, and by hand the few parts that are not
-Debian's. Nothing is mirrored. The licence texts of the Debian packages are inside the
-image, under `usr/share/doc/<package>/copyright`.
+Debian's: the programs and scripts that start the app, the AppImage runtime, and what is
+linked into the runtime, libfuse under the LGPL among it. Nothing is mirrored. The licence
+texts of the Debian packages are inside the image, under `usr/share/doc/<package>/copyright`,
+and those of the other parts under `usr/share/doc/appimage-parts/`
+(`packaging/appimage/licences/`, read at the versions above).
 
 ### Licence exceptions
 

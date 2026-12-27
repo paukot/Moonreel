@@ -49,4 +49,10 @@ for package in $packages; do
 done
 [ ${#missing[@]} -eq 0 ] || fail "no licence text for: ${missing[*]}"
 
+# And the texts of the parts that are not Debian's: what starts the app and what is linked into
+# the AppImage runtime.
+for text in "$(dirname "$0")"/licences/*.txt; do
+  cmp -s "$text" "$root/usr/share/doc/appimage-parts/${text##*/}" || fail "the licence text ${text##*/} is not inside"
+done
+
 echo "OK: AppImage, mpv $version"
