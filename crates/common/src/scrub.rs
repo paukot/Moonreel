@@ -125,11 +125,12 @@ impl Scrub {
     /// A search, which never stays.
     pub fn query(&mut self, query: &str) {
         let query = query.trim();
-        self.known.add(query, Instead::Query, 2);
-        if query.contains(' ') {
-            for space in ["+", "%20"] {
-                self.known
-                    .add(&query.replace(' ', space), Instead::Query, 2);
+        for form in [query, &as_logged(query)] {
+            self.known.add(form, Instead::Query, 2);
+            if form.contains(' ') {
+                for space in ["+", "%20"] {
+                    self.known.add(&form.replace(' ', space), Instead::Query, 2);
+                }
             }
         }
     }
@@ -139,9 +140,7 @@ impl Scrub {
     pub fn title(&mut self, title: &str, show: Option<AnilistId>) {
         let title = title.trim();
         let instead = show.map_or(Instead::Title, Instead::Show);
-        // As a field of the log has it: as `Debug` writes it, without the quotes around it.
-        let logged = format!("{title:?}");
-        for form in [title, &logged[1..logged.len() - 1]] {
+        for form in [title, &as_logged(title)] {
             // A shorter one would take ordinary words with it.
             self.known.add(form, instead, 4);
             if let Some(show) = show {
@@ -246,6 +245,12 @@ impl Scrub {
     }
 }
 
+/// As a field of the log has it: as `Debug` writes it, without the quotes around it.
+fn as_logged(text: &str) -> String {
+    let logged = format!("{text:?}");
+    logged[1..logged.len() - 1].to_owned()
+}
+
 fn starts_a_path(rest: &str, previous: Option<char>) -> bool {
     let begins = previous.is_none_or(|c| {
         c.is_whitespace()
@@ -262,7 +267,7 @@ fn starts_a_path(rest: &str, previous: Option<char>) -> bool {
         (Some('~'), Some('/' | '\\'), _) => true,
         (Some('/'), Some(next), _) => !matches!(next, '/') && !next.is_whitespace(),
         (Some(drive), Some(':'), Some('\\' | '/')) => drive.is_ascii_alphabetic(),
-        (Some('\\'), Some('\\'), Some(_)) => true,
+        (Some('\\'), Some('\\'), Some(next)) => !next.is_whitespace(),
         _ => false,
     }
 }

@@ -166,6 +166,13 @@ fn known_searches_and_titles_go() {
             "detail=\"<title>\""
         );
     }
+    // A search is held the same way.
+    let search = r#"Say "cheese" \ smile"#;
+    scrub.query(search);
+    assert_eq!(
+        scrub.text(&format!("detail={search:?}")),
+        "detail=\"<query>\""
+    );
 }
 
 #[test]
