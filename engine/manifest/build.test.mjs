@@ -215,6 +215,13 @@ describe('--check', () => {
     expect(problems.split('\n')).toHaveLength(2);
   });
 
+  it.each([
+    ['between two current packs', [pack({ max_app_version: '0.1.5' }), newer({ min_app_version: '0.2.0' })]],
+    ['after the last one', [pack({ max_app_version: '0.1.5' })]],
+  ])('takes app versions that no pack is for: %s', (_, packs) => {
+    expect(problemsOf(source({ packs }))).toBe('');
+  });
+
   const revoked = pack({ state: 'revoked' });
   it.each([
     ['all of them', [revoked], ['from 0.1.0']],
@@ -233,8 +240,14 @@ describe('--check', () => {
     [
       'those of a superseded pack',
       [pack({ state: 'superseded', max_app_version: '0.1.5' }), newer({ min_app_version: '0.3.0' })],
-      ['from 0.1.0 to below 0.1.6'],
+      ['from 0.1.0 to below 0.3.0'],
     ],
+    [
+      'those after a withdrawn pack that ends',
+      [pack({ state: 'revoked', max_app_version: '0.1.5' }), newer({ min_app_version: '0.2.0' })],
+      ['from 0.1.0 to below 0.2.0'],
+    ],
+    ['all after the last pack', [pack({ state: 'revoked', max_app_version: '0.1.5' })], ['from 0.1.0']],
   ])('leaves app versions without a current pack only when told to: %s', (_, packs, versions) => {
     const expected = versions.map((range) => `packs: none is current for the app ${range} (--without-current)`);
     expect(problemsOf(source({ packs })).split('\n')).toEqual(expected);

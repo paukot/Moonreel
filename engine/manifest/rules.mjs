@@ -173,7 +173,11 @@ const reaches = (max, min) => max == null || order(max, min) >= 0;
 
 const fits = (entry, app) => order(app, entry.min_app_version) >= 0 && reaches(entry.max_app_version, app);
 
-/** The app versions that a pack of the list is for, but no `current` one. */
+/**
+ * The app versions that lose their `current` pack: from one that only other packs are for, up to the
+ * next `current` one. Versions that no pack at all is for begin no range: the one that such an app
+ * carries always fits it.
+ */
 function withoutCurrentPack(packs) {
   // Nothing changes between two of these versions, so each stands for all up to the next.
   const starts = packs.flatMap(({ min_app_version: min, max_app_version: max }) => {
@@ -184,7 +188,8 @@ function withoutCurrentPack(packs) {
   let isOpen = false;
   for (const app of [...new Set(starts)].toSorted(order)) {
     const fitting = packs.filter((entry) => fits(entry, app));
-    const isLeftOut = fitting.length > 0 && fitting.every(({ state }) => state !== 'current');
+    const hasCurrent = fitting.some(({ state }) => state === 'current');
+    const isLeftOut = !hasCurrent && (isOpen || fitting.length > 0);
     if (isLeftOut && !isOpen) ranges.push(`from ${app}`);
     if (!isLeftOut && isOpen) ranges.push(`${ranges.pop()} to below ${app}`);
     isOpen = isLeftOut;
