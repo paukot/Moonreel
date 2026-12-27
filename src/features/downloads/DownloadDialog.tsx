@@ -177,6 +177,8 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
   const size = room && !estimate.isPlaceholderData ? byteSize(room.needed_bytes) : undefined;
   const free = room?.free_bytes == null ? undefined : byteSize(room.free_bytes);
   const folder = settings?.['downloads.folder'];
+  // The host leaves this much of the drive alone, so "fits" is more than "needed is less than free".
+  const kept = (settings?.['downloads.min_free_space'] ?? 0) * 1_000_000_000;
 
   let body;
   if (identify.isError) {
@@ -331,10 +333,13 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
             {!confirming && !body && counted && (
               <>
                 {short ? (
-                  <p className="flex items-center gap-2 text-body text-text">
-                    <TriangleAlert className="size-4 shrink-0 text-warning" />
-                    {t('dialog.no_room', { needed: size ?? '', free: free ?? '', folder })}
-                  </p>
+                  <div className="flex items-start gap-2 text-body text-text">
+                    <TriangleAlert className="mt-1 size-4 shrink-0 text-warning" />
+                    <div className="min-w-0 wrap-anywhere">
+                      <p>{t('dialog.no_room', { needed: size ?? '', free: free ?? '', folder })}</p>
+                      {kept > 0 && <p>{t('dialog.kept', { size: byteSize(kept) })}</p>}
+                    </div>
+                  </div>
                 ) : (
                   items.length > 0 && (
                     <p className="flex flex-wrap gap-x-4 text-body text-text">

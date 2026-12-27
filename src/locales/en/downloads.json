@@ -135,6 +135,7 @@
     "about": "about {{size}}",
     "free": "{{free}} free in {{folder}}",
     "no_room": "Not enough space: about {{needed}} needed, {{free}} free in {{folder}}.",
+    "kept": "Moonreel always keeps {{size}} free.",
     "settings": "Download settings",
     "downloaded_one": "{{count, number}} already downloaded",
     "downloaded_other": "{{count, number}} already downloaded",

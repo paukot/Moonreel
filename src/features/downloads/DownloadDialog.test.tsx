@@ -183,3 +183,11 @@ it('gives no verdict on an earlier choice while the next one is counted', async 
   expect(open.within.queryByText(/^Not enough space/)).toBeNull();
   expect(open.within.getByRole('button', { name: 'Download 1' })).toHaveProperty('disabled', true);
 });
+
+it('names the space that is kept free where that is what leaves no room', async () => {
+  const estimate = () => ({ needed_bytes: 1_200_000_000, free_bytes: 2_000_000_000, fits: false, tools_missing: null });
+  const open = await openDialog({ ...downloadsMock([], { files: [] }), downloads_estimate: estimate });
+
+  expect(await open.within.findByText(/^Not enough space: about 1.2 GB needed, 2 GB free/)).toBeTruthy();
+  expect(open.within.getByRole('status').textContent).toContain('Moonreel always keeps 2 GB free.');
+});

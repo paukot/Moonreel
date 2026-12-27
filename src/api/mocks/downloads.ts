@@ -14,6 +14,7 @@ import type { DownloadTarget } from '../bindings/DownloadTarget';
 import type { Enqueued } from '../bindings/Enqueued';
 import type { Rescan } from '../bindings/Rescan';
 import { homeShowFixture } from './catalog';
+import { settingsFixture } from './settings';
 
 const MIB = 1024 * 1024;
 
@@ -305,7 +306,9 @@ export function downloadsMock(jobs = downloadsFixture, scene: QueueScene = {}) {
     downloads_estimate: ({ items }): DownloadEstimate => {
       const needed_bytes = (items as DownloadItem[]).length * 600_000_000;
       const free_bytes = 148_000_000_000;
-      return { needed_bytes, free_bytes, fits: needed_bytes < free_bytes, tools_missing: scene.missing ?? null };
+      // As the host: the space that is to be kept free counts too.
+      const fits = free_bytes >= needed_bytes + settingsFixture['downloads.min_free_space'] * 1_000_000_000;
+      return { needed_bytes, free_bytes, fits, tools_missing: scene.missing ?? null };
     },
     downloads_files: ({ anilistId }) => files.filter((file) => (anilistId ?? file.anilist_id) === file.anilist_id),
     downloads_delete_file: ({ id }) => {
