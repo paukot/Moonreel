@@ -39,8 +39,9 @@ it('has four rails: what is being watched, the season, what is trending and what
     expect.stringContaining('Ep 4 · new'),
     expect.stringContaining('Ep 6 in 3 days'),
   ]);
-  expect(cards(await rail('Airing this season'))).toHaveLength(4);
-  expect(cards(await rail('Trending now'))).toHaveLength(4);
+  // Only what is near the view is drawn.
+  expect(cards(await rail('Airing this season'))[0].getAttribute('aria-setsize')).toBe('20');
+  expect(cards(await rail('Trending now'))[0].getAttribute('aria-setsize')).toBe('10');
   expect(cards(await rail('From your watchlist'))).toHaveLength(1);
   expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeTruthy();
   await expectAccessible();

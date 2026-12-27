@@ -60,6 +60,8 @@ const DETAILS: Record<number, () => Partial<ShowInfo>> = {
   1: () => ({
     title_native: '灯台守',
     banner: true,
+    synopsis:
+      'A keeper stays with the light after everyone else has left the rock. Each night one more ship answers it. She writes them all down, until a name comes up that she has written before.',
     relations: [
       related(2, 'SEQUEL', 'The Lantern Keeper: Second Watch', 'TV'),
       related(3, 'SIDE_STORY', 'The Lantern Keeper: The Long Night', 'OVA'),
@@ -71,6 +73,9 @@ const DETAILS: Record<number, () => Partial<ShowInfo>> = {
     season_year: 2026,
     next_airing_episode: 5,
     next_airing_at: Math.floor(Date.now() / 1000) + 2 * DAY_S,
+    // One sentence, longer than there is room for.
+    synopsis:
+      'The light burns again, and with it come back the ships that were counted in the first winter, each of them asking for the keeper by a name that nobody on the rock remembers having told them.',
     relations: [related(1, 'PREQUEL', 'The Lantern Keeper', 'TV')],
   }),
   // Still to air.
@@ -85,6 +90,11 @@ const DETAILS: Record<number, () => Partial<ShowInfo>> = {
     synopsis: 'The night the light went out, told by those who kept watch.',
     relations: [related(1, 'PARENT', 'The Lantern Keeper', 'TV')],
   }),
+  // With a wide picture and without a word about them, and the other way round.
+  4: () => ({ banner: true, synopsis: null }),
+  21: () => ({ banner: true, cover_color: '#7a4a35', synopsis: 'Two sisters keep the tables.' }),
+  22: () => ({ cover_color: '#8c3b3b', synopsis: null }),
+  23: () => ({ cover_color: null, poster: false }),
   // The rest of the lists, of every length.
   31: () => ({ episodes_total: 28, status: 'RELEASING' }),
   32: () => ({ episodes_total: null, status: 'RELEASING' }),
@@ -103,6 +113,12 @@ const UNLISTED: Record<number, string> = {
   21: 'Tide Tables',
   22: 'Signal Fire',
   23: 'The Quiet Quay',
+  24: 'Nine Knots',
+  25: 'The Cartographer’s Apprentice and the Island That Moved',
+  26: 'Ebb',
+  27: 'Moth Season',
+  28: 'Letters to the Mainland',
+  29: 'Copper Gulls',
   31: 'Lamp and Ledger',
   32: 'Salt Road',
   33: 'The Ninth Bell',
@@ -110,12 +126,25 @@ const UNLISTED: Record<number, string> = {
   35: 'One Night at the Mill',
   36: 'Glass Orchard',
   37: 'Low Water',
+  41: 'A Bakery at World’s End',
+  42: 'Driftwood Orchestra',
+  43: 'Seven Rooms of Rain',
+  44: 'The Clockmaker’s Second Son',
+  45: 'Snow on the Signal Box',
+  46: 'Kite Weather',
+  47: 'The Understudy',
+  48: 'Night Bus 12',
+  49: 'Fern and Foil',
+  50: 'Last Orders at the Harbour',
 };
 
-/** A show of an AniList list, airing at so many seconds from now where that is given. */
+/**
+ * A show of an AniList list, airing at so many seconds from now where that is given. A list says
+ * nothing of its story, and names no wide picture: that comes with the show itself.
+ */
 function listed(anilist: number, airs?: { episode: number; in: number }): ShowInfo {
   const title = searchFixture.find((result) => result.anilist_id === anilist)?.title ?? UNLISTED[anilist];
-  const info = { ...showInfoFixture(anilist, title), ...DETAILS[anilist]?.() };
+  const info = { ...showInfoFixture(anilist, title), ...DETAILS[anilist]?.(), synopsis: null, banner: false };
   if (!airs) return info;
   return {
     ...info,
@@ -125,25 +154,25 @@ function listed(anilist: number, airs?: { episode: number; in: number }): ShowIn
   };
 }
 
-/** The trending and season lists as AniList last gave them. */
+/** The trending and season lists as AniList last gave them. On two days of the week nothing airs. */
 export function listingsFixture(): CatalogHome {
   const fetched_at = Math.floor(Date.now() / 1000);
+  const airing = [
+    listed(2),
+    listed(21, { episode: 3, in: 5 * DAY_S }),
+    listed(22, { episode: 7, in: -3600 }),
+    listed(23, { episode: 1, in: 9 * DAY_S }),
+    ...[24, 25, 26, 27, 28, 29, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50].map((anilist, at) =>
+      listed(anilist, { episode: at + 1, in: [1, 2, 3, 5][at % 4] * DAY_S }),
+    ),
+  ];
   return {
     trending: {
-      shows: [listed(1), listed(2), listed(21, { episode: 3, in: 5 * DAY_S }), listed(22, { episode: 7, in: -3600 })],
+      shows: [listed(1), listed(2), ...airing.slice(1, 3), listed(31), listed(35), ...airing.slice(4, 8)],
       fetched_at,
       stale: false,
     },
-    season: {
-      shows: [
-        listed(2),
-        listed(21, { episode: 3, in: 5 * DAY_S }),
-        listed(22, { episode: 7, in: -3600 }),
-        listed(23, { episode: 1, in: 9 * DAY_S }),
-      ],
-      fetched_at,
-      stale: false,
-    },
+    season: { shows: airing, fetched_at, stale: false },
   };
 }
 
