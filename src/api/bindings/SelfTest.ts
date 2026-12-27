@@ -7,6 +7,10 @@ import type { SelfTestStep } from "./SelfTestStep";
  */
 export type SelfTest = { 
 /**
+ * The pack that was tested. Another one may be in use by now.
+ */
+pack: string | null, 
+/**
  * Null without a pack.
  */
 mode: EngineMode | null, steps: Array<SelfTestStep>, };

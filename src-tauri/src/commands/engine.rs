@@ -19,6 +19,8 @@ use crate::state::AppState;
 #[derive(Debug, Serialize, TS)]
 #[ts(export)]
 pub struct SelfTest {
+    /// The pack that was tested. Another one may be in use by now.
+    pack: Option<String>,
     /// Null without a pack.
     mode: Option<EngineMode>,
     steps: Vec<SelfTestStep>,
@@ -35,8 +37,8 @@ pub struct SelfTestStep {
     error: Option<CommandError>,
 }
 
-impl From<EngineHealth> for SelfTest {
-    fn from(health: EngineHealth) -> Self {
+impl SelfTest {
+    fn new(pack: Option<String>, health: EngineHealth) -> Self {
         let step = |step: moonreel_engine::HealthStep| SelfTestStep {
             operation: step.operation,
             duration_ms: u64::try_from(step.took.as_millis()).unwrap_or(u64::MAX),
@@ -46,6 +48,7 @@ impl From<EngineHealth> for SelfTest {
             },
         };
         Self {
+            pack,
             mode: health.mode,
             steps: health.steps.into_iter().map(step).collect(),
         }
@@ -80,12 +83,14 @@ pub async fn episodes(
 
 pub async fn self_test(state: &AppState) -> Result<SelfTest, CommandError> {
     let engine = state.engine()?;
+    let updates = state.updates()?;
     let pack = engine.active_pack();
+    let _testing = pack.as_deref().map(|pack| updates.begin_test(pack));
     let health = engine.self_test().await;
-    if let Some(pack) = pack {
-        state.updates()?.keep_test(&pack, health.verdict()).await?;
+    if let Some(pack) = &pack {
+        updates.keep_test(pack, health.verdict()).await?;
     }
-    Ok(health.into())
+    Ok(SelfTest::new(pack, health))
 }
 
 /// What `engine_accept_untested` answers. The pack is in use only if it passed.

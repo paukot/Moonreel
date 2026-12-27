@@ -154,6 +154,9 @@ function Status({ status, packs }: { status: EngineStatus; packs: EnginePacks })
     working: () => t('status.working'),
   }[state]();
   const last = status.last_use;
+  // Also one that this page did not start, or no longer knows of.
+  const isTesting = test.isPending || Boolean(active && packs.testing.includes(active.id));
+  const result = test.data?.pack === status.pack ? test.data : undefined;
 
   return (
     <Section title={t('status.heading')}>
@@ -188,7 +191,7 @@ function Status({ status, packs }: { status: EngineStatus; packs: EnginePacks })
               {t('status.repair')}
             </Button>
           ) : (
-            <Button loading={test.isPending} onClick={() => test.mutate()}>
+            <Button loading={isTesting} onClick={() => test.mutate()}>
               {t('test.open')}
             </Button>
           )}
@@ -204,7 +207,7 @@ function Status({ status, packs }: { status: EngineStatus; packs: EnginePacks })
           <div>
             <p className="text-caption text-text-secondary">{t('test.help')}</p>
             <div role="status" className="not-empty:mt-4">
-              {test.isPending ? <p>{t('test.running')}</p> : test.data && <TestResult test={test.data} />}
+              {isTesting ? <p>{t('test.running')}</p> : result && <TestResult test={result} />}
             </div>
           </div>
         )}
@@ -306,7 +309,7 @@ function Updates({ packs }: { packs: EnginePacks }) {
           <Button ref={checkButton} loading={check.isPending} onClick={() => check.mutate()}>
             {t('updates.check')}
           </Button>
-          {newer && update && (
+          {newer && update && update.label && (
             <Button variant="primary" loading={install.isPending} onClick={() => install.mutate(newer.id)}>
               {update.label}
             </Button>
@@ -321,7 +324,8 @@ function Updates({ packs }: { packs: EnginePacks }) {
     </Section>
   );
 
-  function offerOf({ installed, test, ani_cli_version: version }: EnginePack) {
+  function offerOf({ id, installed, test, ani_cli_version: version }: EnginePack): { text: string; label?: string } {
+    if (packs.testing.includes(id)) return { text: t('updates.testing', { version }) };
     if (!installed) return { text: t('updates.available', { version }), label: t('updates.install') };
     if (test === 'failed') return { text: t('updates.not_passed', { version }), label: t('updates.test_again') };
     if (test === 'unclear') return { text: t('updates.unclear', { version }), label: t('updates.test_again') };
@@ -350,15 +354,21 @@ function Newest({ packs }: { packs: EnginePacks }) {
 function LastTry({ packs }: { packs: EnginePacks }) {
   const { t } = useTranslation('engine');
   const tried = triedPack(packs) ?? packs.packs.find((pack) => pack.origin === 'untested');
-  if (!tried?.tested_at) return null;
+  if (!tried) return null;
+  if (packs.testing.includes(tried.id)) {
+    return <p className="text-text-secondary">{t('newest.testing', { version: tried.ani_cli_version })}</p>;
+  }
+  if (!tried.tested_at) return null;
   const said = { when: timeAgo(tried.tested_at), version: tried.ani_cli_version };
   return (
     <p className="text-text-secondary">
-      {tried.active
+      {tried.test === 'passed'
         ? t('newest.works', said)
-        : tried.test === 'failed'
-          ? t('newest.failed', said)
-          : t('newest.unclear', said)}
+        : tried.test !== 'failed'
+          ? t('newest.unclear', said)
+          : tried.active
+            ? t('newest.broken', said)
+            : t('newest.failed', said)}
     </p>
   );
 }
@@ -433,19 +443,20 @@ function Versions({ packs }: { packs: EnginePacks }) {
     return !active && origin !== 'untested' && state !== 'revoked';
   }
 
-  function aboutPack({ origin, installed, test }: EnginePack): string[] {
+  function aboutPack({ id, origin, installed, test }: EnginePack): string[] {
     const from = {
       bundled: () => t('packs.origin.bundled'),
       signed: () => t('packs.origin.signed'),
       untested: () => t('packs.origin.untested'),
     }[origin]();
-    const result =
-      test &&
-      {
-        passed: () => t('packs.test.passed'),
-        failed: () => t('packs.test.failed'),
-        unclear: () => t('packs.test.unclear'),
-      }[test]();
+    const result = packs.testing.includes(id)
+      ? t('packs.test.running')
+      : test &&
+        {
+          passed: () => t('packs.test.passed'),
+          failed: () => t('packs.test.failed'),
+          unclear: () => t('packs.test.unclear'),
+        }[test]();
     return [from, ...(installed ? [] : [t('packs.not_installed')]), ...(result ? [result] : [])];
   }
 }

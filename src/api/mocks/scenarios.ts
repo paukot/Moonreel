@@ -452,6 +452,7 @@ const engineScenes = {
       ],
     },
   },
+  'engine-testing': { packs: { testing: ['0.0.0-fixture-1'] } },
   'engine-one-failure': { status: { last_use: { at: 1_766_780_000, code: 'engine.no_valid_sources' } } },
   'engine-unused': { status: { last_use: null }, packs: { checked_at: null, checked_recently: false } },
   'engine-no-keys': {
@@ -481,6 +482,17 @@ const engineScenes = {
     },
   },
   'engine-untested': untestedInUse,
+  'engine-untested-testing': {
+    packs: { packs: [untestedPackFixture, ...installedPacks], testing: [untestedPackFixture.id] },
+    found: {
+      kind: 'installed',
+      pack: untestedPackFixture.id,
+      version: untestedPackFixture.ani_cli_version,
+      sha256: 'b',
+      is_checked: false,
+      active: false,
+    },
+  },
   'engine-untested-failed': withPack({ ...untestedPackFixture, test: 'failed', tested_at: 1_766_795_000 }),
   'engine-untested-unclear': withPack({ ...untestedPackFixture, test: 'unclear', tested_at: 1_766_795_000 }),
   'engine-slow': { slow: ['test', 'check', 'fetch', 'accept'] },

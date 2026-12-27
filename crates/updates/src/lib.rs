@@ -28,8 +28,8 @@ pub use manifest::{
 pub use script::UPSTREAM;
 pub use select::{Asked, Bundled};
 pub use service::{
-    Change, Changes, Engine, ListState, PLACES, Stopped, Tested, Updates, UpdatesParts, UserAct,
-    lowest_sequence,
+    Change, Changes, Engine, ListState, PLACES, Stopped, Tested, Testing, Updates, UpdatesParts,
+    UserAct, lowest_sequence,
 };
 pub use status::{EnginePack, EnginePacks, Fetched, NeedsApp, PackOffer, PackState};
 pub use verify::{Keys, SignedBy, SignedList};

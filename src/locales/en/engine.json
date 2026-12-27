@@ -67,6 +67,7 @@
     "test_and_use": "Test and use",
     "not_passed": "ani-cli {{version}} did not pass its test, so Moonreel does not use it.",
     "unclear": "ani-cli {{version}} could not be tested yet.",
+    "testing": "ani-cli {{version}} is being tested.",
     "test_again": "Test again",
     "needs_app": "The newest engine needs Moonreel {{version}} or later.",
     "pinned": "ani-cli {{version}} is pinned: automatic updates will not switch away from it.",
@@ -77,6 +78,8 @@
     "body": "Gets the newest version straight from its authors, before anyone has checked it for Moonreel. It is tested first. If it does not pass, nothing changes.",
     "open": "Try newest ani-cli (untested)",
     "works": "Tried {{when}}: ani-cli {{version}} passed its test and is in use.",
+    "testing": "ani-cli {{version}} is being tested.",
+    "broken": "Tried {{when}}: ani-cli {{version}} is in use, but did not pass its last test.",
     "failed": "Tried {{when}}: ani-cli {{version}} did not work. Nothing was changed.",
     "unclear": "Tried {{when}}: ani-cli {{version}} could not be tested. Nothing was changed."
   },
@@ -93,6 +96,7 @@
     "revoked": "Withdrawn",
     "not_installed": "Not downloaded",
     "test": {
+      "running": "Being tested",
       "passed": "Test passed",
       "failed": "Test failed",
       "unclear": "Could not be tested"
@@ -143,6 +147,7 @@
     "installing": "Installing and testing it.",
     "known_title": "You tried this version before",
     "known": "ani-cli {{version}} is still the newest, and it is not in use. You can test it again.",
+    "known_testing": "It is already being tested. The engine page says how it ends.",
     "same_title": "You already have the newest version",
     "same": "ani-cli {{version}} is the newest, and Moonreel uses it.",
     "same_inactive": "ani-cli {{version}} is the newest. It is installed, and you can choose it under Versions."

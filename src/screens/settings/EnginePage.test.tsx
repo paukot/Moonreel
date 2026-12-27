@@ -68,6 +68,25 @@ it('says how long a test can take while it runs', async () => {
   await screen.findByText(/^Testing\. This can take/);
 });
 
+it('says after a reload that a test still runs, and offers no second one', async () => {
+  await open(['engine-testing']);
+
+  screen.getByText(/^Testing\. This can take/);
+  expect(button('Test now').getAttribute('aria-busy')).toBe('true');
+  expect(within(await section('Versions')).getAllByRole('listitem')[0].textContent).toMatch(/Being tested/);
+});
+
+it('does not draw the result of a test for another version', async () => {
+  const user = await open();
+  await user.click(button('Test now'));
+  await screen.findByText('The test passed');
+
+  await user.click(button('Use 0.0.0-fixture-0'));
+
+  await screen.findByText('0.0.0-fixture-0 is in use and pinned.');
+  await waitFor(() => expect(screen.queryByText('The test passed')).toBeNull());
+});
+
 it('repairs an engine that is not there, and keeps the focus', async () => {
   const user = await open(['engine-none']);
 
@@ -196,6 +215,7 @@ it('leaves the untested engine for a checked one', async () => {
 
 it.each<[ScenarioName, RegExp]>([
   ['engine-untested', /passed its test and is in use\.$/],
+  ['engine-untested-testing', /^ani-cli 0\.1\.0 is being tested\.$/],
   ['engine-untested-failed', /did not work\. Nothing was changed\.$/],
   ['engine-untested-unclear', /could not be tested\. Nothing was changed\.$/],
 ])('still says after a restart how the newest ani-cli did: %s', async (name, text) => {

@@ -43,6 +43,16 @@ async function open(names: ScenarioName[] = [], more: Answers = {}) {
   return user;
 }
 
+it('offers no second test of a version that is being tested', async () => {
+  const user = await open(['engine-untested-testing']);
+
+  await press(user, FETCH);
+
+  const known = await step('Testing ani-cli 0.1.0');
+  within(known).getByText(/^It is already being tested/);
+  expect(within(known).getAllByRole('button')).toHaveLength(1);
+});
+
 it('explains, shows what came, tests it and uses it, with the focus on the safe button', async () => {
   const user = await open();
   await safe('Cancel');

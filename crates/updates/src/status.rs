@@ -15,6 +15,8 @@ pub struct EnginePacks {
     /// False when the active pack does not work: the health banner is due, or its last test
     /// failed and it has given no stream since.
     pub works: bool,
+    /// The packs whose test runs now. What `test` says of them is only a stand-in.
+    pub testing: Vec<String>,
     /// False in a build that trusts no signed list, and so asks for none.
     pub can_check: bool,
     /// Every installed pack, and the others that could be installed. Newest first.

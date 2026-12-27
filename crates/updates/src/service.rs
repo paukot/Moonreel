@@ -138,6 +138,24 @@ pub struct UpdatesParts {
     pub http: Option<HttpClient>,
 }
 
+/// A test that runs until this is dropped, also when its caller has gone.
+#[must_use]
+pub struct Testing<'a> {
+    updates: &'a Updates,
+    pack: String,
+}
+
+impl Drop for Testing<'_> {
+    fn drop(&mut self) {
+        let mut testing = lock(&self.updates.testing);
+        if let Some(place) = testing.iter().position(|pack| *pack == self.pack) {
+            testing.swap_remove(place);
+        }
+        drop(testing);
+        self.updates.packs_changed.send_replace(());
+    }
+}
+
 pub struct Updates {
     database: Database,
     settings: Arc<SettingsStore>,
@@ -159,6 +177,8 @@ pub struct Updates {
     withdrawn: Mutex<Option<String>>,
     upstream: Option<String>,
     hatch: Mutex<hatch::Hatch>,
+    /// The packs whose test runs now.
+    testing: Mutex<Vec<String>>,
     packs_changed: watch::Sender<()>,
     settings_changed: Notify,
     changes: mpsc::UnboundedSender<Change>,
@@ -210,6 +230,7 @@ impl Updates {
             withdrawn: Mutex::default(),
             upstream: parts.upstream,
             hatch: Mutex::default(),
+            testing: Mutex::default(),
             packs_changed: watch::Sender::new(()),
             settings_changed: Notify::new(),
             changes,
@@ -463,6 +484,7 @@ impl Updates {
 
         Ok(EnginePacks {
             works: world.works,
+            testing: lock(&self.testing).clone(),
             can_check: !self.keys.is_empty(),
             packs,
             checked_at: self.settings.internal().last_manifest_check,
@@ -704,6 +726,7 @@ impl Updates {
                     // First of all: a result that cannot be kept would be asked for again behind
                     // each use of the source.
                     let begun = Verdict::Unclear.name();
+                    let _testing = self.begin_test(&id);
                     self.database.set_pack_test(&id, begun, unix_now()).await?;
                     let tested = engine.test(&id, act).await;
                     let (verdict, stopped) = (tested.verdict, tested.stopped);
@@ -727,6 +750,16 @@ impl Updates {
     pub async fn choose_again(&self) -> Result<(), UpdatesError> {
         let _changing = self.changing.lock().await;
         self.settle(&Asked::Banner, Run::default()).await
+    }
+
+    /// To be held while a test of this pack runs, so that every page can say so.
+    pub fn begin_test(&self, id: &str) -> Testing<'_> {
+        lock(&self.testing).push(id.into());
+        self.packs_changed.send_replace(());
+        Testing {
+            updates: self,
+            pack: id.into(),
+        }
     }
 
     /// Keeps how a test of the active pack ended that the user asked for. An unclear one says

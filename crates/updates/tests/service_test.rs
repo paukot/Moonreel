@@ -39,6 +39,8 @@ struct FakeEngine {
     refuses: Mutex<HashSet<String>>,
     verdicts: Mutex<VecDeque<Verdict>>,
     tested: watch::Sender<Vec<String>>,
+    /// While true, a test does not end.
+    holds: watch::Sender<bool>,
     passed: Mutex<Vec<bool>>,
     used: watch::Sender<()>,
     banner: watch::Sender<bool>,
@@ -74,6 +76,8 @@ impl Engine for FakeEngine {
     async fn test(&self, id: &str, _by: UserAct) -> Tested {
         let verdict = self.verdicts.lock().unwrap().pop_front();
         self.tested.send_modify(|tested| tested.push(id.into()));
+        let mut holds = self.holds.subscribe();
+        holds.wait_for(|holds| !holds).await.unwrap();
         let verdict = verdict.unwrap_or(Verdict::Passed);
         Tested {
             verdict,
@@ -159,6 +163,7 @@ impl World {
             refuses: Mutex::default(),
             verdicts: Mutex::default(),
             tested: watch::Sender::default(),
+            holds: watch::Sender::default(),
             passed: Mutex::default(),
             used: watch::Sender::default(),
             banner: watch::Sender::default(),

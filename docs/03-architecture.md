@@ -363,8 +363,8 @@ types.
 | `engine_status()` | `EngineStatus`: pack, its ani-cli version and origin, mode and why it is limited, how its last use ended, mode scope, runtime paths, user agent; without a pack only the reason. Also part of `app_bootstrap` | 04 |
 | `engine_search(query, opts)` | Search the source. A result without an AniList ID carries a `local_id` | 04 |
 | `engine_episodes(show, mode, refresh?, by_user?)` | Episode list of a show named by `{ anilist }` or `{ local }`. `refresh` skips the kept list. `by_user`: the user opened or refreshed the list, so a new engine pack may be tested behind it ([12](12-updates.md#the-test-of-a-new-pack)) | 04 |
-| `engine_self_test()` | Run the health check: each step with its duration and, if it failed, its `CommandError` | 04 |
-| `engine_packs()` | `EnginePacks`: the installed packs and those that can be installed, with their state, test, pin and use; the last check and its error; the pack that waits for a click; the newer app a newer pack needs | 12 |
+| `engine_self_test()` | Run the health check: the pack that was tested, and each step with its duration and, if it failed, its `CommandError` | 04 |
+| `engine_packs()` | `EnginePacks`: the installed packs and those that can be installed, with their state, test, pin and use; which are being tested now; the last check and its error; the pack that waits for a click; the newer app a newer pack needs | 12 |
 | `engine_check_updates()` / `engine_install_pack(id)` / `engine_use_pack(id \| null)` / `engine_remove_pack(id)` | Pack management. `engine_install_pack` takes the newest pack only; `engine_use_pack` installs any listed one, pins it and uses it, and `null` unpins. Each answers `EnginePacks` | 12 |
 | `engine_fetch_untested()` / `engine_accept_untested(sha256)` / `engine_discard_untested()` | The escape hatch: fetch and check; then install, test and, if it passes, activate; or drop it, which also ends a fetch. Fetching answers what it is: unchecked with version, checksum and size, or a pack that is installed or listed already. Accepting answers the verdict and the step that stopped it, and tests a script again that was accepted before | 12 |
 | `engine_repair()` | Choose among the installed packs again when none runs, and put the bundled one back. Contacts nobody. Answers `EngineStatus`, or fails with the reason | 12 |
@@ -408,7 +408,7 @@ types.
 | Event | Payload | Emitted when |
 |---|---|---|
 | `moonreel://engine/status` | `EngineStatus` | Pack or mode changes, and after each operation |
-| `moonreel://engine/packs` | none | `engine_packs` would answer something else now: a check, an installation, a test or a removal is over |
+| `moonreel://engine/packs` | none | `engine_packs` would answer something else now: a test has begun, or a check, an installation, a test or a removal is over |
 | `moonreel://engine/health-banner` | `{ level, code }`, or `null` once it is no longer due | The "source may have changed" heuristic trips or clears |
 | `moonreel://player/state` | `PlayerSnapshot` | Any state change; position at most once a second |
 | `moonreel://player/skip-offer` | `{ kind, start, end }` | Playback enters a skippable segment |

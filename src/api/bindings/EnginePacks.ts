@@ -11,6 +11,10 @@ export type EnginePacks = {
  */
 works: boolean, 
 /**
+ * The packs whose test runs now. What `test` says of them is only a stand-in.
+ */
+testing: Array<string>, 
+/**
  * False in a build that trusts no signed list, and so asks for none.
  */
 can_check: boolean, 

@@ -100,6 +100,7 @@ impl Updates {
         };
 
         let begun = Verdict::Unclear.name();
+        let _testing = self.begin_test(&id);
         self.database.set_pack_test(&id, begun, unix_now()).await?;
         let tested = engine.test(&id, UserAct(())).await;
         let (verdict, stopped) = (tested.verdict, &tested.stopped);

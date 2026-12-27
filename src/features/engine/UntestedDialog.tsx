@@ -73,7 +73,8 @@ function Steps({ open }: { open: boolean }) {
 
 function useStep(phase: Phase, client: QueryClient): Step {
   const { t } = useTranslation(['engine', 'common', 'errors']);
-  const pinned = useQuery(enginePacksQuery).data?.packs.some((pack) => pack.pinned);
+  const packs = useQuery(enginePacksQuery).data;
+  const pinned = packs?.packs.some((pack) => pack.pinned);
   const hasEngine = Boolean(useEngineStatus().data?.pack);
   const kept = <p>{hasEngine ? t('untested.kept') : t('untested.none')}</p>;
 
@@ -191,6 +192,13 @@ function useStep(phase: Phase, client: QueryClient): Step {
       };
     }
     if (script.kind === 'installed') {
+      if (packs?.testing.includes(script.pack)) {
+        return {
+          title: t('untested.testing_title', { version }),
+          body: <p>{t('untested.known_testing')}</p>,
+          close: t('common:close'),
+        };
+      }
       if (!script.active && !script.is_checked) {
         return {
           title: t('untested.known_title'),

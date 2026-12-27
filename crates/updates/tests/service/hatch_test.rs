@@ -372,6 +372,38 @@ async fn a_folder_that_nobody_accepted_goes_at_the_start() {
 }
 
 #[tokio::test]
+async fn the_page_can_see_which_pack_is_being_tested() {
+    let world = World::new().await;
+    let entry = world.entry(NEW, "2026-12-01T00:00:00Z");
+    world.publish_list(1, &[entry]);
+    let script = world.found("4.99.0").await;
+    let mut changed = world.updates.packs_changed();
+    let testing = async || world.updates.packs().await.unwrap().testing;
+
+    for (nth, pack) in [NEW.to_owned(), id(&script)].into_iter().enumerate() {
+        world.engine.holds.send_replace(true);
+        let mut tested = world.engine.tested.subscribe();
+        let test = async {
+            if nth == 0 {
+                world.updates.check(Asked::Click).await.unwrap();
+            } else {
+                world.accept(&script).await.unwrap();
+            }
+        };
+        let look = async {
+            tested.wait_for(|tested| tested.len() > nth).await.unwrap();
+            assert!(changed.has_changed().unwrap());
+            assert_eq!(testing().await, [pack]);
+            changed.borrow_and_update();
+            world.engine.holds.send_replace(false);
+        };
+        tokio::join!(test, look);
+        assert!(changed.has_changed().unwrap());
+        assert!(testing().await.is_empty());
+    }
+}
+
+#[tokio::test]
 async fn the_page_hears_of_a_change_and_of_a_test_it_asked_for() {
     let world = World::new().await;
     let mut changed = world.updates.packs_changed();

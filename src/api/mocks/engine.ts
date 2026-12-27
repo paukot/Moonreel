@@ -60,6 +60,7 @@ export const enginePacksFixture: EnginePacks = {
       removable: true,
     },
   ],
+  testing: [],
   checked_at: 1_766_780_000,
   checked_recently: true,
   check_error: null,
@@ -96,6 +97,7 @@ export const searchFixture: SourceShow[] = [
 export const episodesFixture: EpisodeNumber[] = ['1', '2', '2.5', '3'];
 
 export const selfTestFixture: SelfTest = {
+  pack: '0.0.0-fixture-1',
   mode: 'bridge',
   steps: [
     { operation: 'search', duration_ms: 420 },
@@ -154,7 +156,7 @@ export interface EngineScene {
   found?: UntestedScript | CommandError;
   /** How its test ends, or why it is not taken. */
   tried?: UntestedResult | CommandError;
-  test?: SelfTest;
+  test?: Omit<SelfTest, 'pack'>;
   /** What never answers. */
   slow?: ('test' | 'check' | 'fetch' | 'accept')[];
 }
@@ -184,6 +186,11 @@ export function engineMock(scene: EngineScene, settings: () => Settings) {
   const clearBanner = () => {
     banner = null;
     queueMicrotask(() => void emit('moonreel://engine/health-banner', null));
+  };
+  /** A test that goes on, also for a page that is loaded again. */
+  const neverTested = (list: EnginePack[], id: string | null) => {
+    change(list, { testing: id === null ? [] : [id] });
+    return never();
   };
   const find = (id: unknown) => packs.packs.find((pack) => pack.id === id);
   const toast = (version: string) =>
@@ -233,8 +240,8 @@ export function engineMock(scene: EngineScene, settings: () => Settings) {
       engine_status: () => status,
       engine_packs: () => packs,
       engine_self_test: () => {
-        if (scene.slow?.includes('test')) return never();
-        const test = scene.test ?? selfTestFixture;
+        if (scene.slow?.includes('test')) return neverTested(packs.packs, status.pack);
+        const test: SelfTest = { ...(scene.test ?? selfTestFixture), pack: status.pack };
         const failure = test.steps.find((step) => step.error)?.error;
         const at = now();
         setStatus({ last_use: { at, code: failure?.code ?? null } });
@@ -301,7 +308,9 @@ export function engineMock(scene: EngineScene, settings: () => Settings) {
         const known = find(untestedPackFixture.id);
         if (held?.sha256 !== sha256 && !known) return refused('updates.untested_expired');
         held = undefined;
-        if (scene.slow?.includes('accept')) return never();
+        if (scene.slow?.includes('accept')) {
+          return neverTested(known ? packs.packs : [untestedPackFixture, ...packs.packs], untestedPackFixture.id);
+        }
         const result = scene.tried ?? { verdict: 'passed', stopped: null };
         if (isError(result)) return Promise.reject(result);
         const pack = { ...untestedPackFixture, test: result.verdict, tested_at: now() };
