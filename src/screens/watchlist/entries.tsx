@@ -76,20 +76,20 @@ function EntryMenu({ item, onScore, onRemove }: EntryProps) {
   );
 }
 
-/** "7 / 28", and whether an episode came out since. */
+/** "7 / 28", and "New episode" where one came out since. */
 function useProgress({ entry, show: { info }, new: fresh }: Named) {
   const { t } = useTranslation('library');
   const total = info?.episodes_total;
-  const progress = total
+  const count = total
     ? t('progress', { watched: entry.progress, total })
     : t('progress_unknown', { watched: entry.progress });
-  return fresh ? t('with_new', { progress }) : progress;
+  return { count, news: fresh ? t('new_episode') : undefined };
 }
 
 export function EntryCard(props: EntryProps) {
   const { item } = props;
   const navigate = useNavigate();
-  const facts = useProgress(item);
+  const { count, news } = useProgress(item);
   const { anilist_id: id, info } = item.show;
   const total = info?.episodes_total;
 
@@ -98,7 +98,7 @@ export function EntryCard(props: EntryProps) {
       <PosterCard
         title={item.title}
         lang={titleLang(item.title)}
-        facts={facts}
+        facts={news ? [count, news] : [count]}
         image={info?.poster ? coverUrl(id, 'large') : undefined}
         color={info?.cover_color ?? undefined}
         progress={total ? Math.min(item.entry.progress / total, 1) : undefined}
@@ -113,15 +113,24 @@ export function EntryCard(props: EntryProps) {
  * narrow for all five, the title takes a line above the other four.
  */
 export const COLUMNS =
-  'grid grid-cols-4 items-center gap-x-3 *:first:col-span-4 @2xl:grid-cols-[minmax(0,1fr)_4rem_8rem_7rem_7rem] @2xl:*:first:col-span-1';
+  'grid grid-cols-4 items-center gap-x-3 *:first:col-span-4 @2xl:grid-cols-[minmax(0,1fr)_4rem_10rem_7rem_7rem] @2xl:*:first:col-span-1';
 
-/** The value is read with the name of its column, and a missing one is not read at all. */
-function Cell({ value, read }: { value: string | undefined; read: string }) {
+/**
+ * The value is read with the name of its column, and a missing one is not read at all. `more` is a
+ * second fact beside it, which says itself.
+ */
+function Cell({ value, read, more }: { value: string | undefined; read: string; more?: string }) {
   const { t } = useTranslation('library');
   return (
     <span className="text-numeric wrap-anywhere">
       <span aria-hidden="true">{value ?? t('none')}</span>
       {value !== undefined && <span className="sr-only">{read}</span>}
+      {more && (
+        <>
+          {' '}
+          <span className="ms-1">{more}</span>
+        </>
+      )}
     </span>
   );
 }
@@ -130,7 +139,7 @@ export function EntryRow(props: EntryProps) {
   const { item } = props;
   const { t, i18n } = useTranslation('library');
   const navigate = useNavigate();
-  const progress = useProgress(item);
+  const { count: progress, news } = useProgress(item);
   const { score, started_on, finished_on } = item.entry;
   const points =
     score === null ? undefined : new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(score / 10);
@@ -157,7 +166,7 @@ export function EntryRow(props: EntryProps) {
           {item.title}
         </span>
         <Cell value={points} read={t('cell.score', { value: points })} />
-        <Cell value={progress} read={t('cell.progress', { value: progress })} />
+        <Cell value={progress} read={t('cell.progress', { value: progress })} more={news} />
         <Cell value={date(started_on)} read={t('cell.started', { value: date(started_on) })} />
         <Cell value={date(finished_on)} read={t('cell.finished', { value: date(finished_on) })} />
       </span>

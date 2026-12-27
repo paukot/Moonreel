@@ -4,15 +4,13 @@ import i18next from 'i18next';
 import type { Backend } from '../../api/bindings/Backend';
 
 // Named in full, so that the check of the translation files finds them.
-export const PLAYERS = {
+const PLAYERS = {
   embedded: 'common:backend.embedded',
   mpv: 'common:backend.mpv',
   vlc: 'common:backend.vlc',
   syncplay: 'common:backend.syncplay',
   custom: 'common:backend.custom',
-  // A sitting of an import that did not say what played it.
-  unknown: 'common:backend.unknown',
-} as const satisfies Record<Backend | 'unknown', string>;
+} as const satisfies Record<Backend, string>;
 
 /** `custom` is the user's own name for the custom command. */
 export function playerName(backend: Backend, custom?: string): string {

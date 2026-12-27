@@ -288,11 +288,7 @@ function NoResults({ query, exact }: { query: string; exact: boolean }) {
           </Button>
         }
       />
-      <ul className="list-disc ps-5 text-text-secondary">
-        <li>{t('hint.spelling')}</li>
-        <li>{t('hint.japanese')}</li>
-        {exact && <li>{t('hint.exact')}</li>}
-      </ul>
+      <p className="max-w-prose text-center wrap-anywhere text-text-secondary">{t(exact ? 'hint_exact' : 'hint')}</p>
     </div>
   );
 }

@@ -41,10 +41,7 @@ export function WelcomeStep({ accepted, onNext }: { accepted: boolean; onNext: (
         </Button>
       }
     >
-      <div className="flex max-w-prose flex-col gap-2 text-body-lg">
-        <p>{t('welcome.lead')}</p>
-        <p className="text-text-secondary">{t('welcome.source')}</p>
-      </div>
+      <p className="max-w-prose text-body-lg">{t('welcome.source')}</p>
       <Language />
       <div className="flex flex-col items-start gap-1">
         <Checkbox label={t('welcome.accept')} checked={checked} onChange={setChecked} />

@@ -3,7 +3,7 @@
 // lists only what there is to do; the page lists every tool with where it is and what can be done
 // about it.
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CircleAlert, CircleCheck, CircleDashed, CircleX, TriangleAlert } from 'lucide-react';
+import { CircleAlert, CircleDashed, CircleX, TriangleAlert } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SetupStatus } from '../../api/bindings/SetupStatus';
@@ -14,8 +14,10 @@ import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
 import { useSettings } from '../../app/queries';
 import { InstallCommand } from '../../components/InstallCommand';
+import { SettingGroup } from '../../components/SettingGroup';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import { cn } from '../../components/ui/cn';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { Spinner } from '../../components/ui/Spinner';
@@ -75,7 +77,7 @@ export function ToolCards({
         flatpak={flatpak}
         command={command}
       />
-      <ul className="flex flex-col gap-3">
+      <SettingGroup>
         {TOOL_ROWS.map(({ id }) => (
           <li key={id}>
             <Card
@@ -88,7 +90,7 @@ export function ToolCards({
             />
           </li>
         ))}
-      </ul>
+      </SettingGroup>
     </div>
   );
 }
@@ -121,8 +123,8 @@ function Advice({
   );
 }
 
-const ICONS: Record<RowStanding, ReactNode> = {
-  ready: <CircleCheck className="size-4 shrink-0 text-success" />,
+/** A row that is ready, which is the usual case, has no badge. */
+const ICONS: Record<Exclude<RowStanding, 'ready'>, ReactNode> = {
   installing: <Spinner />,
   failed: <CircleX className="size-4 shrink-0 text-danger" />,
   too_old: <TriangleAlert className="size-4 shrink-0 text-warning" />,
@@ -183,12 +185,12 @@ function Card({
     .map((tool) => [TOOL_NAMES[tool.id], tool.version].filter(Boolean).join(' '));
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg bg-surface-2 p-4 wrap-anywhere">
+    <div className="flex flex-col gap-3 p-4 wrap-anywhere">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Heading ref={heading} id={`tool-${row}`} tabIndex={-1} className="rounded-sm text-label">
           {name}
         </Heading>
-        <Badge icon={ICONS[standing]}>{state}</Badge>
+        {standing !== 'ready' && <Badge icon={ICONS[standing]}>{state}</Badge>}
       </div>
       {/* Says what has become of the row, which the eye sees at the badge. */}
       <p role="status" className="sr-only">
@@ -239,6 +241,11 @@ function Entry({ tool, variant }: { tool: ToolStatus; variant: Variant }) {
 
   const { installing, download, managed, place } = tool;
   const isFound = place === 'found';
+  // The setup says nothing below a tool that is there, so its line says it, as a ready row does.
+  const said =
+    variant === 'setup' && isFound && !installing
+      ? t('setup:tools.found', { names: [name, tool.version].filter(Boolean).join(' ') })
+      : undefined;
   const helperOff = useHelperOff();
   // With the helper switched off, what an installation brought would not be used either.
   const canInstall = download && !isFound && !(helperOff && tool.id === 'curl_impersonate');
@@ -289,9 +296,15 @@ function Entry({ tool, variant }: { tool: ToolStatus; variant: Variant }) {
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-baseline gap-x-3">
-        <p ref={title} id={nameId} tabIndex={-1} className="rounded-sm text-label">
-          {name}
+        <p ref={title} id={said ? undefined : nameId} tabIndex={-1} className={cn('rounded-sm', !said && 'text-label')}>
+          {said ?? name}
         </p>
+        {/* The buttons are named by the program alone. */}
+        {said && (
+          <span id={nameId} hidden>
+            {name}
+          </span>
+        )}
         <State tool={tool} />
         {canUpdate && <span className="text-caption text-accent">{t('setup:tools.update_available')}</span>}
       </div>
@@ -322,18 +335,18 @@ function Entry({ tool, variant }: { tool: ToolStatus; variant: Variant }) {
   );
 }
 
+/** What is the matter with a tool. One that is there has nothing the matter with it. */
 function State({ tool }: { tool: ToolStatus }) {
   const { t } = useTranslation('setup');
   const helperOff = useHelperOff();
+  if (!tool.installing && tool.place === 'found') return null;
   const word = tool.installing
     ? t('tools.state.installing')
-    : tool.place === 'found'
-      ? t('tools.state.ready')
-      : isSwitchedOff(tool, helperOff)
-        ? t('tools.state.off')
-        : tool.place === 'too_old'
-          ? t('tools.state.too_old')
-          : t('tools.state.not_found');
+    : isSwitchedOff(tool, helperOff)
+      ? t('tools.state.off')
+      : tool.place === 'too_old'
+        ? t('tools.state.too_old')
+        : t('tools.state.not_found');
   return <span className="text-caption text-text-secondary">{word}</span>;
 }
 

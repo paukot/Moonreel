@@ -4,7 +4,6 @@
   "finish": "Finish",
   "welcome": {
     "title": "Moonreel",
-    "lead": "Watch, track and download anime.",
     "source": "Moonreel hosts no video. It finds streams with ani-cli, an open-source script, from a third-party site.",
     "accept": "I understand that the streams come from a third-party site that Moonreel does not control.",
     "what": "What does this mean?"

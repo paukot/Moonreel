@@ -40,8 +40,8 @@ needs mpv. VLC works too, with fewer controls.
   private notes.
 - History lists what you watched by day. Play an episode again from there in the version you
   watched it in, remove a single row, or clear it and choose what is kept.
-- Settings are on pages for the app, playback, players, the library and privacy. A change applies at
-  once, there is nothing to save, and most pages can be put back to how they were.
+- Settings are on pages for the app, playback, players, the library and privacy, each in named groups.
+  A change applies at once, there is nothing to save, and most pages can be put back to how they were.
 - A light theme beside the dark one, or the same as the system. Text can be made larger, and
   Moonreel can start on the screen you choose.
 - Choose your player and the program it starts, give mpv extra arguments and other keys, or set

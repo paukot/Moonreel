@@ -32,6 +32,7 @@ import { SearchField } from '../../components/ui/SearchField';
 import { Segmented } from '../../components/ui/Segmented';
 import { Select } from '../../components/ui/Select';
 import { Switch } from '../../components/ui/Switch';
+import { SettingGroup } from '../../components/SettingGroup';
 import { SettingRow } from '../../components/SettingRow';
 import { Spinner } from '../../components/ui/Spinner';
 import { Tabs } from '../../components/ui/Tabs';
@@ -265,18 +266,20 @@ export function Gallery() {
         />
       </Section>
 
-      <Section name="Setting row">
-        <ul className="flex w-full max-w-3xl flex-col gap-2">
-          <SettingRow label={data.title} help={data.sentence}>
-            {(tied) => <Switch {...tied} checked={flag} onChange={setFlag} />}
-          </SettingRow>
-          <SettingRow label={data.short} help={data.sentence} error={data.sentence}>
-            {(tied) => <Switch {...tied} checked={flag} onChange={setFlag} />}
-          </SettingRow>
-          <SettingRow label={data.label} help={data.sentence} stacked>
-            {(tied) => <Input id={tied.id} label={data.label} hideLabel defaultValue={data.title} />}
-          </SettingRow>
-        </ul>
+      <Section name="Setting group">
+        <div className="w-full max-w-3xl">
+          <SettingGroup title={data.short} note={data.sentence}>
+            <SettingRow label={data.title} help={data.sentence}>
+              {(tied) => <Switch {...tied} checked={flag} onChange={setFlag} />}
+            </SettingRow>
+            <SettingRow label={data.short} help={data.sentence} error={data.sentence}>
+              {(tied) => <Switch {...tied} checked={flag} onChange={setFlag} />}
+            </SettingRow>
+            <SettingRow label={data.label} help={data.sentence} stacked>
+              {(tied) => <Input id={tied.id} label={data.label} hideLabel defaultValue={data.title} />}
+            </SettingRow>
+          </SettingGroup>
+        </div>
       </Section>
 
       <Section name="Dialog">
@@ -522,19 +525,6 @@ export function Gallery() {
       <Section name="Tabs">
         <Tabs
           label={data.short}
-          tabs={[
-            { value: 'one', label: data.short },
-            { value: 'two', label: data.label },
-            { value: 'three', label: data.badge },
-          ]}
-          value={tab}
-          onChange={setTab}
-        >
-          <p>{data.sentence}</p>
-        </Tabs>
-        <Tabs
-          label={data.label}
-          variant="pill"
           tabs={[
             { value: 'one', label: data.short },
             { value: 'two', label: data.label },

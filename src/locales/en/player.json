@@ -18,7 +18,7 @@
     "play_sub": "Play sub",
     "play_dub": "Play dub",
     "search_again": "Search again",
-    "range": "Episode {{episode}} · range {{from}}–{{to}}",
+    "range": "Range {{from}}–{{to}}",
     "mark_watched": "Mark Episode {{episode}} as watched?",
     "yes": "Yes",
     "no": "No",
@@ -53,7 +53,7 @@
     "recap": "Recap from {{start}} to {{end}}."
   },
   "resume": {
-    "title": "{{show}} · Episode {{episode}}",
+    "title": "{{show}}, episode {{episode}}",
     "question": "Resume from {{time}}?",
     "countdown": "Resumes by itself in {{seconds}} s.",
     "resume": "Resume",

@@ -27,7 +27,6 @@ import { useHeldError } from '../../components/useHeldError';
 import { useHeldFocus } from '../../components/useHeldFocus';
 import { VirtualRows } from '../../components/VirtualRows';
 import { Waiting } from '../../components/Waiting';
-import { PLAYERS } from '../../features/player/names';
 import { play } from '../../features/player/play';
 import { titleLang } from '../../features/show/facts';
 import { useNaming } from '../../features/show/named';
@@ -56,7 +55,6 @@ const Sitting = memo(function Sitting({ item, title }: { item: HistoryItem; titl
   const show = { anilist: item.show.anilist_id };
   const { episode } = item;
   const time = new Intl.DateTimeFormat(i18n.language, { timeStyle: 'short' }).format(item.started_at * 1000);
-  const player = PLAYERS[item.backend as keyof typeof PLAYERS];
   const mode = item.mode ?? settings.data?.['playback.mode'] ?? 'sub';
   const menu = (
     <>
@@ -94,7 +92,6 @@ const Sitting = memo(function Sitting({ item, title }: { item: HistoryItem; titl
           <span className="min-w-16 text-numeric whitespace-nowrap">
             {t('minutes', { minutes: Math.max(1, Math.round(item.seconds_watched / 60)) })}
           </span>
-          <span className="w-28 text-caption wrap-anywhere">{player ? t(player) : item.backend}</span>
           <Play aria-hidden="true" className="size-4 text-text" />
         </span>
       </span>

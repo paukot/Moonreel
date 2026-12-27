@@ -492,6 +492,9 @@ Rules:
 - **Rails:** title, with an arrow behind it where it leads to the whole list, 12 px, a single row of cards that scrolls horizontally with a 24 px
   fade at the cut edge. 32 px between rails.
 - **Lists:** rows 44 px tall (56 px in controller mode), 12 px inner padding.
+- **Settings:** the pages are listed at the left in groups, each under a `caption` in
+  `text-muted`; beside the list stands a column of setting groups, at most 768 px wide, 32 px
+  apart, so that a heading stands clearly nearer to its own card than to the one above.
 - **Dialogs:** 480 px wide (640 px for the two-column conflict dialog and the log viewer),
   centred, at most 80 % of the window height with an inner scroll.
 - **Density:** one density. Controller mode is the only size change.
@@ -596,7 +599,7 @@ keyboard and controller, the states listed, and a controller size.
 | Select, menu | | open, item hover, item current, item disabled | Menus are `surface-4`, `rounded.lg`, 4 px padding, items 36 px tall with `rounded.md`. An item may have a `text-secondary` line below that says why it is disabled; it stays readable and the item can still be reached by keyboard and controller |
 | Switch, checkbox, radio | | off, on, focus, disabled | On = `accent` fill with `on-accent` mark |
 | Slider | plain, seek bar | rest, hover, dragging, focus | 4 px track in `track`, so that its length is seen at any value. Seek bar: the track grows to 6 px on hover; played `accent`, buffered `text-muted`, segments `info` and 2 px taller than the track above and below, so that more than their hue tells them from what was played |
-| Tabs | underline (in-page, and the lists of Browse, which have a filter of their own below), pill (status filters), segmented (two or three views of one page, a day filter) | rest, hover, current, focus | Current underline is `accent`, 2 px. Segmented tabs look like the segmented switch |
+| Tabs | underline (in-page, and the lists of Browse, which have a filter of their own below), segmented (the views of one page, the status lists of the Watchlist, a day filter) | rest, hover, current, focus | Current underline is `accent`, 2 px. Segmented tabs look like the segmented switch |
 | Segmented switch | | rest, hover, current, focus | A few short choices side by side in one pill, outlined in `control-border`, the current one on `accent-subtle` inside a 1 px `accent` ring, so that not only colour tells it. Radios, for a choice that sets something, such as Sub and Dub; where the choices change what is shown below, they are tabs |
 | Chip, badge | neutral, selected, status | | Status badges: icon plus word |
 | Poster card | default, large; with progress bar; with corner badge | rest, hover, focus, loading, missing art | The poster stands alone, without a box around it and its words. Its title has at most two lines, its facts one. Hover underlines the title. AniList's colour is behind the poster while it loads; missing art shows the title on `surface-3`. A progress bar lies on the poster, 8 px from its edges |
@@ -604,6 +607,7 @@ keyboard and controller, the states listed, and a controller size.
 | Featured show | with a wide picture, with a poster | loading | Title, at most two lines about the show, the one primary button of the screen in its large size, a menu button. As tall with a picture as without, and the words stand on its lower edge, so that the button keeps its place when the text and the picture arrive and only the title moves up. A poster stands after the words, and is left out where there is no room for it |
 | Episode row | | rest, hover, focus, watched (number in `text-muted`, in `text-secondary` on a ticked row; tick icon), in progress (thin bar under the row), in the download queue (clock), downloading (spinner), downloaded, possibly incomplete (badge), selected (a tick box leads the row) | Whole row is the hit target; its menu button stands beside it |
 | List row | one line, two lines | rest, hover, focus, selected | |
+| Setting group | with a title, with a sentence for all its rows | | Settings that belong together in one card (`surface-2`, `rounded.lg`), the rows apart by a hairline and without boxes of their own. The title is in `heading` style above it. What holds for every row, such as from when a change counts, is said once under the title and is read with each control |
 | Rail | | loading (skeleton cards), scrolled | No scrollbar; arrow buttons appear on pointer hover only, and the edge with more beyond it fades |
 | Dialog | | open | Title, body, actions right-aligned with the primary last; Escape closes unless destructive work is in flight |
 | Toast | info, success, warning, danger | | Icon, text, optional single action |

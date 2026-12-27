@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The log viewer: the newest entries of the log at a level or graver (docs/10, Logs).
 import { useQuery } from '@tanstack/react-query';
-import { useState, type ReactElement } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LogEntry } from '../../api/bindings/LogEntry';
 import type { LogLevel } from '../../api/bindings/LogLevel';
 import { commands } from '../../api/commands';
 import { LoadError } from '../../components/LoadError';
+import { useFocusAfter } from '../../components/useHeldFocus';
+import { useHeldError } from '../../components/useHeldError';
 import { Button } from '../../components/ui/Button';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
 import { Select } from '../../components/ui/Select';
@@ -35,6 +37,7 @@ export function LogDialog({ trigger }: { trigger: ReactElement }) {
   const { t, i18n } = useTranslation(['settings', 'common', 'errors']);
   const [open, setOpen] = useState(false);
   const [level, setLevel] = useState<LogLevel>('info');
+  const [opening, setOpening] = useState(0);
   const log = useQuery({
     queryKey: ['app_read_log', level],
     queryFn: () => commands.app_read_log(level),
@@ -42,6 +45,11 @@ export function LogDialog({ trigger }: { trigger: ReactElement }) {
     // Read anew each time, and not kept.
     gcTime: 0,
   });
+  // What failed at another level, or before the dialog was last opened, says nothing about this.
+  const error = useHeldError(log, `${opening} ${level}`);
+  const closing = useRef<HTMLButtonElement>(null);
+  // Retry goes away with its box once the log could be read.
+  const holding = useFocusAfter(() => closing.current);
   const times = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'medium' });
   const copy = (entries: readonly LogEntry[]) =>
     navigator.clipboard.writeText(asText(entries)).then(
@@ -54,11 +62,14 @@ export function LogDialog({ trigger }: { trigger: ReactElement }) {
       long
       trigger={trigger}
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) setOpening(opening + 1);
+      }}
       title={t('advanced.log.title')}
       actions={
         <>
-          <DialogClose render={<Button />}>{t('common:close')}</DialogClose>
+          <DialogClose render={<Button ref={closing} />}>{t('common:close')}</DialogClose>
           <Button disabled={!log.data?.length} onClick={() => void copy(log.data ?? [])}>
             {t('advanced.log.copy')}
           </Button>
@@ -96,8 +107,10 @@ export function LogDialog({ trigger }: { trigger: ReactElement }) {
               ))}
             </ul>
           )
-        ) : log.isError ? (
-          <LoadError error={log.error} busy={log.isFetching} onAction={() => void log.refetch()} />
+        ) : error ? (
+          <div {...holding}>
+            <LoadError error={error} busy={log.isFetching} onAction={() => void log.refetch()} />
+          </div>
         ) : (
           <Skeleton className="h-64 w-full" />
         )}

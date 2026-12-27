@@ -72,7 +72,7 @@ it('asks where to start an episode that was left in the middle', async () => {
   openApp('/show/1');
 
   await user.click(playButton((await rows())[1]));
-  const dialog = await screen.findByRole('dialog', { name: 'The Lantern Keeper · Episode 2' });
+  const dialog = await screen.findByRole('dialog', { name: 'The Lantern Keeper, episode 2' });
   expect(within(dialog).getByText('Resume from 00:42?')).toBeTruthy();
   await waitFor(() => expect(document.activeElement?.textContent).toBe('Resume'));
   await expectAccessible(dialog);

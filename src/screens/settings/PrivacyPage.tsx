@@ -4,6 +4,7 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ClearDialog } from '../history/ClearDialog';
+import { SettingGroup } from '../../components/SettingGroup';
 import { SettingRow } from '../../components/SettingRow';
 import { useContactedRows } from './contacted';
 
@@ -13,42 +14,44 @@ export function PrivacyPage() {
   const rows = useContactedRows();
   return (
     <>
-      <p className="text-text-secondary">{t('privacy.intro')}</p>
-      <div className="overflow-hidden rounded-lg bg-surface-2 light:border light:border-border">
-        <table className="w-full table-fixed text-start wrap-anywhere">
-          <caption className="sr-only">{t('privacy.table')}</caption>
-          <thead>
-            <tr className="text-label text-text-secondary">
-              <th scope="col" className="w-2/5 p-3 text-start">
-                {t('privacy.columns.host')}
-              </th>
-              <th scope="col" className="p-3 text-start">
-                {t('privacy.columns.when')}
-              </th>
-              <th scope="col" className="p-3 text-start">
-                {t('privacy.columns.learns')}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.name ?? row.hosts?.[0]} className="border-t border-border align-top">
-                <th scope="row" className="p-3 text-start text-label">
-                  {row.name}
-                  {row.hosts?.map((host) => (
-                    <span key={host} className="block">
-                      {host}
-                    </span>
-                  ))}
+      <div className="flex flex-col gap-4">
+        <p className="text-text-secondary">{t('privacy.intro')}</p>
+        <div className="overflow-hidden rounded-lg bg-surface-2 light:border light:border-border">
+          <table className="w-full table-fixed text-start wrap-anywhere">
+            <caption className="sr-only">{t('privacy.table')}</caption>
+            <thead>
+              <tr className="text-label text-text-secondary">
+                <th scope="col" className="w-2/5 p-3 text-start">
+                  {t('privacy.columns.host')}
                 </th>
-                <td className="p-3">{row.when}</td>
-                <td className="p-3 text-text-secondary">{row.learns}</td>
+                <th scope="col" className="p-3 text-start">
+                  {t('privacy.columns.when')}
+                </th>
+                <th scope="col" className="p-3 text-start">
+                  {t('privacy.columns.learns')}
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.name ?? row.hosts?.[0]} className="border-t border-border align-top">
+                  <th scope="row" className="p-3 text-start text-label">
+                    {row.name}
+                    {row.hosts?.map((host) => (
+                      <span key={host} className="block">
+                        {host}
+                      </span>
+                    ))}
+                  </th>
+                  <td className="p-3">{row.when}</td>
+                  <td className="p-3 text-text-secondary">{row.learns}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
-      <ul>
+      <SettingGroup>
         <SettingRow label={t('privacy.clear.label')} help={t('privacy.clear.help')}>
           {(tied) => (
             <ClearDialog
@@ -62,7 +65,7 @@ export function PrivacyPage() {
             />
           )}
         </SettingRow>
-      </ul>
+      </SettingGroup>
     </>
   );
 }

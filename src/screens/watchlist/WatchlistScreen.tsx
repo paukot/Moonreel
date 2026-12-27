@@ -175,10 +175,7 @@ export function WatchlistScreen() {
         {counts && (
           <>
             {' '}
-            {/* Muted text is too faint on the current tab's fill. */}
-            <span className="text-numeric text-text-secondary">
-              {new Intl.NumberFormat(i18n.language).format(counts[status])}
-            </span>
+            <span className="ms-2 text-numeric">{new Intl.NumberFormat(i18n.language).format(counts[status])}</span>
           </>
         )}
       </>
@@ -281,13 +278,13 @@ export function WatchlistScreen() {
       <ScreenHeading>{t('nav:watchlist')}</ScreenHeading>
       <Tabs
         label={t('tabs')}
-        variant="pill"
+        variant="segment"
         tabs={tabs}
         value={tab}
         onChange={(next) => useLibraryStore.setState({ tab: next as LibraryStatus })}
       >
         <div className="flex flex-col gap-4 pt-2">
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Menu
               trigger={
                 <Button>
@@ -310,6 +307,7 @@ export function WatchlistScreen() {
             </Menu>
             <Segmented
               label={t('view')}
+              hideLabel
               options={[
                 { value: 'grid', label: t('grid') },
                 { value: 'list', label: t('list') },
@@ -319,7 +317,7 @@ export function WatchlistScreen() {
             />
             <Input
               ref={filterField}
-              className="ms-auto w-64 max-w-full"
+              className="ms-auto max-w-64 min-w-40 flex-1"
               label={t('filter')}
               hideLabel
               placeholder={t('filter')}

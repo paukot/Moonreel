@@ -21,7 +21,7 @@ export function ToolsPage() {
   // A box with Retry goes once what it asked for is there.
   const holding = useFocusAfter(() => check.current);
   const held = (content: ReactNode) => (
-    <div className="contents" {...holding}>
+    <div className="flex flex-col gap-4" {...holding}>
       {content}
     </div>
   );
@@ -32,8 +32,9 @@ export function ToolsPage() {
         <LoadError error={error} busy={tools.isChecking} onAction={() => void tools.checkAgain()} />
       ) : (
         <Waiting on="computer">
-          <Skeleton className="h-32 w-full rounded-lg" />
-          <Skeleton className="h-32 w-full rounded-lg" />
+          {/* The line with "Check again", and the one card of the four rows. */}
+          <Skeleton className="h-9 w-32 self-end rounded-full controller:h-12" />
+          <Skeleton className="h-112 w-full rounded-lg" />
         </Waiting>
       ),
     );

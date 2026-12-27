@@ -150,7 +150,8 @@ const DATA = new Set([
   ...[31, 32, 33, 34].map((id) => homeShowFixture(id).title),
   // The engine: its versions and the programs it uses.
   ...enginePacksFixture.packs.flatMap((pack) => [pack.id, pack.ani_cli_version]),
-  `${engineStatusFixture.shell} · ${engineStatusFixture.curl}`,
+  engineStatusFixture.shell,
+  engineStatusFixture.curl,
   // The programs: their own names, where they are and the command that installs them.
   ...Object.values(TOOL_NAMES),
   ...Object.values(systemCopiesFixture).map((copy) => copy.path),

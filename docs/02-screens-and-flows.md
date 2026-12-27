@@ -88,7 +88,6 @@ used the app before there was a setup is treated the same.
 ```
             ☾ Moonreel
 
-   Watch, track and download anime.
    Moonreel hosts no video. It finds streams with ani-cli, an open-source
    script, from a third-party site.
 
@@ -104,18 +103,27 @@ Continue is disabled until the box is ticked, and records the acceptance
 (`setup_accept_notice`). "What does this mean?" opens the text in
 [13](13-legal-and-distribution.md#in-app-notices).
 
-**2. Tools.** Runs `setup_status()` and lists what Moonreel needs on this OS, one card for
-each row.
+**2. Tools.** Runs `setup_status()` and lists what Moonreel needs on this OS in one card, with a
+row for each kind of tool. A row that is ready says what it found; only a row that is not ready
+is marked, and in it each tool that is there still says that it was found.
 
 ```
    What Moonreel needs
 
-   [ Shell                    Ready     sh, sed, grep, curl found      ]
-   [ Video player             Ready     mpv found                      ]
-   [ Download tools           Missing                                  ]
-   [   yt-dlp   Not found     [ Install (42 MB) ] [ Choose a file… ]   ]
-   [   ffmpeg   Not found     [ Install (55 MB) ] [ Choose a file… ]   ]
-   [ Site protection help     Optional  [ Install (11 MB) ]            ]
+   ┌──────────────────────────────────────────────────────────────────┐
+   │ Shell                                                            │
+   │   sh, sed, grep, curl found                                      │
+   ├──────────────────────────────────────────────────────────────────┤
+   │ Video player                                                     │
+   │   mpv found                                                      │
+   ├──────────────────────────────────────────────────────────────────┤
+   │ Download tools                                          Missing  │
+   │   yt-dlp 2026.12.12 found                    [ Choose a file… ]  │
+   │   ffmpeg   Not found     [ Install (55 MB) ] [ Choose a file… ]  │
+   ├──────────────────────────────────────────────────────────────────┤
+   │ Site protection help                                    Optional │
+   │   curl-impersonate   Not found          [ Install (11 MB) ]      │
+   └──────────────────────────────────────────────────────────────────┘
 
    Next, Moonreel checks that it works: it asks the source for one show.
 
@@ -277,8 +285,8 @@ leads to Home.
 - What is switched on the screen is part of its address, so Back from a show finds the
   list as it was left. A new search starts from the settings again.
 - States: skeleton grid while searching (with "Asking the source…" after 8 s); results;
-  "No results for …" with the suggestions "check spelling", "try the Japanese title",
-  "turn off Exact match"; engine error with the mapped message and Retry.
+  "No results for …" with one sentence of suggestions (check the spelling, try the Japanese
+  title, and, with it on, turn off Exact match); engine error with the mapped message and Retry.
 - A result without an AniList match shows a placeholder poster and the source's title; a
   tentative match shows a small "Check match" mark ([Wrong show?](#wrong-show)).
 - Limited mode (engine in fallback mode) shows the one-line notice from
@@ -387,7 +395,7 @@ The in-window player (`/watch`). External back ends have no screen of their own;
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────────┐
-│ ←  Frieren: Beyond Journey's End · Episode 7                    Play with… ▾  │
+│ ←  Frieren: Beyond Journey's End   Episode 7                    Play with… ▾  │
 │                                                                               │
 │                                                                               │
 │                              (video)                                          │
@@ -435,7 +443,7 @@ The same for every back end, and shown **before** a session starts, on the scree
 Play was pressed:
 
 ```
-  Frieren · Episode 7
+  Frieren, episode 7
   Resume from 12:04?            [ Start over ]   [ Resume ]      (Resume in 10…)
 ```
 
@@ -457,10 +465,10 @@ When an episode plays in an external player there is no player screen. The now-p
 bar at the bottom of the shell is the whole interface, and it has four states:
 
 ```
- starting  │ ◌ Frieren · Episode 7     Finding the episode…                    [ Cancel ]
- playing   │ ▶ Frieren · Episode 7   ────●──────────   ⏮ ⏯ ⏭  12:04 / 23:40   ⋯   ⤢   ■
- launched  │ ▶ Frieren · Episode 7     Playing in VLC                          [ Stop ]
- error     │ ! Frieren · Episode 7     The stream could not be loaded.  [ Retry ] [ Play with… ] [×]
+ starting  │ ◌ Frieren   Episode 7     Finding the episode…                    [ Cancel ]
+ playing   │ ▶ Frieren   Episode 7   ────●──────────   ⏮ ⏯ ⏭  12:04 / 23:40   ⋯   ⤢   ■
+ launched  │ ▶ Frieren   Episode 7     Playing in VLC                          [ Stop ]
+ error     │ ! Frieren   Episode 7     The stream could not be loaded.  [ Retry ] [ Play with… ] [×]
 ```
 
 | State | When | Controls |
@@ -482,22 +490,23 @@ or goes. The auto-next countdown turns the bar into "Next: Episode 8 in 7" [Play
 launch-only player exits without a clear result, the bar asks "Mark Episode 7 as
 watched?" [Yes] [No] for 30 s; the focus goes to the question, not to a button.
 
-During a range the line under the title reads "Episode 4 · range 3–8". Where a stream or a
+During a range the line under the title reads "Episode 4" and, apart from it, "Range 3–8". Where a stream or a
 player failed, "Play with…" offers the other available players.
 
 ## Watchlist
 
 ```
-  Watchlist     [Watching 12] [Planning 31] [Completed 140] [Paused 3] [Dropped 5]
+  Watchlist
+  [ Watching 12 | Planning 31 | Completed 140 | Paused 3 | Dropped 5 ]
 
-  Sort [ Last watched ▾ ]    View [ Grid | List ]              [ Filter by title ]
+  [ Sort: Last watched ▾ ]    [ Grid | List ]                  [ Filter by title ]
 
   ┌────────┐ ┌────────┐ ┌────────┐
   │ poster │ │ poster │ │ poster │
   │▓▓▓▓▓░░░│ │▓▓░░░░░░│ │▓▓▓▓▓▓▓▓│
   └────────┘ └────────┘ └────────┘
   Frieren        Dandadan       Orb
-  7 / 28         3 / 12         15 / 25 · new episode
+  7 / 28         3 / 12         15 / 25  New episode
 ```
 
 - Tabs are the five statuses with counts (F-LIB-1). LB/RB or `Ctrl+Tab` and
@@ -509,8 +518,9 @@ player failed, "Play with…" offers the other available players.
 - The filter keeps the shows of the open tab whose title, in any of its languages,
   contains what was typed, without regard to case or accents. A filter that matches
   nothing says so and offers "Clear filter".
-- Under a card: episodes watched of the total (`?` while unknown), and "new episode" when
-  one came out since the last one was finished. A card opens the show page.
+- Under a card: episodes watched of the total (`?` while unknown), and "New episode" when
+  one came out since the last one was finished. A card opens the show page. The switch between
+  grid and list is named "View" for a screen reader only.
 - Card menu: Play next episode, Open show, Change status, Score and dates…, Remove. "Play
   next episode" is offered only when the source was already seen to have it
   ([07](07-data-and-storage.md#rules-the-schema-cannot-express)).
@@ -535,11 +545,11 @@ Two tabs.
 ```
   Downloads   [Queue 5] [Library]                 [ Pause all ]  [ Clear finished ]
 
-  ≡ Frieren · Episode 8       1080p · sub     ▓▓▓▓▓▓░░░░  61 %   4.2 MB/s   2 min   ⏸ ✕
-  ≡ Frieren · Episode 9       1080p · sub     Finding the episode…                 ⏸ ✕
-  ≡ Frieren · Episode 10      Best · sub      Waiting                              ⏸ ✕
-  ≡ Dandadan · Episode 4      720p · dub      Paused                               ▶ ✕
-  ! Orb · Episode 16          Best · sub      No dub available     [ Retry ] [ Use sub ] ✕
+  ≡ Frieren   Episode 8       1080p  sub      ▓▓▓▓▓▓░░░░  61 %   4.2 MB/s   2 min   ⏸ ✕
+  ≡ Frieren   Episode 9       1080p  sub      Finding the episode…                 ⏸ ✕
+  ≡ Frieren   Episode 10      Best  sub       Waiting                              ⏸ ✕
+  ≡ Dandadan  Episode 4       720p  dub       Paused                               ▶ ✕
+  ! Orb       Episode 16      Best  sub       No dub available     [ Retry ] [ Use sub ] ✕
 ```
 
 - Row states follow [06](06-downloads.md#states): Waiting, Finding the episode,
@@ -549,7 +559,7 @@ Two tabs.
 - `≡` drags to reorder; row menu has Move to top, Move up and Move down, so that nothing needs a
   drag. Keyboard: `Alt+Up`/`Alt+Down`. The drag uses pointer events, not the web view's drag and
   drop, which the host takes for files dropped on the window.
-- Queue-wide: Pause all / Resume all, Clear finished. A queue paused for disk space shows
+- Queue-wide: Pause all / Resume all, and Clear finished while something has finished. A queue paused for disk space shows
   a banner row with the free space, [Open settings] and [Resume].
 - Cancel asks first only when something has been downloaded that would be lost. [Replace]
   always asks, and says that the file is overwritten for good where there is no trash.
@@ -560,10 +570,10 @@ Two tabs.
 **Library** (`/downloads/library`, F-DL-7)
 
 ```
-  Frieren: Beyond Journey's End                      8 episodes · 4.6 GB    [ ⋯ ]
-     1  1080p · sub · subtitles embedded   580 MB                    ▶  📁  🗑
+  Frieren: Beyond Journey's End                      8 episodes   4.6 GB    [ ⋯ ]
+     1  1080p  sub  subtitles embedded     580 MB                    ▶  📁  🗑
      2  …
-  Dandadan                                           3 episodes · 1.1 GB    [ ⋯ ]
+  Dandadan                                           3 episodes   1.1 GB    [ ⋯ ]
 ```
 
 - Grouped by show, the one with the newest file first, collapsed by default beyond the first
@@ -573,13 +583,13 @@ Two tabs.
 - Per file: play (offline), reveal in file manager, delete (with confirmation). Per show:
   Play next unwatched, Delete all, Open show.
 - Missing files are greyed with "File not found" and [Remove from list].
-- Footer: total size, the download folder path with [Change…], [Rescan] and
-  [Clean up missing].
+- Footer: total size, the download folder path with [Change…], [Rescan] and, while a file is
+  missing, [Clean up missing].
 
 ### Download dialog
 
 ```
-  Download · Frieren: Beyond Journey's End
+  Download Frieren: Beyond Journey's End
 
   Episodes   ( ) Episode 8
              ( ) Selected (3)
@@ -591,7 +601,7 @@ Two tabs.
   Quality    [ Best ▾ ]
   Subtitles  [ Inside the video file ▾ ]
 
-  21 episodes · about 12 GB · 148 GB free in /home/…/Videos/Moonreel
+  21 episodes, about 12 GB. 148 GB free in /home/…/Videos/Moonreel.
 
                                                   [ Cancel ]  [ Download 21 ]
 ```
@@ -612,15 +622,15 @@ Two tabs.
   History                                         [ Clear… ]
 
   Today
-    21:40   Frieren · Episode 7          24 min     in-window        ▶
-    20:10   Dandadan · Episode 3         12 min     mpv              ▶
+    21:40   Frieren   Episode 7                              24 min   ▶
+    20:10   Dandadan  Episode 3                              12 min   ▶
   Yesterday
     …
 ```
 
 - Grouped by day in the computer's time zone, newest first, infinite scroll (F-LIB-3).
-  One row per sitting (`history_events`): time, show and episode, how long it ran, and the
-  player, or "Unknown player" for an imported sitting that names none.
+  One row per sitting (`history_events`): time, show and episode, and how long it ran. The
+  player is not named.
 - Row action: play again (resumes, in the version of that sitting; one stored before the
   version was kept uses that of the episode's resume position, else the preferred one); row
   menu: Open show, Remove from history. Removing a row keeps what was watched of the episode.
@@ -633,9 +643,13 @@ Two tabs.
 
 ## Settings
 
-Left column of pages, content on the right. Every setting, its default and range:
+Left column of pages in four groups (App: General, Notifications. Watching: Playback,
+Players. Library: Library, Downloads. System: Engine, Tools, Privacy, Advanced, About),
+content on the right: one card for each group of settings, its rows apart by a hairline.
+What takes something away stands last on Advanced. Every setting, its default and range:
 [09-settings.md](09-settings.md). Changes apply at once; there is no Save button. A
-setting that needs a restart says so beside it.
+setting that needs a restart says so beside it, and where that holds for a whole group, once
+for the group.
 
 | Page | Contents |
 |---|---|
@@ -653,8 +667,8 @@ setting that needs a restart says so beside it.
 | About | Version and install kind ([11](11-platforms-and-packaging.md#install-kinds)), "What's new" in a dialog ([12](12-updates.md#changelog)), "Updates": what the last check found and what can be done about it, or that a new version is installed and waits for a restart, "Check now", auto-check and channel ([09](09-settings.md#updates), [12](12-updates.md#the-app)); in a build that looks for no new version only that, with the page of the releases, the licences of Moonreel and of what it carries, the source (the tag of this version in a published build, else the repository), the notices from [13](13-legal-and-distribution.md), where to report a problem and under which rules. Opening it contacts nobody |
 
 A page, and a setting on it, is listed once it has something to show or to change; an
-address that names no page shows the first one. A setting that takes effect later says when
-beside it. "Reset this page" is on the pages with settings. The Library page's actions:
+address that names no page shows the first one. A setting that takes effect later says when:
+beside it, or once above its group. "Reset this page" is on the pages with settings. The Library page's actions:
 
 - **Import history…** opens a dialog with the preview of
   [07](07-data-and-storage.md#ani-cli-history-g7): where the file is, what will be added,
@@ -679,13 +693,15 @@ beside it. "Reset this page" is on the pages with settings. The Library page's a
      ani-cli   5.2.4
      Package   5.2.4-miruro-1
      Mode      Full
-     Uses      /bin/sh · /usr/bin/curl
+     Uses      /bin/sh  /usr/bin/curl
      Site protection help   Not installed   Open Tools
      [ Test now ]
 
   Updates
      Install engine updates automatically                              [x]
-     Last checked 3 hours ago · Up to date              [ Check now ]
+     Last checked 3 hours ago
+     Up to date
+     [ Check now ]
 
   Newest ani-cli
      Gets the newest version straight from its authors, before anyone has
@@ -693,7 +709,7 @@ beside it. "Reset this page" is on the pages with settings. The Library page's a
      [ Try newest ani-cli (untested) ]
 
   Versions
-     5.2.4-miruro-1    ✓ In use     Checked for Moonreel · Test passed
+     5.2.4-miruro-1    In use     Checked for Moonreel     Test passed
      5.2.3-hianime-2                Checked for Moonreel       [ Use ]  [ Remove ]
 ```
 
@@ -745,7 +761,7 @@ itself, and not on this page.
 **First sync dialog**
 
 ```
-  Connect AniList · signed in as moonwatcher
+  Connect AniList                signed in as moonwatcher
 
      In Moonreel only            4 shows     → will be added to AniList
      On AniList only           212 shows     → will be added to Moonreel
@@ -762,7 +778,7 @@ itself, and not on this page.
 **Conflict dialog** (from the banner, the sync popover or Settings → Trackers)
 
 ```
-  Frieren: Beyond Journey's End · AniList
+  Frieren: Beyond Journey's End          AniList
 
                      Moonreel              AniList
      Status          Watching              Completed

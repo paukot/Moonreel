@@ -152,13 +152,9 @@ export function QueueTab() {
             <Button ref={toggle} onClick={() => send('all', queue.paused ? 'resume' : 'pause')}>
               {t(queue.paused ? 'queue.resume_all' : 'queue.pause_all')}
             </Button>
-            <Button
-              disabled={queue.completed === 0}
-              focusableWhenDisabled
-              onClick={() => send('all', 'clear_finished')}
-            >
-              {t('queue.clear_finished')}
-            </Button>
+            {queue.completed > 0 && (
+              <Button onClick={() => send('all', 'clear_finished')}>{t('queue.clear_finished')}</Button>
+            )}
           </div>
           <p id="downloads-move-hint" className="sr-only">
             {t('queue.move_hint')}

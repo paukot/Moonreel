@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { commands } from '../../api/commands';
+import { SettingGroup } from '../../components/SettingGroup';
 import { SettingRow } from '../../components/SettingRow';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -136,54 +137,62 @@ export function DownloadsPage() {
   const { t } = useTranslation(['settings', 'downloads']);
 
   return (
-    <ul className="flex flex-col gap-2">
-      <FolderRow setting="downloads.folder" />
-      <FolderRow setting="downloads.temp_dir" />
-      <TemplateRow />
-      <SelectRow
-        setting="downloads.quality"
-        label={t('playback.quality.label')}
-        options={['best', ...QUALITY_HEIGHTS, 'worst'].map((value) => ({ value, label: qualityName(value) }))}
-      />
-      <SelectRow
-        setting="downloads.subtitles"
-        label={t('downloads:dialog.subtitles')}
-        options={[
-          { value: 'embed', label: t('downloads:subtitle_choice.embed') },
-          { value: 'sidecar', label: t('downloads:subtitle_choice.sidecar') },
-          { value: 'none', label: t('downloads:subtitle_choice.none') },
-        ]}
-      />
-      <SelectRow setting="downloads.parallel" label={t('downloads.parallel')} options={counted(1, 4)} />
-      <SelectRow setting="downloads.fragments" label={t('downloads.fragments')} options={counted(1, 16)} />
-      <NumberRow
-        setting="downloads.speed_limit"
-        label={t('downloads.speed.label')}
-        help={t('downloads.speed.help')}
-        refusal={t('downloads.speed.refused')}
-      />
-      <NumberRow
-        setting="downloads.min_free_space"
-        label={t('downloads.free.label')}
-        help={t('downloads.free.help')}
-        max={100}
-        refusal={t('downloads.free.refused')}
-      />
-      <SelectRow setting="downloads.retries" label={t('downloads.retries')} options={counted(0, 10)} />
-      <SelectRow
-        setting="downloads.on_close"
-        label={t('downloads.close.label')}
-        options={[
-          { value: 'ask', label: t('downloads.close.ask') },
-          { value: 'continue', label: t('downloads.close.continue') },
-          { value: 'pause', label: t('downloads.close.pause') },
-        ]}
-      />
-      <SwitchRow
-        setting="downloads.prevent_sleep"
-        label={t('downloads.awake.label')}
-        help={t('downloads.awake.help')}
-      />
-    </ul>
+    <>
+      <SettingGroup title={t('downloads.files')}>
+        <FolderRow setting="downloads.folder" />
+        <FolderRow setting="downloads.temp_dir" />
+        <TemplateRow />
+      </SettingGroup>
+      <SettingGroup title={t('downloads.video')}>
+        <SelectRow
+          setting="downloads.quality"
+          label={t('playback.quality.label')}
+          options={['best', ...QUALITY_HEIGHTS, 'worst'].map((value) => ({ value, label: qualityName(value) }))}
+        />
+        <SelectRow
+          setting="downloads.subtitles"
+          label={t('downloads:dialog.subtitles')}
+          options={[
+            { value: 'embed', label: t('downloads:subtitle_choice.embed') },
+            { value: 'sidecar', label: t('downloads:subtitle_choice.sidecar') },
+            { value: 'none', label: t('downloads:subtitle_choice.none') },
+          ]}
+        />
+      </SettingGroup>
+      <SettingGroup title={t('downloads.queue')}>
+        <SelectRow setting="downloads.parallel" label={t('downloads.parallel')} options={counted(1, 4)} />
+        <SelectRow setting="downloads.fragments" label={t('downloads.fragments')} options={counted(1, 16)} />
+        <NumberRow
+          setting="downloads.speed_limit"
+          label={t('downloads.speed.label')}
+          help={t('downloads.speed.help')}
+          refusal={t('downloads.speed.refused')}
+        />
+        <NumberRow
+          setting="downloads.min_free_space"
+          label={t('downloads.free.label')}
+          help={t('downloads.free.help')}
+          max={100}
+          refusal={t('downloads.free.refused')}
+        />
+        <SelectRow setting="downloads.retries" label={t('downloads.retries')} options={counted(0, 10)} />
+      </SettingGroup>
+      <SettingGroup title={t('downloads.running')}>
+        <SelectRow
+          setting="downloads.on_close"
+          label={t('downloads.close.label')}
+          options={[
+            { value: 'ask', label: t('downloads.close.ask') },
+            { value: 'continue', label: t('downloads.close.continue') },
+            { value: 'pause', label: t('downloads.close.pause') },
+          ]}
+        />
+        <SwitchRow
+          setting="downloads.prevent_sleep"
+          label={t('downloads.awake.label')}
+          help={t('downloads.awake.help')}
+        />
+      </SettingGroup>
+    </>
   );
 }

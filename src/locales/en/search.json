@@ -8,11 +8,8 @@
   "count_one": "{{count}} result",
   "count_other": "{{count}} results",
   "none": "No results for “{{query}}”.",
-  "hint": {
-    "spelling": "Check the spelling.",
-    "japanese": "Try the Japanese title.",
-    "exact": "Turn off Exact match."
-  },
+  "hint": "Check the spelling or try the Japanese title.",
+  "hint_exact": "Check the spelling, try the Japanese title, or turn off Exact match.",
   "recent": "Recent searches",
   "forget": "Remove “{{query}}” from recent searches",
   "clear_all": "Clear all",

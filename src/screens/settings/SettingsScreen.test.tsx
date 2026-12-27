@@ -4,8 +4,11 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../../api/mocks';
+import { enginePacksFixture, engineStatusFixture } from '../../api/mocks/engine';
 import { anicliFixture } from '../../api/mocks/library';
+import { backendsFixture } from '../../api/mocks/player';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
+import { settingsFixture } from '../../api/mocks/settings';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 import { pressAndFail, unreadable } from '../../test/retry';
@@ -43,6 +46,16 @@ it('names the settings, the page that is open and its three actions', async () =
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Settings');
   const pages = screen.getByRole('navigation', { name: 'Settings pages' });
   expect(within(pages).getByRole('link', { name: 'Library' }).getAttribute('aria-current')).toBe('page');
+  // The pages are in groups, each named by the word above it.
+  for (const [group, first] of [
+    ['App', 'General'],
+    ['Watching', 'Playback'],
+    ['Library', 'Library'],
+    ['System', 'Engine'],
+  ]) {
+    const list = within(pages).getByRole('list', { name: group });
+    expect(within(list).getAllByRole('link')[0].textContent).toBe(first);
+  }
   const bar = screen.getByRole('navigation', { name: 'Main' });
   expect(within(bar).getByRole('link', { name: 'Settings' }).getAttribute('aria-current')).toBe('page');
   for (const name of ['Import history…', 'Export…', 'Import…']) screen.getByRole('button', { name });
@@ -311,4 +324,23 @@ it.each([
   // A toast that is announced is in the page twice.
   await screen.findAllByText(title);
   await screen.findAllByText(message);
+});
+
+it.each([
+  ['the settings', '/settings/general', 'settings_get_all', () => settingsFixture],
+  ['the players', '/settings/players', 'player_list_backends', () => backendsFixture],
+  ['the engine versions', '/settings/engine', 'engine_packs', () => enginePacksFixture],
+  ['the engine status', '/settings/engine', 'engine_status', () => engineStatusFixture],
+])('puts the focus on the title of the page once Retry has read %s', async (_, path, command, value) => {
+  const read = unreadable();
+  open(undefined, { [command]: read.answer }, path);
+  const user = userEvent.setup();
+
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  await pressAndFail(user, read);
+  read.recover(value);
+  await user.click(retry);
+
+  await waitFor(() => expect(retry.isConnected).toBe(false));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2 })));
 });

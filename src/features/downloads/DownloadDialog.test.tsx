@@ -17,7 +17,7 @@ afterEach(() => {
   useDownloadDialog.setState({ asked: undefined, open: false });
 });
 
-const NAME = 'Download · The Lantern Keeper';
+const NAME = 'Download The Lantern Keeper';
 
 /** The show page's own button, with what the mocks are to answer. */
 async function openDialog(answers: Answers, setup?: SetupScene) {
@@ -210,7 +210,7 @@ it('sums up the choice in one line', async () => {
   const open = await openDialog(downloadsMock([], { files: [] }));
 
   expect(
-    await open.within.findByText('3 episodes · about 1.8 GB · 148 GB free in /home/user/Videos/Moonreel'),
+    await open.within.findByText('3 episodes, about 1.8 GB. 148 GB free in /home/user/Videos/Moonreel.'),
   ).toBeTruthy();
 });
 
@@ -218,7 +218,7 @@ it('names no folder for the free space where part files have one of their own', 
   const settings_get_all = () => ({ ...settingsFixture, 'downloads.temp_dir': '/mnt/small' });
   const open = await openDialog({ ...downloadsMock([], { files: [] }), settings_get_all });
 
-  expect(await open.within.findByText('3 episodes · about 1.8 GB · 148 GB free')).toBeTruthy();
+  expect(await open.within.findByText('3 episodes, about 1.8 GB. 148 GB free.')).toBeTruthy();
 });
 
 it.each(['downloads_files', 'downloads_list'] as const)('says that %s failed, and asks again', async (command) => {

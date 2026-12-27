@@ -558,7 +558,7 @@ it('gives the focus back to the card whose download question is closed', async (
   first.focus();
   await user.keyboard('{Shift>}{F10}{/Shift}');
   await user.click(await screen.findByRole('menuitem', { name: 'Download…' }));
-  const dialog = await screen.findByRole('dialog', { name: `Download · ${second.name}` });
+  const dialog = await screen.findByRole('dialog', { name: `Download ${second.name}` });
   await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

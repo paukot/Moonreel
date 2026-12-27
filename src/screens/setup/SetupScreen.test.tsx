@@ -370,6 +370,21 @@ it('names Install missing by what it installs while that runs, as the one gold b
   expect(button('Continue').className).not.toContain('bg-accent');
 });
 
+it('says in step 2 which tool of a row is there while another is missing', async () => {
+  const system = { ...systemCopiesFixture };
+  delete system.ffmpeg;
+  const { user } = open([], {}, { system });
+
+  await toTools(user);
+
+  const row = screen.getByRole('heading', { level: 2, name: 'Download tools' }).closest('li') as HTMLElement;
+  expect(within(row).getByText('Missing')).toBeTruthy();
+  expect(within(row).getByText('yt-dlp 2026.12.12 found')).toBeTruthy();
+  expect(within(row).getByText('Not found')).toBeTruthy();
+  // The buttons are still named by the program alone.
+  expect(within(row).getByRole('button', { name: 'Choose a file… yt-dlp' })).toBeTruthy();
+});
+
 const playerRow = () => screen.getByRole('heading', { level: 2, name: 'Video player' }).closest('li') as HTMLElement;
 
 it('takes Syncplay alone for no player, since it plays through mpv or VLC', async () => {

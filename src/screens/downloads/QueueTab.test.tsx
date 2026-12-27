@@ -283,8 +283,9 @@ it('clears the finished jobs, where there are any', async () => {
 
   await waitFor(async () => expect(await rows()).toHaveLength(1));
   expect(sent()).toEqual([['all', 'clear_finished']]);
-  // It has nothing left to do, and still holds the focus it was pressed with.
-  expect(screen.getByRole('button', { name: 'Clear finished' }).hasAttribute('disabled')).toBe(false);
+  // Nothing is left for it to do: it goes, and the switch beside it has the focus.
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Clear finished' })).toBeNull());
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Pause all' }));
 });
 
 it('says how much room is missing, and offers to go on', async () => {

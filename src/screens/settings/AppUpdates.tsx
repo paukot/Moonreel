@@ -7,6 +7,7 @@ import type { AppUpdate } from '../../api/bindings/AppUpdate';
 import type { InstallKind } from '../../api/bindings/InstallKind';
 import { commands } from '../../api/commands';
 import { PageButton } from '../../components/PageButton';
+import { SettingGroup } from '../../components/SettingGroup';
 import { Button } from '../../components/ui/Button';
 import { useFocusAfter } from '../../components/useHeldFocus';
 import { toastError } from '../../features/engine/queries';
@@ -48,17 +49,20 @@ export function AppUpdates({ update, kind, repository }: AppUpdatesProps) {
   return (
     <>
       <Status update={update} kind={kind} />
-      <ul className="flex flex-col gap-2">
-        <SwitchRow setting="updates.app_auto_check" label={t('about.updates.auto')} />
-        <SelectRow
-          setting="updates.channel"
-          label={t('about.updates.channel.label')}
-          options={[
-            { value: 'stable', label: t('about.updates.channel.stable') },
-            { value: 'beta', label: t('about.updates.channel.beta') },
-          ]}
-        />
-      </ul>
+      {/* As wide as the card can be: the section holds its parts at their own width. */}
+      <div className="self-stretch">
+        <SettingGroup>
+          <SwitchRow setting="updates.app_auto_check" label={t('about.updates.auto')} />
+          <SelectRow
+            setting="updates.channel"
+            label={t('about.updates.channel.label')}
+            options={[
+              { value: 'stable', label: t('about.updates.channel.stable') },
+              { value: 'beta', label: t('about.updates.channel.beta') },
+            ]}
+          />
+        </SettingGroup>
+      </div>
     </>
   );
 }
