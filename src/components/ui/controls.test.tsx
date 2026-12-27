@@ -2,6 +2,7 @@
 // The primitives that hold a value or open something.
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { layerIsOpen } from '../../app/useShortcuts';
 import { expectAccessible } from '../../test/axe';
@@ -9,6 +10,7 @@ import { Button } from './Button';
 import { Checkbox } from './Checkbox';
 import { Popover } from './Popover';
 import { RadioGroup } from './RadioGroup';
+import { Segmented } from './Segmented';
 import { Select } from './Select';
 import { Slider } from './Slider';
 import { Switch } from './Switch';
@@ -53,6 +55,39 @@ it.each([false, true])('names a group of radios, its label hidden: %s', async (h
   await user.click(screen.getByRole('radio', { name: 'Dub' }));
 
   expect(onChange).toHaveBeenCalledWith('dub');
+  await expectAccessible();
+});
+
+function Version() {
+  const [value, setValue] = useState('sub');
+  return (
+    <Segmented
+      label="Version"
+      options={[
+        { value: 'sub', label: 'Sub' },
+        { value: 'dub', label: 'Dub' },
+      ]}
+      value={value}
+      onChange={setValue}
+    />
+  );
+}
+
+it('switches between its choices with a press and with the arrow keys', async () => {
+  const user = userEvent.setup();
+  render(<Version />);
+  const radio = (name: string) => screen.getByRole('radio', { name });
+  const checked = (name: string) => radio(name).getAttribute('aria-checked');
+
+  expect(screen.getByRole('radiogroup', { name: 'Version' })).toBeTruthy();
+  await user.tab();
+  expect(document.activeElement).toBe(radio('Sub'));
+  await user.keyboard('{ArrowRight}');
+  await waitFor(() => expect(checked('Dub')).toBe('true'));
+  await user.click(radio('Sub'));
+
+  expect(checked('Sub')).toBe('true');
+  expect(checked('Dub')).toBe('false');
   await expectAccessible();
 });
 

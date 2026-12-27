@@ -19,7 +19,7 @@ import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Input } from '../../components/ui/Input';
 import { Menu, MenuRadioGroup, MenuRadioItem } from '../../components/ui/Menu';
-import { RadioGroup } from '../../components/ui/RadioGroup';
+import { Segmented } from '../../components/ui/Segmented';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { Tabs } from '../../components/ui/Tabs';
 import { useHeldFocus } from '../../components/useHeldFocus';
@@ -313,7 +313,7 @@ export function WatchlistScreen() {
                 ))}
               </MenuRadioGroup>
             </Menu>
-            <RadioGroup
+            <Segmented
               label={t('view')}
               options={[
                 { value: 'grid', label: t('grid') },

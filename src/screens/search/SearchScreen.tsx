@@ -25,7 +25,7 @@ import { Banner } from '../../components/ui/Banner';
 import { Button } from '../../components/ui/Button';
 import { Checkbox } from '../../components/ui/Checkbox';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { RadioGroup } from '../../components/ui/RadioGroup';
+import { Segmented } from '../../components/ui/Segmented';
 import { showToast } from '../../components/ui/toasts';
 import { VirtualRows } from '../../components/VirtualRows';
 import { Waiting } from '../../components/Waiting';
@@ -148,7 +148,7 @@ function Results({
         <ScreenHeading>{t('results_for', { query })}</ScreenHeading>
         <div className="flex flex-wrap items-center gap-4">
           {perMode && (
-            <RadioGroup
+            <Segmented
               label={t('show:version')}
               hideLabel
               options={[

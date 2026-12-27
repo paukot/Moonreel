@@ -34,7 +34,7 @@ import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { IconButton } from '../../components/ui/IconButton';
 import { Menu, MenuItem } from '../../components/ui/Menu';
-import { RadioGroup } from '../../components/ui/RadioGroup';
+import { Segmented } from '../../components/ui/Segmented';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { showToast } from '../../components/ui/toasts';
 import { Waiting } from '../../components/Waiting';
@@ -358,7 +358,7 @@ function Show({ show }: { show: WantedShow }) {
         ref={list}
         show={id}
         version={
-          <RadioGroup
+          <Segmented
             label={t('version')}
             hideLabel
             options={[

@@ -37,6 +37,7 @@ export function DownloadsScreen() {
       <ScreenHeading>{t('nav:downloads')}</ScreenHeading>
       <Tabs
         label={t('tabs.label')}
+        variant="segment"
         value={tab}
         onChange={(next) =>
           // The focus stays on the tab, and Back leaves the screen.
@@ -46,13 +47,7 @@ export function DownloadsScreen() {
           {
             value: 'queue',
             id: 'downloads-queue',
-            label: unfinished ? (
-              <>
-                {t('tabs.queue')} <span className="text-text-muted">{count(unfinished)}</span>
-              </>
-            ) : (
-              t('tabs.queue')
-            ),
+            label: unfinished ? `${t('tabs.queue')} ${count(unfinished)}` : t('tabs.queue'),
           },
           { value: 'library', id: 'downloads-library', label: t('tabs.library') },
         ]}

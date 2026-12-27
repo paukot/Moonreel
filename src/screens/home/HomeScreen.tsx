@@ -108,7 +108,13 @@ export function HomeScreen() {
           keyOf={byId}
           empty={day === 'all' ? undefined : t('nothing_airs', { day: weekday(Number(day), 'long', i18n.language) })}
           frame={(row) => (
-            <Tabs label={t('day')} tabs={tabs} value={day} onChange={(next) => useHomeStore.setState({ day: next })}>
+            <Tabs
+              label={t('day')}
+              variant="segment"
+              tabs={tabs}
+              value={day}
+              onChange={(next) => useHomeStore.setState({ day: next })}
+            >
               <div className="pt-2">{row}</div>
             </Tabs>
           )}

@@ -17,7 +17,7 @@ live in the translation files ([14](14-i18n-and-accessibility.md)).
 - **Loading** is shown with skeleton shapes in the layout of the real content, never a
   full-screen spinner. Anything that takes over 400 ms shows a skeleton; anything that
   takes over 8 s adds a line of text saying what is being waited for.
-- **Sketch notation:** `[Button]`, `(•) radio`, `[x] checkbox`, `▸` focus, `░` skeleton,
+- **Sketch notation:** `[Button]`, `[ A | B ]` switch, `(•) radio`, `[x] checkbox`, `▸` focus, `░` skeleton,
   `…` truncated text.
 
 ## Routes
@@ -257,7 +257,7 @@ leads to Home.
 ├───────────────────────────────────────────────────────────────────────────────┤
 │ Synopsis (3 lines)                                              [ Show more ] │
 ├───────────────────────────────────────────────────────────────────────────────┤
-│ Episodes   (•) Sub ( ) Dub        [ Select ]            28 available   ⟳      │
+│ Episodes   [ Sub | Dub ]          [ Select ]            28 available   ⟳      │
 │  ✓  1                                                              ↓          │
 │  ✓  2                                                                         │
 │  …                                                                            │
@@ -536,7 +536,7 @@ Two tabs.
              ( ) All (28)
              (•) All unwatched (21)
 
-  Version    (•) Sub  ( ) Dub
+  Version    [ Sub | Dub ]
   Quality    [ Best ▾ ]
   Subtitles  [ Inside the video file ▾ ]
 
