@@ -57,6 +57,7 @@ describe('checkContrast', () => {
     ['| `glow` on `canvas` | 21.0 | AAA |', 'no colour token glow'],
     ['| `text` on `canvas` | 21.0 | Fine |', 'unknown level'],
     ['| `text` on `tint` | 1.0 | AAA |', 'needs "over"'],
+    ['| `text` on `canvas` over `tint` | 21.0 | AAA |', 'see-through itself'],
   ])('refuses a row it cannot check: %s', (row, problem) => {
     expect(checkContrast(design(row))[0]).toContain(problem);
   });
