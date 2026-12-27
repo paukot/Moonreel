@@ -24,6 +24,10 @@ pub(crate) struct Active {
     pub pack: Pack,
     pub trust: Trust,
     pub mode: EngineMode,
+    /// The mode is not the pack's own: see [`EngineParts::force_fallback`].
+    ///
+    /// [`EngineParts::force_fallback`]: crate::service::EngineParts::force_fallback
+    pub forced: bool,
     pub mode_scope: ModeScope,
     pub user_agent: Option<String>,
 }
@@ -129,6 +133,7 @@ pub(crate) async fn prepare(
     pack: Pack,
     trust: Trust,
     launcher: Option<Launcher>,
+    force_fallback: bool,
 ) -> Active {
     let marked = or_default(database.pack(&pack.info.id).await)
         // The mark belongs to these two files. With others the test runs again.
@@ -137,8 +142,10 @@ pub(crate) async fn prepare(
                 && row.ani_cli_sha256 == pack.info.ani_cli_sha256
                 && row.bridge_sha256 == pack.info.bridge_sha256
         });
+    let is_limited = marked || pack.bridge().is_none();
     let mut active = Active {
-        mode: if marked || pack.bridge().is_none() {
+        forced: force_fallback && !is_limited,
+        mode: if is_limited || force_fallback {
             EngineMode::Fallback
         } else {
             EngineMode::Bridge
@@ -183,6 +190,7 @@ pub(crate) async fn activate(database: &Database, mut active: Active) -> Active 
     if or_default(database.activate_pack(&row(&active)).await) {
         // An operation may have found the mismatch while the self-test ran.
         active.mode = EngineMode::Fallback;
+        active.forced = false;
     }
     tracing::info!(pack = %active.pack.info.id, mode = ?active.mode, "engine ready");
     active
@@ -207,7 +215,8 @@ fn row(active: &Active) -> PackRow {
         bridge_protocol: info.bridge_protocol,
         bridge_sha256: info.bridge_sha256.clone(),
         origin: info.origin.name().into(),
-        fallback_only: active.mode == EngineMode::Fallback,
+        // What was forced on this run must not stay with the pack.
+        fallback_only: active.mode == EngineMode::Fallback && !active.forced,
         mode_scope: info
             .bridge_sha256
             .as_ref()

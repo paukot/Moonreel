@@ -9,9 +9,25 @@ use super::{Overrides, read};
 #[cfg(not(feature = "e2e"))]
 #[test]
 fn a_normal_build_does_not_even_read_the_test_variables() {
-    let overrides = read(|name| -> Option<OsString> { panic!("{name} was read") });
+    let overrides = read(|name| -> Option<OsString> {
+        assert!(
+            cfg!(debug_assertions) && name == "MOONREEL_FORCE_FALLBACK",
+            "{name} was read"
+        );
+        None
+    });
 
     assert_eq!(overrides, Overrides::default());
+}
+
+#[cfg(any(debug_assertions, feature = "e2e"))]
+#[test]
+fn fallback_mode_is_forced_by_a_one_and_nothing_else() {
+    for (value, forced) in [("1", true), ("0", false), ("", false), ("true", false)] {
+        let overrides = read(|name| (name == "MOONREEL_FORCE_FALLBACK").then(|| value.into()));
+
+        assert_eq!(overrides.force_fallback, forced, "{value:?}");
+    }
 }
 
 #[cfg(feature = "e2e")]

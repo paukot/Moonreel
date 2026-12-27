@@ -73,6 +73,7 @@ async fn engine(
         bundled: pack.bundled.clone(),
         listed: pack.listed.clone(),
         shows: Arc::new(NoCatalog),
+        force_fallback: false,
     })
     .await;
     // The engine takes the bundled pack where another one cannot be used.

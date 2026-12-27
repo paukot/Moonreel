@@ -404,6 +404,10 @@ impl Fixture {
     }
 
     async fn start_with(&self, listed: PackList) -> EngineService {
+        self.start_as(listed, false).await
+    }
+
+    async fn start_as(&self, listed: PackList, force_fallback: bool) -> EngineService {
         // A shell that is never run: the fake source answers instead.
         let sh = self.path("sh");
         fs::write(&sh, "").unwrap();
@@ -428,6 +432,7 @@ impl Fixture {
             bundled: self.bundled.clone(),
             listed,
             shows: self.shows.clone(),
+            force_fallback,
         })
         .await
     }
@@ -989,6 +994,20 @@ async fn a_bridge_that_does_not_fit_switches_the_pack_once_and_for_good() {
     fixture.bundled.bridge.sha256 = hash(bridge);
     fixture.write_resource(SCRIPT, bridge);
     fixture.site().bridge_fits = true;
+    let engine = fixture.start().await;
+    assert_eq!(engine.status().mode, Some(EngineMode::Bridge));
+}
+
+#[tokio::test]
+async fn fallback_mode_can_be_forced_for_one_run() {
+    let fixture = Fixture::new().await;
+    fixture.source.started();
+
+    let engine = fixture.start_as(PackList::default(), true).await;
+    assert_eq!(engine.status().mode, Some(EngineMode::Fallback));
+    engine.search("show", SUB).await.unwrap();
+    assert_eq!(fixture.source.started(), ["fallback show"]);
+
     let engine = fixture.start().await;
     assert_eq!(engine.status().mode, Some(EngineMode::Bridge));
 }

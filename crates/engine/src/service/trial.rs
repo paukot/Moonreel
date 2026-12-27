@@ -74,7 +74,8 @@ impl EngineService {
     async fn open(&self, id: &str) -> Result<Active, EngineError> {
         let (pack, trust) = select::open(self.sources(&self.listed()), id).await?;
         let launcher = self.launcher(&trust, false).await?;
-        Ok(select::prepare(&self.parts.database, pack, trust, Some(launcher)).await)
+        let forced = self.parts.force_fallback;
+        Ok(select::prepare(&self.parts.database, pack, trust, Some(launcher), forced).await)
     }
 }
 

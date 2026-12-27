@@ -56,6 +56,8 @@ pub struct EngineParts {
     /// What else it may run, see [`EngineService::set_list`].
     pub listed: PackList,
     pub shows: Arc<dyn Shows>,
+    /// Runs every pack in fallback mode, to try that mode with a bridge that fits.
+    pub force_fallback: bool,
 }
 
 pub struct EngineService {
@@ -179,7 +181,8 @@ impl EngineService {
     async fn activate(&self, pack: Pack, trust: Trust) {
         let database = &self.parts.database;
         let launcher = self.launcher(&trust, true).await.ok();
-        let active = select::prepare(database, pack, trust, launcher).await;
+        let active =
+            select::prepare(database, pack, trust, launcher, self.parts.force_fallback).await;
         let active = select::activate(database, active).await;
         self.replace_active(Ok(Arc::new(active))).await;
     }
