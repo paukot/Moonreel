@@ -90,11 +90,11 @@ export function FileRow({
   const { t } = useTranslation(['downloads', 'show', 'settings']);
   const client = useQueryClient();
   const { id, anilist_id, title, episode, mode, incomplete } = file;
-  const named = { title, episode };
+  const named = { title, episode, version: t(`show:${mode}`) };
   const facts = [
     t('row.episode', { episode }),
     file.quality,
-    t(mode === 'sub' ? 'show:sub' : 'show:dub'),
+    named.version,
     t(SUBTITLES[file.subtitles]),
     byteSize(file.size_bytes),
   ];

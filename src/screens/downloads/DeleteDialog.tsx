@@ -44,7 +44,7 @@ export function DeleteDialog({
   onOpenChange: (open: boolean) => void;
   returnFocus: () => HTMLElement | null;
 }) {
-  const { t } = useTranslation(['downloads', 'common']);
+  const { t } = useTranslation(['downloads', 'common', 'show']);
   const [busy, setBusy] = useState(false);
   // What the trash did not take, once it has been tried.
   const [refused, setRefused] = useState<DownloadedFile[]>();
@@ -58,17 +58,18 @@ export function DeleteDialog({
   const files = refused ?? asked.files;
   const size = byteSize(files.reduce((sum, file) => sum + file.size_bytes, 0));
   const one = files[0]!;
+  const named = { title: asked.title, episode: one.episode, version: t(`show:${one.mode}`), size };
   let title;
   let body;
   if (refused) {
     title = t('delete.forever_title');
-    body = t('delete.forever_body', { count: files.length, title: asked.title, size });
+    body = t('delete.forever_body', { ...named, count: files.length });
   } else if (asked.all) {
     title = t('delete.all_title');
     body = t('delete.all_body', { count: files.length, title: asked.title, size });
   } else {
     title = t('delete.one_title');
-    body = t('delete.one_body', { title: asked.title, episode: one.episode, size });
+    body = t('delete.one_body', named);
   }
 
   const press = async () => {

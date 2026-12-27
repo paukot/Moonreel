@@ -78,7 +78,7 @@ it('leaves the shows after the third closed', async () => {
 it('puts a file in the trash after asking', async () => {
   const remove = watched('downloads_delete_file');
 
-  await press(`Delete ${LANTERN}, episode 1`);
+  await press(`Delete ${LANTERN}, episode 1, Sub`);
   const dialog = await screen.findByRole('dialog', { name: 'Delete this episode?' });
   expect(remove).not.toHaveBeenCalled();
   await userEvent.click(within(dialog).getByRole('button', { name: 'Move to trash' }));
@@ -93,7 +93,7 @@ it('puts a file in the trash after asking', async () => {
 it('gives the heading the focus when the last file is deleted', async () => {
   open(undefined, downloadsMock([], { files: [downloadedFileFixture(1)] }));
 
-  await press(`Delete ${LANTERN}, episode 1`);
+  await press(`Delete ${LANTERN}, episode 1, Sub`);
   await press('Move to trash');
 
   await screen.findByText('Downloaded episodes appear here.');
@@ -103,20 +103,21 @@ it('gives the heading the focus when the last file is deleted', async () => {
 it('gives the focus back to what asked when nothing is deleted', async () => {
   open();
 
-  await press(`Delete ${LANTERN}, episode 1`);
+  await press(`Delete ${LANTERN}, episode 1, Sub`);
   await press('Cancel');
 
-  const asked = screen.getByRole('button', { name: `Delete ${LANTERN}, episode 1` });
+  const asked = screen.getByRole('button', { name: `Delete ${LANTERN}, episode 1, Sub` });
   await waitFor(() => expect(document.activeElement).toBe(asked));
 });
 
 it('asks again before it deletes what the trash cannot take', async () => {
   const remove = watched('downloads_delete_file', 'library-no-trash');
 
-  await press(`Delete ${LANTERN}, episode 1`);
+  await press(`Delete ${LANTERN}, episode 1, Sub`);
   await press('Move to trash');
   const dialog = await screen.findByRole('dialog', { name: 'Delete permanently?' });
   expect(remove.mock.calls.map(([args]) => args.permanently)).toEqual([false]);
+  expect(dialog.textContent).toContain('episode 1 of The Lantern Keeper, Sub');
   await userEvent.click(within(dialog).getByRole('button', { name: 'Delete permanently' }));
 
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -140,7 +141,7 @@ it.each([
     args.permanently ? host.downloads_delete_file(args) : Promise.reject(unavailable),
   );
   open(undefined, { ...host, downloads_delete_file: remove });
-  await press(`Delete ${LANTERN}, episode 1`);
+  await press(`Delete ${LANTERN}, episode 1, Sub`);
   const trash = await screen.findByRole('button', { name: 'Move to trash' });
 
   await press_(trash);
@@ -194,7 +195,7 @@ it('plays the first episode that is not watched', async () => {
 it('forgets a missing file without asking, and without touching any file', async () => {
   const forget = watched('downloads_forget_file');
 
-  await press(`Remove episode 3 of ${LANTERN} from the list`);
+  await press(`Remove episode 3 of ${LANTERN}, Sub, from the list`);
 
   await waitFor(() => expect(forget).toHaveBeenCalledWith({ id: 3 }));
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -204,7 +205,7 @@ it('forgets a missing file without asking, and without touching any file', async
 it('says when a missing file is there again', async () => {
   open(undefined, { ...downloadsMock(), downloads_forget_file: () => false });
 
-  await press(`Remove episode 3 of ${LANTERN} from the list`);
+  await press(`Remove episode 3 of ${LANTERN}, Sub, from the list`);
 
   await screen.findAllByText('The file is there again, so it stays in the list.');
 });
@@ -212,7 +213,7 @@ it('says when a missing file is there again', async () => {
 it('adds a short file to the queue again', async () => {
   const enqueue = watched('downloads_enqueue');
 
-  await press(`Download episode 2 of ${SECOND} again`);
+  await press(`Download episode 2 of ${SECOND}, Sub, again`);
 
   await screen.findByText('Added to the queue');
   expect(enqueue).toHaveBeenCalledWith({
@@ -237,7 +238,7 @@ it('looks for the files again and forgets the missing ones', async () => {
 it('says what went wrong with a delete and keeps the row', async () => {
   open('library-delete-fails');
 
-  await press(`Delete ${LANTERN}, episode 1`);
+  await press(`Delete ${LANTERN}, episode 1, Sub`);
   await press('Move to trash');
 
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete this episode?' })).toBeNull());
