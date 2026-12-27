@@ -28,7 +28,12 @@ which.workspace = true
 zip = { workspace = true, optional = true }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
+hex.workspace = true
+moonreel-common = { path = "../common", features = ["test-support"] }
+moonreel-storage = { path = "../storage" }
+moonreel-updates = { path = "../updates", features = ["test-support"] }
+sha2.workspace = true
+tokio = { workspace = true, features = ["net", "rt-multi-thread", "test-util"] }
 
 [[example]]
 name = "unpacked_size"

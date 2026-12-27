@@ -12,26 +12,42 @@ pub struct InstallCommand {
     pub command: &'static str,
 }
 
+/// Where the programs of a system come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Packages {
+    ByCommand(InstallCommand),
+    /// Its root is read-only, so the package manager is not the way in.
+    Image,
+    Unknown,
+}
+
+impl Packages {
+    pub fn command(self) -> Option<InstallCommand> {
+        match self {
+            Self::ByCommand(command) => Some(command),
+            Self::Image | Self::Unknown => None,
+        }
+    }
+}
+
 /// For this system. None where there is no `os-release`, which is everywhere but Linux.
 pub async fn install_command() -> Option<InstallCommand> {
-    of_system(Path::new("/")).await
+    of_system(Path::new("/")).await.command()
 }
 
 /// For the system whose files are in `root`.
-pub async fn of_system(root: &Path) -> Option<InstallCommand> {
+pub async fn of_system(root: &Path) -> Packages {
     // How OSTree marks a system that it has started, whatever `os-release` says.
-    if tokio::fs::try_exists(root.join("run/ostree-booted"))
-        .await
-        .ok()?
-    {
-        return None;
+    let mark = root.join("run/ostree-booted");
+    if tokio::fs::try_exists(mark).await.unwrap_or(false) {
+        return Packages::Image;
     }
     let os_release = tokio::fs::read_to_string(root.join("etc/os-release")).await;
-    of_release(&os_release.ok()?)
+    os_release.map_or(Packages::Unknown, |text| of_release(&text))
 }
 
 /// The distribution's own name comes before those it says it is like.
-pub fn of_release(os_release: &str) -> Option<InstallCommand> {
+pub fn of_release(os_release: &str) -> Packages {
     let value = |key: &str| {
         os_release
             .lines()
@@ -40,14 +56,15 @@ pub fn of_release(os_release: &str) -> Option<InstallCommand> {
             .trim_matches(['"', '\''])
     };
     let names = || std::iter::once(value("ID")).chain(value("ID_LIKE").split_whitespace());
-    // Their root file system is read-only, so the package manager is not the way in.
     let is_an_image = !value("OSTREE_VERSION").is_empty()
         || value("VARIANT_ID") == "transactional"
         || names().any(|name| matches!(name, "steamos" | "opensuse-microos"));
     if is_an_image {
-        return None;
+        return Packages::Image;
     }
-    names().find_map(of_name)
+    names()
+        .find_map(of_name)
+        .map_or(Packages::Unknown, Packages::ByCommand)
 }
 
 fn of_name(name: &str) -> Option<InstallCommand> {

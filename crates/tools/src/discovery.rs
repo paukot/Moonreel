@@ -64,6 +64,11 @@ impl Tool {
         }
     }
 
+    /// The oldest version that will do.
+    pub fn minimum(self) -> Option<Version> {
+        self.check()?.minimum
+    }
+
     /// What a version check calls it with.
     fn version_args(self) -> &'static [&'static str] {
         match self {
@@ -262,6 +267,11 @@ impl Discovery {
         }
     }
 
+    /// The path from the settings, whether or not it works.
+    pub async fn user_path(&self, tool: Tool) -> Option<PathBuf> {
+        self.state.lock().await.user_paths.get(&tool).cloned()
+    }
+
     /// Whether the file at `path` can be `tool`: checked as discovery checks a path of the
     /// settings, and nothing else is looked at.
     pub async fn accepts(&self, tool: Tool, path: &std::path::Path) -> bool {
@@ -290,6 +300,11 @@ impl Discovery {
     /// Forgets one answer, for a tool that may have been installed or replaced since.
     pub async fn forget(&self, tool: Tool) {
         self.state.lock().await.known.remove(&tool);
+    }
+
+    /// Forgets every answer and keeps the paths of the settings.
+    pub async fn look_again(&self) {
+        self.state.lock().await.known.clear();
     }
 
     /// Forgets every answer. For the Tools page, a changed path and a tool that did not start.
