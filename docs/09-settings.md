@@ -81,7 +81,7 @@ Rules for all settings:
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `players.mpv_path` | path or empty | empty | Empty means auto-detected. |
-| `players.mpv_flatpak` | bool | false | Use `flatpak run io.mpv.Mpv` (Linux), also where another mpv is found. Without it, the Flatpak is used only where no other mpv is found; the setting is never written for the user. |
+| `players.mpv_flatpak` | bool | false | Use `flatpak run io.mpv.Mpv` (Linux), also where another mpv is found. Without it, the Flatpak is used only where no other mpv is found, and the AppImage's own mpv only where the Flatpak is not there either; the setting is never written for the user. |
 | `players.mpv_extra_args` | list of strings | `[]` | Added to the external mpv command line, one argument per entry. What Moonreel itself needs wins over them. An entry that is not an option is refused, and a stored one is left out ([05](05-player.md#starting)). |
 | `players.iina_path` | path or empty | empty | macOS. |
 | `players.vlc_path` | path or empty | empty | |

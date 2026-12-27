@@ -83,7 +83,8 @@
       "user": "Chosen by you",
       "system": "From your system",
       "flatpak": "From a Flatpak",
-      "managed": "Installed by Moonreel"
+      "managed": "Installed by Moonreel",
+      "bundled": "From the AppImage"
     },
     "chosen_unused": "The file you chose is not used: {{path}}",
     "own_unused": "Moonreel's copy, version {{version}}, is not used.",

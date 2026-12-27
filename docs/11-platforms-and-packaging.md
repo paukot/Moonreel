@@ -47,7 +47,8 @@ For each tool, in this order; the first that passes the version check wins:
 1. The path set by the user in settings.
 2. The system: `PATH`, then the known places in the table below.
 3. Moonreel's managed copy in `<data>/tools/<tool>/<version>/files/`.
-4. A copy bundled inside the app (AppImage: the `mpv` executable).
+4. A copy bundled inside the app: the `mpv` executable of the AppImage, `usr/bin/mpv` in the
+   image. It comes after the Flatpak too, and its path is never saved as a setting.
 
 System copies come before managed ones ([G11](17-decisions.md)) so that a tool the user
 keeps up to date is the one used. `libmpv` for the in-window player is not discovered
@@ -71,10 +72,10 @@ Known places:
 | curl-impersonate | The names ani-cli 5.2.4 looks for: `curl_firefox135`, `curl_chrome136`, `curl_chrome116`, `curl_ff117` |
 
 On Linux, `vlc` and `syncplay` are looked for on `PATH` under those names. VLC is asked its
-version; Syncplay is not, as asking it can open its window. The Flatpak mpv is the last place
-mpv is looked for, or the only one while `players.mpv_flatpak` is on, and is asked by `flatpak run io.mpv.Mpv --version`, with `XDG_DATA_HOME` and
-`FLATPAK_USER_DIR` where they are set: a user installation moved by one of them is not found
-without it.
+version; Syncplay is not, as asking it can open its window. The Flatpak mpv is looked for where
+no other is found, before the AppImage's own, or alone while `players.mpv_flatpak` is on, and is
+asked by `flatpak run io.mpv.Mpv --version`, with `XDG_DATA_HOME` and `FLATPAK_USER_DIR` where
+they are set: a user installation moved by one of them is not found without it.
 
 A macOS app started from Finder does not inherit the shell's `PATH`, so the known places
 matter there.

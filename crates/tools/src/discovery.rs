@@ -32,6 +32,8 @@ pub enum Tool {
     Mpv,
     /// mpv from a Flatpak. What is found is the `flatpak` program that runs it.
     FlatpakMpv,
+    /// The mpv that the AppImage carries, under the path of [`Discovery::with_bundled_mpv`].
+    BundledMpv,
     Vlc,
     Syncplay,
     YtDlp,
@@ -57,6 +59,8 @@ impl Tool {
             ],
             Self::Mpv => &["mpv"],
             Self::FlatpakMpv => &["flatpak"],
+            // It is not looked for on `PATH`.
+            Self::BundledMpv => &[],
             Self::Vlc => &["vlc"],
             Self::Syncplay => &["syncplay"],
             Self::YtDlp => &["yt-dlp"],
@@ -93,7 +97,7 @@ impl Tool {
                 minimum: None,
                 answer: Answer::Named("vlc"),
             }),
-            Self::Mpv | Self::FlatpakMpv => Some(Check {
+            Self::Mpv | Self::FlatpakMpv | Self::BundledMpv => Some(Check {
                 minimum: Some(Version(0, 35, 0)),
                 answer: Answer::Named("mpv"),
             }),
@@ -153,6 +157,8 @@ pub enum Origin {
     System,
     /// Installed by Moonreel.
     Managed,
+    /// Carried inside the app.
+    Bundled,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -192,6 +198,7 @@ pub struct Discovery {
     /// Not the user's: a version check has no business in their folders. Made when missing.
     folder: PathBuf,
     managed: Option<Store>,
+    bundled_mpv: Option<PathBuf>,
     state: Mutex<State>,
 }
 
@@ -216,6 +223,7 @@ impl Discovery {
             env,
             folder,
             managed: None,
+            bundled_mpv: None,
             state: Mutex::new(State {
                 user_paths,
                 system_only: HashSet::new(),
@@ -227,6 +235,12 @@ impl Discovery {
     /// Also looks among the copies in `store`.
     pub fn with_managed(mut self, store: Store) -> Self {
         self.managed = Some(store);
+        self
+    }
+
+    /// Takes the mpv at `path` when [`Discovery::mpv`] finds no other.
+    pub fn with_bundled_mpv(mut self, path: PathBuf) -> Self {
+        self.bundled_mpv = Some(path);
         self
     }
 
@@ -268,8 +282,8 @@ impl Discovery {
     }
 
     /// The mpv a file is given to, and whether it is the Flatpak one: that one when the
-    /// settings ask for it, or when there is no other. `once_more`: as [`Self::look`], where it
-    /// would otherwise be as [`Self::find`].
+    /// settings ask for it, or when there is no other. The one inside the app comes after both.
+    /// `once_more`: as [`Self::look`], where it would otherwise be as [`Self::find`].
     pub async fn mpv(&self, wants_flatpak: bool, once_more: bool) -> (ToolState, bool) {
         let state_of = async |tool| {
             if once_more {
@@ -287,7 +301,11 @@ impl Discovery {
         }
         let flatpak = state_of(Tool::FlatpakMpv).await;
         if flatpak.path().is_some() {
-            (flatpak, true)
+            return (flatpak, true);
+        }
+        let bundled = state_of(Tool::BundledMpv).await;
+        if bundled.path().is_some() {
+            (bundled, false)
         } else {
             (own, false)
         }
@@ -384,7 +402,10 @@ impl Discovery {
             self.on_path(tool).collect()
         };
         let system = system.into_iter().map(|path| (path, Origin::System));
-        let copies = user.into_iter().chain(system).chain(managed);
+        let bundled = self.bundled_mpv.clone();
+        let bundled = bundled.filter(|_| tool == Tool::BundledMpv);
+        let bundled = bundled.map(|path| (path, Origin::Bundled));
+        let copies = user.into_iter().chain(system).chain(managed).chain(bundled);
         for (path, origin) in copies {
             let is_brought = is_curl_impersonate && origin != Origin::System;
             if is_brought && !self.would_be_first(&path) {

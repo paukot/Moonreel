@@ -128,6 +128,8 @@ pub enum ToolOrigin {
     Flatpak,
     /// Installed by Moonreel.
     Managed,
+    /// Carried inside the AppImage.
+    Bundled,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -252,6 +254,7 @@ impl Setup {
             Origin::User => ToolOrigin::User,
             Origin::System => ToolOrigin::System,
             Origin::Managed => ToolOrigin::Managed,
+            Origin::Bundled => ToolOrigin::Bundled,
         };
         let own = ManagedTool::with(id.tool());
         let copy = match own {

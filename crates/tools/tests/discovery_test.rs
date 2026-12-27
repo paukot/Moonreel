@@ -195,6 +195,43 @@ async fn flatpak_without_mpv_is_no_mpv() {
     assert_eq!(state, ToolState::Missing);
 }
 
+/// The mpv that the AppImage carries is the last: after the system's and the Flatpak.
+#[tokio::test]
+async fn the_mpv_of_the_app_is_taken_when_there_is_no_other() {
+    let root = TempDir::new().unwrap();
+    program(&root.path().join("old"), "mpv", "echo mpv 0.34.1");
+    let carried = program(&root.path().join("image"), "mpv", "echo mpv 0.35.1");
+    let discovery = discovery(&root, &["old", "bin"], &[]).with_bundled_mpv(carried.clone());
+
+    let (ToolState::Found(found), false) = discovery.mpv(false, false).await else {
+        panic!("not found")
+    };
+    assert_eq!(found.path, carried);
+    assert_eq!(found.origin, Origin::Bundled);
+    // It is asked once, as every other copy is.
+    discovery.mpv(false, false).await;
+    assert_eq!(calls(&carried), 1);
+
+    let flatpak = program(&root.path().join("bin"), "flatpak", "echo mpv 0.42.0");
+    let (state, is_flatpak) = discovery.mpv(false, true).await;
+    assert_eq!((path_of(&state), is_flatpak), (flatpak.as_path(), true));
+
+    let system = program(&root.path().join("bin"), "mpv", "echo mpv 0.40.0");
+    let (state, is_flatpak) = discovery.mpv(false, true).await;
+    assert_eq!((path_of(&state), is_flatpak), (system.as_path(), false));
+}
+
+#[tokio::test]
+async fn the_flatpak_setting_passes_over_the_mpv_of_the_app() {
+    let root = TempDir::new().unwrap();
+    let carried = program(&root.path().join("image"), "mpv", "echo mpv 0.35.1");
+    let discovery = discovery(&root, &["bin"], &[]).with_bundled_mpv(carried);
+
+    let (state, is_flatpak) = discovery.mpv(true, false).await;
+
+    assert_eq!((state, is_flatpak), (ToolState::Missing, true));
+}
+
 #[tokio::test]
 async fn syncplay_is_found_without_being_run_and_vlc_is_asked() {
     let root = TempDir::new().unwrap();
