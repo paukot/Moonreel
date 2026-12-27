@@ -10,6 +10,7 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use moonreel_common::names::{is_folder_name, is_inner_path};
+use moonreel_common::paths::{TOOL_FILES, TOOL_PARTIAL, TOOL_RECORD, TOOL_STAGED};
 use moonreel_common::time::unix_now;
 use serde::{Deserialize, Serialize};
 use tempfile::TempDir;
@@ -17,10 +18,10 @@ use ts_rs::TS;
 
 use crate::discovery::Tool;
 
-const FILES: &str = "files";
-const RECORD: &str = "installed.json";
+const FILES: &str = TOOL_FILES;
+const RECORD: &str = TOOL_RECORD;
 /// No name of a tool, and beside them so that a finished copy is only renamed.
-const PARTIAL: &str = ".partial";
+const PARTIAL: &str = TOOL_PARTIAL;
 
 /// What Moonreel can install.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -123,7 +124,7 @@ impl Staged {
     }
 
     fn new_copy(&self) -> PathBuf {
-        self.0.path().join("new")
+        self.0.path().join(TOOL_STAGED)
     }
 }
 

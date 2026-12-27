@@ -22,6 +22,35 @@ pub fn player_sockets_in(runtime: &Path) -> PathBuf {
     runtime.join("moonreel")
 }
 
+/// The database. What is beside it is named after it.
+pub const DATABASE_FILE: &str = "moonreel.db";
+
+/// What the name of every log file begins with.
+pub const LOG_FILE_PREFIX: &str = "moonreel.log";
+
+/// What lies in a copy that Moonreel installed, `<data>/tools/<tool>/<version>/`: what was
+/// unpacked, and the record that is written only for a copy that works.
+pub const TOOL_FILES: &str = "files";
+/// In the temporary folder of a copy that is being made.
+pub const TOOL_STAGED: &str = "new";
+pub const TOOL_RECORD: &str = "installed.json";
+/// Beside the folders of the tools: copies that are being made.
+pub const TOOL_PARTIAL: &str = ".partial";
+
+/// The control socket of one player that the process `process` has started.
+pub fn player_socket(process: u32, number: u32) -> String {
+    format!("mpv-{process}-{number}.sock")
+}
+
+/// Whether a name is one that [`player_socket`] gives.
+pub fn is_player_socket(name: &str) -> bool {
+    let is_number = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    name.strip_prefix("mpv-")
+        .and_then(|rest| rest.strip_suffix(".sock"))
+        .and_then(|rest| rest.split_once('-'))
+        .is_some_and(|(process, number)| is_number(process) && is_number(number))
+}
+
 impl AppPaths {
     pub fn new(data: PathBuf, cache: PathBuf, logs: PathBuf, videos: PathBuf) -> Self {
         Self {

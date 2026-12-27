@@ -658,8 +658,16 @@ The guard (`moonreel_storage::DeleteAll`):
    `moonreel` for the sockets). A run for testing has its own one folder instead, and
    touches neither the configuration nor the socket folder of the system.
 3. An entry that is or holds the download folder, the temporary folder or a folder with a
-   downloaded file is left. Where such a folder is one of Moonreel's folders or holds it,
-   only what is Moonreel's by name goes from there.
-4. Links are never followed. A folder of Moonreel's that is itself a link is left, and only
-   what is Moonreel's by name goes from behind it: it can lead to a folder shared with
-   anything.
+   downloaded file is left.
+4. Links are never followed.
+5. A folder that may hold what is not Moonreel's loses only what has the shape of what
+   Moonreel writes there, and a folder inside it only once it is empty. That is so for one
+   that a folder of rule 3 is or holds, for one that is itself a link (the link stays), and
+   always for the folder of the sockets:
+
+   | Folder | What goes |
+   |---|---|
+   | Data | The files whose name starts with `moonreel.db`; `secrets.json`; of a pack in `engine/packs` that has a readable `pack.json` or is still being made, its three files; in `tools`, a copy that has its `installed.json`, and a copy that was being made; in `logs`, the log files |
+   | Cache | In `images`, the files named by the hash of an address; the sockets; `scratch` once empty |
+   | Logs, where the system has a place of its own for them | The log files |
+   | Sockets | The sockets that have the name of a player's, and then the folder if empty |

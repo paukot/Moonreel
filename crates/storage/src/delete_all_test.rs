@@ -14,6 +14,25 @@ use super::{DeleteAll, MARKER};
 
 const ID: &str = "dev.moonreel.client";
 
+/// The names Moonreel gives in its data folder, so what goes from it also where it is shared.
+const PACK: &str = "engine/packs/1.0.0-1";
+const TOOL: &str = "tools/yt-dlp/2026.01.01";
+const DATA: [&str; 8] = [
+    "moonreel.db",
+    "moonreel.db-wal",
+    "moonreel.db.bak-3",
+    "moonreel.db.damaged-7",
+    "engine",
+    "tools",
+    "logs",
+    "secrets.json",
+];
+
+/// A picture's place in the cache: the hash of its address, below its first two digits.
+fn picture() -> String {
+    format!("images/ab/ab{}", "0".repeat(62))
+}
+
 struct Computer {
     folder: TempDir,
     home: PathBuf,
@@ -31,23 +50,13 @@ impl Computer {
         computer.file("canary");
         computer.file("home/own.txt");
         computer.file("home/Videos/Moonreel/Show/Episode 1.mkv");
-        for file in [
-            "moonreel.db",
-            "moonreel.db-wal",
-            "moonreel.db.bak-3",
-            "moonreel.db.damaged-7",
-            "engine/pack/pack.json",
-            "tools/yt-dlp",
-            "logs/moonreel.log.2026-01-01",
-            "secrets.json",
-            "localstorage/page.db",
-        ] {
-            computer.file(&format!("home/.local/share/{ID}/{file}"));
-        }
-        computer.file(&format!("home/.cache/{ID}/images/ab/cd"));
+        computer.data_folder(&format!("home/.local/share/{ID}"));
+        computer.file(&data("localstorage/page.db"));
+        computer.file(&format!("home/.cache/{ID}/{}", picture()));
         computer.file(&format!("home/.cache/{ID}/scratch/left"));
         computer.file(&format!("home/.config/{ID}/.window-state.json"));
-        computer.file("run/moonreel/mpv.sock");
+        #[cfg(unix)]
+        computer.socket("run/moonreel/mpv-12-0.sock");
         computer.file("run/other/socket");
         computer
     }
@@ -65,6 +74,49 @@ impl Computer {
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(&file, path).unwrap();
         file
+    }
+
+    /// What Moonreel writes in its data folder, at a folder of the given name.
+    fn data_folder(&self, root: &str) {
+        for file in [
+            "moonreel.db",
+            "moonreel.db-wal",
+            "moonreel.db.bak-3",
+            "moonreel.db.damaged-7",
+            "secrets.json",
+            "logs/moonreel.log.2026-01-01",
+        ] {
+            self.file(&format!("{root}/{file}"));
+        }
+        let pack = format!("{root}/{PACK}");
+        for file in ["ani-cli", "moonreel-bridge.sh"] {
+            self.file(&format!("{pack}/{file}"));
+        }
+        fs::write(
+            self.at(&pack).join("pack.json"),
+            r#"{"id":"1.0.0-1","ani_cli_version":"1.0.0","ani_cli_sha256":"00",
+                "provider":"made-up","origin":"signed","installed_at":"2026-01-01"}"#,
+        )
+        .unwrap();
+        // One that was being made.
+        self.file(&format!("{root}/engine/packs/.new-abc/ani-cli"));
+        self.file(&format!("{root}/{TOOL}/files/yt-dlp"));
+        fs::write(
+            self.at(root).join(TOOL).join("installed.json"),
+            r#"{"version":"2026.01.01","sha256":"00","bin":[]}"#,
+        )
+        .unwrap();
+        self.file(&format!(
+            "{root}/tools/.partial/.tmpAbc123/new/files/yt-dlp"
+        ));
+    }
+
+    #[cfg(unix)]
+    fn socket(&self, path: &str) {
+        let socket = self.at(path);
+        fs::create_dir_all(socket.parent().unwrap()).unwrap();
+        // Its file stays when the listener is gone.
+        drop(std::os::unix::net::UnixListener::bind(socket).unwrap());
     }
 
     fn there(&self, path: &str) -> bool {
@@ -195,20 +247,75 @@ fn where_a_folder_of_the_user_holds_moonreels_only_known_names_go() {
 
     delete(&computer, &computer.paths(), &["home/.local/share"]);
 
-    for known in [
-        "moonreel.db",
-        "moonreel.db-wal",
-        "moonreel.db.bak-3",
-        "moonreel.db.damaged-7",
-        "engine",
-        "tools",
-        "logs",
-        "secrets.json",
-    ] {
+    for known in DATA {
         assert!(!computer.there(&data(known)), "{known} is still there");
     }
     assert!(computer.there(&data("Show/Episode 2.mkv")));
     assert!(computer.there(&data("localstorage/page.db")));
+    computer.untouched();
+}
+
+#[test]
+fn inside_a_folder_that_is_shared_only_what_has_moonreels_shape_goes() {
+    let computer = Computer::new();
+    let picture = picture();
+    let cache = format!("home/.cache/{ID}");
+    let mine = [
+        data("engine/notes.txt"),
+        data("engine/packs/holiday/holiday.jpg"),
+        data("engine/packs/holiday/ani-cli"),
+        data(&format!("{PACK}/holiday.jpg")),
+        data("tools/other"),
+        data("tools/other-tool/1.0/program"),
+        data("tools/.partial/mine/new/file"),
+        data("logs/other.log"),
+        format!("{cache}/images/holiday.jpg"),
+        format!("{cache}/images/ab/holiday.jpg"),
+        format!("{cache}/images/cd/ab{}", "0".repeat(62)),
+    ];
+    for file in &mine {
+        computer.file(file);
+    }
+
+    delete(&computer, &computer.paths(), &["home"]);
+
+    for file in &mine {
+        assert!(computer.there(file), "{file} is gone");
+    }
+    for gone in [
+        data("moonreel.db"),
+        data("logs/moonreel.log.2026-01-01"),
+        data(&format!("{PACK}/pack.json")),
+        data("engine/packs/.new-abc"),
+        data(TOOL),
+        data("tools/yt-dlp"),
+        data("tools/.partial/.tmpAbc123"),
+        format!("{cache}/{picture}"),
+    ] {
+        assert!(!computer.there(&gone), "{gone} is still there");
+    }
+    computer.untouched();
+}
+
+#[cfg(unix)]
+#[test]
+fn in_the_folder_of_the_sockets_only_moonreels_sockets_go() {
+    let computer = Computer::new();
+    computer.socket("run/moonreel/other.sock");
+    let mine = [
+        computer.file("run/moonreel/notes.txt"),
+        // Named as one, and none.
+        computer.file("run/moonreel/mpv-99-0.sock"),
+        computer.file("run/moonreel/kept/file"),
+    ];
+
+    delete(&computer, &computer.paths(), &[]);
+
+    for file in mine {
+        assert!(file.exists(), "{}", file.display());
+    }
+    assert!(computer.there("run/moonreel/other.sock"));
+    assert!(!computer.there("run/moonreel/mpv-12-0.sock"));
     computer.untouched();
 }
 
@@ -264,33 +371,95 @@ mod links {
     #[test]
     fn only_what_is_named_as_moonreels_goes_from_a_folder_that_is_a_link() {
         let computer = Computer::new();
-        for mine in [
-            "moonreel.db",
-            "moonreel.db.bak-1",
-            "engine/pack",
-            "moonreel.log.2026-12-27",
-        ] {
-            computer.file(&format!("drive/{mine}"));
+        let picture = picture();
+        let cache = computer.home.join(".cache").join(ID);
+        for folder in [computer.data(), cache.clone()] {
+            fs::remove_dir_all(folder).unwrap();
         }
-        computer.file("drive/holiday.jpg");
-        computer.file("drive/other-app/settings");
-        fs::remove_dir_all(computer.data()).unwrap();
+        // One folder of a drive for both, with what else is on it.
         symlink(computer.at("drive"), computer.data()).unwrap();
+        symlink(computer.at("drive"), &cache).unwrap();
+        computer.data_folder("drive");
+        computer.file(&format!("drive/{picture}"));
+        fs::create_dir_all(computer.at("drive/scratch")).unwrap();
+        let mine = [
+            "drive/holiday.jpg",
+            "drive/other-app/settings",
+            "drive/images/holiday.jpg",
+            "drive/tools/other",
+            "drive/logs/other.log",
+        ];
+        for file in mine {
+            computer.file(file);
+        }
 
         delete(&computer, &computer.paths(), &[]);
 
-        for mine in [
-            "moonreel.db",
-            "moonreel.db.bak-1",
-            "engine",
-            "moonreel.log.2026-12-27",
-        ] {
-            assert!(!computer.there(&format!("drive/{mine}")), "{mine}");
+        for file in mine {
+            assert!(computer.there(file), "{file} is gone");
         }
-        assert!(computer.there("drive/holiday.jpg"));
-        assert!(computer.there("drive/other-app/settings"));
+        for gone in DATA {
+            if !["tools", "logs"].contains(&gone) {
+                assert!(!computer.there(&format!("drive/{gone}")), "{gone}");
+            }
+        }
+        for gone in [
+            "drive/tools/yt-dlp",
+            "drive/tools/.partial",
+            "drive/logs/moonreel.log.2026-01-01",
+            "drive/scratch",
+        ] {
+            assert!(!computer.there(gone), "{gone} is still there");
+        }
+        assert!(!computer.there(&format!("drive/{picture}")));
         assert!(computer.there(&format!("home/.local/share/{ID}")));
         computer.untouched();
+    }
+
+    #[test]
+    fn a_data_folder_that_cannot_be_written_is_refused_before_anything_is_done() {
+        let computer = Computer::new();
+        let folder = computer.data();
+        let set = |mode| fs::set_permissions(&folder, fs::Permissions::from_mode(mode)).unwrap();
+        set(0o500);
+        // Whoever may write anywhere cannot be kept from it.
+        if fs::write(folder.join("probe"), "").is_ok() {
+            set(0o700);
+            return;
+        }
+        let paths = computer.paths();
+        let deletion = deletion(&computer, &paths);
+
+        let asked = deletion.may_mark();
+        set(0o700);
+
+        assert!(asked.is_err());
+        let count = || fs::read_dir(&folder).unwrap().count();
+        let before = count();
+        deletion.may_mark().unwrap();
+        assert_eq!(count(), before);
+    }
+
+    #[test]
+    fn a_file_inside_moonreels_folders_is_known_for_it() {
+        let computer = Computer::new();
+        let paths = computer.paths();
+        let deletion = deletion(&computer, &paths);
+        symlink(computer.data(), computer.at("home/shortcut")).unwrap();
+
+        for inside in [
+            data("export.zip"),
+            data("logs/export.zip"),
+            data("new folder/export.zip"),
+            format!("home/.cache/{ID}/export.zip"),
+            format!("home/.config/{ID}/export.zip"),
+            "home/shortcut/export.zip".to_owned(),
+        ] {
+            assert!(deletion.holds(&computer.at(&inside)), "{inside}");
+        }
+        for outside in ["home/export.zip", "home/Videos/export.zip", "export.zip"] {
+            assert!(!deletion.holds(&computer.at(outside)), "{outside}");
+        }
     }
 
     #[test]
@@ -320,7 +489,7 @@ mod links {
     #[test]
     fn what_could_not_go_is_tried_once_more_at_the_next_start() {
         let computer = Computer::new();
-        let locked = computer.at(&data("engine/pack"));
+        let locked = computer.at(&data(PACK));
         let set = |mode| fs::set_permissions(&locked, fs::Permissions::from_mode(mode)).unwrap();
         set(0o500);
         // Whoever may write anywhere cannot be kept from deleting.
@@ -376,9 +545,9 @@ fn a_run_for_testing_deletes_its_own_folder_and_no_other() {
     assert!(!computer.there("run-data"));
     for kept in [
         data("moonreel.db"),
-        format!("home/.cache/{ID}/images/ab/cd"),
+        format!("home/.cache/{ID}/{}", picture()),
         format!("home/.config/{ID}/.window-state.json"),
-        "run/moonreel/mpv.sock".to_owned(),
+        "run/moonreel".to_owned(),
     ] {
         assert!(computer.there(&kept), "{kept} is gone");
     }

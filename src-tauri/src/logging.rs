@@ -9,6 +9,7 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use moonreel_common::paths::LOG_FILE_PREFIX;
 use moonreel_common::redact::Redactor;
 use moonreel_storage::settings::LogLevel;
 use serde::Serialize;
@@ -22,7 +23,6 @@ use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::{Layer, Registry, reload};
 use ts_rs::TS;
 
-const FILE_PREFIX: &str = "moonreel.log";
 const FILES_KEPT: usize = 7;
 /// Today's file and the one before are read back, each from at most this far before its end.
 const FILES_READ: usize = 2;
@@ -71,7 +71,7 @@ impl Logging {
     fn build(folder: &Path, home: Option<&Path>) -> (impl Subscriber + use<>, Self) {
         let appender = RollingFileAppender::builder()
             .rotation(Rotation::DAILY)
-            .filename_prefix(FILE_PREFIX)
+            .filename_prefix(LOG_FILE_PREFIX)
             .max_log_files(FILES_KEPT)
             .build(folder);
         let (writer, guard) = match appender {
@@ -177,7 +177,7 @@ pub fn newest_files(folder: &Path) -> Vec<(String, String)> {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return Vec::new();
     };
-    let prefix = format!("{FILE_PREFIX}.");
+    let prefix = format!("{LOG_FILE_PREFIX}.");
     let mut names: Vec<String> = entries
         .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
         .filter(|name| name.starts_with(&prefix))
