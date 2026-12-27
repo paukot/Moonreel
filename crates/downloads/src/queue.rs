@@ -1337,12 +1337,15 @@ impl Queue {
         }
     }
 
-    /// The name of a job as it would get it now.
+    /// The name of a job as it would get it now. What the user has decided about a file holds for
+    /// that file, so with a decision the name stays.
     async fn named(&self, row: &DownloadRow) -> Result<String, DownloadError> {
+        if row.conflict.is_some() {
+            return Ok(row.target_path.clone());
+        }
         let files = self.parts.store.files().await?;
         let unnamed = DownloadRow {
             target_path: String::new(),
-            conflict: None,
             ..row.clone()
         };
         Ok(self.target_of(&unnamed, &files).await.0)
@@ -1445,7 +1448,7 @@ impl Queue {
             }
             // A finish that is under way goes on with the name it was given.
             let is_finishing = job.run.as_ref().is_some_and(|run| run.is_finish);
-            let keeps_name = is_finishing || row.placing.is_some() || row.conflict.is_some();
+            let keeps_name = is_finishing || row.placing.is_some();
             if job.is_open() && !keeps_name {
                 match self.named(&row).await {
                     Ok(path) => row.target_path = path,

@@ -1609,13 +1609,13 @@ async fn a_video_that_is_no_good_is_downloaded_once_more_and_then_kept() {
 #[tokio::test(start_paused = true)]
 async fn a_video_that_takes_the_place_of_another_is_named_by_its_own_quality() {
     enum Dropped {
-        ByTheCheck,
-        ByRetry,
-        ByACorrection,
-        ByACorrectionWhileItRuns,
+        Check,
+        Retry,
+        Correction,
+        CorrectionWhileItRuns,
     }
     use Dropped::*;
-    for dropped in [ByTheCheck, ByRetry, ByACorrection, ByACorrectionWhileItRuns] {
+    for dropped in [Check, Retry, Correction, CorrectionWhileItRuns] {
         let mut stage = Stage::with(Vec::new());
         stage.holds.store(true, Ordering::Relaxed);
         let template = Template::parse("{title} {episode} {quality}.mp4").unwrap();
@@ -1630,15 +1630,15 @@ async fn a_video_that_takes_the_place_of_another_is_named_by_its_own_quality() {
 
         let invalid = || Outcome::Failed(DownloadError::OutputInvalid(None));
         match dropped {
-            ByTheCheck => ending.end(invalid()),
-            ByRetry => {
+            Check => ending.end(invalid()),
+            Retry => {
                 ending.end(invalid());
                 stage.next_run().await.end(DONE);
                 stage.next_finish().await.end(invalid());
                 stage.settle().await;
                 stage.command(1, DownloadCommand::Retry).await;
             }
-            ByACorrection => {
+            Correction => {
                 stage.command(1, DownloadCommand::Pause).await;
                 ending.end(Outcome::Stopped);
                 stage.settle().await;
@@ -1646,7 +1646,7 @@ async fn a_video_that_takes_the_place_of_another_is_named_by_its_own_quality() {
                 stage.settle().await;
                 stage.command(1, DownloadCommand::Resume).await;
             }
-            ByACorrectionWhileItRuns => {
+            CorrectionWhileItRuns => {
                 let placing = ending.put().await;
                 stage.downloads.readdressed(AnilistId(7), true);
                 ending.stop.cancelled().await;
@@ -1660,6 +1660,46 @@ async fn a_video_that_takes_the_place_of_another_is_named_by_its_own_quality() {
         run.end(DONE);
         let ending = stage.next_finish().await;
         assert_eq!(ending.target(), stage.video("Show 7 1 720p.mp4"));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_word_to_replace_a_file_holds_for_that_file_only() {
+    let invalid = || Outcome::Failed(DownloadError::OutputInvalid(None));
+    for (drops, is_changed) in [
+        (invalid(), false),
+        (invalid(), true),
+        (Outcome::NothingThere, false),
+        (Outcome::NothingThere, true),
+    ] {
+        let mut stage = Stage::with(Vec::new());
+        let template = |text: &str| Template::parse(text).unwrap();
+        stage.store.settings.lock().unwrap().template = template("{title} {episode} {quality}.mp4");
+        stage.downloads.enqueue(vec![item(7, 1)]).await.unwrap();
+        let run = stage.next_run().await;
+        run.start_in(Tool::YtDlp, "1080p");
+        run.end(DONE);
+        let ending = stage.next_finish().await;
+        let chosen = stage.put_file("Show 7 1 1080p.mp4");
+        assert_eq!(ending.target(), chosen);
+        let path = chosen.to_string_lossy().into_owned();
+        ending.end(Outcome::Failed(DownloadError::FileExists { path }));
+        stage.settle().await;
+
+        stage.command(1, DownloadCommand::Replace).await;
+        let ending = stage.next_finish().await;
+        if is_changed {
+            // Another file of the user has the name that the job would get now.
+            stage.put_file("other 1.mp4");
+            stage.store.settings.lock().unwrap().template = template("other {episode}.mp4");
+        }
+        ending.end(drops);
+        let run = stage.next_run().await;
+        run.start_in(Tool::YtDlp, "720p");
+        run.end(DONE);
+        let ending = stage.next_finish().await;
+        assert_eq!(ending.order.row.conflict, Some(Conflict::Replace));
+        assert_eq!(ending.target(), chosen);
     }
 }
 
