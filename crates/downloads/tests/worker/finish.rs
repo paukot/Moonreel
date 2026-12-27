@@ -324,6 +324,17 @@ async fn a_whole_file_takes_the_place_of_a_short_one_and_its_subtitles() {
     assert_eq!(stage.placed_names(), ["Show.mp4"]);
     assert_eq!(fs::read(stage.target()).unwrap(), embedded());
     assert!(stage.trash.has.lock().unwrap().is_empty());
+
+    // Cut off before the old subtitles were gone.
+    stage.put_file("Show.en.vtt", "old");
+    order.row.placing = Some(Placing {
+        size_bytes: embedded().len() as u64,
+        subtitles: FileSubtitles::Embedded,
+        sidecar: None,
+        incomplete: None,
+    });
+    placed(stage.finish_with(&worker, &order).await);
+    assert_eq!(stage.placed_names(), ["Show.mp4"]);
 }
 
 #[tokio::test]

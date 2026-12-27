@@ -657,9 +657,13 @@ impl Queue {
         };
         let Some(job) = self.job(id) else { return };
         let mut row = job.row.clone();
-        let mut replaces = None;
-        if row.placing.is_none() {
-            (row.target_path, replaces) = self.target_of(&row, &files).await;
+        let (path, mut replaces) = self.target_of(&row, &files).await;
+        if row.placing.is_some() {
+            // Cut off while it was put in its place, which stays the same. The short file that it
+            // takes the place of may be there still.
+            replaces = replaces.filter(|_| path == row.target_path);
+        } else {
+            row.target_path = path;
             if row.conflict.is_none() && replaces.is_none() && naming::is_open(&row.target_path) {
                 let named = naming::with_quality(&row.target_path, row.quality_actual.as_deref());
                 let taken = self.taken(&row, &files);

@@ -60,6 +60,7 @@ impl Worker {
         {
             // The app ended before it could be stored.
             drop_file(&part_of(row)).await;
+            drop_old_sidecar(order, &target, placing).await;
             return Ok(Outcome::Placed(placing.clone()));
         }
         if row.conflict == Some(Conflict::Adopt) {
@@ -286,14 +287,19 @@ impl Worker {
             }
             return Err(end);
         }
-        let old_sidecar = order.replaces.as_ref().and_then(|old| old.sidecar.as_ref());
-        if let Some(old) = old_sidecar
-            && placing.sidecar.as_ref() != Some(old)
-        {
-            // A player would show it with the new video.
-            drop_file(&target.with_file_name(old)).await;
-        }
+        drop_old_sidecar(order, target, placing).await;
         Ok(())
+    }
+}
+
+/// Takes away the subtitles of the video that was replaced. A player would show them with the new
+/// one.
+async fn drop_old_sidecar(order: &FinishOrder, target: &Path, placing: &Placing) {
+    let old = order.replaces.as_ref().and_then(|old| old.sidecar.as_ref());
+    if let Some(old) = old
+        && placing.sidecar.as_ref() != Some(old)
+    {
+        drop_file(&target.with_file_name(old)).await;
     }
 }
 

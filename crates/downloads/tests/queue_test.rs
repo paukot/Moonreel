@@ -1777,6 +1777,37 @@ async fn a_short_file_that_was_kept_makes_room_for_a_new_one_at_the_end() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_replacement_that_was_cut_off_still_takes_the_place_of_the_short_file() {
+    let stage = Stage::with(Vec::new());
+    let old = stage.put_file("elsewhere/short.mp4");
+    let file = stage.know("1", &old);
+    stage.store.files.lock().unwrap()[0].file = NewFile {
+        incomplete: Some(SHORT),
+        ..file
+    };
+    let placing = Placing {
+        size_bytes: 1000,
+        subtitles: FileSubtitles::None,
+        sidecar: None,
+        incomplete: None,
+    };
+    let row = DownloadRow {
+        temp_dir: stage.folder.path().to_string_lossy().into_owned(),
+        target_path: old.to_string_lossy().into_owned(),
+        downloaded: true,
+        placing: Some(placing.clone()),
+        ..stored_row(1, JobState::Finishing)
+    };
+    stage.store.rows.lock().unwrap().push(row);
+
+    let mut next = Stage::on(stage.store.clone(), stage.folder.clone());
+    let ending = next.next_finish().await;
+    assert_eq!(ending.target(), old);
+    assert_eq!(ending.order.row.placing, Some(placing));
+    assert_eq!(ending.order.replaces, Some(Replaced::default()));
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_sub_is_downloaded_for_a_dub_only_when_the_user_says_so() {
     let mut stage = Stage::with(Vec::new());
     let dub = DownloadItem {
