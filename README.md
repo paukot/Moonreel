@@ -4,8 +4,8 @@ A desktop client for [ani-cli](https://github.com/pystardust/ani-cli): search, w
 a watchlist and download, without a terminal.
 
 > **Early.** There are no releases yet, so there is nothing to download: you build it
-> yourself. It has been built and run on Linux only, and as a whole it has been tried with a
-> made-up source only.
+> yourself. It has been built and run on Linux only, and its automatic tests use a made-up
+> source.
 
 ## What it does
 
