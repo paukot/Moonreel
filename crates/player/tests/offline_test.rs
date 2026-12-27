@@ -185,7 +185,9 @@ async fn a_start_behind_the_end_of_the_file_is_the_beginning() {
         for start in starts.iter().copied() {
             stage.event(PortEvent::Loaded).await;
             // As mpv does it: at the end already, and then the length.
-            stage.event(PortEvent::Position(f64::min(start, 600.0))).await;
+            stage
+                .event(PortEvent::Position(f64::min(start, 600.0)))
+                .await;
             stage.event(PortEvent::Duration(600.0)).await;
         }
         let loads: Vec<_> = stage.port().loads.iter().map(|media| media.start).collect();
