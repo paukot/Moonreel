@@ -68,6 +68,18 @@ it('tells when the database could not be replaced, and stays', async () => {
   await waitFor(() => expect(document.activeElement).toBe(button('Start fresh')));
 });
 
+it('says why it cannot restart', async () => {
+  const user = userEvent.setup();
+  const refused = () => Promise.reject({ code: 'app.cannot_restart', retryable: false });
+  start('database-damaged', { app_restore_backup: refused });
+  await heading('Database damaged');
+
+  await user.click(button('Restore backup'));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Restore backup' }));
+
+  await screen.findAllByText('Moonreel was moved or renamed since it started. Close it and start it again.');
+});
+
 it('offers nothing to restore without a backup', async () => {
   start('database-damaged-no-backup');
 

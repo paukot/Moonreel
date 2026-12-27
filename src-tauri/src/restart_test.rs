@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::ffi::OsString;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use super::ThisProgram;
@@ -28,6 +30,26 @@ fn it_starts_in_the_home_folder_without_what_the_old_image_added() {
     let mut said: Vec<_> = str::from_utf8(&said.stdout).unwrap().lines().collect();
     said.sort_unstable();
     assert_eq!(said, ["APPIMAGE_EXTRACT_AND_RUN=1", "PATH=/usr/bin:/bin"]);
+}
+
+/// An AppImage goes on running after it was moved.
+#[test]
+fn only_a_file_that_is_there_and_may_be_run_can_start() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("Moonreel.AppImage");
+    let can_start = |file: &Path| ThisProgram(Some(file.into())).can_start();
+    let allow = |mode| fs::set_permissions(&file, fs::Permissions::from_mode(mode)).unwrap();
+    fs::write(&file, "").unwrap();
+
+    allow(0o750);
+    assert!(can_start(&file));
+    allow(0o640);
+    assert!(!can_start(&file));
+    allow(0o750);
+    fs::rename(&file, folder.path().join("moved")).unwrap();
+    assert!(!can_start(&file));
+    assert!(!can_start(folder.path()));
+    assert!(!ThisProgram(None).can_start());
 }
 
 #[test]

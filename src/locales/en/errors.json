@@ -257,6 +257,10 @@
       "title": "Not saved",
       "body": "{{path}} is inside a folder that Moonreel uses for its own files. Choose another place."
     },
+    "cannot_restart": {
+      "title": "Cannot restart",
+      "body": "Moonreel was moved or renamed since it started. Close it and start it again."
+    },
     "internal": { "title": "Problem", "body": "Something went wrong inside Moonreel." }
   }
 }

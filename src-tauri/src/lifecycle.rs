@@ -2,6 +2,7 @@
 //! When the window goes and when the app ends (docs/02-screens-and-flows.md, Window and OS
 //! behaviour). The rules are [`Background`]'s; here they meet the window and the modules.
 
+use moonreel_common::error::CommandError;
 use moonreel_downloads::{DownloadCommand, DownloadTarget};
 use moonreel_player::{Player, PlayerSnapshot};
 use moonreel_storage::settings::CloseAction;
@@ -11,6 +12,7 @@ use tokio::sync::watch;
 use crate::background::{Background, CloseChoice, CloseRequest, Input, Step};
 use crate::events::{CLOSE_REQUESTED_EVENT, Destination, NAVIGATE_EVENT};
 use crate::notification;
+use crate::restart::ThisProgram;
 use crate::state::AppState;
 use crate::tray;
 
@@ -214,6 +216,14 @@ pub fn end_on_signal(app: &AppHandle) {
     }
     #[cfg(not(unix))]
     let _ = app;
+}
+
+/// Before anything is done that needs a restart.
+pub fn check_restart(app: &AppHandle) -> Result<(), CommandError> {
+    if app.state::<ThisProgram>().can_start() {
+        return Ok(());
+    }
+    Err(CommandError::new("app.cannot_restart"))
 }
 
 /// Ends the app as Quit does, and starts it again once everything is closed.

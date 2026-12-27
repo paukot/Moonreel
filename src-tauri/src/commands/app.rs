@@ -212,6 +212,7 @@ pub async fn app_restore_backup(
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     guarded(async {
+        lifecycle::check_restart(&app)?;
         reset::replace_damaged(&state, restore_backup).await?;
         lifecycle::restart(&app);
         Ok(())
@@ -226,6 +227,7 @@ pub async fn app_start_fresh(
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     guarded(async {
+        lifecycle::check_restart(&app)?;
         reset::replace_damaged(&state, start_fresh).await?;
         lifecycle::restart(&app);
         Ok(())

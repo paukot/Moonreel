@@ -23,6 +23,12 @@ impl ThisProgram {
         Self(given.or_else(own))
     }
 
+    /// Whether the file is still there and may be run. It is asked before anything is done that
+    /// ends the app: at the end there is nothing left that could say that it did not start.
+    pub fn can_start(&self) -> bool {
+        self.0.as_deref().is_some_and(may_be_run)
+    }
+
     /// `vars` is the environment of this process, `home` the folder it starts in: the one this
     /// process is in may be in an image that goes with it.
     pub fn start(
@@ -55,6 +61,16 @@ impl ThisProgram {
         }
         Some(command)
     }
+}
+
+fn may_be_run(file: &Path) -> bool {
+    std::fs::metadata(file).is_ok_and(|found| {
+        #[cfg(unix)]
+        let may_be_run = std::os::unix::fs::PermissionsExt::mode(&found.permissions()) & 0o111 != 0;
+        #[cfg(not(unix))]
+        let may_be_run = true;
+        found.is_file() && may_be_run
+    })
 }
 
 #[cfg(all(test, unix))]

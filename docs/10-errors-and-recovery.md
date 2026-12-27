@@ -193,6 +193,7 @@ the app itself stopped, such as a search replaced by a newer one.
 | `library.anicli_unreadable` | `path` | Could not read ani-cli's history at {path}. | Retry |
 | `app.setting_invalid` | `key` | That value is not allowed. | Inline, next to the control |
 | `app.internal` | | Something went wrong inside Moonreel. | [Export diagnostics] |
+| `app.cannot_restart` | | Moonreel was moved or renamed since it started. Close it and start it again. | None. Nothing was changed yet ([Damaged data](#damaged-data)) |
 | `app.export_failed` | `path` | Could not write {path}. Choose another place. | Choose another place |
 | `app.export_in_own_folder` | `path` | {path} is inside a folder that Moonreel uses for its own files. Choose another place. | Choose another place |
 
@@ -216,7 +217,8 @@ the whole window says what happened, with the heading under the focus, and offer
 `storage.io` keep the app, with a banner.
 
 Only `storage.corrupt` offers two ways out, each asked about first and each ending in a
-restart. The commands refuse every other state.
+restart. The commands refuse every other state, and change nothing when this program could not be
+started again (`app.cannot_restart`): an AppImage goes on running after it was moved.
 
 - **Restore backup** is there when `moonreel.db.bak-<n>` is, with `n` no higher than the
   newest schema the app knows; the newest one is taken, and its date is shown.
