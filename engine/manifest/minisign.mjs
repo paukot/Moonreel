@@ -29,11 +29,14 @@ export function readKey(text) {
   };
 }
 
+/** The comment that is signed too, or undefined. */
+export const trustedComment = (signature) => /^trusted comment: (.*)$/.exec(lines(signature)[2] ?? '')?.[1];
+
 /** Whether `key` made this signature, the text of a `.minisig` file, for these bytes. */
 export function isSignedBy({ id, key }, signature, bytes) {
-  const [untrusted, first, trusted, second, ...more] = lines(signature);
+  const [untrusted, first, , second, ...more] = lines(signature);
   const signed = Buffer.from(first ?? '', 'base64');
-  const comment = /^trusted comment: (.*)$/.exec(trusted ?? '')?.[1];
+  const comment = trustedComment(signature);
   if (!untrusted?.startsWith('untrusted comment:') || comment === undefined || !second || more.length > 0) return false;
   // `Ed` instead of `ED` is the old way, which `-l` asks for and the app refuses.
   if (signed.length !== 74 || signed.subarray(0, 2).toString() !== 'ED' || !signed.subarray(2, 10).equals(id)) {
