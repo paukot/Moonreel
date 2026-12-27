@@ -163,6 +163,15 @@ it('asks before a cancel that loses what was downloaded, and not otherwise', asy
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })));
 });
 
+it('names a show without a title in the question before a cancel', async () => {
+  queueOf([downloadFixture(1, { state: 'paused', received_bytes: 5, title: '' })]);
+
+  await press('Cancel Untitled show, episode 1');
+
+  const dialog = await screen.findByRole('dialog', { name: 'Cancel this download?' });
+  expect(dialog.textContent).toContain('Untitled show, episode 1');
+});
+
 it('offers what answers each failure', async () => {
   open('queue-errors');
 

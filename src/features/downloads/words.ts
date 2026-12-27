@@ -10,5 +10,8 @@ export function qualityName(quality: QualityPref) {
   return i18next.t('settings:playback.quality.height', { height: quality });
 }
 
+/** The title of a job's show. The source does not give one for every show. */
+export const jobTitle = (title: string) => title || i18next.t('show:untitled');
+
 /** The heights that can be asked for, between the best and the worst. */
 export const QUALITY_HEIGHTS = ['1080', '720', '480', '360'];

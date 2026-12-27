@@ -85,6 +85,16 @@ it('announces a finished and a failed download, each once', async () => {
   ).toBeDefined();
 });
 
+it('names a show without a title when it is announced', async () => {
+  const jobs = [downloadFixture(1, { state: 'finishing', title: '' })];
+  open(jobs);
+  await indicator('Downloads, 1 in progress');
+
+  await changed({ ...jobs[0]!, state: 'completed' });
+
+  expect(screen.getByText('Untitled show, episode 1 downloaded')).toBeDefined();
+});
+
 it('asks for the list again when a job is new to it', async () => {
   const { host } = open([downloadFixture(1)]);
   await indicator('Downloads, 1 in progress');

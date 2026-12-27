@@ -21,6 +21,7 @@ import { Skeleton } from '../../components/ui/Skeleton';
 import { useQueueCommand } from '../../features/downloads/commands';
 import { downloadsQuery, toolsQuery } from '../../features/downloads/queries';
 import { useReorder } from '../../features/downloads/reorder';
+import { jobTitle } from '../../features/downloads/words';
 import { byteSize } from '../../features/units';
 import { DownloadRow, type Question } from './DownloadRow';
 import { focusBack, placeOf } from './rowFocus';
@@ -85,7 +86,7 @@ function ToolsMissing() {
 const askerOf = ({ kind, job }: Question) => `[data-job="${job.id}"] [data-ask="${kind}"]`;
 
 export function QueueTab() {
-  const { t } = useTranslation(['downloads', 'common', 'nav']);
+  const { t } = useTranslation(['downloads', 'common', 'nav', 'show']);
   const queries = useQuery({ ...downloadsQuery, select: (list) => list.queue });
   const queue = queries.data;
   const error = useHeldError(queries);
@@ -195,7 +196,7 @@ export function QueueTab() {
         {asked?.kind === 'replace' ? (
           <p>{t('replace_dialog.body')}</p>
         ) : (
-          asked && <p>{t('cancel_dialog.body', { title: asked.job.title, episode: asked.job.episode })}</p>
+          asked && <p>{t('cancel_dialog.body', { title: jobTitle(asked.job.title), episode: asked.job.episode })}</p>
         )}
       </Dialog>
     </div>
