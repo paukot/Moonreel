@@ -81,7 +81,9 @@ it('does not take a long press in the menu of something within for its own', asy
   );
   const press = (on: HTMLElement) => {
     fireEvent.touchStart(on, { touches: [{ clientX: 1, clientY: 1 }] });
-    act(() => vi.advanceTimersByTime(1000));
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
   };
 
   press(screen.getByText('Elsewhere'));
