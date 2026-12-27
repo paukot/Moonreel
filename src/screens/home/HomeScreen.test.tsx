@@ -407,3 +407,18 @@ it('says why a whole list is not there, and offers to ask again', async () => {
   expect(screen.queryByRole('list', { name: 'Airing this season' })).toBeNull();
   await expectAccessible();
 });
+
+it('gives the focus back to the card whose download question is closed', async () => {
+  open();
+  const user = userEvent.setup();
+  const first = card(await rail('Continue watching'), 'The Lantern Keeper');
+
+  first.focus();
+  await user.keyboard('{Shift>}{F10}{/Shift}');
+  await user.click(await screen.findByRole('menuitem', { name: 'Download…' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Download · The Lantern Keeper' });
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(first));
+});
