@@ -157,6 +157,16 @@ it.each([
   expect(remove.mock.calls.map(([args]) => args.permanently)).toEqual([false]);
 });
 
+it('offers no Delete all where no file of the show is there', async () => {
+  open(undefined, downloadsMock([], { files: [downloadedFileFixture(1, { missing: true })] }));
+  await list();
+
+  await press(`More actions for ${LANTERN}`);
+
+  expect(await screen.findByRole('menuitem', { name: 'Play next unwatched' })).toBeDefined();
+  expect(screen.queryByRole('menuitem', { name: 'Delete all' })).toBeNull();
+});
+
 it('deletes all files of a show that are there', async () => {
   const remove = watched('downloads_delete_file');
 

@@ -12,6 +12,7 @@ import { toastFailure } from '../../features/downloads/commands';
 import { byteSize } from '../../features/units';
 
 export interface Deletion {
+  show: number;
   title: string;
   files: DownloadedFile[];
   /** Asked from the show's menu, for all of them. */

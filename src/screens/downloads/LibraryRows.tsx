@@ -65,9 +65,11 @@ export function ShowHeader({
         <MenuItem icon={<Play />} onClick={onPlayNext}>
           {t('library.play_next')}
         </MenuItem>
-        <MenuItem icon={<Trash2 />} onClick={onDeleteAll}>
-          {t('library.delete_all')}
-        </MenuItem>
+        {show.files.some((file) => !file.missing) && (
+          <MenuItem icon={<Trash2 />} onClick={onDeleteAll}>
+            {t('library.delete_all')}
+          </MenuItem>
+        )}
         <MenuItem onClick={() => void navigate(showPath({ anilist: anilist_id }))}>{t('action.open_show')}</MenuItem>
       </Menu>
     </div>

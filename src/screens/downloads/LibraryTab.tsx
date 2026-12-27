@@ -35,8 +35,8 @@ const OPEN = 3;
 const heading = () => document.querySelector<HTMLElement>('h1');
 
 /** What a question about these files is asked with. */
-const askerOf = ({ all, files }: Deletion) =>
-  all ? `[data-show="${files[0]?.anilist_id}"] [aria-haspopup]` : `[data-file="${files[0]?.id}"] [data-delete]`;
+const askerOf = ({ all, show, files }: Deletion) =>
+  all ? `[data-show="${show}"] [aria-haspopup]` : `[data-file="${files[0]?.id}"] [data-delete]`;
 
 type Row = { show: ShowFiles; open: boolean; file?: undefined } | { show: ShowFiles; file: DownloadedFile };
 
@@ -167,7 +167,9 @@ export function LibraryTab() {
             row.file ? (
               <FileRow
                 file={row.file}
-                onDelete={() => ask({ title: row.show.title, files: [row.file], all: false })}
+                onDelete={() =>
+                  ask({ show: row.show.anilist_id, title: row.show.title, files: [row.file], all: false })
+                }
                 onForget={() => forget(row.file)}
                 onAgain={() => again(row.file)}
               />
@@ -178,7 +180,12 @@ export function LibraryTab() {
                 onToggle={() => setOpened(new Map(opened).set(row.show.anilist_id, !row.open))}
                 onPlayNext={() => void playNext(row.show)}
                 onDeleteAll={() =>
-                  ask({ title: row.show.title, files: row.show.files.filter((file) => !file.missing), all: true })
+                  ask({
+                    show: row.show.anilist_id,
+                    title: row.show.title,
+                    files: row.show.files.filter((file) => !file.missing),
+                    all: true,
+                  })
                 }
               />
             )
