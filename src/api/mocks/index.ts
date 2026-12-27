@@ -19,6 +19,7 @@ import { libraryMock } from './library';
 import { backendsFixture, playerMock, type PlayerScene } from './player';
 import poster from './poster.svg';
 import { logFixture, resetPage, settingsFixture } from './settings';
+import type { StorageScene } from './scenarios';
 import { missingDownloadTool, setupMock, type SetupScene } from './setup';
 
 /** The commands of the window that src/api/window.ts uses. */
@@ -37,6 +38,7 @@ export function installMocks(
   pictures = true,
   engineScene: EngineScene = {},
   setupScene: SetupScene = {},
+  storageScene: StorageScene = {},
 ): void {
   let settings = settingsFixture;
   let fullscreen = false;
@@ -59,6 +61,7 @@ export function installMocks(
       banner: engine.banner(),
       messages: engineScene.messages ?? [],
       setup: setup.record(),
+      ...storageScene,
     }),
     app_log: ({ level, message }) => {
       console.info(`app_log ${String(level)}: ${String(message)}`);
@@ -74,6 +77,8 @@ export function installMocks(
     app_open_logs_folder: () => null,
     // A browser tab cannot end with its data: nothing is seen to happen.
     app_reset: () => null,
+    app_restore_backup: () => null,
+    app_start_fresh: () => null,
     app_show_window: () => null,
     // A browser tab is closed by its user.
     app_quit: () => null,

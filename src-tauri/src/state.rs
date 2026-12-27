@@ -61,7 +61,7 @@ pub struct AppState {
     page_listens: watch::Sender<bool>,
     /// Whether the notice of the first run has been accepted.
     accepted: watch::Sender<bool>,
-    deleting: AtomicBool,
+    replacing: AtomicBool,
 }
 
 /// What needs the database.
@@ -96,6 +96,8 @@ enum Storage {
     Failed {
         error: CommandError,
         defaults: Arc<Settings>,
+        /// The database that could not be opened.
+        file: PathBuf,
     },
 }
 
@@ -113,6 +115,7 @@ impl AppState {
                 Storage::Failed {
                     error: error.into(),
                     defaults: Arc::new(Settings::defaults(&defaults)),
+                    file: database.to_owned(),
                 }
             }
         };
@@ -133,7 +136,7 @@ impl AppState {
             awake: watch::Sender::new(false),
             page_listens: watch::Sender::new(false),
             accepted: watch::Sender::new(accepted),
-            deleting: AtomicBool::new(false),
+            replacing: AtomicBool::new(false),
         };
         state.apply_settings().await;
         state
@@ -445,14 +448,23 @@ impl AppState {
         }
     }
 
-    /// False when "Delete all" was asked for already.
-    pub fn begin_deleting(&self) -> bool {
-        !self.deleting.swap(true, Ordering::SeqCst)
+    /// The database file, when it is damaged: the one case in which it may be replaced.
+    pub fn damaged_database(&self) -> Option<&Path> {
+        match &self.storage {
+            Storage::Failed { error, file, .. } if error.code == "storage.corrupt" => Some(file),
+            _ => None,
+        }
     }
 
-    /// The deletion was not asked for after all.
-    pub fn stop_deleting(&self) {
-        self.deleting.store(false, Ordering::SeqCst);
+    /// For what removes or replaces the data as a whole, which ends the app: false when that
+    /// is under way already.
+    pub fn claim_data(&self) -> bool {
+        !self.replacing.swap(true, Ordering::SeqCst)
+    }
+
+    /// It did not happen after all.
+    pub fn release_data(&self) {
+        self.replacing.store(false, Ordering::SeqCst);
     }
 
     pub fn database(&self) -> Result<&Database, CommandError> {
@@ -519,7 +531,13 @@ impl Storage {
         if let Some(error) = database.write_error() {
             tracing::warn!(%error, "the database is open for reading only");
         }
-        let settings = Arc::new(SettingsStore::load(database.clone(), defaults).await?);
+        let settings = match SettingsStore::load(database.clone(), defaults).await {
+            Ok(settings) => Arc::new(settings),
+            Err(error) => {
+                database.close().await;
+                return Err(error);
+            }
+        };
         Ok(Self::Open { database, settings })
     }
 }

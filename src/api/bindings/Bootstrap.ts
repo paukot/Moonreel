@@ -25,4 +25,8 @@ messages: Array<ProjectMessage>, setup: SetupRecord,
 /**
  * Set when the data cannot be read, or can be read but not changed.
  */
-storage_error?: CommandError, };
+storage_error?: CommandError, 
+/**
+ * When the backup was made that can take the place of a damaged database.
+ */
+backup_date?: number, };

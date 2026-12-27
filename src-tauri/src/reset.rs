@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Clearing what was fetched, and deleting everything (docs/07-data-and-storage.md, Reset and
-//! uninstall). What may be deleted is decided by [`moonreel_storage::DeleteAll`].
+//! Clearing what was fetched, deleting everything, and replacing a damaged database
+//! (docs/07-data-and-storage.md, Reset and uninstall). What may be deleted is decided by
+//! [`moonreel_storage::DeleteAll`].
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use moonreel_common::error::CommandError;
+use moonreel_common::time::unix_now;
 use moonreel_downloads::{DownloadCommand, DownloadTarget};
+use moonreel_storage::StorageError;
 use serde::Deserialize;
 use ts_rs::TS;
 
@@ -37,6 +40,30 @@ pub async fn clear_metadata(state: &AppState) -> Result<(), CommandError> {
     Ok(())
 }
 
+/// Restores or removes a database that cannot be opened, with `replace`. The app has to
+/// restart then.
+pub async fn replace_damaged(
+    state: &AppState,
+    replace: fn(&Path, i64) -> Result<(), StorageError>,
+) -> Result<(), CommandError> {
+    let Some(file) = state.damaged_database().map(Path::to_owned) else {
+        return Err(CommandError::internal("the database is not damaged"));
+    };
+    if !state.claim_data() {
+        return Err(CommandError::internal(
+            "the database is being replaced already",
+        ));
+    }
+    let replaced = tauri::async_runtime::spawn_blocking(move || replace(&file, unix_now()))
+        .await
+        .map_err(|error| CommandError::internal(error.to_string()))
+        .and_then(|replaced| Ok(replaced?));
+    if replaced.is_err() {
+        state.release_data();
+    }
+    replaced
+}
+
 /// Cancels the downloads and marks the data for deletion. The app has to end then: the files go
 /// after its windows have, or at the next start.
 pub async fn ask_to_delete_everything(
@@ -44,7 +71,7 @@ pub async fn ask_to_delete_everything(
     folders: &Folders,
 ) -> Result<(), CommandError> {
     let database = state.database()?;
-    if !state.begin_deleting() {
+    if !state.claim_data() {
         return Err(CommandError::internal("the deletion is under way already"));
     }
     let asked = async {
@@ -71,7 +98,7 @@ pub async fn ask_to_delete_everything(
     }
     .await;
     if asked.is_err() {
-        state.stop_deleting();
+        state.release_data();
     }
     asked
 }

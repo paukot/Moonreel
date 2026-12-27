@@ -197,6 +197,22 @@ it('draws every text of the player from the locale files', async () => {
   expect(untranslated()).toEqual([]);
 });
 
+it('draws every text of the storage screen from the locale files', async () => {
+  installPseudo({
+    app_bootstrap: () =>
+      bootstrap({ storage_error: { code: 'storage.corrupt', retryable: false }, backup_date: 1_790_000_000 }),
+  });
+  const user = userEvent.setup();
+  openApp('/');
+  await screen.findByRole('button', { name: /^\[Réštóré/ });
+  expect(untranslated()).toEqual([]);
+
+  await user.click(screen.getByRole('button', { name: /^\[Réštóré/ }));
+  await screen.findByRole('dialog');
+
+  expect(untranslated()).toEqual([]);
+});
+
 it('draws every text of the setup from the locale files', async () => {
   let record = { completed: false, notice_accepted: false, anicli_import_offered: false };
   installPseudo({

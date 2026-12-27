@@ -61,7 +61,11 @@ impl Database {
             .max_lifetime(None)
             .connect_with(options)
             .await?;
-        migrate::run(&mut *write.acquire().await?, file, MIGRATIONS).await?;
+        if let Err(error) = migrate_to_latest(&write, file).await {
+            // Closed before the error goes on: the file may be replaced next.
+            write.close().await;
+            return Err(error);
+        }
 
         Ok(Self {
             read: read_pool(file).await?,
@@ -102,6 +106,11 @@ impl Database {
             }),
         }
     }
+}
+
+async fn migrate_to_latest(pool: &SqlitePool, file: &Path) -> Result<(), StorageError> {
+    let mut connection = pool.acquire().await?;
+    migrate::run(&mut connection, file, MIGRATIONS).await
 }
 
 fn read_options(file: &Path) -> SqliteConnectOptions {

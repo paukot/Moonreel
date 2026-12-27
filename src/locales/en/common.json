@@ -83,5 +83,16 @@
     "remove_titles": "Remove show titles",
     "export": "Export",
     "saved": "Diagnostics saved."
+  },
+  "storage": {
+    "copy_kept": "A copy from before the update is kept beside your data: {{name}}",
+    "backup_from": "A backup from {{date}} exists.",
+    "restore": "Restore backup",
+    "restore_title": "Restore the backup?",
+    "restore_body": "Moonreel goes back to its data as it was on {{date}}. What was added after that is not in it. The damaged database is kept beside your data. Moonreel restarts.",
+    "fresh": "Start fresh",
+    "fresh_title": "Start with an empty database?",
+    "fresh_body": "Your library, history and settings start empty, and the setup comes back. Downloaded files stay on disk and are no longer listed. The damaged database is kept beside your data. Moonreel restarts.",
+    "quit": "Quit"
   }
 }

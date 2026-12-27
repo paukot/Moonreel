@@ -349,7 +349,7 @@ types.
 
 | Command | Purpose | Detail |
 |---|---|---|
-| `app_bootstrap()` | Everything the shell needs at start: settings, engine status, the health banner, the project's messages, what the first run has recorded, tracker accounts, version | 02 |
+| `app_bootstrap()` | Everything the shell needs at start: settings, engine status, the health banner, the project's messages, what the first run has recorded, tracker accounts, version; the storage error, and with a damaged database the date of its backup | 02 |
 | `app_close_answer(choice)` | What the user says to the question that closing the window raised: `keep`, `pause` or `cancel` | 02 |
 | `app_open_external(url)` | Open a page of AniList or MyAnimeList in the browser: `https` on those two hosts, and nothing else | 13 |
 | `app_export_diagnostics(removeTitles)` | Ask where and write the diagnostics bundle; `false` when the dialog was closed | 10 |
@@ -359,6 +359,7 @@ types.
 | `app_open_logs_folder()` | Open the logs folder in the OS file manager | 10 |
 | `app_show_window()` | The page has drawn itself and listens to `moonreel://notify/toast`: the window it started in is shown, and what the engine updates have told so far is handed on. If the page does not call it, both happen 5 s after it has loaded. A closed window stays closed when its page is loaded again | 03 |
 | `app_set_host_strings(map)` | Hand the host the translated strings it needs for the tray, notifications and mpv hints | 14 |
+| `app_restore_backup()` / `app_start_fresh()` | For a database that is damaged (`storage.corrupt`), and refused otherwise. The app restarts ([10](10-errors-and-recovery.md#damaged-data)) | 10 |
 | `app_quit()` | End the app, and with it a session that would outlive the window | 02 |
 | `app_reset(scope)` | `image_cache`, `metadata_cache` or `everything`, after which the app ends. Settings have `settings_reset` | 07 |
 | `settings_get_all()` / `settings_set(key, value)` / `settings_reset(page?)` | Read, write and reset settings | 09 |

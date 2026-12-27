@@ -7,7 +7,7 @@ use moonreel_common::error::CommandError;
 use moonreel_common::http::browser_link;
 use moonreel_engine::EngineStatus;
 use moonreel_storage::settings::{LogLevel, Settings};
-use moonreel_storage::write_replacing;
+use moonreel_storage::{newest_backup, restore_backup, start_fresh, write_replacing};
 use moonreel_updates::Message;
 use serde::Serialize;
 use serde_json::json;
@@ -48,6 +48,10 @@ pub struct Bootstrap {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     storage_error: Option<CommandError>,
+    /// When the backup was made that can take the place of a damaged database.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    backup_date: Option<i64>,
 }
 
 pub fn bootstrap(state: &AppState) -> Bootstrap {
@@ -62,6 +66,10 @@ pub fn bootstrap(state: &AppState) -> Bootstrap {
         messages: state.messages(),
         setup: setup::record(state),
         storage_error: state.storage_error(),
+        backup_date: state
+            .damaged_database()
+            .and_then(|file| newest_backup(file).ok().flatten())
+            .and_then(|backup| backup.made_at),
     }
 }
 
@@ -164,6 +172,34 @@ pub async fn app_reset(
                 Ok(())
             }
         }
+    })
+    .await
+}
+
+/// Puts the backup in the place of a damaged database, and restarts.
+#[tauri::command]
+pub async fn app_restore_backup(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    guarded(async {
+        reset::replace_damaged(&state, restore_backup).await?;
+        app.request_restart();
+        Ok(())
+    })
+    .await
+}
+
+/// Removes a damaged database, of which a copy is kept, and restarts with a new one.
+#[tauri::command]
+pub async fn app_start_fresh(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    guarded(async {
+        reset::replace_damaged(&state, start_fresh).await?;
+        app.request_restart();
+        Ok(())
     })
     .await
 }

@@ -77,6 +77,8 @@ pub fn run() -> tauri::Result<()> {
             commands::app::app_open_external,
             commands::app::app_read_log,
             commands::app::app_reset,
+            commands::app::app_restore_backup,
+            commands::app::app_start_fresh,
             commands::app::app_open_logs_folder,
             commands::app::app_export_diagnostics,
             commands::app::app_quit,

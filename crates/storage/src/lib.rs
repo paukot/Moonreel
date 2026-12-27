@@ -19,6 +19,7 @@ mod library;
 mod migrate;
 mod packs;
 mod progress;
+mod recovery;
 mod replace;
 mod searches;
 pub mod settings;
@@ -48,6 +49,7 @@ pub use packs::{HealthRow, ManifestRow, PackRow, StoredPack};
 pub use progress::{
     EpisodeProgress, HistoryCursor, HistoryEvent, HistoryRow, HistoryScope, Position,
 };
+pub use recovery::{Backup, newest_backup, restore_backup, start_fresh};
 pub use replace::write_replacing;
 pub use shows::{Picture, Relation, ShowData, StoredShow};
 pub use skip_times::{SegmentKind, StoredSegment};

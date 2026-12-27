@@ -183,7 +183,7 @@ the app itself stopped, such as a search replaced by a newer one.
 |---|---|---|---|
 | `storage.newer_schema` | | This data was written by a newer Moonreel. | [Open download page]; app is read-only |
 | `storage.migration_failed` | `backup`, if a copy was made | Moonreel could not update its data. Your previous data was kept. | [Export diagnostics]; the backup file is named |
-| `storage.corrupt` | | Moonreel's database is damaged. | [Restore backup], [Start fresh] (the damaged file is kept beside it) |
+| `storage.corrupt` | | Moonreel's database is damaged. | [Restore backup], [Start fresh], [Export diagnostics] ([Damaged data](#damaged-data)) |
 | `storage.io` | | Could not read or write Moonreel's data. | Free-space and permission hints |
 | `library.import_invalid` | | That file is not a Moonreel library export. | None |
 | `library.import_newer` | | That file is from a newer Moonreel. Update Moonreel to import it. | None |
@@ -205,6 +205,27 @@ the app itself stopped, such as a search replaced by a newer one.
 
 No crash reports are sent anywhere. The user can export diagnostics and attach them to an
 issue by hand.
+
+## Damaged data
+
+With `storage.migration_failed` or `storage.corrupt` there is nothing of the app to show:
+the whole window says what happened, with the heading under the focus, and offers to
+[export diagnostics](#diagnostics-bundle) and to quit. `storage.newer_schema` and
+`storage.io` keep the app, with a banner.
+
+Only `storage.corrupt` offers two ways out, each asked about first and each ending in a
+restart. The commands refuse every other state.
+
+- **Restore backup** is there when `moonreel.db.bak-<n>` is, with `n` no higher than the
+  newest schema the app knows; the newest one is taken, and its date is shown.
+  `app_bootstrap` carries it as `backup_date`.
+- **Start fresh** removes the database, so that the next start makes a new one.
+
+Both first copy the database, with its `-wal`, `-shm` and `-journal` files, to
+`moonreel.db.damaged-<unix time>` beside it, and take nothing away when that fails. A
+step that is cut off leaves the damaged database, and with it this screen, or the restored
+one; never no database. Damage that SQLite finds only later, in a page it had not read at
+start, does not lead here.
 
 ## Logs
 

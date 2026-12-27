@@ -19,6 +19,9 @@ export const appCommands = {
   app_set_host_strings: (map: Record<string, string>) => invoke<null>('app_set_host_strings', { map }),
   /** Clears a cache, or deletes all data, after which the app ends and may never answer. */
   app_reset: (scope: ResetScope) => invoke<null>('app_reset', { scope }),
+  /** For a damaged database only. The app restarts and may never answer. */
+  app_restore_backup: () => invoke<null>('app_restore_backup'),
+  app_start_fresh: () => invoke<null>('app_start_fresh'),
   /** The newest entries of the log at `level` or graver, the newest first. */
   app_read_log: (level: LogLevel) => invoke<LogEntry[]>('app_read_log', { level }),
   /** Opens the folder of the log files in the file manager. */

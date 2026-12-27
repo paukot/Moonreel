@@ -2,6 +2,7 @@
 // The states the screens have to show, chosen by `?mock=` in `npm run dev:mock` and by name
 // in the screen tests (docs/19, Running the interface without the host).
 import { emit } from '@tauri-apps/api/event';
+import type { Bootstrap } from '../bindings/Bootstrap';
 import type { CatalogShow } from '../bindings/CatalogShow';
 import type { CloseRequest } from '../bindings/CloseRequest';
 import type { CommandError } from '../bindings/CommandError';
@@ -52,7 +53,11 @@ interface Scenario {
   pictures?: false;
   engine?: EngineScene;
   setup?: SetupScene;
+  storage?: StorageScene;
 }
+
+/** What the start says about data that cannot be used. */
+export type StorageScene = Pick<Bootstrap, 'storage_error' | 'backup_date'>;
 
 /** The machine has what the engine needs and nothing else. */
 const { sh, sed, grep, curl } = systemCopiesFixture;
@@ -680,7 +685,17 @@ export const scenarios = {
     },
   },
   'reset-fails': {
-    answers: { app_reset: fails(error('storage.io')), settings_reset: fails(error('storage.io')) },
+    answers: {
+      app_reset: fails(error('storage.io')),
+      settings_reset: fails(error('storage.io')),
+      app_restore_backup: fails(error('storage.io', undefined, true)),
+      app_start_fresh: fails(error('storage.io', undefined, true)),
+    },
+  },
+  'database-damaged': { storage: { storage_error: error('storage.corrupt'), backup_date: 1_790_000_000 } },
+  'database-damaged-no-backup': { storage: { storage_error: error('storage.corrupt') } },
+  'database-not-updated': {
+    storage: { storage_error: error('storage.migration_failed', { backup: 'moonreel.db.bak-9' }) },
   },
   'queue-paused': { answers: downloadsMock(downloadsFixture, { paused: true }) },
   'queue-disk-full': {
@@ -805,6 +820,7 @@ export function scenario(names: readonly string[]): {
   pictures: boolean;
   engine: EngineScene;
   setup: SetupScene;
+  storage: StorageScene;
 } {
   const chosen = names.map((name) => (scenarios as Record<string, Scenario>)[name] ?? {});
   return {
@@ -813,5 +829,6 @@ export function scenario(names: readonly string[]): {
     pictures: chosen.every((one) => one.pictures !== false),
     engine: mergedScenes(chosen.map((one) => one.engine ?? {})),
     setup: Object.assign({}, ...chosen.map((one) => one.setup)) as SetupScene,
+    storage: Object.assign({}, ...chosen.map((one) => one.storage)) as StorageScene,
   };
 }
