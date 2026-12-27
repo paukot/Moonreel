@@ -67,10 +67,10 @@ it('takes a range as it is typed, and says which end is not an episode', async (
   const open = await openDialog({ ...downloadsMock([], { files: [] }), downloads_enqueue: add });
   await enabled(await confirm(open.dialog, 'Download 3'));
 
+  await open.user.click(open.within.getByRole('radio', { name: 'Range' }));
   const to = open.within.getByRole('textbox', { name: 'Last episode' });
   await open.user.clear(to);
   await open.user.type(to, '9');
-  expect(open.within.getByRole('radio', { name: 'Range' })).toHaveProperty('ariaChecked', 'true');
   expect(open.within.getByText('There is no episode 9 in this list.')).toBeTruthy();
 
   await open.user.clear(to);

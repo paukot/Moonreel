@@ -260,36 +260,34 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
         </div>
       )}
       <RadioGroup label={t('dialog.episodes')} stacked options={choices} value={choice} onChange={setChoice} />
-      <div className="flex gap-3">
-        <Input
-          className="flex-1"
-          label={t('player:range_play.from')}
-          value={from ?? unwatched[0] ?? list?.[0] ?? ''}
-          onValueChange={(value) => {
-            setFrom(value);
-            setChoice('range');
-          }}
-          error={choice === 'range' && range.fromUnknown ? unknown(from) : undefined}
-        />
-        <Input
-          className="flex-1"
-          label={t('player:range_play.to')}
-          value={to ?? list?.at(-1) ?? ''}
-          onValueChange={(value) => {
-            setTo(value);
-            setChoice('range');
-          }}
-          error={
-            choice !== 'range'
-              ? undefined
-              : range.toUnknown
+      {choice === 'range' && (
+        <div className="flex gap-3">
+          <Input
+            className="flex-1"
+            label={t('player:range_play.from')}
+            value={from ?? unwatched[0] ?? list?.[0] ?? ''}
+            onValueChange={(value) => {
+              setFrom(value);
+            }}
+            error={range.fromUnknown ? unknown(from) : undefined}
+          />
+          <Input
+            className="flex-1"
+            label={t('player:range_play.to')}
+            value={to ?? list?.at(-1) ?? ''}
+            onValueChange={(value) => {
+              setTo(value);
+            }}
+            error={
+              range.toUnknown
                 ? unknown(to)
                 : range.backwards
                   ? t('player:range_play.backwards', { number: (from ?? '').trim() })
                   : undefined
-          }
-        />
-      </div>
+            }
+          />
+        </div>
+      )}
       {versions}
       {dubMissing && scope !== 'all' && mode === 'dub' && <p className="text-caption">{t('dialog.dub_missing')}</p>}
       <div className="flex flex-wrap gap-x-6 gap-y-3">
@@ -328,6 +326,51 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
       returnFocus={() => asked.returnFocus?.() ?? document.querySelector<HTMLElement>('h1')}
       actions={
         <>
+          {/* Beside the buttons it acts on, where no scrolling takes it away. */}
+          <div role="status" className="flex w-full flex-col gap-1 text-caption text-text-secondary">
+            {!confirming && !body && counted && (
+              <>
+                {short ? (
+                  <p className="flex items-center gap-2 text-body text-text">
+                    <TriangleAlert className="size-4 shrink-0 text-warning" />
+                    {t('dialog.no_room', { needed: size ?? '', free: free ?? '', folder })}
+                  </p>
+                ) : (
+                  items.length > 0 && (
+                    <p className="flex flex-wrap gap-x-4 text-body text-text">
+                      <span>{t('dialog.count', count(items.length))}</span>
+                      {size && <span>{t('dialog.about', { size })}</span>}
+                      {free && <span className="wrap-anywhere">{t('dialog.free', { free, folder })}</span>}
+                    </p>
+                  )
+                )}
+                {short && (
+                  <Link
+                    to="/settings/downloads"
+                    onClick={close}
+                    className="self-start text-label text-accent underline"
+                  >
+                    {t('dialog.settings')}
+                  </Link>
+                )}
+                {planned.downloaded.length > 0 && <p>{t('dialog.downloaded', count(planned.downloaded.length))}</p>}
+                {planned.incomplete.length > 0 && (
+                  <p>
+                    {t('dialog.incomplete', {
+                      count: planned.incomplete.length,
+                      episodes: names(planned.incomplete),
+                    })}
+                  </p>
+                )}
+                {planned.queued.length > 0 && <p>{t('dialog.queued', count(planned.queued.length))}</p>}
+                {planned.failed.length > 0 && <p>{t('dialog.failed', count(planned.failed.length))}</p>}
+                {unlisted > 0 && <p>{t('dialog.unlisted', count(unlisted))}</p>}
+                {choice === 'unwatched' && list && list.length > 0 && unwatched.length === 0 && (
+                  <p>{t('dialog.all_watched')}</p>
+                )}
+              </>
+            )}
+          </div>
           {add.isError && (
             <p role="alert" className="w-full text-danger">
               {errorText(toIpcError(add.error)).body}
@@ -373,46 +416,6 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
         )}
         {/* The other version may have a list where this one has none. */}
         {episodes.isError && !list && versions}
-        <div role="status" className="flex flex-col gap-1 text-caption text-text-secondary">
-          {!confirming && !body && counted && (
-            <>
-              {short ? (
-                <p className="flex items-center gap-2 text-body text-text">
-                  <TriangleAlert className="size-4 shrink-0 text-warning" />
-                  {t('dialog.no_room', { needed: size ?? '', free: free ?? '', folder })}
-                </p>
-              ) : (
-                items.length > 0 && (
-                  <p className="flex flex-wrap gap-x-4 text-body text-text">
-                    <span>{t('dialog.count', count(items.length))}</span>
-                    {size && <span>{t('dialog.about', { size })}</span>}
-                    {free && <span className="wrap-anywhere">{t('dialog.free', { free, folder })}</span>}
-                  </p>
-                )
-              )}
-              {short && (
-                <Link to="/settings/downloads" onClick={close} className="self-start text-label text-accent underline">
-                  {t('dialog.settings')}
-                </Link>
-              )}
-              {planned.downloaded.length > 0 && <p>{t('dialog.downloaded', count(planned.downloaded.length))}</p>}
-              {planned.incomplete.length > 0 && (
-                <p>
-                  {t('dialog.incomplete', {
-                    count: planned.incomplete.length,
-                    episodes: names(planned.incomplete),
-                  })}
-                </p>
-              )}
-              {planned.queued.length > 0 && <p>{t('dialog.queued', count(planned.queued.length))}</p>}
-              {planned.failed.length > 0 && <p>{t('dialog.failed', count(planned.failed.length))}</p>}
-              {unlisted > 0 && <p>{t('dialog.unlisted', count(unlisted))}</p>}
-              {choice === 'unwatched' && list && list.length > 0 && unwatched.length === 0 && (
-                <p>{t('dialog.all_watched')}</p>
-              )}
-            </>
-          )}
-        </div>
       </div>
     </Dialog>
   );

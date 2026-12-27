@@ -7,11 +7,11 @@
   "scroll_back": "Scroll back",
   "scroll_forward": "Scroll forward",
   "downloads_indicator": {
-    "active_one": "Downloads, {{count}} in progress",
-    "active_other": "Downloads, {{count}} in progress",
+    "active_one": "Downloads, {{count, number}} in progress",
+    "active_other": "Downloads, {{count, number}} in progress",
     "paused": "Downloads, paused",
-    "failed_one": "Downloads, {{count}} needs attention",
-    "failed_other": "Downloads, {{count}} need attention",
+    "failed_one": "Downloads, {{count, number}} needs attention",
+    "failed_other": "Downloads, {{count, number}} need attention",
     "stopped": "Downloads, stopped"
   },
   "downloads_said": {
