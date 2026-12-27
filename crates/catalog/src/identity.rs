@@ -33,8 +33,10 @@ pub trait Moves: Sync {
         to: AnilistId,
         title: Option<String>,
     ) -> impl Future<Output = ()> + Send;
-    /// What is stored about these shows has changed.
-    fn moved(&self, shows: &[AnilistId]);
+    /// What is stored about these shows has changed. `replaced` is one of them, which had another
+    /// address until the user gave it that of the show that was moved to it: what was going on
+    /// there from the old address is no good, unlike what has come along.
+    fn moved(&self, shows: &[AnilistId], replaced: Option<AnilistId>);
     /// The show has another address now, or none, because the old one was another show's: so said
     /// the user, or else a resolve. Told after `moved`, and it is about what is still recorded
     /// under this ID.
@@ -176,13 +178,24 @@ impl Catalog {
         moves.moving(wrong, to, title.clone()).await;
         let rules = LibraryRules::from(&*self.settings.current());
         let database = &self.database;
+        let leaves = match word {
+            Word::User => {
+                let given = database.source_of(from, provider).await?;
+                let had = database.source_of(to, provider).await?;
+                had.zip(given).is_some_and(|(had, given)| {
+                    let mut addresses = given.bridge().into_iter().chain(given.fallback());
+                    !addresses.any(|address| had.leads_to(&address))
+                })
+            }
+            Word::Source(_) => false,
+        };
         let moved = database.move_show(from, to, provider, word, rules, unix_now());
         if !moved.await? {
             return Ok(false);
         }
         // Until now `from` led to this address, so a play can have begun there since.
         moves.moving(wrong, to, title).await;
-        moves.moved(&[from, to]);
+        moves.moved(&[from, to], leaves.then_some(to));
         moves.readdressed(from, matches!(word, Word::User));
         Ok(true)
     }
@@ -214,7 +227,7 @@ impl Catalog {
                 let chosen = StoredSource::chosen(id, &result, unix_now());
                 self.database.choose_source(id, &chosen).await?;
                 self.database.delete_unmatched(&result.source_ref).await?;
-                moves.moved(&[id]);
+                moves.moved(&[id], None);
                 if old.is_some_and(|old| !old.leads_to(&result.source_ref)) {
                     moves.readdressed(id, true);
                 }
@@ -240,7 +253,7 @@ impl Catalog {
                 self.database.choose_source(to, &chosen).await?;
                 self.database.delete_unmatched(&result.source_ref).await?;
                 moves.moving(show, to, title).await;
-                moves.moved(&[to]);
+                moves.moved(&[to], None);
                 if old.is_some_and(|old| !old.leads_to(&result.source_ref)) {
                     moves.readdressed(to, true);
                 }
@@ -268,7 +281,7 @@ impl Catalog {
                 source.updated_at = unix_now();
             }
             database.choose_source(to, &source).await?;
-            moves.moved(&[to]);
+            moves.moved(&[to], None);
         } else {
             let title = name.unwrap_or_else(|| source.title().to_owned());
             let word = Word::User;

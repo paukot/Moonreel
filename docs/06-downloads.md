@@ -100,7 +100,7 @@ pub struct DownloadJob {
   cancelled.
 - When the address of a show turns out to be another show's and the ID stays, what came from it is
   no good: for jobs that did not go along to another ID, and after "Wrong show?" with another source
-  result, or "Match to AniList" with a show that had another address
+  result, or when an address is given to an AniList entry that had another one
   ([08](08-metadata-and-trackers.md)). Whoever picks another address there has said that the show
   was wrong. That holds for a result with the same title too: from another search it can be
   another show, and to keep a wrong file is worse than to load a right one again.
@@ -108,7 +108,8 @@ pub struct DownloadJob {
   dub: their files are deleted and they go back to `Queued`, a `Failed` one too. A `Paused` one
   stays paused, and a `Completed` one keeps its file. When it was a resolve that found out, a job
   that is just `Resolving` goes on, because it sees for itself that its links are wrong
-  ([Resolve](#2-resolve)).
+  ([Resolve](#2-resolve)). Where an address comes to an entry together with the jobs of the show it
+  was taken from, only the jobs that the entry had before start over.
 
 ## Running a job
 

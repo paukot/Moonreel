@@ -74,7 +74,7 @@ enum Message {
     List(Answer<DownloadList>),
     Command(DownloadTarget, DownloadCommand, Answer<DownloadList>),
     Reorder(Vec<i64>, Answer<DownloadList>),
-    Moved(Vec<AnilistId>),
+    Moved(Vec<AnilistId>, Option<AnilistId>),
     Readdressed(AnilistId, bool),
     SettingsChanged,
     Begin,
@@ -170,9 +170,10 @@ impl Downloads {
         self.ask(|answer| Message::Reorder(ids, answer)).await
     }
 
-    /// The stored jobs of these shows may belong to another show now.
-    pub fn moved(&self, shows: &[AnilistId]) {
-        self.tell(Message::Moved(shows.to_vec()));
+    /// The stored jobs of these shows may belong to another show now. The jobs that `replaced`
+    /// had before start over, because it has another address: not those that have come to it.
+    pub fn moved(&self, shows: &[AnilistId], replaced: Option<AnilistId>) {
+        self.tell(Message::Moved(shows.to_vec(), replaced));
     }
 
     /// What came from the address of this show was another show's. Its jobs start over, but for
@@ -404,7 +405,7 @@ impl Queue {
                 };
                 let _ = answer.send(done.map(|()| self.list()));
             }
-            Message::Moved(shows) => self.moved(&shows).await,
+            Message::Moved(shows, replaced) => self.moved(&shows, replaced).await,
             Message::Readdressed(show, by_user) => self.readdressed(show, by_user).await,
             // The next look at the queue reads them.
             Message::SettingsChanged => {}
@@ -1384,7 +1385,12 @@ impl Queue {
 
     // A show has another ID
 
-    async fn moved(&mut self, shows: &[AnilistId]) {
+    async fn moved(&mut self, shows: &[AnilistId], replaced: Option<AnilistId>) {
+        // Its own jobs are only known until the rows are read again, and they must not win over
+        // those that have come to it.
+        for id in self.ids(|job| Some(job.row.anilist_id) == replaced) {
+            self.start_over(id, true).await;
+        }
         let rows = match self.parts.store.read().await {
             Ok(rows) => rows,
             Err(error) => {

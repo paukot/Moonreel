@@ -41,7 +41,8 @@ impl Moves for Changed {
         panic!("opening a result moves no session");
     }
 
-    fn moved(&self, shows: &[AnilistId]) {
+    fn moved(&self, shows: &[AnilistId], replaced: Option<AnilistId>) {
+        assert_eq!(replaced, None);
         self.0.lock().unwrap().extend(shows.iter().map(|id| id.0));
     }
 

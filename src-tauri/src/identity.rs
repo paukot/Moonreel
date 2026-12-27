@@ -163,19 +163,17 @@ impl Moves for Identity {
         }
     }
 
-    fn moved(&self, shows: &[AnilistId]) {
+    fn moved(&self, shows: &[AnilistId], replaced: Option<AnilistId>) {
         let running = self.running.get();
         let engine = running.and_then(|running| running.engine.upgrade());
+        // Before anyone asks for an address or a list again.
+        if let Some(engine) = &engine {
+            shows.iter().for_each(|id| engine.forget_show(*id));
+        }
         if let Some(downloads) = running.and_then(|running| running.downloads.upgrade()) {
-            downloads.moved(shows);
+            downloads.moved(shows, replaced);
         }
-        for id in shows {
-            // Before the page asks for the list again.
-            if let Some(engine) = &engine {
-                engine.forget_show(*id);
-            }
-            self.tell(Change::Library(*id));
-        }
+        shows.iter().for_each(|id| self.tell(Change::Library(*id)));
     }
 
     fn readdressed(&self, show: AnilistId, by_user: bool) {

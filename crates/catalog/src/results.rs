@@ -384,7 +384,7 @@ impl Catalog {
             GuessOutcome::Refused => return Ok(WantedShow::Local(id)),
             GuessOutcome::Kept => {}
             // The engine may still hold the list of the other address.
-            GuessOutcome::Replaced => moves.moved(&[guess.anilist_id]),
+            GuessOutcome::Replaced => moves.moved(&[guess.anilist_id], None),
         }
         Ok(known)
     }

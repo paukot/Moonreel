@@ -1040,7 +1040,7 @@ async fn a_corrected_show_takes_its_jobs_along() {
     for row in stage.store.rows.lock().unwrap().iter_mut() {
         row.anilist_id = AnilistId(8);
     }
-    stage.downloads.moved(&[AnilistId(7), AnilistId(8)]);
+    stage.downloads.moved(&[AnilistId(7), AnilistId(8)], None);
     let list = stage.list().await;
 
     let shows: Vec<_> = list
@@ -1076,7 +1076,7 @@ async fn of_two_jobs_for_one_episode_the_one_that_is_further_stays() {
     for row in stage.store.rows.lock().unwrap().iter_mut() {
         row.anilist_id = AnilistId(8);
     }
-    stage.downloads.moved(&[AnilistId(7), AnilistId(8)]);
+    stage.downloads.moved(&[AnilistId(7), AnilistId(8)], None);
 
     let jobs = stage.list().await.jobs;
     assert_eq!(jobs.iter().map(|job| job.id).collect::<Vec<_>>(), [1]);
@@ -1154,6 +1154,43 @@ async fn jobs_start_over_when_the_user_gives_their_show_another_address() {
     assert!(!stage.stored(1).unwrap().downloaded);
     resolving.end(Outcome::Stopped);
     assert_eq!(stage.next_run().await.order.id, 2);
+}
+
+/// The show 7 is said to be the show 8, which had an address of its own.
+#[tokio::test(start_paused = true)]
+async fn only_the_jobs_of_the_replaced_address_start_over() {
+    let job = |id, show, episode: &str, received_bytes| DownloadRow {
+        anilist_id: AnilistId(show),
+        episode: EpisodeNumber(episode.into()),
+        received_bytes,
+        total_bytes: Some(1000),
+        ..stored_row(id, JobState::Paused)
+    };
+    let stage = Stage::with(vec![
+        job(1, 7, "1", 100),
+        job(2, 7, "2", 100),
+        // Further along than the one that comes, but with the wrong video.
+        job(3, 8, "1", 900),
+        job(4, 8, "4", 900),
+    ]);
+    stage.list().await;
+    for id in 1..=4 {
+        put_parts(&stage, id);
+    }
+    for row in stage.store.rows.lock().unwrap().iter_mut() {
+        row.anilist_id = AnilistId(8);
+    }
+    stage
+        .downloads
+        .moved(&[AnilistId(7), AnilistId(8)], Some(AnilistId(8)));
+
+    let jobs = stage.list().await.jobs;
+    let ids: Vec<_> = jobs.iter().map(|job| job.id).collect();
+    assert_eq!(ids, [1, 2, 4]);
+    for (id, received) in [(1, 100), (2, 100), (4, 0)] {
+        assert_eq!(stage.stored(id).unwrap().received_bytes, received, "{id}");
+        assert_eq!(has_parts(&stage, id), received > 0, "{id}");
+    }
 }
 
 #[tokio::test(start_paused = true)]
