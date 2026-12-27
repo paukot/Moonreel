@@ -17,7 +17,9 @@ Paths come from Tauri's path API with the bundle identifier `dev.moonreel.app`
   moonreel.db                 SQLite database (WAL mode)
   engine/
     packs/<pack_id>/          ani-cli, moonreel-bridge.sh, pack.json
-  tools/<tool>/<version>/     managed tools (see 11)
+  tools/
+    <tool>/<version>/         managed tools (see 11): files/ and installed.json
+    .partial/                 one that is being installed; emptied at startup
   secrets.json                only when no OS keychain exists (0600)
   logs/moonreel.log.<date>    one file per day, the newest seven kept
   WebKitCache/, storage/, …   what the WebView keeps for itself (seen on Linux)

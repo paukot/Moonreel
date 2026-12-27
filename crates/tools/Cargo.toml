@@ -15,17 +15,19 @@ liblzma = { workspace = true, optional = true }
 moonreel-common = { path = "../common" }
 moonreel-updates = { path = "../updates" }
 process-wrap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 tar = { workspace = true, optional = true }
+tempfile.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "process", "rt", "sync", "time"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
+ts-rs.workspace = true
 which.workspace = true
 zip = { workspace = true, optional = true }
 
 [dev-dependencies]
-serde_json.workspace = true
-tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
 
 [[example]]

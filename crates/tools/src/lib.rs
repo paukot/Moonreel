@@ -8,6 +8,7 @@ pub mod archive;
 pub mod discovery;
 pub mod distro;
 pub mod launch;
+pub mod managed;
 pub mod process;
 pub mod users_env;
 pub mod version;

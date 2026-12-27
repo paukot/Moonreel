@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Where the programs are (docs/11-platforms-and-packaging.md, Discovery). For each tool the
-//! first copy that passes its version check wins: the user's own path, then `PATH`.
+//! first copy that passes its version check wins: the user's own path, then `PATH`, then
+//! Moonreel's own copy.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -11,6 +12,7 @@ use std::time::Duration;
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
+use crate::managed::{ManagedTool, Store};
 use crate::process::{Arg, Process, Processes};
 use crate::version::Version;
 
@@ -33,6 +35,8 @@ pub enum Tool {
     Syncplay,
     YtDlp,
     Ffmpeg,
+    /// Always the one beside the ffmpeg in use. Only a new copy of ffmpeg is asked for it.
+    Ffprobe,
 }
 
 impl Tool {
@@ -56,6 +60,7 @@ impl Tool {
             Self::Syncplay => &["syncplay"],
             Self::YtDlp => &["yt-dlp"],
             Self::Ffmpeg => &["ffmpeg"],
+            Self::Ffprobe => &["ffprobe"],
         }
     }
 
@@ -64,7 +69,7 @@ impl Tool {
         match self {
             // Asks the mpv in the sandbox, which fails when it is not installed.
             Self::FlatpakMpv => &["run", FLATPAK_MPV, "--version"],
-            Self::Ffmpeg => &["-version"],
+            Self::Ffmpeg | Self::Ffprobe => &["-version"],
             _ => &["--version"],
         }
     }
@@ -95,6 +100,10 @@ impl Tool {
                 minimum: Some(Version(5, 0, 0)),
                 name: Some("ffmpeg"),
             }),
+            Self::Ffprobe => Some(Check {
+                minimum: Some(Version(5, 0, 0)),
+                name: Some("ffprobe"),
+            }),
         }
     }
 }
@@ -120,6 +129,8 @@ pub enum Origin {
     /// The path from the settings.
     User,
     System,
+    /// Installed by Moonreel.
+    Managed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -158,11 +169,14 @@ pub struct Discovery {
     env: Vec<(OsString, OsString)>,
     /// Not the user's: a version check has no business in their folders. Made when missing.
     folder: PathBuf,
+    managed: Option<Store>,
     state: Mutex<State>,
 }
 
 struct State {
     user_paths: HashMap<Tool, PathBuf>,
+    /// Tools of which only a copy of the system may be used.
+    system_only: HashSet<Tool>,
     known: HashMap<Tool, ToolState>,
 }
 
@@ -179,11 +193,19 @@ impl Discovery {
             search_path,
             env,
             folder,
+            managed: None,
             state: Mutex::new(State {
                 user_paths,
+                system_only: HashSet::new(),
                 known: HashMap::new(),
             }),
         }
+    }
+
+    /// Also looks among the copies in `store`.
+    pub fn with_managed(mut self, store: Store) -> Self {
+        self.managed = Some(store);
+        self
     }
 
     pub async fn find(&self, tool: Tool) -> ToolState {
@@ -195,7 +217,9 @@ impl Discovery {
             return known.clone();
         }
         let folder = tokio::fs::create_dir_all(&self.folder).await;
-        let found = self.look_for(tool, state.user_paths.get(&tool)).await;
+        let is_system_only = state.system_only.contains(&tool);
+        let user_path = state.user_paths.get(&tool).filter(|_| !is_system_only);
+        let found = self.look_for(tool, user_path, !is_system_only).await;
         tracing::info!(?tool, state = ?found, "looked for a tool");
         match folder {
             Ok(()) => {
@@ -222,6 +246,19 @@ impl Discovery {
     pub async fn set_user_paths(&self, user_paths: HashMap<Tool, PathBuf>) {
         if self.state.lock().await.user_paths != user_paths {
             self.refresh(user_paths).await;
+        }
+    }
+
+    /// Passes over the path of the settings and Moonreel's own copy of a tool.
+    pub async fn set_system_only(&self, tool: Tool, is_on: bool) {
+        let mut state = self.state.lock().await;
+        let has_changed = if is_on {
+            state.system_only.insert(tool)
+        } else {
+            state.system_only.remove(&tool)
+        };
+        if has_changed {
+            state.known.remove(&tool);
         }
     }
 
@@ -262,10 +299,21 @@ impl Discovery {
         state.known.clear();
     }
 
-    async fn look_for(&self, tool: Tool, user_path: Option<&PathBuf>) -> ToolState {
+    async fn look_for(
+        &self,
+        tool: Tool,
+        user_path: Option<&PathBuf>,
+        with_managed: bool,
+    ) -> ToolState {
         let mut too_old = None;
         let user = user_path.map(|path| (path.clone(), Origin::User));
-        for (path, origin) in user.into_iter().chain(self.on_path(tool)) {
+        let managed = if with_managed {
+            self.managed_copy(tool).await
+        } else {
+            None
+        };
+        let copies = user.into_iter().chain(self.on_path(tool)).chain(managed);
+        for (path, origin) in copies {
             match self.check(tool, path, origin).await {
                 Some(found @ ToolState::Found(_)) => return found,
                 Some(old) => {
@@ -301,6 +349,13 @@ impl Discovery {
             // A development build may name a commit instead of a number.
             _ => ToolState::Found(found),
         })
+    }
+
+    async fn managed_copy(&self, tool: Tool) -> Option<(PathBuf, Origin)> {
+        let (store, owner) = (self.managed.clone()?, ManagedTool::with(tool)?);
+        let read = move || store.installed(owner)?.program(tool);
+        let path = tokio::task::spawn_blocking(read).await.ok()??;
+        Some((path, Origin::Managed))
     }
 
     fn on_path(&self, tool: Tool) -> impl Iterator<Item = (PathBuf, Origin)> {

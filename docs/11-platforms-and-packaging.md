@@ -46,7 +46,7 @@ For each tool, in this order; the first that passes the version check wins:
 
 1. The path set by the user in settings.
 2. The system: `PATH`, then the known places in the table below.
-3. Moonreel's managed copy in `<data>/tools/<tool>/<version>/`.
+3. Moonreel's managed copy in `<data>/tools/<tool>/<version>/files/`.
 4. A copy bundled inside the app (AppImage: the `mpv` executable).
 
 System copies come before managed ones ([G11](17-decisions.md)) so that a tool the user
@@ -106,11 +106,13 @@ fails to start, and at app start.
 1. The signed engine manifest ([12](12-updates.md#the-manifest)) lists, per tool, OS and
    architecture: version, URLs, SHA-256, size, archive type, what of the archive is kept, its
    unpacked size, and the name and path of each program inside.
-2. Moonreel downloads to `<data>/tools/.partial/`, verifies the SHA-256, unpacks into
-   `<data>/tools/<tool>/<version>/`, marks files executable (Unix), runs the version
-   check, then records the tool.
+2. Moonreel downloads to `<data>/tools/.partial/`, verifies the SHA-256 while it downloads,
+   unpacks there, marks files executable (Unix) and runs the version check of every program it
+   needs. Only then `installed.json` is written beside the files and the folder is renamed to
+   `<data>/tools/<tool>/<version>/`. A folder without that record is never used.
 3. A failed checksum deletes the file and tries the next URL.
-4. Old versions are removed after the new one passes its check.
+4. The copy installed last is the one in use. Older ones, and what was not finished, are deleted
+   at the next start: a download may still run with them.
 5. Nothing is installed system-wide, nothing needs administrator rights, and "Remove" on
    the Tools page deletes the folder.
 

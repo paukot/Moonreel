@@ -2649,6 +2649,7 @@ dependencies = [
  "moonreel-common",
  "moonreel-updates",
  "process-wrap",
+ "serde",
  "serde_json",
  "tar",
  "tempfile",
@@ -2656,6 +2657,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "ts-rs",
  "which",
  "zip",
 ]
