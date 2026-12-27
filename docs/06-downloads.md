@@ -154,8 +154,8 @@ directly without a word. A job that needs ffmpeg is therefore refused with
 `downloads.proxy_unsupported` when the proxy in force is of another kind: the setting
 `network.proxy`, or, while that is empty, any of the proxy variables of the system
 ([G58](17-decisions.md)). It is not tried again by itself. The same goes for a stream that yt-dlp
-cannot do without ffmpeg; one that it decrypts slowly is left to it then. All other yt-dlp jobs are
-unaffected.
+says it needs ffmpeg for, also one that it could decrypt slowly: it would fetch far ahead, say
+nothing while it decrypts, and be ended as stalled. All other yt-dlp jobs are unaffected.
 
 ### 4. Download
 

@@ -103,15 +103,13 @@ fn ytdlp(args: &[String]) -> io::Result<()> {
             eprintln!("ERROR: m3u8 download detected but ffmpeg could not be found");
             exit(1);
         }
-        "encrypted" | "encrypted-long" => {
+        "encrypted" => {
             eprintln!(
                 "WARNING: [hlsnative] The stream has AES-128 encryption and neither ffmpeg nor \
                  pycryptodomex are available; decryption will be performed natively, but will be \
                  extremely slow"
             );
-            if scenario == "encrypted-long" {
-                hold();
-            }
+            hold();
         }
         "two-formats" => {
             eprintln!(

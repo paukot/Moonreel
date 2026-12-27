@@ -22,7 +22,6 @@ use tokio_util::sync::CancellationToken;
 
 use crate::DownloadError;
 use crate::drivers::env::ToolEnv;
-use crate::drivers::ytdlp::Need;
 use crate::drivers::{Cause, Seen, Watched, ffmpeg, watch, ytdlp};
 use crate::job::Tool;
 use crate::parts::{Cut, Origin, Parts, VIDEO, folder_of};
@@ -312,7 +311,6 @@ impl Worker {
     ) -> Result<Fetched, End> {
         let mut resumes = self.begin(run, link, Tool::YtDlp).await?;
         let settings = self.parts.settings.current();
-        let ffmpeg_can = self.parts.env.for_ffmpeg(&settings.proxy).is_ok();
         let options = ytdlp::Options {
             link,
             connections: settings.downloads_fragments,
@@ -325,9 +323,7 @@ impl Worker {
                 self.parts.env.for_ytdlp(&settings.proxy),
             );
             let had = run.parts.cut().await.filter(|_| resumes);
-            let (watched, heard) = self
-                .watch_ytdlp(run, program, link.hls, had, ffmpeg_can)
-                .await?;
+            let (watched, heard) = self.watch_ytdlp(run, program, link.hls, had).await?;
             let is_done = watched.is_success() && run.parts.has_video().await;
             let is_foreign = match heard.cut {
                 Some(cut) => had.is_some_and(|had| had != cut),
@@ -373,7 +369,6 @@ impl Worker {
         program: Program,
         hls: bool,
         had: Option<Cut>,
-        ffmpeg_can: bool,
     ) -> Result<(Watched, Heard), End> {
         let heard = Arc::new(Mutex::new(Heard::default()));
         let (name, named) = oneshot::channel();
@@ -383,9 +378,7 @@ impl Worker {
         let mut begun = false;
         let on_line = move |line: &str| {
             let mut heard = shared.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some(need) = ytdlp::need_of_ffmpeg(line)
-                && (need == Need::Must || ffmpeg_can)
-            {
+            if ytdlp::needs_ffmpeg(line) {
                 heard.needs_ffmpeg = true;
                 return Seen::Enough;
             }

@@ -516,7 +516,7 @@ async fn ffmpeg_takes_streams_with_their_own_sound_and_starts_over_each_time() {
 
 #[tokio::test]
 async fn a_stream_that_yt_dlp_would_give_to_ffmpeg_is_fetched_by_moonreels_own() {
-    for scenario in ["delegated", "encrypted-long", "two-formats"] {
+    for scenario in ["delegated", "encrypted", "two-formats"] {
         let stage = Stage::new(&["yt-dlp", "ffmpeg"]).await;
         stage.finds("1", [link(scenario)]);
 
@@ -651,19 +651,16 @@ async fn ffmpeg_is_not_started_past_a_proxy_it_cannot_use() {
     // The queue is to know that the engine works.
     assert_eq!(news, [News::Answered]);
 
-    // Nor for a stream that yt-dlp cannot read.
-    let (outcome, _) = stage.run(&worker).await;
-    assert_eq!(code(&outcome), "downloads.proxy_unsupported");
-    let calls = stage.calls();
-    assert_eq!(calls.len(), 1);
-    let [name, _, variables] = &calls[0];
-    assert_eq!(name, "yt-dlp");
-    assert!(variables.contains("all_proxy"), "{variables}");
-
-    // One that yt-dlp reads slowly is better than none.
-    let (outcome, _) = stage.run(&worker).await;
-    assert!(matches!(outcome, Outcome::Downloaded { .. }), "{outcome:?}");
-    assert_eq!(stage.video(), whole(10));
+    // Nor for a stream that yt-dlp cannot read, or only so slowly that it would count as stalled.
+    for runs in 1..=2 {
+        let (outcome, _) = stage.run(&worker).await;
+        assert_eq!(code(&outcome), "downloads.proxy_unsupported");
+        let calls = stage.calls();
+        assert_eq!(calls.len(), runs);
+        let [name, _, variables] = &calls[runs - 1];
+        assert_eq!(name, "yt-dlp");
+        assert!(variables.contains("all_proxy"), "{variables}");
+    }
 }
 
 /// Counts how many runs there are at once.

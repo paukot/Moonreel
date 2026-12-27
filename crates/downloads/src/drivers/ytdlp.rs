@@ -63,24 +63,16 @@ pub fn args(options: &Options) -> Vec<Arg> {
     args
 }
 
-/// How much yt-dlp needs ffmpeg for a stream.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Need {
-    /// Without it there is no video.
-    Must,
-    /// It decrypts the stream itself, but very slowly.
-    Better,
-}
+/// What yt-dlp says of a stream that it needs ffmpeg for, before the first fragment. The second is
+/// one that it can decrypt itself, but so slowly that it would seem to stand still.
+const NEEDS_FFMPEG: [&str; 3] = [
+    "will be delegated to",
+    "decryption will be performed natively",
+    "The formats won't be merged",
+];
 
-/// What a line of output says about that. All of these come before the first fragment.
-pub fn need_of_ffmpeg(line: &str) -> Option<Need> {
-    let must = ["will be delegated to", "The formats won't be merged"];
-    if must.iter().any(|text| line.contains(text)) {
-        Some(Need::Must)
-    } else {
-        let slow = "decryption will be performed natively";
-        line.contains(slow).then_some(Need::Better)
-    }
+pub fn needs_ffmpeg(line: &str) -> bool {
+    NEEDS_FFMPEG.iter().any(|text| line.contains(text))
 }
 
 /// Bytes per second for each connection, which is what yt-dlp counts by. A single file has one.
