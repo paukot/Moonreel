@@ -78,6 +78,7 @@ enum Message {
     Readdressed(AnilistId, bool),
     SettingsChanged,
     Begin,
+    Hold(bool),
     Close(Answer<()>),
 }
 
@@ -189,6 +190,16 @@ impl Downloads {
     /// From now on jobs start.
     pub fn begin(&self) {
         self.tell(Message::Begin);
+    }
+
+    /// Stops what runs and starts nothing until [`Self::release`]. This is not a pause: the queue
+    /// does not count as paused, and the next start of the app knows nothing of it.
+    pub fn hold(&self) {
+        self.tell(Message::Hold(true));
+    }
+
+    pub fn release(&self) {
+        self.tell(Message::Hold(false));
     }
 
     /// Returns when no tool is left. What ran goes on at the next start.
@@ -325,6 +336,8 @@ struct Queue {
     has_begun: bool,
     is_closing: bool,
     is_paused: bool,
+    /// See [`Downloads::hold`].
+    is_held: bool,
     paused_by: Option<CommandError>,
     in_a_row: InARow,
     told: Option<QueueSummary>,
@@ -347,6 +360,7 @@ impl Queue {
             is_loaded: false,
             has_begun: false,
             is_closing: false,
+            is_held: false,
             paused_by: None,
             in_a_row: InARow::default(),
             told: None,
@@ -418,6 +432,12 @@ impl Queue {
             Message::Begin => {
                 self.has_begun = true;
                 self.sweep();
+            }
+            Message::Hold(held) => {
+                self.is_held = held;
+                if held {
+                    self.back_to_queue().await;
+                }
             }
             Message::Close(_) => {}
         }
@@ -550,7 +570,7 @@ impl Queue {
     }
 
     fn may_start(&self) -> bool {
-        self.has_begun && !self.is_closing && !self.is_paused
+        self.has_begun && !self.is_closing && !self.is_paused && !self.is_held
     }
 
     fn next_due(&self) -> Option<Instant> {

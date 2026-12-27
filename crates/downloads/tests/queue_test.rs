@@ -2149,3 +2149,42 @@ async fn a_retry_goes_to_the_folder_that_was_chosen_since() {
     let ending = stage.next_finish().await;
     assert_eq!(ending.target(), other.join("Show 7/Show 7 Episode 1.mp4"));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_held_queue_starts_nothing_and_is_not_paused() {
+    let mut stage = Stage::with_episodes(3).await;
+    let first = stage.next_run().await;
+    let second = stage.next_run().await;
+    stage.downloads.hold();
+    first.stop.cancelled().await;
+    second.stop.cancelled().await;
+    first.end(Outcome::Stopped);
+    second.end(Outcome::Stopped);
+    stage.assert_no_run().await;
+    let queue = stage.list().await.queue;
+    assert_eq!((queue.paused, queue.active, queue.waiting), (false, 0, 3));
+    assert!(!stage.store.settings.lock().unwrap().paused);
+    // Going on after a pause does not lift it.
+    stage.all(DownloadCommand::Resume).await;
+    stage.assert_no_run().await;
+
+    stage.downloads.release();
+    stage.next_run().await;
+    stage.next_run().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_held_finish_is_done_again_without_a_download() {
+    let mut stage = Stage::with_episodes(1).await;
+    stage.holds.store(true, Ordering::Relaxed);
+    let ending = stage.finishing().await;
+    stage.downloads.hold();
+    ending.stop.cancelled().await;
+    ending.end(Outcome::Stopped);
+    stage.assert_no_run().await;
+    assert_eq!(stage.state(1).await, JobState::Queued);
+
+    stage.downloads.release();
+    stage.next_finish().await;
+    stage.assert_no_run().await;
+}
