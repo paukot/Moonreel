@@ -247,6 +247,13 @@ it('gives the host its texts once the language is known', async () => {
     'host.mpv.chapter_intro': 'Intro',
     'host.mpv.chapter_outro': 'Outro',
     'host.mpv.chapter_recap': 'Recap',
+    'host.tray.open': 'Open Moonreel',
+    'host.tray.progress': expect.stringContaining('{{percent}}') as string,
+    'host.tray.paused': 'Downloads paused',
+    'host.tray.pause_all': 'Pause all',
+    'host.tray.resume_all': 'Resume all',
+    'host.tray.quit': 'Quit',
+    'host.sleep.reason': 'Downloading episodes',
   };
   await waitFor(() => expect(sent).toHaveBeenCalledWith({ map }));
 });
