@@ -107,7 +107,8 @@ looks for no new version: it asks nobody, shows no banner, and About says so. Wi
    step, with the same permissions; a symbolic link stays one. An interruption at any time leaves a
    program that starts. Until it is whole the new file has a fixed name,
    `.<name of the AppImage>.moonreel-new`: what an interruption left there is removed at the next start
-   and before the next write, and no other file of the folder is touched. The plugin's own installation is not used: it moves the old file away
+   and before the next write, and no other file of the folder is touched. When a second Moonreel has
+   taken that name meanwhile, nothing is put in place: only the file that was written may be. The plugin's own installation is not used: it moves the old file away
    first, and runs a package manager as root for a `.deb` or `.rpm`.
 5. Moonreel ends the ordinary way and starts again ([03](03-architecture.md#process-and-threading-model)),
    unless that has to wait (3 above). A Quit during step 4 lets the file be written and is not

@@ -52,8 +52,30 @@ pub fn put_in_place(mut new: NamedTempFile, file: &Path, content: &[u8]) -> io::
         Err(error) => return Err(error),
     }
     new.as_file().sync_all()?;
+    if !is_still_there(&new)? {
+        // Another writer has taken the name, and what is there now is of that one.
+        new.disable_cleanup(true);
+        return Err(io::ErrorKind::NotFound.into());
+    }
     new.persist(&file).map_err(|error| error.error)?;
     Ok(())
+}
+
+/// Whether the name still leads to the file that was written: a rename goes by the name.
+fn is_still_there(new: &NamedTempFile) -> io::Result<bool> {
+    let there = match std::fs::symlink_metadata(new.path()) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        there => there?,
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let written = new.as_file().metadata()?;
+        Ok((there.dev(), there.ino()) == (written.dev(), written.ino()))
+    }
+    // The standard library does not say which file it is elsewhere, and no name is fixed there.
+    #[cfg(not(unix))]
+    Ok(there.is_file())
 }
 
 /// The errors of tempfile name the path, and these texts are logged.
