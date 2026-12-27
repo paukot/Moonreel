@@ -29,13 +29,13 @@ use crate::health::{Entry, Health};
 use crate::launcher::{Launcher, Shell};
 use crate::limits::Limits;
 use crate::link_choice;
-use crate::pack::{Bundled, Trust, blocking};
+use crate::pack::{Bundled, ModeScope, Trust, blocking};
 use crate::runner::Runner;
 use crate::select::{self, Active};
 use crate::source_ref::{self, Lookups, Other};
 use crate::types::{
-    Engine, EngineHealth, EngineMode, EngineStatus, HealthStep, ModeScope, Operation, Resolved,
-    SearchOpts, Shows, StepOutcome, WantedShow,
+    Engine, EngineHealth, EngineMode, EngineStatus, HealthStep, Operation, Resolved, SearchOpts,
+    Shows, StepOutcome, WantedShow,
 };
 
 /// How long an unmatched show keeps its local ID after the last search that gave it.

@@ -26,7 +26,8 @@ mod source_ref;
 mod types;
 
 pub use error::EngineError;
+pub use moonreel_common::pack::ModeScope;
 pub use types::{
-    Engine, EngineHealth, EngineMode, EngineStatus, HealthStep, ModeScope, Operation, Resolved,
-    SearchOpts, Shows, StepOutcome, WantedShow,
+    Engine, EngineHealth, EngineMode, EngineStatus, HealthStep, Operation, Resolved, SearchOpts,
+    Shows, StepOutcome, WantedShow,
 };

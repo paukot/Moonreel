@@ -5,50 +5,14 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use moonreel_common::pack::{BRIDGE, DESCRIPTION, SCRIPT};
+pub use moonreel_common::pack::{ModeScope, PackInfo, PackOrigin};
+use serde::Deserialize;
 
 use crate::error::EngineError;
-use crate::types::ModeScope;
-
-const SCRIPT: &str = "ani-cli";
-const BRIDGE: &str = "moonreel-bridge.sh";
-const DESCRIPTION: &str = "pack.json";
 
 /// The file the build fetches the bundled pack by.
 const BUNDLED: &str = include_str!("../../../engine/manifest/bundled.json");
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum PackOrigin {
-    /// Shipped inside the installer.
-    Bundled,
-    /// Downloaded from the signed manifest.
-    Signed,
-    /// Fetched by the user through the escape hatch. Never has a bridge.
-    Untested,
-}
-
-/// `pack.json`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PackInfo {
-    pub id: String,
-    pub ani_cli_version: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ani_cli_commit: Option<String>,
-    pub ani_cli_sha256: String,
-    pub provider: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bridge_protocol: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bridge_sha256: Option<String>,
-    #[serde(default)]
-    pub mode_scope: ModeScope,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub min_app_version: Option<String>,
-    pub origin: PackOrigin,
-    pub installed_at: String,
-}
 
 /// The checksums a pack that is not untested has to have: from the build-time list or from
 /// the signed manifest.
@@ -193,17 +157,10 @@ impl Pack {
         if let Err(reason) = self.check_description(trust) {
             return Err(self.invalid(reason));
         }
-        let mut files = vec![(self.script(), self.info.ani_cli_sha256.clone())];
-        if let (Some(path), Some(sha256)) = (self.bridge(), self.info.bridge_sha256.clone()) {
-            files.push((path, sha256));
-        }
-        blocking(move || {
-            Ok(files
-                .iter()
-                .try_for_each(|(path, sha256)| check(path, sha256)))
-        })
-        .await?
-        .map_err(|reason| self.invalid(reason))
+        let (info, folder) = (self.info.clone(), self.folder.clone());
+        blocking(move || Ok(info.check_files(&folder)))
+            .await?
+            .map_err(|reason| self.invalid(reason))
     }
 
     fn check_description(&self, trust: &Trust) -> Result<(), String> {
@@ -246,16 +203,6 @@ impl Pack {
             pack: self.info.id.clone(),
             reason,
         }
-    }
-}
-
-fn check(path: &Path, sha256: &str) -> Result<(), String> {
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let bytes = std::fs::read(path).map_err(|error| format!("{name}: {error}"))?;
-    if hex::encode(Sha256::digest(&bytes)) == sha256 {
-        Ok(())
-    } else {
-        Err(format!("{name} has another checksum"))
     }
 }
 

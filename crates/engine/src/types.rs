@@ -6,6 +6,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 pub use moonreel_common::ids::WantedShow;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, SourceRef, SourceShow, StreamLink};
+use moonreel_common::pack::ModeScope;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -83,18 +84,6 @@ pub struct Resolved {
 pub enum EngineMode {
     Bridge,
     Fallback,
-}
-
-/// Where sub or dub makes a difference for a provider.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "snake_case")]
-pub enum ModeScope {
-    /// Only when resolving.
-    Links,
-    /// In searches and episode lists too. Always correct, at the cost of extra requests.
-    #[default]
-    All,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]

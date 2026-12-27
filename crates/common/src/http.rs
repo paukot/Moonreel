@@ -8,6 +8,8 @@
     reason = "this module is what the rule points to"
 )]
 
+use std::collections::BTreeSet;
+use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
 pub use reqwest::{RequestBuilder, Response, StatusCode, header};
@@ -75,6 +77,8 @@ struct RefusedRedirect(String);
 
 #[derive(Debug, Clone, Default)]
 struct AllowList {
+    /// Besides the fixed list, see [`HttpClient::also_allowing`].
+    more: BTreeSet<String>,
     /// A mock server on this machine, as `host:port`, reached without TLS.
     test_server: Option<String>,
 }
@@ -84,7 +88,7 @@ impl AllowList {
         let host = url.host_str().unwrap_or_default();
         let listed = url.scheme() == "https"
             && url.port_or_known_default() == Some(443)
-            && ALLOWED_HOSTS.contains(&host);
+            && (ALLOWED_HOSTS.contains(&host) || self.more.contains(host));
         let is_test_server = self
             .test_server
             .as_deref()
@@ -111,10 +115,21 @@ pub fn browser_link(link: &str) -> Option<String> {
     listed.then(|| url.into())
 }
 
+/// A DNS name that is not one of this machine or its network, as a URL holds it.
+fn is_public_name(host: &str) -> bool {
+    let as_url = Url::parse(&format!("https://{host}/"));
+    let is_name = as_url
+        .is_ok_and(|url| url.domain() == Some(host) && url.as_str() == format!("https://{host}/"));
+    let last = host.rsplit('.').next().unwrap_or_default();
+    is_name && host.contains('.') && !["", "localhost", "local", "internal"].contains(&last)
+}
+
 #[derive(Debug, Clone)]
 pub struct HttpClient {
     client: reqwest::Client,
     allowed: AllowList,
+    app_version: String,
+    proxy: String,
 }
 
 impl HttpClient {
@@ -129,6 +144,7 @@ impl HttpClient {
     pub fn for_tests(test_server: &str) -> Result<Self, HttpError> {
         let allowed = AllowList {
             test_server: Some(test_server.into()),
+            ..AllowList::default()
         };
         Self::build("test", "", allowed)
     }
@@ -155,7 +171,22 @@ impl HttpClient {
         Ok(Self {
             client: builder.build()?,
             allowed,
+            app_version: app_version.into(),
+            proxy: proxy.into(),
         })
+    }
+
+    /// This client, which may also reach `hosts`. For the hosts a verified list names, and for
+    /// one download: the client is dropped with it, and no other request gets the hosts. They
+    /// follow the rules of the fixed ones, redirects included. An address of this machine or
+    /// its network is refused as before.
+    pub fn also_allowing(&self, hosts: &BTreeSet<String>) -> Result<Self, HttpError> {
+        let public = hosts.iter().filter(|host| is_public_name(host));
+        let allowed = AllowList {
+            more: public.cloned().collect(),
+            ..self.allowed.clone()
+        };
+        Self::build(&self.app_version, &self.proxy, allowed)
     }
 
     pub fn get(&self, url: &str) -> Result<RequestBuilder, HttpError> {
@@ -170,5 +201,27 @@ impl HttpClient {
         let url = Url::parse(url).map_err(|_| HttpError::InvalidUrl)?;
         self.allowed.check(&url).map_err(HttpError::NotAllowed)?;
         Ok(url)
+    }
+}
+
+/// The client of a module, replaced when the proxy setting changes. Without one nothing is
+/// asked: a proxy that cannot be used must not be gone around.
+#[derive(Debug, Clone, Default)]
+pub struct Connection(Arc<RwLock<Option<HttpClient>>>);
+
+impl Connection {
+    pub fn new(client: Option<HttpClient>) -> Self {
+        Self(Arc::new(RwLock::new(client)))
+    }
+
+    pub fn set(&self, client: Option<HttpClient>) {
+        *self.0.write().unwrap_or_else(PoisonError::into_inner) = client;
+    }
+
+    pub fn client(&self) -> Option<HttpClient> {
+        self.0
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 }

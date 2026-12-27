@@ -7,7 +7,7 @@ use moonreel_common::ids::{
     AnilistId, EpisodeNumber, MalId, SourceRef, SourceRefKind, SourceShow, StreamLink,
 };
 
-use crate::types::ModeScope;
+use moonreel_common::pack::ModeScope;
 
 const PROTOCOL: &str = "1";
 const RECORD_TAGS: [&str; 5] = ["OK", "UA", "R", "E", "L"];

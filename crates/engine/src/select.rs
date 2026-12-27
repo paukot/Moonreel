@@ -14,9 +14,9 @@ use crate::bundled::{self, PackFolders};
 use crate::error::EngineError;
 use crate::fallback_parser;
 use crate::launcher::Launcher;
-use crate::pack::{Bundled, Pack, PackOrigin, Trust, blocking};
+use crate::pack::{Bundled, ModeScope, Pack, Trust, blocking};
 use crate::service::or_default;
-use crate::types::{EngineMode, ModeScope};
+use crate::types::EngineMode;
 
 /// The pack in use.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -154,20 +154,12 @@ fn row(active: &Active) -> PackRow {
         provider: info.provider.clone(),
         bridge_protocol: info.bridge_protocol,
         bridge_sha256: info.bridge_sha256.clone(),
-        origin: match info.origin {
-            PackOrigin::Bundled => "bundled",
-            PackOrigin::Signed => "signed",
-            PackOrigin::Untested => "untested",
-        }
-        .into(),
+        origin: info.origin.name().into(),
         fallback_only: active.mode == EngineMode::Fallback,
-        mode_scope: info.bridge_sha256.as_ref().map(|_| {
-            match active.mode_scope {
-                ModeScope::Links => "links",
-                ModeScope::All => "all",
-            }
-            .into()
-        }),
+        mode_scope: info
+            .bridge_sha256
+            .as_ref()
+            .map(|_| active.mode_scope.name().into()),
         installed_at: unix_now(),
     }
 }

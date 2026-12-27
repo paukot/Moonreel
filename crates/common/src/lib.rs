@@ -6,6 +6,7 @@ pub mod error;
 pub mod host_text;
 pub mod http;
 pub mod ids;
+pub mod pack;
 pub mod paths;
 pub mod redact;
 pub mod time;

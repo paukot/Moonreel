@@ -9,10 +9,10 @@ mod common;
 use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
+use moonreel_catalog::CatalogError;
 use moonreel_catalog::anilist::{AnilistClient, Limiter, Priority};
-use moonreel_catalog::{CatalogError, Connection};
 use moonreel_common::error::{CommandError, ErrorParam};
-use moonreel_common::http::HttpClient;
+use moonreel_common::http::{Connection, HttpClient};
 use moonreel_common::ids::AnilistId;
 use serde_json::{Value, json};
 use wiremock::matchers::method;
