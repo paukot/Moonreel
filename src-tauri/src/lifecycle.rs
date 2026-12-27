@@ -121,7 +121,7 @@ fn take(app: &AppHandle, state: &AppState, step: Step) {
     }
 }
 
-fn goes_on(snapshot: &Option<PlayerSnapshot>) -> bool {
+pub fn goes_on(snapshot: &Option<PlayerSnapshot>) -> bool {
     snapshot
         .as_ref()
         .is_some_and(PlayerSnapshot::outlives_the_window)

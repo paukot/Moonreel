@@ -334,7 +334,7 @@ Cargo features of `moonreel-desktop`:
 | Feature | Default | Effect |
 |---|---|---|
 | `embedded-player` | on from the phase that ships it per OS | Links libmpv and builds the in-window back end |
-| `managed-downloads` | on | Compiles in managed tool installs, and the app updater once there is one. Off for BSD builds, and available to any packager who wants a build that downloads no programs. What the updater actually does is decided at run time by the install kind (below), because the `.deb`, `.rpm` and AppImage carry the same binary. |
+| `managed-downloads` | on | Compiles in managed tool installs and the installation of new versions of the app. Off for BSD builds, and available to any packager who wants a build that downloads no programs; such a build still says that there is a new version. What the updater actually does is decided at run time by the install kind (below), because the `.deb`, `.rpm` and AppImage carry the same binary. |
 | `e2e` | off | For trying and testing the app: a made-up engine pack and a data folder of its own ([15](15-testing.md#end-to-end)). Never in a release |
 
 `embedded-player` arrives with what it switches. The engine pack has no
@@ -351,10 +351,10 @@ The app must know how it was installed, because update behaviour differs.
 
 | Kind | Detected by | Updater | Managed tools |
 |---|---|---|---|
-| `appimage` | `APPIMAGE` is set and the program lies below `$APPDIR` | in-app | yes |
-| `nsis` | `uninstall.exe` beside the executable (**check** with the first installer) | in-app | yes |
+| `appimage` | `APPIMAGE` is set and the program lies below `$APPDIR` | in-app, when `$APPDIR` is the mount of that file ([12](12-updates.md#the-app)) | yes |
+| `nsis` | `uninstall.exe` beside the executable (**check** with the first installer) | in-app; until the first installer it announces | yes |
 | `portable` | `moonreel.portable` beside the executable | announce only | yes |
-| `dmg` | The executable lies in `<name>.app/Contents/MacOS/` | in-app | yes |
+| `dmg` | The executable lies in `<name>.app/Contents/MacOS/` | in-app; until the first `.dmg` it announces | yes |
 | `system` (deb, rpm, AUR, source) | None of the above | announce only | Package-manager command shown first; a managed download is the second choice for yt-dlp, ffmpeg and curl-impersonate, and is never offered for mpv |
 
 `APPIMAGE` alone says nothing: a terminal or an editor that is itself an AppImage hands its

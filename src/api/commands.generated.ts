@@ -79,7 +79,9 @@ export const COMMAND_NAMES = [
   'setup_load_list',
   'setup_remove',
   'setup_status',
+  'updates_cancel_app',
   'updates_check_app',
+  'updates_install_app',
   'updates_skip_app',
 ] as const;
 

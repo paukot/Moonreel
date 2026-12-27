@@ -174,8 +174,9 @@ the app itself stopped, such as a search replaced by a newer one.
 | `updates.untested_withdrawn` | | The newest ani-cli has been withdrawn for Moonreel, so it is not used. | None |
 | `updates.untested_expired` | | The downloaded ani-cli is no longer here. Download it again. | [Download again] |
 | `updates.app_check_failed` | | Could not check for app updates. | Silent unless the user pressed "Check now" |
-| `updates.app_install_failed` | | The update could not be installed. | [Open download page] |
-| `updates.app_unsupported_install` | | This copy of Moonreel is updated by your package manager. | Shows the new version only |
+| `updates.app_install_failed` | `reason`: `download`, `signature`, `not_writable`, `replaced` or `disk`; `path` with the third and fourth | The update could not be installed. For a reason: The new version could not be downloaded. / The downloaded file is not one the project has signed. Nothing was installed. / Moonreel may not replace {path}. / {path} has changed since Moonreel started. Restart Moonreel and try again. / The new version could not be saved. Check that there is enough free space. | [Open download page]. The old version is in its place in every case |
+| `updates.app_busy` | `downloads`, `playing` | Downloads or playback would stop. | Never shown as an error: the page asks before it goes on ([12](12-updates.md#the-app)) |
+| `updates.app_unsupported_install` | | This copy of Moonreel cannot update itself. | [Open download page] |
 
 ### storage and app
 

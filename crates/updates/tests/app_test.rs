@@ -56,8 +56,8 @@ impl World {
         }
     }
 
-    fn updates(&self) -> AppUpdates {
-        AppUpdates::new(self.parts())
+    fn updates(&self) -> Arc<AppUpdates> {
+        Arc::new(AppUpdates::new(self.parts()))
     }
 
     async fn set(&self, updates: &AppUpdates, key: &str, value: Value) {
@@ -228,7 +228,7 @@ async fn a_build_without_a_key_asks_nobody() {
 async fn it_begins_half_a_minute_after_the_start() {
     let world = World::new().await;
     world.serve("/stable.json", &list("0.2.0")).await;
-    let updates = Arc::new(world.updates());
+    let updates = world.updates();
     let mut changes = updates.changes();
 
     tokio::time::pause();
@@ -286,14 +286,44 @@ async fn an_offer_is_taken_on_once_and_the_download_can_be_cancelled() {
     assert_eq!(updates.status().state, AppUpdateState::Restarting);
 }
 
+/// A file that is cut off in the middle of being written would stay beside the app.
+#[tokio::test]
+async fn the_end_of_the_app_waits_for_a_file_that_is_being_written() {
+    let world = World::new().await;
+    world.serve("/stable.json", &list("0.2.0")).await;
+    let updates = world.updates();
+    updates.check(NOW).await.unwrap();
+
+    let install = updates.begin_install().unwrap();
+    updates.close().await;
+    assert!(install.cancel.is_cancelled());
+    drop(install);
+
+    let install = updates.begin_install().unwrap();
+    assert!(install.is_received());
+    let mut closing = Box::pin(updates.close());
+    assert!(asked_once(closing.as_mut()).is_none());
+    install.is_installed();
+    closing.await;
+}
+
+/// What a future gives when it is asked once.
+fn asked_once<T>(future: std::pin::Pin<&mut impl Future<Output = T>>) -> Option<T> {
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    match future.poll(&mut context) {
+        std::task::Poll::Ready(done) => Some(done),
+        std::task::Poll::Pending => None,
+    }
+}
+
 #[tokio::test]
 async fn a_copy_that_cannot_install_only_says_so() {
     let world = World::new().await;
     world.serve("/stable.json", &list("0.2.0")).await;
-    let updates = AppUpdates::new(AppUpdatesParts {
+    let updates = Arc::new(AppUpdates::new(AppUpdatesParts {
         can_install: false,
         ..world.parts()
-    });
+    }));
     let offer = updates.check(NOW).await.unwrap().offer.unwrap();
     assert!(!offer.can_install);
     assert!(updates.begin_install().is_none());

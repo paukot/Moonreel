@@ -44,8 +44,13 @@ impl ThrowawayKeys {
 
     /// As the file of the tool has it, with a line break at the end.
     pub fn signature(&self, key: SignedBy, bytes: &[u8]) -> String {
+        self.signature_saying(key, bytes, "test")
+    }
+
+    /// With this trusted comment, which is signed as well.
+    pub fn signature_saying(&self, key: SignedBy, bytes: &[u8], comment: &str) -> String {
         let pair = self.pair(key);
-        let signed = minisign::sign(Some(&pair.pk), &pair.sk, bytes, Some("test"), None);
+        let signed = minisign::sign(Some(&pair.pk), &pair.sk, bytes, Some(comment), None);
         format!("{}\n", signed.unwrap().to_string().trim_end())
     }
 

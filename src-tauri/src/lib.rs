@@ -61,7 +61,7 @@ use crate::state::AppState;
 const GO_ON_AFTER: Duration = Duration::from_secs(5);
 
 pub fn run() -> tauri::Result<()> {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         // First, so that a second start ends before it opens the database or a log file.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _folder| {
             lifecycle::show_window(app);
@@ -74,7 +74,11 @@ pub fn run() -> tauri::Result<()> {
         )
         // For the dialogs Rust opens. The page gets no permission of it (G44).
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_notification::init());
+    // After the single instance, which has to be the first.
+    #[cfg(feature = "managed-downloads")]
+    let builder = builder.plugin(updater::plugin());
+    let app = builder
         .register_asynchronous_uri_scheme_protocol(image_protocol::SCHEME, image_protocol::handle)
         .invoke_handler(tauri::generate_handler![
             commands::app::app_bootstrap,
@@ -155,7 +159,9 @@ pub fn run() -> tauri::Result<()> {
             commands::setup::setup_load_list,
             commands::setup::setup_remove,
             commands::setup::setup_status,
+            commands::updates::updates_cancel_app,
             commands::updates::updates_check_app,
+            commands::updates::updates_install_app,
             commands::updates::updates_skip_app,
         ])
         // The window starts hidden so no blank frame is seen, and the page shows it once it
@@ -221,9 +227,9 @@ fn go_on_if_the_page_does_not_report(window: Window) {
 /// the player, then the window. An error returned here ends the app without a window, so a storage
 /// failure is kept in the state for the page to show.
 fn start(app: &mut App) -> tauri::Result<()> {
-    // Before anything could put another file in its place.
-    let this_program = ThisProgram::read();
     let overrides = overrides::read(|name| std::env::var_os(name));
+    // Before anything could put another file in its place.
+    let this_program = ThisProgram::read(&overrides);
     let paths = app_paths(app, &overrides)?;
     let folders = Folders {
         paths: paths.clone(),

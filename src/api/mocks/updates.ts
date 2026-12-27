@@ -3,6 +3,7 @@
 import { emit } from '@tauri-apps/api/event';
 import type { AppOffer } from '../bindings/AppOffer';
 import type { AppUpdate } from '../bindings/AppUpdate';
+import type { CommandError } from '../bindings/CommandError';
 
 export const appOfferFixture: AppOffer = {
   version: '0.2.0',
@@ -25,9 +26,11 @@ export interface AppUpdateScene {
   known?: Partial<AppUpdate>;
   /** What a check answers instead of what is known. */
   check?: () => unknown;
+  /** What the restart would stop. */
+  busy?: { downloads: number; playing: number };
 }
 
-export function updatesMock({ known, check }: AppUpdateScene) {
+export function updatesMock({ known, check, busy }: AppUpdateScene) {
   let update: AppUpdate = { state: { kind: 'idle' }, checked_at: Math.floor(Date.now() / 1000) - 3 * 3600, ...known };
   const tell = (change: Partial<AppUpdate>) => {
     update = { ...update, ...change };
@@ -40,6 +43,19 @@ export function updatesMock({ known, check }: AppUpdateScene) {
       updates_check_app: () => {
         if (check) return check();
         return update.state.kind === 'off' ? update : tell({ checked_at: Math.floor(Date.now() / 1000) });
+      },
+      updates_install_app: ({ confirmed }: Record<string, unknown>) => {
+        if (busy && confirmed !== true) {
+          const error: CommandError = { code: 'updates.app_busy', params: busy, retryable: false };
+          return Promise.reject(error);
+        }
+        // It stays halfway, where it can be looked at and cancelled.
+        tell({ state: { kind: 'downloading', received: 64_000_000, total: 162_000_000 } });
+        return null;
+      },
+      updates_cancel_app: () => {
+        if (update.state.kind === 'downloading') tell({ state: { kind: 'idle' } });
+        return null;
       },
       updates_skip_app: () => {
         if (update.offer) tell({ offer: { ...update.offer, skipped: true } });

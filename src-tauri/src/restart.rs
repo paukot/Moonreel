@@ -10,13 +10,17 @@ use std::process::{Command, Stdio};
 use moonreel_common::install_kind::own_image;
 use moonreel_tools::users_env::users_env;
 
+use crate::overrides::Overrides;
+
 /// The file this Moonreel was started from. None where the system does not say it.
 #[derive(Debug, Clone)]
 pub struct ThisProgram(Option<PathBuf>);
 
 impl ThisProgram {
-    pub fn read() -> Self {
-        Self(own_image().or_else(|| std::env::current_exe().ok()))
+    pub fn read(overrides: &Overrides) -> Self {
+        let given = overrides.data.as_ref().and(overrides.appimage.clone());
+        let own = || own_image().or_else(|| std::env::current_exe().ok());
+        Self(given.or_else(own))
     }
 
     /// `vars` is the environment of this process, `home` the folder it starts in: the one this

@@ -65,17 +65,39 @@ looks for no new version: it asks nobody, shows no banner, and About says so. Wi
 2. A newer version raises the banner "Moonreel 1.2.0 is available" with
    [Install and restart] and a "What's new" link. The link opens a dialog with the
    release notes and the buttons [Install and restart], [Skip this version] and [Later].
-3. Installing downloads the artifact, verifies its signature against the public key, and
-   replaces the app. It never happens without a click, and never while a download job is
-   in an active state unless the user confirms ("2 downloads will pause and resume after
-   the restart").
-4. Install kinds that cannot self-update (`system`, `portable`;
-   [11](11-platforms-and-packaging.md#install-kinds)) get the same banner with
-   [Open download page] and the "What's new" link; the dialog offers [Open download
-   page], [Skip this version] and [Later].
+3. An installation never begins without a click. When a download runs or something plays, the
+   page asks first: both stop, and the downloads go on after the restart. They are not paused,
+   because a pause is stored and would hold them after the restart too.
+4. Copies that cannot replace themselves ([11](11-platforms-and-packaging.md#install-kinds)) get
+   the same banner with [Open download page], and so does the dialog. A `system` copy is told to
+   update it the way it was installed. No command is named: Moonreel cannot tell a `.deb` from the
+   AUR or a source build, and none of the package managers has a repository of Moonreel's.
 5. Downgrades are never offered.
 6. The data schema may migrate on first start of the new version
    ([07](07-data-and-storage.md#migrations)); a backup is taken first.
+
+**Installing an AppImage.** Whatever is not certain ends it, and the old version stays.
+
+1. Before anything is fetched: the file may be replaced, and it is the one that runs. The variable
+   `APPIMAGE` alone does not prove that, because every program that an AppImage starts inherits it.
+   So the system has to say that `$APPDIR` is a FUSE mount named after that file, and the file has to
+   be the same one (device and inode) as at the start. An image that was unpacked to run, for want
+   of FUSE, is not mounted and only announces.
+2. Tauri's updater plugin gets the list that the check has read (`restore_update`), so it asks for
+   none itself. The address of the file has to be on the allow-list, and so has every redirect.
+   The file is kept in memory, at most 512 MB.
+3. It has to be signed with the key of this build **for just this version**: the version stands in
+   the signed comment of the signature. The list is not signed, and could otherwise offer an old
+   genuine file as a new version. `tauri signer sign` writes the version only with
+   `--app-version`; a signature without one is refused.
+4. The new file has to be an AppImage. It is written beside the old one and takes its place in one
+   step, with the same permissions; a symbolic link stays one. An interruption at any time leaves a
+   program that starts. The plugin's own installation is not used: it moves the old file away
+   first, and runs a package manager as root for a `.deb` or `.rpm`.
+5. Moonreel ends the ordinary way and starts again ([03](03-architecture.md#process-and-threading-model)).
+
+Until step 4 it can be cancelled. The Windows installer and the macOS app get their own way with
+their packages; until then they announce.
 
 **Release notes** shown in the app come from the `changes` field, which is the version's entry in
 the changelog as `scripts/changelog.mjs` reads it, in English. Translated notes are out of scope

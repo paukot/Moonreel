@@ -55,6 +55,194 @@ mod e2e {
     use crate::engine::engine_test::Host;
     use crate::overrides::Overrides;
 
+    /// What decides whether a file is installed, through the plugin.
+    #[cfg(all(target_os = "linux", feature = "managed-downloads"))]
+    mod fetching {
+        use std::fs;
+
+        use base64::Engine;
+        use base64::engine::general_purpose::STANDARD;
+        use moonreel_common::error::CommandError;
+        use moonreel_updates::testing::ThrowawayKeys;
+        use moonreel_updates::{AppInstallError, SignedBy};
+        use serde_json::json;
+        use tauri::async_runtime::block_on;
+        use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
+        use wiremock::matchers::path;
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        use super::super::key_file;
+        use crate::engine::engine_test::Host;
+        use crate::overrides::Overrides;
+        use crate::state::AppState;
+        use crate::updater::install::{fetch, plugin};
+
+        const FILE: &[u8] = b"\x7fELF\x02\x01\x01\x00AI\x02 and the rest";
+
+        /// Tauri without a window, with the plugin as the app has it.
+        fn app() -> tauri::App<MockRuntime> {
+            let mut context = mock_context(noop_assets());
+            let updater = json!({ "pubkey": "" });
+            context
+                .config_mut()
+                .plugins
+                .0
+                .insert("updater".into(), updater);
+            mock_builder().plugin(plugin()).build(context).unwrap()
+        }
+
+        struct World {
+            host: Host,
+            keys: ThrowawayKeys,
+            server: MockServer,
+        }
+
+        impl World {
+            fn new() -> Self {
+                Self {
+                    host: Host::new(),
+                    keys: ThrowawayKeys::default(),
+                    server: block_on(MockServer::start()),
+                }
+            }
+
+            fn answer(&self, name: &str, answer: ResponseTemplate) {
+                block_on(
+                    Mock::given(path(name))
+                        .respond_with(answer)
+                        .mount(&self.server),
+                );
+            }
+
+            /// As `tauri signer sign` makes it, for this version or for none.
+            fn signature(&self, by: SignedBy, version: Option<&str>) -> String {
+                let version =
+                    version.map_or(String::new(), |version| format!("\tversion:{version}"));
+                let comment = format!("timestamp:1800000000\tfile:Moonreel.AppImage{version}");
+                STANDARD.encode(self.keys.signature_saying(by, FILE, &comment))
+            }
+
+            /// Offers 99.0.0 with a file at this address and this signature, and gives what the
+            /// app makes of it.
+            fn fetch(
+                &self,
+                url: &str,
+                signature: &str,
+            ) -> Result<Option<Vec<u8>>, AppInstallError> {
+                let target = format!("linux-{}", std::env::consts::ARCH);
+                let list = json!({
+                    "version": "99.0.0",
+                    "platforms": { target: { "url": url, "signature": signature } },
+                });
+                self.answer("/beta.json", ResponseTemplate::new(200).set_body_json(list));
+                let state = self.start();
+                let service = &state.updater().unwrap().service;
+                block_on(service.check(1)).unwrap();
+                let mut install = service.begin_install().unwrap();
+                let key = key_file(&self.keys.line(SignedBy::Current));
+                let http = service.client().unwrap();
+                let fetched = block_on(fetch(app().handle(), &mut install, &key, http));
+                drop(install);
+                block_on(state.close());
+                fetched
+            }
+
+            fn start(&self) -> AppState {
+                let image = self.host.path("Moonreel.AppImage");
+                fs::write(&image, "the old one").unwrap();
+                self.host.start(&Overrides {
+                    update: Some(*self.server.address()),
+                    update_key: Some("a key".into()),
+                    appimage: Some(image),
+                    ..self.host.overrides(None)
+                })
+            }
+
+            fn file(&self) -> String {
+                self.answer("/file", ResponseTemplate::new(200).set_body_bytes(FILE));
+                format!("{}/file", self.server.uri())
+            }
+        }
+
+        fn reason(fetched: Result<Option<Vec<u8>>, AppInstallError>) -> String {
+            let error = CommandError::from(fetched.unwrap_err());
+            let told = serde_json::to_value(error).unwrap();
+            told["params"]["reason"].as_str().unwrap().to_owned()
+        }
+
+        #[test]
+        fn a_file_signed_for_its_version_is_taken() {
+            let world = World::new();
+            let signature = world.signature(SignedBy::Current, Some("99.0.0"));
+            let fetched = world.fetch(&world.file(), &signature);
+            assert_eq!(fetched.unwrap().unwrap(), FILE);
+        }
+
+        #[test]
+        fn a_file_signed_by_another_key_is_refused() {
+            let world = World::new();
+            let signature = world.signature(SignedBy::Spare, Some("99.0.0"));
+            assert_eq!(reason(world.fetch(&world.file(), &signature)), "signature");
+        }
+
+        #[test]
+        fn another_file_than_the_signed_one_is_refused() {
+            let world = World::new();
+            world.answer(
+                "/other",
+                ResponseTemplate::new(200).set_body_bytes(&FILE[1..]),
+            );
+            let signature = world.signature(SignedBy::Current, Some("99.0.0"));
+            let url = format!("{}/other", world.server.uri());
+            assert_eq!(reason(world.fetch(&url, &signature)), "signature");
+        }
+
+        /// The list is not signed: whoever changes it could call an old file a new version.
+        #[test]
+        fn a_genuine_file_of_another_version_is_refused() {
+            for version in [Some("0.0.1"), None] {
+                let world = World::new();
+                let signature = world.signature(SignedBy::Current, version);
+                let fetched = world.fetch(&world.file(), &signature);
+                assert_eq!(reason(fetched), "signature", "{version:?}");
+            }
+        }
+
+        #[test]
+        fn a_file_of_a_foreign_host_is_not_even_asked_for() {
+            let world = World::new();
+            let signature = world.signature(SignedBy::Current, Some("99.0.0"));
+            let other = block_on(MockServer::start());
+            for url in [
+                format!("{}/file", other.uri()),
+                "https://example.com/Moonreel.AppImage".into(),
+                "file:///etc/passwd".into(),
+            ] {
+                let fetched = World::new().fetch(&url, &signature);
+                assert!(
+                    matches!(&fetched, Err(AppInstallError::Download(why)) if why.contains("not allowed"))
+                );
+                assert_eq!(reason(fetched), "download");
+            }
+
+            // Nor when an allowed one sends the app there.
+            let redirect = ResponseTemplate::new(302)
+                .insert_header("location", format!("{}/file", other.uri()));
+            world.answer("/moved", redirect);
+            let url = format!("{}/moved", world.server.uri());
+            assert_eq!(reason(world.fetch(&url, &signature)), "download");
+            assert!(block_on(other.received_requests()).unwrap().is_empty());
+        }
+
+        #[test]
+        fn a_file_that_does_not_come_is_no_new_version() {
+            let world = World::new();
+            let url = format!("{}/nothing", world.server.uri());
+            let signature = world.signature(SignedBy::Current, Some("99.0.0"));
+            assert_eq!(reason(world.fetch(&url, &signature)), "download");
+        }
+    }
+
     #[test]
     fn a_newer_version_is_there_for_a_page_that_comes_later() {
         let host = Host::new();

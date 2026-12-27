@@ -49,6 +49,9 @@ tauri-build = "2.8"
 tauri-plugin-dialog = "2.9"
 tauri-plugin-notification = "2.8"
 tauri-plugin-single-instance = "2.5"
+# Held to its minor version: `configure_client` may change in another one. Its default TLS would
+# bring ring back.
+tauri-plugin-updater = { version = "~2.14", default-features = false }
 tauri-plugin-window-state = "2.5"
 tempfile = "3.27"
 thiserror = "2.0"

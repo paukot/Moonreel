@@ -540,6 +540,9 @@ impl AppState {
 
     /// The shutdown order of docs/03-architecture.md.
     pub async fn close(&self) {
+        if let Some(updater) = &self.updater {
+            in_time("the new version", updater.service.close()).await;
+        }
         if let Ok(services) = self.running() {
             tokio::join!(
                 in_time("the player", services.player.close()),

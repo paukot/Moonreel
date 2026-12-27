@@ -200,7 +200,9 @@ Fetches the engine manifest and verifies its signature; offers one verified down
 and chooses the active one by the rules in [12](12-updates.md#choosing-a-pack).
 It switches packs and tests a new one through a small trait the host wires to `engine`, so the
 two crates do not depend on each other; what both know of a pack is in `common`. Depends on:
-`storage`. It also looks for a newer version of the app and keeps what is known of it. Detail:
+`storage`. It also looks for a newer version of the app, keeps
+what is known of it and puts a new AppImage in the place of the running one. Fetching it and checking its
+signature is done in the host, with Tauri's updater plugin. Detail:
 [12-updates.md](12-updates.md).
 
 ### host (`src-tauri`, crate `moonreel-desktop`)
@@ -296,8 +298,8 @@ and stored as text.
   the window itself (`"create": false` in `tauri.conf.json`), because Tauri makes the
   windows of its configuration before the setup function runs. A database that cannot be
   opened does not stop the start: `app_bootstrap` carries the storage error.
-- **Shutdown order:** stop accepting commands → at the same time, pause downloads (or hand over
-  to tray mode), persist the playback position and stop the in-window player or tell a
+- **Shutdown order:** stop accepting commands → end the download of a new version, or wait for its
+  file to be written → at the same time, put running downloads back into the queue, persist the playback position and stop the in-window player or tell a
   controlled external player to quit, and end the installations of tools → flush storage → kill remaining subprocess groups.
   Each step has at most 10 seconds. From the last one on no program can be started, so
   nothing outlives the app. SIGTERM, SIGHUP and SIGINT run all of it. A crash, SIGKILL or the
@@ -426,6 +428,8 @@ types.
 | `trackers_accounts()` / `trackers_begin_login(tracker)` / `trackers_finish_login(tracker, payload)` / `trackers_logout(tracker)` | Accounts | 08 |
 | `trackers_sync_now(tracker?)` / `trackers_conflicts()` / `trackers_resolve_conflict(id, choice)` | Sync | 08 |
 | `updates_check_app()` | Look for a newer Moonreel now. Answers an `AppUpdate`: the state, the offer and when it was last asked. A build without a key answers with the state `off` | 12 |
+| `updates_install_app(confirmed)` | Begin to install the offered version, at whose end Moonreel starts again. Without `confirmed` it answers `updates.app_busy` while a download or playback would stop. How far it is comes as `updates/app` | 12 |
+| `updates_cancel_app()` | End the download of it | 12 |
 | `updates_skip_app(version)` | "Skip this version" | 12 |
 
 ### Events

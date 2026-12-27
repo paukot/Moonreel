@@ -589,6 +589,24 @@ const updateScenarios = {
   'update-announce': { update: { known: { offer: { ...appOfferFixture, can_install: false } } } },
   /** With nothing that says what is new. */
   'update-bare': { update: { known: { offer: { ...appOfferFixture, changes: undefined } } } },
+  'update-busy': { update: { known: { offer: appOfferFixture }, busy: { downloads: 2, playing: 1 } } },
+  'update-loading': {
+    update: {
+      known: {
+        offer: appOfferFixture,
+        state: { kind: 'downloading', received: 64_000_000, total: 162_000_000 },
+      },
+    },
+  },
+  'update-restarting': { update: { known: { offer: appOfferFixture, state: { kind: 'restarting' } } } },
+  'update-failed': {
+    update: {
+      known: {
+        offer: appOfferFixture,
+        state: { kind: 'failed', error: error('updates.app_install_failed', { reason: 'signature' }) },
+      },
+    },
+  },
   'update-never': { update: { known: { checked_at: undefined } } },
   'update-check-fails': { update: { check: fails(error('updates.app_check_failed', undefined, true)) } },
   /** A build without a key. */

@@ -41,6 +41,7 @@ fn an_e2e_build_takes_the_folders_and_the_mock_server_from_its_variables() {
         "MOONREEL_E2E_MANIFEST_KEY" => Some("a key".into()),
         "MOONREEL_E2E_UPDATE" => Some("127.0.0.1:4012".into()),
         "MOONREEL_E2E_UPDATE_KEY" => Some("another key".into()),
+        "MOONREEL_E2E_APPIMAGE" => Some("/tmp/app".into()),
         "MOONREEL_E2E_SEARCH_PATH" => Some("/tmp/bin".into()),
         _ => None,
     });
@@ -52,6 +53,7 @@ fn an_e2e_build_takes_the_folders_and_the_mock_server_from_its_variables() {
     assert_eq!(overrides.manifest_key.as_deref(), Some("a key"));
     assert_eq!(overrides.update, "127.0.0.1:4012".parse().ok());
     assert_eq!(overrides.update_key.as_deref(), Some("another key"));
+    assert_eq!(overrides.appimage, Some("/tmp/app".into()));
     assert_eq!(overrides.search_path, Some("/tmp/bin".into()));
 }
 

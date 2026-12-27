@@ -464,7 +464,7 @@ impl AppUpdates {
 
     /// Takes the offer on. None when there is none that this copy can install, or when it is on
     /// its way already.
-    pub fn begin_install(&self) -> Option<AppInstall<'_>> {
+    pub fn begin_install(self: &Arc<Self>) -> Option<AppInstall> {
         let known = self.known();
         let list = known.list.clone()?;
         let cancel = CancellationToken::new();
@@ -485,7 +485,7 @@ impl AppUpdates {
         });
         let version = taken?;
         Some(AppInstall {
-            updates: self,
+            updates: self.clone(),
             version,
             list,
             cancel,
@@ -503,6 +503,22 @@ impl AppUpdates {
             }
             false
         });
+    }
+
+    /// Before the app ends: nothing is fetched any more, and a file that is being written is
+    /// written to its end.
+    pub async fn close(&self) {
+        self.cancel_install();
+        let mut status = self.status.subscribe();
+        // Fails only without a sender, and that is here.
+        let _ = status
+            .wait_for(|status| status.state != AppUpdateState::Installing)
+            .await;
+    }
+
+    /// The client of the check, whose rules a download has to follow too.
+    pub fn client(&self) -> Option<HttpClient> {
+        self.http.client()
     }
 
     fn known(&self) -> MutexGuard<'_, Known> {
@@ -531,8 +547,8 @@ impl Drop for Idle<'_> {
 }
 
 /// One installation, which tells how far it is. Dropped before its end it counts as given up.
-pub struct AppInstall<'a> {
-    updates: &'a AppUpdates,
+pub struct AppInstall {
+    updates: Arc<AppUpdates>,
     pub version: String,
     /// The list as it came.
     pub list: Value,
@@ -541,7 +557,8 @@ pub struct AppInstall<'a> {
     is_over: bool,
 }
 
-impl AppInstall<'_> {
+impl AppInstall {
+    /// So many bytes are there. Not each call reaches the page.
     pub fn received(&mut self, received: u64, total: Option<u64>) {
         if self.told_at.elapsed() >= BETWEEN_NEWS {
             self.told_at = Instant::now();
@@ -578,7 +595,7 @@ impl AppInstall<'_> {
     }
 }
 
-impl Drop for AppInstall<'_> {
+impl Drop for AppInstall {
     fn drop(&mut self) {
         if !self.is_over {
             self.tell(AppUpdateState::Idle);

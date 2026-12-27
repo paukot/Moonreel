@@ -250,6 +250,7 @@ download tools, catalog and trackers pointed at a local mock server.
 | `MOONREEL_E2E_ANILIST` | `127.0.0.1:<port>` of a mock AniList, which is asked for AniSkip's paths as well, read only when `MOONREEL_E2E_DATA_DIR` is set too. Without both an `e2e` build asks neither |
 | `MOONREEL_E2E_MANIFEST` and `MOONREEL_E2E_MANIFEST_KEY` | `127.0.0.1:<port>` of a server with a signed list at `/engine-manifest.signed`, and the public key of the throwaway pair that signed it. Read only when `MOONREEL_E2E_DATA_DIR` is set too. Without all three an `e2e` build trusts no list and asks for none. It never uses the keys of a normal build. The newest ani-cli of [the escape hatch](12-updates.md#the-escape-hatch) comes from the same server, at `/pystardust/ani-cli/master/ani-cli`: an `e2e` build never fetches the real script. The files of tools come from that server alone too: its list has to name addresses there, and any other host is refused |
 | `MOONREEL_E2E_UPDATE` and `MOONREEL_E2E_UPDATE_KEY` | `127.0.0.1:<port>` of a server with the lists of versions at `/stable.json` and `/beta.json`, and the public key of a throwaway pair in the form of `tauri signer`. Read only when `MOONREEL_E2E_DATA_DIR` is set too. Without all three an `e2e` build looks for no new version of itself, whatever `tauri.conf.json` says |
+| `MOONREEL_E2E_APPIMAGE` | The file that a new version takes the place of, and that is started then. Read only beside the two above. Without it an `e2e` build only announces |
 | `MOONREEL_E2E_SEARCH_PATH` | Where programs are looked for in the place of `PATH`. The host's own tests give a folder with what the engine runs and no player, so that none of the machine's is found or started |
 | `MOONREEL_FORCE_FALLBACK` | `1` runs every pack in fallback mode, for this run only: nothing of it is stored. Read in debug builds too, so that `npm run tauri dev` can try that mode while the bridge still fits |
 
@@ -290,7 +291,9 @@ the list in `crates/common`, and asserts that Moonreel's HTTP client refuses any
 that come from the signed manifest are not in that list: a client made for one download allows them
 besides, and only that one. The client is the only
 way Rust code makes requests (a clippy lint bans direct use of the HTTP library outside
-`crates/common`). Requests made by ani-cli, players and download tools are outside this
+`crates/common`), but for one: Tauri's updater plugin fetches a new version of the app with a client
+of its own. It gets the same rules for redirects, time limits and the proxy, and the host looks at
+the first address itself. A test refuses both a foreign address and a redirect to one. Requests made by ani-cli, players and download tools are outside this
 check by nature; they go where the script and the stream point.
 
 A frontend test holds the table of Settings → Privacy to the same two lists, read from the

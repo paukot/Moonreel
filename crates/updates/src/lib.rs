@@ -7,6 +7,7 @@ mod app;
 pub mod download;
 mod error;
 pub mod fetch;
+mod image;
 #[cfg(test)]
 mod key_file;
 mod manifest;
@@ -25,6 +26,7 @@ pub use app::{
     AppUpdateState, AppUpdates, AppUpdatesParts,
 };
 pub use error::UpdatesError;
+pub use image::{AppInstallError, RunningImage};
 pub use manifest::{
     AppRange, Archive, BridgeEntry, EntryState, Manifest, Message, MessageLevel, PackEntry,
     Program, ToolEntry, read_time,
