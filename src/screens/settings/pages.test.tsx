@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { emit } from '@tauri-apps/api/event';
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -7,7 +8,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import http from '../../../crates/common/src/http.rs?raw';
 import type { Settings } from '../../api/bindings/Settings';
 import { installMocks, type Answers } from '../../api/mocks';
-import { backendsFixture } from '../../api/mocks/player';
+import { backendsFixture, playingFixture } from '../../api/mocks/player';
 import { settingsFixture } from '../../api/mocks/settings';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
@@ -193,6 +194,18 @@ it('explains a write that failed for another reason as that', async () => {
   await user.type(screen.getByRole('textbox', { name: 'Key to skip' }), 'x{Enter}');
 
   expect((await screen.findByRole('alert')).textContent).toBe("Could not read or write Moonreel's data.");
+});
+
+it('shows the volume a session stored as it ended, while the page is open', async () => {
+  let volume = 100;
+  await open('playback', {}, { settings_get_all: () => ({ ...settingsFixture, 'playback.volume': volume }) });
+  const shown = () => screen.getByRole('slider', { name: 'Volume' }).getAttribute('aria-valuenow');
+  expect(shown()).toBe('100');
+
+  volume = 60;
+  await act(() => emit('moonreel://player/state', { ...playingFixture, state: 'idle' }));
+
+  await waitFor(() => expect(shown()).toBe('60'));
 });
 
 it('writes a typed value when the field is left, not at each key', async () => {

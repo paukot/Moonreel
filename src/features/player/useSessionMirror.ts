@@ -9,6 +9,7 @@ import type { NextOffer } from '../../api/bindings/NextOffer';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
 import { commands } from '../../api/commands';
 import { onHostEvent } from '../../api/events';
+import { settingsQuery } from '../../app/queries';
 import { noticeText } from '../../app/errorText';
 import { showToast } from '../../components/ui/toasts';
 import { adoptShow } from '../show/adopt';
@@ -98,6 +99,10 @@ export function useSessionMirror(): void {
         offer: snapshot.state === 'ended' ? (offer ?? running(snapshot.next_offer)) : null,
       }));
       follow(client, snapshot, corrected);
+      // A session that is over has stored the volume and the speed it ended at.
+      if (snapshot.state === 'idle' || snapshot.state === 'error') {
+        void client.invalidateQueries({ queryKey: settingsQuery.queryKey });
+      }
       if (snapshot.state === 'error') recover(client, snapshot);
       const file = `${snapshot.session_id}/${snapshot.episode}`;
       if (snapshot.quality_fallback && snapshot.quality && file !== toldQuality) {
