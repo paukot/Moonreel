@@ -8,7 +8,7 @@
 
 use std::ffi::OsStr;
 use std::fs;
-use std::io;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use moonreel_common::paths::AppPaths;
@@ -23,6 +23,8 @@ const WINDOW_STATE: &str = ".window-state.json";
 const SOCKET_FOLDER: &str = "moonreel";
 /// The database and what is beside it are named after it.
 const DATABASE: &str = "moonreel.db";
+/// And the log files.
+const LOG_FILES: &str = "moonreel.log";
 /// What else is Moonreel's by its name, where only that may go.
 const KNOWN: [&str; 7] = [
     "engine",
@@ -84,11 +86,8 @@ impl DeleteAll<'_> {
 
     fn finish(&self, tries_again: bool) -> Option<Vec<(PathBuf, io::ErrorKind)>> {
         let marker = self.paths.data().join(MARKER);
-        // A link or a folder of that name is not a marker.
-        if !fs::symlink_metadata(&marker).is_ok_and(|found| found.is_file()) {
-            return None;
-        }
-        let read = fs::read(&marker).ok();
+        // Held until the deletion is over: a start while it runs waits for its end.
+        let (held, read) = hold(&marker)?;
         let plan = match read.and_then(|text| serde_json::from_slice::<Marker>(&text).ok()) {
             Some(marker) => self.plan(&marker.protected),
             // Nothing says what to leave alone, so nothing is deleted.
@@ -104,6 +103,7 @@ impl DeleteAll<'_> {
                 let _ = fs::remove_dir(folder);
             }
         }
+        drop(held);
         Some(left)
     }
 
@@ -150,14 +150,17 @@ impl DeleteAll<'_> {
         let Ok(entries) = fs::read_dir(&real) else {
             return;
         };
-        // A folder of the user that is the root or holds it: only what is Moonreel's by name
-        // goes from there.
-        let holds_the_root = names_of(root)
-            .iter()
-            .any(|root| protected.iter().any(|folder| lies_in(root, folder)));
+        // Only what is Moonreel's by name goes from a folder that may hold what is not: one
+        // that a folder of the user is or holds, and one that is a link, which can lead to a
+        // folder shared with anything.
+        let is_link = fs::symlink_metadata(root).is_ok_and(|found| found.is_symlink());
+        let only_known = is_link
+            || names_of(root)
+                .iter()
+                .any(|root| protected.iter().any(|folder| lies_in(root, folder)));
         for entry in entries.flatten() {
             let file_name = entry.file_name();
-            if file_name == MARKER || holds_the_root && !is_known(&file_name) {
+            if file_name == MARKER || only_known && !is_known(&file_name) {
                 continue;
             }
             let path = real.join(&file_name);
@@ -169,7 +172,7 @@ impl DeleteAll<'_> {
                 plan.remove.push(path);
             }
         }
-        if !fs::symlink_metadata(root).is_ok_and(|found| found.is_symlink()) {
+        if !is_link {
             plan.emptied.push(root.to_owned());
         }
     }
@@ -185,6 +188,30 @@ impl DeleteAll<'_> {
                 root.parent().is_some() && !homes.iter().any(|home| lies_in(home, root))
             })
     }
+}
+
+/// The marker, locked, and what it says. None when no deletion was asked for, or when the one
+/// that was has ended while this waited for it.
+fn hold(marker: &Path) -> Option<(Option<fs::File>, Option<Vec<u8>>)> {
+    // A link or a folder of that name is not a marker.
+    let is_there = || fs::symlink_metadata(marker).is_ok_and(|found| found.is_file());
+    if !is_there() {
+        return None;
+    }
+    let mut file = fs::File::options().read(true).write(true).open(marker).ok();
+    if let Some(file) = &file {
+        // Where the file system has no locks, the deletion still runs.
+        let _ = file.lock();
+    }
+    if !is_there() {
+        return None;
+    }
+    // Through the locked file: on Windows no other handle may read it.
+    let read = file.as_mut().and_then(|file| {
+        let mut content = Vec::new();
+        file.read_to_end(&mut content).ok().map(|_| content)
+    });
+    Some((file, read))
 }
 
 /// The one function here that removes anything but the marker.
@@ -216,8 +243,9 @@ fn carry_out(plan: &Plan) -> Vec<(PathBuf, io::ErrorKind)> {
 }
 
 fn is_known(name: &OsStr) -> bool {
-    name.to_str()
-        .is_some_and(|name| name.starts_with(DATABASE) || KNOWN.contains(&name))
+    name.to_str().is_some_and(|name| {
+        name.starts_with(DATABASE) || name.starts_with(LOG_FILES) || KNOWN.contains(&name)
+    })
 }
 
 /// Both names of a folder: as written, and with its links resolved, so that a link does not

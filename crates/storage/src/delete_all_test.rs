@@ -262,16 +262,33 @@ mod links {
     }
 
     #[test]
-    fn a_folder_that_is_a_link_is_emptied_and_left() {
+    fn only_what_is_named_as_moonreels_goes_from_a_folder_that_is_a_link() {
         let computer = Computer::new();
-        computer.file("drive/kept-there");
+        for mine in [
+            "moonreel.db",
+            "moonreel.db.bak-1",
+            "engine/pack",
+            "moonreel.log.2026-12-27",
+        ] {
+            computer.file(&format!("drive/{mine}"));
+        }
+        computer.file("drive/holiday.jpg");
+        computer.file("drive/other-app/settings");
         fs::remove_dir_all(computer.data()).unwrap();
         symlink(computer.at("drive"), computer.data()).unwrap();
 
         delete(&computer, &computer.paths(), &[]);
 
-        assert!(computer.there("drive"));
-        assert!(!computer.there("drive/kept-there"));
+        for mine in [
+            "moonreel.db",
+            "moonreel.db.bak-1",
+            "engine",
+            "moonreel.log.2026-12-27",
+        ] {
+            assert!(!computer.there(&format!("drive/{mine}")), "{mine}");
+        }
+        assert!(computer.there("drive/holiday.jpg"));
+        assert!(computer.there("drive/other-app/settings"));
         assert!(computer.there(&format!("home/.local/share/{ID}")));
         computer.untouched();
     }

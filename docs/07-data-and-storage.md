@@ -631,7 +631,8 @@ loop has ended, and with it the windows, the files go and the marker last. A mar
 found at a start means the deletion was cut off or a file would not go: it is finished
 before any folder is made or anything opened, and the marker goes whether or not every file
 did, so that a later start cannot delete what has been made since. A marker that cannot be
-read deletes nothing.
+read deletes nothing. The marker is locked while the files go, so that a start in the
+meantime waits and does not run beside it.
 
 The guard (`moonreel_storage::DeleteAll`):
 
@@ -644,4 +645,6 @@ The guard (`moonreel_storage::DeleteAll`):
 3. An entry that is or holds the download folder, the temporary folder or a folder with a
    downloaded file is left. Where such a folder is one of Moonreel's folders or holds it,
    only what is Moonreel's by name goes from there.
-4. Links are never followed. A folder of Moonreel's that is itself a link is emptied and left.
+4. Links are never followed. A folder of Moonreel's that is itself a link is left, and only
+   what is Moonreel's by name goes from behind it: it can lead to a folder shared with
+   anything.
