@@ -2,12 +2,11 @@
 
 Decision [D6](17-decisions.md): Moonreel plays video in its own window by default, and
 any play can go to an external player instead. Decision [D9](17-decisions.md): the
-in-window player arrives one operating system at a time, so the external path must be
-complete on its own.
+in-window player arrives later, so the external path must be complete on its own.
 
-Facts about mpv, IINA and libmpv in this document come from general knowledge of those
+Facts about mpv and libmpv in this document come from general knowledge of those
 programs and from recent projects' write-ups, not from tests on Moonreel. The exception
-is external mpv on Linux, which spike S4 tested on mpv 0.34.1 to 0.42.
+is external mpv, which spike S4 tested on mpv 0.34.1 to 0.42.
 The points that still need an experiment before code depends on them are listed in
 [appendix B](appendix-b-open-spikes.md).
 
@@ -17,14 +16,12 @@ The points that still need an experiment before code depends on them are listed 
 |---|---|---|
 | `embedded` | libmpv inside the Moonreel window | Everything |
 | `mpv` | External mpv, controlled over its JSON control socket | Everything except drawing its own controls over the video |
-| `iina` | External IINA (macOS), same control socket | Same as `mpv` |
 | `vlc` | External VLC, launch-only | Start; nothing is reported back |
 | `syncplay` | Syncplay, launch-only | Start; nothing is reported back |
 | `custom` | A user-defined command, launch-only | Start; nothing is reported back |
 
 `player_list_backends()` returns each back end with `available`, `path`, `version` and,
-when unavailable, a reason code (`not_installed`, `too_old`, `not_supported_on_os`,
-`init_failed`), and with two flags: `control` (without it there is no seek, no next episode
+when unavailable, a reason code (`not_installed`, `too_old`, `init_failed`), and with two flags: `control` (without it there is no seek, no next episode
 and no range) and `used` (a play would use it now, by the rule below). It lists only the back
 ends this build has, and `custom` only while a command is set. For `too_old`, `path` and
 `version` name the copy that was found.
@@ -34,13 +31,12 @@ ends this build has, and `custom` only while a command is set. For `too_old`, `p
 1. The back end named in the play request (the "Play with…" menu), if given.
 2. Otherwise the setting `playback.default_backend`.
 3. If that back end is unavailable or fails to start, fall back in this order:
-   `embedded` → `mpv` → `iina` → `vlc`, each at most once. The first that starts is used, and
+   `embedded` → `mpv` → `vlc`, each at most once. The first that starts is used, and
    a toast names it and the one that did not start; why is in the log. If none starts, the
    error `player.no_backend` offers [Open Tools], which leads to the player row of the Tools page.
 
-Default value of `playback.default_backend`: `embedded` on a platform where the embedded
-back end has shipped and passes its start-up check; otherwise `mpv` (`iina` on macOS when
-IINA is installed and mpv is not).
+Default value of `playback.default_backend`: `mpv`. Once the embedded back end has
+shipped: `embedded` where it passes its start-up check, otherwise `mpv`.
 
 ## The interface
 
@@ -291,7 +287,7 @@ file beside it, and `sub-auto` = `no`, as an option of `loadfile`. None of the o
 set. Without `sub-auto=no`, mpv 0.42 with `fuzzy`, which the user's own configuration may
 set, loaded the subtitles of episode 10 for episode 1.
 
-## External mpv and IINA (`mpv`, `iina`)
+## External mpv (`mpv`)
 
 ### Starting
 
@@ -317,17 +313,13 @@ mpv <user's extra flags from settings>
   `-vo` mpv would take the next argument as the value, after `--vo` it never does. When mpv ends
   at once with the user's flags, it is started once more without them, with a warning in the
   log. A changed path or flag starts another mpv for the next episode.
-- Socket path: `$XDG_RUNTIME_DIR/moonreel/mpv-<pid>-<n>.sock` on Linux and BSD, or
-  `<cache>/sockets/` without a runtime folder, as on macOS; `<pid>` is Moonreel's own and `<n>`
-  counts the players it started. On Windows `\\.\pipe\moonreel-mpv-<pid>-<n>`; until that is
-  built, the back end is `not_supported_on_os` there.
+- Socket path: `$XDG_RUNTIME_DIR/moonreel/mpv-<pid>-<n>.sock`, or
+  `<cache>/sockets/` without a runtime folder; `<pid>` is Moonreel's own and `<n>`
+  counts the players it started.
 - Whoever can open the socket can make mpv run programs. So the folder has mode 0700, and mpv
   is not started when the folder is a link, not a folder, or another user's.
-- IINA: `iina-cli --no-stdin --keep-running --mpv-input-ipc-server=<socket>`
-  plus the same options with the `--mpv-` prefix. IINA is started fresh for each session
-  because options are only accepted at launch.
-- Flatpak mpv on Linux (`flatpak run io.mpv.Mpv`) is a launch path of the `mpv` back end
-  ([S5](appendix-b-open-spikes.md#s5-flatpak-mpv-and-iina)). The sandbox reaches the socket's
+- Flatpak mpv (`flatpak run io.mpv.Mpv`) is a launch path of the `mpv` back end
+  ([S5](appendix-b-open-spikes.md#s5-flatpak-mpv)). The sandbox reaches the socket's
   folder because it is passed by its full path, `--filesystem=<folder>`, and exists before the
   start. It is started with `--force-window=no`, so that there is no window until a file is
   loaded. If the socket does not appear within 5 s, that mpv is ended and the back end is
@@ -434,21 +426,18 @@ React player controls are drawn above it.
 └──────────────────────────────────────────────────┘
 ```
 
-libmpv options for every platform: `vo=libmpv` (or `gpu`/`gpu-next` where a window handle
-is used), `hwdec=auto-safe`, `config=no` unless `playback.embedded_load_mpv_conf` is on
+libmpv options: `vo=libmpv`, `hwdec=auto-safe`, `config=no` unless `playback.embedded_load_mpv_conf` is on
 ([G19](17-decisions.md)), `osc=no`, `input-default-bindings=no`,
 `input-vo-keyboard=no`, `cursor-autohide=no`, `keep-open=yes`, `idle=yes`,
 `ytdl=no`, `sub-auto=no` for local files, `audio-client-name=Moonreel`.
 
-### Per platform
+### The video surface
 
-| OS | Surface | Status (from research) | Phase |
-|---|---|---|---|
-| Windows | A child window below WebView2; libmpv gets its handle through the `wid` option; WebView2's background is transparent | Proven by an existing Tauri plugin that calls Windows "fully tested" | 6a |
-| Linux (X11 and Wayland) | Re-parent the Tauri window's content into a `GtkOverlay`: a `GtkGLArea` at the bottom, the WebKitGTK view on top with a transparent background. libmpv draws into the GL area's framebuffer through the OpenGL render API on GTK's `render` signal; libmpv's update callback queues a redraw | Built by several projects in late 2026, with reported problems (below) | 6b |
-| macOS | A layer-backed `NSView` under the `WKWebView` (which has `drawsBackground = false`); libmpv draws through the OpenGL render API into a `CAOpenGLLayer` | No working Tauri example found; highest risk | 6c |
+| Display | Surface | Status (from research) |
+|---|---|---|
+| X11 and Wayland | Re-parent the Tauri window's content into a `GtkOverlay`: a `GtkGLArea` at the bottom, the WebKitGTK view on top with a transparent background. libmpv draws into the GL area's framebuffer through the OpenGL render API on GTK's `render` signal; libmpv's update callback queues a redraw | Built by several projects in late 2026, with reported problems (below) |
 
-Reported Linux problems to design around (each is a spike item):
+Reported problems to design around (each is a spike item):
 
 - With a transparent WebKitGTK layer the video was sometimes invisible; one project fell
   back to native GTK controls. Mitigation to test: make only the player route
@@ -467,9 +456,8 @@ context without loading a file. If that fails, `embedded` is reported unavailabl
 `playback.embedded_disabled_reason` remembers a crash during the previous session's
 embedded start, so a broken driver does not cause a crash loop.
 
-Where libmpv comes from: bundled with the app on Windows and macOS and in the AppImage;
-the system library (`libmpv.so.2`, from the `mpv` package) for deb, rpm and AUR builds.
-See [11](11-platforms-and-packaging.md).
+Where libmpv comes from: bundled in the AppImage; the system library
+(`libmpv.so.2`, from the `mpv` package) for deb, rpm and AUR builds. See [11](11-platforms-and-packaging.md).
 
 ### Player UI
 
@@ -488,13 +476,13 @@ are React components drawn over the video:
 
 Because the page above the video is transparent, the player route must not paint an
 opaque background, and no CSS `backdrop-filter` may sit over the video region (it forces
-an opaque intermediate surface on some platforms).
+an opaque intermediate surface in some WebViews).
 
 ### Things mpv normally does that the host must do
 
 | Need | How |
 |---|---|
-| Keep the screen awake while playing | Linux: `org.freedesktop.ScreenSaver.Inhibit` over D-Bus, falling back to the portal; Windows: `SetThreadExecutionState`; macOS: an IOKit power assertion. Released on pause after 2 minutes and on stop. Downloads hold off suspend only ([06](06-downloads.md#keeping-the-computer-awake)). |
+| Keep the screen awake while playing | `org.freedesktop.ScreenSaver.Inhibit` over D-Bus, falling back to the portal. Released on pause after 2 minutes and on stop. Downloads hold off suspend only ([06](06-downloads.md#keeping-the-computer-awake)). |
 | Keyboard shortcuts | Handled in the WebView ([14](14-i18n-and-accessibility.md#keyboard-shortcuts)); libmpv's own bindings are off. |
 | Subtitle styling | libmpv options `sub-scale`, `sub-color`, `sub-border-size` from settings. |
 | Screenshots | Not in 1.0. |
@@ -514,12 +502,9 @@ syncplay <url> -- --referrer=<referer> [--http-header-fields=Origin: <origin>]
 ```
 
 `--no-one-instance` keeps VLC from handing the file to a window that is already open and
-returning at once, which would look like an episode closed right away. VLC on macOS does not
-have the option, so it is left out there.
+returning at once, which would look like an episode closed right away.
 
-Syncplay's executable: `syncplay` on Linux and BSD,
-`/Applications/Syncplay.app/Contents/MacOS/syncplay` on macOS,
-`C:\Program Files (x86)\Syncplay\Syncplay.exe` on Windows, or the path in settings.
+Syncplay's executable: `syncplay`, or the path in settings.
 Syncplay shows its own room dialog; Moonreel does not configure rooms.
 
 **Custom command.** A template stored as an argument list, with placeholders replaced per
@@ -559,7 +544,7 @@ Since nothing is reported back ([G18](17-decisions.md)):
   nothing is asked.
 - If Moonreel quits, or another play starts, while the player is still running, the 70 % rule
   is applied to the time elapsed so far and nothing is asked.
-- The time is measured by a clock that neither a change of the system's time nor, on Linux, a
+- The time is measured by a clock that neither a change of the system's time nor a
   suspended computer moves.
 - No resume position is stored, and a saved one stays. No auto-next: the show page simply
   highlights the next episode.
@@ -601,18 +586,16 @@ An answer for an episode that the session has left is dropped.
 
 The `souvlaki` crate, used by `crates/player`, publishes now-playing metadata (show title,
 "Episode N" from `host.media.episode`, the poster's file in the image cache, duration,
-position, and on Linux the volume) and handles play, pause, next, previous, stop, seek and
-volume from the OS: MPRIS on Linux, the system media transport controls on Windows, Now
-Playing on macOS. Requests to raise or to quit the app are ignored. Only sessions with the
+position, volume) and handles play, pause, next, previous, stop, seek and
+volume from the desktop, by way of MPRIS. Requests to raise or to quit the app are ignored. Only sessions with the
 `control` capability publish, and the entry goes when the session ends, after the system has
-been told that playback has stopped and been given empty metadata: macOS keeps what it was
-told last. An update that the system refuses is logged once, and later ones are still sent.
+been told that playback has stopped and been given empty metadata, so that nothing goes on
+showing what it was told last. An update that the system refuses is logged once, and later ones are still sent.
 Metadata that is refused with a poster is sent again without it.
 
-Without a session bus, or without a window on Windows, playback goes on without them and one
-line is logged. Both are checked before `souvlaki` is started, which panics otherwise. The
-bus name ends in the process number, because a name that is taken panics too. Windows and
-macOS are unproven.
+Without a session bus, playback goes on without them and one
+line is logged. That is checked before `souvlaki` is started, which panics otherwise. The
+bus name ends in the process number, because a name that is taken panics too.
 
 ## Errors
 
@@ -631,7 +614,7 @@ Retry, and the offer of the other version, send the `start` of the snapshot: the
 asked for while no link was there to apply it to, and the position reached after that. So a
 declined "Resume" stays declined, and a stream that dies past the watched threshold goes on
 where it was. `player.no_backend` says what is wrong with mpv in the param `reason`
-(`not_installed`, `flatpak_missing`, `too_old`, `not_supported`, `not_started`); the command
+(`not_installed`, `flatpak_missing`, `too_old`, `not_started`); the command
 that installs it comes with `not_installed` alone. `flatpak_missing` is the state where
 `players.mpv_flatpak` is on and the Flatpak is not there: no other mpv is looked for then, so a
 package would change nothing, and [Open Tools] leads to the Flatpak command and the switch.
