@@ -45,7 +45,7 @@ it('says what numbers the picture cache takes', async () => {
   expect((await screen.findByRole('alert')).textContent).toBe('Type a number from 100 to 5000.');
 });
 
-it('shows the log at a level or graver, and copies it as the file has it', async () => {
+it('shows the log at a level or more serious, and copies it as the file has it', async () => {
   const { user } = await open();
 
   await user.click(button(/^Show log/));
@@ -197,7 +197,7 @@ it('resets every page at once, after saying what is lost', async () => {
 
   await user.click(button(/^Reset all settings/));
   const dialog = await screen.findByRole('dialog');
-  expect(dialog.textContent).toContain('engine version you held on to');
+  expect(dialog.textContent).toContain('A pinned engine version is not kept');
   await user.click(within(dialog).getByRole('button', { name: 'Reset all' }));
 
   await waitFor(() => expect((screen.getByRole('textbox', { name: 'Proxy' }) as HTMLInputElement).value).toBe(''));

@@ -395,7 +395,7 @@
       "help": "What Moonreel did lately.",
       "open": "Show log",
       "title": "Log",
-      "level": "Show this level and graver",
+      "level": "Show this level and more serious",
       "private": "It can contain show titles and searches. For a report of a problem, export diagnostics instead.",
       "entries": "Log entries, the newest first",
       "empty": "Nothing at this level.",
@@ -435,7 +435,7 @@
       "help": "Every page back to its defaults.",
       "open": "Reset all settings",
       "title": "Reset all settings?",
-      "body": "Every setting goes back to its default, the download folder, the file names, the proxy, your own player command and the programs you chose among them. An engine version you held on to is let go. Your library, history and files stay.",
+      "body": "Every setting goes back to its default, the download folder, the file names, the proxy, your own player command and the programs you chose among them. A pinned engine version is not kept: Moonreel picks the version by itself again. Your library, history and files stay.",
       "confirm": "Reset all",
       "done": "Settings reset."
     },
