@@ -122,7 +122,8 @@ including the subtitle preference and the fallback flag.
 - **Real mpv** (optional job, where mpv is installed on the runner): start external mpv
   with `--vo=null --ao=null`, play the generated clip over the real socket, then a stream that
   breaks off halfway, then a downloaded file whose folder also holds the subtitles of another
-  episode. Until there is such a job, by hand:
+  episode, then one between two others, once with mpv's own `autoload.lua` (looked for in
+  `/usr/share/mpv/scripts`) and once with `autocreate-playlist`. Until there is such a job, by hand:
   `cargo nextest run -p moonreel-player --all-features --run-ignored only`.
 
 ## Downloads

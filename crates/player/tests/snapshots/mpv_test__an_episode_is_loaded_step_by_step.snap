@@ -2,7 +2,7 @@
 source: crates/player/tests/mpv_test.rs
 expression: setup.told()
 ---
-started ["--fs","--idle=yes","--force-window=immediate","--keep-open=no","--no-terminal"]
+started ["--fs","--idle=yes","--force-window=immediate","--keep-open=no","--script-opts-append=autoload-disabled=yes","--autocreate-playlist=no","--no-terminal"]
 ["observe_property",1,"time-pos"]
 ["observe_property",2,"duration"]
 ["observe_property",3,"demuxer-cache-time"]

@@ -11,6 +11,7 @@ use moonreel_player::args::{
 };
 use moonreel_player::port::Media;
 use moonreel_tools::process::Arg;
+use moonreel_tools::version::Version;
 use serde_json::{Value, json};
 
 fn link() -> StreamLink {
@@ -165,7 +166,8 @@ fn the_users_arguments_cannot_take_away_the_control() {
     ]
     .map(String::from);
 
-    let line = mpv_command_line(&users, Path::new("/run/a b.sock"));
+    let version = Some(Version(0, 42, 0));
+    let line = mpv_command_line(&users, version, Path::new("/run/a b.sock"));
 
     let user = |text: &str| Arg::User(text.into());
     assert_eq!(
@@ -180,10 +182,28 @@ fn the_users_arguments_cannot_take_away_the_control() {
             Arg::plain("--idle=yes"),
             Arg::plain("--force-window=immediate"),
             Arg::plain("--keep-open=no"),
+            Arg::plain("--script-opts-append=autoload-disabled=yes"),
+            Arg::plain("--autocreate-playlist=no"),
             Arg::plain("--no-terminal"),
             Arg::plain("--input-ipc-server=/run/a b.sock"),
         ]
     );
+}
+
+#[test]
+fn an_mpv_is_not_given_an_option_it_does_not_know() {
+    let cases = [
+        (None, false),
+        (Some(Version(0, 38, 0)), false),
+        (Some(Version(0, 39, 0)), true),
+    ];
+    let autocreate = String::from("--autocreate-playlist=no");
+    for (version, expected) in cases {
+        let line = words(&mpv_command_line(&[], version, Path::new("/run/a.sock")));
+        assert_eq!(line.contains(&autocreate), expected, "{version:?}");
+        let line = words(&mpv_play_command_line(&[], version, &media(&link())));
+        assert_eq!(line.contains(&autocreate), expected, "{version:?}");
+    }
 }
 
 // Command lines. A stream's values are text from elsewhere: none may become a second argument,
@@ -368,12 +388,13 @@ fn mpv_without_a_socket_gets_the_file_on_its_command_line() {
     };
     let users = ["--mute=yes".to_string(), "file.mkv".to_string()];
 
-    let words = words(&mpv_play_command_line(&users, &media));
+    let words = words(&mpv_play_command_line(&users, None, &media));
 
     let expected = [
         "--mute=yes",
         "--force-window=immediate",
         "--keep-open=no",
+        "--script-opts-append=autoload-disabled=yes",
         "--no-terminal",
         "--referrer=https://example.invalid/r %,:'\"",
         "--http-header-fields-append=Origin: https://example.invalid",
@@ -413,7 +434,7 @@ fn a_downloaded_file_brings_only_its_own_subtitles() {
         assert_eq!(value(&options, name), None, "{name}");
     }
     assert_eq!(options.load, [("sub-auto", "no")]);
-    let alone = words(&mpv_play_command_line(&[], &media));
+    let alone = words(&mpv_play_command_line(&[], None, &media));
     assert!(alone.contains(&"--sub-auto=no".into()));
     assert!(alone.ends_with(&["--".into(), PATH.into()]));
 

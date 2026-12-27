@@ -6,9 +6,14 @@
 use std::path::{Path, PathBuf};
 
 use moonreel_tools::process::Arg;
+use moonreel_tools::version::Version;
 use serde_json::{Value, json};
 
 use crate::port::Media;
+
+/// The first mpv that can play the whole folder of a file by itself. An older one does not start
+/// with an option it does not know.
+const MAKES_PLAYLISTS: Version = Version(0, 39, 0);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct MpvOptions {
@@ -22,7 +27,7 @@ pub struct MpvOptions {
 
 /// The arguments that start mpv. The user's own come first: of two that set the same option
 /// mpv takes the last, so none of them can take away what Moonreel needs to control it.
-pub fn mpv_command_line(users: &[String], socket: &Path) -> Vec<Arg> {
+pub fn mpv_command_line(users: &[String], version: Option<Version>, socket: &Path) -> Vec<Arg> {
     let options: Vec<_> = users.iter().filter_map(|entry| option(entry)).collect();
     if options.len() < users.len() {
         tracing::warn!(
@@ -32,18 +37,30 @@ pub fn mpv_command_line(users: &[String], socket: &Path) -> Vec<Arg> {
     }
     let mut control = std::ffi::OsString::from("--input-ipc-server=");
     control.push(socket);
-    let own = [
-        "--idle=yes",
-        "--force-window=immediate",
-        "--keep-open=no",
-        "--no-terminal",
-    ];
     options
         .into_iter()
         .map(Arg::User)
-        .chain(own.map(Arg::plain))
+        .chain([Arg::plain("--idle=yes")])
+        .chain(mpv_own(version))
         .chain([Arg::Plain(control)])
         .collect()
+}
+
+/// What every mpv is started with. It plays the one file it is given and never goes on to
+/// another in the same folder, whatever the user's own mpv does: which episode is next, and when,
+/// is for Moonreel to say. An mpv that does not tell its version may be an old one.
+fn mpv_own(version: Option<Version>) -> impl Iterator<Item = Arg> {
+    let makes_playlists = version.is_some_and(|version| version >= MAKES_PLAYLISTS);
+    [
+        "--force-window=immediate",
+        "--keep-open=no",
+        // For the script autoload.lua, which many have. Nothing happens without it.
+        "--script-opts-append=autoload-disabled=yes",
+    ]
+    .into_iter()
+    .chain(makes_playlists.then_some("--autocreate-playlist=no"))
+    .chain(["--no-terminal"])
+    .map(Arg::plain)
 }
 
 /// With two dashes: after a single one mpv may take the next argument as the value, which would
@@ -98,16 +115,15 @@ pub fn mpv_options(media: &Media) -> MpvOptions {
 }
 
 /// An mpv that cannot be controlled gets the file with everything it needs on its command line.
-pub fn mpv_play_command_line(users: &[String], media: &Media) -> Vec<Arg> {
+pub fn mpv_play_command_line(
+    users: &[String],
+    version: Option<Version>,
+    media: &Media,
+) -> Vec<Arg> {
     let options = mpv_options(media);
     let users = users.iter().filter_map(|entry| option(entry));
     let mut args: Vec<_> = users.map(Arg::User).collect();
-    let own = [
-        "--force-window=immediate",
-        "--keep-open=no",
-        "--no-terminal",
-    ];
-    args.extend(own.map(Arg::plain));
+    args.extend(mpv_own(version));
     for (name, value) in &options.properties {
         match value {
             None => {}

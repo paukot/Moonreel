@@ -296,10 +296,19 @@ set, loaded the subtitles of episode 10 for episode 1.
 
 ```
 mpv <user's extra flags from settings>
-    --idle=yes --force-window=immediate --keep-open=no --no-terminal
+    --idle=yes --force-window=immediate --keep-open=no
+    --script-opts-append=autoload-disabled=yes [--autocreate-playlist=no] --no-terminal
     --input-ipc-server=<socket>
     [--config-dir is left alone: the user's mpv.conf and scripts apply]
 ```
+
+- **mpv plays Moonreel's one file and never goes on to the next in its folder.** Which episode is
+  next, and when, is for Moonreel to say. For a downloaded file the user's own mpv may see that
+  differently, with the script `autoload.lua` or with `autocreate-playlist` in `mpv.conf`: on mpv
+  0.42 the first played all other episodes of the folder after it, and with the second mpv also began
+  with another entry than the one Moonreel follows. Both are switched off on the command line, for a
+  launch-only mpv too. `autocreate-playlist` came with 0.39, and an older mpv does not start with an
+  option it does not know, so only one that tells such a version is given it.
 
 - The user's flags come first, because mpv takes the last value of an option: none of them can
   take away what Moonreel needs. An entry that is not an option (a file name, `--`, `--{`,
