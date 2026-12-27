@@ -279,3 +279,16 @@ it('says that nothing is downloaded', async () => {
   expect(await screen.findByText('Downloaded episodes appear here.')).toBeDefined();
   await expectAccessible();
 });
+
+it('does not call an episode watched whose file is only missing', async () => {
+  const files = [downloadedFileFixture(1, { missing: true })];
+  const play = vi.fn(() => 1);
+  open(undefined, { ...downloadsMock([], { files }), player_play: play });
+  await list();
+
+  await press(`More actions for ${LANTERN}`);
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Play next unwatched' }));
+
+  await screen.findAllByText('Episode 1 is not watched, but its file was not found.');
+  expect(play).not.toHaveBeenCalled();
+});

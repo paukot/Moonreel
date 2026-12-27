@@ -105,12 +105,17 @@ export function LibraryTab() {
     try {
       const { episodes } = await client.query(catalogQuery(wanted));
       const watched = new Set(episodes.filter((one) => one.watched).map((one) => one.episode));
-      const unwatched = show.files.filter((file) => !file.missing && !watched.has(file.episode));
+      const unseen = show.files.filter((file) => !watched.has(file.episode));
+      const unwatched = unseen.filter((file) => !file.missing);
       // Of an episode that is there twice, the one of the usual version.
       const next =
         unwatched.find((file) => file.mode === settings?.['playback.mode'] && file.episode === unwatched[0]?.episode) ??
         unwatched[0];
-      if (!next) return showToast({ level: 'info', message: t('library.all_watched') });
+      if (!next) {
+        const [gone] = unseen;
+        const message = gone ? t('library.next_missing', { episode: gone.episode }) : t('library.all_watched');
+        return showToast({ level: 'info', message });
+      }
       const { title, episode, mode } = next;
       await play(client, { show: wanted, title, episode, mode }, 'saved');
     } catch (error) {

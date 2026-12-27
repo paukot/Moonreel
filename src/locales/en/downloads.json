@@ -76,6 +76,7 @@
     "play_next": "Play next unwatched",
     "delete_all": "Delete all",
     "all_watched": "Every downloaded episode is watched.",
+    "next_missing": "Episode {{episode}} is not watched, but its file was not found.",
     "subtitles": {
       "embedded": "Subtitles in the video",
       "sidecar": "Subtitles beside the video",
