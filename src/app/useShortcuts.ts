@@ -76,9 +76,10 @@ export function useShortcuts(): void {
       // Wherever the focus is, also under a dialog.
       if (command && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'q') {
         event.preventDefault();
-        // A text field writes what is typed when it is left. The write is sent a moment later,
-        // and has to be done before the app ends.
-        if (typing) event.target.blur();
+        // What is typed is written when its field or its list is left, so what has the focus is
+        // left, a button beside a field too. The write is sent a moment later, and has to be done
+        // before the app ends.
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
         // The answer may never come.
         void settingsWritten(client)
           .then(() => commands.app_quit())

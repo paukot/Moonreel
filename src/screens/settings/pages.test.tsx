@@ -368,6 +368,17 @@ it('writes an open field before it quits on Ctrl+Q', async () => {
   await waitFor(() => expect(asked).toEqual(['Custom too']));
   await act(async () => answer());
   await waitFor(() => expect(asked).toEqual(['Custom too', 'quit']));
+
+  // An argument, with the focus on the button beside it: the list has not been left.
+  await user.click(screen.getByRole('button', { name: 'Add argument' }));
+  await user.keyboard('--fs');
+  await user.tab();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Remove argument 1' }));
+  await user.keyboard('{Control>}q{/Control}');
+
+  await waitFor(() => expect(asked.at(-1)).toBe('--fs'));
+  await act(async () => answer());
+  await waitFor(() => expect(asked).toEqual(['Custom too', 'quit', '--fs', 'quit']));
 });
 
 it('names each remove button after its field, and the clear button after its row', async () => {
