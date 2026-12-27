@@ -33,7 +33,7 @@ const OPEN = 3;
 type Row = { show: ShowFiles; open: boolean; file?: undefined } | { show: ShowFiles; file: DownloadedFile };
 
 export function LibraryTab() {
-  const { t } = useTranslation(['downloads', 'common']);
+  const { t } = useTranslation(['downloads', 'common', 'show']);
   const client = useQueryClient();
   const settings = useSettings().data;
   const query = useQuery(downloadedFilesQuery());
@@ -119,7 +119,8 @@ export function LibraryTab() {
     );
   }
 
-  const rows: Row[] = byShow(files).flatMap((show, at) => {
+  const named = files.map((file) => (file.title ? file : { ...file, title: t('show:untitled') }));
+  const rows: Row[] = byShow(named).flatMap((show, at) => {
     const isOpen = opened.get(show.anilist_id) ?? at < OPEN;
     return [{ show, open: isOpen }, ...(isOpen ? show.files.map((file) => ({ show, file })) : [])];
   });

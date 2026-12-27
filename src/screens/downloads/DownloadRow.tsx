@@ -176,7 +176,8 @@ export const DownloadRow = memo(function DownloadRow({
   }).data;
   if (!job) return null;
 
-  const { title, episode, state, mode } = job;
+  const { episode, state, mode } = job;
+  const title = job.title || t('show:untitled');
   const named = { title, episode };
   const show = { anilist: job.anilist_id };
   const target = { job: id };
@@ -237,9 +238,10 @@ export const DownloadRow = memo(function DownloadRow({
           </p>
           <Standing job={job} />
           {hasBar && <ProgressBar value={share} label={t('a11y:download_progress', named)} />}
-          {(job.subtitle_warning || file?.incomplete) && (
+          {/* The file of a row that is not done is the old one, which this download replaces. */}
+          {(job.subtitle_warning || (done && file?.incomplete)) && (
             <p className="flex flex-wrap gap-2">
-              {file?.incomplete && (
+              {done && file?.incomplete && (
                 <Badge icon={<TriangleAlert className="size-4 text-warning" />}>{t('row.incomplete')}</Badge>
               )}
               {job.subtitle_warning && (
