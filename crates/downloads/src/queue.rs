@@ -297,8 +297,10 @@ impl Queue {
     }
 
     async fn work(mut self, mut messages: mpsc::UnboundedReceiver<Message>) {
-        if let Err(error) = self.load().await {
-            tracing::error!(%error, "the downloads could not be read");
+        match self.load().await {
+            // A page that opens now asks for the list.
+            Ok(()) => self.told = Some(self.summary()),
+            Err(error) => tracing::error!(%error, "the downloads could not be read"),
         }
         loop {
             self.start_due().await;
@@ -378,7 +380,6 @@ impl Queue {
             self.remove(id).await;
         }
         self.settle_duplicates().await;
-        self.told = Some(self.summary());
         Ok(())
     }
 
@@ -413,6 +414,9 @@ impl Queue {
 
     /// Tells the page what it may hear now, and gives the time of the next look.
     fn flush(&mut self) -> Option<Instant> {
+        if !self.is_loaded {
+            return None;
+        }
         let now = Instant::now();
         let mut later = None;
         for job in self.jobs.iter_mut().filter(|job| job.is_news) {

@@ -804,6 +804,23 @@ async fn a_queue_that_cannot_be_read_is_not_an_empty_one() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_page_hears_of_the_queue_once_it_could_be_read() {
+    // Nothing starts, so no other change tells of it.
+    let stage = Stage::with(vec![stored_row(1, JobState::Paused)]);
+    stage.store.is_unreadable.store(true, Ordering::Relaxed);
+    let mut stage = Stage::on(stage.store.clone(), stage.folder.clone());
+    // The answer comes after the first look at what there is to tell.
+    stage.downloads.list().await.unwrap_err();
+    assert_eq!(changes(&mut stage), []);
+
+    stage.store.is_unreadable.store(false, Ordering::Relaxed);
+    stage.list().await;
+    stage.settle().await;
+    let events = changes(&mut stage);
+    assert_eq!(summary(&events).unwrap().order, [1]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_wait_goes_on_after_a_restart_but_never_for_longer_than_there_are_waits() {
     let waits = |id, seconds| DownloadRow {
         attempts: 1,

@@ -85,7 +85,7 @@ pub struct DownloadJob {
   read-only) the jobs are listed all the same, and none starts: at the first that would, the queue
   pauses with the `storage.*` error as its reason. When the jobs cannot even be read, every
   command of the queue answers with that error, never with an empty queue, and the next one
-  tries again.
+  tries again. No event tells of the queue before they could be read.
 - A job is a duplicate if a non-cancelled job or an indexed file exists for the same
   show, episode and mode. Enqueuing a duplicate is refused per item with
   `downloads.duplicate`; a batch reports how many were skipped.
