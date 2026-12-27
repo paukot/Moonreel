@@ -443,3 +443,17 @@ it.each([
   expect(button(/^Install missing/)).toBeTruthy();
   expect(screen.queryByText('Without ffmpeg, downloading is off. Everything else works.') !== null).toBe(isOff);
 });
+
+it('says why "Install missing" failed, in place of the refusal of a file', async () => {
+  const refused = () => Promise.reject({ code: 'setup.path_invalid', params: { tool: 'yt-dlp' }, retryable: false });
+  const { user } = open(['tools-failed'], { setup_choose_path: refused });
+  await toTools(user);
+  await press(user, 'Choose a file… yt-dlp');
+  await screen.findByText('That file is not a working yt-dlp.');
+
+  await press(user, /^Install missing/);
+
+  // The press is not the row's own, which would have put the refusal away by itself.
+  await waitFor(() => expect(screen.queryByText('That file is not a working yt-dlp.')).toBeNull());
+  expect(screen.getAllByText(/did not pass its integrity check/)).not.toHaveLength(0);
+});
