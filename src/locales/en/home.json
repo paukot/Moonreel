@@ -4,10 +4,11 @@
   "season": "Airing this season",
   "trending": "Trending now",
   "watchlist": "From your watchlist",
-  "episode": "Ep {{episode}}",
-  "minutes_left_one": "Ep {{episode}} · {{count}} min left",
-  "minutes_left_other": "Ep {{episode}} · {{count}} min left",
-  "new_episode": "Ep {{episode}} · new",
+  "episode": "Episode {{episode}}",
+  "minutes_left_one": "Episode {{episode}}, {{count}} min left",
+  "minutes_left_other": "Episode {{episode}}, {{count}} min left",
+  "new_episode": "Episode {{episode}}, new",
+  "waits": "Episode {{episode}} {{when}}",
   "airs": "Ep {{episode}} {{when}}",
   "aired": "Ep {{episode}} aired",
   "waiting": "No date yet",
@@ -16,6 +17,12 @@
   "all_days": "All",
   "nothing_airs": "Nothing airs on {{day}}.",
   "empty": "Search for a show to start",
+  "featured": {
+    "continue": "Continue episode {{episode}}",
+    "left_one": "{{count}} min left",
+    "left_other": "{{count}} min left",
+    "new": "New episode"
+  },
   "menu": {
     "play": "Play episode {{episode}}",
     "open": "Open show",

@@ -83,7 +83,7 @@ Features are numbered so other documents and the roadmap can refer to them.
 
 | ID | Feature |
 |---|---|
-| F-HOME-1 | Home: Continue watching rail (local history) |
+| F-HOME-1 | Home: Continue watching rail (local history), and one featured show to go on with |
 | F-HOME-2 | Home: Airing this season, with day-of-week filter |
 | F-HOME-3 | Home: Trending now |
 | F-HOME-4 | Home: From your watchlist (planning, not started) |

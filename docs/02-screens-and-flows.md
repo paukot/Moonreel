@@ -163,13 +163,19 @@ leads to Home.
 ## Home
 
 ```
+  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░▒▒▒▒▒▒▒▒▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+  Frieren                                                         the show's wide
+  An elf looks back on the journey she made with her              picture, behind
+  companions.                                                     the bars as well
+  [▶ Continue episode 7]  (⋮)  12 min left
+  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░▒▒▒▒▒▒▒▒▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+
   Continue watching
-  ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐
-  │ poster │ │ poster │ │ poster │ │ poster │   ›
-  │▓▓▓▓░░░░│ │▓░░░░░░░│ │        │ │        │
-  └────────┘ └────────┘ └────────┘ └────────┘
-  Frieren      Dandadan    Orb         Apothecary…
-  Ep 7 · 12 min left   Ep 3       Ep 15 · new      Ep 9
+  ┌────┬───────────────────┐ ┌────┬───────────────────┐
+  │    │ Dandadan          │ │    │ Orb               │   ›
+  │    │ Episode 3,        │ │    │ Episode 15, new   │
+  │    │ 9 min left  ▓▓▓░░ │ │    │                   │
+  └────┴───────────────────┘ └────┴───────────────────┘
 
   Airing this season      [All] Mon Tue Wed Thu Fri Sat Sun
   ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐   ›
@@ -184,24 +190,36 @@ leads to Home.
 
 | Rail | Source | Card shows | Primary action |
 |---|---|---|---|
-| Continue watching (F-HOME-1) | Local progress ([07](07-data-and-storage.md#rules-the-schema-cannot-express)) | Poster, progress bar, "Ep N · M min left" or "Ep N" or "Ep N · new"; for a show that waits for its next episode, "Ep N in 2 days", or "No date yet" when AniList names no date for it | Play that episode, resuming; a show that waits, and an episode the source was not seen to have, open the show page |
+| Continue watching (F-HOME-1) | Local progress ([07](07-data-and-storage.md#rules-the-schema-cannot-express)) | A wide card: the poster at its side, title, progress bar, "Episode N, M min left" or "Episode N" or "Episode N, new"; for a show that waits for its next episode, "Episode N in 2 days", or "No date yet" when AniList names no date for it | Play that episode, resuming; a show that waits, and an episode the source was not seen to have, open the show page |
 | Airing this season (F-HOME-2) | AniList | Poster, title, "Ep N in 2 d" or "Ep N aired" | Open show page |
 | Trending now (F-HOME-3) | AniList | Poster, title, score | Open show page |
 | From your watchlist (F-HOME-4) | Local entries with status Planning of which nothing was watched | Poster, title | Open show page |
 
+- **The featured show** stands above the rails. It is the first card of Continue watching that
+  names an episode, and that card is left out of the rail. Its button is "Continue episode N",
+  which plays, resuming, where the source was seen to have the episode, and "Open show" where it
+  was not. Where no show can be gone on with, it is the first show of this season, with "Open
+  show"; that one stays in its rail. With neither, and where what is on this computer cannot be
+  read, there is no featured show.
+- It shows the title, at most two lines of AniList's description, in whole sentences where they
+  fit, what is left of the episode, and a menu button with the menu of its card. The description
+  and the wide picture are not in the lists: they come from the show's cached details, and are
+  asked of AniList once where those are out of date
+  ([08](08-metadata-and-trackers.md#freshness)). Nothing waits for them, and the button is the
+  same one before and after. A show without a wide picture has its poster beside the text.
 - A rail with no items is not shown. If all rails are empty (fresh install, offline):
   an empty state, "Search for a show to start", with a button that puts the focus in the
   search field.
 - Each rail scrolls horizontally. The titles of the two rails from AniList link to the
   whole list on [Browse](#browse).
-- "Ep N · new": the episode aired after the last watched one was finished. It is judged
+- "Episode N, new", and "New episode" at the featured show: the episode aired after the last watched one was finished. It is judged
   from AniList's stored airing time of the next episode, taking one episode a week, so a
   show that has finished airing never says it. The source is not asked.
 - When an airing that a card waits for is reached while Home is open, Home reads what is on
   this computer again, and the card names the episode and moves up.
 - Poster card secondary menu (right click, long press, `Shift+F10` or the Menu key,
   controller X): every card has Open show and the watchlist statuses. A card of Continue
-  watching adds Remove from Continue watching and, if it names an episode, Mark episode N as
+  watching, and the featured show where it comes from there, adds Remove from Continue watching and, if it names an episode, Mark episode N as
   watched; if the source was seen to have that episode, also Play episode N and, with
   downloads, Download….
 - Day filter on the season rail filters by the weekday of the next airing time in the

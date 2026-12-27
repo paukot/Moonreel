@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useContext, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
-import { CARD } from './card';
+import { CARD, type CardSize } from './card';
 import { bringIntoView, CARD_MARGIN } from './intoView';
 import { ListSize } from './listSize';
 import { useRailStore } from './railStore';
@@ -23,6 +23,7 @@ export function Rail<T>({
   to,
   items,
   keyOf,
+  card = CARD,
   empty,
   frame,
   children,
@@ -33,6 +34,8 @@ export function Rail<T>({
   to?: string;
   items: readonly T[];
   keyOf: (item: T) => string;
+  /** What `children` draws, a poster card unless told. */
+  card?: CardSize;
   /** Said instead of the row while nothing is left of it. */
   empty?: string;
   /** Puts something around the row, such as a filter. */
@@ -67,8 +70,8 @@ export function Rail<T>({
     horizontal: true,
     count: items.length,
     getScrollElement: () => scroller.current,
-    estimateSize: () => CARD.width,
-    gap: CARD.gap,
+    estimateSize: () => card.width,
+    gap: card.gap,
     overscan: OVERSCAN,
     initialOffset: () => useRailStore.getState().left[place] ?? 0,
     // The focused card stays, or a scroll with the pointer would drop the focus.
@@ -92,7 +95,7 @@ export function Rail<T>({
   const before = offset > 1;
   const after = offset + width < virtualizer.getTotalSize() - 1;
   const page = (direction: -1 | 1) =>
-    scroller.current?.scrollBy({ left: direction * Math.max(CARD.width, width - CARD.width) });
+    scroller.current?.scrollBy({ left: direction * Math.max(card.width, width - card.width) });
 
   let drawnTo = 0;
   const row = (
@@ -115,20 +118,20 @@ export function Rail<T>({
           role="list"
           aria-labelledby={heading}
           className="flex items-stretch"
-          style={{ width: virtualizer.getTotalSize(), minHeight: CARD.height }}
+          style={{ width: virtualizer.getTotalSize(), minHeight: card.height }}
           {...holding}
         >
-          {virtualizer.getVirtualItems().map((card) => {
-            const gap = card.start - drawnTo;
-            drawnTo = card.end;
-            const item = items[card.index];
+          {virtualizer.getVirtualItems().map((drawn) => {
+            const gap = drawn.start - drawnTo;
+            drawnTo = drawn.end;
+            const item = items[drawn.index];
             return (
               <div
                 key={keyOf(item)}
                 role="listitem"
                 aria-setsize={items.length}
-                aria-posinset={card.index + 1}
-                data-index={card.index}
+                aria-posinset={drawn.index + 1}
+                data-index={drawn.index}
                 ref={size ? undefined : virtualizer.measureElement}
                 className={cn('shrink-0', CARD_MARGIN)}
                 style={{ marginInlineStart: gap }}
@@ -153,7 +156,7 @@ export function Rail<T>({
           tabIndex={-1}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => page(-1)}
-          className="absolute start-1 top-24 opacity-0 group-hover/rail:opacity-100"
+          className={cn('absolute start-1 opacity-0 group-hover/rail:opacity-100', card.arrows)}
         />
       )}
       {after && (
@@ -164,7 +167,7 @@ export function Rail<T>({
           tabIndex={-1}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => page(1)}
-          className="absolute end-1 top-24 opacity-0 group-hover/rail:opacity-100"
+          className={cn('absolute end-1 opacity-0 group-hover/rail:opacity-100', card.arrows)}
         />
       )}
     </div>

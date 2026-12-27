@@ -39,6 +39,7 @@ import { showToast } from '../../components/ui/toasts';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { ListRow } from '../../components/ui/ListRow';
 import { ScoreDatesDialog } from '../../components/ScoreDatesDialog';
+import { WideCard, WideCardSkeleton } from '../../components/WideCard';
 import { WhatsNew } from '../../components/WhatsNew';
 import { WatchlistButton } from '../../components/WatchlistButton';
 import { WrongShowDialog } from '../../components/WrongShowDialog';
@@ -454,6 +455,13 @@ export function Gallery() {
           <PosterCardSkeleton size={cardSize} />
         </Section>
       ))}
+
+      <Section name="Wide card">
+        <WideCard title={data.title} facts={data.facts} image={art} onClick={() => {}} />
+        <WideCard title={data.title} facts={data.facts} image={art} progress={0.6} onClick={() => {}} />
+        <WideCard title={data.title} facts={data.facts} onClick={() => {}} />
+        <WideCardSkeleton />
+      </Section>
 
       <Section name="Rail">
         <div className="flex w-full min-w-0 flex-col gap-6">

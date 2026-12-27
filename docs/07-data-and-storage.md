@@ -391,7 +391,7 @@ CREATE TABLE settings (
   never changed automatically. A finished show that the user put back to `watching` stays
   there, because its progress no longer rises. "Today" is the user's local date. The mark and
   the entry are written in one transaction.
-- **Continue watching** (Home rail) is derived, not stored: for each show with any
+- **Continue watching** (Home rail and featured show) is derived, not stored: for each show with any
   `watch_progress` row updated in the last `library.continue_days` days, the target is the in-progress
   episode if one exists, else the first unwatched episode after the last watched one
   according to `source_episodes` (the list of the mode that was watched, if there is one; a
