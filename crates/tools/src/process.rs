@@ -23,6 +23,7 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 use tokio_util::task::TaskTracker;
 
 /// What a program from [`Processes::detach`] gets to end by itself once it is asked to.
+#[cfg(unix)]
 const CLOSE_GRACE: Duration = Duration::from_secs(2);
 
 /// One argument. What the user typed and what a show is called stay out of the log below
@@ -212,8 +213,9 @@ impl Detached {
         self.code.get().copied().flatten()
     }
 
-    /// Asks the program and what it started to end, and kills them if they do not. Returns at
-    /// once: [`Detached::ended`] tells when it is done.
+    /// Asks the program and what it started to end, and after a grace period kills what is
+    /// still there. Returns at once: [`Detached::ended`] tells when it is done, on Unix only
+    /// after the grace period.
     pub fn close(&self) {
         self.close.cancel();
     }
@@ -246,10 +248,10 @@ async fn ask_to_end(child: &mut dyn ChildWrapper) -> io::Result<ExitStatus> {
         /// The same number on every Unix that Moonreel runs on.
         const SIGTERM: i32 = 15;
         // To the whole group: a launcher does not always pass a signal on.
-        if child.signal(SIGTERM).is_ok()
-            && let Ok(status) = tokio::time::timeout(CLOSE_GRACE, child.wait()).await
-        {
-            return status;
+        if child.signal(SIGTERM).is_ok() {
+            // Not waited for here. A launcher may end and leave its player behind, and the
+            // group can be killed only while its leader is not reaped.
+            tokio::time::sleep(CLOSE_GRACE).await;
         }
     }
     if let Err(error) = child.start_kill() {

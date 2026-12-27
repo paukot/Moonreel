@@ -330,6 +330,21 @@ async fn a_detached_program_that_will_not_end_is_killed() {
 }
 
 #[tokio::test]
+async fn closing_a_launcher_also_ends_what_it_leaves_behind() {
+    let folder = TempDir::new().unwrap();
+    // The child inherits the ignored signal; the launcher itself ends on it.
+    let script = "trap '' TERM; sleep 1000 & trap - TERM; echo started >&3; wait";
+    let program = player(&folder, script);
+    let detached = Processes::default().detach(program).await.unwrap();
+    let pipe = started(&folder).await;
+
+    detached.close();
+    detached.ended().cancelled().await;
+
+    all_dead(pipe).await;
+}
+
+#[tokio::test]
 async fn the_end_of_a_detached_program_is_told() {
     let folder = TempDir::new().unwrap();
     let processes = Processes::default();
