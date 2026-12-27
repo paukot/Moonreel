@@ -578,11 +578,11 @@ macOS are unproven.
 
 | Code | Cause | What the user sees |
 |---|---|---|
-| `player.no_backend` | Nothing playable is installed, or mpv does not start | Opens tools setup with the player row highlighted |
+| `player.no_backend` | Nothing playable is installed, or mpv does not start | Opens tools setup with the player row highlighted; "Play with…" where another player is there |
 | `player.backend_start_failed` | Process would not start, or socket never appeared | Toast with the back end name; falls back to the next one |
 | `player.embedded_init_failed` | libmpv or the surface failed | One-time explanation; default switches to external for this session |
 | `player.load_failed` | mpv reported an error loading the URL | Tries one re-resolve, then shows Retry and "Play with…" |
-| `player.stream_failed` | Network error mid-play, twice | Position is kept; Retry |
+| `player.stream_failed` | Network error mid-play, twice | Position is kept; Retry and "Play with…" |
 | `player.file_missing` | Downloaded file was moved or deleted | Offers to stream instead and marks the file missing |
 | `player.ipc_lost` | Control socket closed while mpv still runs | Session continues as launch-only; controls grey out |
 

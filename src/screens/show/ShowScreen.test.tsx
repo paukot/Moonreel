@@ -740,6 +740,17 @@ it('plays with a player that is picked, for this play only', async () => {
   expect(request(play).request).toMatchObject({ episode: '2', start: 'resume', backend: 'vlc', queue: [] });
 });
 
+it('offers the only player there is where a play would not use it', async () => {
+  const only = backendsFixture.map((one) => ({ ...one, available: one.backend === 'syncplay', used: false }));
+  installMocks({ player_list_backends: () => only });
+  const user = userEvent.setup();
+  openApp('/show/1');
+
+  const menu = await playMenu(user);
+
+  expect(await within(menu).findByRole('menuitem', { name: 'Syncplay' })).toBeTruthy();
+});
+
 it('plays a range of the list from its first episode', async () => {
   const play = vi.fn(() => 1);
   installMocks({ player_play: play });

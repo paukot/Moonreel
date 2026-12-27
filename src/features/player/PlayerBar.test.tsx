@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
 import { installMocks, type Answers } from '../../api/mocks';
-import { playingFixture } from '../../api/mocks/player';
+import { backendsFixture, playingFixture } from '../../api/mocks/player';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 
@@ -470,6 +470,18 @@ it('says which range is being played', async () => {
   await tell({ range: { first: '1', last: '3' } });
 
   expect((await screen.findByRole('region', { name: 'Now playing' })).textContent).toContain('Episode 2 · range 1–3');
+});
+
+it('offers a player that was not tried where none started', async () => {
+  const only = backendsFixture.map((one) => ({ ...one, available: one.backend === 'syncplay', used: false }));
+  const { user, play } = await open({ player_list_backends: () => only });
+  await failure('player.no_backend');
+
+  await user.click(await screen.findByRole('button', { name: 'Play with…' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Syncplay' }));
+
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+  expect(play.mock.calls[0][0].request).toMatchObject({ episode: '2', backend: 'syncplay' });
 });
 
 it('offers another player where one failed', async () => {

@@ -243,7 +243,8 @@ Finish sets `setup.completed` and goes to Home.
 - Primary button: "Play Ep 1" (nothing watched), "Continue Ep N" (in progress or next
   unwatched), "Watch again" (all watched). Its menu arrow offers "Play from the beginning",
   "Play a range…" (F-PLAY-13) and, under "Play with…", each available back end, for that play
-  only. "Play with…" is left out where only one is available.
+  only. "Play with…" is left out where the only one available is the one a play would use
+  anyway.
 - "Play a range…" asks for the first and the last episode (from the next one to the end until
   others are written) and plays the episodes of the list between them. Where the player that a
   play would use now cannot be controlled, the item is greyed but can still be reached, and a
