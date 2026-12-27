@@ -95,7 +95,9 @@ looks for no new version: it asks nobody, shows no banner, and About says so. Wi
    `--app-version`; a signature without one is refused.
 4. The new file has to be an AppImage. It is written beside the old one and takes its place in one
    step, with the same permissions; a symbolic link stays one. An interruption at any time leaves a
-   program that starts. The plugin's own installation is not used: it moves the old file away
+   program that starts. Until it is whole the new file has a fixed name,
+   `.<name of the AppImage>.moonreel-new`: what an interruption left there is removed at the next start
+   and before the next write, and no other file of the folder is touched. The plugin's own installation is not used: it moves the old file away
    first, and runs a package manager as root for a `.deb` or `.rpm`.
 5. Moonreel ends the ordinary way and starts again ([03](03-architecture.md#process-and-threading-model)).
 

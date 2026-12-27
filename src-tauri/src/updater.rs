@@ -38,6 +38,9 @@ impl Updater {
         let image = cfg!(feature = "managed-downloads")
             .then(|| origin.image())
             .flatten();
+        if let Some(image) = &image {
+            image.remove_leftover();
+        }
         let service = Arc::new(AppUpdates::new(AppUpdatesParts {
             settings,
             version: version.into(),

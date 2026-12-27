@@ -2,13 +2,13 @@
 
 //! Putting a new AppImage in the place of the one that runs (docs/12-updates.md, The app).
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 
 use moonreel_common::error::CommandError;
 use moonreel_common::install_kind::own_image;
-use moonreel_storage::write_replacing;
+use moonreel_storage::{make_beside, put_in_place, remove_beside};
 
 /// Why a new version was not installed. The old one is in its place in every case.
 #[derive(Debug, thiserror::Error)]
@@ -83,11 +83,24 @@ impl RunningImage {
     /// Before anything is fetched: whether the new version could be put there.
     pub fn check(&self) -> Result<(), AppInstallError> {
         self.check_file()?;
-        let folder = self.file.parent().unwrap_or(Path::new("/"));
-        match tempfile::NamedTempFile::new_in(folder) {
-            Ok(_) => Ok(()),
-            Err(error) => Err(self.not_written(&error)),
+        make_beside(&self.file, &self.name_of_the_new())
+            .map(drop)
+            .map_err(|error| self.not_written(&error))
+    }
+
+    /// At the start: a write that was cut off by the end of the app could not clean up.
+    pub fn remove_leftover(&self) {
+        if let Err(error) = remove_beside(&self.file, &self.name_of_the_new()) {
+            tracing::warn!(kind = %error.kind(), "a new version that was not finished stays");
         }
+    }
+
+    /// The new version until it is whole. Always the same, so that it is found again.
+    fn name_of_the_new(&self) -> OsString {
+        let mut name = OsString::from(".");
+        name.push(self.file.file_name().unwrap_or_default());
+        name.push(".moonreel-new");
+        name
     }
 
     /// Puts `image` in the place of the file, at once or not at all. What runs goes on from the
@@ -97,7 +110,9 @@ impl RunningImage {
             return Err(AppInstallError::Signature("it is not an AppImage".into()));
         }
         self.check_file()?;
-        write_replacing(&self.file, image).map_err(|error| self.not_written(&error))
+        make_beside(&self.file, &self.name_of_the_new())
+            .and_then(|new| put_in_place(new, &self.file, image))
+            .map_err(|error| self.not_written(&error))
     }
 
     /// Somebody can have put another file there since the start, such as a newer version.

@@ -104,6 +104,58 @@ fn a_link_stays_a_link() {
     assert_eq!(fs::read(&file).unwrap(), new_image());
 }
 
+/// A write that is cut off ends without a chance to clean up.
+#[test]
+fn what_a_cut_off_write_has_left_is_removed_and_nothing_else() {
+    let folder = TempDir::new().unwrap();
+    let file = image(&folder, "Moonreel.AppImage");
+    let mounted = mounts("fuse.Moonreel.AppImage", "Moonreel.AppImage");
+    let running = find(&file, &mounted).unwrap();
+    let left = folder.path().join(".Moonreel.AppImage.moonreel-new");
+    let neighbours = [
+        ".Moonreel.AppImage.moonreel-new2",
+        ".Moonreel-2.AppImage.moonreel-new",
+        "Moonreel.AppImage.moonreel-new",
+        ".tmpAbCdEf",
+    ];
+    for name in neighbours {
+        fs::write(folder.path().join(name), "of somebody else").unwrap();
+    }
+    let are_there = || {
+        neighbours.iter().all(|name| {
+            fs::read(folder.path().join(name)).is_ok_and(|content| content == b"of somebody else")
+        })
+    };
+
+    fs::write(&left, "half of it").unwrap();
+    running.remove_leftover();
+    assert!(!left.exists() && are_there());
+    running.remove_leftover();
+
+    // A link of that name is not followed.
+    symlink(neighbours[0], &left).unwrap();
+    running.check().unwrap();
+    assert!(fs::symlink_metadata(&left).is_err() && are_there());
+    symlink(neighbours[0], &left).unwrap();
+    running.replace(&new_image()).unwrap();
+    assert_eq!(fs::read(&file).unwrap(), new_image());
+    assert!(fs::symlink_metadata(&left).is_err() && are_there());
+}
+
+/// The new file lies where the link leads, and so does what is left of one.
+#[test]
+fn behind_a_link_it_looks_where_the_file_is() {
+    let (folder, elsewhere) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let link = folder.path().join("Moonreel.AppImage");
+    symlink(image(&elsewhere, "real"), &link).unwrap();
+    let mounted = mounts("fuse.Moonreel.AppImage", "Moonreel.AppImage");
+    let left = elsewhere.path().join(".Moonreel.AppImage.moonreel-new");
+    fs::write(&left, "half of it").unwrap();
+
+    find(&link, &mounted).unwrap().remove_leftover();
+    assert!(!left.exists());
+}
+
 #[test]
 fn whatever_does_not_fit_leaves_the_old_one() {
     let folder = TempDir::new().unwrap();
