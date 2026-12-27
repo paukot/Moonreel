@@ -221,7 +221,7 @@ components:
     backgroundColor: "{colors.surface-1}"
     textColor: "{colors.text-secondary}"
     typography: "{typography.label}"
-    rounded: "{rounded.xl}"
+    rounded: "{rounded.full}"
     height: 36px
   segmented-current:
     backgroundColor: "{colors.accent-subtle}"
@@ -515,8 +515,10 @@ wash looks soft and is not blur.
 - `rounded.full` (a pill) for every control of one line: buttons, icon buttons, fields,
   select triggers, chips and navigation items; also for switches, sliders' thumbs and
   avatar images.
-- `rounded.xl` (20 px) for dialogs, the mini player and the track of a switch with a few
-  choices, which is a pill on one line and stays whole when the choices wrap.
+- `rounded.xl` (20 px) for dialogs and the mini player.
+- The track of a switch with a few choices is as high as any control, outline included,
+  and its corner is half of that height (18 px, 24 px in controller mode, growing with the
+  text). So it is a pill on one line and stays whole when the choices wrap.
 - `rounded.lg` (14 px) for cards, menus, popovers, toasts and fields of several lines.
 - `rounded.md` (10 px) for posters, and for the items of a menu, whose corners then run
   alongside the menu's.
