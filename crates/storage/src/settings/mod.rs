@@ -6,6 +6,7 @@
 mod mpv_keys;
 mod registry;
 mod store;
+pub mod template;
 
 pub use registry::{
     AutoOnOff, Backend, CloseAction, GamepadGlyphs, HardwareDecoding, ImpersonateMode,

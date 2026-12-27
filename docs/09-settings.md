@@ -97,14 +97,14 @@ Rules for all settings:
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `downloads.folder` | path | OS videos folder + `Moonreel` | |
-| `downloads.temp_dir` | path or empty | empty | Empty means `<folder>/.moonreel-tmp`. A different volume makes the final move a copy. |
-| `downloads.template` | string | `{title}/{title} Episode {episode}.mp4` | Validated; live example shown ([06](06-downloads.md#naming)). |
+| `downloads.temp_dir` | path or empty | empty | Empty means `<folder>/.moonreel-tmp`. A different volume makes the final move a copy. Holds for jobs that are added from then on. |
+| `downloads.template` | string | `{title}/{title} Episode {episode}.mp4` | Rules in [06](06-downloads.md#naming); a value that breaks one is refused. A live example is shown. Holds for jobs that are added from then on. |
 | `downloads.quality` | as `playback.quality` | `best` | |
 | `downloads.subtitles` | `embed`, `sidecar`, `none` | `embed` | |
 | `downloads.parallel` | 1–4 | 2 | |
 | `downloads.fragments` | 1–16 | 8 | yt-dlp `-N`: connections per job. ffmpeg has one ([06](06-downloads.md#4-download)). |
 | `downloads.speed_limit` | 0 or KiB/s | 0 | 0 means unlimited. For each job as a whole: with `downloads.parallel` jobs at once the total can be that many times as much. yt-dlp limits each connection, so an HLS job gets the figure divided by `downloads.fragments`, and stays below it when fewer connections are busy. Jobs of ffmpeg are not limited ([06](06-downloads.md#4-download)). A change holds from the next start of a job |
-| `downloads.min_free_space` | 0–100 (GB) | 2 | |
+| `downloads.min_free_space` | 0–100 (GB of 10⁹ bytes) | 2 | Looked at before a job is started and before its file is placed. |
 | `downloads.retries` | 0–10 | 3 | |
 | `downloads.on_close` | `ask`, `continue`, `pause` | `ask` | |
 | `downloads.prevent_sleep` | bool | true | |
