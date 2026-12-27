@@ -12,7 +12,7 @@ import { Button } from '../components/ui/Button';
 import { useFocusAfter } from '../components/useHeldFocus';
 import { HealthBanner } from '../features/engine/HealthBanner';
 import { enginePacksQuery } from '../features/engine/queries';
-import { advice } from '../features/engine/state';
+import { advice, type Advice } from '../features/engine/state';
 import { useBannerStore } from '../features/engine/store';
 import { offline, useConnectionStore } from './connection';
 import { errorText } from './errorText';
@@ -58,6 +58,9 @@ function useMessage(messages: ProjectMessage[]) {
 /** The host leaves out what is over, but the page can stay open for days. */
 const isOver = ({ until }: ProjectMessage) => until !== null && until * 1000 <= Date.now();
 
+/** With a pin too, which only changes what the button is called. */
+const hasUpdate = (kind: Advice['kind']) => kind === 'update' || kind === 'unpin';
+
 /** What to do about the engine, while there is a reason to and it was not put away. */
 function useHealth(due: boolean) {
   const packs = useQuery({ ...enginePacksQuery, enabled: due });
@@ -65,7 +68,7 @@ function useHealth(due: boolean) {
   if (!due || !packs.data) return undefined;
   const now = advice(packs.data, Date.now() / 1000);
   // One that was put away comes back when there is an update at last.
-  return putAway && (now.kind !== 'update' || putAway === 'update') ? undefined : now;
+  return putAway && (!hasUpdate(now.kind) || hasUpdate(putAway)) ? undefined : now;
 }
 
 function Unusable({ error }: { error: CommandError }) {

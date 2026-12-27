@@ -147,6 +147,21 @@ it('leads to the engine page, and there has no link to it', async () => {
   expect(screen.queryByRole('button', { name: 'Open engine page' })).toBeNull();
 });
 
+it('comes back once there is an update for a pinned version too', async () => {
+  let packs = scenario(['banner']).engine.packs;
+  const { user } = await open(['banner'], {
+    answers: { engine_packs: () => ({ ...enginePacksFixture, ...packs }) },
+  });
+  await screen.findByText(CHANGED);
+  await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+
+  const available = scenario(['engine-update']).engine.packs?.available;
+  packs = { ...scenario(['engine-pinned']).engine.packs, available };
+  await act(() => emit('moonreel://engine/packs', null));
+
+  await screen.findByRole('button', { name: 'Unpin and update' });
+});
+
 it('comes back once there is an update, and when the engine breaks another time', async () => {
   let packs = scenario(['banner']).engine.packs;
   const { user } = await open(['banner'], {

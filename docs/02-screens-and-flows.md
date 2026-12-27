@@ -644,7 +644,7 @@ The health banner has one button, for the first of these that is true:
 | The newest ani-cli was tried and failed, less than a day ago and since the engine in use was taken into use | Open engine page |
 | None of these | Try newest ani-cli (untested) |
 
-One that was dismissed comes back when an update is found, or when the engine has worked and
+One that was dismissed comes back when an update is found, also while a version is pinned, or when the engine has worked and
 breaks again. The toast "Engine update available" comes only where Moonreel does not install by
 itself, and not on this page.
 
