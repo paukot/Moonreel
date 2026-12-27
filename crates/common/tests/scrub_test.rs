@@ -156,6 +156,7 @@ fn known_searches_and_titles_go() {
             ("title=\"Say \\\"Hi\\\"\"", "title=\"<title>\""),
         ],
     );
+
 }
 
 #[test]
@@ -226,6 +227,11 @@ fn an_ipv6_address_goes_wherever_it_stands() {
                 "peer [<host>]:443 closed",
             ),
             ("to 2001:db8:1:2:3:4:5:6: refused", "to <host>: refused"),
+            // Directly behind a word, whose end reads like a part of an address.
+            ("source:2606:4700::1111 x", "source:<host> x"),
+            ("ipv6:2606:4700::1111", "ipv6:<host>"),
+            ("code:2606:4700:0:1:2:3:4:5", "code:<host>"),
+            ("2606:4700::: refused", "<host>: refused"),
             (
                 "addr:fe80::1%wlan0 and ::ffff:93.184.216.34.",
                 "addr:<host>%wlan0 and <host>.",

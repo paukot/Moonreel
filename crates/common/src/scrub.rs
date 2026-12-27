@@ -405,7 +405,7 @@ fn hide_ipv6(text: &str) -> String {
         };
         // What the sentence around it adds: "to ::ffff:1.2.3.4: refused".
         let mut address = text[from..at].trim_end_matches('.');
-        if address.ends_with(':') && !address.ends_with("::") {
+        if address.ends_with(':') && (!address.ends_with("::") || address.ends_with(":::")) {
             address = &address[..address.len() - 1];
         }
         let mut from = from;
@@ -413,8 +413,15 @@ fn hide_ipv6(text: &str) -> String {
             address = &address[1..];
             from += 1;
         }
-        let end = from + address.len();
         let joins = |c: char| c.is_alphanumeric() || c == '_';
+        // The run has also taken the end of a word before it: "source:2606:4700::1".
+        if text[..from].ends_with(joins)
+            && let Some(colon) = first_single_colon(address)
+        {
+            address = &address[colon + 1..];
+            from += colon + 1;
+        }
+        let end = from + address.len();
         // Without a digit it is two words of a program: "add::be".
         if address.contains(|c: char| c.is_ascii_digit())
             && !text[..from].ends_with(joins)
@@ -430,6 +437,13 @@ fn hide_ipv6(text: &str) -> String {
     }
     out.push_str(&text[copied..]);
     out
+}
+
+/// Where the first colon stands that is not one of a pair.
+fn first_single_colon(run: &str) -> Option<usize> {
+    let is_colon = |at: usize| run.as_bytes().get(at) == Some(&b':');
+    (0..run.len())
+        .find(|&at| is_colon(at) && !is_colon(at + 1) && !at.checked_sub(1).is_some_and(is_colon))
 }
 
 fn is_of_a_name(c: char) -> bool {
