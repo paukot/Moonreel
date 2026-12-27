@@ -84,6 +84,10 @@ export function useShowActions(show: WantedShow) {
 
   return {
     identifying,
+    /** The show's AniList ID, which it is given first where it has none. */
+    identified,
+    /** Where a show that cannot be identified is named by hand. */
+    match,
     /** For a dialog, which has a better place than a toast to say why not. */
     change: (patch: LibraryPatch) => attempt((id) => commands.library_set_entry(id, patch)),
     setStatus: (status: LibraryStatus) => void keep((id) => commands.library_set_entry(id, { status })),

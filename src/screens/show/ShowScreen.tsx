@@ -5,6 +5,7 @@ import {
   ChevronDown,
   CircleHelp,
   Copy,
+  Download,
   Ellipsis,
   ExternalLink,
   ListVideo,
@@ -49,6 +50,7 @@ import { nextAiring, pageFacts, showTitle, startsOn, titleLang } from '../../fea
 import { nextUp } from '../../features/show/nextUp';
 import { catalogQuery, episodesKey, showKey } from '../../features/show/show';
 import { useShowStore } from '../../features/show/store';
+import { useDownloadDialog, type Ask } from '../../features/downloads/dialogStore';
 import { useShowActions } from '../../features/show/useShowActions';
 import { timeAgo } from '../../features/time';
 import { EpisodesSection } from './EpisodesSection';
@@ -163,6 +165,8 @@ function Show({ show }: { show: WantedShow }) {
   const info = catalog.data?.info;
   const language = settings.data?.['ui.title_language'] ?? 'english';
   const title = (info && showTitle(info, language)) || catalog.data?.title || t('untitled');
+  const download = (ask: Pick<Ask, 'choice' | 'episode' | 'selected' | 'returnFocus'>) =>
+    useDownloadDialog.getState().ask({ show, title, ...ask });
   // What is cached is shown where there is any, and then only its age is told.
   const unrefreshed = catalog.data?.stale ? listing.failed : null;
   const unlisted = info ? null : unrefreshed;
@@ -311,6 +315,16 @@ function Show({ show }: { show: WantedShow }) {
               onStatus={actions.setStatus}
               onRemove={actions.remove}
             />
+            <Button
+              icon={<Download />}
+              disabled={!episodes.data?.length}
+              onClick={(event) => {
+                const opener = event.currentTarget;
+                download({ choice: 'unwatched', returnFocus: () => opener });
+              }}
+            >
+              {t('download')}
+            </Button>
             {'local' in show && (
               <Button ref={handOnFocus} onClick={(event) => wrongShow(event.currentTarget)}>
                 {t('match_to_anilist')}
@@ -369,6 +383,7 @@ function Show({ show }: { show: WantedShow }) {
         progress={catalog.data?.library?.progress}
         onPlay={start}
         onMark={actions.mark}
+        onDownload={download}
       />
 
       {info && info.relations.length > 0 && <Related relations={info.relations} language={language} />}

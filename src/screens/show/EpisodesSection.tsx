@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The episode list of a show page with what is done to it (docs/02, Show page, Episode
 // list).
-import { EllipsisVertical, Eye, EyeOff, ListChecks, Play, RotateCcw } from 'lucide-react';
+import { Download, EllipsisVertical, Eye, EyeOff, ListChecks, Play, RotateCcw } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref, type SubmitEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CatalogEpisode } from '../../api/bindings/CatalogEpisode';
@@ -19,6 +19,7 @@ import { PlayWith } from '../../features/player/PlayWith';
 import { unwatchedBelow } from '../../features/show/marks';
 import { nextUp } from '../../features/show/nextUp';
 import { useShowStore } from '../../features/show/store';
+import type { Ask } from '../../features/downloads/dialogStore';
 import { clockTime } from '../../features/time';
 
 /** `controller:h-14` and the bar below a watched-in-part row make it taller; rows are measured. */
@@ -31,6 +32,7 @@ const itself = (episode: EpisodeNumber) => episode;
 interface Actions {
   onPlay: (episode: EpisodeNumber, intent: Intent, how?: How) => void;
   onMark: (episodes: EpisodeNumber[], watched: boolean) => void;
+  onDownload: (ask: Pick<Ask, 'choice' | 'episode' | 'selected' | 'returnFocus'>) => void;
 }
 
 export function EpisodesSection({
@@ -46,6 +48,7 @@ export function EpisodesSection({
   progress,
   onPlay,
   onMark,
+  onDownload,
 }: Actions & {
   ref: Ref<HTMLElement>;
   /** Names the show for what is chosen on the list. */
@@ -110,6 +113,16 @@ export function EpisodesSection({
           <Button icon={<EyeOff />} disabled={picked.length === 0} onClick={() => markPicked(false)}>
             {t('mark_unwatched')}
           </Button>
+          <Button
+            icon={<Download />}
+            disabled={picked.length === 0}
+            onClick={(event) => {
+              const opener = event.currentTarget;
+              onDownload({ choice: 'selected', selected: picked, returnFocus: () => opener });
+            }}
+          >
+            {t('download_picked')}
+          </Button>
         </div>
       )}
 
@@ -128,6 +141,7 @@ export function EpisodesSection({
             }}
             onPlay={onPlay}
             onMark={onMark}
+            onDownload={onDownload}
           />
         ))}
 
@@ -260,6 +274,7 @@ function List({
   onChoose,
   onPlay,
   onMark,
+  onDownload,
 }: Actions & {
   show: string;
   episodes: EpisodeNumber[];
@@ -309,6 +324,19 @@ function List({
         >
           {t('row.mark_up_to')}
         </MenuItem>
+        <MenuItem
+          icon={<Download />}
+          onClick={() =>
+            onDownload({
+              choice: 'episode',
+              episode,
+              // The row may have been scrolled out of the list by then.
+              returnFocus: () => document.querySelector<HTMLElement>(`[data-episode-menu="${episode}"]`),
+            })
+          }
+        >
+          {t('row.download')}
+        </MenuItem>
         <PlayWith onPick={(backend) => onPlay(episode, 'saved', { backend })} />
       </>
     );
@@ -324,7 +352,15 @@ function List({
         onClick={() => (chosen ? onChoose(episode) : onPlay(episode, 'saved'))}
         actions={
           !chosen && (
-            <Menu trigger={<IconButton label={t('row.menu', { number: episode })} icon={<EllipsisVertical />} />}>
+            <Menu
+              trigger={
+                <IconButton
+                  data-episode-menu={episode}
+                  label={t('row.menu', { number: episode })}
+                  icon={<EllipsisVertical />}
+                />
+              }
+            >
               {items}
             </Menu>
           )

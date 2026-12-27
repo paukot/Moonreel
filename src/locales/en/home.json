@@ -20,6 +20,7 @@
     "open": "Open show",
     "watchlist": "Watchlist",
     "mark": "Mark episode {{episode}} as watched",
-    "remove": "Remove from Continue watching"
+    "remove": "Remove from Continue watching",
+    "download": "Download…"
   }
 }

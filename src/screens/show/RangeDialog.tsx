@@ -2,6 +2,7 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
+import { rangeOf } from '../../features/show/range';
 import { Button } from '../../components/ui/Button';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
 import { Input } from '../../components/ui/Input';
@@ -30,12 +31,10 @@ export function RangeDialog({
   const form = useId();
   const [from, setFrom] = useState(first);
   const [to, setTo] = useState(episodes.at(-1) ?? first);
-  const start = episodes.indexOf(from.trim());
-  const end = episodes.indexOf(to.trim());
+  const range = rangeOf(episodes, from, to);
+  const queue = range.episodes;
   // Nothing is said of a field that is empty: it is still being filled in.
   const unknown = (number: string) => (number.trim() ? t('show:jump_none', { number: number.trim() }) : undefined);
-  const backwards = start >= 0 && end >= 0 && end < start;
-  const queue = start >= 0 && end >= start ? episodes.slice(start, end + 1) : [];
 
   return (
     <Dialog
@@ -66,13 +65,19 @@ export function RangeDialog({
           label={t('range_play.from')}
           value={from}
           onValueChange={setFrom}
-          error={start < 0 ? unknown(from) : undefined}
+          error={range.fromUnknown ? unknown(from) : undefined}
         />
         <Input
           label={t('range_play.to')}
           value={to}
           onValueChange={setTo}
-          error={end < 0 ? unknown(to) : backwards ? t('range_play.backwards', { number: from.trim() }) : undefined}
+          error={
+            range.toUnknown
+              ? unknown(to)
+              : range.backwards
+                ? t('range_play.backwards', { number: from.trim() })
+                : undefined
+          }
         />
         <p role="status" className="text-caption text-text-muted">
           {queue.length > 0 && t('show:episode_count', { count: queue.length })}

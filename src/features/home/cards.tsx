@@ -17,6 +17,7 @@ import { showKey, showPath } from '../show/show';
 import { useShowStore } from '../show/store';
 import { timeUntil } from '../time';
 import { CardMenu } from './CardMenu';
+import { useDownloadDialog } from '../downloads/dialogStore';
 import { ahead } from './facts';
 
 const poster = (id: AnilistId, info: ShowInfo | null) => (info?.poster ? coverUrl(id, 'large') : undefined);
@@ -51,8 +52,11 @@ export function ContinueItem({ card }: { card: ContinueCard }) {
   // An episode that is only known to have aired is not played: the page asks the source.
   const start = episode && card.listed ? () => void play(client, { show, title, episode, mode }, 'resume') : undefined;
 
+  // Offered where playing is: the source was seen to have the episode.
+  const download = start && (() => useDownloadDialog.getState().ask({ show, title, choice: 'unwatched' }));
+
   return (
-    <ContextMenu menu={<CardMenu show={id} episode={episode} onPlay={start} continuing />}>
+    <ContextMenu menu={<CardMenu show={id} episode={episode} onPlay={start} onDownload={download} continuing />}>
       <PosterCard
         title={title}
         lang={titleLang(title)}

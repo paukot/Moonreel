@@ -197,7 +197,7 @@ it('gives the focus to the next card when one is removed from the rail', async (
   await screen.findByRole('menu');
   await waitFor(() => expect(screen.getByRole('menu').contains(document.activeElement)).toBe(true));
   // The menu is drawn outside the rail, and moving in it leaves the rail no more than opening it did.
-  await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
+  await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
   expect(document.activeElement).toBe(item('Remove from Continue watching'));
   await user.keyboard('{Enter}');
 

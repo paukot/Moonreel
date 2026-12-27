@@ -9,3 +9,6 @@ export function qualityName(quality: QualityPref) {
   if (quality === 'worst') return i18next.t('settings:playback.quality.worst');
   return i18next.t('settings:playback.quality.height', { height: quality });
 }
+
+/** The heights that can be asked for, between the best and the worst. */
+export const QUALITY_HEIGHTS = ['1080', '720', '480', '360'];

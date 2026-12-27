@@ -509,6 +509,9 @@ Two tabs.
   subtracted and named: "3 already downloaded".
 - Over 50 episodes: the button becomes "Download 120…" and asks once more.
 - Not enough space: the summary turns into a warning and the button is disabled.
+- A possibly incomplete episode counts as downloaded and is named; [Download again] in the
+  Library replaces it. A failed job is left to Retry. A file marked as missing is looked for
+  again before anything is counted.
 
 ## History
 

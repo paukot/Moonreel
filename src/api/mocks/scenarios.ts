@@ -4,6 +4,7 @@
 import { emit } from '@tauri-apps/api/event';
 import type { CatalogShow } from '../bindings/CatalogShow';
 import type { CommandError } from '../bindings/CommandError';
+import type { DownloadItem } from '../bindings/DownloadItem';
 import type { DownloadJob } from '../bindings/DownloadJob';
 import type { EngineStatus } from '../bindings/EngineStatus';
 import type { HistoryItem } from '../bindings/HistoryItem';
@@ -26,7 +27,7 @@ import {
   unmatchedFixture,
 } from './catalog';
 import { downloadedFileFixture, downloadFixture, downloadsFixture, downloadsMock } from './downloads';
-import { engineStatusFixture, searchFixture } from './engine';
+import { engineStatusFixture, episodesFixture, searchFixture } from './engine';
 import { anicliFixture, libraryEntry } from './library';
 import type { PlayerScene } from './player';
 import { backendsFixture } from './player';
@@ -494,6 +495,49 @@ export const scenarios = {
     },
   },
   'library-rescan-slow': { answers: { downloads_rescan: never } },
+  'download-fresh': { answers: downloadsMock([], { files: [] }) },
+  'download-nothing': {
+    answers: downloadsMock([], {
+      files: episodesFixture.map((episode, at) => downloadedFileFixture(at + 1, { episode })),
+    }),
+  },
+  'download-space': {
+    answers: {
+      ...downloadsMock([], { files: [] }),
+      downloads_estimate: ({ items }) => {
+        const count = (items as unknown[]).length;
+        return { needed_bytes: count * 600_000_000, free_bytes: 400_000_000, fits: count === 0, tools_missing: null };
+      },
+    },
+  },
+  'download-estimate-slow': { answers: { ...downloadsMock([], { files: [] }), downloads_estimate: never } },
+  'download-estimate-fails': {
+    answers: {
+      ...downloadsMock([], { files: [] }),
+      downloads_estimate: fails(error('storage.io', undefined, true)),
+    },
+  },
+  'download-adding-slow': { answers: { ...downloadsMock([], { files: [] }), downloads_enqueue: never } },
+  'download-fails': {
+    answers: { ...downloadsMock([], { files: [] }), downloads_enqueue: fails(error('storage.io', undefined, true)) },
+  },
+  'download-some-refused': {
+    answers: {
+      ...downloadsMock([], { files: [] }),
+      downloads_enqueue: ({ items }) => {
+        const [first, ...rest] = items as DownloadItem[];
+        return {
+          added: [downloadFixture(1, { episode: first.episode, mode: first.mode })],
+          refused: rest.map(({ anilist_id, episode, mode }) => ({
+            anilist_id,
+            episode,
+            mode,
+            error: error('downloads.duplicate'),
+          })),
+        };
+      },
+    },
+  },
   quality: {
     answers: { settings_get_all: () => ({ ...settingsFixture, 'playback.quality': '1080' }) },
     player: { qualityFallback: true },
