@@ -14,6 +14,7 @@ import { HealthBanner } from '../features/engine/HealthBanner';
 import { enginePacksQuery } from '../features/engine/queries';
 import { advice, type Advice } from '../features/engine/state';
 import { useBannerStore } from '../features/engine/store';
+import { LOOK_AGAIN_MS } from '../features/time';
 import { offline, useConnectionStore } from './connection';
 import { errorText } from './errorText';
 import { useBootstrap } from './queries';
@@ -62,18 +63,20 @@ const isOver = ({ until }: ProjectMessage) => until !== null && until * 1000 <= 
 /** With a pin too, which only changes what the button is called. */
 const hasUpdate = (kind: Advice['kind']) => kind === 'update' || kind === 'unpin';
 
-/** A longer time-out would end at once. */
-const LONGEST_MS = 2 ** 31 - 1;
-
 /** Draws the component again at this time, in milliseconds. */
 function useRedrawAt(time: number) {
-  const [waits, setWaits] = useState(0);
+  const [, setRedraws] = useState(0);
   useEffect(() => {
     if (time === Infinity) return undefined;
-    // Too early after the longest one, and then it waits for the rest.
-    const timer = setTimeout(() => setWaits(waits + 1), Math.min(time - Date.now(), LONGEST_MS));
+    let timer: ReturnType<typeof setTimeout>;
+    const wait = () => {
+      const left = time - Date.now();
+      if (left > 0) timer = setTimeout(wait, Math.min(left, LOOK_AGAIN_MS));
+      else setRedraws((redraws) => redraws + 1);
+    };
+    wait();
     return () => clearTimeout(timer);
-  }, [time, waits]);
+  }, [time]);
 }
 
 /** What to do about the engine, while there is a reason to and it was not put away. */

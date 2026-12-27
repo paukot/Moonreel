@@ -199,11 +199,8 @@ it('leaves out a message that is over, and one that was put away', async () => {
   expect(screen.queryByText('Message over')).toBeNull();
 });
 
-it.each([
-  ['an hour', 60 * 60 * 1000],
-  // More than one time-out can hold.
-  ['60 days', 60 * 24 * 60 * 60 * 1000],
-])('takes a message away when its time is over, after %s', async (_, length) => {
+it('takes a message away when its time is over', async () => {
+  const length = 60 * 60 * 1000;
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const until = Math.floor((Date.now() + length) / 1000);
   await open([], { scene: { messages: [message('short', { until })] } });
@@ -212,6 +209,21 @@ it.each([
   act(() => {
     vi.advanceTimersByTime(length - 60_000);
   });
+  screen.getByText('Message short');
+  act(() => {
+    vi.advanceTimersByTime(60_000);
+  });
+
+  expect(screen.queryByText('Message short')).toBeNull();
+});
+
+it('takes it away soon after a sleep that its timer did not count', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const until = Math.floor(Date.now() / 1000) + 60 * 24 * 60 * 60;
+  await open([], { scene: { messages: [message('short', { until })] } });
+  await screen.findByText('Message short');
+
+  vi.setSystemTime(until * 1000 + 1);
   screen.getByText('Message short');
   act(() => {
     vi.advanceTimersByTime(60_000);

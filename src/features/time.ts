@@ -3,6 +3,12 @@
 import i18next from 'i18next';
 import { useCallback, useSyncExternalStore } from 'react';
 
+/**
+ * How long one timer waits at most for a time of the clock: a browser timer cannot be set for
+ * weeks ahead, and does not count the time the computer slept.
+ */
+export const LOOK_AGAIN_MS = 60_000;
+
 function parts(seconds: number) {
   const whole = Math.max(0, Math.floor(seconds));
   return { hours: Math.floor(whole / 3600), minutes: Math.floor(whole / 60) % 60, seconds: whole % 60 };
