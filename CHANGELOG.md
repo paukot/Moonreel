@@ -40,8 +40,8 @@ needs mpv. VLC works too, with fewer controls.
   private notes.
 - History lists what you watched by day. Play an episode again from there in the version you
   watched it in, remove a single row, or clear it and choose what is kept.
-- Settings has the pages General, Playback, Players, Library and Privacy. A change applies at
-  once, there is nothing to save, and General, Playback, Players and Library can each be put back.
+- Settings are on pages for the app, playback, players, the library and privacy. A change applies at
+  once, there is nothing to save, and most pages can be put back to how they were.
 - A light theme beside the dark one, or the same as the system. Text can be made larger, and
   Moonreel can start on the screen you choose.
 - Choose your player and the program it starts, give mpv extra arguments and other keys, or set
@@ -101,5 +101,13 @@ needs mpv. VLC works too, with fewer controls.
 - Moonreel can also install its own copies of yt-dlp and ffmpeg, and update or remove them, without
   touching those of your system. It needs a list signed by the project for that. None has been
   published yet, so for now the command is the way.
+- When something goes wrong, the Advanced page saves a file with what Moonreel noted, for a report.
+  Addresses, keys and your folder names are taken out first, and show titles too if you want.
+  Moonreel sends it nowhere.
+- The Advanced page also clears the caches, resets all settings, or deletes everything Moonreel
+  has stored. Finished downloads always stay.
+- If Moonreel's data is damaged, it offers the newest backup or an empty start, and keeps the
+  damaged file.
+- The About page shows the version, what is new, and the licences of everything Moonreel is made of.
 - Ctrl+1 opens Home, Ctrl+2 Search, Ctrl+3 the Watchlist, Ctrl+4 Downloads and Ctrl+5 History.
   Ctrl+Tab goes through the lists of the Watchlist, and F11 switches full screen.
