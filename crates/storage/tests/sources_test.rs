@@ -5,7 +5,7 @@ use moonreel_common::ids::{
     AnilistId, EpisodeNumber, LocalId, MalId, Mode, SourceRef, SourceRefKind, SourceShow,
 };
 use moonreel_storage::{
-    Database, Guess, GuessOutcome, HealthRow, ManifestRow, PackRow, StoredSource,
+    Database, Guess, GuessOutcome, HealthRow, ManifestRow, PackRow, StorageError, StoredSource,
 };
 use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{ConnectOptions, SqliteConnection};
@@ -341,6 +341,8 @@ async fn a_pack_installed_again_keeps_what_is_known_about_its_files() {
 
     db.delete_pack("a").await.unwrap();
     assert!(db.packs().await.unwrap().is_empty());
+    let lost = db.set_pack_test("a", "passed", 8).await;
+    assert!(matches!(lost, Err(StorageError::UnknownPack { .. })));
 }
 
 #[tokio::test]

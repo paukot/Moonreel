@@ -137,13 +137,18 @@ impl Database {
         Ok(())
     }
 
+    /// Fails for a pack without a row: a result that is lost would be asked for again.
     pub async fn set_pack_test(&self, id: &str, result: &str, at: i64) -> Result<(), StorageError> {
-        sqlx::query("UPDATE engine_packs SET test_result = ?, tested_at = ? WHERE id = ?")
-            .bind(result)
-            .bind(at)
-            .bind(id)
-            .execute(self.writer()?)
-            .await?;
+        let changed =
+            sqlx::query("UPDATE engine_packs SET test_result = ?, tested_at = ? WHERE id = ?")
+                .bind(result)
+                .bind(at)
+                .bind(id)
+                .execute(self.writer()?)
+                .await?;
+        if changed.rows_affected() == 0 {
+            return Err(StorageError::UnknownPack { id: id.into() });
+        }
         Ok(())
     }
 

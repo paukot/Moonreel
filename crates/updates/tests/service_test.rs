@@ -9,7 +9,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use moonreel_common::error::CommandError;
 use moonreel_common::http::HttpClient;
-use moonreel_common::pack::{PackInfo, PackList, PackOrigin, Verdict};
+use moonreel_common::pack::{ModeScope, PackInfo, PackList, PackOrigin, Verdict};
 use moonreel_storage::settings::{SettingsDefaults, SettingsStore};
 use moonreel_storage::{Database, HealthRow, PackRow};
 use moonreel_updates::testing::{ThrowawayKeys, list, pack};
@@ -272,6 +272,23 @@ fn name(change: Change) -> String {
     }
 }
 
+/// What the build says about its own pack.
+fn info_of(id: &str) -> PackInfo {
+    PackInfo {
+        id: id.into(),
+        ani_cli_version: "1.0.0".into(),
+        ani_cli_commit: None,
+        ani_cli_sha256: "bundled script".into(),
+        provider: "made-up".into(),
+        bridge_protocol: None,
+        bridge_sha256: None,
+        mode_scope: ModeScope::All,
+        min_app_version: None,
+        origin: PackOrigin::Bundled,
+        installed_at: String::new(),
+    }
+}
+
 fn parts(
     folder: &TempDir,
     server: &MockServer,
@@ -284,9 +301,7 @@ fn parts(
         settings: settings.clone(),
         packs: folder.path().join("packs"),
         bundled: Bundled {
-            id: BUNDLED.into(),
-            ani_cli_version: "1.0.0".into(),
-            ani_cli_sha256: "bundled script".into(),
+            info: info_of(BUNDLED),
             released_at: 0,
         },
         app: AppVersion::parse("0.1.0").unwrap(),
@@ -472,6 +487,31 @@ async fn without_a_pack_that_may_run_there_is_none() {
     world.publish_list(1, &[json!({ "id": BUNDLED, "state": "revoked" })]);
     world.updates.check(Asked::Timer).await.unwrap();
     assert_eq!(world.engine.active(), None);
+}
+
+#[tokio::test]
+async fn the_newer_pack_of_a_new_build_is_tested_once() {
+    let mut world = World::new().await;
+    let entry = world.entry(NEW, "2026-12-01T00:00:00Z");
+    world.publish_list(1, &[entry]);
+    world.updates.check(Asked::Click).await.unwrap();
+    assert_eq!(world.tests(), [NEW]);
+
+    // The engine runs the signed pack, so it has never written a row for this one.
+    let keys = world.signing.keys();
+    world
+        .restart_as(keys, |parts| {
+            parts.bundled = Bundled {
+                info: info_of(NEWER),
+                released_at: i64::MAX,
+            };
+        })
+        .await;
+    for _ in 0..2 {
+        world.updates.check(Asked::SourceInUse).await.unwrap();
+        assert_eq!(world.tests(), [NEW, NEWER]);
+        assert_eq!(world.active(), NEWER);
+    }
 }
 
 #[tokio::test]

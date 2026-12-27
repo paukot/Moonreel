@@ -169,6 +169,8 @@ impl Updates {
             list.inspect_err(|error| tracing::warn!(%error, "the stored list does not count"))
                 .ok()
         });
+        // The engine writes it only with its first use, and a test result needs a row before.
+        or_default(parts.database.add_pack(&row(&parts.bundled.info)).await);
         let updates = Self {
             database: parts.database,
             settings: parts.settings,
@@ -391,7 +393,7 @@ impl Updates {
             } else if manifest.is_some_and(|manifest| manifest.is_revoked(&pack.id)) {
                 pack.state = PackState::Revoked;
             }
-            if pack.id == self.bundled.id {
+            if pack.id == self.bundled.info.id {
                 pack.released_at = Some(self.bundled.released_at);
             }
         }
@@ -625,6 +627,10 @@ impl Updates {
                         break;
                     };
                     run.tested = true;
+                    // First of all: a result that cannot be kept would be asked for again behind
+                    // each use of the source.
+                    let begun = Verdict::Unclear.name();
+                    self.database.set_pack_test(&id, begun, unix_now()).await?;
                     let tested = engine.test(&id, act).await;
                     let (verdict, stopped) = (tested.verdict, tested.stopped);
                     tracing::info!(pack = %id, ?verdict, ?stopped, "an engine pack was tested");
@@ -650,12 +656,12 @@ impl Updates {
             .iter()
             .find(|row| Some(&row.pack.id) == active.as_ref());
 
-        let bundled_row = rows.iter().find(|row| row.pack.id == self.bundled.id);
+        let bundled_row = rows.iter().find(|row| row.pack.id == self.bundled.info.id);
         // The engine takes this one from the app itself, and repairs it.
-        let mut installed = vec![installed(&self.bundled.id, bundled_row, true)];
+        let mut installed = vec![installed(&self.bundled.info.id, bundled_row, true)];
         for row in &rows {
             let id = &row.pack.id;
-            if *id == self.bundled.id || row.pack.origin == PackOrigin::Untested.name() {
+            if *id == self.bundled.info.id || row.pack.origin == PackOrigin::Untested.name() {
                 continue;
             }
             let is_intact = match list.as_ref().and_then(|list| list.manifest.pack(id)) {
@@ -668,11 +674,11 @@ impl Updates {
         World {
             listed: list.as_deref().map(|list| self.listed(list)),
             bundled: Listed {
-                id: self.bundled.id.clone(),
+                id: self.bundled.info.id.clone(),
                 state: EntryState::Current,
                 released_at: self.bundled.released_at,
                 fits: true,
-                script: self.bundled.ani_cli_sha256.clone(),
+                script: self.bundled.info.ani_cli_sha256.clone(),
             },
             installed,
             untested: active_row
@@ -697,13 +703,13 @@ impl Updates {
 
     fn listed(&self, list: &SignedList) -> Vec<Listed> {
         let manifest = &list.manifest;
-        let is_bundled = |id: &str| id == self.bundled.id;
+        let is_bundled = |id: &str| id == self.bundled.info.id;
         let mut listed: Vec<Listed> = manifest
             .packs
             .iter()
             .filter(|entry| {
                 // Under the ID of the bundled pack only its own files make sense.
-                let is_ours = entry.script.sha256 == self.bundled.ani_cli_sha256;
+                let is_ours = entry.script.sha256 == self.bundled.info.ani_cli_sha256;
                 entry.state != EntryState::Revoked && (!is_bundled(&entry.id) || is_ours)
             })
             .map(|entry| Listed {
@@ -755,7 +761,7 @@ impl Updates {
         if manifest.is_some_and(|manifest| manifest.is_revoked(id)) {
             return Err(unknown());
         }
-        if id == self.bundled.id {
+        if id == self.bundled.info.id {
             return Ok(());
         }
         let (Some(manifest), Some(entry)) =
@@ -833,8 +839,8 @@ impl Updates {
     }
 
     fn ani_cli_version(&self, id: &str) -> String {
-        if id == self.bundled.id {
-            return self.bundled.ani_cli_version.clone();
+        if id == self.bundled.info.id {
+            return self.bundled.info.ani_cli_version.clone();
         }
         self.signed_list()
             .and_then(|list| Some(list.manifest.pack(id)?.ani_cli_version.clone()))

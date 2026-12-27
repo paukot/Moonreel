@@ -5,16 +5,15 @@
 
 use std::collections::HashSet;
 
-use moonreel_common::pack::Verdict;
+use moonreel_common::pack::{PackInfo, Verdict};
 
 use crate::manifest::EntryState;
 
 /// The pack inside this build. The build vouches for it: a list can only take it back.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bundled {
-    pub id: String,
-    pub ani_cli_version: String,
-    pub ani_cli_sha256: String,
+    /// Its `installed_at` says nothing: the engine puts the copy in its place.
+    pub info: PackInfo,
     pub released_at: i64,
 }
 

@@ -90,22 +90,26 @@ impl Bundled {
         }
     }
 
+    /// The `pack.json` of a copy that was installed at this time.
+    pub fn info(&self, installed_at: String) -> PackInfo {
+        PackInfo {
+            id: self.id.clone(),
+            ani_cli_version: self.ani_cli_version.clone(),
+            ani_cli_commit: Some(self.ani_cli_commit.clone()),
+            ani_cli_sha256: self.ani_cli.sha256.clone(),
+            provider: self.provider.clone(),
+            bridge_protocol: Some(self.bridge.protocol),
+            bridge_sha256: Some(self.bridge.sha256.clone()),
+            mode_scope: self.mode_scope,
+            min_app_version: Some(self.min_app_version.clone()),
+            origin: PackOrigin::Bundled,
+            installed_at,
+        }
+    }
+
     /// Whether `info` says about this pack what the list says.
     pub fn is_described_by(&self, info: &PackInfo) -> bool {
-        *info
-            == PackInfo {
-                id: self.id.clone(),
-                ani_cli_version: self.ani_cli_version.clone(),
-                ani_cli_commit: Some(self.ani_cli_commit.clone()),
-                ani_cli_sha256: self.ani_cli.sha256.clone(),
-                provider: self.provider.clone(),
-                bridge_protocol: Some(self.bridge.protocol),
-                bridge_sha256: Some(self.bridge.sha256.clone()),
-                mode_scope: self.mode_scope,
-                min_app_version: Some(self.min_app_version.clone()),
-                origin: PackOrigin::Bundled,
-                installed_at: info.installed_at.clone(),
-            }
+        *info == self.info(info.installed_at.clone())
     }
 }
 

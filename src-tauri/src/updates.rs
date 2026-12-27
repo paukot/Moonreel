@@ -52,9 +52,7 @@ impl PackUpdates {
             settings,
             packs: paths.engine().join("packs"),
             bundled: moonreel_updates::Bundled {
-                id: bundled.id.clone(),
-                ani_cli_version: bundled.ani_cli_version.clone(),
-                ani_cli_sha256: bundled.ani_cli.sha256.clone(),
+                info: bundled.info(String::new()),
                 released_at,
             },
             app,
