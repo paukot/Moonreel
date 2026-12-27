@@ -2,6 +2,7 @@
 // The states the screens have to show, chosen by `?mock=` in `npm run dev:mock` and by name
 // in the screen tests (docs/19, Running the interface without the host).
 import { emit } from '@tauri-apps/api/event';
+import type { Bootstrap } from '../bindings/Bootstrap';
 import type { CatalogShow } from '../bindings/CatalogShow';
 import type { CloseRequest } from '../bindings/CloseRequest';
 import type { CommandError } from '../bindings/CommandError';
@@ -43,7 +44,7 @@ import {
 import { anicliFixture, libraryEntry } from './library';
 import type { PlayerScene } from './player';
 import { backendsFixture } from './player';
-import { settingsFixture } from './settings';
+import { licencesFixture, settingsFixture } from './settings';
 import { systemCopiesFixture, type SetupScene } from './setup';
 
 interface Scenario {
@@ -52,7 +53,11 @@ interface Scenario {
   pictures?: false;
   engine?: EngineScene;
   setup?: SetupScene;
+  storage?: StorageScene;
 }
+
+/** What the start says about data that cannot be used. */
+export type StorageScene = Pick<Bootstrap, 'storage_error' | 'backup_date'>;
 
 /** The machine has what the engine needs and nothing else. */
 const { sh, sed, grep, curl } = systemCopiesFixture;
@@ -280,6 +285,15 @@ function noTrash(): Answers {
 }
 
 const worst: Answers = {
+  app_licences: () => ({
+    ...licencesFixture,
+    packages: Array.from({ length: 460 }, (_, at) => ({
+      name: at % 7 === 0 ? `a-package-with-a-very-long-name-that-does-not-wrap-on-its-own-${at}` : `package-${at}`,
+      version: '10.200.3000-alpha.1',
+      licence: 'ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause',
+      texts: [1, 2],
+    })),
+  }),
   ...downloadsMock(crowdedJobs(), { files: crowdedFiles() }),
   ...longHome,
   ...longLists,
@@ -674,6 +688,26 @@ export const scenarios = {
       library_import: fails(error('library.import_newer')),
     },
   },
+  'no-licences': { answers: { app_licences: () => ({ ...licencesFixture, packages: [], texts: [] }) } },
+  'licences-fail': { answers: { app_licences: fails(error('app.internal')) } },
+  'export-fails': {
+    answers: {
+      app_export_diagnostics: fails(error('app.export_failed', { path: '/media/user/stick/report.zip' })),
+    },
+  },
+  'reset-fails': {
+    answers: {
+      app_reset: fails(error('storage.io')),
+      settings_reset: fails(error('storage.io')),
+      app_restore_backup: fails(error('storage.io', undefined, true)),
+      app_start_fresh: fails(error('storage.io', undefined, true)),
+    },
+  },
+  'database-damaged': { storage: { storage_error: error('storage.corrupt'), backup_date: 1_790_000_000 } },
+  'database-damaged-no-backup': { storage: { storage_error: error('storage.corrupt') } },
+  'database-not-updated': {
+    storage: { storage_error: error('storage.migration_failed', { backup: 'moonreel.db.bak-9' }) },
+  },
   'queue-paused': { answers: downloadsMock(downloadsFixture, { paused: true }) },
   'queue-disk-full': {
     answers: downloadsMock(downloadsFixture, {
@@ -797,6 +831,7 @@ export function scenario(names: readonly string[]): {
   pictures: boolean;
   engine: EngineScene;
   setup: SetupScene;
+  storage: StorageScene;
 } {
   const chosen = names.map((name) => (scenarios as Record<string, Scenario>)[name] ?? {});
   return {
@@ -805,5 +840,6 @@ export function scenario(names: readonly string[]): {
     pictures: chosen.every((one) => one.pictures !== false),
     engine: mergedScenes(chosen.map((one) => one.engine ?? {})),
     setup: Object.assign({}, ...chosen.map((one) => one.setup)) as SetupScene,
+    storage: Object.assign({}, ...chosen.map((one) => one.storage)) as StorageScene,
   };
 }

@@ -5,21 +5,25 @@ mod background;
 mod catalog;
 mod commands;
 mod desktop;
+mod diagnostics;
 mod dialog;
 mod downloads;
 mod engine;
 mod error;
+mod folders;
 // Public: its names are the contract with the page, whether or not anything raises them yet.
 pub mod events;
 mod identity;
 mod image_protocol;
 #[cfg(target_os = "linux")]
 mod inhibit;
+mod licences;
 mod lifecycle;
 mod logging;
 mod notification;
 mod overrides;
 mod player;
+mod reset;
 mod setup;
 mod start;
 mod state;
@@ -30,9 +34,11 @@ mod tray;
 mod updates;
 mod web_process;
 
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use moonreel_common::paths::AppPaths;
+use moonreel_downloads::own_temporary_folder;
 use moonreel_storage::history_file;
 use moonreel_storage::settings::SettingsDefaults;
 use tauri::webview::PageLoadEvent;
@@ -41,6 +47,7 @@ use tauri_plugin_window_state::StateFlags;
 
 use crate::engine::Places;
 use crate::events::Service;
+use crate::folders::Folders;
 use crate::logging::Logging;
 use crate::overrides::Overrides;
 use crate::state::AppState;
@@ -49,7 +56,7 @@ use crate::state::AppState;
 const GO_ON_AFTER: Duration = Duration::from_secs(5);
 
 pub fn run() -> tauri::Result<()> {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         // First, so that a second start ends before it opens the database or a log file.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _folder| {
             lifecycle::show_window(app);
@@ -68,7 +75,14 @@ pub fn run() -> tauri::Result<()> {
             commands::app::app_bootstrap,
             commands::app::app_close_answer,
             commands::app::app_log,
+            commands::app::app_licences,
             commands::app::app_open_external,
+            commands::app::app_read_log,
+            commands::app::app_reset,
+            commands::app::app_restore_backup,
+            commands::app::app_start_fresh,
+            commands::app::app_open_logs_folder,
+            commands::app::app_export_diagnostics,
             commands::app::app_quit,
             commands::app::app_set_host_strings,
             commands::app::app_show_window,
@@ -146,13 +160,29 @@ pub fn run() -> tauri::Result<()> {
         })
         .on_window_event(lifecycle::on_window_event)
         .setup(|app| Ok(start(app)?))
-        .build(tauri::generate_context!())?
-        .run(|app, event| {
-            if let RunEvent::Exit = event {
-                let state = app.state::<AppState>();
-                tauri::async_runtime::block_on(state.close());
-            }
-        });
+        .build(tauri::generate_context!())?;
+    let ended = Arc::new(OnceLock::new());
+    let at_exit = ended.clone();
+    let code = app.run_return(move |app, event| {
+        if let RunEvent::Exit = event {
+            let state = app.state::<AppState>();
+            tauri::async_runtime::block_on(state.close());
+            let folders = app.state::<Folders>().inner().clone();
+            let temporary = own_temporary_folder(&state.settings().downloads_folder);
+            // Set once: the loop ends once.
+            let _ = at_exit.set((folders, temporary));
+        }
+    });
+    // The loop is over and its windows with it: what "Delete all" was asked for goes now.
+    if let Some((folders, temporary)) = ended.get()
+        && folders.delete_all().at_exit().is_some()
+    {
+        // Only when empty, and it is Moonreel's own.
+        let _ = std::fs::remove_dir(temporary);
+    }
+    if code != 0 {
+        std::process::exit(code);
+    }
     Ok(())
 }
 
@@ -178,8 +208,15 @@ fn go_on_if_the_page_does_not_report(window: Window) {
 fn start(app: &mut App) -> tauri::Result<()> {
     let overrides = overrides::read(|name| std::env::var_os(name));
     let paths = app_paths(app, &overrides)?;
+    let folders = Folders {
+        paths: paths.clone(),
+        home: app.path().home_dir().ok(),
+        identifier: app.config().identifier.clone(),
+    };
+    // A deletion that was cut off is finished before anything is made or opened.
+    let finished = folders.delete_all().at_start();
     // A folder that cannot be made shows up as the storage error below.
-    let folders = paths.create();
+    let made = paths.create();
     let logging = Logging::start(paths.logs(), app.path().home_dir().ok().as_deref());
     let version = app.package_info().version.to_string();
     tracing::info!(
@@ -188,8 +225,14 @@ fn start(app: &mut App) -> tauri::Result<()> {
         arch = std::env::consts::ARCH,
         "Moonreel started"
     );
-    if let Err(error) = folders {
+    if let Err(error) = made {
         tracing::error!(%error, "could not create the app folders");
+    }
+    if let Some(left) = finished {
+        tracing::info!("the deletion of all data was finished");
+        for (path, kind) in left {
+            tracing::warn!(?path, ?kind, "this could not be deleted");
+        }
     }
 
     let defaults = SettingsDefaults {
@@ -218,6 +261,11 @@ fn start(app: &mut App) -> tauri::Result<()> {
     state.start_history(history);
     let told = tauri::async_runtime::block_on(state.start_services(places, &overrides));
     app.manage(state);
+    app.manage(folders);
+    let handle = app.handle().clone();
+    tauri::async_runtime::spawn(async move {
+        start::keep_debug_bounded(&handle.state::<AppState>()).await;
+    });
     lifecycle::end_on_signal(app.handle());
     app.handle().on_menu_event(tray::on_menu_event);
     lifecycle::stay_awake(app.handle());
@@ -275,12 +323,8 @@ fn report_the_connection(app: &AppHandle) {
 fn app_paths(app: &App, overrides: &Overrides) -> tauri::Result<AppPaths> {
     if let Some(root) = &overrides.data {
         let under = |name| root.join(name);
-        return Ok(AppPaths::new(
-            root.clone(),
-            under("cache"),
-            under("logs"),
-            under("videos"),
-        ));
+        let paths = AppPaths::new(root.clone(), under("cache"), under("logs"), under("videos"));
+        return Ok(paths.for_testing());
     }
     let path = app.path();
     let data = path.app_data_dir()?;
@@ -294,5 +338,8 @@ fn app_paths(app: &App, overrides: &Overrides) -> tauri::Result<AppPaths> {
         Ok(folder) => folder,
         Err(_) => path.home_dir()?.join("Videos"),
     };
-    Ok(AppPaths::new(data, path.app_cache_dir()?, logs, videos))
+    let paths = AppPaths::new(data, path.app_cache_dir()?, logs, videos);
+    // Fails on a system without one.
+    let runtime = path.runtime_dir().ok();
+    Ok(paths.with_system_folders(path.app_config_dir().ok(), runtime.as_deref()))
 }

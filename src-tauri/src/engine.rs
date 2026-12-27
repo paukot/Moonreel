@@ -8,6 +8,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use moonreel_common::install_kind::InstallKind;
 use moonreel_common::paths::AppPaths;
 use moonreel_engine::bundled::PackFolders;
 use moonreel_engine::env::EngineEnv;
@@ -76,7 +77,11 @@ pub async fn start(
         paths.scratch(),
         user_paths(settings),
     );
-    let discovery = Arc::new(discovery.with_managed(Store::new(paths.tools())));
+    let mut discovery = discovery.with_managed(Store::new(paths.tools()));
+    if let Some(mpv) = bundled_mpv() {
+        discovery = discovery.with_bundled_mpv(mpv);
+    }
+    let discovery = Arc::new(discovery);
     set_impersonation(&discovery, settings).await;
     let engine = EngineService::start(EngineParts {
         runner: Arc::new(ProcessRunner(processes)),
@@ -94,6 +99,14 @@ pub async fn start(
     })
     .await;
     Ok((Arc::new(engine), discovery))
+}
+
+/// The mpv that the AppImage carries, beside the program.
+fn bundled_mpv() -> Option<PathBuf> {
+    if InstallKind::of_this_program() != InstallKind::Appimage {
+        return None;
+    }
+    Some(std::env::current_exe().ok()?.with_file_name("mpv"))
 }
 
 /// The variables Moonreel was started with, without those of the image it may run from: a program

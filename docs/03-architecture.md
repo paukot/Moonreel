@@ -52,6 +52,8 @@ moonreel/
   skills/<area>/<name>/         project skills for coding agents (AGENTS.md lists them)
   skills-lock.json              third-party skills, pinned by commit and hash
   package.json                  one package, npm
+  scripts/                      checks and generators; licences/ holds standard licence texts
+  THIRD-PARTY-SOURCES.md        sources of bundled GPL and LGPL programs, per release
   src/                          React frontend
     app/                        routing, providers, shell layout
     screens/                    one folder per screen in 02-screens-and-flows.md
@@ -66,6 +68,7 @@ moonreel/
     styles/theme.generated.css  Tailwind v4 @theme generated from DESIGN.md
   src-tauri/                    crate moonreel-desktop: commands, state, window
     capabilities/               Tauri permission files
+    notices/                    third-party licence texts, made by the build, ignored by Git
     tests/                      cross-crate integration tests
   crates/
     engine/                     ani-cli runner: active pack, modes, self-test
@@ -265,9 +268,14 @@ and stored as text.
   window on Windows (`CREATE_NO_WINDOW`).
 - **The environment of a program of the user's**, a player or the browser, is the user's own: it
   needs their display, sound and theme settings. When Moonreel runs from an AppImage, what the
-  image added goes first: `APPDIR`, `APPIMAGE`, `ARGV0`, `OWD`, the `GTK_THEME` its GTK hook sets, and every path into the image in
-  any other variable, so that the program does not load the image's libraries. Such a program is
-  left running when Moonreel ends.
+  image added goes first: `APPDIR`, `APPIMAGE`, `ARGV0`, `OWD`, `PYTHONDONTWRITEBYTECODE`,
+  the `GTK_THEME` its GTK hook sets, the `/usr/share` that the hook puts into `XDG_DATA_DIRS`,
+  and every path into the image in any variable, so that the program does not load the
+  image's libraries. Such a program is
+  left running when Moonreel ends. The browser and the file manager start in the home folder, not
+  in the image. An AppImage can stay mounted all the same until every program that Moonreel
+  started and left running has ended: they inherit the descriptors that the AppImage runtime
+  watches, and Moonreel does not close them.
 - **The environment of a download tool** is: `PATH`, `SystemRoot` (Windows), `HOME`, `TMPDIR` and
   `TEMP` (both the scratch folder: the packaged yt-dlp unpacks itself there) and
   `LANG=C.UTF-8`, because their messages are read. yt-dlp also gets the proxy variables of the
@@ -349,16 +357,20 @@ types.
 
 | Command | Purpose | Detail |
 |---|---|---|
-| `app_bootstrap()` | Everything the shell needs at start: settings, engine status, the health banner, the project's messages, what the first run has recorded, tracker accounts, version | 02 |
+| `app_bootstrap()` | Everything the shell needs at start: settings, engine status, the health banner, the project's messages, what the first run has recorded, tracker accounts, version, install kind and the address of the repository; the storage error, and with a damaged database the date of its backup | 02 |
 | `app_close_answer(choice)` | What the user says to the question that closing the window raised: `keep`, `pause` or `cancel` | 02 |
-| `app_open_external(url)` | Open a page of AniList or MyAnimeList in the browser: `https` on those two hosts, and nothing else | 13 |
-| `app_export_diagnostics(options)` | Write a diagnostics bundle, return its path | 10 |
+| `app_open_external(url)` | Open a page in the browser: `https` on `anilist.co` and `myanimelist.net`, and on `github.com` only the pages of ani-cli's and of Moonreel's own repository | 13 |
+| `app_licences()` | The licence of Moonreel, and every package the app carries with its version, licence and texts, read from the `notices` folder among the resources. A build without it answers with empty lists | 13 |
+| `app_export_diagnostics(removeTitles)` | Ask where and write the diagnostics bundle; `false` when the dialog was closed | 10 |
+| `app_read_log(level)` | The newest 500 entries of the log at `level` or graver, the newest first: today's file and the one before | 10 |
+| `app_open_logs_folder()` | Open the folder of the log files in the file manager | 10 |
 | `app_log(level, message)` | Forward a frontend error to the log file | 10 |
 | `app_open_logs_folder()` | Open the logs folder in the OS file manager | 10 |
 | `app_show_window()` | The page has drawn itself and listens to `moonreel://notify/toast`: the window it started in is shown, and what the engine updates have told so far is handed on. If the page does not call it, both happen 5 s after it has loaded. A closed window stays closed when its page is loaded again | 03 |
 | `app_set_host_strings(map)` | Hand the host the translated strings it needs for the tray, notifications and mpv hints | 14 |
+| `app_restore_backup()` / `app_start_fresh()` | For a database that is damaged (`storage.corrupt`), and refused otherwise. The app restarts ([10](10-errors-and-recovery.md#damaged-data)) | 10 |
 | `app_quit()` | End the app, and with it a session that would outlive the window | 02 |
-| `app_reset(scope)` | Clear caches, reset settings or delete all data | 07 |
+| `app_reset(scope)` | `image_cache`, `metadata_cache` or `everything`, after which the app ends. Settings have `settings_reset` | 07 |
 | `settings_get_all()` / `settings_set(key, value)` / `settings_reset(page?)` | Read, write and reset settings | 09 |
 | `settings_choose_path(key)` | Opens the OS folder or file dialog in Rust for a path setting (download folder, temp folder, player paths) and stores the result; returns the new value or `null` if cancelled. A program that does not answer as that player is `app.setting_invalid` | 09 |
 | `setup_accept_notice()` / `setup_finish(anicli_offered)` | The notice of the first run was accepted; the first run is over, and whether the history of ani-cli was offered in it. Both answer the `SetupRecord` of `app_bootstrap`. Only these write the `setup.*` keys | 02, 09 |

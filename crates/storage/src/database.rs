@@ -61,7 +61,11 @@ impl Database {
             .max_lifetime(None)
             .connect_with(options)
             .await?;
-        migrate::run(&mut *write.acquire().await?, file, MIGRATIONS).await?;
+        if let Err(error) = migrate_to_latest(&write, file).await {
+            // Closed before the error goes on: the file may be replaced next.
+            write.close().await;
+            return Err(error);
+        }
 
         Ok(Self {
             read: read_pool(file).await?,
@@ -72,6 +76,12 @@ impl Database {
     /// Why this database cannot be changed, if it cannot.
     pub fn write_error(&self) -> Option<StorageError> {
         self.writer().err()
+    }
+
+    /// The number of the last migration the file has had.
+    pub async fn schema_version(&self) -> Result<u32, StorageError> {
+        let mut reader = self.reader().acquire().await?;
+        migrate::version(&mut reader).await
     }
 
     /// Folds the write-ahead log into the file and closes it.
@@ -96,6 +106,11 @@ impl Database {
             }),
         }
     }
+}
+
+async fn migrate_to_latest(pool: &SqlitePool, file: &Path) -> Result<(), StorageError> {
+    let mut connection = pool.acquire().await?;
+    migrate::run(&mut connection, file, MIGRATIONS).await
 }
 
 fn read_options(file: &Path) -> SqliteConnectOptions {

@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use moonreel_common::http::{Connection, HttpError};
 use moonreel_common::ids::AnilistId;
+use moonreel_common::picture;
 use moonreel_common::time::unix_now;
 use moonreel_storage::settings::SettingsStore;
 use moonreel_storage::{CachedImage, Database, Picture};
@@ -315,26 +316,33 @@ impl ImageCache {
         Ok(())
     }
 
-    /// Deletes every file of the cache that no row names, such as what a crash left.
+    /// Forgets every picture and deletes its file. One comes back when it is shown again.
+    pub(crate) async fn clear(&self) -> Result<(), CatalogError> {
+        let _writing = self.writing.write().await;
+        self.database.remove_all_images().await?;
+        self.delete_unnamed_files().await;
+        Ok(())
+    }
+
+    /// Deletes every picture of the cache that no row names, such as what a crash left.
     pub(crate) async fn sweep(&self) {
         let _writing = self.writing.write().await;
+        self.delete_unnamed_files().await;
+    }
+
+    /// Only files with the names Moonreel gives. The caller holds `writing`.
+    async fn delete_unnamed_files(&self) {
         let named = match self.database.image_files().await {
             Ok(named) => named,
             Err(error) => return tracing::warn!(%error, "the picture cache was not swept"),
         };
         let folder = self.folder.clone();
         let swept = tokio::task::spawn_blocking(move || {
-            for part in entries(&folder) {
-                let Some(part_name) = part.file_name().and_then(|name| name.to_str()) else {
-                    continue;
-                };
-                for file in entries(&part) {
-                    let name = file.file_name().and_then(|name| name.to_str());
-                    let kept =
-                        name.is_some_and(|name| named.contains(&format!("{part_name}/{name}")));
-                    if !kept && let Err(error) = std::fs::remove_file(&file) {
-                        tracing::debug!(%error, "a file of the picture cache stays");
-                    }
+            for file in picture::cached_files(&folder) {
+                if !named.contains(&file.name)
+                    && let Err(error) = std::fs::remove_file(&file.path)
+                {
+                    tracing::debug!(%error, "a file of the picture cache stays");
                 }
             }
         });
@@ -344,12 +352,6 @@ impl ImageCache {
     }
 }
 
-/// The paths in a folder. None for a folder that is not there.
-fn entries(folder: &Path) -> impl Iterator<Item = PathBuf> {
-    let entries = std::fs::read_dir(folder).into_iter().flatten();
-    entries.filter_map(|entry| entry.ok().map(|entry| entry.path()))
-}
-
 /// Puts a whole file in place at once. A file that is there already has the same address and
 /// so the same content: it is left, which also never replaces a file that is open.
 fn write_new(target: &Path, content: &[u8]) -> io::Result<()> {
@@ -357,7 +359,9 @@ fn write_new(target: &Path, content: &[u8]) -> io::Result<()> {
         .parent()
         .ok_or_else(|| io::Error::other("a picture without a folder"))?;
     std::fs::create_dir_all(folder)?;
-    let mut file = tempfile::NamedTempFile::new_in(folder)?;
+    let mut file = tempfile::Builder::new()
+        .prefix(picture::PARTIAL_PREFIX)
+        .tempfile_in(folder)?;
     file.write_all(content)?;
     file.as_file().sync_all()?;
     match file.persist_noclobber(target) {

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- For 16, 24 and 32 px, where the perforations would blur. -->
+  <mask id="moon">
+      <circle cx="512" cy="512" r="320" fill="white"/>
+      <circle cx="640" cy="420" r="260" fill="black"/>
+  </mask>
+  <rect x="32" y="32" width="960" height="960" rx="220" fill="#0C1018"/>
+  <rect width="1024" height="1024" fill="#E9D8A6" mask="url(#moon)"/>
+</svg>

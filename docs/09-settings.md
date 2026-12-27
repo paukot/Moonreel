@@ -28,8 +28,14 @@ Rules for all settings:
   "Internal" and `engine.pinned_pack`.
 - Each page with settings has "Reset this page". Advanced has "Reset all settings". Neither
   touches the [internal keys](#internal-keys), the keys the host sets itself or keys this
-  version does not know. A reset asks first where it would drop something that is hard to
-  type again: extra mpv arguments, the custom command, a chosen program.
+  version does not know. `engine.pinned_pack` stays on "Reset this page" and goes with
+  "Reset all settings", back to automatic, which looks for the newest pack at once, as taking
+  the pin away on the Engine page does. A change of the pack that is under way at that moment
+  ends first, and its pin goes too. The reset is answered once the settings are written and
+  applied: the pin and the look for the pack are seen to beside it, and what fails there is
+  logged. A reset asks first where it would drop something that is hard to type again: extra mpv
+  arguments, the custom command, a chosen program, the proxy. "Reset all settings" always
+  asks.
 
 ## General
 
@@ -79,7 +85,7 @@ Rules for all settings:
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `players.mpv_path` | path or empty | empty | Empty means auto-detected. |
-| `players.mpv_flatpak` | bool | false | Use `flatpak run io.mpv.Mpv` (Linux), also where another mpv is found. Without it, the Flatpak is used only where no other mpv is found; the setting is never written for the user. |
+| `players.mpv_flatpak` | bool | false | Use `flatpak run io.mpv.Mpv` (Linux), also where another mpv is found. Without it, the Flatpak is used only where no other mpv is found, and the AppImage's own mpv only where the Flatpak is not there either; the setting is never written for the user. |
 | `players.mpv_extra_args` | list of strings | `[]` | Added to the external mpv command line, one argument per entry. What Moonreel itself needs wins over them. An entry that is not an option is refused, and a stored one is left out ([05](05-player.md#starting)). |
 | `players.iina_path` | path or empty | empty | macOS. |
 | `players.vlc_path` | path or empty | empty | |
@@ -170,7 +176,7 @@ Shown on the About page, beside the version and "Check now".
 |---|---|---|---|
 | `network.proxy` | URL or empty | empty | `http://`, `https://` or `socks5://`. Used by Moonreel's own requests and exported to the engine and download tools as `all_proxy`. Empty means the environment's proxy variables, if any. ffmpeg can use an `http://` proxy only: with another one a download that needs ffmpeg is refused ([06](06-downloads.md#3-choose-the-tool)). |
 | `storage.image_cache_mb` | 100–5000 | 500 | |
-| `advanced.log_level` | `error`, `warn`, `info`, `debug` | `info` | `debug` resets to `info` after 24 h. |
+| `advanced.log_level` | `error`, `warn`, `info`, `debug` | `info` | `debug` writes searches and titles into the log and resets to `info` after 24 h, also across restarts. A clock that was set back ends it as well. |
 
 Actions: Log viewer ([10](10-errors-and-recovery.md#logs)), Open logs folder, Export
 diagnostics, Clear image cache, Clear metadata cache, Reset all settings, Delete all
@@ -186,6 +192,7 @@ Stored in the same table, never shown as controls.
 | `setup.completed` | First-run setup finished |
 | `setup.anicli_import_offered` | The history import was offered once |
 | `setup.notice_accepted_at` | When the first-run notice was accepted |
+| `advanced.debug_since` | When the log level was last set to `debug`, by which it ends again |
 | `ui.host_strings` | Translated strings the host needs before the page loads ([14](14-i18n-and-accessibility.md#strings-used-outside-the-page)) |
 | `engine.last_manifest_check` | When the engine manifest was last asked for and an answer came ([12](12-updates.md)) |
 | `updates.last_app_check` | Timestamp |

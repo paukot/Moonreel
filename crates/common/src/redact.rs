@@ -2,9 +2,121 @@
 
 //! Removes from a log line what must never be written down (docs/10-errors-and-recovery.md,
 //! Logs): the rest of a URL after its first path segment, credentials in a URL, and the
-//! home folder.
+//! home folder. At `debug` a search and a show title are written, and the ID of a show also
+//! above it, marked, so that a log that is passed on can lose them again.
 
 use std::path::Path;
+
+use crate::ids::AnilistId;
+
+const QUERY_MARK: &str = "⟨query:";
+const TITLE_MARK: &str = "⟨title:";
+const SHOW_MARK: &str = "⟨show:";
+const MARK_END: char = '⟩';
+
+/// A search as a log line at `debug` holds it.
+pub fn mark_query(value: &str) -> String {
+    marked(QUERY_MARK, value)
+}
+
+/// A show title as a log line at `debug` holds it.
+pub fn mark_title(value: &str) -> String {
+    marked(TITLE_MARK, value)
+}
+
+/// The ID of a show as a log line holds it: it says which one as well as the title does.
+pub fn mark_show(id: AnilistId) -> String {
+    marked(SHOW_MARK, &id.0.to_string())
+}
+
+/// The value loses the characters of the marks, so that it cannot end its own.
+fn marked(mark: &str, value: &str) -> String {
+    let value: String = value
+        .chars()
+        .filter(|c| !matches!(*c, '⟨' | MARK_END))
+        .collect();
+    format!("{mark}{value}{MARK_END}")
+}
+
+/// A marked value of a line that may stay, and what it is.
+#[derive(Debug, Clone, Copy)]
+pub enum Marked<'a> {
+    Title(&'a str),
+    /// The AniList ID of a show.
+    Show(&'a str),
+}
+
+/// Takes the marks of a line out. A search always goes. A title and a show stay as they are
+/// without `instead`, and become what it says with it. A mark that a cut line left open takes
+/// the rest of its line.
+pub fn take_out_marks(text: &str, instead: Option<&dyn Fn(Marked) -> String>) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('⟨') {
+        let (before, mark) = rest.split_at(at);
+        out.push_str(before);
+        let kinds = [QUERY_MARK, TITLE_MARK, SHOW_MARK];
+        let Some(kind) = kinds.into_iter().find(|kind| mark.starts_with(kind)) else {
+            out.push('⟨');
+            rest = &mark['⟨'.len_utf8()..];
+            continue;
+        };
+        let value = &mark[kind.len()..];
+        let end = value.find([MARK_END, '\n']);
+        let value = &value[..end.unwrap_or(value.len())];
+        let replaced = match (kind, instead) {
+            (QUERY_MARK, _) => "<query>".into(),
+            (_, None) => value.to_owned(),
+            (TITLE_MARK, Some(instead)) => instead(Marked::Title(value)),
+            (_, Some(instead)) => instead(Marked::Show(value)),
+        };
+        out.push_str(&replaced);
+        rest = &mark[kind.len() + value.len()..];
+        rest = rest.strip_prefix(MARK_END).unwrap_or(rest);
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Replaces `words` where they stand on their own, as they are or as an address writes them.
+/// A single character is left alone: it names nothing.
+pub fn hide_words(text: &str, words: &str, with: &str) -> String {
+    let words = words.trim();
+    if words.chars().count() < 2 {
+        return text.to_owned();
+    }
+    let mut text = replace_alone(text, words, with);
+    if words.contains(' ') {
+        for space in ["+", "%20"] {
+            text = replace_alone(&text, &words.replace(' ', space), with);
+        }
+    }
+    text
+}
+
+/// Replaces `words`, but not inside a longer word.
+fn replace_alone(text: &str, words: &str, with: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    for (at, _) in text.match_indices(words) {
+        let end = at + words.len();
+        let joins_before = text[..at]
+            .chars()
+            .next_back()
+            .is_some_and(char::is_alphanumeric);
+        let joins_after = text[end..]
+            .chars()
+            .next()
+            .is_some_and(char::is_alphanumeric);
+        if !joins_before && !joins_after {
+            out.push_str(&text[copied..at]);
+            out.push_str(with);
+            copied = end;
+        }
+    }
+    out.push_str(&text[copied..]);
+    out
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct Redactor {

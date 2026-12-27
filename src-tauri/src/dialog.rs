@@ -2,7 +2,7 @@
 
 //! The file dialogs, which are opened here so that no path comes from the page (G41).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use moonreel_common::error::CommandError;
 use moonreel_tools::discovery::Tool;
@@ -25,6 +25,43 @@ pub async fn save_library(
         let _ = chosen.send(path);
     });
     path(choice.await)
+}
+
+/// Where to write the diagnostics bundle. None when the user closes the dialog.
+pub async fn save_diagnostics(
+    window: &WebviewWindow,
+    name: &Path,
+) -> Result<Option<PathBuf>, CommandError> {
+    let mut dialog = window
+        .dialog()
+        .file()
+        .set_parent(window)
+        .add_filter(
+            zip_name(host_string(window, "host.dialog.zip_file")),
+            &["zip"],
+        )
+        .set_file_name(name.to_string_lossy());
+    // Without a database no string is known, and an empty title would be worse than the
+    // system's own.
+    let title = host_string(window, "host.dialog.diagnostics");
+    if !title.is_empty() {
+        dialog = dialog.set_title(title);
+    }
+    let (chosen, choice) = oneshot::channel();
+    dialog.save_file(move |path| {
+        let _ = chosen.send(path);
+    });
+    path(choice.await)
+}
+
+/// A file type with an empty name shows as a blank entry, and a portal may refuse the whole
+/// dialog for it.
+fn zip_name(known: String) -> String {
+    if known.is_empty() {
+        "ZIP".into()
+    } else {
+        known
+    }
 }
 
 /// Which library export to read. None when the user closes the dialog.
@@ -107,3 +144,7 @@ fn path(
         })
         .transpose()
 }
+
+#[cfg(test)]
+#[path = "dialog_test.rs"]
+mod dialog_test;

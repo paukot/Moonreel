@@ -48,6 +48,9 @@ pub(super) enum Access {
     Dialog,
     /// The host alone.
     Host,
+    /// The user, through a command of its own. A reset of all settings takes it away, a reset
+    /// of its page does not.
+    Choice,
 }
 
 pub(super) struct KeyInfo {
@@ -231,7 +234,7 @@ settings! {
         }
         Engine {
             "engine.auto_update" engine_auto_update: bool = true, Page;
-            "engine.pinned_pack" engine_pinned_pack: Option<String> = None, Host;
+            "engine.pinned_pack" engine_pinned_pack: Option<String> = None, Choice;
             "engine.use_curl_impersonate" engine_use_curl_impersonate: ImpersonateMode = ImpersonateMode::Auto, Page;
             "engine.curl_impersonate_path" curl_impersonate_path: String = String::new(), Dialog, |v| is_empty_or_path(v);
             "engine.manifest_interval_h" engine_manifest_interval_h: u8 = 6, Page, |v| (1..=48).contains(v);
@@ -257,6 +260,7 @@ settings! {
             "setup.completed" setup_completed: bool = false, Host;
             "setup.anicli_import_offered" anicli_import_offered: bool = false, Host;
             "setup.notice_accepted_at" notice_accepted_at: Option<i64> = None, Host;
+            "advanced.debug_since" debug_since: Option<i64> = None, Host;
             "ui.host_strings" host_strings: BTreeMap<String, String> = BTreeMap::new(), Host;
             "engine.last_manifest_check" last_manifest_check: Option<i64> = None, Host;
             "updates.last_app_check" last_app_check: Option<i64> = None, Host;

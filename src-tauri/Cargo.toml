@@ -3,6 +3,7 @@ name = "moonreel-desktop"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 publish.workspace = true
 
 [lib]
@@ -31,6 +32,7 @@ moonreel-storage = { path = "../crates/storage" }
 moonreel-tools = { path = "../crates/tools" }
 moonreel-updates = { path = "../crates/updates" }
 async-trait.workspace = true
+jiff.workspace = true
 open.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -44,6 +46,8 @@ tracing.workspace = true
 tracing-appender.workspace = true
 tracing-subscriber.workspace = true
 ts-rs.workspace = true
+# Writes the diagnostics bundle.
+zip.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gio.workspace = true
@@ -57,6 +61,7 @@ tauri-build.workspace = true
 moonreel-updates = { path = "../crates/updates", features = ["test-support"] }
 hex.workspace = true
 sha2.workspace = true
+sqlx.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt", "test-util"] }
 wiremock.workspace = true

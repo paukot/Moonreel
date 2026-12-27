@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Builds Moonreel from the tag of a release (docs/11-platforms-and-packaging.md, Linux packages).
+# Whoever publishes it adds the maintainer line and the checksum of the release's source.
+
+pkgname=moonreel
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='A desktop client for ani-cli'
+arch=('x86_64')
+url='https://github.com/paukot/Moonreel'
+license=('GPL-3.0-or-later')
+depends=('webkit2gtk-4.1' 'gtk3' 'mpv' 'curl')
+makedepends=('cargo' 'nodejs' 'npm')
+optdepends=('yt-dlp: downloads'
+  'ffmpeg: downloads'
+  'syncplay: watching with others'
+  'vlc: VLC as the player')
+# aws-lc-sys does not link with the LTO of makepkg.
+options=('!lto')
+# The upstream script, as engine/manifest/bundled.json of this version pins it.
+_commit=61606c9c73ef8bdee47fc35f47545d5e94914e48
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
+  "ani-cli-$_commit::https://raw.githubusercontent.com/pystardust/ani-cli/$_commit/ani-cli")
+sha256sums=('SKIP'
+  '5b53e84d811014e90d8990d496079a8987f845ad929d1f45313504ed32cf2275')
+
+prepare() {
+  cd "Moonreel-$pkgver"
+  export CARGO_HOME="$srcdir/cargo-home"
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')"
+  npm ci --cache "$srcdir/npm-cache" --no-audit --no-fund
+}
+
+build() {
+  cd "Moonreel-$pkgver"
+  export CARGO_HOME="$srcdir/cargo-home" CARGO_TARGET_DIR="$srcdir/Moonreel-$pkgver/target"
+  node scripts/fetch-engine.mjs --ani-cli "$srcdir/ani-cli-$_commit"
+  npm run tauri build -- --no-bundle -- --frozen
+}
+
+package() {
+  cd "Moonreel-$pkgver"
+  local resources="$pkgdir/usr/lib/Moonreel"
+  install -Dm755 target/release/moonreel "$pkgdir/usr/bin/moonreel"
+  local pack file size
+  for pack in engine/bundled/*/; do
+    pack=$(basename "$pack")
+    for file in ani-cli moonreel-bridge.sh pack.json; do
+      install -Dm644 "engine/bundled/$pack/$file" "$resources/engine/bundled/$pack/$file"
+    done
+  done
+  for file in third-party.json THIRD-PARTY-LICENSES.txt; do
+    install -Dm644 "src-tauri/notices/$file" "$resources/notices/$file"
+  done
+  install -Dm644 LICENSE "$resources/notices/LICENSE"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 packaging/aur/moonreel.desktop "$pkgdir/usr/share/applications/Moonreel.desktop"
+  for size in 32x32:32x32 128x128:128x128 256x256@2:128x128@2x 512x512:icon; do
+    install -Dm644 "src-tauri/icons/${size#*:}.png" "$pkgdir/usr/share/icons/hicolor/${size%:*}/apps/moonreel.png"
+  done
+}

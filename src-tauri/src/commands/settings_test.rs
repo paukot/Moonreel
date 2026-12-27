@@ -126,3 +126,80 @@ fn a_chosen_folder_is_where_new_downloads_go() {
     assert_eq!(state.settings().downloads_temp_dir, text);
     block_on(state.close());
 }
+
+/// Only an `e2e` build asks servers of the test.
+#[cfg(feature = "e2e")]
+mod pin {
+    use std::io::{ErrorKind, Read, Write};
+    use std::net::{SocketAddr, TcpListener, TcpStream};
+    use std::sync::mpsc;
+    use std::thread;
+
+    use moonreel_updates::SignedBy;
+    use moonreel_updates::testing::ThrowawayKeys;
+    use serde_json::json;
+    use tauri::async_runtime::block_on;
+
+    use crate::commands::setup;
+    use crate::engine::engine_test::{Host, fake_pack};
+    use crate::overrides::Overrides;
+    use crate::start::go_on;
+
+    fn asked_on(listener: &TcpListener) -> TcpStream {
+        let (mut stream, _) = listener.accept().unwrap();
+        assert!(stream.read(&mut [0; 4096]).unwrap() > 0);
+        stream
+    }
+
+    /// A list that is not there for the first who asks, and that keeps the second waiting: the
+    /// test gets the connection of that one.
+    fn a_list_that_is_held() -> (SocketAddr, mpsc::Receiver<()>, mpsc::Receiver<TcpStream>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let (answered, first) = mpsc::channel();
+        let (held, second) = mpsc::channel();
+        thread::spawn(move || {
+            let missing =
+                "HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+            asked_on(&listener).write_all(missing.as_bytes()).unwrap();
+            answered.send(()).unwrap();
+            held.send(asked_on(&listener)).unwrap();
+        });
+        (address, first, second)
+    }
+
+    #[test]
+    fn a_pin_that_goes_with_all_settings_looks_for_the_newest_pack_beside_the_answer() {
+        let host = Host::new();
+        let keys = ThrowawayKeys::default();
+        let (address, first, second) = a_list_that_is_held();
+        let bundled = fake_pack(&host.path("fake"), |_| {});
+        let state = host.start(&Overrides {
+            manifest: Some(address),
+            manifest_key: Some(keys.line(SignedBy::Current)),
+            ..host.overrides(Some(bundled))
+        });
+        let store = state.settings_store().unwrap();
+        block_on(store.set("engine.pinned_pack", &json!("5.2.4-e2e-1"))).unwrap();
+        block_on(state.apply_settings());
+        go_on(&state, || {});
+        block_on(setup::accept_notice(&state)).unwrap();
+        // The look of the start.
+        first.recv().unwrap();
+
+        // One page of the settings leaves the pin.
+        let page = serde_json::from_value(json!("advanced")).unwrap();
+        block_on(super::super::reset(&state, Some(page))).unwrap();
+        assert!(state.settings().engine_pinned_pack.is_some());
+
+        block_on(super::super::reset(&state, None)).unwrap();
+        assert_eq!(state.settings().engine_pinned_pack, None);
+
+        // The answer is there and the app still waits for the list.
+        let held = second.recv().unwrap();
+        held.set_nonblocking(true).unwrap();
+        let waiting = held.peek(&mut [0]).map_err(|error| error.kind());
+        assert_eq!(waiting, Err(ErrorKind::WouldBlock));
+        block_on(state.close());
+    }
+}

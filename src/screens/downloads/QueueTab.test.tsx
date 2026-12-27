@@ -199,6 +199,14 @@ it('offers what answers each failure', async () => {
   await expectAccessible();
 });
 
+it('leads from a proxy that a download cannot use to the page with that setting', async () => {
+  queueOf([downloadFixture(1, { state: 'failed', error: { code: 'downloads.proxy_unsupported', retryable: false } })]);
+
+  await userEvent.click(await screen.findByRole('link', { name: 'Open settings' }));
+
+  expect(await screen.findByRole('textbox', { name: 'Proxy' })).toBeDefined();
+});
+
 it('keeps a short file only when asked to', async () => {
   const short = { code: 'downloads.output_invalid', params: { found_s: 60, expected_s: 1440 }, retryable: false };
   const { sent } = queueOf([downloadFixture(1, { state: 'failed', error: short })]);

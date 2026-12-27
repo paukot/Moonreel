@@ -2,15 +2,30 @@
 
 ## Where things live
 
-Paths come from Tauri's path API with the bundle identifier `dev.moonreel.app`
+Paths come from Tauri's path API with the bundle identifier `dev.moonreel.client`
 ([D1](17-decisions.md)).
 
 | Kind | Linux | Windows | macOS |
 |---|---|---|---|
-| Data | `~/.local/share/dev.moonreel.app/` | `%APPDATA%\dev.moonreel.app\` | `~/Library/Application Support/dev.moonreel.app/` |
-| Cache | `~/.cache/dev.moonreel.app/` | `%LOCALAPPDATA%\dev.moonreel.app\` | `~/Library/Caches/dev.moonreel.app/` |
-| Logs | `<data>/logs/` | `<data>\logs\` | `~/Library/Logs/dev.moonreel.app/` |
+| Data | `~/.local/share/dev.moonreel.client/` | `%APPDATA%\dev.moonreel.client\` | `~/Library/Application Support/dev.moonreel.client/` |
+| Cache | `~/.cache/dev.moonreel.client/` | `%LOCALAPPDATA%\dev.moonreel.client\` | `~/Library/Caches/dev.moonreel.client/` |
+| Logs | `<data>/logs/` | `<data>\logs\` | `~/Library/Logs/dev.moonreel.client/` |
 | Downloads (default) | `$XDG_VIDEOS_DIR/Moonreel` | `%USERPROFILE%\Videos\Moonreel` | `~/Movies/Moonreel` |
+
+**Folders of an older identifier.** A build from before `dev.moonreel.client` kept its files
+under `dev.moonreel.app`, and nothing moves them. On Linux, with Moonreel not running, rename
+the three folders (under `$XDG_DATA_HOME`, `$XDG_CONFIG_HOME` and `$XDG_CACHE_HOME` where
+those are set):
+
+```sh
+mv -T ~/.local/share/dev.moonreel.app ~/.local/share/dev.moonreel.client
+mv -T ~/.config/dev.moonreel.app ~/.config/dev.moonreel.client
+mv -T ~/.cache/dev.moonreel.app ~/.cache/dev.moonreel.client
+```
+
+Where both names exist, Moonreel reads only the new one. It neither merges nor removes the
+old one, and "Delete all data" leaves it too. With `-T`, `mv` refuses a new folder that holds
+anything, where it would put the old one inside it: move the new one out of the way first.
 
 ```
 <data>/
@@ -19,13 +34,13 @@ Paths come from Tauri's path API with the bundle identifier `dev.moonreel.app`
     packs/<pack_id>/          ani-cli, moonreel-bridge.sh, pack.json
   tools/
     <tool>/<version>/         managed tools (see 11): files/ and installed.json
-    .partial/                 one that is being installed; emptied at startup
+    .partial/moonreel-…/      one that is being installed; removed at startup
   secrets.json                only when no OS keychain exists (0600)
   logs/moonreel.log.<date>    one file per day, the newest seven kept
   WebKitCache/, storage/, …   what the WebView keeps for itself (seen on Linux)
 <cache>/
   images/<2 hex>/<sha256>     posters and banners
-  scratch/                    engine scratch folder; emptied at startup
+  moonreel-scratch/           engine scratch folder; emptied at startup
   downloads-tmp/              only if the user points the temp folder here
 ```
 
@@ -33,8 +48,9 @@ Nothing is written outside these folders and the download folder, with six excep
 
 - the window-state file of `tauri-plugin-window-state` ([19](19-stack.md#rust)), which
   the plugin keeps in the app's own config folder as `.window-state.json`
-  (`~/.config/dev.moonreel.app/` on Linux). "Delete all" has to include it;
-- files saved through an OS dialog the user confirmed (library export, diagnostics);
+  (`~/.config/dev.moonreel.client/` on Linux). "Delete all" has to include it;
+- files saved through an OS dialog the user confirmed (library export, diagnostics), which
+  may not lie in a folder of Moonreel's own ([Reset and uninstall](#reset-and-uninstall));
 - the trash of the system, when the user deletes or replaces a downloaded file;
 - the control socket for external players on Linux and BSD, in
   `$XDG_RUNTIME_DIR/moonreel/` (on macOS it sits in the cache folder, and Windows uses a
@@ -466,7 +482,7 @@ through the query cache after `settings_set`.
 
 Tracker access and refresh tokens are stored through the `keyring` crate: Secret Service
 (GNOME Keyring, KWallet) on Linux, Credential Manager on Windows, Keychain on macOS.
-Service name `dev.moonreel.app`, account `tracker:<name>`, value a JSON object
+Service name `dev.moonreel.client`, account `tracker:<name>`, value a JSON object
 `{access, refresh, expires_at}`.
 
 If the keychain is unavailable (no Secret Service running, as can happen in Steam Deck's
@@ -486,7 +502,7 @@ Tokens never appear in the database, logs, events or diagnostics.
 | `shows` full detail | 6 h for `RELEASING`, 7 days otherwise | | |
 | AniList's answers for the titles of a search | 10 min, in memory | none | |
 | Home rails | 1 h (trending), 6 h (season); a new season is out of date at once | | `catalog.home_cache` in `settings`: the show IDs of each list and when it was fetched |
-| Images | No expiry | `storage.image_cache_mb` (in MiB), default 500; no single picture over 8 MiB | Least recently used. At start, files that no row names are deleted |
+| Images | No expiry | `storage.image_cache_mb` (in MiB), default 500; no single picture over 8 MiB | Least recently used. At start, pictures that no row names are deleted |
 | `skip_times` | 30 days when segments were found, 24 h when none | | |
 | `source_episodes` | 30 min fresh, shown stale while refreshing | | |
 
@@ -614,8 +630,63 @@ to what [08](08-metadata-and-trackers.md#what-is-fetched) says of flagged and un
 
 ## Reset and uninstall
 
-Settings → Advanced offers: clear image cache; clear metadata cache; reset settings;
-"Delete all Moonreel data" (database, engine, tools, caches, keychain entries; not the
-download folder), each behind a confirmation that names what will be removed. The
-uninstallers remove the program only; the data folder's location is documented in the
+Settings → Advanced offers four actions, each behind a confirmation that names what goes.
+The uninstallers remove the program only; the data folder's location is documented in the
 README.
+
+| Action | Removes | Stays |
+|---|---|---|
+| Clear image cache | Every `images` row and its file | |
+| Clear metadata cache | `shows` rows that the library, history, progress and downloads do not refer to, whatever their age; `catalog.home_cache`; `source_episodes`; `skip_times` | The rows of the library, history and downloads, the addresses of shows (`source_refs`), unmatched shows, recent searches |
+| Reset all settings | Every setting with a control, the held engine version (`engine.pinned_pack`) among them | Internal keys, so the setup does not come back |
+| Delete all Moonreel data | The data, cache and log folders, the window-state file and the configuration folder once empty, the folder of the players' sockets, unfinished downloads | The download folder with its files, files the user saved, the trash, ani-cli's history, the program |
+
+**Delete all** first makes sure that the data folder is one it may empty and can write into,
+and only then cancels every unfinished download through the queue, which removes its job
+folder. A database of a newer version, and an app whose services did not
+start, have no queue to tell: the job folders are deleted as its rows name them, each only if
+its record says it is of that job and no program holds it. Then it writes
+`delete-all.pending` into the data folder and ends the app. After the event
+loop has ended, and with it the windows, the files go and the marker last. A marker that is
+found at a start means the deletion was cut off or a file would not go: it is finished
+before any folder is made or anything opened, and the marker goes whether or not every file
+did, so that a later start cannot delete what has been made since. A marker that cannot be
+read deletes nothing. The marker is locked while the files go, so that a start in the
+meantime waits and does not run beside it.
+
+The guard (`moonreel_storage::DeleteAll`):
+
+1. Targets come from `AppPaths` alone. A setting, a row, the marker or the page can only
+   protect a folder.
+2. A folder is emptied only if it is absolute, is neither the whole disk nor the home folder
+   or above it, and is named as the system names Moonreel's (the bundle identifier, and
+   `moonreel` for the sockets). A run for testing has its own one folder instead, and
+   touches neither the configuration nor the socket folder of the system.
+3. An entry that is or holds the download folder, the temporary folder or a folder with a
+   downloaded file is left.
+4. Links are never followed.
+5. A folder that may hold what is not Moonreel's loses only what has the shape of what
+   Moonreel writes there, and a folder inside it only once it is empty. That is so for one
+   that a folder of rule 3 is or holds, for one that is itself a link (the link stays), and
+   always for the folder of the sockets:
+
+   | Folder | What goes |
+   |---|---|
+   | Data | The files whose name starts with `moonreel.db`; of a pack in `engine/packs` that has a readable `pack.json` or is still being made, its three files; in `tools`, a copy that Moonreel installed, known by its record, and a folder that one was being made in; in `logs`, the log files, whose names start with `moonreel.log.` |
+   | Cache | In `images`, the files named by the hash of an address and what is left of one being written; the sockets; `moonreel-scratch` |
+   | Logs, where the system has a place of its own for them | The log files |
+   | Sockets | The sockets that have the name of a player's, and then the folder if empty |
+
+The start, "Clear image cache" and "Remove" on the Tools page delete by the same shapes, in
+every folder: a picture or a copy of a tool goes only if it is named or recorded as Moonreel's
+(`moonreel_common::picture`, `moonreel_common::tool`). What the engine leaves in its scratch
+folder has no shape, so that folder has a name that nothing else would give one; a folder named
+`scratch` is left alone.
+
+`secrets.json` is left in such a folder, since nothing writes it yet. Whoever adds the writing
+gives the file a mark to know it by, and this rule then takes the file that has it.
+
+A file saved through a dialog must not lie in a folder that Moonreel uses for its own files, the
+data, cache, log and configuration folders, also everywhere below what such a link leads to,
+where "Delete all" would leave most files: the library export and the diagnostics bundle are
+refused there (`app.export_in_own_folder`).

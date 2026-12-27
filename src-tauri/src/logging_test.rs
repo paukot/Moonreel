@@ -5,7 +5,7 @@ use std::path::Path;
 use moonreel_storage::settings::LogLevel;
 use tempfile::TempDir;
 
-use crate::logging::Logging;
+use crate::logging::{LogEntry, Logging, entries};
 
 /// Runs `write` with a log of its own and returns the one file it made.
 fn logged(write: impl FnOnce(&Logging)) -> (String, String) {
@@ -74,4 +74,73 @@ fn a_missing_folder_is_not_fatal() {
     let (subscriber, logging) = Logging::build(&file.join("logs"), None);
     tracing::subscriber::with_default(subscriber, || tracing::error!("nowhere to go"));
     logging.stop();
+}
+
+#[test]
+fn entries_are_newest_first_with_their_following_lines() {
+    let folder = TempDir::new().unwrap();
+    let write = |name: &str, text: &str| std::fs::write(folder.path().join(name), text).unwrap();
+    write(
+        "moonreel.log.2026-02-28",
+        "2026-02-28T23:00:00.000000Z  INFO moonreel::older: not read\n",
+    );
+    write(
+        "moonreel.log.2026-03-01",
+        "2026-03-01T10:00:00.000000Z  WARN moonreel::a: first\n",
+    );
+    write(
+        "moonreel.log.2026-03-02",
+        "the end of a line that was cut\n\
+         2026-03-02T10:00:00.000000Z ERROR moonreel::b: panicked\n\
+         \x20  0: a frame\n\
+         2026-03-02T10:00:01.500000Z  INFO moonreel::c::d: started version=\"1\"\n\
+         2026-03-02T10:00:02.000000Z DEBUG moonreel::e: more\n",
+    );
+    write(
+        "something.else",
+        "2026-03-03T10:00:00.000000Z ERROR x: no\n",
+    );
+
+    let read = entries(folder.path(), LogLevel::Info);
+
+    assert_eq!(
+        read,
+        [
+            LogEntry {
+                at: 1_772_445_601,
+                level: LogLevel::Info,
+                module: "moonreel::c::d".into(),
+                text: "started version=\"1\"".into(),
+            },
+            LogEntry {
+                at: 1_772_445_600,
+                level: LogLevel::Error,
+                module: "moonreel::b".into(),
+                text: "panicked\n   0: a frame".into(),
+            },
+            LogEntry {
+                at: 1_772_359_200,
+                level: LogLevel::Warn,
+                module: "moonreel::a".into(),
+                text: "first".into(),
+            },
+        ]
+    );
+    assert_eq!(entries(folder.path(), LogLevel::Error).len(), 1);
+    assert_eq!(entries(folder.path(), LogLevel::Debug).len(), 4);
+}
+
+#[test]
+fn no_more_than_the_newest_five_hundred() {
+    let folder = TempDir::new().unwrap();
+    let lines: String = (0..600)
+        .map(|n| format!("2026-03-01T10:00:00.000000Z  INFO moonreel: {n}\n"))
+        .collect();
+    std::fs::write(folder.path().join("moonreel.log.2026-03-01"), lines).unwrap();
+
+    let read = entries(folder.path(), LogLevel::Info);
+
+    assert_eq!(read.len(), 500);
+    assert_eq!(read[0].text, "599");
+    assert_eq!(read[499].text, "100");
 }

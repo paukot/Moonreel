@@ -76,16 +76,25 @@ Moonreel is **GPL-3.0-or-later** ([D12](17-decisions.md)).
 - Every source file carries `SPDX-License-Identifier: GPL-3.0-or-later`. The bridge
   files do too; they load ani-cli's functions and are a combined work with it.
 - `LICENSE` (the GPL text) is in the repository root and inside every package.
-- The About screen shows the licence, a link to the exact source for the running version
-  (the release tag), and the third-party list.
+- The About screen shows the licence, a link to the source, and the third-party list. In a
+  published build the link leads to the exact source of the running version (the release tag),
+  and otherwise to the repository.
 - Contributions are accepted under the same licence; no contributor agreement.
 
 ### Third-party components
 
 Licences of the npm packages and Rust crates were read from the registries on 2026-12-25
 ([19](19-stack.md)); the other rows are stated from general knowledge of each project.
-**Check each against the version actually shipped** and generate the final list in
-P4 with the licence tools 19 fixes (`cargo deny`, `npm run licenses:check`).
+**Check each against the version actually shipped.** The list a built app carries is
+made by `npm run notices` (`scripts/third-party.mjs`), which every build runs: the crates
+of the target that is built (as `cargo tree` resolves them, without what only tests switch
+on), the npm packages of the interface, ani-cli, SQLite and the Rust standard library, each
+with the licence and notice files its package ships, or else the standard text of one of
+its licences, marked as such. Those of the standard library come from the toolchain that
+builds. It fails on a licence outside the list of
+[19](19-stack.md#dependencies-and-the-supply-chain) and where no text can be had. It
+writes `third-party.json`, which About shows, and `THIRD-PARTY-LICENSES.txt` for the
+packages; both go into the app with the GPL text.
 
 | Component | Licence | How Moonreel uses it | Obligation |
 |---|---|---|---|
@@ -99,6 +108,8 @@ P4 with the licence tools 19 fixes (`cargo deny`, `npm run licenses:check`).
 | clsx, tailwind-merge (MIT) and class-variance-authority (Apache-2.0) | As named | Linked | Notices in the third-party list |
 | Rust crates (sqlx, reqwest, gilrs, keyring, souvlaki, tracing and others; the list is in [19](19-stack.md#rust)) | MIT or Apache-2.0, except `libmpv2`, which is LGPL-2.1 (read from the registry on 2026-12-25), `unicode-normalization`, which is MIT or Apache-2.0 and also Unicode-3.0 for its data (read from version 0.1.26), `rfd`, under the dialog plugin, which is MIT (read from version 0.18.0), and `ksni`, under the tray, which is the Unlicense (read from version 0.3.9) | Linked | Notices, with the Unicode licence for `unicode-normalization`; LGPL-2.1 is compatible with GPL-3.0-or-later. CI refuses any licence outside the allowed list ([19](19-stack.md#dependencies-and-the-supply-chain)) |
 | SQLite | Public domain | Compiled in through sqlx | None |
+| Rust standard library, and the crates it is made of | MIT or Apache-2.0, with parts under Unicode-3.0 and BSD-2-Clause (read from the notice of toolchain 1.101.0) | Compiled in | Its notices, from `share/doc/rust` of the toolchain |
+| GStreamer plugin of Tauri (`libgsttauriasset.so`, release `gst-plugin-tauri-v0.0.2`) with the crates built into it | MIT, chosen where a crate offers more (read from that release's lock file and crates) | Put by the bundler into every `.deb` and `.rpm`, with no setting against it (read at CLI 2.13.1), and so into `moonreel-bin`. Not used: the WebView plays no media | Notices, kept in `packaging/gst-plugin-tauri.txt`; the list in the app names it on Linux, the packages without it included |
 | liblzma (xz) | 0BSD, the library part (read from `liblzma-sys` 0.4.11) | Compiled in through `liblzma` | None |
 | Lucide icons | ISC | Bundled | Notice |
 | Manrope font | SIL Open Font License 1.1 | Bundled | Ship the OFL text; do not sell the font by itself |
@@ -110,6 +121,15 @@ upstream version or distribution source package each came from and keep those so
 obtainable (a link to the pinned tag or source package, mirrored in the release if the
 origin might disappear). The build scripts record this in a `THIRD-PARTY-SOURCES.md`
 attached to each release.
+
+For the AppImage, `packaging/third-party-sources.sh` writes it from the package database of
+the build image: every bundled Debian package with its version and its source on
+`snapshot.debian.org`, which keeps every version, and by hand the few parts that are not
+Debian's: the programs and scripts that start the app, the AppImage runtime, and what is
+linked into the runtime, libfuse under the LGPL among it. Nothing is mirrored. The licence
+texts of the Debian packages are inside the image, under `usr/share/doc/<package>/copyright`,
+and those of the other parts under `usr/share/doc/appimage-parts/`
+(`packaging/appimage/licences/`, read at the versions above).
 
 ### Licence exceptions
 
@@ -241,7 +261,7 @@ Moonreel contacts nobody. Nothing else is ever contacted
 | `github.com`, `raw.githubusercontent.com`, `codeload.github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` (the last three are where GitHub redirects downloads) | Moonreel | App update check, engine manifest, pack files, tool downloads, and the newest ani-cli when the user looks for it ([12](12-updates.md#the-escape-hatch)) | That a copy of Moonreel checked for updates |
 | Other download hosts (from the signed manifest) | Moonreel | When the user installs a tool, and when a file of an engine pack cannot be had from GitHub. Packs are installed without a click unless automatic engine updates are off. Even then, a pinned pack is downloaded again when its files are missing or damaged, and a signed pack that replaces an untested one is downloaded | That a file was downloaded |
 | The mirror host, once one is compiled in | Moonreel | When the primary manifest location fails, and on every click that asks all locations: "Check now", the banner's button, "Install", and a pin taken away | Same as GitHub |
-| The user's browser → `anilist.co`, `github.com`, `myanimelist.net` | The browser | Tracker sign-in, when the user opens a show's page there, and when they look at the changes of ani-cli on GitHub. There only pages of ani-cli's own repository are opened | Whatever the user enters there, and which page was opened |
+| The user's browser → `anilist.co`, `github.com`, `myanimelist.net` | The browser | Tracker sign-in, when the user opens a show's page there, when they look at the changes of ani-cli on GitHub, and from the About page the source of their version, the form for a problem and the rules for it. On GitHub only pages of ani-cli's and of Moonreel's own repository are opened | Whatever the user enters there, and which page was opened |
 | Discord (local socket, no network from Moonreel) | Moonreel | Only when Discord presence is on | Title and episode being watched |
 
 GitHub sends release files from `release-assets.githubusercontent.com` and source archives from
@@ -282,3 +302,5 @@ Summarised with the measures in
 6. Is there any exposure from the download feature that the streaming feature does not
    have?
 7. Is a trademark search for "Moonreel" worth doing before release?
+8. Are links to `snapshot.debian.org` enough as the corresponding source of the GPL and
+   LGPL binaries inside the AppImage, or does the release have to carry the sources?

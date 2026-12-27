@@ -2,6 +2,8 @@
 
 //! The table `download_files` (docs/07-data-and-storage.md): which episodes lie on the disk.
 
+use std::path::{Path, PathBuf};
+
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use serde::{Deserialize, Serialize};
 use sqlx::sqlite::SqliteRow;
@@ -93,6 +95,28 @@ impl FromRow<'_, SqliteRow> for DownloadFile {
 }
 
 impl Database {
+    /// The folders that hold, or are about to hold, files of the user: those of the indexed
+    /// files and those the jobs write to. No deletion may touch them.
+    pub async fn download_folders(&self) -> Result<Vec<PathBuf>, StorageError> {
+        let files: Vec<String> = sqlx::query_scalar(
+            "SELECT path FROM download_files
+             UNION SELECT target_path FROM downloads WHERE target_path <> ''",
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let jobs: Vec<String> = sqlx::query_scalar("SELECT DISTINCT temp_dir FROM downloads")
+            .fetch_all(self.reader())
+            .await?;
+        let mut folders: Vec<PathBuf> = files
+            .iter()
+            .filter_map(|file| Path::new(file).parent().map(Path::to_owned))
+            .chain(jobs.into_iter().map(PathBuf::from))
+            .collect();
+        folders.sort_unstable();
+        folders.dedup();
+        Ok(folders)
+    }
+
     /// The downloaded files of a show in the order of its episodes, or with None of every show.
     /// A row that cannot be read is left out.
     pub async fn download_files(

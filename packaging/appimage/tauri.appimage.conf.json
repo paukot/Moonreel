@@ -1,0 +1,13 @@
+{
+  "bundle": {
+    "linux": {
+      "appimage": {
+        "files": {
+          "/usr/bin/mpv": "/usr/bin/mpv",
+          "/usr/share/common-licenses": "/usr/share/common-licenses",
+          "/usr/share/doc/appimage-parts": "../packaging/appimage/licences"
+        }
+      }
+    }
+  }
+}

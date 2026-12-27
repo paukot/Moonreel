@@ -6,6 +6,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import i18next from 'i18next';
 import { afterEach, expect, it, vi } from 'vitest';
+import changelog from 'virtual:changelog';
 import { pseudo, pseudoText } from '../../scripts/i18n-pseudo.mjs';
 import { installMocks, type Answers } from '../api/mocks';
 import { recentSearchesFixture } from '../api/mocks/library';
@@ -30,6 +31,8 @@ afterEach(async () => {
 
 const bootstrap = (more: object = {}) => ({
   version: '1.0.0',
+  install_kind: 'appimage',
+  repository: 'https://github.com/paukot/Moonreel',
   settings: settingsFixture,
   setup: { completed: true, notice_accepted: true, anicli_import_offered: true },
   ...more,
@@ -53,8 +56,10 @@ const SCREENS = [
   ['/settings/downloads', 'Settings'],
   ['/settings/library', 'Settings'],
   ['/settings/engine', 'Settings'],
+  ['/settings/advanced', 'Settings'],
   ['/settings/tools', 'Settings'],
   ['/settings/privacy', 'Settings'],
+  ['/settings/about', 'Settings'],
   ['/watch', 'Player'],
 ] as const;
 
@@ -131,6 +136,14 @@ const DATA = new Set([
   'objects.githubusercontent.com',
   'release-assets.githubusercontent.com',
   ...continueFixture().map((card) => card.show.title),
+  // The changelog is English, and its days are written by `Intl`.
+  ...changelog.flatMap((entry) => [
+    ...entry.intro,
+    ...entry.sections.flatMap((section) => section.points),
+    new Intl.DateTimeFormat('en-XA', { dateStyle: 'long', timeZone: 'UTC' }).format(
+      new Date(`${entry.date}T00:00:00Z`),
+    ),
+  ]),
   // What the mock's lists and history are of.
   ...[31, 32, 33, 34].map((id) => homeShowFixture(id).title),
   // The engine: its versions and the programs it uses.
@@ -196,6 +209,22 @@ it('draws every text of the player from the locale files', async () => {
   expect(untranslated()).toEqual([]);
 });
 
+it('draws every text of the storage screen from the locale files', async () => {
+  installPseudo({
+    app_bootstrap: () =>
+      bootstrap({ storage_error: { code: 'storage.corrupt', retryable: false }, backup_date: 1_790_000_000 }),
+  });
+  const user = userEvent.setup();
+  openApp('/');
+  await screen.findByRole('button', { name: /^\[Réštóré/ });
+  expect(untranslated()).toEqual([]);
+
+  await user.click(screen.getByRole('button', { name: /^\[Réštóré/ }));
+  await screen.findByRole('dialog');
+
+  expect(untranslated()).toEqual([]);
+});
+
 it('draws every text of the setup from the locale files', async () => {
   let record = { completed: false, notice_accepted: false, anicli_import_offered: false };
   installPseudo({
@@ -243,6 +272,8 @@ it.each(SCREENS)('draws every text at %s from the locale files', async (path) =>
   if (path !== '/watch') await screen.findByRole('alert');
   if (path === '/settings/engine') await screen.findByText(enginePacksFixture.packs[1].id);
   if (path === '/settings/tools') await screen.findByText('/usr/bin/mpv');
+  // The list and the button of the licence arrive after the page.
+  if (path === '/settings/about') await screen.findByRole('button', { name: /^\[.*\b3\b/ });
   expect(untranslated()).toEqual([]);
 });
 
@@ -302,6 +333,8 @@ it('gives the host its texts once the language is known', async () => {
     'host.dialog.ffmpeg': 'Choose the ffmpeg program',
     'host.dialog.curl_impersonate': 'Choose the curl-impersonate program',
     'host.dialog.folder': 'Choose a folder',
+    'host.dialog.diagnostics': 'Save diagnostics',
+    'host.dialog.zip_file': 'Zip archive',
     'host.media.episode': expect.stringContaining('{{episode}}') as string,
     'host.mpv.skip_intro': expect.stringContaining('{{key}}') as string,
     'host.mpv.skip_outro': expect.stringContaining('{{key}}') as string,

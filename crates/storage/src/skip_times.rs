@@ -48,6 +48,14 @@ impl Database {
         Ok(row.and_then(|(text, at)| Some((serde_json::from_str(&text).ok()?, at))))
     }
 
+    /// Every answer, to be asked for again when an episode is next played.
+    pub async fn delete_skip_times(&self) -> Result<(), StorageError> {
+        sqlx::query("DELETE FROM skip_times")
+            .execute(self.writer()?)
+            .await?;
+        Ok(())
+    }
+
     pub async fn put_skip_times(
         &self,
         id: MalId,

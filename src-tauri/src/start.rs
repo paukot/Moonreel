@@ -3,9 +3,17 @@
 //! for it. Moonreel itself contacts nobody before the notice is accepted, and a queue of downloads
 //! waits for the end of the first-run setup (docs/02, First-run setup).
 
+use std::time::Duration;
+
+use moonreel_common::time::unix_now;
+
 use crate::commands::setup;
 use crate::state::AppState;
 use crate::updates;
+
+/// How often the wall clock is read for the end of `debug`: a timer does not count the time the
+/// computer slept.
+const LOOK_AGAIN: Duration = Duration::from_secs(60);
 
 /// `described`: the lists show something else, because AniList has described shows of theirs.
 pub fn go_on(state: &AppState, described: impl Fn() + Send + 'static) {
@@ -36,6 +44,23 @@ pub fn begin_queue(state: &AppState) {
         && (setup::record(state).completed || state.storage_error().is_some())
     {
         downloads.begin();
+    }
+}
+
+/// The log level `debug` writes searches and titles, so it goes back to `info` a day after it
+/// was chosen, also across restarts (docs/10, Logs).
+pub async fn keep_debug_bounded(state: &AppState) {
+    let mut look = tokio::time::interval(LOOK_AGAIN);
+    loop {
+        look.tick().await;
+        let Ok(store) = state.settings_store() else {
+            return;
+        };
+        match store.end_debug_if_due(unix_now()).await {
+            Ok(true) => state.apply_settings().await,
+            Ok(false) => {}
+            Err(error) => tracing::warn!(%error, "the log level could not be set back"),
+        }
     }
 }
 

@@ -595,6 +595,14 @@ impl Database {
         Ok(true)
     }
 
+    /// Every episode list, to be asked for again. The addresses of the shows stay.
+    pub async fn delete_all_source_episodes(&self) -> Result<(), StorageError> {
+        sqlx::query("DELETE FROM source_episodes")
+            .execute(self.writer()?)
+            .await?;
+        Ok(())
+    }
+
     /// For lists that turned out to be wrong.
     pub async fn delete_source_episodes(
         &self,

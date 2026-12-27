@@ -59,6 +59,41 @@ fn show(id: AnilistId) -> ShowData {
     }
 }
 
+#[tokio::test]
+async fn every_stored_title_and_search_is_known_to_the_diagnostics_export() {
+    let (_folder, database) = database().await;
+    database.put_show(&show(AnilistId(7)), 100).await.unwrap();
+    database.remember_search("tower of god", 100).await.unwrap();
+    // As the source calls a show, which a line may hold too.
+    let source = SourceShow {
+        source_ref: SourceRef {
+            provider: "made-up".into(),
+            kind: SourceRefKind::Bridge {
+                token: "sourceshow77".into(),
+            },
+        },
+        title: "Lighthouse".into(),
+        anilist_id: Some(AnilistId(7)),
+        local_id: None,
+        mal_id: None,
+    };
+    database.remember_shows(&[source], 100).await.unwrap();
+
+    let words = database.private_words().await.unwrap();
+
+    assert_eq!(words.searches, vec!["tower of god".to_owned()]);
+    for (id, title) in [
+        (7, "Tou no Hi"),
+        (7, "Lighthouse"),
+        (7, "The Lighthouse"),
+        (8, "Tou no Yoru"),
+        (7, "sourceshow77"),
+    ] {
+        let found = (Some(AnilistId(id)), title.to_owned());
+        assert!(words.titles.contains(&found), "{title}");
+    }
+}
+
 /// What a list carries of the same show.
 fn listed(id: AnilistId) -> ShowData {
     ShowData {

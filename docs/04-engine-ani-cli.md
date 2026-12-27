@@ -35,7 +35,7 @@ one. Neither mode has run on macOS or Windows.
 | **Provider** | The site the script currently scrapes (`miruro` in 5.2.4). A provider switch upstream invalidates every stored source reference. |
 | **Source ref** | The value the engine needs to address one show (see [03](03-architecture.md#core-types-cratescommon)). |
 | **Runtime** | The POSIX shell and text tools the script runs in. |
-| **Scratch folder** | A private folder under the cache directory used as ani-cli's history folder and for capture files. Cleared at startup. |
+| **Scratch folder** | A private folder under the cache directory, `moonreel-scratch`, used as ani-cli's history folder and for capture files. Cleared at startup. |
 
 ## The engine pack
 

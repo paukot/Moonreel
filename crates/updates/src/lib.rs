@@ -34,6 +34,11 @@ pub use status::{EnginePack, EnginePacks, Fetched, NeedsApp, PackOffer, PackStat
 pub use verify::{Keys, SignedBy, SignedList};
 pub use version::AppVersion;
 
+/// Whether this build is one the project publishes: it is made with `MOONREEL_PUBLISH=1`.
+pub fn is_published_build() -> bool {
+    option_env!("MOONREEL_PUBLISH") == Some("1")
+}
+
 #[cfg(test)]
 #[path = "key_file_test.rs"]
 mod key_file_test;

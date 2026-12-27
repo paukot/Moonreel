@@ -11,7 +11,7 @@ and must be checked when the manifest is first written; they are marked **check*
 
 | Platform | Tier | Shipped as | WebView | In-window player phase |
 |---|---|---|---|---|
-| Linux x86-64 (glibc 2.35+) | 1 | AppImage, `.deb`, `.rpm`, AUR | WebKitGTK 4.1 (bundled in the AppImage, system for packages) | 6b |
+| Linux x86-64 (glibc 2.36+) | 1 | AppImage, `.deb`, `.rpm`, AUR | WebKitGTK 4.1 (bundled in the AppImage, system for packages) | 6b |
 | Windows 10 21H2+ and 11, x64 | 1 | NSIS installer, portable zip | WebView2 (bootstrapper embedded in the installer) | 6a |
 | macOS 12+, Apple Silicon and Intel | 1 | Universal `.dmg` | WKWebView | 6c |
 | Steam Deck (SteamOS 3) | 1, as a named target of the Linux build | AppImage | bundled | 6b |
@@ -47,7 +47,8 @@ For each tool, in this order; the first that passes the version check wins:
 1. The path set by the user in settings.
 2. The system: `PATH`, then the known places in the table below.
 3. Moonreel's managed copy in `<data>/tools/<tool>/<version>/files/`.
-4. A copy bundled inside the app (AppImage: the `mpv` executable).
+4. A copy bundled inside the app: the `mpv` executable of the AppImage, `usr/bin/mpv` in the
+   image. It comes after the Flatpak too, and its path is never saved as a setting.
 
 System copies come before managed ones ([G11](17-decisions.md)) so that a tool the user
 keeps up to date is the one used. `libmpv` for the in-window player is not discovered
@@ -71,10 +72,10 @@ Known places:
 | curl-impersonate | The names ani-cli 5.2.4 looks for: `curl_firefox135`, `curl_chrome136`, `curl_chrome116`, `curl_ff117` |
 
 On Linux, `vlc` and `syncplay` are looked for on `PATH` under those names. VLC is asked its
-version; Syncplay is not, as asking it can open its window. The Flatpak mpv is the last place
-mpv is looked for, or the only one while `players.mpv_flatpak` is on, and is asked by `flatpak run io.mpv.Mpv --version`, with `XDG_DATA_HOME` and
-`FLATPAK_USER_DIR` where they are set: a user installation moved by one of them is not found
-without it.
+version; Syncplay is not, as asking it can open its window. The Flatpak mpv is looked for where
+no other is found, before the AppImage's own, or alone while `players.mpv_flatpak` is on, and is
+asked by `flatpak run io.mpv.Mpv --version`, with `XDG_DATA_HOME` and `FLATPAK_USER_DIR` where
+they are set: a user installation moved by one of them is not found without it.
 
 A macOS app started from Finder does not inherit the shell's `PATH`, so the known places
 matter there.
@@ -108,15 +109,19 @@ fails to start, and at app start.
 1. The signed engine manifest ([12](12-updates.md#the-manifest)) lists, per tool, OS and
    architecture: version, URLs, SHA-256, size, archive type, what of the archive is kept, its
    unpacked size, and the name and path of each program inside.
-2. Moonreel downloads to `<data>/tools/.partial/`, verifies the SHA-256 while it downloads,
+2. Moonreel downloads to a folder `<data>/tools/.partial/moonreel-…/`, verifies the SHA-256 while it downloads,
    unpacks there, marks files executable (Unix) and runs the version check of every program it
    needs. Only then `installed.json` is written beside the files and the folder is renamed to
    `<data>/tools/<tool>/<version>/`. A folder without that record is never used.
 3. A failed checksum deletes the file and tries the next URL.
 4. The copy installed last is the one in use. Older ones, and what was not finished, are deleted
-   at the next start: a download may still run with them.
+   at the next start: a download may still run with them. Only what Moonreel made is deleted, a
+   copy with its record or a folder of `.partial` with its prefix. Anything else under
+   `tools` stays.
 5. Nothing is installed system-wide, nothing needs administrator rights, and "Remove" on
-   the Tools page deletes the folder. yt-dlp and ffmpeg are not removed while downloads run,
+   the Tools page deletes the copies Moonreel installed. Their records are renamed to
+   `removed.json` first, so that a copy whose files cannot all go is still known at the next
+   start. yt-dlp and ffmpeg are not removed while downloads run,
    or wait in a queue that is not paused.
 6. A build without manifest keys trusts no list ([12](12-updates.md#keys)): it says that it
    cannot install tools, and shows the package command and "Choose a file…".
@@ -175,23 +180,53 @@ Flatpak is asked for (`players.mpv_flatpak`) and not there.
 
 ## Packages
 
-### Linux
+### Linux packages
 
 | Package | Built by | Updated by | Notes |
 |---|---|---|---|
-| AppImage | CI, on the oldest supported Ubuntu LTS runner (glibc baseline) | The in-app updater | Self-contained for playback: carries WebKitGTK, libmpv and an `mpv` executable with their libraries. Downloads still need yt-dlp and ffmpeg (managed). |
-| `.deb` | CI | The user (`apt`); the app only announces new versions | Depends: `libwebkit2gtk-4.1-0`, `libgtk-3-0`, `libmpv2`, `curl`. Recommends: `mpv`, `yt-dlp`, `ffmpeg`. |
-| `.rpm` | CI | The user | Requires: `webkit2gtk4.1`, `gtk3`, `mpv-libs`, `curl`. Recommends: `mpv`, `yt-dlp`, `ffmpeg`. |
-| AUR `moonreel` | PKGBUILD building from the release tag | AUR helper | depends: `webkit2gtk-4.1 gtk3 mpv curl`; optdepends: `yt-dlp`, `ffmpeg`, `syncplay`, `vlc`; makedepends: `rust nodejs npm` |
-| AUR `moonreel-bin` | PKGBUILD repackaging the release `.deb` | AUR helper | Same run-time dependencies |
+| AppImage | `packaging/build-linux.sh`, in the build image | The in-app updater | Carries what playback needs on a desktop: WebKitGTK and an `mpv` executable with their libraries, but for those named below, and libmpv from the in-window player phase on. Downloads still need yt-dlp and ffmpeg (managed). |
+| `.deb` | The same | The user (`apt`); the app only announces new versions | Depends: `libwebkit2gtk-4.1-0`, `libgtk-3-0`, `curl`, `libc6 (>= 2.36)`, and `libmpv2` from the in-window player phase on. Recommends: `mpv`, `yt-dlp`, `ffmpeg`, `xdg-utils`. |
+| `.rpm` | The same | The user | Requires the libraries of WebKitGTK 4.1 and GTK 3 by their sonames, `curl` and glibc 2.36 (`mpv-libs` with the in-window player). Recommends the same as the `.deb`. |
+| AUR `moonreel` | `packaging/aur/moonreel`, from the release tag | AUR helper | depends: `webkit2gtk-4.1 gtk3 mpv curl`; optdepends: `yt-dlp`, `ffmpeg`, `syncplay`, `vlc`; makedepends: `cargo nodejs npm` |
+| AUR `moonreel-bin` | `packaging/aur/moonreel-bin`, from the release `.deb` | AUR helper | Same run-time dependencies |
+
+**Building them.** `packaging/build-linux.sh <work folder> [<commit>]` deletes and makes anew
+what it keeps in the work folder, so it takes only a new or empty one, or one an earlier run
+left its mark in, and none that is in the repository or holds it. It clones the commit, builds
+the image of `packaging/Containerfile` with Podman, without root, and leaves the AppImage, the
+`.deb`, the `.rpm`, `SHA256SUMS` and `THIRD-PARTY-SOURCES.md` in `<work folder>/out`, after the
+checks of `packaging/{appimage,deb,rpm}/verify.sh`. The one of the AppImage refuses a library
+that something in it is linked with and that is neither inside nor in
+`packaging/appimage/system-libraries.txt`. The AUR packages are built on an Arch
+system and checked by `packaging/aur/verify.sh`. The upstream script is a `source` entry of the
+AUR package, at the commit and checksum of `engine/manifest/bundled.json`
+(`scripts/packaging.test.mjs` holds the two together).
+
+**Build image.** Debian 12, so glibc 2.36 is the oldest a package runs on. Ubuntu 22.04 has mpv
+0.34.1, below the minimum. Debian 12 has 0.35.1 and its FFmpeg gets security fixes, while the
+fixes of Ubuntu 24.04 for FFmpeg and mpv were seen only under Ubuntu Pro. The price (read on
+2026-12-27): Debian 12's WebKitGTK has had no security support since April 2026 (DSA-6232-1),
+and the AppImage carries it. Its WebView shows only the app's own pages under a strict CSP;
+pictures from AniList are the outside input it decodes. Look at the choice again before 1.0.
+The other packages use the system's WebKitGTK.
+
+**What the AppImage leaves to the system** is listed in
+`packaging/appimage/system-libraries.txt`. The app needs what every desktop has, the C library,
+OpenGL, EGL, DRM, ALSA, fontconfig and X11 among them. Its `mpv` needs these too, and does not
+start where one is missing: JACK (`libjack.so.0`), PipeWire (`libpipewire-0.3.so.0`), libusb
+(`libusb-1.0.so.0`), GMP (`libgmp.so.10`), VA-API (`libva.so.2` with its `drm`, `wayland` and
+`x11` libraries) and VDPAU (`libvdpau.so.1`). The last two are left out on purpose: they look
+for the video drivers where the distribution that built them has them. The system also needs
+`sh`, `sed`, `grep` and `curl`, and FUSE to mount the image (without it,
+`APPIMAGE_EXTRACT_AND_RUN=1`).
 
 On Linux the tray icon ([G16](17-decisions.md)) speaks the StatusNotifierItem protocol itself
-(Tauri's `linux-ksni`), so the app loads no appindicator library. The Tauri bundler still
-names the appindicator library as a dependency of the packages it makes whenever the tray
-feature is on, and stops a build that lacks its development package. So it stays in the
-dependencies of each package (**check** the package name per distribution) and in the build
-packages (`libayatana-appindicator3-dev`). A desktop without a tray, such as GNOME without
-an extension, shows no icon.
+(Tauri's `linux-ksni`), so no package depends on an appindicator library. The Tauri bundler
+would add one, and stop a build that lacks its development package, if it saw the tray
+feature. It reads Tauri's features in `Cargo.toml`, and reads none from a dependency that is
+inherited from the workspace, as this one is (read at CLI 2.13.1; the built packages name
+none). A `tauri` dependency written out in `src-tauri/Cargo.toml` would bring it back. A
+desktop without a tray, such as GNOME without an extension, shows no icon.
 
 - Bundling `mpv` and its libraries into the AppImage is done at build time from the build
   image's packages with the AppImage tooling Tauri uses; the size cost (tens of MB) is
@@ -266,7 +301,7 @@ builds cleanly on FreeBSD is spike S14.
 | | |
 |---|---|
 | Toolchain | Rust (pinned in `rust-toolchain.toml`), Node 26 (pinned in `.nvmrc`), npm. Versions: [19](19-stack.md#toolchain) |
-| Linux build packages | Debian family: `libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libayatana-appindicator3-dev librsvg2-dev libudev-dev pkg-config`, plus `libmpv-dev`. `libssl-dev` from Tauri's usual list is left out: no crate links OpenSSL ([19](19-stack.md#dependencies-and-the-supply-chain)) |
+| Linux build packages | Debian family: `libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev librsvg2-dev libudev-dev pkg-config`, plus `libmpv-dev` once the in-window player links it. `libssl-dev` from Tauri's usual list is left out: no crate links OpenSSL ([19](19-stack.md#dependencies-and-the-supply-chain)) |
 | Windows build needs | MSVC build tools, WebView2 (present on CI runners), the libmpv development files fetched by a build script by checksum |
 | macOS build needs | Xcode command-line tools, both Rust targets, libmpv for both architectures |
 | C code for TLS | `aws-lc-sys` compiles AWS-LC ([19](19-stack.md#rust)); see the next table |
@@ -307,7 +342,7 @@ feature of its own: every build takes what `engine/bundled/` holds
 ([G12](17-decisions.md)).
 
 CI (public GitHub Actions) builds every package on tags and runs the checks in
-[15](15-testing.md#ci). The app updater's signing key is a CI secret; the engine
+[15](15-testing.md#ci); the Linux ones are built as [above](#linux-packages). The app updater's signing key is a CI secret; the engine
 manifest key never touches CI ([12](12-updates.md#keys)).
 
 ## Install kinds

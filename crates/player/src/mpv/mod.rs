@@ -19,6 +19,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use moonreel_common::host_text;
+use moonreel_common::paths::player_socket;
 use moonreel_storage::SegmentKind;
 use moonreel_storage::settings::{Backend, SettingsStore};
 use moonreel_tools::discovery::{Discovery, FLATPAK_MPV, Tool, ToolState};
@@ -232,7 +233,7 @@ impl Mpv {
             .map_err(not_private)?;
         // A name of its own for each: an mpv that ends slowly removes its socket late.
         let number = self.sockets_made.fetch_add(1, Ordering::Relaxed);
-        let socket = Socket(folder.join(format!("mpv-{}-{number}.sock", std::process::id())));
+        let socket = Socket(folder.join(player_socket(std::process::id(), number)));
         // Left by an earlier Moonreel that had the same process number.
         let _ = tokio::fs::remove_file(&socket.0).await;
 

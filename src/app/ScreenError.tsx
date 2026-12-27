@@ -6,13 +6,15 @@ import { commands } from '../api/commands';
 import { toIpcError } from '../api/ipc';
 import { ScreenHeading } from '../components/ScreenHeading';
 import { Button } from '../components/ui/Button';
+import { ReportError } from '../features/diagnostics/ReportError';
 import { errorText } from './errorText';
 
 /** What a screen shows in its own place when it failed, so that the rest stays usable. */
 export function ScreenError() {
   const { t } = useTranslation(['common', 'errors']);
   const error = useRouteError();
-  const { title, body } = errorText(toIpcError(error));
+  const failure = toIpcError(error);
+  const { title, body } = errorText(failure);
 
   useEffect(() => {
     commands.app_log('error', `screen failed: ${String(error)}`).catch(() => undefined);
@@ -22,7 +24,10 @@ export function ScreenError() {
     <div role="alert" className="flex max-w-prose flex-col items-start gap-4">
       <ScreenHeading>{title}</ScreenHeading>
       <p className="text-text-secondary">{body}</p>
-      <Button onClick={() => window.location.reload()}>{t('reload')}</Button>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={() => window.location.reload()}>{t('reload')}</Button>
+        <ReportError code={failure.code} />
+      </div>
     </div>
   );
 }

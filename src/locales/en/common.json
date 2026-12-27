@@ -44,7 +44,9 @@
       "yt_dlp": "Choose the yt-dlp program",
       "ffmpeg": "Choose the ffmpeg program",
       "curl_impersonate": "Choose the curl-impersonate program",
-      "folder": "Choose a folder"
+      "folder": "Choose a folder",
+      "diagnostics": "Save diagnostics",
+      "zip_file": "Zip archive"
     }
   },
   "retry": "Retry",
@@ -72,5 +74,33 @@
     "custom": "Custom player",
     "unknown": "Unknown player"
   },
-  "open_tools": "Open Tools"
+  "open_tools": "Open Tools",
+  "diagnostics": {
+    "open": "Export diagnostics",
+    "title": "Export diagnostics",
+    "holds": "A zip file for a report of a problem: facts about this computer and Moonreel, the engine, the programs found, the settings, the downloads and the last two log files.",
+    "safety": "This file contains no passwords or sign-in tokens. It may contain show titles from the log. Look through it before sharing.",
+    "remove_titles": "Remove show titles",
+    "export": "Export",
+    "saved": "Diagnostics saved."
+  },
+  "storage": {
+    "copy_kept": "A copy from before the update is kept beside your data: {{name}}",
+    "backup_from": "A backup from {{date}} exists.",
+    "restore": "Restore backup",
+    "restore_title": "Restore the backup?",
+    "restore_body": "Moonreel goes back to its data as it was on {{date}}. What was added after that is not in it. The damaged database is kept beside your data. Moonreel restarts.",
+    "fresh": "Start fresh",
+    "fresh_title": "Start with an empty database?",
+    "fresh_body": "Your library, history and settings start empty, and the setup comes back. Downloaded files stay on disk and are no longer listed. The damaged database is kept beside your data. Moonreel restarts.",
+    "quit": "Quit"
+  },
+  "whats_new": {
+    "none": "No changes are listed yet.",
+    "earlier": "Earlier changes",
+    "release": "{{version}} ({{date}})",
+    "new": "New",
+    "improved": "Improved",
+    "fixed": "Fixed"
+  }
 }

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Moonreel
+Comment=A desktop client for ani-cli
+Exec=moonreel
+Icon=moonreel
+Terminal=false
+Categories=AudioVideo;Video;
+StartupWMClass=moonreel

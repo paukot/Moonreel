@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Keeps Moonreel's own skills and its pinned third-party skills available to coding
 // agents, and proves that the pinned ones are byte for byte what was reviewed.
 //

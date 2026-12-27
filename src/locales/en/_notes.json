@@ -40,5 +40,10 @@
   "engine.untested.stopped": "{{step}} is one of engine.steps, {{reason}} the heading of an error message.",
   "engine.packs.use_name": "Read by screen readers. {{pack}} is the name of a package, such as 5.2.4-a-1. The same for the other names of packages.",
   "engine.untested.explain": "The words in <strong> are bold. The name ani-cli and the command stay as they are.",
-  "notices.untested.chip": "In the top bar while an unchecked engine is in use. Keep it short."
+  "notices.untested.chip": "In the top bar while an unchecked engine is in use. Keep it short.",
+  "common.whats_new.release": "Heading of one version in \"What's new\". {{version}} is a number such as 1.2.0, {{date}} a day written out.",
+  "settings.about.third_party.package": "A piece of software and its version, both names that are never translated.",
+  "settings.about.third_party.text_of": "Title of the dialog with a licence text. {{name}} is the software with its version.",
+  "settings.about.third_party.button": "Name that screen readers read for the button that shows {{licence}}. It has to contain those words. {{licence}} is an SPDX expression, never translated, and {{name}} the software with its version.",
+  "settings.about.source_code": "Button that opens the repository, where the build is not of a published version."
 }

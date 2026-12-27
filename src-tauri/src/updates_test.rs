@@ -70,8 +70,10 @@ mod e2e {
     use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
     use crate::commands::app::bootstrap;
-    use crate::commands::engine::{accept_untested, check_updates, fetch_untested, packs, search};
-    use crate::commands::setup;
+    use crate::commands::engine::{
+        accept_untested, check_updates, fetch_untested, packs, search, use_pack,
+    };
+    use crate::commands::{settings, setup};
     use crate::engine::engine_test::{Host, fake_pack, fake_pack_of, scripts};
     use crate::overrides::Overrides;
     use crate::updates::begin;
@@ -334,6 +336,92 @@ mod e2e {
         block_on(state.updates().unwrap().check(Asked::Banner)).unwrap();
         assert_eq!(state.engine_status().pack, first);
         block_on(state.close());
+    }
+
+    /// The same files, but the script of the pack is kept waiting for a word of the test.
+    struct Held {
+        files: Files,
+        until: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+    }
+
+    impl Respond for Held {
+        fn respond(&self, request: &Request) -> ResponseTemplate {
+            let answer = self.files.respond(request);
+            if request.url.path().ends_with("/ani-cli")
+                && let Some(until) = self.until.lock().unwrap().take()
+            {
+                until.recv().unwrap();
+            }
+            answer
+        }
+    }
+
+    /// A "Use" that is still downloading while all settings are reset writes its pin after the
+    /// reset. The reset is the later word, so no pin is left.
+    fn a_reset_while_a_pack_is_put_to_use(pinned_before: Option<&str>) {
+        let host = Host::new();
+        let keys = ThrowawayKeys::default();
+        let server = block_on(MockServer::start());
+        let (script, bridge) = scripts("e2e");
+        let script = format!("{script}\n# newer\n");
+        let entry = pack(
+            NEW,
+            &server.uri(),
+            script.as_bytes(),
+            Some(bridge.as_bytes()),
+        );
+        let (asked, mut requests) = mpsc::unbounded_channel();
+        let (go, until) = std::sync::mpsc::channel();
+        let files = Files {
+            signed: keys.sign(SignedBy::Current, &list(1, &[entry])),
+            script,
+            bridge,
+            asked,
+        };
+        let held = Held {
+            files,
+            until: Mutex::new(Some(until)),
+        };
+        block_on(Mock::given(any()).respond_with(held).mount(&server));
+        let bundled = fake_pack(&host.path("fake"), |_| {});
+        let state = host.start(&Overrides {
+            manifest: Some(*server.address()),
+            manifest_key: Some(keys.line(SignedBy::Current)),
+            ..host.overrides(Some(bundled))
+        });
+        let store = state.settings_store().unwrap();
+        if let Some(pin) = pinned_before {
+            block_on(store.set("engine.pinned_pack", &json!(pin))).unwrap();
+            block_on(state.apply_settings());
+        }
+        block_on(setup::accept_notice(&state)).unwrap();
+        block_on(state.updates().unwrap().refresh_list()).unwrap();
+        assert_eq!(requests.blocking_recv().unwrap(), "/engine-manifest.signed");
+
+        std::thread::scope(|scope| {
+            let change = scope.spawn(|| block_on(use_pack(&state, Some(NEW))));
+            let file = requests.blocking_recv().unwrap();
+            assert_eq!(file, format!("/{NEW}/ani-cli"));
+            block_on(settings::reset(&state, None)).unwrap();
+            go.send(()).unwrap();
+            change.join().unwrap().unwrap();
+        });
+        // The look that follows once the pin is gone.
+        while requests.blocking_recv().unwrap() != "/engine-manifest.signed" {}
+        assert_eq!(store.current().engine_pinned_pack, None);
+        block_on(state.close());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_reset_takes_the_pin_of_a_change_under_way_with_the_pin_it_found() {
+        a_reset_while_a_pack_is_put_to_use(Some("5.2.4-e2e-1"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_reset_takes_the_pin_of_a_change_under_way_when_none_was_set() {
+        a_reset_while_a_pack_is_put_to_use(None);
     }
 
     #[test]

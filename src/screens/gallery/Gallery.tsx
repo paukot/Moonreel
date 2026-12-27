@@ -38,6 +38,7 @@ import { showToast } from '../../components/ui/toasts';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { ListRow } from '../../components/ui/ListRow';
 import { ScoreDatesDialog } from '../../components/ScoreDatesDialog';
+import { WhatsNew } from '../../components/WhatsNew';
 import { WatchlistButton } from '../../components/WatchlistButton';
 import { WrongShowDialog } from '../../components/WrongShowDialog';
 import art from './art.svg';
@@ -553,6 +554,17 @@ export function Gallery() {
 
       <Section name="Score and dates dialog">
         <ScoreDates title={data.title} />
+      </Section>
+
+      <Section name="What's new">
+        <WhatsNew
+          entries={Array.from({ length: set === 'worst' ? 40 : 2 }, (_, at) => ({
+            version: `0.${40 - at}.0`,
+            date: '2027-03-01',
+            intro: [data.sentence],
+            sections: [{ kind: 'new' as const, points: [data.label, data.episodeTitle] }],
+          }))}
+        />
       </Section>
 
       <Section name="Search field">

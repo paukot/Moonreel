@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber};
+use moonreel_common::paths::AppPaths;
 use moonreel_storage::settings::SettingsDefaults;
 use moonreel_storage::{LibraryEntry, LibraryPatch, LibraryStatus};
 use serde_json::json;
@@ -10,6 +11,7 @@ use tauri::async_runtime::block_on;
 use tempfile::TempDir;
 
 use super::{LibraryFilter, RemoveOptions};
+use crate::folders::Folders;
 use crate::logging::Logging;
 use crate::overrides::Overrides;
 use crate::state::AppState;
@@ -30,6 +32,21 @@ fn open(folder: &Path) -> AppState {
     // Never the history of the one who runs the tests.
     state.start_history(folder.join("ani-hsts"));
     state
+}
+
+/// Moonreel's folders below `root`.
+fn folders(root: &Path) -> Folders {
+    let data = root.join("data");
+    Folders {
+        paths: AppPaths::new(
+            data.clone(),
+            root.join("cache"),
+            data.join("logs"),
+            root.join("videos"),
+        ),
+        home: None,
+        identifier: "dev.moonreel.client".into(),
+    }
 }
 
 fn episodes(numbers: &[&str]) -> Vec<EpisodeNumber> {
@@ -189,7 +206,13 @@ fn a_library_written_to_a_file_is_read_into_another_one() {
     block_on(super::set_watched(&from, SHOW, &episodes(&["1"]), true)).unwrap();
     let file = folder.path().join("library.json");
 
-    let written = block_on(super::export(&from, file.clone())).unwrap();
+    let own = folders(folder.path());
+    let inside = own.paths.data().join("library.json");
+    let refused = block_on(super::export(&from, &own, inside.clone())).unwrap_err();
+    assert_eq!(refused.code, "app.export_in_own_folder");
+    assert!(!inside.exists());
+
+    let written = block_on(super::export(&from, &own, file.clone())).unwrap();
     assert_eq!((written.shows, written.history), (1, 0));
     assert_eq!(written.file, file.display().to_string());
 

@@ -183,7 +183,7 @@ the app itself stopped, such as a search replaced by a newer one.
 |---|---|---|---|
 | `storage.newer_schema` | | This data was written by a newer Moonreel. | [Open download page]; app is read-only |
 | `storage.migration_failed` | `backup`, if a copy was made | Moonreel could not update its data. Your previous data was kept. | [Export diagnostics]; the backup file is named |
-| `storage.corrupt` | | Moonreel's database is damaged. | [Restore backup], [Start fresh] (the damaged file is kept beside it) |
+| `storage.corrupt` | | Moonreel's database is damaged. | [Restore backup], [Start fresh], [Export diagnostics] ([Damaged data](#damaged-data)) |
 | `storage.io` | | Could not read or write Moonreel's data. | Free-space and permission hints |
 | `library.import_invalid` | | That file is not a Moonreel library export. | None |
 | `library.import_newer` | | That file is from a newer Moonreel. Update Moonreel to import it. | None |
@@ -192,6 +192,8 @@ the app itself stopped, such as a search replaced by a newer one.
 | `library.anicli_unreadable` | `path` | Could not read ani-cli's history at {path}. | Retry |
 | `app.setting_invalid` | `key` | That value is not allowed. | Inline, next to the control |
 | `app.internal` | | Something went wrong inside Moonreel. | [Export diagnostics] |
+| `app.export_failed` | `path` | Could not write {path}. Choose another place. | Choose another place |
+| `app.export_in_own_folder` | `path` | {path} is inside a folder that Moonreel uses for its own files. Choose another place. | Choose another place |
 
 ## Crashes
 
@@ -205,6 +207,27 @@ the app itself stopped, such as a search replaced by a newer one.
 No crash reports are sent anywhere. The user can export diagnostics and attach them to an
 issue by hand.
 
+## Damaged data
+
+With `storage.migration_failed` or `storage.corrupt` there is nothing of the app to show:
+the whole window says what happened, with the heading under the focus, and offers to
+[export diagnostics](#diagnostics-bundle) and to quit. `storage.newer_schema` and
+`storage.io` keep the app, with a banner.
+
+Only `storage.corrupt` offers two ways out, each asked about first and each ending in a
+restart. The commands refuse every other state.
+
+- **Restore backup** is there when `moonreel.db.bak-<n>` is, with `n` no higher than the
+  newest schema the app knows; the newest one is taken, and its date is shown.
+  `app_bootstrap` carries it as `backup_date`.
+- **Start fresh** removes the database, so that the next start makes a new one.
+
+Both first copy the database, with its `-wal`, `-shm` and `-journal` files, to
+`moonreel.db.damaged-<unix time>` beside it, and take nothing away when that fails. A
+step that is cut off leaves the damaged database, and with it this screen, or the restored
+one; never no database. Damage that SQLite finds only later, in a page it had not read at
+start, does not lead here.
+
 ## Logs
 
 - Files: `<logs>/moonreel.log.YYYY-MM-DD`, one per day (UTC), the newest seven kept
@@ -212,34 +235,53 @@ issue by hand.
 - Each line: UTC time, level, module, message, key-value fields.
 - Always logged at `info`: app start with version and OS; every engine operation with
   pack, mode, outcome code and duration; every subprocess start, with queries and titles
-  in its arguments replaced by `<query>` and `<title>`; back end selection;
+  in its arguments replaced by `<query>` and `<title>` (the source's ID of a show counts as
+  a title); back end selection;
   download state changes; sync runs with counts; update checks.
+- At `debug` a query or a title in a program's arguments is written in full, inside a mark
+  (`⟨query:…⟩`, `⟨title:…⟩`) by which the diagnostics bundle finds it again. Where the
+  script's own words go into an error's `detail`, the query is `<query>` at every level.
 - Never logged: tokens, the Kitsu password, full stream URLs (only scheme, host and first
   path segment), search queries at `info` level (they are logged at `debug` only), file
   paths outside Moonreel's own folders (the home directory prefix is replaced by `~`).
-- Settings → Advanced has a log viewer: the newest 500 lines with a level filter and
-  Copy.
+- Settings → Advanced has a log viewer: the newest 500 entries of today's file and the one
+  before, with a level filter and Copy. A line without a time belongs to the entry before.
 
 ## Diagnostics bundle
 
-`app_export_diagnostics()` writes `moonreel-diagnostics-<date>.zip` to a place the user
-picks. Contents:
+`app_export_diagnostics(removeTitles)` asks where, writes
+`moonreel-diagnostics-<date>.zip` there and answers `false` when the dialog was closed. The
+file is meant to be attached to a public report, so nothing in it may be private. Contents:
 
 | File | Content |
 |---|---|
-| `summary.txt` | App version, install kind, OS and version, WebView version, display server, GPU renderer string, locale |
-| `engine.json` | Packs, active pack, mode, runtime paths and versions, last 100 health rows |
-| `tools.json` | Each tool: found or not, path (home shortened), version, managed or system |
-| `players.json` | Each back end: available, reason, version |
-| `settings.json` | All settings except paths under the home folder (shortened) and `trackers.mal_client_id` (replaced by "set" or "empty") |
-| `downloads.json` | Job states and error codes; no titles |
-| `trackers.json` | Per tracker: connected or not, queue length, last error code; no user names |
-| `logs/` | Today's and the previous day's log file |
+| `summary.txt` | App version, build, install kind, OS, architecture, WebView version, display server, language setting and system locale, state and version of the data. The graphics card is not read yet |
+| `engine.json` | Status, packs, list date and last check error, banner, last 100 health rows without the hashed show key |
+| `tools.json` | Each tool as `setup_status` has it: found or not, version, path, origin |
+| `players.json` | Each back end: available, reason, version, path |
+| `settings.json` | Every setting. Switches and numbers as they are; text only where it is one of a fixed set. A proxy is its scheme and whether it has a sign-in, a program its file name, a folder "default", "under the home folder" or "elsewhere", arguments and a custom command their number, client IDs "set" or "empty" |
+| `downloads.json` | Queue, and per job state, tool, quality, sizes, attempts and error code; no show, no episode, no folder |
+| `trackers.json` | Empty until a tracker can be connected; then, per tracker: connected or not, queue length, last error code; no user names |
+| `logs/` | The two newest log files, at most the last 2 MB of each |
+
+Each file is written from a struct with named fields, so a field added elsewhere does not
+reach it by itself. Without a usable database `settings.json` holds the defaults, which are in
+force then. The bundle still has the summary and the
+logs; what could not be read says `{"unavailable": "<code>"}`.
+
+Every log line loses, in this order: the queries and, with the box ticked, the titles and
+show IDs that a line marks; the server, user and password of a proxy from the settings or the
+environment, and what follows `Bearer`, `token=`, `sig=` and the like; the rest of every
+URL and the home folder; the name of every server but Moonreel's own and this machine;
+every path outside the system's program folders and Moonreel's own; every stored search
+and, with the box ticked, every stored title and source ID of a show in the database.
 
 Before saving, the dialog shows the file list and says: "This file contains no passwords
 or sign-in tokens. It may contain show titles from the log. Look through it before
-sharing." A checkbox "Remove show titles" replaces titles in the logs with their AniList
-IDs.
+sharing." A checkbox "Remove show titles", ticked to begin with, replaces the titles and IDs
+of a show with `<show 1>`, `<show 2>` and so on, numbered anew in every export, so that one
+can still see which lines are about the same show and not which show it is. A title of no
+known show becomes `<title>`.
 
 ## Reporting a problem
 

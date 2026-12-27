@@ -1,10 +1,10 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Moonreel",
-  "identifier": "dev.moonreel.app",
+  "identifier": "dev.moonreel.client",
   "build": {
     "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run build && npm run notices",
     "devUrl": "http://127.0.0.1:5183",
     "frontendDist": "../dist"
   },
@@ -42,7 +42,9 @@
   "bundle": {
     "active": true,
     "resources": {
-      "../engine/bundled": "engine/bundled"
+      "../engine/bundled": "engine/bundled",
+      "notices": "notices",
+      "../LICENSE": "notices/LICENSE"
     },
     "icon": [
       "icons/32x32.png",
@@ -51,6 +53,27 @@
       "icons/icon.png",
       "icons/icon.ico",
       "icons/icon.icns"
-    ]
+    ],
+    "publisher": "Moonreel",
+    "homepage": "https://github.com/paukot/Moonreel",
+    "category": "Video",
+    "shortDescription": "A desktop client for ani-cli",
+    "longDescription": "Search, watch, keep a watchlist and download, without a terminal.",
+    "linux": {
+      "deb": {
+        "depends": ["curl", "libc6 (>= 2.36)"],
+        "recommends": ["mpv", "yt-dlp", "ffmpeg", "xdg-utils"],
+        "files": {
+          "/usr/share/doc/moonreel/copyright": "../LICENSE"
+        }
+      },
+      "rpm": {
+        "depends": ["curl", "libc.so.6(GLIBC_2.36)(64bit)"],
+        "recommends": ["mpv", "yt-dlp", "ffmpeg", "xdg-utils"],
+        "files": {
+          "/usr/share/licenses/moonreel/LICENSE": "../LICENSE"
+        }
+      }
+    }
   }
 }

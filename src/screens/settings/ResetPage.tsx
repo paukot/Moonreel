@@ -18,6 +18,7 @@ function useLoses(page: Page): boolean {
   // Where downloads go and what they are called: the page cannot tell the defaults apart.
   if (page === 'downloads') return true;
   if (page === 'engine') return settings['engine.curl_impersonate_path'] !== '';
+  if (page === 'advanced') return settings['network.proxy'] !== '';
   return (
     page === 'players' &&
     (settings['players.mpv_extra_args'].length > 0 ||
@@ -27,7 +28,12 @@ function useLoses(page: Page): boolean {
 }
 
 /** What is lost, on the pages that ask. */
-const LOST = { players: 'reset.players', downloads: 'reset.downloads', engine: 'reset.engine' } as const;
+const LOST = {
+  players: 'reset.players',
+  downloads: 'reset.downloads',
+  engine: 'reset.engine',
+  advanced: 'reset.advanced',
+} as const;
 const asks = (page: Page): page is keyof typeof LOST => page in LOST;
 
 export function ResetPage({ page, onReset }: { page: Page; onReset: () => void }) {

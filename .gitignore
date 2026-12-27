@@ -38,6 +38,10 @@ GEMINI.md
 /engine/bundled/*
 !/engine/bundled/.gitkeep
 
+# Written by `npm run notices`, which a build of the app runs. A bundled resource too.
+/src-tauri/notices/*
+!/src-tauri/notices/.gitkeep
+
 # Written by `npm run i18n:pseudo`.
 /src/locales/en-XA/
 

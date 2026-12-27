@@ -101,9 +101,9 @@ fn the_same_version_can_be_installed_over_itself() {
 fn what_was_not_finished_goes_at_the_start() {
     let (_data, folder, store) = store();
     install(&store, "1.0", "one");
-    // As a crash leaves them: a download, and a copy whose record is missing.
-    fs::create_dir_all(folder.join(".partial/left")).unwrap();
-    fs::create_dir_all(folder.join("yt-dlp/2.0/files")).unwrap();
+    // As a crash leaves it.
+    std::mem::forget(store.stage().unwrap());
+    assert_eq!(names(&folder.join(".partial")).len(), 1);
     assert_eq!(version(&store).unwrap(), "1.0");
 
     store.clean_up();
@@ -204,4 +204,34 @@ fn a_link_among_the_copies_is_neither_followed_nor_emptied() {
     store.clean_up();
 
     assert_eq!(names(&outside), ["files", "installed.json"]);
+}
+
+/// The data folder can be a link to a folder with other things in it.
+#[test]
+fn only_what_moonreel_has_installed_is_deleted() {
+    let (_data, folder, store) = store();
+    install(&store, "1.0", "one");
+    install(&store, "2.0", "two");
+    let mine = [
+        "yt-dlp/bin/yt-dlp",
+        "yt-dlp/notes/kept",
+        ".partial/mine/file",
+        ".partial/.tmpAbc123/file",
+    ];
+    for file in mine.map(|file| folder.join(file)) {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "the user's").unwrap();
+    }
+    let gone = || -> Vec<&str> {
+        mine.into_iter()
+            .filter(|file| !folder.join(file).exists())
+            .collect()
+    };
+
+    store.clean_up();
+    assert_eq!(gone(), Vec::<&str>::new(), "after the start");
+    assert!(!folder.join("yt-dlp/1.0").exists());
+    store.remove(TOOL).unwrap();
+    assert_eq!(gone(), Vec::<&str>::new(), "after removing the tool");
+    assert!(!folder.join("yt-dlp/2.0").exists());
 }

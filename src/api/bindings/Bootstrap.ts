@@ -2,6 +2,7 @@
 import type { CommandError } from "./CommandError";
 import type { EngineStatus } from "./EngineStatus";
 import type { HealthBanner } from "./HealthBanner";
+import type { InstallKind } from "./InstallKind";
 import type { ProjectMessage } from "./ProjectMessage";
 import type { Settings } from "./Settings";
 import type { SetupRecord } from "./SetupRecord";
@@ -9,7 +10,15 @@ import type { SetupRecord } from "./SetupRecord";
 /**
  * What the shell needs before it can draw anything.
  */
-export type Bootstrap = { version: string, settings: Settings, 
+export type Bootstrap = { version: string, install_kind: InstallKind, 
+/**
+ * Where the source is, without a slash at its end.
+ */
+repository: string, 
+/**
+ * Built to be published, so that its version has a tag in the repository.
+ */
+published: boolean, settings: Settings, 
 /**
  * Without a pack it says only why.
  */
@@ -25,4 +34,8 @@ messages: Array<ProjectMessage>, setup: SetupRecord,
 /**
  * Set when the data cannot be read, or can be read but not changed.
  */
-storage_error?: CommandError, };
+storage_error?: CommandError, 
+/**
+ * When the backup was made that can take the place of a damaged database.
+ */
+backup_date?: number, };

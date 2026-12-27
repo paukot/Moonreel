@@ -3,12 +3,14 @@
 use std::path::Path;
 
 use moonreel_storage::settings::{SettingsDefaults, Theme};
+use moonreel_storage::{restore_backup, start_fresh};
 use serde_json::json;
 use tauri::async_runtime::block_on;
 use tempfile::TempDir;
 
 use crate::commands::app::bootstrap;
 use crate::logging::Logging;
+use crate::reset::replace_damaged;
 use crate::state::AppState;
 
 fn open(folder: &Path) -> AppState {
@@ -47,4 +49,52 @@ fn without_a_database_the_page_gets_the_defaults_and_the_reason() {
     assert_eq!(answer["storage_error"]["code"], "storage.corrupt");
     let error = state.settings_store().err().unwrap();
     assert_eq!(error.code, "storage.corrupt");
+}
+
+#[test]
+fn a_damaged_database_is_replaced_once_and_only_then() {
+    let folder = TempDir::new().unwrap();
+    let file = folder.path().join("moonreel.db");
+    std::fs::write(&file, "rubbish ".repeat(200)).unwrap();
+    std::fs::write(folder.path().join("moonreel.db.bak-1"), "a backup").unwrap();
+    let state = open(folder.path());
+
+    let answer = serde_json::to_value(bootstrap(&state)).unwrap();
+    assert!(answer["backup_date"].as_i64().is_some_and(|date| date > 0));
+
+    block_on(replace_damaged(&state, start_fresh)).unwrap();
+    assert!(!file.exists());
+    let refused = block_on(replace_damaged(&state, start_fresh)).unwrap_err();
+    assert_eq!(refused.code, "app.internal");
+}
+
+#[test]
+fn a_database_that_works_is_never_replaced() {
+    let folder = TempDir::new().unwrap();
+    let state = open(folder.path());
+
+    let refused = block_on(replace_damaged(&state, start_fresh)).unwrap_err();
+
+    assert_eq!(refused.code, "app.internal");
+    assert!(folder.path().join("moonreel.db").exists());
+    assert_eq!(
+        serde_json::to_value(bootstrap(&state))
+            .unwrap()
+            .get("backup_date"),
+        None
+    );
+    block_on(state.close());
+}
+
+#[test]
+fn a_replacement_that_failed_can_be_tried_again() {
+    let folder = TempDir::new().unwrap();
+    std::fs::write(folder.path().join("moonreel.db"), "rubbish ".repeat(200)).unwrap();
+    let state = open(folder.path());
+
+    // There is no backup.
+    let failed = block_on(replace_damaged(&state, restore_backup)).unwrap_err();
+    assert_eq!(failed.code, "storage.io");
+
+    block_on(replace_damaged(&state, start_fresh)).unwrap();
 }

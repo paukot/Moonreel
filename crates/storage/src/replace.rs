@@ -12,7 +12,7 @@ const LINKS_FOLLOWED: u8 = 40;
 /// Writes `content` to a file beside `file` and renames that over it, so that a failed write
 /// leaves what was there. A symbolic link is followed and stays a link. A file that is there
 /// keeps its permissions; a new one is the user's alone.
-pub(crate) fn write_replacing(file: &Path, content: &[u8]) -> io::Result<()> {
+pub fn write_replacing(file: &Path, content: &[u8]) -> io::Result<()> {
     let file = behind_links(file)?;
     let folder = match file.parent() {
         Some(folder) if !folder.as_os_str().is_empty() => folder,
@@ -36,7 +36,7 @@ pub(crate) fn write_replacing(file: &Path, content: &[u8]) -> io::Result<()> {
 
 /// The file a path leads to, also one that is not there yet: a rename over a link would
 /// replace the link.
-fn behind_links(path: &Path) -> io::Result<PathBuf> {
+pub(crate) fn behind_links(path: &Path) -> io::Result<PathBuf> {
     let mut path = path.to_owned();
     for _ in 0..LINKS_FOLLOWED {
         let is_link = std::fs::symlink_metadata(&path).is_ok_and(|found| found.is_symlink());

@@ -9,18 +9,15 @@ use std::fs::{self, File};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use moonreel_common::names::{is_folder_name, is_inner_path};
+use moonreel_common::names::is_folder_name;
 use moonreel_common::time::unix_now;
+use moonreel_common::tool::{self, FILES, PARTIAL, RECORD, STAGED, STAGING_PREFIX};
+pub use moonreel_common::tool::{Program, Record};
 use serde::{Deserialize, Serialize};
 use tempfile::TempDir;
 use ts_rs::TS;
 
 use crate::discovery::Tool;
-
-const FILES: &str = "files";
-const RECORD: &str = "installed.json";
-/// No name of a tool, and beside them so that a finished copy is only renamed.
-const PARTIAL: &str = ".partial";
 
 /// What Moonreel can install.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -60,25 +57,6 @@ impl ManagedTool {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Program {
-    pub name: String,
-    /// Below `files`, with `/`.
-    pub path: String,
-}
-
-/// `installed.json`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Record {
-    pub version: String,
-    /// Of the file that was downloaded.
-    pub sha256: String,
-    pub bin: Vec<Program>,
-    /// In Unix seconds. The newest copy is the one in use.
-    #[serde(default)]
-    pub installed_at: i64,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Installed {
     pub record: Record,
@@ -92,11 +70,8 @@ impl Installed {
     }
 
     fn read(folder: PathBuf) -> Option<Self> {
-        let record: Record = serde_json::from_slice(&fs::read(folder.join(RECORD)).ok()?).ok()?;
-        let is_inside = |program: &Program| is_inner_path(&program.path);
-        let is_whole =
-            folder.file_name() == Some(record.version.as_ref()) && record.bin.iter().all(is_inside);
-        is_whole.then_some(Self { record, folder })
+        let record = Record::read(&folder)?;
+        Some(Self { record, folder })
     }
 }
 
@@ -123,7 +98,7 @@ impl Staged {
     }
 
     fn new_copy(&self) -> PathBuf {
-        self.0.path().join("new")
+        self.0.path().join(STAGED)
     }
 }
 
@@ -162,7 +137,10 @@ impl Store {
     pub fn stage(&self) -> io::Result<Staged> {
         let folder = self.0.join(PARTIAL);
         fs::create_dir_all(&folder)?;
-        let staged = Staged(TempDir::new_in(folder)?);
+        let staging = tempfile::Builder::new()
+            .prefix(STAGING_PREFIX)
+            .tempdir_in(folder)?;
+        let staged = Staged(staging);
         fs::create_dir_all(staged.files())?;
         Ok(staged)
     }
@@ -208,20 +186,20 @@ impl Store {
         // The one in use last: if an older one cannot go, nothing changes.
         used.sort_by_key(|copy| copy.record.installed_at);
         for copy in used {
-            gone(fs::remove_file(copy.folder.join(RECORD))).map_err(RemoveError::StillThere)?;
+            tool::retire(&copy.folder).map_err(RemoveError::StillThere)?;
         }
         let mut result = Ok(());
         for copy in &copies {
-            let removed = gone(fs::remove_dir_all(copy));
-            result = result.and(removed.map_err(RemoveError::FilesLeft));
+            result = result.and(tool::delete(copy).map_err(RemoveError::FilesLeft));
         }
         result
     }
 
     /// At the start, when nothing runs yet: deletes what was not finished and every copy that is
-    /// not in use.
+    /// not in use. Only what Moonreel made: anything else stays.
     pub fn clean_up(&self) {
-        let mut useless = vec![self.0.join(PARTIAL)];
+        let partial = self.0.join(PARTIAL);
+        let mut useless = tool::staging(&partial);
         for tool in ManagedTool::ALL {
             let used = self.installed(tool).map(|copy| copy.folder);
             useless.extend(
@@ -231,31 +209,16 @@ impl Store {
             );
         }
         for folder in useless {
-            if let Err(error) = gone(fs::remove_dir_all(&folder)) {
+            if let Err(error) = tool::delete(&folder) {
                 tracing::warn!(%error, "an old copy of a tool could not be deleted");
             }
         }
+        // Stays while anything is in it.
+        let _ = fs::remove_dir(partial);
     }
 
-    /// The one place that names what is read, replaced and deleted: real folders directly below
-    /// that of the tool. A link would lead out of it.
+    /// The one place that names what is read, replaced and deleted.
     fn copies(&self, tool: ManagedTool) -> Vec<PathBuf> {
-        let folder = self.0.join(tool.name());
-        let Ok(entries) = fs::read_dir(&folder) else {
-            return Vec::new();
-        };
-        entries
-            .flatten()
-            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-            .filter(|entry| entry.file_name().to_str().is_some_and(is_folder_name))
-            .map(|entry| entry.path())
-            .collect()
-    }
-}
-
-fn gone(result: io::Result<()>) -> io::Result<()> {
-    match result {
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-        result => result,
+        tool::copies(&self.0.join(tool.name()))
     }
 }

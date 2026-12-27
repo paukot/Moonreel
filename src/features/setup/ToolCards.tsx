@@ -342,6 +342,7 @@ const ORIGINS = {
   system: 'setup:tools.origin.system',
   flatpak: 'setup:tools.origin.flatpak',
   managed: 'setup:tools.origin.managed',
+  bundled: 'setup:tools.origin.bundled',
 } as const satisfies Record<ToolOrigin, string>;
 
 /** Where it is from, and what of it is not used. */

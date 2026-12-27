@@ -95,7 +95,7 @@ Workspace dependencies. Crate versions are written as `major.minor`.
 | `keyring` | 4.2 | trackers | Fixed | The default feature set: Keychain on macOS, Credential Manager on Windows, Secret Service on Linux. 4.x has no per-platform switches; if spike S15 ([appendix B](appendix-b-open-spikes.md)) shows another Linux store is needed, the crate is replaced |
 | `process-wrap` | 11.1 | tools (the runner `engine` uses), player, downloads | Fixed | Features `tokio1`, `process-group`, `job-object`, `kill-on-drop`, `creation-flags`. A timeout calls `kill()` on the wrapped child, which kills the process group on Linux and macOS and the job on Windows. Dropping the child kills the whole job on Windows but only the group leader on Unix, so timeout and shutdown paths call `kill()` themselves. Replaces `command-group`, which has had no release since 2023 |
 | `which` | 8.0 | tools | Fixed | Finding programs on `PATH` |
-| `zip`, `tar`, `flate2`, `liblzma` | 9.10, 0.4, 1.1, 0.4 | tools, with its feature `managed` | Default, **checked** | Unpacking managed tools, entry by entry ([11](11-platforms-and-packaging.md#managed-installs)); their own functions that unpack everything are never called. `zip` with `default-features = false` and `deflate-flate2`, the only method the pinned archives need: its default set pulls in bzip2, whose licence is not on the allowed list. `tar` without its extended attributes. `liblzma` replaces `xz2` (no release since 2022); with `static` it compiles its own copy of the C library. Not below `zip` 9.0.5 and `tar` 0.4.46, which fixed what a crafted archive could do. 7z is needed as well if spike S3 keeps the Git for Windows portable build, which is a self-extracting 7-Zip archive ([11](11-platforms-and-packaging.md)), or if the pinned mpv build for Windows is one: then add `sevenz-rust2` 0.30 in P5 |
+| `zip`, `tar`, `flate2`, `liblzma` | 9.10, 0.4, 1.1, 0.4 | tools, with its feature `managed`; `zip` also the host | Default, **checked** | The host writes the diagnostics bundle with `zip`. Unpacking managed tools, entry by entry ([11](11-platforms-and-packaging.md#managed-installs)); their own functions that unpack everything are never called. `zip` with `default-features = false` and `deflate-flate2`, the only method the pinned archives need: its default set pulls in bzip2, whose licence is not on the allowed list. `tar` without its extended attributes. `liblzma` replaces `xz2` (no release since 2022); with `static` it compiles its own copy of the C library. Not below `zip` 9.0.5 and `tar` 0.4.46, which fixed what a crafted archive could do. 7z is needed as well if spike S3 keeps the Git for Windows portable build, which is a self-extracting 7-Zip archive ([11](11-platforms-and-packaging.md)), or if the pinned mpv build for Windows is one: then add `sevenz-rust2` 0.30 in P5 |
 | `libmpv2` | 7.0 | player | Fixed | Feature `render` for the in-window back end. The crate links libmpv at build time and bundles nothing: every build machine needs the libmpv link library, and a missing library at run time is prevented by packaging, not by the start-up check. LGPL-2.1, compatible with GPL-3.0-or-later. The only crate that needs `unsafe` at its edge |
 | `souvlaki` | 0.9 | player | Fixed | OS media keys and now-playing data. `default-features = false`, feature `use_zbus`, the D-Bus library the single-instance plugin already brings |
 | `zbus` | 5.19 | player and host, on Linux | Default, **checked** | Asking for the session bus before `souvlaki` is started, and in the host whether something shows tray icons, and logind or the portal to keep the computer awake. `default-features = false`, features `async-io` and `blocking-api`. Its `tokio` feature must stay off for the whole build: `souvlaki` runs zbus on a thread of its own with no Tokio runtime |
@@ -209,7 +209,8 @@ Each is run once, after the last edit, for the areas the change touched.
 | `src/locales/` | `npm run i18n:check` |
 | `DESIGN.md` | `npm run design:lint`, `npm run design:check`, `npm run design:contrast` ([18](18-design-workflow.md)) |
 | `skills/` or `skills-lock.json` | `npm run skills:check` |
-| A dependency | `cargo deny check`, `npm run licenses:check` |
+| A dependency | `cargo deny check`, `npm run licenses:check`, `npm run notices` |
+| A new source file | `npm run spdx:check`: the licence line of [13](13-legal-and-distribution.md#licence) |
 
 ## Dependencies and the supply chain
 
@@ -223,10 +224,23 @@ Each is run once, after the last edit, for the areas the change touched.
   ([13](13-legal-and-distribution.md#licence-exceptions)). Anything else stops the build
   until 13 has an answer. The npm check is the project's own `scripts/licenses-check.mjs`,
   with named exceptions; `deny.toml` skips Moonreel's own unpublished crates.
+  The two judge declarations only. The texts that have to travel with a built app are
+  collected by `scripts/third-party.mjs` (`npm run notices`,
+  [13](13-legal-and-distribution.md#third-party-components)).
+- **What the Linux packages are made with.** The build image pins its base by digest, and
+  Node and rustup by checksum (`packaging/Containerfile`); its system packages are those of
+  Debian 12 at most a day before the build (`--cache-ttl`). Tauri's bundler downloads `AppRun`, `linuxdeploy`, the AppImage
+  plugin of `linuxdeploy` and the AppImage runtime without checking them, the plugin from a
+  release that moves. `packaging/appimage/fetch-tools.sh` puts them there first, by
+  checksum, and refuses any other file afterwards. Its list belongs to the locked version of
+  `@tauri-apps/cli`: whoever upgrades that looks at it.
 - **One TLS stack.** `cargo-deny` bans `openssl-sys` and `native-tls`. `deny.toml` lists
   the five shipped targets, so crates for other platforms are not checked.
 - **Sources.** Crates come from crates.io only; no Git dependencies.
 - **Advisories.** `cargo deny check advisories` and `npm audit --omit=dev` run in CI.
+  An exception stands in `deny.toml` with its reason, and the check fails once nothing
+  needs it any more. There is one: `zbus` 5 (RUSTSEC-2026-0724), until `ksni`, `souvlaki`
+  and the Tauri plugins for notifications and the single instance take version 6.
 - **Updates.** Dependabot opens grouped weekly pull requests for cargo, npm and GitHub
   Actions. The Rust toolchain is bumped by hand.
 - **CI.** Actions are pinned by commit, each job states its `permissions`, and the

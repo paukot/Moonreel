@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import type { Licences } from '../bindings/Licences';
+import type { LogEntry } from '../bindings/LogEntry';
 import type { Page } from '../bindings/Page';
 import type { Settings } from '../bindings/Settings';
 
@@ -94,13 +96,45 @@ function pageOf(key: keyof Settings): string {
   const [prefix] = key.split('.');
   if (key.startsWith('playback.embedded_')) return 'players';
   if (prefix === 'ui' || prefix === 'search') return 'general';
+  if (prefix === 'network' || prefix === 'storage') return 'advanced';
   return prefix ?? '';
 }
 
 /** As `settings_reset`: one page, or all of them, without what only the host changes. */
 export function resetPage(settings: Settings, page?: Page): Settings {
   const keys = (Object.keys(settings) as (keyof Settings)[]).filter(
-    (key) => (!page || pageOf(key) === page) && key !== 'playback.embedded_disabled_reason',
+    // The held version of the engine goes only with every page.
+    (key) =>
+      (!page || (pageOf(key) === page && key !== 'engine.pinned_pack')) && key !== 'playback.embedded_disabled_reason',
   );
   return { ...settings, ...Object.fromEntries(keys.map((key) => [key, settingsFixture[key]])) };
 }
+
+/** As `app_licences` answers. */
+export const licencesFixture: Licences = {
+  packages: [
+    { name: 'ani-cli', version: '5.2.4', licence: 'GPL-3.0-or-later', texts: [0] },
+    { name: 'react', version: '19.3.1', licence: 'MIT', texts: [1] },
+    { name: 'serde', version: '1.0.229', licence: 'MIT OR Apache-2.0', texts: [1, 2] },
+  ],
+  texts: ['GNU GENERAL PUBLIC LICENSE\nVersion 3\n', 'MIT License\n', 'Apache License\nVersion 2.0\n'],
+  licence: 'GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007\n',
+};
+
+/** As `app_read_log` answers, the newest first. */
+export const logFixture: LogEntry[] = [
+  {
+    at: 1_798_380_002,
+    level: 'debug',
+    module: 'moonreel_tools::process',
+    text: 'program="ani-cli" args=["⟨query:an example⟩"]',
+  },
+  { at: 1_798_380_001, level: 'warn', module: 'moonreel_catalog::images', text: 'a picture could not be kept' },
+  { at: 1_798_380_000, level: 'info', module: 'moonreel_desktop_lib', text: 'Moonreel started version="0.1.0"' },
+  {
+    at: 1_798_293_600,
+    level: 'error',
+    module: 'moonreel_desktop_lib::logging',
+    text: 'panicked message="no message"\n   0: std::backtrace',
+  },
+];

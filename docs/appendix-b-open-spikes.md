@@ -456,6 +456,28 @@ including a Steam Deck; resulting size; hardware decoding still works.
 **If it fails:** the AppImage offers a managed mpv download instead (a build must then be
 found and pinned), or relies on Flatpak mpv on the Deck.
 
+### Result: 2026-12-27, passes on Linux, the Steam Deck not tried
+
+The AppImage built in the Debian 12 image, with mpv 0.35.1 and its FFmpeg. A test clip
+(H.264 and AAC) served as the file to play. An older distribution than the build image is
+not possible: its glibc 2.36 is the floor.
+
+| Point | Answer |
+|---|---|
+| Newer distributions | Debian 13, Ubuntu 24.04 and Fedora 45 (containers with a desktop's libraries) and CachyOS: no library missing, mpv starts and plays the clip |
+| Size | 155 MiB, 496 MB unpacked. What only mpv needs is 114 libraries, about 155 MB unpacked and 52 MB compressed on their own |
+| Hardware decoding | AMD graphics, `--hwdec=vaapi-copy`: works with the system's `libva` |
+| The same with the build image's `libva` inside | `vaapiInitialize` fails and mpv decodes in software. So `libva` and `libvdpau` are left out |
+| Mounting and drawing | The image mounts through FUSE, and `--vo=gpu` draws the clip with the system's Mesa on a virtual display |
+| Sound | `--ao=pipewire` lists the PipeWire, PulseAudio and ALSA devices |
+| What the AppImage's start script exports | All of it is taken out again of what a player gets |
+| What a bare system must have | For mpv also JACK, PipeWire, libusb, GMP, `libva` and `libvdpau`, which the containers had installed. On Debian 13, `libgpg-error0` and `libcom-err2` too |
+| The app itself | With a virtual display and no network: it starts, installs the bundled pack and reaches "engine ready", and WebKit's processes run from the image |
+
+Not tested: a Steam Deck, Intel and NVIDIA graphics, a real window or sound output, and the
+running app finding the mpv of the image (the lookup is covered by the tests of
+`crates/tools`).
+
 ## S20. Unsigned macOS build
 
 **Confirm:** an ad-hoc signed universal app opens after the documented Gatekeeper steps

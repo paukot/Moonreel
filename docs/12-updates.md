@@ -90,8 +90,11 @@ fills the field, and the text of the GitHub release, with the version's entry in
   tagged release, and the version with its date from then on: `## 0.1.0 (2027-03-01)`.
 - An entry is an optional sentence or two, then short points under `### New`, `### Improved` and
   `### Fixed`, about ten in all. Only what a user notices is listed. Headings, paragraphs and
-  points are all the file uses, so no Markdown renderer is needed: a script turns it into data
-  at build time and fails on anything else.
+  points are all the file uses, so no Markdown renderer is needed: `scripts/changelog.mjs` turns
+  it into data at build time and fails, with the number of the line, on anything else. It refuses
+  links, HTML, emphasis, code, tables, numbered and nested lists, other headings, a section
+  without a point, an entry without text and entries out of order. A point goes on in lines
+  indented by two spaces. Text under the title, before the first entry, is not shown.
 - The page shows the newest entry open and the older ones folded.
 - At about 1 KB for each version the file stays small. If it ever reaches 200 KB, the entries
   of old major versions move to a file of their own that is not built in.
@@ -376,7 +379,9 @@ instead of `urls`:
 
 `npm run engine:fetch` downloads the script, compares size and SHA-256 of both files and
 writes the pack folder to `engine/bundled/<id>/`, which Git ignores. `crates/engine` compiles
-the same file in as the build-time list that a `bundled` pack is checked against.
+the same file in as the build-time list that a `bundled` pack is checked against. With
+`--ani-cli <file>` it takes that file or fails, and reaches nothing: for a package whose build
+fetches its own sources, such as the AUR's ([11](11-platforms-and-packaging.md#linux-packages)).
 
 ## The escape hatch
 

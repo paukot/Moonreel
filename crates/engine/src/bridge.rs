@@ -27,6 +27,15 @@ pub enum BridgeFailure {
     Error(EngineError),
 }
 
+impl BridgeFailure {
+    fn without_query(self, query: &str) -> Self {
+        match self {
+            Self::Error(error) => Self::Error(error.without_query(query)),
+            other => other,
+        }
+    }
+}
+
 /// What the user is told.
 impl From<BridgeFailure> for EngineError {
     fn from(failure: BridgeFailure) -> Self {
@@ -80,7 +89,8 @@ impl Bridge {
             return Ok(Vec::new());
         }
         let args = vec![Arg::Query(query.into()), mode_arg(mode)];
-        match self.run(Operation::Search, args, mode, cancel).await? {
+        let ran = self.run(Operation::Search, args, mode, cancel).await;
+        match ran.map_err(|failure| failure.without_query(query))? {
             Some(text) => Ok(bridge_parser::search(&text, &self.pack.info.provider)?),
             None => Ok(Vec::new()),
         }
@@ -92,7 +102,8 @@ impl Bridge {
         mode: Mode,
         cancel: &CancellationToken,
     ) -> Result<Vec<EpisodeNumber>, BridgeFailure> {
-        let args = vec![Arg::plain(token), mode_arg(mode)];
+        // The source's ID of a show names it as a title does, and is logged as one.
+        let args = vec![Arg::Title(token.into()), mode_arg(mode)];
         match self.run(Operation::Episodes, args, mode, cancel).await? {
             Some(text) => Ok(bridge_parser::episodes(&text)?),
             None => Ok(Vec::new()),
@@ -116,7 +127,11 @@ impl Bridge {
                 return Err(EngineError::InvalidEpisode.into());
             }
         }
-        let args = vec![Arg::plain(token), Arg::plain(&episode.0), mode_arg(mode)];
+        let args = vec![
+            Arg::Title(token.into()),
+            Arg::plain(&episode.0),
+            mode_arg(mode),
+        ];
         let mut links = match self.run(Operation::Resolve, args, mode, cancel).await? {
             Some(text) => bridge_parser::links(&text)?,
             None => Vec::new(),
