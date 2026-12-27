@@ -159,7 +159,8 @@
       "add": "Add field",
       "program": "Program",
       "field": "Argument {{number}}",
-      "remove": "Remove field {{number}}",
+      "remove_program": "Remove the program",
+      "remove": "Remove argument {{number}}",
       "refused": "The first field has to name a program that can be run."
     },
     "keys": {

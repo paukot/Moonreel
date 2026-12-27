@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What "Clear…" forgets (docs/07, Rules the schema cannot express).
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ButtonHTMLAttributes } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ClearScope } from '../../api/bindings/ClearScope';
 import { commands } from '../../api/commands';
@@ -29,7 +29,12 @@ const SHOWN = [
   ['history_recent_searches'],
 ];
 
-export function ClearDialog() {
+export function ClearDialog({
+  trigger,
+}: {
+  /** What ties the button to words beside it, where it stands in a row of the settings. */
+  trigger?: ButtonHTMLAttributes<HTMLButtonElement>;
+}) {
   const { t } = useTranslation(['history', 'common', 'errors']);
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -55,7 +60,7 @@ export function ClearDialog() {
         // The mildest one is offered each time.
         if (next) setScope('events');
       }}
-      trigger={<Button>{t('clear')}</Button>}
+      trigger={<Button {...trigger}>{t('clear')}</Button>}
       title={t('dialog.title')}
       busy={clear.isPending}
       actions={

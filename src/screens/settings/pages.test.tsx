@@ -286,7 +286,8 @@ it.each([
   ['Enter', (user: ReturnType<typeof userEvent.setup>) => user.keyboard('x{Enter}')],
   [
     'the removal of a field',
-    (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Remove field 1' })),
+    (user: ReturnType<typeof userEvent.setup>) =>
+      user.click(screen.getByRole('button', { name: 'Remove the program' })),
   ],
 ])('goes back to the stored command after %s, with the focus still in the list', async (_, change) => {
   const stored = ['catt', 'cast', '{url}'];
@@ -329,6 +330,20 @@ it('writes an open field before it quits on Ctrl+Q', async () => {
   await waitFor(() => expect(asked).toEqual(['Custom too']));
   await act(async () => answer());
   await waitFor(() => expect(asked).toEqual(['Custom too', 'quit']));
+});
+
+it('names each remove button after its field, and the clear button after its row', async () => {
+  await open('players', { 'players.custom_command': ['catt', 'cast', '{url}'] });
+  const command = screen.getByRole('group', { name: 'Your own command' });
+  const names = within(command)
+    .getAllByRole('button', { name: /^Remove/ })
+    .map((button) => button.getAttribute('aria-label'));
+  expect(names).toEqual(['Remove the program', 'Remove argument 1', 'Remove argument 2']);
+
+  await userEvent.click(screen.getByRole('link', { name: 'Privacy' }));
+  const clear = await screen.findByRole('button', { name: 'Clear… History' });
+  const described = clear.getAttribute('aria-describedby') ?? '';
+  expect(document.getElementById(described)?.textContent).toMatch(/^Forget what was played/);
 });
 
 it('takes a program from the dialog of the host, and says when it is refused or gone', async () => {

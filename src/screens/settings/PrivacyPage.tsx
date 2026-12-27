@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Where Moonreel goes online, and what can be forgotten. The table is that of docs/13
 // (Network endpoints); a test holds its hosts to those the host allows.
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ClearDialog } from '../history/ClearDialog';
 import { SettingRow } from '../../components/SettingRow';
@@ -17,6 +18,7 @@ interface Row {
 }
 
 export function PrivacyPage() {
+  const clearId = useId();
   const { t } = useTranslation('settings');
   const trackers = { when: t('privacy.trackers.when'), learns: t('privacy.trackers.learns') };
   const rows: Row[] = [
@@ -85,7 +87,17 @@ export function PrivacyPage() {
       </div>
       <ul>
         <SettingRow label={t('privacy.clear.label')} help={t('privacy.clear.help')}>
-          {() => <ClearDialog />}
+          {(tied) => (
+            <ClearDialog
+              trigger={{
+                // Named by what it does and what it does it to. Not by the row's label, a click
+                // on which would open the dialog.
+                id: clearId,
+                'aria-labelledby': `${clearId} ${tied['aria-labelledby']}`,
+                'aria-describedby': tied['aria-describedby'],
+              }}
+            />
+          )}
         </SettingRow>
       </ul>
     </>

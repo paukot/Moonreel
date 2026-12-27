@@ -88,7 +88,10 @@ export function PlayersPage() {
           refusal={t('players.command.refused')}
           add={t('players.command.add')}
           field={(index) => (index ? t('players.command.field', { number: index }) : t('players.command.program'))}
-          remove={(index) => t('players.command.remove', { number: index + 1 })}
+          // Each button names the field beside it.
+          remove={(index) =>
+            index ? t('players.command.remove', { number: index }) : t('players.command.remove_program')
+          }
           // An argument left empty at the end is none. One before it may be meant.
           written={(fields) => fields.slice(0, fields.findLastIndex((field) => field !== '') + 1)}
         />
