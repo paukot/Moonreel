@@ -507,9 +507,11 @@ does, however it ends. Windows and macOS follow with those systems.
 ## Batches
 
 A batch is what happens since there was last nothing left to do: jobs added meanwhile count
-to it. The tray says how many of it are done, out of how many, and how far the whole is. A
-batch is known only for one run of the app: after a restart its counts are those of what was
-left. What stops a batch decides what becomes of it. When a job paused by hand stops it, nothing
+to it. The tray says how many of it are done, out of how many, and how far the whole is; a job
+paused by hand is left out of both until it goes on. A batch is known only for one run of the
+app: after a restart its counts are those of what was left.
+
+What stops a batch decides what becomes of it. When a job paused by hand stops it, nothing
 is said and the batch waits for that job; when the last running job ends, the batch is over with
 what it has, and a job that is still paused is not part of the next one.
 

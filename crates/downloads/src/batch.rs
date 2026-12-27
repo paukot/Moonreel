@@ -16,7 +16,8 @@ use crate::queue::DownloadEvent;
 pub struct BatchProgress {
     /// Jobs that have their file.
     pub done: u32,
-    /// Those, the ones that failed and the ones still to do.
+    /// Those, the ones that failed and the ones still to do, without any that is paused by hand
+    /// until it goes on.
     pub total: u32,
     /// Of all of it, what runs counted for as far as it is.
     pub percent: u8,
