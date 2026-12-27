@@ -266,7 +266,7 @@
       "learns": "Changes to your list"
     },
     "github": {
-      "when": "Update checks and downloads",
+      "when": "Update checks and downloads, also of the newest ani-cli when you look for it",
       "learns": "That a copy of Moonreel asked"
     },
     "tools": {
@@ -281,8 +281,8 @@
     },
     "browser": {
       "host": "Your browser",
-      "when": "When you open a show’s page there, or sign in",
-      "learns": "Which show, and what you enter there"
+      "when": "When you open a show’s page there, sign in, or look at the changes of ani-cli",
+      "learns": "Which page, and what you enter there"
     },
     "clear": {
       "label": "History",

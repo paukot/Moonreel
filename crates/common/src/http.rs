@@ -32,7 +32,10 @@ pub const ALLOWED_HOSTS: &[&str] = &[
 ];
 
 /// The sites Moonreel sends the user's browser to (docs/13, Network endpoints).
-const BROWSER_HOSTS: &[&str] = &["anilist.co", "myanimelist.net"];
+const BROWSER_HOSTS: &[&str] = &["anilist.co", "github.com", "myanimelist.net"];
+
+/// Anybody can have a page on GitHub, so only what lies below these is opened there.
+const GITHUB_PAGES: &[&str] = &["/pystardust/ani-cli/"];
 
 const MAX_REDIRECTS: usize = 10;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -112,6 +115,9 @@ pub fn browser_link(link: &str) -> Option<String> {
         && url
             .host_str()
             .is_some_and(|host| BROWSER_HOSTS.contains(&host));
+    let is_known = url.host_str() != Some("github.com")
+        || GITHUB_PAGES.iter().any(|page| url.path().starts_with(page));
+    let listed = listed && is_known;
     listed.then(|| url.into())
 }
 
