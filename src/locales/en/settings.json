@@ -366,5 +366,50 @@
       "label": "Keep the computer awake while downloading",
       "help": "Suspend is refused while episodes download. The screen can still turn off and lock."
     }
+  },
+  "advanced": {
+    "title": "Advanced",
+    "proxy": {
+      "label": "Proxy",
+      "help": "An http, https or socks5 address for Moonreel, ani-cli and downloads. Empty follows the system. Downloads that need ffmpeg work with http only.",
+      "refusal": "Type an address such as socks5://127.0.0.1:9050, or leave it empty."
+    },
+    "image_cache": {
+      "label": "Picture cache",
+      "help": "The most space, in MB, that downloaded pictures take.",
+      "refusal": "Type a number from 100 to 5000."
+    },
+    "log_level": {
+      "label": "Log level",
+      "help": "Debug also writes searches and titles into the log. It goes back to Info after 24 hours."
+    },
+    "level": {
+      "error": "Error",
+      "warn": "Warning",
+      "info": "Info",
+      "debug": "Debug"
+    },
+    "log": {
+      "label": "Log",
+      "help": "What Moonreel did lately.",
+      "open": "Show log",
+      "title": "Log",
+      "level": "Show this level and graver",
+      "private": "It can contain show titles and searches. For a report of a problem, export diagnostics instead.",
+      "entries": "Log entries, the newest first",
+      "empty": "Nothing at this level.",
+      "copy": "Copy",
+      "copied": "Log copied.",
+      "copy_failed": "The log could not be copied."
+    },
+    "folder": {
+      "label": "Log files",
+      "help": "One file for each day, the newest seven.",
+      "open": "Open logs folder"
+    },
+    "diagnostics": {
+      "label": "Diagnostics",
+      "help": "A file to attach to a report of a problem."
+    }
   }
 }

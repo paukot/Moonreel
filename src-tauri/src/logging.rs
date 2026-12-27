@@ -4,12 +4,14 @@
 //! file (docs/03-architecture.md, Logging; docs/10-errors-and-recovery.md, Logs).
 
 use std::backtrace::Backtrace;
-use std::io::{self, Write};
+use std::fs::File;
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use moonreel_common::redact::Redactor;
 use moonreel_storage::settings::LogLevel;
+use serde::Serialize;
 use tracing::Subscriber;
 use tracing::level_filters::LevelFilter;
 use tracing_appender::non_blocking::{NonBlocking, WorkerGuard};
@@ -18,8 +20,27 @@ use tracing_subscriber::filter::Targets;
 use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::{Layer, Registry, reload};
+use ts_rs::TS;
 
+const FILE_PREFIX: &str = "moonreel.log";
 const FILES_KEPT: usize = 7;
+/// Today's file and the one before are read back, each from at most this far before its end.
+const FILES_READ: usize = 2;
+const BYTES_READ: u64 = 2 * 1024 * 1024;
+/// As many as the log viewer shows.
+const ENTRIES: usize = 500;
+
+/// One line of the log, with the lines that have no time of their own.
+#[derive(Debug, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct LogEntry {
+    /// Unix seconds.
+    pub at: i64,
+    pub level: LogLevel,
+    /// Where in the program it was written.
+    pub module: String,
+    pub text: String,
+}
 
 pub struct Logging {
     writer: Arc<WriterGuard>,
@@ -50,7 +71,7 @@ impl Logging {
     fn build(folder: &Path, home: Option<&Path>) -> (impl Subscriber + use<>, Self) {
         let appender = RollingFileAppender::builder()
             .rotation(Rotation::DAILY)
-            .filename_prefix("moonreel.log")
+            .filename_prefix(FILE_PREFIX)
             .max_log_files(FILES_KEPT)
             .build(folder);
         let (writer, guard) = match appender {
@@ -90,15 +111,101 @@ impl Logging {
 /// The level applies to Moonreel's own crates. Libraries only report problems: at `debug`
 /// some of them print whole requests.
 fn targets(level: LogLevel) -> Targets {
-    let own = match level {
+    let own = filter_of(level);
+    Targets::new()
+        .with_default(own.min(LevelFilter::WARN))
+        .with_target("moonreel", own)
+}
+
+fn filter_of(level: LogLevel) -> LevelFilter {
+    match level {
         LogLevel::Error => LevelFilter::ERROR,
         LogLevel::Warn => LevelFilter::WARN,
         LogLevel::Info => LevelFilter::INFO,
         LogLevel::Debug => LevelFilter::DEBUG,
+    }
+}
+
+/// The newest entries at `level` or graver, the newest first. As written: already redacted.
+pub fn entries(folder: &Path, level: LogLevel) -> Vec<LogEntry> {
+    let mut found = Vec::new();
+    for (_, text) in newest_files(folder) {
+        let mut of_the_file: Vec<LogEntry> = Vec::new();
+        for line in text.lines() {
+            match (entry(line), of_the_file.last_mut()) {
+                (Some(entry), _) => of_the_file.push(entry),
+                // A backtrace, or a program's own lines.
+                (None, Some(before)) => {
+                    before.text.push('\n');
+                    before.text.push_str(line);
+                }
+                (None, None) => {}
+            }
+        }
+        let wanted = of_the_file
+            .into_iter()
+            .rev()
+            .filter(|entry| filter_of(entry.level) <= filter_of(level));
+        found.extend(wanted.take(ENTRIES - found.len()));
+    }
+    found
+}
+
+/// `2026-03-01T12:00:00.000000Z  INFO module::path: text`, as the subscriber writes it.
+fn entry(line: &str) -> Option<LogEntry> {
+    let (time, rest) = line.split_once(' ')?;
+    let at = time.parse::<jiff::Timestamp>().ok()?.as_second();
+    let (level, rest) = rest.trim_start().split_once(' ')?;
+    let level = match level {
+        "ERROR" => LogLevel::Error,
+        "WARN" => LogLevel::Warn,
+        "INFO" => LogLevel::Info,
+        "DEBUG" => LogLevel::Debug,
+        _ => return None,
     };
-    Targets::new()
-        .with_default(own.min(LevelFilter::WARN))
-        .with_target("moonreel", own)
+    let (module, text) = rest.split_once(": ").unwrap_or(("", rest));
+    Some(LogEntry {
+        at,
+        level,
+        module: module.to_owned(),
+        text: text.to_owned(),
+    })
+}
+
+/// The newest log files, by name, which holds the day. Each with its end.
+pub fn newest_files(folder: &Path) -> Vec<(String, String)> {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    let prefix = format!("{FILE_PREFIX}.");
+    let mut names: Vec<String> = entries
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| name.starts_with(&prefix))
+        .collect();
+    names.sort_unstable_by(|one, other| other.cmp(one));
+    names.truncate(FILES_READ);
+    names
+        .into_iter()
+        .filter_map(|name| {
+            let text = end_of(&folder.join(&name)).ok()?;
+            Some((name, text))
+        })
+        .collect()
+}
+
+/// The last [`BYTES_READ`] of a file, from the start of a line.
+fn end_of(file: &Path) -> io::Result<String> {
+    let mut file = File::open(file)?;
+    let length = file.metadata()?.len();
+    let from = length.saturating_sub(BYTES_READ);
+    file.seek(SeekFrom::Start(from))?;
+    let mut bytes = Vec::new();
+    file.take(BYTES_READ).read_to_end(&mut bytes)?;
+    let text = String::from_utf8_lossy(&bytes);
+    Ok(match text.split_once('\n') {
+        Some((_, whole_lines)) if from > 0 => whole_lines.to_owned(),
+        _ => text.into_owned(),
+    })
 }
 
 fn log_panics(writer: Arc<WriterGuard>) {

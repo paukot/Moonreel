@@ -222,8 +222,8 @@ issue by hand.
 - Never logged: tokens, the Kitsu password, full stream URLs (only scheme, host and first
   path segment), search queries at `info` level (they are logged at `debug` only), file
   paths outside Moonreel's own folders (the home directory prefix is replaced by `~`).
-- Settings → Advanced has a log viewer: the newest 500 lines with a level filter and
-  Copy.
+- Settings → Advanced has a log viewer: the newest 500 entries of today's file and the one
+  before, with a level filter and Copy. A line without a time belongs to the entry before.
 
 ## Diagnostics bundle
 

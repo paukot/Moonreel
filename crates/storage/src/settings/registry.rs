@@ -257,6 +257,7 @@ settings! {
             "setup.completed" setup_completed: bool = false, Host;
             "setup.anicli_import_offered" anicli_import_offered: bool = false, Host;
             "setup.notice_accepted_at" notice_accepted_at: Option<i64> = None, Host;
+            "advanced.debug_since" debug_since: Option<i64> = None, Host;
             "ui.host_strings" host_strings: BTreeMap<String, String> = BTreeMap::new(), Host;
             "engine.last_manifest_check" last_manifest_check: Option<i64> = None, Host;
             "updates.last_app_check" last_app_check: Option<i64> = None, Host;

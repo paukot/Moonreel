@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import type { LogEntry } from '../bindings/LogEntry';
 import type { Page } from '../bindings/Page';
 import type { Settings } from '../bindings/Settings';
 
@@ -94,6 +95,7 @@ function pageOf(key: keyof Settings): string {
   const [prefix] = key.split('.');
   if (key.startsWith('playback.embedded_')) return 'players';
   if (prefix === 'ui' || prefix === 'search') return 'general';
+  if (prefix === 'network' || prefix === 'storage') return 'advanced';
   return prefix ?? '';
 }
 
@@ -104,3 +106,21 @@ export function resetPage(settings: Settings, page?: Page): Settings {
   );
   return { ...settings, ...Object.fromEntries(keys.map((key) => [key, settingsFixture[key]])) };
 }
+
+/** As `app_read_log` answers, the newest first. */
+export const logFixture: LogEntry[] = [
+  {
+    at: 1_798_380_002,
+    level: 'debug',
+    module: 'moonreel_tools::process',
+    text: 'program="ani-cli" args=["⟨query:an example⟩"]',
+  },
+  { at: 1_798_380_001, level: 'warn', module: 'moonreel_catalog::images', text: 'a picture could not be kept' },
+  { at: 1_798_380_000, level: 'info', module: 'moonreel_desktop_lib', text: 'Moonreel started version="0.1.0"' },
+  {
+    at: 1_798_293_600,
+    level: 'error',
+    module: 'moonreel_desktop_lib::logging',
+    text: 'panicked message="no message"\n   0: std::backtrace',
+  },
+];

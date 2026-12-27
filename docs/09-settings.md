@@ -170,7 +170,7 @@ Shown on the About page, beside the version and "Check now".
 |---|---|---|---|
 | `network.proxy` | URL or empty | empty | `http://`, `https://` or `socks5://`. Used by Moonreel's own requests and exported to the engine and download tools as `all_proxy`. Empty means the environment's proxy variables, if any. ffmpeg can use an `http://` proxy only: with another one a download that needs ffmpeg is refused ([06](06-downloads.md#3-choose-the-tool)). |
 | `storage.image_cache_mb` | 100–5000 | 500 | |
-| `advanced.log_level` | `error`, `warn`, `info`, `debug` | `info` | `debug` resets to `info` after 24 h. |
+| `advanced.log_level` | `error`, `warn`, `info`, `debug` | `info` | `debug` writes searches and titles into the log and resets to `info` after 24 h, also across restarts. A clock that was set back ends it as well. |
 
 Actions: Log viewer ([10](10-errors-and-recovery.md#logs)), Open logs folder, Export
 diagnostics, Clear image cache, Clear metadata cache, Reset all settings, Delete all
@@ -186,6 +186,7 @@ Stored in the same table, never shown as controls.
 | `setup.completed` | First-run setup finished |
 | `setup.anicli_import_offered` | The history import was offered once |
 | `setup.notice_accepted_at` | When the first-run notice was accepted |
+| `advanced.debug_since` | When the log level was last set to `debug`, by which it ends again |
 | `ui.host_strings` | Translated strings the host needs before the page loads ([14](14-i18n-and-accessibility.md#strings-used-outside-the-page)) |
 | `engine.last_manifest_check` | When the engine manifest was last asked for and an answer came ([12](12-updates.md)) |
 | `updates.last_app_check` | Timestamp |

@@ -25,6 +25,7 @@ const DRAWN = {
   players: () => screen.findByText('/usr/bin/mpv'),
   library: () => screen.findByRole('switch', { name: 'Add shows to Watching' }),
   privacy: () => screen.findByRole('table'),
+  advanced: () => screen.findByRole('textbox', { name: 'Proxy' }),
 };
 type Page = keyof typeof DRAWN;
 

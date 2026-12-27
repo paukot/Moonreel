@@ -4,6 +4,7 @@ import type { Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toIpcError } from '../api/ipc';
 import { errorText } from '../app/errorText';
+import { ReportError } from '../features/diagnostics/ReportError';
 import { OpenTools } from '../features/setup/OpenTools';
 import { Button } from './ui/Button';
 
@@ -46,6 +47,7 @@ export function LoadError({
           </Button>
         )}
         <OpenTools error={failure} onLeave={onLeave} />
+        <ReportError code={failure.code} />
       </div>
     </div>
   );

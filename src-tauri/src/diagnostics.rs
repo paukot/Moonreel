@@ -7,9 +7,8 @@
 //! field that is added elsewhere does not reach the bundle by itself. Everything that is free
 //! text goes through [`Scrub`], whose rules are in `moonreel_common::scrub`.
 
-use std::fs::File;
-use std::io::{self, Cursor, Read, Seek, SeekFrom, Write};
-use std::path::{Path, PathBuf};
+use std::io::{Cursor, Write};
+use std::path::PathBuf;
 
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::Mode;
@@ -32,11 +31,9 @@ use zip::write::SimpleFileOptions;
 use crate::engine::health_banner;
 use crate::events::BannerLevel;
 use crate::folders::Folders;
+use crate::logging;
 use crate::state::AppState;
 
-/// The end of a log file that is taken: a day at `debug` can be far longer.
-const LOG_BYTES: u64 = 2 * 1024 * 1024;
-const LOG_FILES: usize = 2;
 const HEALTH_ROWS: u32 = 100;
 const PROXY_VARIABLES: [&str; 6] = [
     "all_proxy",
@@ -195,7 +192,7 @@ pub async fn bundle(
     ];
     let logs = folders.paths.logs().to_owned();
     let logs = tauri::async_runtime::spawn_blocking(move || {
-        newest_logs(&logs)
+        logging::newest_files(&logs)
             .into_iter()
             .map(|(name, text)| (format!("logs/{name}"), scrub.text(&text).into_bytes()))
             .collect::<Vec<_>>()
@@ -457,41 +454,6 @@ fn json_file<T: Serialize>(content: Result<T, CommandError>) -> Result<Vec<u8>, 
         Err(error) => serde_json::to_vec_pretty(&json!({ "unavailable": error.code })),
     };
     written.map_err(|error| CommandError::internal(error.to_string()))
-}
-
-/// The newest log files, by name, which holds the day. Each with its end.
-fn newest_logs(folder: &Path) -> Vec<(String, String)> {
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return Vec::new();
-    };
-    let mut names: Vec<String> = entries
-        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
-        .filter(|name| name.starts_with("moonreel.log."))
-        .collect();
-    names.sort_unstable_by(|one, other| other.cmp(one));
-    names.truncate(LOG_FILES);
-    names
-        .into_iter()
-        .filter_map(|name| {
-            let text = end_of(&folder.join(&name)).ok()?;
-            Some((name, text))
-        })
-        .collect()
-}
-
-/// The last [`LOG_BYTES`] of a file, from the start of a line.
-fn end_of(file: &Path) -> io::Result<String> {
-    let mut file = File::open(file)?;
-    let length = file.metadata()?.len();
-    let from = length.saturating_sub(LOG_BYTES);
-    file.seek(SeekFrom::Start(from))?;
-    let mut bytes = Vec::new();
-    file.take(LOG_BYTES).read_to_end(&mut bytes)?;
-    let text = String::from_utf8_lossy(&bytes);
-    Ok(match text.split_once('\n') {
-        Some((_, whole_lines)) if from > 0 => whole_lines.to_owned(),
-        _ => text.into_owned(),
-    })
 }
 
 fn zipped(files: &[(String, Vec<u8>)]) -> zip::result::ZipResult<Vec<u8>> {

@@ -18,7 +18,7 @@ import { engineMock, episodesFixture, searchFixture, type EngineScene } from './
 import { libraryMock } from './library';
 import { backendsFixture, playerMock, type PlayerScene } from './player';
 import poster from './poster.svg';
-import { resetPage, settingsFixture } from './settings';
+import { logFixture, resetPage, settingsFixture } from './settings';
 import { missingDownloadTool, setupMock, type SetupScene } from './setup';
 
 /** The commands of the window that src/api/window.ts uses. */
@@ -67,6 +67,11 @@ export function installMocks(
     app_close_answer: () => null,
     // There is no dialog here: as if a place had been chosen.
     app_export_diagnostics: () => true,
+    app_read_log: ({ level }) => {
+      const graveness = ['error', 'warn', 'info', 'debug'];
+      return logFixture.filter((entry) => graveness.indexOf(entry.level) <= graveness.indexOf(String(level)));
+    },
+    app_open_logs_folder: () => null,
     app_show_window: () => null,
     // A browser tab is closed by its user.
     app_quit: () => null,

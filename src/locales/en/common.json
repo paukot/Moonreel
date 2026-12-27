@@ -74,5 +74,14 @@
     "custom": "Custom player",
     "unknown": "Unknown player"
   },
-  "open_tools": "Open Tools"
+  "open_tools": "Open Tools",
+  "diagnostics": {
+    "open": "Export diagnostics",
+    "title": "Export diagnostics",
+    "holds": "A zip file for a report of a problem: facts about this computer and Moonreel, the engine, the programs found, the settings, the downloads and the last two log files.",
+    "safety": "This file contains no passwords or sign-in tokens. It may contain show titles from the log. Look through it before sharing.",
+    "remove_titles": "Remove show titles",
+    "export": "Export",
+    "saved": "Diagnostics saved."
+  }
 }

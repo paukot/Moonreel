@@ -72,6 +72,8 @@ pub fn run() -> tauri::Result<()> {
             commands::app::app_close_answer,
             commands::app::app_log,
             commands::app::app_open_external,
+            commands::app::app_read_log,
+            commands::app::app_open_logs_folder,
             commands::app::app_export_diagnostics,
             commands::app::app_quit,
             commands::app::app_set_host_strings,
@@ -225,6 +227,10 @@ fn start(app: &mut App) -> tauri::Result<()> {
     app.manage(Folders {
         paths,
         home: app.path().home_dir().ok(),
+    });
+    let handle = app.handle().clone();
+    tauri::async_runtime::spawn(async move {
+        start::keep_debug_bounded(&handle.state::<AppState>()).await;
     });
     lifecycle::end_on_signal(app.handle());
     app.handle().on_menu_event(tray::on_menu_event);

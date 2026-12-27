@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useId, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { commands } from '../../api/commands';
+import { toIpcError } from '../../api/ipc';
+import { errorText } from '../../app/errorText';
+import { settingsQuery } from '../../app/queries';
+import { SettingRow } from '../../components/SettingRow';
+import { Button } from '../../components/ui/Button';
+import { showToast } from '../../components/ui/toasts';
+import { ExportDiagnosticsDialog } from '../../features/diagnostics/ExportDiagnosticsDialog';
+import { LOOK_AGAIN_MS } from '../../features/time';
+import { LEVEL_NAMES, LEVELS, LogDialog } from './LogDialog';
+import { NumberRow, SelectRow, TextRow } from './rows';
+
+export function AdvancedPage() {
+  const { t } = useTranslation(['settings', 'common', 'errors']);
+  // The host sets `debug` back after a day, and says nothing when it does (docs/09).
+  useQuery({
+    ...settingsQuery,
+    refetchInterval: (query) => (query.state.data?.['advanced.log_level'] === 'debug' ? LOOK_AGAIN_MS : false),
+  });
+  const openFolder = useMutation({
+    mutationFn: () => commands.app_open_logs_folder(),
+    onError: (error) => {
+      const { title, body } = errorText(toIpcError(error));
+      showToast({ level: 'danger', title, message: body });
+    },
+  });
+
+  return (
+    <ul className="flex flex-col gap-2">
+      <TextRow
+        setting="network.proxy"
+        label={t('advanced.proxy.label')}
+        help={t('advanced.proxy.help')}
+        refusal={t('advanced.proxy.refusal')}
+      />
+      <NumberRow
+        setting="storage.image_cache_mb"
+        label={t('advanced.image_cache.label')}
+        help={t('advanced.image_cache.help')}
+        max={5000}
+        refusal={t('advanced.image_cache.refusal')}
+      />
+      <SelectRow
+        setting="advanced.log_level"
+        label={t('advanced.log_level.label')}
+        help={t('advanced.log_level.help')}
+        options={LEVELS.map((value) => ({ value, label: t(LEVEL_NAMES[value]) }))}
+      />
+      <ActionRow label={t('advanced.log.label')} help={t('advanced.log.help')}>
+        {(named) => <LogDialog trigger={<Button {...named}>{t('advanced.log.open')}</Button>} />}
+      </ActionRow>
+      <ActionRow label={t('advanced.folder.label')} help={t('advanced.folder.help')}>
+        {(named) => (
+          <Button {...named} loading={openFolder.isPending} onClick={() => openFolder.mutate()}>
+            {t('advanced.folder.open')}
+          </Button>
+        )}
+      </ActionRow>
+      <ActionRow label={t('advanced.diagnostics.label')} help={t('advanced.diagnostics.help')}>
+        {(named) => <ExportDiagnosticsDialog trigger={<Button {...named}>{t('common:diagnostics.open')}</Button>} />}
+      </ActionRow>
+    </ul>
+  );
+}
+
+/** What names a button that stands in a row. */
+interface Named {
+  id: string;
+  'aria-labelledby': string;
+  'aria-describedby': string | undefined;
+}
+
+/** A row whose control is a button, named by what it does and what it does it to. */
+function ActionRow({ label, help, children }: { label: string; help: string; children: (named: Named) => ReactNode }) {
+  const id = useId();
+  return (
+    <SettingRow label={label} help={help}>
+      {(tied) =>
+        children({
+          id,
+          'aria-labelledby': `${id} ${tied['aria-labelledby']}`,
+          'aria-describedby': tied['aria-describedby'],
+        })
+      }
+    </SettingRow>
+  );
+}

@@ -24,6 +24,7 @@ use crate::error::guarded;
 use crate::events::HealthBanner;
 use crate::folders::Folders;
 use crate::lifecycle;
+use crate::logging::{self, LogEntry};
 use crate::state::AppState;
 
 /// A page stuck in a loop must not fill the disk with one message.
@@ -138,6 +139,33 @@ pub async fn app_open_external(url: String) -> Result<(), CommandError> {
         let link = browser_link(&url);
         let link = link.ok_or_else(|| CommandError::internal("a link that may not be opened"))?;
         open_with_the_system(link)
+            .await
+            .map_err(|error| CommandError::internal(error.to_string()))
+    })
+    .await
+}
+
+/// The newest entries of the log at `level` or graver, the newest first.
+#[tauri::command]
+pub async fn app_read_log(
+    folders: State<'_, Folders>,
+    level: LogLevel,
+) -> Result<Vec<LogEntry>, CommandError> {
+    guarded(async {
+        let logs = folders.paths.logs().to_path_buf();
+        // Megabytes of text do not hold up the runtime.
+        tauri::async_runtime::spawn_blocking(move || logging::entries(&logs, level))
+            .await
+            .map_err(|error| CommandError::internal(error.to_string()))
+    })
+    .await
+}
+
+/// Opens the folder of the log files in the system's file manager.
+#[tauri::command]
+pub async fn app_open_logs_folder(folders: State<'_, Folders>) -> Result<(), CommandError> {
+    guarded(async {
+        open_with_the_system(folders.paths.logs())
             .await
             .map_err(|error| CommandError::internal(error.to_string()))
     })

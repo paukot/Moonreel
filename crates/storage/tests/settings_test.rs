@@ -9,7 +9,8 @@ use std::path::PathBuf;
 use moonreel_common::error::CommandError;
 use moonreel_storage::Database;
 use moonreel_storage::settings::{
-    InternalSettings, Page, Settings, SettingsDefaults, SettingsStore, Theme, UpdateChannel,
+    InternalSettings, LogLevel, Page, Settings, SettingsDefaults, SettingsStore, Theme,
+    UpdateChannel,
 };
 use serde_json::{Value, json};
 use sqlx::ConnectOptions;
@@ -597,4 +598,51 @@ fn the_default_template_is_the_default_of_the_setting() {
     };
     let text = moonreel_storage::settings::Settings::defaults(&defaults).downloads_template;
     assert_eq!(Template::parse(&text), Some(Template::default()));
+}
+
+#[tokio::test]
+async fn debug_ends_by_itself_after_a_day() {
+    let fixture = Fixture::new().await;
+    let store = Fixture::open(&fixture.file).await;
+    store
+        .set_from_page("advanced.log_level", &json!("debug"))
+        .await
+        .unwrap();
+    let since = store.internal().debug_since.unwrap();
+    const DAY: i64 = 24 * 60 * 60;
+
+    // Time that has passed, a clock set back a little, and one set back far.
+    for (now, ends) in [
+        (since, false),
+        (since + DAY - 1, false),
+        (since - 60, false),
+        (since + DAY, true),
+    ] {
+        store
+            .set_from_page("advanced.log_level", &json!("debug"))
+            .await
+            .unwrap();
+        let since = store.internal().debug_since.unwrap();
+        let now = since + (now - since);
+        assert_eq!(store.end_debug_if_due(now).await.unwrap(), ends, "{now}");
+    }
+    assert_eq!(store.current().log_level, LogLevel::Info);
+    assert!(!store.end_debug_if_due(since + 2 * DAY).await.unwrap());
+
+    store
+        .set_from_page("advanced.log_level", &json!("debug"))
+        .await
+        .unwrap();
+    let since = store.internal().debug_since.unwrap();
+    assert!(store.end_debug_if_due(since - DAY).await.unwrap());
+}
+
+#[tokio::test]
+async fn debug_without_a_time_of_its_start_ends_at_once() {
+    let fixture = Fixture::new().await;
+    fixture.insert("advanced.log_level", "\"debug\"").await;
+    let store = Fixture::open(&fixture.file).await;
+
+    assert!(store.end_debug_if_due(0).await.unwrap());
+    assert_eq!(store.current().log_level, LogLevel::Info);
 }

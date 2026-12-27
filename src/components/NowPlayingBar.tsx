@@ -13,6 +13,7 @@ import type { PlayerCommand } from '../api/bindings/PlayerCommand';
 import type { PlayerSnapshot } from '../api/bindings/PlayerSnapshot';
 import type { SegmentKind } from '../api/bindings/SegmentKind';
 import { errorText } from '../app/errorText';
+import { ReportError } from '../features/diagnostics/ReportError';
 import { InstallCommand } from './InstallCommand';
 import { clockTime, spokenTime } from '../features/time';
 import { Button } from './ui/Button';
@@ -435,6 +436,7 @@ function Failed(props: NowPlayingBarProps) {
         {onSearchAgain && <Button onClick={onSearchAgain}>{t('bar.search_again')}</Button>}
         {onRetry && <Button onClick={onRetry}>{t('common:retry')}</Button>}
         {toolsAction}
+        <ReportError code={snapshot.error.code} />
         {playWith && playWith.length > 0 && (
           <Menu trigger={<Button>{t('play_with')}</Button>}>
             {playWith.map(({ backend, name, play }) => (

@@ -9,6 +9,7 @@ import { LoadError } from '../../components/LoadError';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { cn } from '../../components/ui/cn';
 import { Skeleton } from '../../components/ui/Skeleton';
+import { AdvancedPage } from './AdvancedPage';
 import { DownloadsPage } from './DownloadsPage';
 import { EnginePage } from './EnginePage';
 import { GeneralPage } from './GeneralPage';
@@ -33,6 +34,7 @@ const PAGES = [
   { page: 'tools', label: 'tools.title', Content: ToolsPage, resets: null },
   // Holds no setting of its own.
   { page: 'privacy', label: 'privacy.title', Content: PrivacyPage, resets: null },
+  { page: 'advanced', label: 'advanced.title', Content: AdvancedPage, resets: 'advanced' },
 ] as const;
 
 export function SettingsScreen() {

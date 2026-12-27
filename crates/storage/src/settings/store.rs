@@ -2,11 +2,12 @@
 
 use std::sync::{Arc, PoisonError, RwLock};
 
-use serde_json::Value;
+use moonreel_common::time::unix_now;
+use serde_json::{Value, json};
 use tokio::sync::Mutex;
 
 use super::registry::{
-    Access, InternalSettings, KeyInfo, Page, Settings, SettingsDefaults, readable,
+    Access, InternalSettings, KeyInfo, LogLevel, Page, Settings, SettingsDefaults, readable,
 };
 use crate::{Database, StorageError};
 
@@ -39,6 +40,13 @@ impl Values {
 fn is_in(keys: &[KeyInfo], key: &str) -> bool {
     keys.iter().any(|info| info.key == key)
 }
+
+const LOG_LEVEL: &str = "advanced.log_level";
+const DEBUG_SINCE: &str = "advanced.debug_since";
+/// The level `debug` writes searches and titles into the log, so it ends by itself.
+const DEBUG_LASTS: i64 = 24 * 60 * 60;
+/// A clock that has been set back by more than this: the stamp says nothing any more.
+const CLOCK_SLACK: i64 = 5 * 60;
 
 impl SettingsStore {
     /// Reads the table. A row that is unknown or not valid is left as it is and ignored: it
@@ -101,6 +109,31 @@ impl SettingsStore {
     /// Changes any setting, for the host itself.
     pub async fn set(&self, key: &str, value: &Value) -> Result<(), StorageError> {
         let _changing = self.changing.lock().await;
+        self.put(key, value).await?;
+        if key == LOG_LEVEL && value == "debug" {
+            self.put(DEBUG_SINCE, &json!(unix_now())).await?;
+        }
+        Ok(())
+    }
+
+    /// Sets the level `debug` back to `info` once it has lasted a day. True when it did.
+    pub async fn end_debug_if_due(&self, now: i64) -> Result<bool, StorageError> {
+        let _changing = self.changing.lock().await;
+        if self.current().log_level != LogLevel::Debug {
+            return Ok(false);
+        }
+        let due = self
+            .internal()
+            .debug_since
+            .is_none_or(|since| now - since >= DEBUG_LASTS || since - now > CLOCK_SLACK);
+        if due {
+            self.put(LOG_LEVEL, &json!("info")).await?;
+        }
+        Ok(due)
+    }
+
+    /// One setting, written and taken over. The caller holds `changing`.
+    async fn put(&self, key: &str, value: &Value) -> Result<(), StorageError> {
         let mut values = self.values();
         values
             .apply(key, value)
