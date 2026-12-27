@@ -11,13 +11,12 @@ fn asked(address: &str) -> Option<ImageRoute> {
 }
 
 #[test]
-fn the_address_of_either_system_names_the_same_picture() {
+fn either_way_of_writing_an_address_names_the_picture() {
     let expected = ImageRoute::parse("cover/7/large");
     assert!(expected.is_some());
 
     for address in [
         "moonreel-img://localhost/cover%2F7%2Flarge",
-        "http://moonreel-img.localhost/cover%2F7%2Flarge",
         "moonreel-img://localhost/cover/7/large",
     ] {
         assert_eq!(asked(address), expected, "{address}");

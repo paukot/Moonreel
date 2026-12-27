@@ -25,16 +25,16 @@
     "security": {
       "csp": {
         "default-src": "'self'",
-        "img-src": "'self' moonreel-img: http://moonreel-img.localhost",
+        "img-src": "'self' moonreel-img:",
         "style-src": "'self' 'unsafe-inline'",
-        "connect-src": "ipc: http://ipc.localhost"
+        "connect-src": "ipc:"
       },
       "devCsp": {
         "default-src": "'self'",
         "script-src": "'self' 'unsafe-inline'",
-        "img-src": "'self' moonreel-img: http://moonreel-img.localhost",
+        "img-src": "'self' moonreel-img:",
         "style-src": "'self' 'unsafe-inline'",
-        "connect-src": "'self' ipc: http://ipc.localhost ws://127.0.0.1:5183"
+        "connect-src": "'self' ipc: ws://127.0.0.1:5183"
       },
       "dangerousDisableAssetCspModification": ["style-src"]
     }
