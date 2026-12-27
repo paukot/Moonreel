@@ -360,6 +360,8 @@ Record the result in the release issue.
 - [ ] One episode; a range of five; pause, resume, cancel, retry, reorder
 - [ ] Embedded subtitles show in an outside player; sidecar option writes the file
 - [ ] Close the window with downloads running: each `downloads.on_close` choice
+- [ ] A batch ends with one notification, and a click on it opens Downloads; a suspend is
+      refused while downloading and allowed afterwards
 - [ ] Offline (network off): downloaded episode plays; the rest of the app degrades as
       documented
 
