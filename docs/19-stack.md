@@ -209,7 +209,8 @@ Each is run once, after the last edit, for the areas the change touched.
 | `src/locales/` | `npm run i18n:check` |
 | `DESIGN.md` | `npm run design:lint`, `npm run design:check`, `npm run design:contrast` ([18](18-design-workflow.md)) |
 | `skills/` or `skills-lock.json` | `npm run skills:check` |
-| A dependency | `cargo deny check`, `npm run licenses:check` |
+| A dependency | `cargo deny check`, `npm run licenses:check`, `npm run notices` |
+| A new source file | `npm run spdx:check`: the licence line of [13](13-legal-and-distribution.md#licence) |
 
 ## Dependencies and the supply chain
 
@@ -223,6 +224,9 @@ Each is run once, after the last edit, for the areas the change touched.
   ([13](13-legal-and-distribution.md#licence-exceptions)). Anything else stops the build
   until 13 has an answer. The npm check is the project's own `scripts/licenses-check.mjs`,
   with named exceptions; `deny.toml` skips Moonreel's own unpublished crates.
+  The two judge declarations only. The texts that have to travel with a built app are
+  collected by `scripts/third-party.mjs` (`npm run notices`,
+  [13](13-legal-and-distribution.md#third-party-components)).
 - **One TLS stack.** `cargo-deny` bans `openssl-sys` and `native-tls`. `deny.toml` lists
   the five shipped targets, so crates for other platforms are not checked.
 - **Sources.** Crates come from crates.io only; no Git dependencies.

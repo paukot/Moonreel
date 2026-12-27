@@ -52,6 +52,8 @@ moonreel/
   skills/<area>/<name>/         project skills for coding agents (AGENTS.md lists them)
   skills-lock.json              third-party skills, pinned by commit and hash
   package.json                  one package, npm
+  scripts/                      checks and generators; licences/ holds standard licence texts
+  THIRD-PARTY-SOURCES.md        sources of bundled GPL and LGPL programs, per release
   src/                          React frontend
     app/                        routing, providers, shell layout
     screens/                    one folder per screen in 02-screens-and-flows.md
@@ -66,6 +68,7 @@ moonreel/
     styles/theme.generated.css  Tailwind v4 @theme generated from DESIGN.md
   src-tauri/                    crate moonreel-desktop: commands, state, window
     capabilities/               Tauri permission files
+    notices/                    third-party licence texts, made by the build, ignored by Git
     tests/                      cross-crate integration tests
   crates/
     engine/                     ani-cli runner: active pack, modes, self-test

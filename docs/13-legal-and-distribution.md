@@ -84,8 +84,14 @@ Moonreel is **GPL-3.0-or-later** ([D12](17-decisions.md)).
 
 Licences of the npm packages and Rust crates were read from the registries on 2026-12-25
 ([19](19-stack.md)); the other rows are stated from general knowledge of each project.
-**Check each against the version actually shipped** and generate the final list in
-P4 with the licence tools 19 fixes (`cargo deny`, `npm run licenses:check`).
+**Check each against the version actually shipped.** The list a built app carries is
+made by `npm run notices` (`scripts/third-party.mjs`), which every build runs: the crates
+of the target that is built, the npm packages of the interface, ani-cli and SQLite, each
+with the licence and notice files its package ships, or else the standard text of one of
+its licences, marked as such. It fails on a licence outside the list of
+[19](19-stack.md#dependencies-and-the-supply-chain) and where no text can be had. It
+writes `third-party.json`, which About shows, and `THIRD-PARTY-LICENSES.txt` for the
+packages; both go into the app with the GPL text.
 
 | Component | Licence | How Moonreel uses it | Obligation |
 |---|---|---|---|

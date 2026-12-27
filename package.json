@@ -29,6 +29,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "licenses:check": "node scripts/licenses-check.mjs",
+    "notices": "node scripts/third-party.mjs",
+    "spdx:check": "node scripts/spdx-check.mjs",
     "skills:check": "node scripts/skills.mjs check",
     "skills:install": "node scripts/skills.mjs install"
   },

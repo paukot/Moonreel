@@ -4,7 +4,7 @@
   "identifier": "dev.moonreel.app",
   "build": {
     "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run build && npm run notices",
     "devUrl": "http://127.0.0.1:5183",
     "frontendDist": "../dist"
   },
@@ -42,7 +42,9 @@
   "bundle": {
     "active": true,
     "resources": {
-      "../engine/bundled": "engine/bundled"
+      "../engine/bundled": "engine/bundled",
+      "notices": "notices",
+      "../LICENSE": "notices/LICENSE"
     },
     "icon": [
       "icons/32x32.png",
