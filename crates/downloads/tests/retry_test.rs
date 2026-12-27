@@ -29,6 +29,7 @@ fn only_what_can_change_by_itself_is_tried_again() {
         "downloads.tool_missing",
         "engine.episode_not_released",
         "engine.no_sources",
+        "engine.pack_revoked",
     ];
     assert!(again.iter().all(|code| is_worth_it(code)));
     assert!(!never.iter().any(|code| is_worth_it(code)));
