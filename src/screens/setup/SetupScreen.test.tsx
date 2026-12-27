@@ -365,3 +365,30 @@ it('names Install missing by what it installs while that runs, as the one gold b
   expect(button('Install missing (96 MB)').getAttribute('aria-busy')).toBe('true');
   expect(button('Continue').className).not.toContain('bg-accent');
 });
+
+const playerRow = () => screen.getByRole('heading', { level: 2, name: 'Video player' }).closest('li') as HTMLElement;
+
+it('takes Syncplay alone for no player, since it plays through mpv or VLC', async () => {
+  const system = { ...withoutPlayer, syncplay: { version: null, path: '/usr/bin/syncplay' } };
+  const { user } = open([], {}, { system });
+
+  await toTools(user);
+
+  expect(within(playerRow()).getByText('Missing')).toBeTruthy();
+  expect(button('Continue').hasAttribute('disabled')).toBe(true);
+});
+
+it('names the custom command that a play would use', async () => {
+  const custom = { backend: 'custom', available: true, path: '/opt/play', version: null, reason: null };
+  const { user } = open(
+    [],
+    { player_list_backends: () => [{ ...custom, control: false, used: true }] },
+    { system: withoutPlayer },
+  );
+
+  await toTools(user);
+
+  expect(within(playerRow()).getByText('Custom is used.')).toBeTruthy();
+  expect(within(playerRow()).queryByText(/found/)).toBeNull();
+  expect(button('Continue').hasAttribute('disabled')).toBe(false);
+});

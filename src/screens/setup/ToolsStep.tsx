@@ -76,7 +76,7 @@ export function ToolsStep({ focus, onBack, onNext }: { focus?: string; onBack: (
       }
     >
       <ListNotice status={status} busy={tools.isLoadingList} onRetry={tools.loadList} />
-      <ToolCards status={status} hasPlayer={hasPlayer} variant="setup" />
+      <ToolCards status={status} hasPlayer={hasPlayer} usesCustom={tools.usesCustom} variant="setup" />
       <div className="flex flex-col gap-1 text-text-secondary">
         {missing.length > 0 && <p>{t('tools.downloads_note')}</p>}
         {!canGoOn && <p>{t('needs.required')}</p>}

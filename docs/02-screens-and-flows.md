@@ -131,7 +131,9 @@ each row.
   step of its own.
 - A build without manifest keys offers no Install button: it says that it cannot install tools,
   and shows the package command and "Choose a file…".
-- Continue is allowed when the shell runtime and at least one player are present.
+- Continue is allowed when the shell runtime is present and an ordinary play would find a
+  player. Syncplay alone is none, since it plays through mpv or VLC; a custom command that is
+  set as the player counts, and is named.
   Missing download tools only disable downloads (with a notice on the Downloads screen).
 
 **3. Check.** Runs the engine self-test ([04](04-engine-ani-cli.md#health)), which the step

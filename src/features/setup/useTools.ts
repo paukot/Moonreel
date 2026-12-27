@@ -24,10 +24,21 @@ export function useTools() {
     if (isLoading) load();
   }, [isLoading, load]);
 
+  const listed = backends.data;
+  // The one that an ordinary play would use, as the host says.
+  const used = listed?.find((backend) => backend.used);
+  // Syncplay plays through mpv or VLC, so it is no player without one of them.
+  const plays =
+    used &&
+    (used.backend !== 'syncplay' ||
+      listed?.some((backend) => backend.available && (backend.backend === 'mpv' || backend.backend === 'vlc')));
+
   return {
     status: status.data,
     /** Undefined until the host has said. */
-    hasPlayer: backends.data?.some((backend) => backend.available),
+    hasPlayer: listed && Boolean(plays),
+    /** A play would use the command the user has set. */
+    usesCustom: used?.backend === 'custom',
     error: useHeldError(status) ?? backends.error,
     /** A new look for every program. */
     checkAgain: async () => {

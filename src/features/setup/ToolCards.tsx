@@ -12,6 +12,7 @@ import type { ToolStatus } from '../../api/bindings/ToolStatus';
 import { commands } from '../../api/commands';
 import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
+import { useSettings } from '../../app/queries';
 import { InstallCommand } from '../../components/InstallCommand';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -20,6 +21,7 @@ import { ProgressBar } from '../../components/ui/ProgressBar';
 import { Spinner } from '../../components/ui/Spinner';
 import { useToastOnceGone } from '../../components/toastOnceGone';
 import { useFocusAfter } from '../../components/useHeldFocus';
+import { playerName } from '../player/names';
 import { byteSize } from '../units';
 import { toolsChanged } from './queries';
 import {
@@ -42,12 +44,15 @@ export type Variant = 'setup' | 'page';
 export function ToolCards({
   status,
   hasPlayer,
+  usesCustom,
   variant,
   more,
 }: {
   status: SetupStatus;
-  /** Whether the host has a player it could start. */
+  /** Whether an ordinary play would find a player. */
   hasPlayer: boolean;
+  /** That player is the command the user has set. */
+  usesCustom: boolean;
   variant: Variant;
   /** What a row has beside its tools. */
   more?: (row: RowId, tools: ToolStatus[]) => ReactNode;
@@ -69,7 +74,14 @@ export function ToolCards({
       <ul className="flex flex-col gap-3">
         {TOOL_ROWS.map(({ id }) => (
           <li key={id}>
-            <Card row={id} tools={toolsOf(tools, id)} hasPlayer={hasPlayer} variant={variant} more={more} />
+            <Card
+              row={id}
+              tools={toolsOf(tools, id)}
+              hasPlayer={hasPlayer}
+              usesCustom={id === 'player' && usesCustom}
+              variant={variant}
+              more={more}
+            />
           </li>
         ))}
       </ul>
@@ -119,17 +131,20 @@ function Card({
   row,
   tools,
   hasPlayer,
+  usesCustom,
   variant,
   more,
 }: {
   row: RowId;
   tools: ToolStatus[];
   hasPlayer: boolean;
+  usesCustom: boolean;
   variant: Variant;
   more?: (row: RowId, tools: ToolStatus[]) => ReactNode;
 }) {
   const { t, i18n } = useTranslation('setup');
   const standing = rowStanding(row, tools, hasPlayer);
+  const customName = useSettings().data?.['players.custom_name'];
   const Heading = variant === 'setup' ? 'h2' : 'h3';
   const heading = useRef<HTMLHeadingElement>(null);
   // What it offered goes once it is done.
@@ -176,11 +191,11 @@ function Card({
       </p>
       <p className="text-text-secondary">{help}</p>
       <div className="flex flex-col gap-4" {...holding}>
-        {isSummary ? (
-          <p>{t('tools.found', { names: new Intl.ListFormat(i18n.language).format(found) })}</p>
-        ) : (
-          tools.map((tool) => <Entry key={tool.id} tool={tool} variant={variant} />)
-        )}
+        {/* It has no row of its own among the tools. */}
+        {usesCustom && <p>{t('tools.custom_used', { name: playerName('custom', customName) })}</p>}
+        {!isSummary
+          ? tools.map((tool) => <Entry key={tool.id} tool={tool} variant={variant} />)
+          : found.length > 0 && <p>{t('tools.found', { names: new Intl.ListFormat(i18n.language).format(found) })}</p>}
         {more?.(row, tools)}
       </div>
     </div>

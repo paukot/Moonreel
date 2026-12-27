@@ -52,6 +52,7 @@ export function ToolsPage() {
       <ToolCards
         status={status}
         hasPlayer={hasPlayer}
+        usesCustom={tools.usesCustom}
         variant="page"
         more={(row, listed) => row === 'protection' && listed[0] && <UseSwitch tool={listed[0]} />}
       />

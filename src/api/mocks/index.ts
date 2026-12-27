@@ -3,11 +3,11 @@
 // only dynamically by the page, so that no build carries it.
 import { emit } from '@tauri-apps/api/event';
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
+import type { BackendInfo } from '../bindings/BackendInfo';
 import type { Bootstrap } from '../bindings/Bootstrap';
 import type { DownloadList } from '../bindings/DownloadList';
 import type { Page } from '../bindings/Page';
 import type { ResultGuess } from '../bindings/ResultGuess';
-import type { Settings } from '../bindings/Settings';
 import type { SourceShow } from '../bindings/SourceShow';
 import type { WantedShow } from '../bindings/WantedShow';
 import type { CommandName } from '../commands.generated';
@@ -86,17 +86,26 @@ export function installMocks(
     ...libraryMock(() => settings),
     ...playerMock(player),
     ...setup.commands,
-    // A program that was chosen is what is found, and one that is not there cannot play.
-    player_list_backends: () =>
-      backendsFixture.map((one) => {
-        const tool = setup.commands.setup_status().tools.find((found) => found.id === one.backend);
-        if (tool && tool.place !== 'found') {
-          const reason = tool.place === 'too_old' ? 'too_old' : 'not_installed';
-          return { ...one, available: false, used: false, path: tool.path, version: tool.version, reason };
-        }
-        const chosen = settings[`players.${one.backend}_path` as keyof Settings];
-        return typeof chosen === 'string' && chosen ? { ...one, path: chosen, available: true } : one;
-      }),
+    // A player is what the tools found of it, and a command of the user's own is one more. As the
+    // host picks it, a play uses the default one, and else the first that Moonreel plays with itself.
+    player_list_backends: (): BackendInfo[] => {
+      const { tools } = setup.commands.setup_status();
+      const listed = backendsFixture.map((one): BackendInfo => {
+        const tool = tools.find((found) => found.id === one.backend);
+        if (!tool) return one;
+        const available = tool.place === 'found';
+        const reason = available ? null : tool.place === 'too_old' ? 'too_old' : 'not_installed';
+        return { ...one, available, reason, path: tool.path, version: tool.version };
+      });
+      const [program] = settings['players.custom_command'];
+      if (program) {
+        const own = { backend: 'custom', path: program, version: null, reason: null } as const;
+        listed.push({ ...own, available: true, control: false, used: false });
+      }
+      const order = [settings['playback.default_backend'], 'embedded', 'mpv', 'iina', 'vlc'];
+      const used = order.map((id) => listed.find((one) => one.backend === id && one.available)).find(Boolean);
+      return listed.map((one) => ({ ...one, used: one === used }));
+    },
     settings_get_all: () => settings,
     settings_choose_path: ({ key }) => {
       const chosen = String(key).startsWith('downloads.')

@@ -54,7 +54,7 @@
       },
       "player": {
         "name": "Video player",
-        "help": "Plays the episodes. One of these is enough."
+        "help": "Plays the episodes. mpv or VLC is enough. Syncplay is an extra for watching together, and needs one of them."
       },
       "downloads": {
         "name": "Download tools",
@@ -76,6 +76,7 @@
     },
     "said": "{{name}}: {{state}}",
     "found": "{{names}} found",
+    "custom_used": "{{name}} is used.",
     "version": "Version {{version}}",
     "origin": {
       "user": "Chosen by you",
