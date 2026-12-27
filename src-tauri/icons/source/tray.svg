@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="160 160 704 704" width="1024" height="1024">
+  <!-- One colour and no ground, for a menu bar that colours the icon itself. -->
+  <mask id="moon">
+      <circle cx="512" cy="512" r="320" fill="white"/>
+      <circle cx="640" cy="420" r="260" fill="black"/>
+  </mask>
+  <rect width="1024" height="1024" fill="#FFFFFF" mask="url(#moon)"/>
+</svg>

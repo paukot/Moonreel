@@ -194,6 +194,6 @@ Not designed in these documents:
 
 | Asset | Notes |
 |---|---|
-| App icon | A crescent moon whose inner edge reads as a film reel. Needs all platform sizes, a monochrome tray version and a maskable macOS version. Must not resemble any streaming service's mark. |
+| App icon | A crescent moon whose inner edge reads as a film reel. Needs all platform sizes, a monochrome tray version and a maskable macOS version. Must not resemble any streaming service's mark. The drawings are in `src-tauri/icons/source/`, and `node scripts/icons.mjs` makes the icons from them (it needs `rsvg-convert`). The tray shows the app icon, which holds on a dark and on a light panel; the drawing in one colour is for the macOS menu bar, which is not built. |
 | Controller button glyphs | Four sets (`ui.gamepad_glyphs`). Use an openly licensed set and record its licence in the third-party list ([13](13-legal-and-distribution.md#third-party-components)) |
 | README screenshots | Taken with placeholder posters ([13](13-legal-and-distribution.md#the-projects-public-face)) |
