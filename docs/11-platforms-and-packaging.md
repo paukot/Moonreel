@@ -180,7 +180,7 @@ Flatpak is asked for (`players.mpv_flatpak`) and not there.
 
 | Package | Built by | Updated by | Notes |
 |---|---|---|---|
-| AppImage | `packaging/build-linux.sh`, in the build image | The in-app updater | Self-contained for playback: carries WebKitGTK and an `mpv` executable with their libraries, and libmpv from the in-window player phase on. Downloads still need yt-dlp and ffmpeg (managed). |
+| AppImage | `packaging/build-linux.sh`, in the build image | The in-app updater | Carries what playback needs on a desktop: WebKitGTK and an `mpv` executable with their libraries, but for those named below, and libmpv from the in-window player phase on. Downloads still need yt-dlp and ffmpeg (managed). |
 | `.deb` | The same | The user (`apt`); the app only announces new versions | Depends: `libwebkit2gtk-4.1-0`, `libgtk-3-0`, `curl`, `libc6 (>= 2.36)`, and `libmpv2` from the in-window player phase on. Recommends: `mpv`, `yt-dlp`, `ffmpeg`, `xdg-utils`. |
 | `.rpm` | The same | The user | Requires the libraries of WebKitGTK 4.1 and GTK 3 by their sonames, `curl` and glibc 2.36 (`mpv-libs` with the in-window player). Recommends the same as the `.deb`. |
 | AUR `moonreel` | `packaging/aur/moonreel`, from the release tag | AUR helper | depends: `webkit2gtk-4.1 gtk3 mpv curl`; optdepends: `yt-dlp`, `ffmpeg`, `syncplay`, `vlc`; makedepends: `cargo nodejs npm` |
@@ -206,10 +206,14 @@ and the AppImage carries it. Its WebView shows only the app's own pages under a 
 pictures from AniList are the outside input it decodes. Look at the choice again before 1.0.
 The other packages use the system's WebKitGTK.
 
-**What the AppImage leaves to the system**, beside what the AppImage tooling always leaves (the
-C library, OpenGL, EGL, DRM, ALSA, fontconfig and X11 among them): `libva` and `libvdpau`,
-which look for the video drivers where the distribution that built them has them. The system
-also needs `sh`, `sed`, `grep` and `curl`, and FUSE to mount the image (without it,
+**What the AppImage leaves to the system** is listed in
+`packaging/appimage/system-libraries.txt`. The app needs what every desktop has, the C library,
+OpenGL, EGL, DRM, ALSA, fontconfig and X11 among them. Its `mpv` needs these too, and does not
+start where one is missing: JACK (`libjack.so.0`), PipeWire (`libpipewire-0.3.so.0`), libusb
+(`libusb-1.0.so.0`), GMP (`libgmp.so.10`), VA-API (`libva.so.2` with its `drm`, `wayland` and
+`x11` libraries) and VDPAU (`libvdpau.so.1`). The last two are left out on purpose: they look
+for the video drivers where the distribution that built them has them. The system also needs
+`sh`, `sed`, `grep` and `curl`, and FUSE to mount the image (without it,
 `APPIMAGE_EXTRACT_AND_RUN=1`).
 
 On Linux the tray icon ([G16](17-decisions.md)) speaks the StatusNotifierItem protocol itself

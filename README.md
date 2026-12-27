@@ -23,7 +23,8 @@ Not there yet: a player inside the window, and sync with tracking services.
 
 - Linux. The packages need glibc 2.36 or newer, which is that of Debian 12.
 - curl.
-- With the AppImage: FUSE to start it. It brings WebKitGTK and mpv with it.
+- With the AppImage: FUSE to start it. It brings WebKitGTK and mpv with it; that mpv also
+  needs the system's libraries for JACK, PipeWire, libusb, GMP, VA-API and VDPAU.
 - With any other build: WebKitGTK 4.1, and mpv 0.35 or newer. VLC and other players work
   too, with fewer controls.
 - For downloads: yt-dlp from 2024 or newer, and ffmpeg 5 or newer.

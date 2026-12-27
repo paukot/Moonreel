@@ -471,7 +471,7 @@ not possible: its glibc 2.36 is the floor.
 | Mounting and drawing | The image mounts through FUSE, and `--vo=gpu` draws the clip with the system's Mesa on a virtual display |
 | Sound | `--ao=pipewire` lists the PipeWire, PulseAudio and ALSA devices |
 | What the AppImage's start script exports | All of it is taken out again of what a player gets |
-| What a bare system must have | On Debian 13, `libgpg-error0` and `libcom-err2` besides the desktop libraries |
+| What a bare system must have | For mpv also JACK, PipeWire, libusb, GMP, `libva` and `libvdpau`, which the containers had installed. On Debian 13, `libgpg-error0` and `libcom-err2` too |
 | The app itself | With a virtual display and no network: it starts, installs the bundled pack and reaches "engine ready", and WebKit's processes run from the image |
 
 Not tested: a Steam Deck, Intel and NVIDIA graphics, a real window or sound output, and the
