@@ -18,7 +18,7 @@
   "needs": {
     "title": "What Moonreel needs",
     "required": "Continue needs a shell and a video player.",
-    "without_downloads": "Without these, downloading is off. Everything else works.",
+    "without_downloads": "Without ffmpeg, downloading is off. Everything else works.",
     "next": "Next, Moonreel checks that it works: it asks the source for one show.",
     "install_missing": "Install missing ({{size}})"
   },

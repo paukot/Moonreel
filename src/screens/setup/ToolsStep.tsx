@@ -42,7 +42,8 @@ export function ToolsStep({ focus, onBack, onNext }: { focus?: string; onBack: (
     .filter((tool) => tool.installing || missing.some((id) => id === tool.id))
     .reduce((sum, tool) => sum + (tool.download?.size ?? 0), 0);
   const canGoOn = known && hasPlayer && rowStanding('shell', toolsOf(listed, 'shell'), hasPlayer) === 'ready';
-  const withoutDownloads = canGoOn && toolsOf(listed, 'downloads').some((tool) => tool.place !== 'found');
+  // ffmpeg is what nothing is downloaded without. yt-dlp is only the better way (docs/06).
+  const withoutDownloads = canGoOn && listed.some((tool) => tool.id === 'ffmpeg' && tool.place !== 'found');
 
   const install = useMutation({
     mutationFn: async () => {

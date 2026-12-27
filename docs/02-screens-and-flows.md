@@ -136,12 +136,13 @@ each row.
   and shows the package command and "Choose a file…".
 - Continue is allowed when the shell runtime is present and an ordinary play would find a
   player. Syncplay alone is none, since it plays through mpv or VLC; a custom command that is
-  set as the player counts, and is named.
+  set as the player counts, and is named. Missing download tools only disable downloads (with a
+  notice on the Downloads screen): without ffmpeg the step says that downloading is off, while
+  yt-dlp is only the better way ([06](06-downloads.md)).
 - The package command is for what is missing: it changes nothing where a copy is there. Without
   a player, Linux gets the Flatpak command for mpv where the system's mpv is too old, where the
   Flatpak is asked for and not there, and on a system whose root is read-only. Where it is asked
   for, the player row also has the switch "Use the Flatpak of mpv".
-  Missing download tools only disable downloads (with a notice on the Downloads screen).
 
 **3. Check.** Runs the engine self-test ([04](04-engine-ani-cli.md#health)), which the step
 says it does and which starts on arrival: the button before it was pressed below the sentence

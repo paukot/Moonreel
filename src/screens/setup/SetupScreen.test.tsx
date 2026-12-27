@@ -429,3 +429,17 @@ it('has in step 2 the switch that keeps mpv from being found', async () => {
 
   await waitFor(() => expect(button('Continue').hasAttribute('disabled')).toBe(false));
 });
+
+it.each([
+  ['yt_dlp', false],
+  ['ffmpeg', true],
+] as const)('says that downloading is off without ffmpeg alone: %s missing', async (tool, isOff) => {
+  const system = { ...systemCopiesFixture };
+  delete system[tool];
+  const { user } = open([], {}, { system });
+  // What the step says of the tools is drawn once they are read.
+  await toTools(user);
+
+  expect(button(/^Install missing/)).toBeTruthy();
+  expect(screen.queryByText('Without ffmpeg, downloading is off. Everything else works.') !== null).toBe(isOff);
+});
