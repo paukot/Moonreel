@@ -324,6 +324,7 @@ async fn the_status_asks_nobody_and_says_what_it_does_not_know() {
 
     let status = world.setup.status(true).await;
     assert_eq!(status.list, ToolList::Loading);
+    assert_eq!(status.takes_flatpak, cfg!(target_os = "linux"));
     let reasons: HashMap<_, _> = status
         .tools
         .iter()

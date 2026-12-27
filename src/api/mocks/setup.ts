@@ -90,6 +90,7 @@ export interface SetupScene {
   offline?: CommandError;
   command?: SystemCommand | null;
   image_based?: boolean;
+  takes_flatpak?: boolean;
   /** How every installation ends, if badly. */
   ends?: CommandError;
   /** Installations that run already and never end. */
@@ -203,6 +204,7 @@ export function setupMock(
             ? { family: 'arch', command: 'sudo pacman -S --needed mpv yt-dlp ffmpeg' }
             : scene.command,
         image_based: scene.image_based ?? false,
+        takes_flatpak: scene.takes_flatpak ?? true,
         tools: TOOLS.map(statusOf),
       }),
       setup_load_list: () => {

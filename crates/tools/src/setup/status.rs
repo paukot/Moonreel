@@ -79,6 +79,8 @@ pub struct SetupStatus {
     pub command: Option<SystemCommand>,
     /// The root of this system is read-only, so its package manager is not the way in.
     pub image_based: bool,
+    /// mpv can also come from a Flatpak here.
+    pub takes_flatpak: bool,
     pub tools: Vec<ToolStatus>,
 }
 
@@ -213,6 +215,7 @@ impl Setup {
                 command: install.command.into(),
             }),
             image_based: packages == Packages::Image,
+            takes_flatpak: cfg!(target_os = "linux"),
             tools,
         }
     }

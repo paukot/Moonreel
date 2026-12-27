@@ -152,7 +152,7 @@ with its documented silent flags; spike S3 decides).
 ### Linux package commands
 
 Shown on the setup and Tools pages instead of an Install button when the system package
-manager is the right source. Detection reads `/etc/os-release` (`ID`, `ID_LIKE`)
+manager is the right source: for what is missing, not for a copy that is too old. Detection reads `/etc/os-release` (`ID`, `ID_LIKE`)
 and leaves out the systems with a read-only root named below.
 
 | Family | Command shown |

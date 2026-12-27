@@ -12,4 +12,8 @@ command: SystemCommand | null,
 /**
  * The root of this system is read-only, so its package manager is not the way in.
  */
-image_based: boolean, tools: Array<ToolStatus>, };
+image_based: boolean, 
+/**
+ * mpv can also come from a Flatpak here.
+ */
+takes_flatpak: boolean, tools: Array<ToolStatus>, };

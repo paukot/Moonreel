@@ -3,11 +3,12 @@ import { clearMocks } from '@tauri-apps/api/mocks';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
+import { commands } from '../../api/commands';
 import { installMocks, type Answers } from '../../api/mocks';
 import { downloadsMock } from '../../api/mocks/downloads';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
 import { settingsFixture } from '../../api/mocks/settings';
-import type { SetupScene } from '../../api/mocks/setup';
+import { systemCopiesFixture, type SetupScene } from '../../api/mocks/setup';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 
@@ -281,4 +282,42 @@ it('gives the command of the Flatpak on a system whose root is read-only', async
   await open([], {}, { system: {}, image_based: true, command: null });
 
   expect(screen.getByText('flatpak install flathub io.mpv.Mpv')).toBeTruthy();
+});
+
+const NO_VLC = { ...systemCopiesFixture };
+delete NO_VLC.vlc;
+const TOO_OLD = { ...NO_VLC, mpv: { version: '0.34.1', path: '/usr/bin/mpv', too_old: true as const } };
+
+it('gives for an mpv that is too old the command of the Flatpak, which a package cannot replace', async () => {
+  await open([], {}, { system: TOO_OLD });
+
+  expect(screen.getByText('flatpak install flathub io.mpv.Mpv')).toBeTruthy();
+  expect(screen.queryByText(/pacman/)).toBeNull();
+});
+
+it('names no Flatpak where mpv cannot come from one', async () => {
+  await open([], {}, { system: TOO_OLD, takes_flatpak: false, command: null });
+
+  expect(screen.queryByText(/flatpak/)).toBeNull();
+});
+
+it('gives the switch and the command where a Flatpak of mpv is asked for and none is there', async () => {
+  const { answers, player, pictures, engine } = scenario([]);
+  installMocks(answers, player, pictures, engine, { system: NO_VLC });
+  await commands.settings_set('players.mpv_flatpak', true);
+  openApp('/settings/tools');
+  const user = userEvent.setup();
+  await screen.findByRole('heading', { level: 3, name: 'Video player' });
+
+  expect(screen.getByText('flatpak install flathub io.mpv.Mpv')).toBeTruthy();
+  expect(screen.queryByText(/pacman/)).toBeNull();
+  const asked = within(row('Video player')).getByRole('switch', { name: 'Use the Flatpak of mpv' });
+  expect(asked.getAttribute('aria-checked')).toBe('true');
+
+  await user.click(asked);
+
+  // The one of the system is found again, and the switch stays to be turned back.
+  await within(row('Video player')).findByText('/usr/bin/mpv');
+  expect(screen.queryByText('flatpak install flathub io.mpv.Mpv')).toBeNull();
+  expect(within(row('Video player')).getByRole('switch', { name: 'Use the Flatpak of mpv' })).toBeTruthy();
 });

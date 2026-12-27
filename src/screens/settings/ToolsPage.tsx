@@ -11,7 +11,7 @@ import { Waiting } from '../../components/Waiting';
 import { ListNotice } from '../../features/setup/ListNotice';
 import { ToolCards } from '../../features/setup/ToolCards';
 import { useTools } from '../../features/setup/useTools';
-import { HelperSwitch } from './HelperSwitch';
+import { FlatpakSwitch, HelperSwitch } from './ToolSwitches';
 
 export function ToolsPage() {
   const { t } = useTranslation('setup');
@@ -52,7 +52,12 @@ export function ToolsPage() {
         hasPlayer={hasPlayer}
         usesCustom={tools.usesCustom}
         variant="page"
-        more={(row, listed) => row === 'protection' && listed[0] && <HelperSwitch tool={listed[0]} />}
+        more={(row, listed) => {
+          const [first] = listed;
+          if (!first) return null;
+          if (row === 'player') return <FlatpakSwitch mpv={first} />;
+          return row === 'protection' && <HelperSwitch tool={first} />;
+        }}
       />
     </>,
   );

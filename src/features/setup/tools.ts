@@ -2,6 +2,7 @@
 // The rows of the tools and what each comes to (docs/02, First-run setup). Pure: what a tool is,
 // and whether something can play, is the host's answer.
 import type { ManagedTool } from '../../api/bindings/ManagedTool';
+import type { SetupStatus } from '../../api/bindings/SetupStatus';
 import type { SetupTool } from '../../api/bindings/SetupTool';
 import type { ToolStatus } from '../../api/bindings/ToolStatus';
 
@@ -67,8 +68,16 @@ export const missingDownloads = (tools: readonly ToolStatus[]): ManagedTool[] =>
     isManaged(tool.id) && tool.download && tool.place !== 'found' && !tool.installing ? [tool.id] : [],
   );
 
-/** The command of the system installs these three. */
+/** The command of the system installs these three. A copy that is too old is not missing to it. */
 export const commandWouldHelp = (tools: readonly ToolStatus[], hasPlayer: boolean) =>
   tools.some(
-    (tool) => tool.place !== 'found' && (tool.id === 'mpv' ? !hasPlayer : tool.id === 'yt_dlp' || tool.id === 'ffmpeg'),
+    (tool) =>
+      tool.place === 'missing' && (tool.id === 'mpv' ? !hasPlayer : tool.id === 'yt_dlp' || tool.id === 'ffmpeg'),
   );
+
+/** The Flatpak of mpv is the way to a player: asked for, or what no package of this system replaces. */
+export function flatpakWouldHelp(status: SetupStatus, hasPlayer: boolean, isAskedFor: boolean) {
+  const mpv = status.tools.find((tool) => tool.id === 'mpv');
+  if (!status.takes_flatpak || hasPlayer || !mpv || mpv.place === 'found') return false;
+  return isAskedFor || status.image_based || mpv.place === 'too_old';
+}

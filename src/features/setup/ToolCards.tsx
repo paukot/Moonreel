@@ -28,6 +28,7 @@ import { useHelperOff } from './useHelperOff';
 import {
   canChoose,
   commandWouldHelp,
+  flatpakWouldHelp,
   isManaged,
   isSwitchedOff,
   rowStanding,
@@ -60,17 +61,18 @@ export function ToolCards({
   more?: (row: RowId, tools: ToolStatus[]) => ReactNode;
 }) {
   const { tools, command } = status;
-  const mpv = tools.find((tool) => tool.id === 'mpv');
   const shellMissing = toolsOf(tools, 'shell').some((tool) => tool.place !== 'found');
+  // With it on, no other mpv is looked for, so a package of one would change nothing.
+  const isFlatpakAskedFor = useSettings().data?.['players.mpv_flatpak'] === true;
+  const flatpak = flatpakWouldHelp(status, hasPlayer, isFlatpakAskedFor);
 
   return (
     <div className="flex flex-col gap-4">
       {/* Above the rows: where nothing can be installed here, it is the way on. */}
       <Advice
         isShellMissing={shellMissing}
-        isWanted={commandWouldHelp(tools, hasPlayer)}
-        // Only mpv comes from there.
-        flatpak={status.image_based && !hasPlayer && mpv?.place !== 'found'}
+        isWanted={commandWouldHelp(tools, hasPlayer || flatpak || isFlatpakAskedFor)}
+        flatpak={flatpak}
         command={command}
       />
       <ul className="flex flex-col gap-3">
@@ -104,17 +106,16 @@ function Advice({
   command: SetupStatus['command'];
 }) {
   const { t } = useTranslation('setup');
-  if (!isShellMissing && !isWanted) return null;
+  if (!isShellMissing && !isWanted && !flatpak) return null;
   return (
     <div className="flex flex-col gap-1">
       {isShellMissing && <p className="text-text-secondary">{t('tools.advice.shell')}</p>}
+      {flatpak && <InstallCommand command={FLATPAK_MPV} />}
       {isWanted &&
-        (flatpak ? (
-          <InstallCommand command={FLATPAK_MPV} />
-        ) : command ? (
+        (command ? (
           <InstallCommand command={command.command} family={command.family} />
         ) : (
-          <p className="text-text-secondary">{t('tools.advice.software_tool')}</p>
+          !flatpak && <p className="text-text-secondary">{t('tools.advice.software_tool')}</p>
         ))}
     </div>
   );

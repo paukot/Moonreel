@@ -410,3 +410,19 @@ it('says in step 2 that the helper is switched off, and can switch it on', async
   await within(row).findByText('curl-impersonate 2.4.2 found');
   expect(within(row).getByRole('switch', { name: 'Use it' })).toBeTruthy();
 });
+
+it('has in step 2 the switch that keeps mpv from being found', async () => {
+  const { answers, player, pictures, engine, setup } = scenario(['setup-new']);
+  const system = { ...systemCopiesFixture };
+  delete system.vlc;
+  installMocks(answers, player, pictures, engine, { ...setup, system });
+  await commands.settings_set('players.mpv_flatpak', true);
+  openApp('/');
+  const user = userEvent.setup();
+  await toTools(user);
+  expect(button('Continue').hasAttribute('disabled')).toBe(true);
+
+  await user.click(screen.getByRole('switch', { name: 'Use the Flatpak of mpv' }));
+
+  await waitFor(() => expect(button('Continue').hasAttribute('disabled')).toBe(false));
+});

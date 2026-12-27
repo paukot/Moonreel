@@ -17,7 +17,7 @@ import { missingDownloads, rowStanding, toolsOf } from '../../features/setup/too
 import { useHelperOff } from '../../features/setup/useHelperOff';
 import { useTools } from '../../features/setup/useTools';
 import { byteSize } from '../../features/units';
-import { HelperSwitch } from '../settings/HelperSwitch';
+import { FlatpakSwitch, HelperSwitch } from '../settings/ToolSwitches';
 import { StepFrame } from './StepFrame';
 
 export function ToolsStep({ focus, onBack, onNext }: { focus?: string; onBack: () => void; onNext: () => void }) {
@@ -87,7 +87,12 @@ export function ToolsStep({ focus, onBack, onNext }: { focus?: string; onBack: (
         hasPlayer={hasPlayer}
         usesCustom={tools.usesCustom}
         variant="setup"
-        more={(row, listed) => hasSwitch && row === 'protection' && listed[0] && <HelperSwitch tool={listed[0]} />}
+        more={(row, listed) => {
+          const [first] = listed;
+          if (!first) return null;
+          if (row === 'player') return <FlatpakSwitch mpv={first} />;
+          return hasSwitch && row === 'protection' && <HelperSwitch tool={first} />;
+        }}
       />
       <div className="flex flex-col gap-1 text-text-secondary">
         {missing.length > 0 && <p>{t('tools.downloads_note')}</p>}
