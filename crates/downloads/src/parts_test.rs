@@ -90,6 +90,17 @@ async fn parts_without_a_state_that_can_be_read_are_deleted() {
 }
 
 #[tokio::test]
+async fn parts_that_nobody_knows_the_cut_of_are_deleted() {
+    let root = TempDir::new().unwrap();
+    let parts = open(&root, 1).await;
+    parts.prepare(origin("a")).await.unwrap();
+    put(&parts, "video.mp4.part", "bytes");
+    put(&parts, "video.mp4.ytdl", "{}");
+    assert!(!parts.prepare(origin("a")).await.unwrap());
+    assert_eq!(names(&parts), ["lock", "parts.json"]);
+}
+
+#[tokio::test]
 async fn a_single_file_goes_on_without_a_state() {
     let root = TempDir::new().unwrap();
     let file = Origin {

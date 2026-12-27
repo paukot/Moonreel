@@ -79,6 +79,14 @@ pub fn parse_ytdlp(line: &str) -> Option<Reading> {
     })
 }
 
+/// The number of fragments, from the line that yt-dlp writes before it looks at the parts that are
+/// there. When there are none left to fetch, no line of progress names it.
+pub fn fragments_named(line: &str) -> Option<u32> {
+    let (start, rest) = line.split_once("] Total fragments: ")?;
+    let total = rest.split(' ').next()?.trim().parse().ok()?;
+    (start.starts_with('[') && total > 0).then_some(total)
+}
+
 /// Collects the `key=value` lines of ffmpeg's `-progress` into blocks.
 #[derive(Debug, Default)]
 pub struct FfmpegBlocks(Reading);

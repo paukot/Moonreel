@@ -3,7 +3,9 @@
 
 use std::time::Duration;
 
-use moonreel_downloads::progress::{FfmpegBlocks, Meter, Progress, Reading, TEMPLATE, parse_ytdlp};
+use moonreel_downloads::progress::{
+    FfmpegBlocks, Meter, Progress, Reading, TEMPLATE, fragments_named, parse_ytdlp,
+};
 use tokio::time::advance;
 
 #[test]
@@ -38,6 +40,23 @@ fn nonsense_is_the_same_as_nothing() {
     let huge = parse_ytdlp("MRDL|x|1e300|||||1e300|1e300").unwrap();
     assert_eq!(huge.received, Some(u64::MAX));
     assert_eq!(huge.fragments_total, None);
+}
+
+#[test]
+fn the_number_of_fragments_comes_before_the_first_report() {
+    let cases = [
+        ("[hlsnative] Total fragments: 150", Some(150)),
+        (
+            "[hlsnative] Total fragments: 150 (not including 2 ad)",
+            Some(150),
+        ),
+        ("[hlsnative] Total fragments: unknown (live)", None),
+        ("[hlsnative] Total fragments: 0", None),
+        ("ERROR: [x] Total fragments: 150", None),
+    ];
+    for (line, expected) in cases {
+        assert_eq!(fragments_named(line), expected, "{line}");
+    }
 }
 
 fn blocks(text: &str) -> Vec<Reading> {

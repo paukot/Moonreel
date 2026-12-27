@@ -197,14 +197,19 @@ yt-dlp continues from the fragments it has joined, also when the address has cha
 [S6](appendix-b-open-spikes.md#s6-resuming-a-download-with-a-fresh-link)). It does **not** notice
 when the stream behind the new address is another one or is cut differently: it ends with 0 and
 leaves a broken file. So `parts.json` in the job folder says what the parts belong to: server,
-quality, tool, HLS or not, and, as soon as yt-dlp has named it, the number of fragments (for a
-single file the size). No address is in it. The parts are deleted and the download starts over
-when
+quality, tool, HLS or not, and the number of fragments (for a single file the size). That number
+is written down while yt-dlp runs, as soon as it has named it: in its line "Total fragments", or
+else in a progress line. No address is in the record. The parts are deleted and the download
+starts over when
 
 - any of these differs from what the job is to come from now. The number of fragments is known
-  only when yt-dlp runs, so yt-dlp is stopped at its first progress line and started again;
-- there is a `video.mp4.part` of an HLS stream without a readable `video.mp4.ytdl`, which a kill
-  at a bad moment can leave. yt-dlp would put the whole stream behind the old bytes;
+  only when yt-dlp runs, so yt-dlp is stopped when it names another one, and started again;
+- yt-dlp goes on with parts of an HLS stream and ends well without having named a number. With
+  fewer fragments in the new playlist than were joined before, it fetches nothing, reports no
+  progress and calls the old parts the whole video;
+- there is a `video.mp4.part` of an HLS stream, and the record has no number of fragments;
+- there is one without a readable `video.mp4.ytdl`, which a kill at a bad moment can leave.
+  yt-dlp would put the whole stream behind the old bytes;
 - yt-dlp says "Did not get any data blocks" about parts that were there before;
 - the record is missing, or is of a job of an older database with the same number.
 

@@ -351,7 +351,14 @@ async fn parts_of_another_stream_are_not_gone_on_with() {
         server: "b".into(),
         ..link("ok")
     };
-    for (then, fragments) in [(other_server, 10), (link("recut"), 12)] {
+    let cases = [
+        (other_server, 10),
+        (link("recut"), 12),
+        // yt-dlp finds nothing left to fetch in these, and ends well at once.
+        (link("shorter"), 3),
+        (link("shorter-unnamed"), 3),
+    ];
+    for (then, fragments) in cases {
         let stage = Stage::new(&["yt-dlp", "ffmpeg"]).await;
         stage.finds("1", [link("half"), then]);
         let worker = stage.worker().await;
@@ -366,6 +373,27 @@ async fn parts_of_another_stream_are_not_gone_on_with() {
         assert_eq!(stage.video(), whole(fragments));
         stage.assert_nothing_runs();
     }
+}
+
+#[tokio::test]
+async fn how_a_stream_is_cut_is_written_down_while_it_downloads() {
+    let stage = Stage::new(&["yt-dlp", "ffmpeg"]).await;
+    stage.finds("1", [link("half")]);
+    let worker = stage.worker().await;
+    let stop = CancellationToken::new();
+    let run = worker.run(stage.order("1"), stop.clone(), Box::new(|_| {}));
+    let (outcome, ()) = tokio::join!(run, async {
+        stage.until_a_tool_waits().await;
+        // It says so before its first fragment, but it is another program that writes.
+        loop {
+            let record = fs::read_to_string(stage.folder().join("parts.json"));
+            if record.unwrap().contains(r#""cut":{"fragments":10}"#) {
+                break stop.cancel();
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    });
+    assert!(matches!(outcome, Outcome::Stopped), "{outcome:?}");
 }
 
 #[tokio::test]

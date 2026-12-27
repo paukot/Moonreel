@@ -86,7 +86,12 @@ fn ytdlp(args: &[String]) -> io::Result<()> {
     };
     let scenario = address.rsplit('/').next().unwrap_or_default();
     let (part, state) = (format!("{name}.part"), format!("{name}.ytdl"));
-    let total = if scenario == "recut" { 12 } else { FRAGMENTS };
+    let total = match scenario {
+        "recut" => 12,
+        // Fewer than `half` leaves behind.
+        "shorter" | "shorter-unnamed" => 3,
+        _ => FRAGMENTS,
+    };
 
     match scenario {
         "silent" => hold(),
@@ -110,6 +115,9 @@ fn ytdlp(args: &[String]) -> io::Result<()> {
         _ => {}
     }
 
+    if scenario != "shorter-unnamed" {
+        say(&format!("[hlsnative] Total fragments: {total}"))?;
+    }
     // As far as the state says, whatever the file holds.
     let done: usize = fs::read_to_string(&state)
         .ok()
@@ -124,7 +132,11 @@ fn ytdlp(args: &[String]) -> io::Result<()> {
         file.write_all(&fragment(number))?;
         fs::write(&state, (number + 1).to_string())?;
     }
-    report(total, total)?;
+    if done < total {
+        report(total, total)?;
+    } else {
+        say("MRDL|finished|NA|NA|NA|NA|NA|NA|NA")?;
+    }
     drop(file);
     fs::rename(&part, name)?;
     fs::remove_file(&state)

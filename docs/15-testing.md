@@ -128,7 +128,7 @@ including the subtitle preference and the fallback flag.
   arguments Moonreel sends, prints progress lines and leaves the files the real ones leave. The
   last part of the address is the scenario, since a tool gets no variables from a test. For
   yt-dlp: `ok`, `half` (stays there, with a child of its own), `silent`, `forbidden`, `full`,
-  `recut`, `no-data`, `delegated`, `noisy`; for ffmpeg: `ok`, `half`, `forbidden`, `full`, `skips`.
+  `recut`, `shorter`, `shorter-unnamed`, `no-data`, `delegated`, `noisy`; for ffmpeg: `ok`, `half`, `forbidden`, `full`, `skips`.
 - **Real tools**, by hand, against a server on this computer and a generated video:
   `cargo nextest run -p moonreel-downloads --all-features --run-ignored only`. It stops and
   resumes both tools and checks that the result is whole.

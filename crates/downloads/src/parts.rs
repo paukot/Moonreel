@@ -160,13 +160,17 @@ impl Parts {
     }
 
     /// yt-dlp puts a whole stream behind the parts of a fragmented one when it cannot read how
-    /// far it had come. ffmpeg cannot go on at all.
+    /// far it had come, and does not see that they are cut in another way. ffmpeg cannot go on at
+    /// all.
     async fn can_go_on(&self, origin: &Origin) -> bool {
         if origin.tool == Tool::Ffmpeg {
             return false;
         }
         if !origin.hls || !self.has(PART).await {
             return true;
+        }
+        if self.cut().await.is_none() {
+            return false;
         }
         let state = fs::read(self.folder.join(STATE)).await;
         state.is_ok_and(|text| serde_json::from_slice::<serde_json::Value>(&text).is_ok())

@@ -6,7 +6,6 @@
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
@@ -18,6 +17,7 @@ use moonreel_tools::discovery::{self, Discovery};
 use moonreel_tools::process::{Arg, Process, Processes, Program};
 use tokio::fs;
 use tokio::io::AsyncReadExt;
+use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
 use crate::DownloadError;
@@ -25,7 +25,7 @@ use crate::drivers::env::ToolEnv;
 use crate::drivers::{Cause, Seen, Watched, ffmpeg, watch, ytdlp};
 use crate::job::Tool;
 use crate::parts::{Cut, Origin, Parts, VIDEO, folder_of};
-use crate::progress::{FfmpegBlocks, Meter, Progress, Reading, parse_ytdlp};
+use crate::progress::{FfmpegBlocks, Meter, Progress, Reading, fragments_named, parse_ytdlp};
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 const PROBE_OUTPUT: usize = 256 * 1024;
@@ -318,27 +318,30 @@ impl Worker {
                 self.parts.env.for_ytdlp(&settings.proxy),
             );
             let had = run.parts.cut().await.filter(|_| resumes);
-            let (watched, cut, moved) = self.watch_ytdlp(run, program, link.hls, had).await?;
-            if let Some(cut) = cut
-                && had.is_some_and(|had| had != cut)
-                && !run.stop.is_cancelled()
-            {
+            let (watched, heard) = self.watch_ytdlp(run, program, link.hls, had).await?;
+            let is_done = watched.is_success() && run.parts.has_video().await;
+            let is_foreign = match heard.cut {
+                Some(cut) => had.is_some_and(|had| had != cut),
+                // Then nothing says that the parts were those of this stream.
+                None => link.hls && resumes && is_done,
+            };
+            if is_foreign {
                 tracing::info!("the stream is cut differently now, so the download starts over");
+                // Also when the job was stopped meanwhile: the next run would take what is there.
                 self.start_over(run, &origin).await?;
+                if run.stop.is_cancelled() {
+                    return Err(End::Stopped);
+                }
                 resumes = false;
                 continue;
             }
-            if let Some(cut) = cut {
-                let put = run.parts.put_cut(cut).await;
-                put.map_err(|error| run.broken(&error))?;
-            }
-            if watched.is_success() && run.parts.has_video().await {
+            if is_done {
                 return Ok(());
             }
             if watched.cause == Some(Cause::NeedsFfmpeg) && !may_delegate && !watched.stalled {
                 return Err(DownloadError::ProxyUnsupported.into());
             }
-            if resumes && !moved && watched.cause == Some(Cause::NoData) {
+            if resumes && !heard.moved && watched.cause == Some(Cause::NoData) {
                 // It would say the same every time.
                 self.start_over(run, &origin).await?;
             }
@@ -351,39 +354,44 @@ impl Worker {
         cleared.map_err(|error| run.broken(&error))
     }
 
-    /// Gives besides the end how the stream is cut, and whether anything was added. Ends early
-    /// when it is not cut as `had` says.
+    /// Gives besides the end what yt-dlp has said. Ends early when the stream is not cut as `had`
+    /// says. Otherwise the cut is written down as soon as it is known, for a kill may come any
+    /// time.
     async fn watch_ytdlp(
         &self,
         run: &Run<'_>,
         program: Program,
         hls: bool,
         had: Option<Cut>,
-    ) -> Result<(Watched, Option<Cut>, bool), End> {
-        let found = Arc::new(Mutex::new(None));
-        let moved = Arc::new(AtomicBool::new(false));
+    ) -> Result<(Watched, Heard), End> {
+        let heard = Arc::new(Mutex::new(Heard::default()));
+        let (name, named) = oneshot::channel();
+        let mut name = Some(name);
         let mut meter = Meter::new(run.expected);
-        let (tell, seen_cut, has_moved) = (run.tell.clone(), found.clone(), moved.clone());
+        let (tell, shared) = (run.tell.clone(), heard.clone());
         let mut begun = false;
         let on_line = move |line: &str| {
-            let Some(reading) = parse_ytdlp(line) else {
-                return Seen::Nothing;
-            };
-            if let Some(cut) = cut_of(&reading, hls) {
-                let mut found = seen_cut.lock().unwrap_or_else(PoisonError::into_inner);
-                if found.get_or_insert(cut) != &cut {
+            let mut heard = shared.lock().unwrap_or_else(PoisonError::into_inner);
+            let reading = parse_ytdlp(line);
+            if let Some(cut) = cut_of(line, reading.as_ref(), hls) {
+                if *heard.cut.get_or_insert(cut) != cut {
                     // Only the first word counts: a live stream would grow.
                     return Seen::Nothing;
                 }
                 if had.is_some_and(|had| had != cut) {
                     return Seen::Enough;
                 }
+                if let Some(name) = name.take() {
+                    // Listened to until the tool has ended.
+                    let _ = name.send(cut);
+                }
             }
+            let Some(reading) = reading else {
+                return Seen::Nothing;
+            };
             // The first report tells what was there before.
             let step = meter.take(&reading);
-            if step.moved && begun {
-                has_moved.store(true, Ordering::Relaxed);
-            }
+            heard.moved |= step.moved && begun;
             begun = true;
             if let Some(progress) = step.report {
                 tell(News::Progress(progress));
@@ -394,9 +402,18 @@ impl Worker {
                 Seen::Nothing
             }
         };
-        let watched = self.watch(run, Tool::YtDlp, program, on_line).await?;
-        let cut = *found.lock().unwrap_or_else(PoisonError::into_inner);
-        Ok((watched, cut, moved.load(Ordering::Relaxed)))
+        let write_down = async {
+            if let Ok(cut) = named.await
+                && let Err(error) = run.parts.put_cut(cut).await
+            {
+                // The parts are of no use to a later run then, and this one goes on.
+                tracing::warn!(kind = ?error.kind(), "how a stream is cut could not be stored");
+            }
+        };
+        let (watched, ()) =
+            tokio::join!(self.watch(run, Tool::YtDlp, program, on_line), write_down);
+        let heard = *heard.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok((watched?, heard))
     }
 
     async fn with_ffmpeg(&self, run: &Run<'_>, link: &StreamLink, env: Env) -> Result<(), End> {
@@ -502,11 +519,21 @@ impl Worker {
     }
 }
 
-fn cut_of(reading: &Reading, hls: bool) -> Option<Cut> {
+/// What yt-dlp has said in one run.
+#[derive(Debug, Clone, Copy, Default)]
+struct Heard {
+    /// How the stream is cut.
+    cut: Option<Cut>,
+    /// Something was added to what was there.
+    moved: bool,
+}
+
+fn cut_of(line: &str, reading: Option<&Reading>, hls: bool) -> Option<Cut> {
     if hls {
-        reading.fragments_total.map(Cut::Fragments)
+        let total = fragments_named(line).or_else(|| reading?.fragments_total);
+        total.map(Cut::Fragments)
     } else {
-        reading.total.map(Cut::Bytes)
+        reading?.total.map(Cut::Bytes)
     }
 }
 
