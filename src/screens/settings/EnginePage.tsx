@@ -284,31 +284,31 @@ function Updates({ packs }: { packs: EnginePacks }) {
   const install = usePackChange(commands.engine_install_pack);
   const unpin = usePackChange(() => commands.engine_use_pack(null));
   const checkButton = useRef<HTMLButtonElement>(null);
-  const holding = useFocusAfter(() => checkButton.current);
-  if (!packs.can_check) {
-    return (
-      <Section title={t('updates.heading')}>
-        <Card>
-          <p className="max-w-prose">{t('updates.none')}</p>
-        </Card>
-      </Section>
-    );
-  }
+  const state = useRef<HTMLDivElement>(null);
+  // A build without keys has no button that stays.
+  const holding = useFocusAfter(() => checkButton.current ?? state.current);
 
   const newer = newerPack(packs);
   const pinned = packs.packs.find((pack) => pack.pinned);
-  const isCurrent = !newer && !packs.needs_app && !pinned && !packs.check_error && packs.checked_at !== null;
+  const isCurrent =
+    packs.can_check && !newer && !packs.needs_app && !pinned && !packs.check_error && packs.checked_at !== null;
   const update = newer && !pinned && offerOf(newer);
 
   return (
     <Section title={t('updates.heading')}>
-      <ul>
-        <SwitchRow setting="engine.auto_update" label={t('updates.auto.label')} help={t('updates.auto.help')} />
-      </ul>
+      {packs.can_check && (
+        <ul>
+          <SwitchRow setting="engine.auto_update" label={t('updates.auto.label')} help={t('updates.auto.help')} />
+        </ul>
+      )}
       <Card>
-        <div role="status" className="flex flex-col gap-2">
-          <p>
-            {packs.checked_at === null ? t('updates.never') : t('updates.checked', { when: timeAgo(packs.checked_at) })}
+        <div ref={state} tabIndex={-1} role="status" className="flex flex-col gap-2 rounded-sm">
+          <p className="max-w-prose">
+            {!packs.can_check
+              ? t('updates.none')
+              : packs.checked_at === null
+                ? t('updates.never')
+                : t('updates.checked', { when: timeAgo(packs.checked_at) })}
           </p>
           {isCurrent && <p className="text-text-secondary">{t('updates.current')}</p>}
           {packs.check_error && (
@@ -319,12 +319,20 @@ function Updates({ packs }: { packs: EnginePacks }) {
           )}
           {update && <p>{update.text}</p>}
           {packs.needs_app && <p>{t('updates.needs_app', { version: packs.needs_app.version })}</p>}
-          {pinned && <p>{t('updates.pinned', { version: pinned.ani_cli_version })}</p>}
+          {pinned && (
+            <p>
+              {packs.can_check
+                ? t('updates.pinned', { version: pinned.ani_cli_version })
+                : t('updates.pinned_here', { version: pinned.ani_cli_version })}
+            </p>
+          )}
         </div>
-        <div className="flex flex-wrap gap-2" {...holding}>
-          <Button ref={checkButton} loading={check.isPending} onClick={() => check.mutate()}>
-            {t('updates.check')}
-          </Button>
+        <div className="flex flex-wrap gap-2 empty:hidden" {...holding}>
+          {packs.can_check && (
+            <Button ref={checkButton} loading={check.isPending} onClick={() => check.mutate()}>
+              {t('updates.check')}
+            </Button>
+          )}
           {newer && update && update.label && (
             <Button variant="primary" loading={install.isPending} onClick={() => install.mutate(newer.id)}>
               {update.label}

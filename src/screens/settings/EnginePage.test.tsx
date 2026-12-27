@@ -150,6 +150,18 @@ it('offers no check and no switch where no list is trusted', async () => {
   button('Try newest ani-cli (untested)');
 });
 
+it('can take a pin away where no list is trusted', async () => {
+  const user = await open(['engine-no-keys-pinned']);
+
+  const updates = await section('Updates');
+  within(updates).getByText(/^ani-cli 0\.0\.0 is pinned: Moonreel keeps it/);
+  expect(within(updates).queryByRole('button', { name: 'Check now' })).toBeNull();
+  await user.click(within(updates).getByRole('button', { name: 'Unpin' }));
+
+  await waitFor(() => expect(within(updates).queryByRole('button')).toBeNull());
+  expect(document.activeElement).toBe(within(updates).getByRole('status'));
+});
+
 it('keeps why a check failed on the page', async () => {
   const user = await open([], {
     engine_check_updates: () => Promise.reject({ code: 'updates.manifest_unreachable', retryable: true }),

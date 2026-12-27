@@ -72,6 +72,7 @@
     "test_again": "Test again",
     "needs_app": "The newest engine needs Moonreel {{version}} or later.",
     "pinned": "ani-cli {{version}} is pinned: automatic updates will not switch away from it.",
+    "pinned_here": "ani-cli {{version}} is pinned: Moonreel keeps it until you unpin it.",
     "unpin": "Unpin"
   },
   "newest": {
