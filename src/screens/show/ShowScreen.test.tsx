@@ -492,7 +492,11 @@ it('lets a picture that fails stay away, whichever fails after it', async () => 
   await rows();
   const main = screen.getByRole('button', { name: /Ep 2$/ });
   main.focus();
+  const genres = screen.getByRole('list', { name: 'Genres' });
+  expect(genres.className).not.toContain('text-text-secondary');
   fireEvent.error(banner);
+  // White is for the wash; on the canvas they are quieter than the title.
+  expect(genres.className).toContain('text-text-secondary');
   // The buttons are the same ones without it.
   expect(document.activeElement).toBe(main);
   fireEvent.error(art);

@@ -31,6 +31,7 @@ import { useFocusAfter } from '../../components/useHeldFocus';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import { cn } from '../../components/ui/cn';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { IconButton } from '../../components/ui/IconButton';
 import { Menu, MenuItem } from '../../components/ui/Menu';
@@ -259,12 +260,12 @@ function Show({ show }: { show: WantedShow }) {
       {(catalog.isPending && !unread) || unnamed ? (
         <Waiting on="anilist">
           <Header
-            words={
+            words={() => (
               <>
                 <Skeleton className="h-10 w-64 max-w-full" />
                 <Skeleton className="h-4 w-80 max-w-full" />
               </>
-            }
+            )}
             actions={() => <Skeleton className="h-12 w-40 rounded-full" />}
           />
         </Waiting>
@@ -274,17 +275,26 @@ function Show({ show }: { show: WantedShow }) {
           banner={info?.banner ? bannerUrl(info.anilist_id) : undefined}
           poster={info?.poster ? coverUrl(info.anilist_id, 'extra_large') : undefined}
           color={info?.cover_color ?? undefined}
-          words={
+          // Over a picture all of them are white.
+          words={(onPicture) => (
             <>
               <ScreenHeading display>
                 <span lang={titleLang(title)}>{title}</span>
               </ScreenHeading>
-              {native && <p lang={titleLang(native)}>{native}</p>}
-              {info && <Line items={pageFacts(info)} />}
+              {native && (
+                <p lang={titleLang(native)} className={onPicture ? undefined : 'text-text-secondary'}>
+                  {native}
+                </p>
+              )}
+              {info && <Line items={pageFacts(info)} onPicture={onPicture} />}
               {/* AniList writes them in English. */}
-              {info && <Line label={t('genres')} lang="en" items={info.genres} />}
+              {info && <Line label={t('genres')} lang="en" items={info.genres} onPicture={onPicture} />}
               {airing && <p>{airing}</p>}
-              {updated != null && <p className="text-caption">{t('last_updated', { when: timeAgo(updated) })}</p>}
+              {updated != null && (
+                <p className={cn('text-caption', !onPicture && 'text-text-muted')}>
+                  {t('last_updated', { when: timeAgo(updated) })}
+                </p>
+              )}
               {catalog.data?.needs_check && (
                 <button
                   type="button"
@@ -301,7 +311,7 @@ function Show({ show }: { show: WantedShow }) {
                 </Button>
               )}
             </>
-          }
+          )}
           actions={(onPicture) => (
             <>
               <Primary episodes={listed} saved={catalog.data?.episodes ?? []} onPicture={onPicture} onPlay={start} />
@@ -447,10 +457,20 @@ function handOnFocus(button: HTMLButtonElement | null) {
 }
 
 /** Facts side by side, which take another line where there is no room. */
-function Line({ items, label, lang }: { items: readonly string[]; label?: string; lang?: string }) {
+function Line({
+  items,
+  onPicture,
+  label,
+  lang,
+}: {
+  items: readonly string[];
+  onPicture: boolean;
+  label?: string;
+  lang?: string;
+}) {
   if (items.length === 0) return null;
   return (
-    <ul aria-label={label} className="flex flex-wrap gap-x-3 text-caption">
+    <ul aria-label={label} className={cn('flex flex-wrap gap-x-3 text-caption', !onPicture && 'text-text-secondary')}>
       {items.map((item) => (
         <li key={item} lang={lang}>
           {item}

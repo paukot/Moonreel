@@ -22,8 +22,8 @@ export function Header({
   poster?: string;
   /** AniList's colour of the poster, behind it while it loads. */
   color?: string;
-  words: ReactNode;
-  /** Told whether a picture is behind them. */
+  /** Told whether a picture is behind them, as are the actions. */
+  words: (onPicture: boolean) => ReactNode;
   actions: (onPicture: boolean) => ReactNode;
 }) {
   // The addresses that failed, so that a new one is tried and no old one again.
@@ -32,6 +32,7 @@ export function Header({
   const usable = (address: string | undefined) => (address && !failed.has(address) ? address : undefined);
   const wide = usable(banner);
   const shown = usable(poster);
+  const onPicture = wide !== undefined;
   return (
     <header>
       <ArtBackdrop image={wide} onFail={() => wide && fail(wide)}>
@@ -49,9 +50,11 @@ export function Header({
                 art && <span className="line-clamp-4 p-3 text-center text-label wrap-anywhere">{art}</span>
               )}
             </div>
-            <div className="flex min-w-0 flex-1 flex-col items-start justify-end gap-2 wrap-anywhere">{words}</div>
+            <div className="flex min-w-0 flex-1 flex-col items-start justify-end gap-2 wrap-anywhere">
+              {words(onPicture)}
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">{actions(wide !== undefined)}</div>
+          <div className="flex flex-wrap items-center gap-2">{actions(onPicture)}</div>
         </div>
       </ArtBackdrop>
     </header>
