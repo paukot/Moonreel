@@ -1,9 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use moonreel_downloads::QueueSummary;
+use moonreel_downloads::{BatchProgress, DownloadEvent, QueueSummary};
 use moonreel_storage::settings::CloseAction::{self, Ask, Continue, Pause};
 
-use super::{Background, CloseChoice, CloseRequest, Input, Step};
+use super::{Background, CloseChoice, CloseRequest, Input, Step, TrayView};
+
+fn heard(queue: QueueSummary) -> Input {
+    Input::Downloads(Box::new(DownloadEvent::Queue(queue)))
+}
+
+/// Everything waiting, and the queue paused.
+fn paused() -> QueueSummary {
+    QueueSummary {
+        waiting: 5,
+        paused: true,
+        ..QueueSummary::default()
+    }
+}
 
 fn running() -> QueueSummary {
     QueueSummary {
@@ -21,7 +34,7 @@ fn empty() -> QueueSummary {
 fn with(downloads: bool, player: bool) -> Background {
     let mut background = Background::default();
     let queue = if downloads { running() } else { empty() };
-    assert_eq!(background.step(Input::Queue(queue)), []);
+    assert_eq!(background.step(heard(queue)), []);
     assert_eq!(background.step(Input::Player(player)), []);
     background
 }
@@ -102,7 +115,7 @@ fn the_answers_to_the_question() {
 fn an_answer_that_comes_when_nothing_downloads_any_more_means_nothing() {
     let mut background = with(true, false);
     close(&mut background, Ask, true);
-    assert_eq!(background.step(Input::Queue(empty())), []);
+    assert_eq!(background.step(heard(empty())), []);
     assert_eq!(answer(&mut background, CloseChoice::Pause, true), []);
     assert!(!background.is_hidden());
 }
@@ -116,8 +129,8 @@ fn the_app_ends_when_nothing_keeps_a_hidden_window() {
         waiting: 1,
         ..QueueSummary::default()
     };
-    assert_eq!(background.step(Input::Queue(waiting)), []);
-    assert_eq!(background.step(Input::Queue(empty())), [Step::Exit]);
+    assert_eq!(background.step(heard(waiting)), []);
+    assert_eq!(background.step(heard(empty())), [Step::Exit]);
 }
 
 #[test]
@@ -129,7 +142,7 @@ fn a_queue_that_pauses_itself_ends_a_hidden_app() {
         paused: true,
         ..QueueSummary::default()
     };
-    assert_eq!(background.step(Input::Queue(paused)), [Step::Exit]);
+    assert_eq!(background.step(heard(paused)), [Step::Exit]);
 }
 
 #[test]
@@ -145,7 +158,7 @@ fn downloads_keep_the_app_after_the_session() {
     let mut background = with(true, true);
     close(&mut background, Continue, true);
     assert_eq!(background.step(Input::Player(false)), []);
-    assert_eq!(background.step(Input::Queue(empty())), [Step::Exit]);
+    assert_eq!(background.step(heard(empty())), [Step::Exit]);
 }
 
 #[test]
@@ -162,5 +175,69 @@ fn a_window_that_is_there_again_lets_the_queue_go_on_and_keeps_the_app() {
     assert_eq!(background.step(Input::Shown), [Step::Release]);
     assert!(!background.is_hidden());
     assert_eq!(background.step(Input::Player(false)), []);
-    assert_eq!(background.step(Input::Queue(empty())), []);
+    assert_eq!(background.step(heard(empty())), []);
+}
+
+/// The tray is there only without a window, and only for the downloads.
+#[test]
+fn the_tray_shows_while_downloads_go_on_without_a_window() {
+    let view = TrayView {
+        paused: false,
+        progress: BatchProgress {
+            done: 0,
+            total: 5,
+            percent: 0,
+        },
+    };
+    let mut background = with(true, false);
+    assert_eq!(background.tray(), None);
+    close(&mut background, Continue, true);
+    assert_eq!(background.tray(), Some(view));
+    background.step(Input::Shown);
+    assert_eq!(background.tray(), None);
+
+    // With a player and without downloads, and with downloads that are held.
+    let mut background = with(false, true);
+    close(&mut background, Ask, true);
+    assert_eq!(background.tray(), None);
+    let mut background = with(true, true);
+    close(&mut background, Pause, true);
+    assert_eq!(background.tray(), None);
+}
+
+#[test]
+fn downloads_paused_in_the_tray_stay_there_until_they_go_on() {
+    let mut background = with(true, false);
+    close(&mut background, Continue, true);
+    assert_eq!(background.step(Input::TrayPause), [Step::PauseAll]);
+    // A summary from before the pause may still be on its way.
+    assert_eq!(background.step(heard(running())), []);
+    assert_eq!(background.step(heard(paused())), []);
+    assert_eq!(background.tray().map(|view| view.paused), Some(true));
+
+    assert_eq!(background.step(Input::TrayResume), [Step::ResumeAll]);
+    assert_eq!(background.step(heard(running())), []);
+    assert_eq!(background.tray().map(|view| view.paused), Some(false));
+    assert_eq!(background.step(heard(empty())), [Step::Exit]);
+}
+
+#[test]
+fn going_on_with_nothing_left_ends_a_hidden_app() {
+    let mut background = with(true, false);
+    close(&mut background, Continue, true);
+    background.step(Input::TrayPause);
+    background.step(heard(paused()));
+    background.step(Input::TrayResume);
+    assert_eq!(background.step(heard(empty())), [Step::Exit]);
+}
+
+#[test]
+fn a_window_that_is_there_again_forgets_the_pause_of_the_tray() {
+    let mut background = with(true, false);
+    close(&mut background, Continue, true);
+    background.step(Input::TrayPause);
+    background.step(heard(paused()));
+    background.step(Input::Shown);
+    // Closed again, a paused queue keeps nothing.
+    assert_eq!(close(&mut background, Continue, true), [Step::Exit]);
 }

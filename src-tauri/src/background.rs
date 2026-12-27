@@ -4,7 +4,7 @@
 //! (docs/02-screens-and-flows.md, Window and OS behaviour). It knows nothing of the window:
 //! [`crate::lifecycle`] tells it what happens and does what it answers.
 
-use moonreel_downloads::QueueSummary;
+use moonreel_downloads::{Batch, BatchProgress, DownloadEvent, QueueSummary};
 use moonreel_storage::settings::CloseAction;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -43,7 +43,10 @@ pub enum Input {
     },
     /// The window is there again.
     Shown,
-    Queue(QueueSummary),
+    TrayPause,
+    TrayResume,
+    /// Boxed, as it is many times the size of the rest.
+    Downloads(Box<DownloadEvent>),
     /// Whether a player goes on without the window.
     Player(bool),
 }
@@ -55,12 +58,23 @@ pub enum Step {
     /// Stops the downloads without pausing them, until [`Step::Release`].
     Hold,
     Release,
+    PauseAll,
+    ResumeAll,
     Exit,
+}
+
+/// What the tray shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrayView {
+    /// Nothing goes on until the queue is resumed.
+    pub paused: bool,
+    pub progress: BatchProgress,
 }
 
 #[derive(Default)]
 pub struct Background {
     queue: QueueSummary,
+    batch: Batch,
     player: bool,
     /// The window was closed, and the app goes on.
     hidden: bool,
@@ -68,11 +82,23 @@ pub struct Background {
     held: bool,
     /// The question is on the screen.
     asking: bool,
+    /// The queue was paused in the tray, which stays to resume it.
+    tray_paused: bool,
 }
 
 impl Background {
     pub fn is_hidden(&self) -> bool {
         self.hidden
+    }
+
+    /// None while there is to be no tray icon.
+    pub fn tray(&self) -> Option<TrayView> {
+        let goes_on = self.queue.continues();
+        let wanted = self.hidden && ((goes_on && !self.held) || self.tray_paused);
+        wanted.then(|| TrayView {
+            paused: !goes_on,
+            progress: self.batch.progress(&self.queue),
+        })
     }
 
     pub fn step(&mut self, input: Input) -> Vec<Step> {
@@ -103,16 +129,27 @@ impl Background {
             }
             Input::Shown => {
                 self.hidden = false;
+                self.tray_paused = false;
                 if std::mem::take(&mut self.held) {
                     vec![Step::Release]
                 } else {
                     Vec::new()
                 }
             }
-            Input::Queue(queue) => {
-                self.queue = queue;
-                // The page takes the question back by itself.
-                self.asking &= self.queue.continues();
+            Input::TrayPause => {
+                self.tray_paused = true;
+                vec![Step::PauseAll]
+            }
+            Input::TrayResume => vec![Step::ResumeAll],
+            Input::Downloads(event) => {
+                self.batch.hear(&event);
+                if let DownloadEvent::Queue(queue) = *event {
+                    // Only a queue that goes on again, not one from before the pause.
+                    self.tray_paused &= !(self.queue.paused && !queue.paused);
+                    self.queue = queue;
+                    // The page takes the question back by itself.
+                    self.asking &= self.queue.continues();
+                }
                 Vec::new()
             }
             Input::Player(player) => {
@@ -159,10 +196,10 @@ impl Background {
         }
     }
 
-    /// Without a window, only a player or downloads that go on keep the app.
+    /// Without a window, only a player, or downloads that go on or wait in the tray, keep the app.
     fn is_over(&self) -> bool {
         let downloads = self.queue.continues() && !self.held;
-        self.hidden && !self.player && !downloads
+        self.hidden && !self.player && !downloads && !self.tray_paused
     }
 }
 

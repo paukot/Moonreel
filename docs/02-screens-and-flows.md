@@ -741,7 +741,8 @@ Navigation rules and the full mapping: [14](14-i18n-and-accessibility.md#spatial
 - **Window state** (size, position, maximised) is restored. A window restored off-screen
   is moved onto the primary display.
 - **Deep links:** only `moonreel://auth/<tracker>` is handled.
-- **Tray icon:** only while downloads continue with the window hidden.
+- **Tray icon:** only while downloads continue, or wait paused from the tray, with the window
+  hidden ([06](06-downloads.md#closing-the-window-with-downloads-running)).
 - **OS notifications:** download batch finished; new episode (if enabled). Clicking one
   focuses the window on the related screen.
 

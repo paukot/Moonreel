@@ -484,9 +484,11 @@ while downloads continue: a job runs, or waits, for a retry too, in a queue that
 The table of the cases is in [02](02-screens-and-flows.md#window-and-os-behaviour).
 
 - `continue`: the window hides, a tray icon appears with progress, "Open Moonreel",
-  "Pause all" and "Quit". When nothing continues, because the queue is empty, only failed
-  jobs are left or it has paused itself, the app quits if the window is still hidden
-  ([G16](17-decisions.md)).
+  "Pause all" and "Quit". "Pause all" turns into "Resume all", and the icon and the app stay.
+  When nothing continues for any other reason, because the queue is empty, only failed jobs
+  are left or it has paused itself, the app quits if the window is still hidden
+  ([G16](17-decisions.md)). A tray is there only if something on the desktop shows icons: the
+  desktop is asked when the window is closed, and without one the window is only minimised.
 - `pause`: jobs go to `Queued` and the app quits; they continue on next launch, once the window
   is there. Where a controlled player keeps the app, the queue is held instead: what runs goes
   back into the queue and nothing starts, until the window is there again. This is not a stored
@@ -494,6 +496,13 @@ The table of the cases is in [02](02-screens-and-flows.md#window-and-os-behaviou
 
 The computer is kept from sleeping while a job is active (`downloads.prevent_sleep`,
 default on), using the same OS mechanisms as the player.
+
+## Batches
+
+A batch is what happens since there was last nothing left to do: jobs added meanwhile count
+to it. The tray says how many of it are done, out of how many, and how far the whole is. A
+batch is known only for one run of the app: after a restart its counts are those of what was
+left.
 
 ## Errors
 

@@ -18,6 +18,10 @@ mod logging;
 mod overrides;
 mod player;
 mod state;
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+mod test_bus;
+mod tray;
 
 use std::time::Duration;
 
@@ -185,6 +189,7 @@ fn start(app: &mut App) -> tauri::Result<()> {
     let told = tauri::async_runtime::block_on(state.start_services(places, &overrides));
     app.manage(state);
     lifecycle::end_on_signal(app.handle());
+    app.handle().on_menu_event(tray::on_menu_event);
     report_the_connection(app.handle());
     tidy_the_catalog(app.handle().clone());
     let state = app.state::<AppState>();

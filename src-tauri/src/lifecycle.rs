@@ -2,12 +2,14 @@
 //! When the window goes and when the app ends (docs/02-screens-and-flows.md, Window and OS
 //! behaviour). The rules are [`Background`]'s; here they meet the window and the modules.
 
+use moonreel_downloads::{DownloadCommand, DownloadTarget};
 use moonreel_player::{Player, PlayerSnapshot};
 use tauri::{AppHandle, Emitter, Manager, Window, WindowEvent};
 
 use crate::background::{CloseChoice, CloseRequest, Input, Step};
 use crate::events::CLOSE_REQUESTED_EVENT;
 use crate::state::AppState;
+use crate::tray;
 
 /// Tells [`Background`](crate::background::Background) what has happened, and does what follows.
 pub fn hear(app: &AppHandle, input: Input) {
@@ -19,6 +21,20 @@ pub fn hear(app: &AppHandle, input: Input) {
     for step in steps {
         take(app, &state, step);
     }
+    tray::redraw(app);
+}
+
+/// The tray's "Pause all" and "Resume all".
+fn command_all(app: &AppHandle, command: DownloadCommand) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        if let Ok(downloads) = state.downloads()
+            && let Err(error) = downloads.command(DownloadTarget::All, command).await
+        {
+            tracing::warn!(%error, "the tray could not change the queue");
+        }
+    });
 }
 
 /// Each call on the window fails only if it is gone already, and an event that cannot be sent
@@ -50,6 +66,8 @@ fn take(app: &AppHandle, state: &AppState, step: Step) {
                 downloads.release();
             }
         }
+        Step::PauseAll => command_all(app, DownloadCommand::Pause),
+        Step::ResumeAll => command_all(app, DownloadCommand::Resume),
         Step::Exit => {
             tracing::info!("the window is closed, and nothing keeps Moonreel");
             // Gone at once, however long the end takes.
@@ -77,29 +95,21 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         return;
     };
     api.prevent_close();
-    let app = window.app_handle();
     // As it is now: the news of a change may not be in yet.
     let player = goes_on(&player.snapshots().borrow());
-    hear(app, Input::Player(player));
-    let on_close = state.settings().downloads_on_close;
-    hear(
-        app,
-        Input::Close {
-            on_close,
-            has_tray: false,
-        },
-    );
+    let app = window.app_handle().clone();
+    tauri::async_runtime::spawn(async move {
+        let has_tray = tray::is_there().await;
+        hear(&app, Input::Player(player));
+        let on_close = app.state::<AppState>().settings().downloads_on_close;
+        hear(&app, Input::Close { on_close, has_tray });
+    });
 }
 
 /// What the user has answered to the question about running downloads.
-pub fn answer(app: &AppHandle, choice: CloseChoice) {
-    hear(
-        app,
-        Input::Answer {
-            choice,
-            has_tray: false,
-        },
-    );
+pub async fn answer(app: &AppHandle, choice: CloseChoice) {
+    let has_tray = tray::is_there().await;
+    hear(app, Input::Answer { choice, has_tray });
 }
 
 /// A session that is over may leave nothing to keep the app.

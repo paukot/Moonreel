@@ -26,6 +26,7 @@ use crate::identity::{Changes, Identity};
 use crate::logging::Logging;
 use crate::overrides::Overrides;
 use crate::player;
+use crate::tray::Tray;
 
 /// A database or a player that hangs must not keep the app, and the programs it started, alive.
 const LONGEST_STEP_OF_THE_END: Duration = Duration::from_secs(10);
@@ -44,6 +45,7 @@ pub struct AppState {
     /// None without a database, and before `start_history`.
     history: Option<Arc<AnicliHistory>>,
     background: Mutex<Background>,
+    pub tray: Tray,
 }
 
 /// What needs the database.
@@ -103,6 +105,7 @@ impl AppState {
             listings: None,
             history: None,
             background: Mutex::default(),
+            tray: Tray::default(),
         };
         state.apply_settings().await;
         state

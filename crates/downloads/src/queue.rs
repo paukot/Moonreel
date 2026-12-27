@@ -49,6 +49,11 @@ pub enum DownloadEvent {
     Queue(QueueSummary),
     /// The files of this show are others now.
     Library(AnilistId),
+    /// This job has its file, or has failed for good. It comes before the summary that counts it.
+    Ended {
+        id: i64,
+        failed: bool,
+    },
 }
 
 /// What the queue asks about a show.
@@ -1049,6 +1054,7 @@ impl Queue {
             tracing::warn!(kind = ?error.kind(), job = id, "a job folder could not be deleted");
         }
         send(&self.parts, DownloadEvent::Library(show));
+        send(&self.parts, DownloadEvent::Ended { id, failed: false });
     }
 
     async fn failed(&mut self, id: i64, error: DownloadError) {
@@ -1094,6 +1100,9 @@ impl Queue {
             job.due = Some(Instant::now() + wait);
         }
         self.keep(id, row).await;
+        if event == Event::GiveUp {
+            send(&self.parts, DownloadEvent::Ended { id, failed: true });
+        }
 
         let stops = self.in_a_row.failed(id, &error.code);
         if is_full || stops {

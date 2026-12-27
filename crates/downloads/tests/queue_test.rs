@@ -1253,7 +1253,7 @@ fn changes(stage: &mut Stage) -> Vec<DownloadEvent> {
 fn summary(events: &[DownloadEvent]) -> Option<&QueueSummary> {
     events.iter().rev().find_map(|event| match event {
         DownloadEvent::Queue(summary) => Some(summary),
-        DownloadEvent::Changed(_) | DownloadEvent::Library(_) => None,
+        DownloadEvent::Changed(_) | DownloadEvent::Library(_) | DownloadEvent::Ended { .. } => None,
     })
 }
 
@@ -2200,4 +2200,37 @@ async fn the_queue_of_the_last_run_is_heard_of_when_it_begins() {
     stage.settle().await;
     let events = changes(&mut stage);
     assert_eq!(summary(&events).map(|queue| queue.waiting), Some(1));
+}
+
+/// The counts of a batch rest on it.
+#[tokio::test(start_paused = true)]
+async fn a_job_that_is_over_is_said_once_before_the_queue_counts_it() {
+    let mut stage = Stage::with_episodes(2).await;
+    let first = stage.next_run().await;
+    let second = stage.next_run().await;
+    changes(&mut stage);
+    stage.put_video(1);
+    first.end(DONE);
+    let ending = stage.next_finish().await;
+    let placing = ending.put().await;
+    ending.end(Outcome::Placed(placing));
+    stage.settle().await;
+    second.end(Outcome::Failed(DownloadError::PermissionDenied {
+        path: String::new(),
+    }));
+    stage.settle().await;
+
+    let events = changes(&mut stage);
+    let ended: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            DownloadEvent::Ended { id, failed } => Some((*id, *failed)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ended, [(1, false), (2, true)], "{events:?}");
+    let at = |wanted: fn(&DownloadEvent) -> bool| events.iter().rposition(wanted);
+    let last_ended = at(|event| matches!(event, DownloadEvent::Ended { .. }));
+    let last_queue = at(|event| matches!(event, DownloadEvent::Queue(_)));
+    assert!(last_ended < last_queue, "{events:?}");
 }

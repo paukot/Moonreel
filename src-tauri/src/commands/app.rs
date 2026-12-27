@@ -85,7 +85,7 @@ pub async fn app_set_host_strings(
 #[tauri::command]
 pub async fn app_close_answer(app: AppHandle, choice: CloseChoice) -> Result<(), CommandError> {
     guarded(async {
-        lifecycle::answer(&app, choice);
+        lifecycle::answer(&app, choice).await;
         Ok(())
     })
     .await

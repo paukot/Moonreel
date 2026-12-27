@@ -127,16 +127,16 @@ pub fn forward_events(app: &AppHandle, mut told: Events) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         while let Some(event) = told.recv().await {
+            lifecycle::hear(&app, Input::Downloads(Box::new(event.clone())));
             let sent = match event {
                 DownloadEvent::Changed(changed) => app.emit(DOWNLOADS_CHANGED_EVENT, changed),
-                DownloadEvent::Queue(summary) => {
-                    lifecycle::hear(&app, Input::Queue(summary.clone()));
-                    app.emit(DOWNLOADS_QUEUE_EVENT, summary)
-                }
+                DownloadEvent::Queue(summary) => app.emit(DOWNLOADS_QUEUE_EVENT, summary),
                 DownloadEvent::Library(show) => {
                     library_changed(&app, Some(show));
                     Ok(())
                 }
+                // The page learns it from the job's state.
+                DownloadEvent::Ended { .. } => Ok(()),
             };
             // An event that cannot be sent has no page to reach.
             drop(sent);

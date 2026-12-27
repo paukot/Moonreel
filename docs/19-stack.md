@@ -80,7 +80,7 @@ Workspace dependencies. Crate versions are written as `major.minor`.
 
 | Crate | Version | Used by | Status | Note |
 |---|---|---|---|---|
-| `tauri`, `tauri-build` | 2.13, 2.8 | host | Fixed | Features `tray-icon`, `image-png`, added with the tray; the scaffold needs neither |
+| `tauri`, `tauri-build` | 2.13, 2.8 | host | Fixed | Features `tray-icon` and `linux-ksni` in the host, **checked**: the tray speaks StatusNotifierItem over D-Bus itself on Linux. `image-png` is not needed, as the tray takes the window's icon |
 | `tokio` | 1.55 | all | Fixed | |
 | `tokio-util`, `futures` | 0.7, 0.3 | tools, engine, player, downloads | Fixed | Cancellation tokens, tasks that end when their handle is dropped, line framing for subprocess output |
 | `serde`, `serde_json` | 1.0 | all | Fixed | |
@@ -98,7 +98,7 @@ Workspace dependencies. Crate versions are written as `major.minor`.
 | `zip`, `tar`, `flate2`, `liblzma` | 9.10, 0.4, 1.1, 0.4 | tools | Default | Unpacking managed tools. `zip` with `default-features = false` and only the deflate feature the pinned archives need: its default set pulls in bzip2, whose licence is not on the allowed list. `liblzma` replaces `xz2` (no release since 2022). 7z is needed as well if spike S3 keeps the Git for Windows portable build, which is a self-extracting 7-Zip archive ([11](11-platforms-and-packaging.md)), or if the pinned mpv build for Windows is one: then add `sevenz-rust2` 0.30 in P5 |
 | `libmpv2` | 7.0 | player | Fixed | Feature `render` for the in-window back end. The crate links libmpv at build time and bundles nothing: every build machine needs the libmpv link library, and a missing library at run time is prevented by packaging, not by the start-up check. LGPL-2.1, compatible with GPL-3.0-or-later. The only crate that needs `unsafe` at its edge |
 | `souvlaki` | 0.9 | player | Fixed | OS media keys and now-playing data. `default-features = false`, feature `use_zbus`, the D-Bus library the single-instance plugin already brings |
-| `zbus` | 5.19 | player, on Linux | Default, **checked** | Asking for the session bus before `souvlaki` is started. `default-features = false`, features `async-io` and `blocking-api`. Its `tokio` feature must stay off for the whole build: `souvlaki` runs zbus on a thread of its own with no Tokio runtime |
+| `zbus` | 5.19 | player and host, on Linux | Default, **checked** | Asking for the session bus before `souvlaki` is started, and in the host whether something shows tray icons. `default-features = false`, features `async-io` and `blocking-api`. Its `tokio` feature must stay off for the whole build: `souvlaki` runs zbus on a thread of its own with no Tokio runtime |
 | `open` | 5.4 | host | Default, **checked** | Opening a web page, later a folder, in the OS. Feature `shellexecute-on-windows`. `tauri-plugin-opener` was turned down: it starts the launchers with the app's own environment, and on Linux a program of the user's gets theirs ([03](03-architecture.md#process-and-threading-model)) |
 | `gilrs` | 0.11 | host | Fixed | Gamepads ([14](14-i18n-and-accessibility.md)) |
 | `discord-rich-presence` | 1.2 | host | Default | Behind the off-by-default setting |
