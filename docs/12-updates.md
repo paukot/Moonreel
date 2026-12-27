@@ -147,14 +147,14 @@ newest, so that one place that stands still cannot hide a newer list from somebo
   ],
   "tools": {
     "yt-dlp": [
-      { "version": "2026.11.30", "os": "windows", "arch": "x86_64",
-        "urls": ["https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.30/yt-dlp.exe"],
+      { "version": "2026.12.12", "os": "windows", "arch": "x86_64",
+        "urls": ["https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe"],
         "sha256": "<hex>", "size": 18000000, "archive": "none",
         "bin": [{ "name": "yt-dlp", "path": "yt-dlp.exe" }] }
     ],
     "ffmpeg": [
       { "version": "9.1-20261130", "os": "linux", "arch": "x86_64",
-        "urls": ["https://github.com/<project>/releases/download/<tag>/<file>.tar.xz"],
+        "urls": ["https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/<tag>/<file>.tar.xz"],
         "sha256": "<hex>", "size": 54834744, "archive": "tar.xz",
         "keep": ["<top>/bin/ffmpeg", "<top>/bin/ffprobe", "<top>/lib/lib", "<top>/LICENSE.txt"],
         "unpacked_size": 206937363,
@@ -516,4 +516,8 @@ stops using the pack, and neither tells the user why nor blocks its script.
 
 When a tool release matters (a security fix, or a yt-dlp change needed for HLS): update
 the entries with new URLs and checksums, sign, push. Otherwise review pins every three
-months.
+months. How is in [the builder's README](../engine/manifest/README.md).
+
+A pinned release is at least 14 days old, except for a security fix
+([G65](17-decisions.md)). The builder refuses addresses with `latest` in them, and ffmpeg
+builds other than the last one of a month: their project deletes the others.

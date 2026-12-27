@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import names from '../fixtures/manifest/names.json';
-import { build, check, checkOnline, joinSigned, pin } from './build.mjs';
+import { build, check, checkOnline, joinSigned, pin, pinTool } from './build.mjs';
 import { split } from './minisign.mjs';
 import { isFolderName, isInnerPath, pinOf } from './rules.mjs';
 
@@ -46,6 +46,11 @@ const tool = (change = {}) => ({
   bin: [{ name: 'tool', path: 'top/bin/tool' }],
   ...change,
 });
+const ffmpeg = (day = '2026-11-30') =>
+  tool({
+    urls: [`https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-${day}-12-45/ffmpeg.tar.xz`],
+    bin: [{ name: 'ffmpeg', path: 'top/bin/tool' }],
+  });
 const message = (change = {}) => ({
   id: 'outage',
   level: 'info',
@@ -206,6 +211,19 @@ describe('--check', () => {
     ],
     ['a single file that grows', { tools: { tool: [tool({ archive: 'none' })] } }, 'not packed'],
     ['a nonfree build', { tools: { tool: [tool({ urls: ['https://example.com/nonfree.zip'] })] } }, 'nonfree'],
+    [
+      'the address of whatever is newest',
+      { tools: { tool: [tool({ urls: ['https://example.com/releases/latest/download/tool.tar.xz'] })] } },
+      '"latest"',
+    ],
+    ['a program that is not unpacked', { tools: { tool: [tool({ keep: ['top/lib/'] })] } }, 'leaves out top/bin/tool'],
+    ['ffmpeg without ffprobe', { tools: { ffmpeg: [ffmpeg()] } }, 'ffprobe is missing'],
+    ['a build that will be deleted', { tools: { ffmpeg: [ffmpeg('2026-11-27')] } }, 'last build of a month'],
+    [
+      'ffmpeg from elsewhere',
+      { tools: { ffmpeg: [{ ...ffmpeg(), urls: ['https://example.com/ffmpeg.tar.xz'] }] } },
+      'last build of a month',
+    ],
   ])('refuses %s', (_, change, problem) => {
     expect(problemsOf(source(change))).toContain(problem);
   });
@@ -289,6 +307,33 @@ describe('--pin', () => {
 
   it('needs an entry', () => {
     expect(() => pin(root, '2.0-made-up-1', path.join(root, BRIDGE_FILE))).toThrow('has no pack');
+  });
+});
+
+describe('--pin-tool', () => {
+  const FILE = Buffer.from('made-up archive');
+  const pinned = (entry) => {
+    write(source({ tools: { tool: [entry, tool({ arch: 'aarch64' })] } }));
+    fs.writeFileSync(path.join(root, 'downloaded'), FILE);
+    pinTool(root, 'tool', 'linux', 'x86_64', path.join(root, 'downloaded'));
+    return JSON.parse(fs.readFileSync(at('manifest.source.json'), 'utf8')).tools.tool;
+  };
+
+  it('writes the checksum of another file and forgets how large the one before was unpacked', () => {
+    const [entry, other] = pinned(tool());
+    expect(entry).toEqual(tool({ ...pinOf(FILE), unpacked_size: null }));
+    expect(other).toEqual(tool({ arch: 'aarch64' }));
+  });
+
+  it('leaves the unpacked size of the same file', () => {
+    expect(pinned(tool(pinOf(FILE)))[0].unpacked_size).toBe(100);
+  });
+
+  it('needs an entry', () => {
+    write(source({ tools: { tool: [tool()] } }));
+    expect(() => pinTool(root, 'tool', 'windows', 'x86_64', at('manifest.source.json'))).toThrow(
+      'write its entry first',
+    );
   });
 });
 

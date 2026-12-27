@@ -5,6 +5,7 @@
 //
 //   node engine/manifest/build.mjs --check [--online]
 //   node engine/manifest/build.mjs --pin <id> <ani-cli>
+//   node engine/manifest/build.mjs --pin-tool <tool> <os> <arch> <file>
 //   node engine/manifest/build.mjs --build (--first | --previous <engine-manifest.signed>)
 //   node engine/manifest/build.mjs --join [--spare]
 import { execFileSync } from 'node:child_process';
@@ -98,6 +99,20 @@ export function pin(root, id, script) {
     if (!bridge) throw new Error(`${id}: its bridge is not in this repository`);
     Object.assign(entry.bridge, pinOf(fs.readFileSync(path.join(root, bridge.file))));
   }
+  fs.writeFileSync(path.join(root, SOURCE), `${JSON.stringify(source, null, 2)}\n`);
+  return entry;
+}
+
+/** Writes the checksum of a tool from the file whose checksum was compared with its project's. */
+export function pinTool(root, tool, os, arch, file) {
+  const source = readJson(root, SOURCE);
+  const entry = source.tools[tool]?.find((one) => one.os === os && one.arch === arch);
+  if (!entry) throw new Error(`${SOURCE} has no ${tool} for ${os} ${arch}: write its entry first`);
+  const pinned = pinOf(fs.readFileSync(file));
+  const isOther = pinned.sha256 !== entry.sha256;
+  Object.assign(entry, pinned);
+  // That of the file before, and a wrong one fails every installation.
+  if (isOther) entry.unpacked_size = null;
   fs.writeFileSync(path.join(root, SOURCE), `${JSON.stringify(source, null, 2)}\n`);
   return entry;
 }
@@ -215,6 +230,7 @@ async function main(root) {
       check: { type: 'boolean' },
       online: { type: 'boolean' },
       pin: { type: 'string' },
+      'pin-tool': { type: 'string' },
       build: { type: 'boolean' },
       previous: { type: 'string' },
       first: { type: 'boolean' },
@@ -225,9 +241,12 @@ async function main(root) {
       spare: { type: 'boolean' },
     },
   });
-  const asked = ['check', 'pin', 'build', 'join'].filter((name) => values[name]);
-  if (asked.length !== 1 || positionals.length !== (values.pin ? 1 : 0)) {
-    throw new Error('one of --check, --pin <id> <file>, --build and --join; see engine/manifest/README.md');
+  const asked = ['check', 'pin', 'pin-tool', 'build', 'join'].filter((name) => values[name]);
+  const wanted = values.pin ? 1 : values['pin-tool'] ? 3 : 0;
+  if (asked.length !== 1 || positionals.length !== wanted) {
+    throw new Error(
+      'one of --check, --pin <id> <file>, --pin-tool <tool> <os> <arch> <file>, --build and --join; see engine/manifest/README.md',
+    );
   }
   const withoutCurrent = values['without-current'];
   if (values.check) {
@@ -237,6 +256,12 @@ async function main(root) {
   } else if (values.pin) {
     const { ani_cli: script } = pin(root, values.pin, positionals[0]);
     console.log(`${values.pin}: ${script.size} bytes, SHA-256 ${script.sha256}\nNow: npx prettier --write ${SOURCE}`);
+  } else if (values['pin-tool']) {
+    const entry = pinTool(root, values['pin-tool'], ...positionals);
+    console.log(`${values['pin-tool']}: ${entry.size} bytes, SHA-256 ${entry.sha256}`);
+    if (entry.archive !== 'none' && entry.unpacked_size == null) {
+      console.log(`Its unpacked_size is missing: see "A new version of a tool" in ${FOLDER}/README.md`);
+    }
   } else if (values.build) {
     const { sequence, previousBy } = build(root, { ...values, withoutCurrent });
     if (values.previous) {

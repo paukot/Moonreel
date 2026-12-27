@@ -217,6 +217,34 @@ function packProblems(entry, now) {
   return problems;
 }
 
+/** What the app starts of each tool, and what its test asks (docs/11, Managed installs). */
+const PROGRAMS = {
+  'yt-dlp': ['yt-dlp'],
+  ffmpeg: ['ffmpeg', 'ffprobe'],
+  'curl-impersonate': ['curl_firefox135', 'curl_chrome136', 'curl_chrome116'],
+};
+const FFMPEG_BUILD =
+  /^https:\/\/github\.com\/FFmpeg-Builds\/FFmpeg-Builds\/releases\/download\/autobuild-(\d{4})-(\d\d)-(\d\d)-/;
+
+/** That project deletes its daily builds after two weeks and keeps the last one of each month. */
+function isKeptBuild(url) {
+  const [, year, month, day] = (FFMPEG_BUILD.exec(url) ?? []).map(Number);
+  const daysOfMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return day > daysOfMonth - 3;
+}
+
+function addressProblems(key, urls) {
+  const names = urls.map((url) => new URL(url).pathname);
+  return [
+    ...(urls.some((url) => /nonfree/i.test(url)) ? ['a nonfree build may not be passed on'] : []),
+    // The file behind it changes, and every installation would fail its checksum.
+    ...(names.some((path) => /(^|[/_-])latest([/_.-]|$)/i.test(path)) ? ['"latest" is another file every time'] : []),
+    ...(key === 'ffmpeg' && !urls.every(isKeptBuild)
+      ? ['only the last build of a month at FFmpeg-Builds/FFmpeg-Builds is kept']
+      : []),
+  ];
+}
+
 function toolProblems(tools) {
   const named = Object.entries(tools);
   const shape = named.flatMap(([key, entries]) => [
@@ -229,8 +257,16 @@ function toolProblems(tools) {
     ...entries.flatMap((entry) => {
       const at = `tools.${key}[${entry.os} ${entry.arch}]`;
       const isPacked = entry.archive !== 'none';
+      const programs = entry.bin.map(({ name: program }) => program);
+      const isKept = (inner) => entry.keep == null || entry.keep.some((start) => inner.startsWith(start));
       return [
-        ...(entry.urls.some((url) => /nonfree/i.test(url)) ? [`${at}.urls: a nonfree build may not be passed on`] : []),
+        ...addressProblems(key, entry.urls).map((problem) => `${at}.urls: ${problem}`),
+        ...(PROGRAMS[key] ?? [])
+          .filter((program) => !programs.includes(program))
+          .map((program) => `${at}.bin: ${program} is missing`),
+        ...entry.bin
+          .filter(({ path: inner }) => isPacked && !isKept(inner))
+          .map(({ path: inner }) => `${at}.keep: leaves out ${inner}`),
         ...(isPacked && entry.unpacked_size == null ? [`${at}.unpacked_size: missing`] : []),
         ...(!isPacked && (entry.unpacked_size ?? entry.size) !== entry.size
           ? [`${at}.unpacked_size: another size than the file, which is not packed`]

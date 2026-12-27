@@ -104,6 +104,31 @@ without them.
 A message to the users goes the same way, from step 5. The builder refuses links and markup,
 but it cannot know the name of the source: **never write it in a message or in `notes`**.
 
+## A new version of a tool
+
+The entries under `tools` say where the app gets yt-dlp, ffmpeg and curl-impersonate. When a
+pin changes is in [docs/12](../../docs/12-updates.md#updating-tool-pins).
+
+1. Choose a release that is **at least 14 days old**, so that a bad or a stolen one has had time
+   to be noticed. A security fix need not wait. Read its release notes and its licence. Never a
+   "nonfree" build of ffmpeg.
+2. Take the address of the release itself, never one with `latest` in it. ffmpeg comes from
+   `FFmpeg-Builds/FFmpeg-Builds`, in the build "with shared parts" (`gpl-shared`), from the release
+   branch and not from `master`. That project deletes a daily build after two weeks and keeps
+   the last one of each month, so only that one can be pinned.
+3. Write the new values into the entries of `manifest.source.json`, for every `os` and `arch`: `version`,
+   `urls`, `keep` and `bin`. The version is also a folder name, so another file needs another
+   version.
+4. Download the files and compare them with the checksums their project publishes. Then write
+   the checksum of each file on disk:
+
+   ```bash
+   node engine/manifest/build.mjs --pin-tool <tool> <os> <arch> <the downloaded file>
+   ```
+
+5. Fill in `unpacked_size`, the bytes of all files that `keep` lets through.
+6. Go on [from step 5 above](#a-new-pack).
+
 ## Withdrawing a pack
 
 Set its entry to `"state": "revoked"` and go on from step 5. Never delete the entry: an app
@@ -150,12 +175,13 @@ any more.
 
 ## Options of `build.mjs`
 
-| Call                             | Does                                                                                                                               |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `--check`                        | Offline: the source follows the rules and agrees with `bundled.json` and the bridges                                               |
-| `--check --online`               | Also fetches every address and compares                                                                                            |
-| `--pin <id> <file>`              | Writes the checksums of a pack from the script on disk and the bridge in the repository                                            |
-| `--build --previous <file>`      | Compares with the previous list and writes `out/manifest.json`                                                                     |
-| `--join`                         | Checks the signature against `keys/` and writes `out/engine-manifest.signed`                                                       |
-| `--without-current`              | With `--check` or `--build`: allow app versions without a `current` pack. CI checks with it, so that a withdrawal can be committed |
-| `--drop <id>`, `--unrevoke <id>` | With `--build`: allow what is refused otherwise. A dropped pack is no longer used where it is installed                            |
+| Call                                   | Does                                                                                                                               |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `--check`                              | Offline: the source follows the rules and agrees with `bundled.json` and the bridges                                               |
+| `--check --online`                     | Also fetches every address and compares                                                                                            |
+| `--pin <id> <file>`                    | Writes the checksums of a pack from the script on disk and the bridge in the repository                                            |
+| `--pin-tool <tool> <os> <arch> <file>` | Writes the checksum of a tool from the downloaded file. Clears `unpacked_size` if it was another file                              |
+| `--build --previous <file>`            | Compares with the previous list and writes `out/manifest.json`                                                                     |
+| `--join`                               | Checks the signature against `keys/` and writes `out/engine-manifest.signed`                                                       |
+| `--without-current`                    | With `--check` or `--build`: allow app versions without a `current` pack. CI checks with it, so that a withdrawal can be committed |
+| `--drop <id>`, `--unrevoke <id>`       | With `--build`: allow what is refused otherwise. A dropped pack is no longer used where it is installed                            |
