@@ -2,6 +2,7 @@
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, expect, it } from 'vitest';
 import { commands } from '.';
+import type { DownloadChanged } from '../bindings/DownloadChanged';
 import type { DownloadItem } from '../bindings/DownloadItem';
 import type { QueueSummary } from '../bindings/QueueSummary';
 import { onHostEvent } from '../events';
@@ -47,4 +48,22 @@ it('has a made-up queue that takes commands', async () => {
   const { queue } = await commands.downloads_command('all', 'pause');
   expect(queue).toMatchObject({ paused: true, active: 0, order: [7, 1, 2, 3, 4, 6] });
   expect(told).toEqual(queue);
+});
+
+it('tells of the made-up jobs that change, as the host does', async () => {
+  installMocks();
+  const told: DownloadChanged[] = [];
+  await onHostEvent('moonreel://downloads/changed', (changed) => {
+    told.push(changed);
+  });
+
+  const { jobs } = await commands.downloads_command('all', 'pause');
+
+  const wasActive = [1, 2];
+  expect(told.map(({ id }) => id)).toEqual(wasActive);
+  for (const { id, patch } of told) {
+    expect(patch).toMatchObject({ state: 'queued', speed_bps: null, eta_seconds: null });
+    expect(patch).not.toHaveProperty('episode');
+    expect(jobs.find((job) => job.id === id)).toMatchObject(patch);
+  }
 });

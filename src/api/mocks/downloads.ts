@@ -76,6 +76,7 @@ export const downloadsFixture: DownloadJob[] = [
   }),
 ];
 
+const idle = { speed_bps: null, eta_seconds: null };
 const ACTIVE: DownloadState[] = ['resolving', 'downloading', 'finishing'];
 
 /** What becomes of a job, or null when it leaves the list. */
@@ -84,7 +85,7 @@ function after(job: DownloadJob, command: DownloadCommand): DownloadJob | null {
   const is = (...states: DownloadState[]) => states.includes(state);
   switch (command) {
     case 'pause':
-      return is('queued', ...ACTIVE) ? { ...job, state: 'paused', speed_bps: null, eta_seconds: null } : job;
+      return is('queued', ...ACTIVE) ? { ...job, state: 'paused', ...idle } : job;
     case 'resume':
       return is('paused') ? { ...job, state: 'queued' } : job;
     case 'retry':
@@ -120,7 +121,11 @@ export function downloadsMock() {
     };
   };
   const change = (next: DownloadJob[]) => {
+    const news = next.filter((job) => jobs.some((old) => old.id === job.id && old !== job));
     jobs = next;
+    for (const { id, episode: _1, mode: _2, quality: _3, subtitles: _4, ...patch } of news) {
+      void emit('moonreel://downloads/changed', { id, patch });
+    }
     const changed = list();
     void emit('moonreel://downloads/queue', changed.queue);
     return changed;
@@ -155,7 +160,9 @@ export function downloadsMock() {
       if (target === 'all' && (command === 'pause' || command === 'resume')) {
         paused = command === 'pause';
         // What runs goes back into the queue.
-        return change(jobs.map((job) => (paused && ACTIVE.includes(job.state) ? { ...job, state: 'queued' } : job)));
+        return change(
+          jobs.map((job) => (paused && ACTIVE.includes(job.state) ? { ...job, state: 'queued', ...idle } : job)),
+        );
       }
       if (target !== 'all' && command === 'move_to_top') {
         return change(sorted([target.job]));
