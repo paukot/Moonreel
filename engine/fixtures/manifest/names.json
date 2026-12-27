@@ -1,0 +1,52 @@
+{
+  "folders": {
+    "good": ["5.2.4-made-up-1", "9.1-20261130", "0", "a_b", "console", "com10"],
+    "bad": [
+      "",
+      ".",
+      "..",
+      "a..b",
+      "a.",
+      ".a",
+      "-a",
+      "_a",
+      "A",
+      "a b",
+      "a/b",
+      "a\\b",
+      "../x",
+      "/etc",
+      "c:",
+      "é",
+      "a\n",
+      "con",
+      "nul.txt",
+      "com1",
+      "lpt9.x"
+    ]
+  },
+  "paths": {
+    "good": ["yt-dlp", "yt-dlp.exe", "a-1.0/bin/ffmpeg", "A b/c+d", "lib/lib"],
+    "bad": [
+      "",
+      "/a",
+      "a/",
+      "a//b",
+      ".",
+      "..",
+      "../a",
+      "a/../b",
+      "a/./b",
+      "a\\b",
+      "C:/a",
+      "a:b",
+      "a/CON",
+      "a/aux.h",
+      "a\u0000",
+      "a\nb",
+      "a/b.",
+      "a /b",
+      "a/b "
+    ]
+  }
+}

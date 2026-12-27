@@ -1,0 +1,142 @@
+# The engine manifest
+
+The signed list that tells the app which engine packs exist, which of them must not run any
+more and where the managed tools come from. What its fields mean and what the app does with
+it is in [docs/12](../../docs/12-updates.md#the-manifest). This page is how a list is made.
+
+Only the maintainer signs and publishes a list. Nothing here asks for a secret key, and no
+other script, CI job or agent may.
+
+| File                   | What it is                                                                             |
+| ---------------------- | -------------------------------------------------------------------------------------- |
+| `manifest.source.json` | The list without `schema`, `sequence` and `generated_at`. Edited by hand               |
+| `bundled.json`         | The pack inside the app. The list has the same pack, with the same values              |
+| `keys/`                | The public halves of the two keys, compiled into the app                               |
+| `min-sequence`         | The lowest `sequence` the app takes, compiled into the app                             |
+| `build.mjs`            | Checks the source, builds the list, checks its signature. Its rules are in `rules.mjs` |
+| `out/`                 | What `build.mjs` writes. Ignored by Git and emptied by every `--build`                 |
+
+## Once: the keys
+
+[minisign](https://jedisct1.github.io/minisign/) makes two pairs. The **current** key signs
+every list. The **spare** key stays unused until the current one is lost or stolen.
+
+1. Make the current pair, with a password. `<offline>` is a folder on a medium that is not
+   connected otherwise:
+
+   ```bash
+   minisign -G -E -p engine/manifest/keys/current.pub -s <offline>/moonreel-manifest.key
+   ```
+
+2. Make the spare pair the same way, with another password and on another medium that is kept
+   somewhere else:
+
+   ```bash
+   minisign -G -E -p engine/manifest/keys/spare.pub -s <other-offline>/moonreel-manifest-spare.key
+   ```
+
+3. Make a copy of each secret file, and sign something with every copy to see that it can be
+   read.
+4. Commit the two `.pub` files, together. Never a `.key` file.
+
+`-E` asks for Ed25519. The app reads no other kind, and the build fails on one.
+
+Until both files are there, they say `PLACEHOLDER`, and a build trusts no list and asks for
+none. A build with `MOONREEL_PUBLISH=1`, which every release build sets, refuses to go on
+without them.
+
+## A new pack
+
+1. Read upstream's difference between the last supported commit and the new one, every line.
+   Write a new bridge if it needs one, record the fixtures, run the engine tests and the
+   live check ([docs/12](../../docs/12-updates.md#publishing-an-engine-pack-when-upstream-changes)).
+2. Push the bridge. The list names the commit that has it, so that commit has to be public
+   first. A bridge that a list names is never edited or removed: a change is a new folder.
+3. Add the pack's entry to `manifest.source.json`, with `released_at` and with any `sha256`
+   and `size`. Set the previous pack to `"state": "superseded"`.
+4. Take the checksums from the script **that was read**, on disk. A checksum of a fresh
+   download would sign whatever the network gave that day:
+
+   ```bash
+   node engine/manifest/build.mjs --pin <id> <path to the ani-cli that was read>
+   ```
+
+5. Check the source, then that every address gives exactly these files:
+
+   ```bash
+   node engine/manifest/build.mjs --check --online
+   ```
+
+6. Fetch the published `engine-manifest.signed` and build the next list from it. The very first
+   list has none: `--first` in place of `--previous …`.
+
+   ```bash
+   node engine/manifest/build.mjs --build --previous <engine-manifest.signed>
+   ```
+
+7. Read every difference with the command it prints. This is the last look before the signature.
+8. Sign with the **current** key. `--build` prints the command with the right number:
+
+   ```bash
+   minisign -S -s <offline>/moonreel-manifest.key -x engine/manifest/out/manifest.json.minisig -t "moonreel engine manifest, sequence <n>" -m engine/manifest/out/manifest.json
+   ```
+
+   Never with `-l`: the app refuses signatures of the old kind.
+
+9. Check the signature and write the one file that is published:
+
+   ```bash
+   node engine/manifest/build.mjs --join
+   ```
+
+10. Put `engine/manifest/out/engine-manifest.signed` on the branch `engine` of this repository, as
+    its only file, and on the mirror if there is one. Commit the changed `manifest.source.json`.
+
+A message to the users goes the same way, from step 5. The builder refuses links and markup,
+but it cannot know the name of the source: **never write it in a message or in `notes`**.
+
+## Withdrawing a pack
+
+Set its entry to `"state": "revoked"` and go on from step 5. Never delete the entry: an app
+leaves a pack that is not listed too, but does not say why, and does not know that its script
+is bad. If no pack is left that is `current`, add
+`--without-current` to `--check` and `--build`.
+
+The app also withdraws the pack's script, unless another pack of the list still uses it: then
+it was the bridge that was bad.
+
+## When a key is lost or stolen
+
+**The current key.** There is one published file with one signature, so the spare key takes over
+for good:
+
+1. Build a list as above, sign it with the **spare** key, then `--join --spare`, and publish it. An
+   app takes it whatever `sequence` the current key has used, and from then on never takes a
+   list by the old current key. This cannot be undone.
+2. Make a new pair. Put the public half of the spare key into `current.pub` and the new one into
+   `spare.pub`, and release an app version with them.
+3. Go on signing with the key that was the spare. Old versions know it as their spare key and
+   the new one as its current key. `--join` no longer needs `--spare`.
+
+**The spare key.** Make a new pair, replace `spare.pub` and release an app version. Lists are
+signed with the current key as before.
+
+**Both.** Two new pairs and a new app version. Older versions keep what they have and get no list
+any more.
+
+## With each app release
+
+- Write the `sequence` of the published list into `min-sequence`. A new installation has seen
+  no list yet, and this keeps it from taking an older one.
+- Build with `MOONREEL_PUBLISH=1`.
+
+## Options of `build.mjs`
+
+| Call                             | Does                                                                                                    |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `--check`                        | Offline: the source follows the rules and agrees with `bundled.json` and the bridges. CI runs it        |
+| `--check --online`               | Also fetches every address and compares                                                                 |
+| `--pin <id> <file>`              | Writes the checksums of a pack from the script on disk and the bridge in the repository                 |
+| `--build --previous <file>`      | Compares with the previous list and writes `out/manifest.json`                                          |
+| `--join`                         | Checks the signature against `keys/` and writes `out/engine-manifest.signed`                            |
+| `--drop <id>`, `--unrevoke <id>` | With `--build`: allow what is refused otherwise. A dropped pack is no longer used where it is installed |

@@ -1,0 +1,292 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// What a list has to be like before it is signed (docs/12-updates.md, The manifest). Stricter
+// than the app, which leaves out what it cannot read: here a mistake can still be put right.
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const SCHEMA = 1;
+/** The largest signed file the app reads. */
+export const LARGEST_LIST = 1024 * 1024;
+const LARGEST_SCRIPT = 1024 * 1024;
+const LARGEST_TOOL = 1024 * 1024 * 1024;
+const LONGEST_MESSAGE = 300;
+const UPSTREAM = 'https://raw.githubusercontent.com/pystardust/ani-cli/';
+const BRIDGE =
+  /^https:\/\/raw\.githubusercontent\.com\/paukot\/Moonreel\/([0-9a-f]{40})\/(engine\/bridges\/[a-z0-9-]+\/moonreel-bridge\.sh)$/;
+
+export const pinOf = (bytes) => ({
+  sha256: createHash('sha256').update(bytes).digest('hex'),
+  size: bytes.length,
+});
+
+/** The commit and the path in this repository, or null for any other address. */
+export function bridgeAt(url) {
+  const [, commit, file] = BRIDGE.exec(url) ?? [];
+  return commit ? { commit, file } : null;
+}
+
+// The names of crates/updates/src/names.rs. Both are tested against
+// engine/fixtures/manifest/names.json.
+const isDevice = (name) => /^(con|prn|aux|nul|(com|lpt)[1-9])$/.test(name.split('.')[0].trimEnd().toLowerCase());
+
+export const isFolderName = (name) =>
+  /^[a-z0-9][a-z0-9._-]{0,63}$/.test(name) &&
+  // `$` also fits before a line break at the end.
+  !name.endsWith('\n') &&
+  !name.includes('..') &&
+  !name.endsWith('.') &&
+  !isDevice(name);
+
+export const isInnerPath = (inner) =>
+  inner
+    .split('/')
+    .every((part) => part !== '' && !/[\p{Cc}\\:*?"<>|]/u.test(part) && !/[. ]$/.test(part) && !isDevice(part));
+
+// A check takes a value and where it is, and returns the problems.
+const rule = (fits, expected) => (value, at) => (fits(value) ? [] : [`${at}: ${expected}`]);
+const text = (fits, expected) => rule((value) => typeof value === 'string' && fits(value), expected);
+const oneOf = (...values) => rule((value) => values.includes(value), `one of ${values.join(', ')}`);
+const whole = (largest) =>
+  rule((value) => Number.isSafeInteger(value) && value >= 1 && value <= largest, `a whole number from 1 to ${largest}`);
+
+const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** A `?` after a name: it may be missing or null. */
+const object = (fields) => (value, at) => {
+  if (!isObject(value)) return [`${at}: an object`];
+  const known = new Set(Object.keys(fields).map((key) => key.replace('?', '')));
+  const unknown = Object.keys(value).filter((key) => !known.has(key));
+  const checked = Object.entries(fields).flatMap(([key, check]) => {
+    const name = key.replace('?', '');
+    const isLeftOut = value[name] === undefined || (key.endsWith('?') && value[name] === null);
+    if (isLeftOut) return key.endsWith('?') ? [] : [`${at}.${name}: missing`];
+    return check(value[name], `${at}.${name}`);
+  });
+  return [...unknown.map((key) => `${at}.${key}: no such field`), ...checked];
+};
+
+const list = (check) => (value, at) => {
+  if (!Array.isArray(value)) return [`${at}: a list`];
+  return value.flatMap((entry, index) => check(entry, `${at}[${entry?.id ?? index}]`));
+};
+const filled = (check) => (value, at) => [
+  ...(Array.isArray(value) && value.length === 0 ? [`${at}: empty`] : []),
+  ...list(check)(value, at),
+];
+
+const some = text((value) => value.trim() !== '', 'a text');
+const name = text(isFolderName, 'a name of a-z, 0-9, dot, dash and underscore');
+const innerPath = text(isInnerPath, 'a path inside the archive');
+const appVersion = text((value) => /^\d+\.\d+\.\d+$/.test(value), 'an app version, as 1.2.3');
+const isTime = (value) =>
+  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(value) &&
+  !Number.isNaN(Date.parse(value)) &&
+  // Date.parse makes 2 March of 30 February.
+  new Date(value).toISOString().startsWith(value.slice(0, -1));
+const time = text(isTime, 'a time, as 2026-12-31T00:00:00Z');
+const isAddress = (value) => {
+  const url = URL.canParse(value) ? new URL(value) : null;
+  return url?.protocol === 'https:' && url.href === value && !url.username && !url.password && !url.hash;
+};
+const address = text(isAddress, 'an https address');
+
+const pinned = (largest) => ({
+  urls: filled(address),
+  sha256: text((value) => /^[0-9a-f]{64}$/.test(value) && value.length === 64, 'a SHA-256 in small letters'),
+  size: whole(largest),
+});
+
+const pack = object({
+  id: name,
+  state: oneOf('current', 'superseded', 'revoked'),
+  released_at: time,
+  min_app_version: appVersion,
+  'max_app_version?': appVersion,
+  ani_cli_version: name,
+  ani_cli_commit: text((value) => /^[0-9a-f]{40}$/.test(value) && value.length === 40, 'a full commit'),
+  provider: name,
+  mode_scope: oneOf('links', 'all'),
+  ani_cli: object(pinned(LARGEST_SCRIPT)),
+  'bridge?': object({ protocol: whole(1000), ...pinned(LARGEST_SCRIPT) }),
+  selftest_title: some,
+  'notes?': some,
+});
+
+const tool = object({
+  version: name,
+  os: oneOf('linux', 'windows', 'macos'),
+  arch: oneOf('x86_64', 'aarch64'),
+  ...pinned(LARGEST_TOOL),
+  archive: oneOf('none', 'zip', 'tar.gz', 'tar.xz', '7z'),
+  'keep?': filled(text((value) => isInnerPath(value.replace(/\/$/, '')), 'the beginning of a path in the archive')),
+  'unpacked_size?': whole(LARGEST_TOOL),
+  bin: filled(object({ name: innerPath, path: innerPath })),
+});
+
+const isPlain = (value) => !/[<>`*_[\]]|:\/\/|www\./i.test(value);
+const words = (value, at) => {
+  if (!isObject(value)) return [`${at}: an object`];
+  return [
+    ...(value.en === undefined ? [`${at}.en: missing`] : []),
+    ...Object.entries(value).flatMap(([language, message]) => [
+      ...(/^[a-z]{2,3}(-[A-Za-z0-9]+)*$/.test(language) ? [] : [`${at}.${language}: no language`]),
+      ...some(message, `${at}.${language}`),
+      ...text((words) => [...words].length <= LONGEST_MESSAGE, `at most ${LONGEST_MESSAGE} characters`)(
+        message,
+        `${at}.${language}`,
+      ),
+      ...text(isPlain, 'no markup and no link')(message, `${at}.${language}`),
+    ]),
+  ];
+};
+
+const source = object({
+  packs: filled(pack),
+  tools: rule(isObject, 'an object'),
+  upstream: object({
+    untested_url: text(
+      (value) => isAddress(value) && value.startsWith(UPSTREAM),
+      "an address in upstream's repository",
+    ),
+  }),
+  messages: list(
+    object({
+      id: name,
+      level: oneOf('info', 'warning'),
+      'min_app_version?': appVersion,
+      'max_app_version?': appVersion,
+      text: words,
+      'until?': time,
+    }),
+  ),
+});
+
+const twice = (values) => [...new Set(values.filter((value, index) => values.indexOf(value) !== index))];
+
+const order = (one, other) => {
+  const [a, b] = [one, other].map((version) => version.split('.').map(Number));
+  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+};
+/** Whether `max` leaves room for `min`. No `max`: every later version. */
+const reaches = (max, min) => max == null || order(max, min) >= 0;
+
+function packProblems(entry, now) {
+  const at = `packs[${entry.id}]`;
+  const problems = [];
+  if (entry.id.startsWith('untested-')) problems.push(`${at}: the ID of an untested pack`);
+  const revision = entry.id.slice(`${entry.ani_cli_version}-${entry.provider}-`.length);
+  if (entry.id !== `${entry.ani_cli_version}-${entry.provider}-${revision}` || !/^\d+$/.test(revision)) {
+    problems.push(`${at}: the ID is <ani-cli version>-<provider>-<bridge revision>`);
+  }
+  if (Date.parse(entry.released_at) > now) problems.push(`${at}.released_at: in the future`);
+  if (!reaches(entry.max_app_version, entry.min_app_version)) problems.push(`${at}: for no app version`);
+  if (entry.ani_cli.urls.some((url) => url !== `${UPSTREAM}${entry.ani_cli_commit}/ani-cli`)) {
+    problems.push(`${at}.ani_cli.urls: not upstream's repository at the pinned commit`);
+  }
+  if (entry.bridge?.urls.some((url) => !bridgeAt(url))) {
+    problems.push(`${at}.bridge.urls: not a bridge of this repository at a commit`);
+  }
+  return problems;
+}
+
+function toolProblems(tools) {
+  const named = Object.entries(tools);
+  const shape = named.flatMap(([key, entries]) => [
+    ...name(key, `tools.${key}`),
+    ...filled(tool)(entries, `tools.${key}`),
+  ]);
+  if (shape.length > 0) return shape;
+  return named.flatMap(([key, entries]) => [
+    ...twice(entries.map(({ os, arch }) => `${os} ${arch}`)).map((system) => `tools.${key}: ${system} twice`),
+    ...entries.flatMap((entry) => {
+      const at = `tools.${key}[${entry.os} ${entry.arch}]`;
+      const isPacked = entry.archive !== 'none';
+      return [
+        ...(entry.urls.some((url) => /nonfree/i.test(url)) ? [`${at}.urls: a nonfree build may not be passed on`] : []),
+        ...(isPacked && entry.unpacked_size == null ? [`${at}.unpacked_size: missing`] : []),
+        ...(!isPacked && (entry.unpacked_size ?? entry.size) !== entry.size
+          ? [`${at}.unpacked_size: another size than the file, which is not packed`]
+          : []),
+      ];
+    }),
+  ]);
+}
+
+/** `bundled.json` describes a pack of the list too, so both have to say the same. */
+function bundledProblems(packs, bundled) {
+  const entry = packs.find(({ id }) => id === bundled.id);
+  if (!entry) return [`packs: the bundled pack ${bundled.id} is not listed`];
+  const { path: file, ...bridge } = bundled.bridge;
+  const said = { ...bundled, bridge };
+  const listed = { ...entry, bridge: entry.bridge && { ...entry.bridge } };
+  delete listed.bridge?.urls;
+  const differs = (key) => JSON.stringify(sorted(said[key])) !== JSON.stringify(sorted(listed[key]));
+  return [
+    ...Object.keys(said)
+      .filter(differs)
+      .map((key) => `packs[${entry.id}].${key}: differs from bundled.json`),
+    ...(entry.bridge?.urls.some((url) => bridgeAt(url)?.file !== file)
+      ? [`packs[${entry.id}].bridge.urls: another file than in bundled.json`]
+      : []),
+  ];
+}
+const sorted = (value) =>
+  isObject(value) ? Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => (a < b ? -1 : 1))) : value;
+
+function repositoryProblems(packs, root) {
+  return packs
+    .filter(({ bridge }) => bridge)
+    .flatMap(({ id, bridge }) =>
+      bridge.urls.flatMap((url) => {
+        const { file } = bridgeAt(url);
+        const local = path.join(root, file);
+        if (!fs.existsSync(local)) return [`packs[${id}].bridge: ${file} is not in the repository`];
+        const { sha256, size } = pinOf(fs.readFileSync(local));
+        return sha256 === bridge.sha256 && size === bridge.size
+          ? []
+          : [`packs[${id}].bridge: ${file} has ${size} bytes and the SHA-256 ${sha256}`];
+      }),
+    );
+}
+
+/** What is wrong with the source of the list. Empty: nothing that can be seen offline. */
+export function sourceProblems(value, { bundled, root, now, withoutCurrent = false }) {
+  const shape = source(value, 'source');
+  if (shape.length > 0) return shape;
+
+  const { packs, tools, messages } = value;
+  const current = packs.filter(({ state }) => state === 'current');
+  const overlapping = current.flatMap((one, index) =>
+    current
+      .slice(index + 1)
+      .filter((other) => reaches(one.max_app_version, other.min_app_version))
+      .filter((other) => reaches(other.max_app_version, one.min_app_version))
+      .map((other) => `packs: ${one.id} and ${other.id} are both current for the same app version`),
+  );
+  const problems = [
+    ...twice(packs.map(({ id }) => id)).map((id) => `packs: ${id} twice`),
+    ...twice(messages.map(({ id }) => id)).map((id) => `messages: ${id} twice`),
+    ...packs.flatMap((entry) => packProblems(entry, now)),
+    ...(current.length === 0 && !withoutCurrent ? ['packs: none is current (--without-current)'] : []),
+    ...overlapping,
+    ...toolProblems(tools),
+    ...bundledProblems(packs, bundled),
+  ];
+  return problems.length > 0 ? problems : repositoryProblems(packs, root);
+}
+
+/** What may not change from one list to the next, unless it is said out loud. */
+export function changeProblems(previous, next, { drop = [], unrevoke = [] } = {}) {
+  return previous.packs.flatMap((old) => {
+    const entry = next.packs.find(({ id }) => id === old.id);
+    if (!entry) return drop.includes(old.id) ? [] : [`packs: ${old.id} has disappeared (--drop ${old.id})`];
+    const isOther = ['ani_cli', 'bridge'].some((key) => old[key]?.sha256 !== entry[key]?.sha256);
+    return [
+      ...(isOther ? [`packs[${old.id}]: other files under a known ID; they need an ID of their own`] : []),
+      ...(old.state === 'revoked' && entry.state !== 'revoked' && !unrevoke.includes(old.id)
+        ? [`packs[${old.id}].state: was revoked (--unrevoke ${old.id})`]
+        : []),
+    ];
+  });
+}

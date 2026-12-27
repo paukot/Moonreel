@@ -337,3 +337,32 @@ fn the_unchecked_script_comes_from_upstream_only() {
         assert_eq!(read(bad.clone()), None, "{bad}");
     }
 }
+
+/// The list that the project publishes, as its builder (`engine/manifest/build.mjs`) writes it.
+#[test]
+fn every_entry_of_the_projects_own_list_can_be_read() {
+    let source = include_str!("../../../engine/manifest/manifest.source.json");
+    let mut source: Value = serde_json::from_str(source).unwrap();
+    source["schema"] = json!(1);
+    source["sequence"] = json!(1);
+    source["generated_at"] = json!("2026-12-01T00:00:00Z");
+
+    let manifest = read(&source).unwrap().manifest;
+    let packs = source["packs"].as_array().unwrap();
+    assert!(!packs.is_empty());
+    for pack in packs {
+        let id = pack["id"].as_str().unwrap();
+        assert!(manifest.pack(id).is_some(), "{id}");
+    }
+    for (name, entries) in source["tools"].as_object().unwrap() {
+        for tool in entries.as_array().unwrap() {
+            let system = |key: &str| tool[key].as_str().unwrap();
+            let (os, arch) = (system("os"), system("arch"));
+            assert!(
+                manifest.tool(name, os, arch).is_some(),
+                "{name} {os} {arch}"
+            );
+        }
+    }
+    assert!(manifest.untested_url.is_some());
+}

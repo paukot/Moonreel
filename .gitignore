@@ -40,3 +40,6 @@ GEMINI.md
 
 # Written by `npm run i18n:pseudo`.
 /src/locales/en-XA/
+
+# Written by `node engine/manifest/build.mjs --build` and `--join`, and signed by hand.
+/engine/manifest/out/

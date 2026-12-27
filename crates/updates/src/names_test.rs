@@ -1,45 +1,47 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#![allow(clippy::unwrap_used)]
+
+use serde::Deserialize;
 
 use crate::names::{is_folder_name, is_inner_path};
 
-#[test]
-fn folder_names() {
-    let longest = "a".repeat(64);
-    for good in [
-        "5.2.4-made-up-1",
-        "9.1-20261130",
-        "0",
-        "a_b",
-        "console",
-        "com10",
-        &longest,
-    ] {
-        assert!(is_folder_name(good), "{good:?}");
-    }
-    let too_long = "a".repeat(65);
-    for bad in [
-        "", ".", "..", "a..b", "a.", ".a", "-a", "_a", "A", "a b", "a/b", "a\\b", "../x", "/etc",
-        "c:", "é", "a\n", "con", "nul.txt", "com1", "lpt9.x", &too_long,
-    ] {
-        assert!(!is_folder_name(bad), "{bad:?}");
+/// Also read by the test of `engine/manifest/rules.mjs`: what the builder lets through and the
+/// app leaves out would be missing without anyone noticing.
+const NAMES: &str = include_str!("../../../engine/fixtures/manifest/names.json");
+
+#[derive(Deserialize)]
+struct Names {
+    folders: Cases,
+    paths: Cases,
+}
+
+#[derive(Deserialize)]
+struct Cases {
+    good: Vec<String>,
+    bad: Vec<String>,
+}
+
+impl Cases {
+    fn check(&self, accepts: impl Fn(&str) -> bool) {
+        assert!(!self.good.is_empty() && !self.bad.is_empty());
+        for good in &self.good {
+            assert!(accepts(good), "{good:?}");
+        }
+        for bad in &self.bad {
+            assert!(!accepts(bad), "{bad:?}");
+        }
     }
 }
 
 #[test]
-fn paths_inside_an_archive() {
-    for good in [
-        "yt-dlp",
-        "yt-dlp.exe",
-        "a-1.0/bin/ffmpeg",
-        "A b/c+d",
-        "lib/lib",
-    ] {
-        assert!(is_inner_path(good), "{good:?}");
-    }
-    for bad in [
-        "", "/a", "a/", "a//b", ".", "..", "../a", "a/../b", "a/./b", "a\\b", "C:/a", "a:b",
-        "a/CON", "a/aux.h", "a\0", "a\nb", "a/b.", "a /b", "a/b ",
-    ] {
-        assert!(!is_inner_path(bad), "{bad:?}");
-    }
+fn names_of_folders_and_paths_inside_an_archive() {
+    let names: Names = serde_json::from_str(NAMES).unwrap();
+    names.folders.check(is_folder_name);
+    names.paths.check(is_inner_path);
+}
+
+#[test]
+fn a_folder_name_has_at_most_64_letters() {
+    assert!(is_folder_name(&"a".repeat(64)));
+    assert!(!is_folder_name(&"a".repeat(65)));
 }

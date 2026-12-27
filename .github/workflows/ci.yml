@@ -45,6 +45,7 @@ jobs:
             sh -n "$file"
             shellcheck -s sh "$file"
           done
+      - run: npm run engine:manifest -- --check
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run format:check

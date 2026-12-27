@@ -1,0 +1,239 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Prepares the engine manifest (engine/manifest/README.md). It never signs, never asks for a
+// secret key and never pushes: those are the maintainer's.
+//
+//   node engine/manifest/build.mjs --check [--online]
+//   node engine/manifest/build.mjs --pin <id> <ani-cli>
+//   node engine/manifest/build.mjs --build (--first | --previous <engine-manifest.signed>)
+//   node engine/manifest/build.mjs --join [--spare]
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { isSignedBy, join, readKey, split } from './minisign.mjs';
+import { bridgeAt, changeProblems, LARGEST_LIST, pinOf, SCHEMA, sourceProblems } from './rules.mjs';
+
+const FOLDER = 'engine/manifest';
+/** Ignored by Git. */
+const OUT = `${FOLDER}/out`;
+const SOURCE = `${FOLDER}/manifest.source.json`;
+/** What a signature adds is far less. */
+const ROOM_FOR_SIGNATURE = 4096;
+const SCRIPT_TIMEOUT_MS = 30_000;
+const TOOL_TIMEOUT_MS = 30 * 60_000;
+
+const readJson = (root, file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
+const refuse = (problems) => {
+  if (problems.length > 0) throw new Error(problems.join('\n'));
+};
+
+/** Reads the source of the list and refuses it with everything that is wrong. */
+export function check(root, { now = Date.now(), withoutCurrent } = {}) {
+  const source = readJson(root, SOURCE);
+  const bundled = readJson(root, `${FOLDER}/bundled.json`);
+  refuse(sourceProblems(source, { bundled, root, now, withoutCurrent }));
+  return source;
+}
+
+async function compare({ url, sha256, size, isTool }, get) {
+  const response = await get(url, {
+    // Release files are on another host than their address.
+    redirect: isTool ? 'follow' : 'error',
+    signal: AbortSignal.timeout(isTool ? TOOL_TIMEOUT_MS : SCRIPT_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  const hash = createHash('sha256');
+  let received = 0;
+  for await (const bytes of response.body) {
+    received += bytes.length;
+    if (received > size) throw new Error(`${url}: more than the ${size} bytes of the list`);
+    hash.update(bytes);
+  }
+  const found = hash.digest('hex');
+  if (received !== size || found !== sha256) throw new Error(`${url}: ${received} bytes, SHA-256 ${found}`);
+}
+
+/** Fetches every address of the list and compares what comes with what the list says. */
+export async function checkOnline({ packs, tools }, get = fetch) {
+  const ofPacks = packs.flatMap(({ ani_cli, bridge }) => [ani_cli, bridge]).filter(Boolean);
+  const files = [
+    ...ofPacks.map((file) => ({ file, isTool: false })),
+    ...Object.values(tools)
+      .flat()
+      .map((file) => ({ file, isTool: true })),
+  ].flatMap(({ file: { urls, sha256, size }, isTool }) => urls.map((url) => ({ url, sha256, size, isTool })));
+  const problems = [];
+  for (const file of files) {
+    try {
+      await compare(file, get);
+    } catch (error) {
+      problems.push(error.message);
+    }
+  }
+  refuse(problems);
+  return files.length;
+}
+
+/**
+ * Writes the checksums of a pack: of the script from a file that was read before, never from a
+ * download, and of the bridge from the repository.
+ */
+export function pin(root, id, script) {
+  const source = readJson(root, SOURCE);
+  const entry = source.packs.find((pack) => pack.id === id);
+  if (!entry) throw new Error(`${SOURCE} has no pack ${id}: write its entry first`);
+  Object.assign(entry.ani_cli, pinOf(fs.readFileSync(script)));
+  if (entry.bridge) {
+    const bridge = bridgeAt(entry.bridge.urls[0]);
+    if (!bridge) throw new Error(`${id}: its bridge is not in this repository`);
+    Object.assign(entry.bridge, pinOf(fs.readFileSync(path.join(root, bridge.file))));
+  }
+  fs.writeFileSync(path.join(root, SOURCE), `${JSON.stringify(source, null, 2)}\n`);
+  return entry;
+}
+
+const keys = (root) =>
+  ['current', 'spare'].map((name) => ({
+    name,
+    key: readKey(fs.readFileSync(path.join(root, FOLDER, 'keys', `${name}.pub`), 'utf8')),
+  }));
+const signer = (root, signature, json) =>
+  keys(root).find(({ key }) => key && isSignedBy(key, signature, json))?.name ?? null;
+
+const showCommitted = (root) => (commit, file) =>
+  execFileSync('git', ['show', `${commit}:${file}`], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+
+function committedProblems(packs, show) {
+  return packs
+    .filter(({ bridge }) => bridge)
+    .flatMap(({ id, bridge }) =>
+      bridge.urls.flatMap((url) => {
+        const { commit, file } = bridgeAt(url);
+        try {
+          if (pinOf(show(commit, file)).sha256 === bridge.sha256) return [];
+          return [`packs[${id}].bridge: ${file} is another file at ${commit}`];
+        } catch {
+          return [`packs[${id}].bridge: ${file} cannot be read at ${commit}`];
+        }
+      }),
+    );
+}
+
+/** Writes `out/manifest.json`, one step after the previous list. */
+export function build(root, options) {
+  const { previous: file, first, drop, unrevoke, now = Date.now(), show = showCommitted(root) } = options;
+  if (Boolean(file) === Boolean(first)) throw new Error('--build needs either --previous <file> or --first');
+  const source = check(root, options);
+
+  let previous = null;
+  let isTrusted = true;
+  if (file) {
+    const { signature, json } = split(fs.readFileSync(file));
+    isTrusted = signer(root, signature, json) !== null;
+    previous = JSON.parse(json);
+  }
+  refuse([
+    ...committedProblems(source.packs, show),
+    ...(previous ? changeProblems(previous, source, { drop, unrevoke }) : []),
+  ]);
+
+  const lowest = Number(fs.readFileSync(path.join(root, FOLDER, 'min-sequence'), 'utf8'));
+  const sequence = Math.max(previous?.sequence ?? 0, lowest) + 1;
+  if (!Number.isSafeInteger(sequence)) throw new Error(`sequence ${sequence}: too large`);
+  const manifest = {
+    schema: SCHEMA,
+    sequence,
+    generated_at: new Date(now).toISOString().replace(/\.\d+Z$/, 'Z'),
+    ...source,
+  };
+  const json = `${JSON.stringify(manifest, null, 2)}\n`;
+  if (Buffer.byteLength(json) > LARGEST_LIST - ROOM_FOR_SIGNATURE) throw new Error('the list is larger than 1 MB');
+
+  const out = path.join(root, OUT);
+  // Also takes away a signature that belongs to an earlier list.
+  fs.rmSync(out, { recursive: true, force: true });
+  fs.mkdirSync(out);
+  fs.writeFileSync(path.join(out, 'manifest.json'), json);
+  if (previous) fs.writeFileSync(path.join(out, 'previous.json'), `${JSON.stringify(previous, null, 2)}\n`);
+  return { sequence, isTrusted };
+}
+
+/** Puts the signature and the list into the one file that is published. */
+export function joinSigned(root, { spare = false } = {}) {
+  const out = path.join(root, OUT);
+  const json = fs.readFileSync(path.join(out, 'manifest.json'));
+  const signature = fs.readFileSync(path.join(out, 'manifest.json.minisig'), 'utf8');
+  const by = signer(root, signature, json);
+  if (!by) throw new Error(`the signature is by none of the keys in ${FOLDER}/keys, for another file, or made with -l`);
+  // An app that has seen one list by the spare key never takes the current key again.
+  if ((by === 'spare') !== spare) {
+    throw new Error(
+      spare
+        ? 'signed with the current key, not with the spare one'
+        : 'signed with the spare key, which retires the current one for good (--spare)',
+    );
+  }
+  const signed = join(signature, json);
+  if (signed.length > LARGEST_LIST) throw new Error('the list is larger than 1 MB');
+  fs.writeFileSync(path.join(out, 'engine-manifest.signed'), signed);
+  return { by, sequence: JSON.parse(json).sequence };
+}
+
+async function main(root) {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      check: { type: 'boolean' },
+      online: { type: 'boolean' },
+      pin: { type: 'string' },
+      build: { type: 'boolean' },
+      previous: { type: 'string' },
+      first: { type: 'boolean' },
+      drop: { type: 'string', multiple: true },
+      unrevoke: { type: 'string', multiple: true },
+      'without-current': { type: 'boolean' },
+      join: { type: 'boolean' },
+      spare: { type: 'boolean' },
+    },
+  });
+  const asked = ['check', 'pin', 'build', 'join'].filter((name) => values[name]);
+  if (asked.length !== 1 || positionals.length !== (values.pin ? 1 : 0)) {
+    throw new Error('one of --check, --pin <id> <file>, --build and --join; see engine/manifest/README.md');
+  }
+  const withoutCurrent = values['without-current'];
+  if (values.check) {
+    const source = check(root, { withoutCurrent });
+    console.log(`${SOURCE} agrees with bundled.json and the bridges`);
+    if (values.online) console.log(`${await checkOnline(source)} addresses give the files of the list`);
+  } else if (values.pin) {
+    const { ani_cli: script } = pin(root, values.pin, positionals[0]);
+    console.log(`${values.pin}: ${script.size} bytes, SHA-256 ${script.sha256}\nNow: npx prettier --write ${SOURCE}`);
+  } else if (values.build) {
+    const { sequence, isTrusted } = build(root, { ...values, withoutCurrent });
+    if (!isTrusted)
+      console.warn('The previous list is signed by none of the keys here. Make sure that it is the real one.');
+    if (values.previous) {
+      console.log(`Read every difference:\n  git diff --no-index ${OUT}/previous.json ${OUT}/manifest.json`);
+    }
+    console.log(
+      `Sign, with the current key on its own medium:\n  minisign -S -s <offline>/moonreel-manifest.key ` +
+        `-x ${OUT}/manifest.json.minisig -t "moonreel engine manifest, sequence ${sequence}" -m ${OUT}/manifest.json\n` +
+        `Then:\n  node ${FOLDER}/build.mjs --join`,
+    );
+  } else {
+    const { by, sequence } = joinSigned(root, values);
+    console.log(`${OUT}/engine-manifest.signed: sequence ${sequence}, signed with the ${by} key`);
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  try {
+    await main(path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'));
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}
