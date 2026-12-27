@@ -32,6 +32,7 @@ function watched<Name extends keyof ReturnType<typeof downloadsMock>>(name: Name
 const list = () => screen.findByRole('list', { name: 'Downloaded episodes' });
 const items = async () => within(await list()).getAllByRole('listitem');
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole('button', { name }));
+const heading = () => screen.getByRole('heading', { level: 1 });
 const SECOND = 'The Lantern Keeper: Second Watch';
 const LANTERN = 'The Lantern Keeper';
 
@@ -85,6 +86,28 @@ it('puts a file in the trash after asking', async () => {
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(remove).toHaveBeenCalledWith({ id: 1, permanently: false });
   await waitFor(async () => expect(await items()).toHaveLength(6));
+  // Its row is gone: the one that took its place has the focus.
+  await waitFor(async () => expect(document.activeElement).toBe(within((await items())[4]!).getAllByRole('button')[0]));
+});
+
+it('gives the heading the focus when the last file is deleted', async () => {
+  open(undefined, downloadsMock([], { files: [downloadedFileFixture(1)] }));
+
+  await press(`Delete ${LANTERN}, episode 1`);
+  await press('Move to trash');
+
+  await screen.findByText('Downloaded episodes appear here.');
+  await waitFor(() => expect(document.activeElement).toBe(heading()));
+});
+
+it('gives the focus back to what asked when nothing is deleted', async () => {
+  open();
+
+  await press(`Delete ${LANTERN}, episode 1`);
+  await press('Cancel');
+
+  const asked = screen.getByRole('button', { name: `Delete ${LANTERN}, episode 1` });
+  await waitFor(() => expect(document.activeElement).toBe(asked));
 });
 
 it('asks again before it deletes what the trash cannot take', async () => {
@@ -152,9 +175,10 @@ it('looks for the files again and forgets the missing ones', async () => {
   await press('Clean up missing');
 
   await screen.findByText('1 file removed from the list');
-  await waitFor(() =>
-    expect(screen.getByRole('button', { name: 'Clean up missing' }).hasAttribute('disabled')).toBe(true),
-  );
+  // Nothing is left for it to do, and it still holds the focus it was pressed with.
+  const clean = screen.getByRole('button', { name: 'Clean up missing' });
+  await waitFor(() => expect(clean.getAttribute('aria-disabled')).toBe('true'));
+  expect(clean.hasAttribute('disabled')).toBe(false);
 });
 
 it('says what went wrong with a delete and keeps the row', async () => {

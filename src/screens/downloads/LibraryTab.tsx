@@ -8,6 +8,7 @@ import { commands } from '../../api/commands';
 import { focusSearch } from '../../app/search';
 import { settingsQuery, useSettings } from '../../app/queries';
 import { LoadError } from '../../components/LoadError';
+import { useFocusAfter } from '../../components/useHeldFocus';
 import { useHeldError } from '../../components/useHeldError';
 import { VirtualRows } from '../../components/VirtualRows';
 import { Waiting } from '../../components/Waiting';
@@ -23,12 +24,19 @@ import { catalogQuery } from '../../features/show/show';
 import { byteSize } from '../../features/units';
 import { DeleteDialog, type Deletion } from './DeleteDialog';
 import { FileRow, ShowHeader } from './LibraryRows';
+import { focusBack, placeOf } from './rowFocus';
 
 /** A first guess of a row. */
 const HEADER = 56;
 const FILE = 44;
 /** The shows that are open before a header is pressed. */
 const OPEN = 3;
+
+const heading = () => document.querySelector<HTMLElement>('h1');
+
+/** What a question about these files is asked with. */
+const askerOf = ({ all, files }: Deletion) =>
+  all ? `[data-show="${files[0]?.anilist_id}"] [aria-haspopup]` : `[data-file="${files[0]?.id}"] [data-delete]`;
 
 type Row = { show: ShowFiles; open: boolean; file?: undefined } | { show: ShowFiles; file: DownloadedFile };
 
@@ -42,7 +50,11 @@ export function LibraryTab() {
   const [opened, setOpened] = useState<ReadonlyMap<number, boolean>>(new Map());
   const [asked, setAsked] = useState<Deletion>();
   const [open, setOpen] = useState(false);
+  const [place, setPlace] = useState(1);
+  // The list goes with its last file, and with it whatever had the focus there.
+  const holding = useFocusAfter(heading);
   const ask = (deletion: Deletion) => {
+    setPlace(placeOf(askerOf(deletion)));
     setAsked(deletion);
     setOpen(true);
   };
@@ -128,7 +140,7 @@ export function LibraryTab() {
   const gone = files.some((file) => file.missing);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4" {...holding}>
       {rows.length === 0 ? (
         <EmptyState
           message={t('library_empty')}
@@ -174,7 +186,7 @@ export function LibraryTab() {
         <Button loading={rescan.isPending} onClick={() => rescan.mutate()}>
           {t('library.rescan')}
         </Button>
-        <Button disabled={!gone} loading={clean.isPending} onClick={() => clean.mutate()}>
+        <Button disabled={!gone} focusableWhenDisabled loading={clean.isPending} onClick={() => clean.mutate()}>
           {t('library.clean_up')}
         </Button>
       </footer>
@@ -182,13 +194,7 @@ export function LibraryTab() {
         asked={asked}
         open={open}
         onOpenChange={setOpen}
-        returnFocus={() =>
-          document.querySelector<HTMLElement>(
-            asked?.all
-              ? `[data-show="${asked.files[0]?.anilist_id}"] button`
-              : `[data-file="${asked?.files[0]?.id}"] button`,
-          )
-        }
+        returnFocus={() => (asked ? focusBack(askerOf(asked), place) : null)}
       />
     </div>
   );

@@ -22,6 +22,7 @@ import { downloadsQuery, toolsQuery } from '../../features/downloads/queries';
 import { useReorder } from '../../features/downloads/reorder';
 import { byteSize } from '../../features/units';
 import { DownloadRow, type Question } from './DownloadRow';
+import { focusBack, placeOf } from './rowFocus';
 
 /** A first guess of a row: two lines. */
 const ROW = 72;
@@ -79,6 +80,9 @@ function ToolsMissing() {
   );
 }
 
+/** What a question about this job is asked with. */
+const askerOf = ({ kind, job }: Question) => `[data-job="${job.id}"] [data-ask="${kind}"]`;
+
 export function QueueTab() {
   const { t } = useTranslation(['downloads', 'common', 'nav']);
   const queries = useQuery({ ...downloadsQuery, select: (list) => list.queue });
@@ -103,7 +107,9 @@ export function QueueTab() {
   const [asked, setAsked] = useState<Question>();
   // The question stays what it was while its dialog goes.
   const [open, setOpen] = useState(false);
+  const [place, setPlace] = useState(1);
   const ask = useCallback((question: Question) => {
+    setPlace(placeOf(askerOf(question)));
     setAsked(question);
     setOpen(true);
   }, []);
@@ -147,7 +153,11 @@ export function QueueTab() {
             <Button onClick={() => send('all', queue.paused ? 'resume' : 'pause')}>
               {t(queue.paused ? 'queue.resume_all' : 'queue.pause_all')}
             </Button>
-            <Button disabled={queue.completed === 0} onClick={() => send('all', 'clear_finished')}>
+            <Button
+              disabled={queue.completed === 0}
+              focusableWhenDisabled
+              onClick={() => send('all', 'clear_finished')}
+            >
               {t('queue.clear_finished')}
             </Button>
           </div>
@@ -163,7 +173,7 @@ export function QueueTab() {
         open={open}
         onOpenChange={setOpen}
         title={t(asked?.kind === 'replace' ? 'replace_dialog.title' : 'cancel_dialog.title')}
-        returnFocus={() => document.querySelector<HTMLElement>(`[data-job="${asked?.job.id}"] button`)}
+        returnFocus={() => (asked ? focusBack(askerOf(asked), place) : null)}
         actions={
           <>
             <DialogClose render={<Button />}>

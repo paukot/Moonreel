@@ -120,7 +120,9 @@ function Answers({ job, onAsk }: { job: DownloadJob; onAsk: (question: Question)
         {code === 'downloads.file_exists' ? (
           <>
             <Button onClick={() => send(target, 'add_to_library')}>{t('action.add_to_library')}</Button>
-            <Button onClick={() => onAsk({ kind: 'replace', job })}>{t('action.replace')}</Button>
+            <Button data-ask="replace" onClick={() => onAsk({ kind: 'replace', job })}>
+              {t('action.replace')}
+            </Button>
           </>
         ) : (
           <>
@@ -267,7 +269,7 @@ export const DownloadRow = memo(function DownloadRow({
           {state === 'paused' && (
             <IconButton label={t('action.resume', named)} icon={<Play />} onClick={() => send(target, 'resume')} />
           )}
-          {!done && <IconButton label={t('action.cancel', named)} icon={<X />} onClick={cancel} />}
+          {!done && <IconButton data-ask="cancel" label={t('action.cancel', named)} icon={<X />} onClick={cancel} />}
           <Menu trigger={<IconButton label={t('action.menu', named)} icon={<Ellipsis />} />}>{menu}</Menu>
         </div>
       </div>

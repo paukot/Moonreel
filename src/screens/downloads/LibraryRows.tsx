@@ -140,7 +140,7 @@ export function FileRow({
               icon={<FolderOpen />}
               onClick={() => void commands.downloads_reveal_file(id).catch(toastFailure)}
             />
-            <IconButton label={t('library.delete', named)} icon={<Trash2 />} onClick={onDelete} />
+            <IconButton data-delete label={t('library.delete', named)} icon={<Trash2 />} onClick={onDelete} />
           </>
         }
       >

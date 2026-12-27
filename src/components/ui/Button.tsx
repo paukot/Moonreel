@@ -34,13 +34,23 @@ export type ButtonProps = Omit<ComponentProps<typeof BaseButton>, 'className'> &
     className?: string;
   };
 
-export function Button({ variant, size, loading, icon, className, disabled, children, ...props }: ButtonProps) {
+export function Button({
+  variant,
+  size,
+  loading,
+  icon,
+  className,
+  disabled,
+  focusableWhenDisabled,
+  children,
+  ...props
+}: ButtonProps) {
   return (
     <BaseButton
       {...props}
       disabled={disabled || loading}
       // Loading must not throw the focus off the button that was just pressed.
-      focusableWhenDisabled={loading}
+      focusableWhenDisabled={loading || focusableWhenDisabled}
       aria-busy={loading || undefined}
       className={cn(
         button({ variant, size }),

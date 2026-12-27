@@ -143,6 +143,21 @@ it('keeps a short file only when asked to', async () => {
   expect(sent()).toEqual([[{ job: 1 }, 'keep']]);
 });
 
+it('gives the focus back to what asked, or to the row that took its place', async () => {
+  const paused = (id: number) => downloadFixture(id, { state: 'paused', received_bytes: 5 });
+  queueOf([paused(1), paused(2)]);
+  const cancel = 'Cancel The Lantern Keeper, episode 1';
+
+  await press(cancel);
+  await press('Keep it');
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: cancel })));
+
+  await press(cancel);
+  await press('Cancel download');
+  await waitFor(async () => expect(await rows()).toHaveLength(1));
+  await waitFor(async () => expect((await rows())[0]!.contains(document.activeElement)).toBe(true));
+});
+
 it('says before a replacement that the old file may be gone for good', async () => {
   const taken = { code: 'downloads.file_exists', retryable: false };
   const { sent } = queueOf([downloadFixture(1, { state: 'failed', error: taken })]);
@@ -195,6 +210,8 @@ it('clears the finished jobs, where there are any', async () => {
 
   await waitFor(async () => expect(await rows()).toHaveLength(1));
   expect(sent()).toEqual([['all', 'clear_finished']]);
+  // It has nothing left to do, and still holds the focus it was pressed with.
+  expect(screen.getByRole('button', { name: 'Clear finished' }).hasAttribute('disabled')).toBe(false);
 });
 
 it('says how much room is missing, and offers to go on', async () => {
