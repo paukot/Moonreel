@@ -256,7 +256,6 @@ settings! {
             "setup.notice_accepted_at" notice_accepted_at: Option<i64> = None, Host;
             "ui.host_strings" host_strings: BTreeMap<String, String> = BTreeMap::new(), Host;
             "engine.last_manifest_check" last_manifest_check: Option<i64> = None, Host;
-            "engine.manifest_sequence" manifest_sequence: u64 = 0, Host;
             "updates.last_app_check" last_app_check: Option<i64> = None, Host;
             "catalog.home_cache" home_cache: Value = Value::Null, Host;
             "downloads.queue_paused" queue_paused: bool = false, Host;

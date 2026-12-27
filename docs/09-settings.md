@@ -184,7 +184,7 @@ Stored in the same table, never shown as controls.
 | `setup.anicli_import_offered` | The history import was offered once |
 | `setup.notice_accepted_at` | When the first-run notice was accepted |
 | `ui.host_strings` | Translated strings the host needs before the page loads ([14](14-i18n-and-accessibility.md#strings-used-outside-the-page)) |
-| `engine.last_manifest_check`, `engine.manifest_sequence` | Manifest bookkeeping ([12](12-updates.md)) |
+| `engine.last_manifest_check` | When the engine manifest was last asked for and an answer came ([12](12-updates.md)) |
 | `updates.last_app_check` | Timestamp |
 | `catalog.home_cache` | Cached Home rails with timestamps |
 | `downloads.queue_paused` | Queue-wide pause state |

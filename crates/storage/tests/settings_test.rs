@@ -491,7 +491,7 @@ async fn the_page_cannot_name_a_path_or_change_what_the_host_keeps() {
         ("downloads.folder", &path),
         ("downloads.folder", &json!("")),
         ("engine.pinned_pack", &json!("pack")),
-        ("engine.manifest_sequence", &json!(0)),
+        ("engine.last_manifest_check", &json!(0)),
         ("ui.host_strings", &json!({})),
     ] {
         assert!(store.set_from_page(key, value).await.is_err(), "{key}");
@@ -545,7 +545,7 @@ async fn a_reset_reaches_its_page_only_and_never_internal_or_unknown_rows() {
         ("ui.theme", json!("light")),
         ("playback.volume", json!(30)),
         ("playback.embedded_disabled_reason", json!("crashed")),
-        ("engine.manifest_sequence", json!(7)),
+        ("engine.last_manifest_check", json!(7)),
     ] {
         store.set(key, &value).await.unwrap();
     }
@@ -559,7 +559,7 @@ async fn a_reset_reaches_its_page_only_and_never_internal_or_unknown_rows() {
     assert_eq!(
         stored(fixture.rows().await),
         [
-            "engine.manifest_sequence",
+            "engine.last_manifest_check",
             "future.key",
             "playback.embedded_disabled_reason",
             "playback.volume"
@@ -577,11 +577,11 @@ async fn a_reset_reaches_its_page_only_and_never_internal_or_unknown_rows() {
     let mut expected = Settings::defaults(&defaults());
     expected.embedded_disabled_reason = Some("crashed".into());
     assert_eq!(*store.current(), expected);
-    assert_eq!(store.internal().manifest_sequence, 7);
+    assert_eq!(store.internal().last_manifest_check, Some(7));
     assert_eq!(
         stored(fixture.rows().await),
         [
-            "engine.manifest_sequence",
+            "engine.last_manifest_check",
             "future.key",
             "playback.embedded_disabled_reason"
         ]
