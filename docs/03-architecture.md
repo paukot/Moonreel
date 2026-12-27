@@ -270,8 +270,10 @@ and stored as text.
   needs their display, sound and theme settings. When Moonreel runs from an AppImage, what the
   image added goes first: `APPDIR`, `APPIMAGE`, `ARGV0`, `OWD`, the `GTK_THEME` its GTK hook sets, and every path into the image in
   any other variable, so that the program does not load the image's libraries. Such a program is
-  left running when Moonreel ends. The browser and the file manager start in the home folder: an
-  image changes into itself, and would stay mounted while they are open.
+  left running when Moonreel ends. The browser and the file manager start in the home folder, not
+  in the image. An AppImage can stay mounted all the same until every program that Moonreel
+  started and left running has ended: they inherit the descriptors that the AppImage runtime
+  watches, and Moonreel does not close them.
 - **The environment of a download tool** is: `PATH`, `SystemRoot` (Windows), `HOME`, `TMPDIR` and
   `TEMP` (both the scratch folder: the packaged yt-dlp unpacks itself there) and
   `LANG=C.UTF-8`, because their messages are read. yt-dlp also gets the proxy variables of the
