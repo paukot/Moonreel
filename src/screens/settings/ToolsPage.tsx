@@ -32,8 +32,8 @@ export function ToolsPage() {
         <LoadError error={error} busy={tools.isChecking} onAction={() => void tools.checkAgain()} />
       ) : (
         <Waiting on="computer">
-          <Skeleton className="h-32 w-full" />
-          <Skeleton className="h-32 w-full" />
+          <Skeleton className="h-32 w-full rounded-lg" />
+          <Skeleton className="h-32 w-full rounded-lg" />
         </Waiting>
       ),
     );

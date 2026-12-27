@@ -150,7 +150,8 @@ self-built LGPL libmpv on every OS).
 
 ## D13. Visual direction: Moonlit (Settled)
 
-Blue-black night background, pale moon-gold accent, soft 10 px corners, Manrope. Chosen
+Blue-black night background, pale moon-gold accent, soft corners, Manrope (pill-shaped
+controls and larger corners on cards, [G67](#design-decisions-changeable)). Chosen
 over "Ink" (near-black, vermilion, sharp corners, condensed headings) and "Projector"
 (warm charcoal, amber, serif headings). The design system is Moonreel's own, written in
 the DESIGN.md format; see [`DESIGN.md`](../DESIGN.md) and
@@ -306,3 +307,4 @@ wrong for this stack, or only repeats live documentation. How one is added is in
 | G63 | A build has both manifest keys or none. Without them it trusts no list and sends no request; a build that is published fails without them | There is no development key that could end up in a release. Everybody can build the app, and such a build runs its bundled pack | 12 |
 | G64 | A banner with a warning of the project goes before the engine's health banner, and its other notices after it | The project can know that the source is down for everyone, and then nothing the health banner offers helps. A piece of news must not hide a broken engine | 02, 12 |
 | G65 | A pinned tool version is at least 14 days old, except for a security fix. ffmpeg is the GPL build with shared parts, from the last build of a month; for a security fix a build of the running month may be pinned for the two weeks until it is deleted, and is renewed before that. A copy of the system comes before Moonreel's own. "Site protection help: off" switches off Moonreel's copy and one chosen by hand, not one of the system. yt-dlp and ffmpeg are not removed while downloads run | A release that was tampered with is usually noticed within days, and nothing here needs the newest. With shared parts it takes a third of the space, and its project keeps only those builds. A known hole is worse than a pin that has to be renewed soon. The script finds a copy of the system by itself, so hiding it would mean changing the user's `PATH`. A download that loses its program fails without a reason the user could see | 09, 11, 12 |
+| G67 | Controls of one line are pills; cards, menus and dialogs have larger corners; fields of several lines and posters do not become pills | The shape tells what can be pressed from what only holds things, and needs no colour for it | DESIGN.md |

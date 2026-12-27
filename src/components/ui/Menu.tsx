@@ -5,7 +5,7 @@ import { useId, type ReactElement, type ReactNode } from 'react';
 import { menuBox } from './menuBox';
 
 const item =
-  'flex min-h-9 cursor-default items-center gap-2 rounded-sm px-3 py-1.5 text-body text-text wrap-anywhere select-none controller:min-h-12 data-highlighted:bg-selected data-disabled:text-text-disabled';
+  'flex min-h-9 cursor-default items-center gap-2 rounded-md px-3 py-1.5 text-body text-text wrap-anywhere select-none controller:min-h-12 data-highlighted:bg-selected data-disabled:text-text-disabled';
 
 export function Menu({ trigger, children }: { trigger: ReactElement; children: ReactNode }) {
   return (

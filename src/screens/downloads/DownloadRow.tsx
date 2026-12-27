@@ -222,7 +222,7 @@ export const DownloadRow = memo(function DownloadRow({
       <div
         data-job={id}
         {...holding}
-        className="flex items-start gap-3 rounded-md bg-surface-2 p-3 wrap-anywhere"
+        className="flex items-start gap-3 rounded-lg bg-surface-2 p-3 wrap-anywhere"
         onKeyDown={onKeyDown}
       >
         <DragHandle label={t('action.move', named)} onDrop={(insert) => onMove(id, (from) => placeFor(from, insert))} />

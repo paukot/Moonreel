@@ -183,7 +183,7 @@ function Card({
     .map((tool) => [TOOL_NAMES[tool.id], tool.version].filter(Boolean).join(' '));
 
   return (
-    <div className="flex flex-col gap-3 rounded-md bg-surface-2 p-4 wrap-anywhere">
+    <div className="flex flex-col gap-3 rounded-lg bg-surface-2 p-4 wrap-anywhere">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Heading ref={heading} id={`tool-${row}`} tabIndex={-1} className="rounded-sm text-label">
           {name}

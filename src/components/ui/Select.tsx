@@ -33,7 +33,7 @@ export function Select<T extends string | number>({
     >
       <BaseSelect.Trigger
         {...props}
-        className="flex min-h-9 w-56 max-w-full shrink-0 items-center justify-between gap-2 rounded-md border border-control-border bg-surface-1 px-3 py-1.5 text-start text-body wrap-anywhere text-text select-none hover:border-text-muted data-disabled:border-border data-disabled:text-text-disabled controller:min-h-12"
+        className="flex min-h-9 w-56 max-w-full shrink-0 items-center justify-between gap-2 rounded-full border border-control-border bg-surface-1 px-4 py-1.5 text-start text-body wrap-anywhere text-text select-none hover:border-text-muted data-disabled:border-border data-disabled:text-text-disabled controller:min-h-12"
       >
         <BaseSelect.Value />
         <BaseSelect.Icon className="flex text-text-muted">
@@ -49,7 +49,7 @@ export function Select<T extends string | number>({
                 key={option.value}
                 value={option.value}
                 disabled={option.disabled}
-                className="flex min-h-9 cursor-default items-center gap-2 rounded-sm px-3 py-1.5 text-body wrap-anywhere text-text select-none data-disabled:text-text-disabled data-highlighted:bg-selected data-selected:text-accent controller:min-h-12"
+                className="flex min-h-9 cursor-default items-center gap-2 rounded-md px-3 py-1.5 text-body wrap-anywhere text-text select-none data-disabled:text-text-disabled data-highlighted:bg-selected data-selected:text-accent controller:min-h-12"
               >
                 <BaseSelect.ItemText className="min-w-0 flex-1">{option.label}</BaseSelect.ItemText>
                 <BaseSelect.ItemIndicator>

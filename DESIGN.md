@@ -165,7 +165,7 @@ components:
     backgroundColor: "{colors.accent}"
     textColor: "{colors.on-accent}"
     typography: "{typography.label}"
-    rounded: "{rounded.md}"
+    rounded: "{rounded.full}"
     padding: 0 16px
     height: 36px
   button-primary-hover:
@@ -178,7 +178,7 @@ components:
     backgroundColor: "{colors.surface-3}"
     textColor: "{colors.text}"
     typography: "{typography.label}"
-    rounded: "{rounded.md}"
+    rounded: "{rounded.full}"
     padding: 0 16px
     height: 36px
   button-secondary-hover:
@@ -188,7 +188,7 @@ components:
     backgroundColor: transparent
     textColor: "{colors.text-secondary}"
     typography: "{typography.label}"
-    rounded: "{rounded.md}"
+    rounded: "{rounded.full}"
     padding: 0 12px
     height: 36px
   button-ghost-hover:
@@ -198,7 +198,7 @@ components:
     backgroundColor: "{colors.danger}"
     textColor: "{colors.on-danger}"
     typography: "{typography.label}"
-    rounded: "{rounded.md}"
+    rounded: "{rounded.full}"
     padding: 0 16px
     height: 36px
   button-large:
@@ -208,14 +208,14 @@ components:
   icon-button:
     backgroundColor: transparent
     textColor: "{colors.text-secondary}"
-    rounded: "{rounded.md}"
+    rounded: "{rounded.full}"
     size: 36px
   input:
     backgroundColor: "{colors.surface-1}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
-    rounded: "{rounded.md}"
-    padding: 0 12px
+    rounded: "{rounded.full}"
+    padding: 0 16px
     height: 36px
   chip:
     backgroundColor: "{colors.surface-3}"
@@ -249,14 +249,14 @@ components:
   dialog:
     backgroundColor: "{colors.surface-4}"
     textColor: "{colors.text}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.xl}"
     padding: 24px
     width: 480px
   menu:
     backgroundColor: "{colors.surface-4}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
-    rounded: "{rounded.md}"
+    rounded: "{rounded.lg}"
     padding: 4px
   slider:
     backgroundColor: "{colors.track}"
@@ -264,7 +264,7 @@ components:
     backgroundColor: "{colors.surface-4}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
-    rounded: "{rounded.md}"
+    rounded: "{rounded.lg}"
     padding: 12px 16px
   banner:
     backgroundColor: "{colors.surface-2}"
@@ -488,11 +488,17 @@ break the transparent player region
 
 ## Shapes
 
-- `rounded.md` (10 px) is the default for buttons, inputs, cards, posters and menus.
-- `rounded.sm` (6 px) for small things inside other things: rows, tooltips, thumbnails
-  in lists.
-- `rounded.lg` (14 px) for dialogs and the mini player.
-- `rounded.full` for chips, switches, sliders' thumbs and avatar images.
+- `rounded.full` (a pill) for every control of one line: buttons, icon buttons, fields,
+  select triggers, chips and navigation items; also for switches, sliders' thumbs and
+  avatar images.
+- `rounded.xl` (20 px) for dialogs, the mini player and the track of a switch with a few
+  choices, which is a pill on one line and stays whole when the choices wrap.
+- `rounded.lg` (14 px) for cards, menus, popovers, toasts and fields of several lines.
+- `rounded.md` (10 px) for posters, and for the items of a menu, whose corners then run
+  alongside the menu's.
+- `rounded.sm` (6 px) for small things inside other things: rows of a list, tooltips,
+  thumbnails in lists.
+- A skeleton has the corners of what it stands for.
 - Icons: Lucide, 20 px in controls and 24 px in the rail, 1.75 px stroke, never filled.
   An icon alone always has an accessible name and a tooltip.
 - **Focus ring:** 2 px solid `focus`, offset 2 px from the element, following its radius.
@@ -545,8 +551,8 @@ keyboard and controller, the states listed, and a controller size.
 |---|---|---|---|
 | Button | primary, secondary, ghost, danger; md (36 px), large (48 px) | rest, hover, pressed, focus, disabled, loading | Loading keeps the width and swaps the label for a spinner. An icon may lead the label. |
 | Icon button | ghost, on-video | as Button | On-video uses white at 90 % on a 40 % black disc |
-| Input, search field | one line, several lines | rest, hover, focus, invalid, disabled | 1 px `control-border`; focus adds the ring; invalid adds `danger` border, icon and message below. A `text-muted` hint may stand below. The search field lists what was searched before under it, as a menu does; Enter with nothing highlighted searches what was typed |
-| Select, menu | | open, item hover, item current, item disabled | Menus are `surface-4`, 4 px padding, items 36 px tall. An item may have a `text-secondary` line below that says why it is disabled; it stays readable and the item can still be reached by keyboard and controller |
+| Input, search field | one line, several lines | rest, hover, focus, invalid, disabled | A pill; a field of several lines has `rounded.lg`. 1 px `control-border`; focus adds the ring; invalid adds `danger` border, icon and message below. A `text-muted` hint may stand below. The search field lists what was searched before under it, as a menu does; Enter with nothing highlighted searches what was typed |
+| Select, menu | | open, item hover, item current, item disabled | Menus are `surface-4`, `rounded.lg`, 4 px padding, items 36 px tall with `rounded.md`. An item may have a `text-secondary` line below that says why it is disabled; it stays readable and the item can still be reached by keyboard and controller |
 | Switch, checkbox, radio | | off, on, focus, disabled | On = `accent` fill with `on-accent` mark |
 | Slider | plain, seek bar | rest, hover, dragging, focus | 4 px track in `track`, so that its length is seen at any value. Seek bar: the track grows to 6 px on hover; played `accent`, buffered `text-muted`, segments `info` and 2 px taller than the track above and below, so that more than their hue tells them from what was played |
 | Tabs | underline (in-page), pill (status filters) | rest, hover, current, focus | Current underline is `accent`, 2 px |

@@ -29,8 +29,8 @@ data wiring to `frontend-screen`, strings to `i18n-strings`.
 ## Brand
 
 Moonreel is a free desktop anime client used in the evening, often from a sofa with a
-controller. The interface is a dim room: blue-black surfaces, one pale gold accent, soft
-corners, cover art as the only strong colour. It must never resemble a licensed
+controller. The interface is a dim room: blue-black surfaces, one pale gold accent,
+pill-shaped controls, soft corners, cover art as the only strong colour. It must never resemble a licensed
 streaming service ([Overview](../../../DESIGN.md#overview)).
 
 ## Style foundations

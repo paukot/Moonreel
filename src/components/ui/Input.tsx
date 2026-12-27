@@ -29,8 +29,8 @@ export function Input({ label, hideLabel, error, icon, lines, hint, className, d
           {...props}
           render={lines ? <textarea rows={lines} /> : undefined}
           className={cn(
-            'w-full rounded-md border border-control-border bg-surface-1 px-3 text-body text-text placeholder:text-text-muted',
-            lines ? 'resize-y py-2' : 'h-9 controller:h-12',
+            'w-full border border-control-border bg-surface-1 text-body text-text placeholder:text-text-muted',
+            lines ? 'resize-y rounded-lg px-3 py-2' : 'h-9 rounded-full px-4 controller:h-12',
             'hover:border-text-muted data-disabled:border-border data-disabled:text-text-disabled',
             'aria-invalid:border-danger data-invalid:border-danger',
             icon && 'ps-10',

@@ -256,7 +256,7 @@ function Show({ show }: { show: WantedShow }) {
       {(catalog.isPending && !unread) || unnamed ? (
         <Waiting on="anilist">
           <Header title={<Skeleton className="h-10 w-64" />}>
-            <Skeleton className="h-12 w-40" />
+            <Skeleton className="h-12 w-40 rounded-full" />
           </Header>
         </Waiting>
       ) : (
