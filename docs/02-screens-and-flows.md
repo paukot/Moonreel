@@ -744,8 +744,9 @@ Navigation rules and the full mapping: [14](14-i18n-and-accessibility.md#spatial
 - **Window state** (size, position, maximised) is restored. A window restored off-screen
   is moved onto the primary display.
 - **Deep links:** only `moonreel://auth/<tracker>` is handled.
-- **Tray icon:** only while downloads continue, or wait paused from the tray, with the window
-  hidden ([06](06-downloads.md#closing-the-window-with-downloads-running)).
+- **Tray icon:** only with the window hidden, and only while downloads continue, wait paused
+  from the tray, or are over and their notification is still waited for
+  ([06](06-downloads.md#closing-the-window-with-downloads-running)).
 - **OS notifications:** download batch finished or stopped
   ([06](06-downloads.md#batches)); new episode (if enabled). Clicking one shows the window on
   the related screen, as long as Moonreel runs. So do the tray icon and its "Open Moonreel",
