@@ -238,10 +238,10 @@ components:
     backgroundColor: "{colors.accent-subtle}"
     textColor: "{colors.accent}"
   poster-card:
-    backgroundColor: "{colors.surface-2}"
+    backgroundColor: transparent
     textColor: "{colors.text}"
     typography: "{typography.label}"
-    rounded: "{rounded.md}"
+    rounded: "{rounded.lg}"
     width: 148px
   poster-card-large:
     typography: "{typography.body-lg}"
@@ -480,13 +480,14 @@ Rules:
   bar 40 px.
 - **Poster cards:** 2:3 images. Width 148 px (184 px in controller mode), 16 px gaps.
   Grids fill the row with as many whole cards as fit and distribute the remainder as
-  extra gap, never stretched cards.
+  extra gap, never stretched cards. The first card stands at the left edge and the last at the
+  right one; the cards of a last, shorter row stand below those above.
 - **Wide cards:** 320×120 px with a poster 80 px wide at the side, for shows that are gone on
   with.
 - **Artwork at the top of a screen** reaches the edges of the window and lies behind the
   bars. The text keeps to a column of 672 px on the wash, which thins out to the right of it;
   the lower edge fades into `canvas` in the 32 px before the next section.
-- **Rails:** title, 12 px, a single row of cards that scrolls horizontally with a 24 px
+- **Rails:** title, with an arrow behind it where it leads to the whole list, 12 px, a single row of cards that scrolls horizontally with a 24 px
   fade at the cut edge. 32 px between rails.
 - **Lists:** rows 44 px tall (56 px in controller mode), 12 px inner padding.
 - **Dialogs:** 480 px wide (640 px for the two-column conflict dialog and the log viewer),
@@ -528,9 +529,8 @@ wash looks soft and is not blur.
 - The track of a switch with a few choices is as high as any control, outline included,
   and its corner is half of that height (18 px, 24 px in controller mode, growing with the
   text). So it is a pill on one line and stays whole when the choices wrap.
-- `rounded.lg` (14 px) for cards, banners, menus, popovers, toasts and fields of several lines.
-- `rounded.md` (10 px) for posters, and for the items of a menu, whose corners then run
-  alongside the menu's.
+- `rounded.lg` (14 px) for cards, posters, banners, menus, popovers, toasts and fields of several lines.
+- `rounded.md` (10 px) for the items of a menu, whose corners then run alongside the menu's.
 - `rounded.sm` (6 px) for small things inside other things: rows of a list, tooltips,
   thumbnails in lists.
 - A skeleton has the corners of what it stands for.
@@ -597,7 +597,7 @@ keyboard and controller, the states listed, and a controller size.
 | Tabs | underline (in-page), pill (status filters), segmented (two or three views of one page, a day filter) | rest, hover, current, focus | Current underline is `accent`, 2 px. Segmented tabs look like the segmented switch |
 | Segmented switch | | rest, hover, current, focus | A few short choices side by side in one pill, outlined in `control-border`, the current one on `accent-subtle` inside a 1 px `accent` ring, so that not only colour tells it. Radios, for a choice that sets something, such as Sub and Dub; where the choices change what is shown below, they are tabs |
 | Chip, badge | neutral, selected, status | | Status badges: icon plus word |
-| Poster card | default, large; with progress bar; with corner badge | rest, hover, focus, loading, missing art | Hover raises to `surface-3` and shows a play affordance; missing art shows the title on `surface-3` |
+| Poster card | default, large; with progress bar; with corner badge | rest, hover, focus, loading, missing art | The poster stands alone, without a box around it and its words. Its title has at most two lines, its facts one. Hover underlines the title. AniList's colour is behind the poster while it loads; missing art shows the title on `surface-3`. A progress bar lies on the poster, 8 px from its edges |
 | Wide card | with progress bar | rest, hover, focus, loading, missing art | The poster at the side; title and facts beside it, two lines each at most. Hover raises to `surface-3`; missing art leaves `surface-3` in its place |
 | Featured show | with a wide picture, with a poster | loading | Title, at most two lines about the show, the one primary button of the screen in its large size, a menu button. As tall with a picture as without, and the words stand on its lower edge, so that the button keeps its place when the text and the picture arrive and only the title moves up. A poster stands after the words, and is left out where there is no room for it |
 | Episode row | | rest, hover, focus, watched (number in `text-muted`, in `text-secondary` on a ticked row; tick icon), in progress (thin bar under the row), in the download queue (clock), downloading (spinner), downloaded, possibly incomplete (badge), selected (a tick box leads the row) | Whole row is the hit target; its menu button stands beside it |

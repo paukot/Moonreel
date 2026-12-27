@@ -37,7 +37,7 @@ export function VirtualRows<T>({
    */
   rowHeight: number | ((item: T) => number);
   gap?: number;
-  /** Makes it a grid: as many cards of this width in a row as fit. */
+  /** Makes it a grid: as many cards of this width in a row as fit, the rest of it in the gaps. */
   cardWidth?: number;
   /** An item to bring into view and focus. A new object asks again. */
   reveal?: { key: string };
@@ -195,6 +195,7 @@ export function VirtualRows<T>({
             transform: `translateY(${row.start - layout.top}px)`,
             gridTemplateColumns: cardWidth ? `repeat(${columns}, ${layout.card}px)` : 'minmax(0, 1fr)',
             columnGap: gap,
+            justifyContent: cardWidth ? 'space-between' : undefined,
           }}
         >
           {items.slice(row.index * columns, (row.index + 1) * columns).map((item, column) => (

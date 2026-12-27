@@ -5,7 +5,7 @@
 export const DATA = {
   demo: {
     title: 'The Lighthouse at Low Tide',
-    facts: 'Ep 7 · 12 min left',
+    facts: 'Ep 7, 12 min left',
     short: 'Play',
     label: 'Continue Ep 7',
     sentence: 'Could not reach the source. Check your connection.',
@@ -16,7 +16,7 @@ export const DATA = {
   },
   worst: {
     title: 'The Extraordinarily Long Account of a Lighthouse Keeper Who Never Once Left 灯台守の長い長い物語 🌊',
-    facts: 'Ep 1089.5 · 999 min left · Donaudampfschifffahrtsgesellschaftskapitänsmützenhalter',
+    facts: 'Ep 1089.5, 999 min left, Donaudampfschifffahrtsgesellschaftskapitänsmützenhalter',
     short: 'Weiterschauen',
     label: 'Kontynuuj odtwarzanie od miejsca, w którym przerwano, odcinek 1089',
     sentence:

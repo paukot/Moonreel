@@ -34,6 +34,24 @@ it('describes the badge and the facts, and shows the progress', async () => {
   await expectAccessible();
 });
 
+it('keeps several facts apart, and says them with spaces between', () => {
+  render(<PosterCard title={TITLE} facts={['TV', '2026', '4 ep']} />);
+
+  const line = document.getElementById(card().getAttribute('aria-describedby')!)!;
+  expect([...line.children].map((fact) => fact.textContent)).toEqual(['TV', '2026', '4 ep']);
+  expect(line.textContent).toBe('TV 2026 4 ep');
+});
+
+it('has the colour of the poster behind it while it loads, and not where there is none', () => {
+  render(<PosterCard title={TITLE} image="/art.jpg" color="#2f4858" />);
+  const art = screen.getByRole('img', { hidden: true });
+  const behind = art.parentElement!;
+  expect(behind.style.backgroundColor).toBe('rgb(47, 72, 88)');
+
+  fireEvent.error(art);
+  expect(behind.style.backgroundColor).toBe('');
+});
+
 it('shows the title where the art is missing or fails', async () => {
   const { rerender } = render(<PosterCard title={TITLE} />);
   expect(screen.getAllByText(TITLE)).toHaveLength(2);

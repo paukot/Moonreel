@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Play } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Facts } from './Facts';
 import { Badge } from './ui/Badge';
 import { cn } from './ui/cn';
 import { ProgressBar } from './ui/ProgressBar';
 import { Skeleton } from './ui/Skeleton';
 import { Tooltip } from './ui/Tooltip';
 
+/** Room for two lines of title and one of facts, so that every card of a grid is as tall. */
+const WORDS =
+  'flex w-full flex-col gap-1 px-1 pt-2 pb-1 min-h-[calc(2lh+--spacing(8))] controller:min-h-[calc(2lh+--spacing(9))]';
+const titles = { default: 'text-label', large: 'text-body-lg' };
 const widths = { default: 'w-37 controller:w-46', large: 'w-46' };
 
 export interface PosterCardProps {
@@ -15,9 +19,11 @@ export interface PosterCardProps {
   title: string;
   /** The language of a title in another script than the page's. */
   lang?: string;
-  /** The line below it, such as "Ep 7 · 12 min left". */
-  facts?: string;
+  /** The line below it: "Ep 7 in 2 days", or several facts, such as the format and the year. */
+  facts?: string | readonly string[];
   image?: string;
+  /** AniList's colour of the poster, behind it while it loads. */
+  color?: string;
   size?: keyof typeof widths;
   /** How far the episode was watched, from 0 to 1. */
   progress?: number;
@@ -30,14 +36,26 @@ export interface PosterCardProps {
   onClick?: () => void;
 }
 
-export function PosterCard({ title, lang, facts, image, size = 'default', progress, badge, onClick }: PosterCardProps) {
+export function PosterCard({
+  title,
+  lang,
+  facts: said,
+  image,
+  color,
+  size = 'default',
+  progress,
+  badge,
+  onClick,
+}: PosterCardProps) {
   const { t, i18n } = useTranslation('a11y');
   const id = useId();
+  const facts = typeof said === 'string' ? [said] : (said ?? []);
   // The card is in the title's language; what the interface says on it is not.
   const own = lang && i18n.language;
   // Which address failed, so that a new one is tried again.
   const [failed, setFailed] = useState<string>();
-  const described = [badge && `${id}-badge`, facts && `${id}-facts`].filter(Boolean).join(' ');
+  const shown = image === failed ? undefined : image;
+  const described = [badge && `${id}-badge`, facts.length > 0 && `${id}-facts`].filter(Boolean).join(' ');
 
   const action = badge?.action;
   const mark = badge && <Badge icon={badge.icon}>{badge.label}</Badge>;
@@ -50,23 +68,29 @@ export function PosterCard({ title, lang, facts, image, size = 'default', progre
         lang={lang}
         aria-describedby={described || undefined}
         className={cn(
-          'group flex flex-col overflow-hidden rounded-md bg-surface-2 text-start text-text hover:bg-surface-3',
+          'group flex flex-col rounded-lg text-start text-text',
           'transition-[scale] duration-(--duration-base) ease-standard focus-visible:scale-(--focus-scale)',
           widths[size],
         )}
       >
-        <span className="relative block aspect-2/3 w-full">
-          {image && image !== failed ? (
-            <img src={image} alt={title} className="size-full object-cover" onError={() => setFailed(image)} />
+        <span
+          className="relative block aspect-2/3 w-full overflow-hidden rounded-lg bg-surface-3"
+          style={shown ? { backgroundColor: color } : undefined}
+        >
+          {shown ? (
+            <img
+              src={shown}
+              alt={title}
+              // Its words are not drawn on the colour while it loads: they stand below.
+              className="size-full object-cover text-transparent"
+              onError={() => setFailed(shown)}
+            />
           ) : (
             // The title again, where the art should be: the card's name already says it.
-            <span aria-hidden="true" className="flex size-full items-center justify-center bg-surface-3 p-3">
+            <span aria-hidden="true" className="flex size-full items-center justify-center p-3">
               <span className="line-clamp-4 text-center text-label wrap-anywhere">{title}</span>
             </span>
           )}
-          <span className="absolute inset-0 m-auto flex size-12 items-center justify-center rounded-full bg-video/40 text-on-video/90 opacity-0 transition-opacity duration-(--duration-fast) group-hover:opacity-100 group-focus-visible:opacity-100">
-            <Play />
-          </span>
           {badge && !action && (
             <span id={`${id}-badge`} lang={own} className="absolute inset-x-2 top-2 flex">
               {mark}
@@ -77,25 +101,20 @@ export function PosterCard({ title, lang, facts, image, size = 'default', progre
               value={progress}
               label={t('watch_progress')}
               onPicture
-              className="absolute inset-x-0 bottom-0"
+              // Clear of the round corners, which would hide its ends.
+              className="absolute inset-x-2 bottom-2 w-auto"
             />
           )}
         </span>
-        <span className="flex w-full flex-col gap-1 p-2">
-          <span
-            id={`${id}-title`}
-            // Room for both lines and for the one below, so that every card of a grid is as tall.
-            className={cn('line-clamp-2 min-h-[2lh] wrap-anywhere', size === 'large' ? 'text-body-lg' : 'text-label')}
-          >
+        <span className={cn(WORDS, titles[size])}>
+          <span id={`${id}-title`} className="line-clamp-2 wrap-anywhere group-hover:underline">
             {title}
           </span>
-          <span
-            id={facts ? `${id}-facts` : undefined}
-            lang={own}
-            className="min-h-lh truncate text-caption text-text-muted"
-          >
-            {facts}
-          </span>
+          {facts.length > 0 && (
+            <span id={`${id}-facts`} lang={own} className="truncate text-caption text-text-muted">
+              <Facts facts={facts} />
+            </span>
+          )}
         </span>
       </button>
     </Tooltip>
@@ -121,10 +140,23 @@ export function PosterCard({ title, lang, facts, image, size = 'default', progre
 
 export function PosterCardSkeleton({ size = 'default' }: { size?: keyof typeof widths }) {
   return (
-    <div className={cn('flex flex-col gap-2', widths[size])}>
-      <Skeleton className="aspect-2/3 w-full" />
-      <Skeleton className="h-4 w-full" />
-      <Skeleton className="h-3 w-1/2" />
+    <div className={widths[size]}>
+      <Skeleton className="aspect-2/3 w-full rounded-lg" />
+      <div className={cn(WORDS, titles[size])}>
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-3 w-1/2" />
+      </div>
+    </div>
+  );
+}
+
+/** Two rows or more of them, each where a card of the grid will stand (VirtualRows). */
+export function PosterGridSkeleton() {
+  return (
+    <div className="grid grid-cols-[repeat(auto-fill,--spacing(37))] justify-between gap-4 controller:grid-cols-[repeat(auto-fill,--spacing(46))]">
+      {Array.from({ length: 12 }, (_, at) => (
+        <PosterCardSkeleton key={at} />
+      ))}
     </div>
   );
 }

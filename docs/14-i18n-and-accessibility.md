@@ -178,7 +178,8 @@ Given the focused rectangle `F` and a direction:
 ### Other rules
 
 - The focused element is scrolled into view with a margin of about one poster card. A wide card
-  has the same: one of its own on both sides would not fit a window of 960 px.
+  has the same: one of its own on both sides would not fit a window of 960 px. Where a card with this margin is
+  taller than what is seen of the screen, it is scrolled to the middle, so that it is seen whole.
 - Virtualised lists must keep the focused item mounted and render at least one row
   beyond the viewport in every direction.
 - Opening a layer (dialog, menu, drawer) pushes a trap and focuses its primary control;

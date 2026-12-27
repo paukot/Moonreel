@@ -25,6 +25,7 @@ import { bannerUrl, coverUrl } from '../../api/images';
 import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
 import { useBackends, useEngineStatus, useSettings } from '../../app/queries';
+import { Facts } from '../../components/Facts';
 import { LoadError } from '../../components/LoadError';
 import { useHeldError } from '../../components/useHeldError';
 import { useFocusAfter } from '../../components/useHeldFocus';
@@ -276,7 +277,11 @@ function Show({ show }: { show: WantedShow }) {
               {native}
             </p>
           )}
-          {info && <p className="text-caption text-text-secondary">{pageFacts(info)}</p>}
+          {info && (
+            <p className="text-caption text-text-secondary">
+              <Facts facts={pageFacts(info)} />
+            </p>
+          )}
           {airing && <p>{airing}</p>}
           {info && info.genres.length > 0 && (
             <ul aria-label={t('genres')} className="flex flex-wrap gap-2">

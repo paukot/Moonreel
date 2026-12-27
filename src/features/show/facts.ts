@@ -50,19 +50,17 @@ const STATUSES = {
 const year = (info: ShowInfo) => info.season_year ?? (info.start_date ? Number(info.start_date.slice(0, 4)) : null);
 
 /** Under a card: format, year and episodes. */
-export function cardFacts(info: ShowInfo): string {
+export function cardFacts(info: ShowInfo): string[] {
   const format = FORMATS[info.format as keyof typeof FORMATS];
   return [
     format && i18next.t(format),
-    year(info),
+    year(info)?.toString(),
     info.episodes_total !== null && i18next.t('show:episode_count_short', { count: info.episodes_total }),
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  ].filter((fact): fact is string => !!fact);
 }
 
-/** The facts line of the show page. */
-export function pageFacts(info: ShowInfo): string {
+/** The facts of the show page. */
+export function pageFacts(info: ShowInfo): string[] {
   const format = FORMATS[info.format as keyof typeof FORMATS];
   const status = STATUSES[info.status as keyof typeof STATUSES];
   const score =
@@ -70,14 +68,12 @@ export function pageFacts(info: ShowInfo): string {
     new Intl.NumberFormat(i18next.language, { minimumFractionDigits: 1 }).format(info.score / 10);
   return [
     format && i18next.t(format),
-    year(info),
+    year(info)?.toString(),
     status && i18next.t(status),
     info.episodes_total !== null && i18next.t('show:episode_count', { count: info.episodes_total }),
     info.duration_min !== null && i18next.t('show:minutes', { number: info.duration_min }),
     score && i18next.t('show:score', { score }),
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  ].filter((fact): fact is string => !!fact);
 }
 
 /** "Episode 12 airs in 2 days", for a show that is still airing. */

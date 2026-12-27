@@ -247,7 +247,7 @@ Cards, menus and states are those of the [rails of Home](#home).
   └────────┘ └────────┘ └────────┘
   Frieren: Beyond     Frieren: Beyond     Frieren Mini…
   Journey's End       Journey's End S2
-  TV · 2023 · 28 ep   TV · 2026 · 12 ep   ONA · 2023
+  TV  2023  28 ep     TV  2026  12 ep     ONA  2023
 ```
 
 - The query runs through the engine (`engine_search`), not AniList: results are what can
@@ -278,7 +278,7 @@ Cards, menus and states are those of the [rails of Home](#home).
 │ banner image (dimmed)                                                         │
 │  ┌────────┐  Frieren: Beyond Journey's End                                    │
 │  │ poster │  葬送のフリーレン                                                   │
-│  │        │  TV · 2023 · Finished · 28 episodes · 24 min · ★ 9.1              │
+│  │        │  TV   2023   Finished   28 episodes   24 min   ★ 9.1              │
 │  └────────┘  Adventure  Drama  Fantasy                                        │
 │              [ ▶ Continue Ep 7 ]  [ + Watching ▾ ]  [ ↓ Download ]  [ ⋯ ]      │
 ├───────────────────────────────────────────────────────────────────────────────┤

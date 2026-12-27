@@ -18,6 +18,7 @@ import { cardFacts, showTitle, titleLang } from '../features/show/facts';
 import { showKey } from '../features/show/show';
 import { useShowStore } from '../features/show/store';
 import { useRematch } from '../features/show/useRematch';
+import { Facts } from './Facts';
 import { LoadError } from './LoadError';
 import { Button } from './ui/Button';
 import { Dialog, DialogClose } from './ui/Dialog';
@@ -32,7 +33,7 @@ type Kind = 'entry' | 'result';
 interface Choice {
   value: string;
   title: string;
-  facts?: string;
+  facts?: readonly string[];
   image?: string;
   current: boolean;
   pick: Rematch;
@@ -156,7 +157,11 @@ export function WrongShowDialog({
             <dt className="text-caption text-text-muted">{t('wrong_show.matched_to')}</dt>
             <dd>
               <span lang={titleLang(matched)}>{matched || t('wrong_show.not_matched')}</span>
-              {info && <span className="block text-caption text-text-muted">{cardFacts(info)}</span>}
+              {info && (
+                <span className="block text-caption text-text-muted">
+                  <Facts facts={cardFacts(info)} />
+                </span>
+              )}
             </dd>
           </div>
         </dl>
@@ -271,7 +276,11 @@ function Choices({
               <span lang={titleLang(choice.title)} className="block">
                 {choice.title}
               </span>
-              {choice.facts && <span className="block text-caption text-text-muted">{choice.facts}</span>}
+              {choice.facts && (
+                <span className="block text-caption text-text-muted">
+                  <Facts facts={choice.facts} />
+                </span>
+              )}
               {choice.current && <span className="block text-caption text-accent">{t('wrong_show.current')}</span>}
             </span>
           </span>

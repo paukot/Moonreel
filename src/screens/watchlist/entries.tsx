@@ -100,6 +100,7 @@ export function EntryCard(props: EntryProps) {
         lang={titleLang(item.title)}
         facts={facts}
         image={info?.poster ? coverUrl(id, 'large') : undefined}
+        color={info?.cover_color ?? undefined}
         progress={total ? Math.min(item.entry.progress / total, 1) : undefined}
         onClick={() => void navigate(showPath({ anilist: id }))}
       />
