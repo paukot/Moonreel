@@ -470,6 +470,35 @@ async fn an_entry_for_a_show_without_an_id_makes_it_an_ordinary_one() {
 }
 
 #[tokio::test]
+async fn a_result_without_an_id_replaces_the_address_that_its_show_had() {
+    let world = World::new().await;
+    anilist_has(&world, 12).await;
+    let old = SourceShow {
+        source_ref: SourceRef {
+            provider: "made-up".into(),
+            kind: SourceRefKind::Bridge {
+                token: "token".into(),
+            },
+        },
+        anilist_id: Some(RIGHT),
+        ..result()
+    };
+    world.database.remember_shows(&[old], 10).await.unwrap();
+    let address = [result().source_ref];
+    let ids = world.database.remember_unmatched(&address, 1).await;
+    let local = WantedShow::Local(ids.unwrap()[0]);
+    let told = Told::new(&world);
+
+    rematch(&world, local, Rematch::Anilist(RIGHT), &told).await;
+
+    let row = source(&world, RIGHT).await.unwrap();
+    assert_eq!(row.fallback(), Some(result().source_ref));
+    let lines = told.lines();
+    let last = ["changed [9]", "9 has lost its address by the user"];
+    assert_eq!(lines[lines.len() - 2..], last);
+}
+
+#[tokio::test]
 async fn another_result_for_a_show_replaces_its_address_and_nothing_else() {
     let world = World::new().await;
     let database = &world.database;

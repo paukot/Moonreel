@@ -235,11 +235,15 @@ impl Catalog {
                 let address = self.database.unmatched_show(id).await?;
                 let result = unmatched_result(address.ok_or(CatalogError::ResultGone)?, id);
                 let title = name.or(Some(result.title.clone()).filter(|title| !title.is_empty()));
+                let old = self.database.latest_source(to).await?;
                 let chosen = StoredSource::chosen(to, &result, unix_now());
                 self.database.choose_source(to, &chosen).await?;
                 self.database.delete_unmatched(&result.source_ref).await?;
                 moves.moving(show, to, title).await;
                 moves.moved(&[to]);
+                if old.is_some_and(|old| !old.leads_to(&result.source_ref)) {
+                    moves.readdressed(to, true);
+                }
                 Ok(WantedShow::Anilist(to))
             }
         }

@@ -96,7 +96,8 @@ pub struct DownloadJob {
   cancelled.
 - When the address of a show turns out to be another show's and the ID stays, what came from it is
   no good: for jobs that did not go along to another ID, and after "Wrong show?" with another source
-  result ([08](08-metadata-and-trackers.md)). Whoever picks another address there has said that the show
+  result, or "Match to AniList" with a show that had another address
+  ([08](08-metadata-and-trackers.md)). Whoever picks another address there has said that the show
   was wrong. That holds for a result with the same title too: from another search it can be
   another show, and to keep a wrong file is worse than to load a right one again.
   The jobs of the show then start over in both versions, since a show has one address for sub and

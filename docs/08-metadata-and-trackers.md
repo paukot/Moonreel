@@ -264,7 +264,9 @@ entry (search by title), or pick a different source result (engine search). Eith
 takes along what a correction would (step 5). Another source result leaves the show and what is
 recorded about it as they are, and changes only its address; its downloads that are not completed
 start over ([06](06-downloads.md#the-queue)). For a show under a local ID
-"Match to AniList" gives it the chosen ID; another source result is simply another show there.
+"Match to AniList" gives it the chosen ID. If the show with that ID had another address, this
+one replaces it, and its downloads start over in the same way. Another source result is simply
+another show there.
 Another AniList entry needs an address to keep the choice with. When the show has none, as after a
 correction that came first, the answer is `engine.result_shifted`, and the page asks for a new
 search.
