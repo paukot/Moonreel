@@ -293,10 +293,14 @@ The app must know how it was installed, because update behaviour differs.
 
 | Kind | Detected by | Updater | Managed tools |
 |---|---|---|---|
-| `appimage` | `APPIMAGE` environment variable | in-app | yes |
-| `nsis` | Uninstall registry key for the running path | in-app | yes |
+| `appimage` | `APPIMAGE` is set and the program lies below `$APPDIR` | in-app | yes |
+| `nsis` | `uninstall.exe` beside the executable (**check** with the first installer) | in-app | yes |
 | `portable` | `moonreel.portable` beside the executable | announce only | yes |
-| `dmg` | macOS bundle | in-app | yes |
+| `dmg` | The executable lies in `<name>.app/Contents/MacOS/` | in-app | yes |
 | `system` (deb, rpm, AUR, source) | None of the above | announce only | Package-manager command shown first; a managed download is the second choice for yt-dlp, ffmpeg and curl-impersonate, and is never offered for mpv |
+
+`APPIMAGE` alone says nothing: a terminal or an editor that is itself an AppImage hands its
+variables to everything it starts. The kind is read in `crates/common`
+(`install_kind.rs`).
 
 The kind is shown in Settings → About and written into the diagnostics bundle.
