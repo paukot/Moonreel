@@ -7,15 +7,19 @@ import type { CloseRequest } from '../bindings/CloseRequest';
 import type { CommandError } from '../bindings/CommandError';
 import type { DownloadItem } from '../bindings/DownloadItem';
 import type { DownloadJob } from '../bindings/DownloadJob';
-import type { EngineStatus } from '../bindings/EngineStatus';
+import type { EnginePack } from '../bindings/EnginePack';
 import type { HistoryItem } from '../bindings/HistoryItem';
 import type { HistoryPage } from '../bindings/HistoryPage';
 import type { HomeLocal } from '../bindings/HomeLocal';
 import type { LibraryFilter } from '../bindings/LibraryFilter';
 import type { LibraryList } from '../bindings/LibraryList';
 import type { MatchedResults } from '../bindings/MatchedResults';
+import type { MessageLevel } from '../bindings/MessageLevel';
+import type { ProjectMessage } from '../bindings/ProjectMessage';
 import type { ShowInfo } from '../bindings/ShowInfo';
 import type { SourceShow } from '../bindings/SourceShow';
+import type { UntestedResult } from '../bindings/UntestedResult';
+import type { Verdict } from '../bindings/Verdict';
 import type { WantedShow } from '../bindings/WantedShow';
 import type { Answers } from '.';
 import {
@@ -28,7 +32,14 @@ import {
   unmatchedFixture,
 } from './catalog';
 import { downloadedFileFixture, downloadFixture, downloadsFixture, downloadsMock } from './downloads';
-import { engineStatusFixture, episodesFixture, searchFixture } from './engine';
+import {
+  enginePacksFixture,
+  episodesFixture,
+  newerPackFixture,
+  searchFixture,
+  untestedPackFixture,
+  type EngineScene,
+} from './engine';
 import { anicliFixture, libraryEntry } from './library';
 import type { PlayerScene } from './player';
 import { backendsFixture } from './player';
@@ -38,6 +49,7 @@ interface Scenario {
   answers?: Answers;
   player?: PlayerScene;
   pictures?: false;
+  engine?: EngineScene;
 }
 
 const error = (code: string, params?: CommandError['params'], retryable = false): CommandError => ({
@@ -45,11 +57,6 @@ const error = (code: string, params?: CommandError['params'], retryable = false)
   params,
   retryable,
 });
-
-const status = (change: Partial<EngineStatus>): Answers => {
-  const changed = { ...engineStatusFixture, ...change };
-  return { engine_status: () => changed };
-};
 
 const fails = (answer: CommandError) => () => Promise.reject(answer);
 const never = () => new Promise(() => {});
@@ -383,12 +390,138 @@ const stale: Answers = {
   }),
 };
 
+const newer = newerPackFixture;
+const installedPacks = enginePacksFixture.packs;
+const withPack = (pack: EnginePack) => ({ packs: { packs: [pack, ...installedPacks] } });
+const untestedInUse: EngineScene = {
+  status: {
+    pack: untestedPackFixture.id,
+    ani_cli_version: untestedPackFixture.ani_cli_version,
+    origin: 'untested',
+    mode: 'fallback',
+    limited_by: 'no_bridge',
+  },
+  packs: {
+    packs: [
+      { ...untestedPackFixture, active: true, test: 'passed', tested_at: 1_766_780_000 },
+      ...installedPacks.map((pack) => ({ ...pack, active: false })),
+    ],
+  },
+};
+const notice = (level: MessageLevel): ProjectMessage => ({
+  id: `made-up-${level}`,
+  level,
+  text: {
+    en:
+      level === 'warning'
+        ? 'The source is down for everyone. Wait for it: a new installation does not help.'
+        : 'The next version of Moonreel needs a newer system.',
+  },
+  until: null,
+});
+const didNot = (verdict: Verdict, operation: string, code: string): UntestedResult => ({
+  verdict,
+  stopped: { operation, error: error(code) },
+});
+
+const engineScenes = {
+  limited: { status: { mode: 'fallback', limited_by: 'mismatch' } },
+  'engine-forced': { status: { mode: 'fallback', limited_by: 'forced' } },
+  'engine-none': {
+    status: {
+      pack: null,
+      ani_cli_version: null,
+      origin: null,
+      mode: null,
+      last_use: null,
+      problem: error('engine.pack_invalid'),
+    },
+    packs: { works: true, packs: installedPacks.map((pack) => ({ ...pack, active: false })) },
+  },
+  'engine-broken': {
+    status: { last_use: { at: 1_766_780_000, code: 'engine.parse_failed' } },
+    packs: {
+      works: false,
+      packs: installedPacks.map((pack) => (pack.active ? { ...pack, test: 'failed', tested_at: 1_766_780_000 } : pack)),
+    },
+    test: {
+      mode: 'bridge',
+      steps: [
+        { operation: 'search', duration_ms: 420 },
+        { operation: 'episodes', duration_ms: 1310, error: error('engine.parse_failed') },
+      ],
+    },
+  },
+  'engine-one-failure': { status: { last_use: { at: 1_766_780_000, code: 'engine.no_valid_sources' } } },
+  'engine-unused': { status: { last_use: null }, packs: { checked_at: null, checked_recently: false } },
+  'engine-no-keys': {
+    packs: { can_check: false, checked_at: null, checked_recently: false, list_date: null, packs: [installedPacks[0]] },
+  },
+  'engine-check-fails': {
+    packs: { checked_recently: false, check_error: error('updates.manifest_unreachable', undefined, true) },
+    check: error('updates.manifest_unreachable', undefined, true),
+  },
+  'engine-update': {
+    packs: { packs: [newer, ...installedPacks], available: { pack: newer.id, version: newer.ani_cli_version } },
+    check: newer,
+  },
+  'engine-finds': { check: newer },
+  'engine-waiting': withPack({ ...newer, installed: true }),
+  'engine-new-failed': withPack({ ...newer, installed: true, test: 'failed', tested_at: 1_766_795_000 }),
+  'engine-pinned': {
+    packs: {
+      packs: [newer, ...installedPacks.map((pack) => (pack.active ? { ...pack, pinned: true } : pack))],
+    },
+    check: newer,
+  },
+  'engine-needs-app': { packs: { needs_app: { pack: '9.0.0-fixture-1', version: '9.0.0' } } },
+  'engine-revoked': {
+    packs: {
+      packs: installedPacks.map((pack) => (pack.active ? pack : { ...pack, state: 'revoked' as const, test: null })),
+    },
+  },
+  'engine-untested': untestedInUse,
+  'engine-untested-failed': withPack({ ...untestedPackFixture, test: 'failed', tested_at: 1_766_795_000 }),
+  'engine-untested-unclear': withPack({ ...untestedPackFixture, test: 'unclear', tested_at: 1_766_795_000 }),
+  'engine-slow': { slow: ['test', 'check', 'fetch', 'accept'] },
+  'accept-slow': { slow: ['accept'] },
+  'untested-fails': { tried: didNot('failed', 'episodes', 'engine.parse_failed') },
+  'untested-unclear': { tried: didNot('unclear', 'search', 'engine.network') },
+  'untested-expired': { tried: error('updates.untested_expired') },
+  'untested-offline': { found: error('updates.untested_fetch_failed', undefined, true) },
+  'untested-rejected': { found: error('updates.untested_rejected') },
+  'untested-revoked': { found: error('updates.untested_withdrawn') },
+  'untested-same': {
+    found: {
+      kind: 'installed',
+      pack: '0.0.0-fixture-1',
+      version: '0.0.0',
+      sha256: 'a',
+      is_checked: true,
+      active: true,
+    },
+  },
+  'untested-listed': {
+    packs: { packs: [newer, ...installedPacks] },
+    found: { kind: 'listed', pack: newer.id, version: newer.ani_cli_version },
+  },
+  banner: { due: true, packs: { works: false, checked_recently: false } },
+  'banner-nothing': { due: true, packs: { works: false } },
+  notice: { messages: [notice('info')] },
+  'notice-warning': { messages: [notice('warning')] },
+} satisfies Record<string, EngineScene>;
+
+/** Each scene of the engine as a scenario of its own. */
+const engineScenarios = Object.fromEntries(
+  Object.entries(engineScenes).map(([name, engine]) => [name, { engine }]),
+) as Record<keyof typeof engineScenes, { engine: EngineScene }>;
+
 export const scenarios = {
+  ...engineScenarios,
   worst: { answers: worst },
-  limited: { answers: status({ mode: 'fallback' }) },
   modes: {
+    engine: { status: { mode_scope: 'all' } },
     answers: {
-      ...status({ mode_scope: 'all' }),
       engine_episodes: ({ mode }) =>
         mode === 'dub' ? Promise.reject(error('engine.no_episodes')) : Promise.resolve(['1', '2']),
     },
@@ -566,12 +699,25 @@ export const scenarios = {
 
 export type ScenarioName = keyof typeof scenarios;
 
+/** One engine that is in all of these states. */
+const mergedScenes = (scenes: EngineScene[]): EngineScene => ({
+  ...(Object.assign({}, ...scenes) as EngineScene),
+  status: Object.assign({}, ...scenes.map((scene) => scene.status)) as EngineScene['status'],
+  packs: Object.assign({}, ...scenes.map((scene) => scene.packs)) as EngineScene['packs'],
+});
+
 /** The parts of the named scenarios, those of a later one over those of an earlier one. */
-export function scenario(names: readonly string[]): { answers: Answers; player: PlayerScene; pictures: boolean } {
+export function scenario(names: readonly string[]): {
+  answers: Answers;
+  player: PlayerScene;
+  pictures: boolean;
+  engine: EngineScene;
+} {
   const chosen = names.map((name) => (scenarios as Record<string, Scenario>)[name] ?? {});
   return {
     answers: Object.assign({}, ...chosen.map((one) => one.answers)) as Answers,
     player: Object.assign({}, ...chosen.map((one) => one.player)) as PlayerScene,
     pictures: chosen.every((one) => one.pictures !== false),
+    engine: mergedScenes(chosen.map((one) => one.engine ?? {})),
   };
 }

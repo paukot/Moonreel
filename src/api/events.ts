@@ -24,6 +24,8 @@ interface Payloads {
   'moonreel://downloads/changed': DownloadChanged;
   'moonreel://downloads/queue': QueueSummary;
   'moonreel://engine/health-banner': HealthBanner | null;
+  /** Nothing: `engine_packs` would answer something else now. */
+  'moonreel://engine/packs': null;
   'moonreel://engine/status': EngineStatus;
   'moonreel://library/changed': LibraryChanged;
   'moonreel://notify/toast': Toast;

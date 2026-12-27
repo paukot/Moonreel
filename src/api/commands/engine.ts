@@ -6,6 +6,8 @@ import type { Mode } from '../bindings/Mode';
 import type { SearchOpts } from '../bindings/SearchOpts';
 import type { SelfTest } from '../bindings/SelfTest';
 import type { SourceShow } from '../bindings/SourceShow';
+import type { UntestedResult } from '../bindings/UntestedResult';
+import type { UntestedScript } from '../bindings/UntestedScript';
 import type { WantedShow } from '../bindings/WantedShow';
 import type { CommandName } from '../commands.generated';
 import { invoke } from '../ipc';
@@ -27,4 +29,11 @@ export const engineCommands = {
   /** Pins the pack. Null goes back to the newest, and may then contact the source as a check does. */
   engine_use_pack: (id: string | null) => invoke<EnginePacks>('engine_use_pack', { id }),
   engine_remove_pack: (id: string) => invoke<EnginePacks>('engine_remove_pack', { id }),
+  /** Fetches the newest ani-cli and only looks at it. */
+  engine_fetch_untested: () => invoke<UntestedScript>('engine_fetch_untested'),
+  /** Runs an unchecked script and contacts the source: only after the user has agreed to it. */
+  engine_accept_untested: (sha256: string) => invoke<UntestedResult>('engine_accept_untested', { sha256 }),
+  engine_discard_untested: () => invoke<null>('engine_discard_untested'),
+  /** Contacts nobody. Fails with the reason when there is still no pack. */
+  engine_repair: () => invoke<EngineStatus>('engine_repair'),
 } satisfies Partial<Record<CommandName, unknown>>;

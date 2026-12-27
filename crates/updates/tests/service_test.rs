@@ -23,6 +23,9 @@ use tokio::sync::watch;
 use wiremock::matchers::any;
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
+#[path = "service/hatch_test.rs"]
+mod hatch_test;
+
 const BUNDLED: &str = "1.0.0-made-up-1";
 const NEW: &str = "2.0.0-made-up-1";
 const NEWER: &str = "3.0.0-made-up-1";
@@ -316,6 +319,7 @@ fn parts(
             .map(|place| format!("{}/{place}", server.uri()))
             .into(),
         lowest_sequence: 1,
+        upstream: Some(format!("{}/pystardust/ani-cli/", server.uri())),
         http: Some(HttpClient::for_tests(&server.address().to_string()).unwrap()),
     }
 }

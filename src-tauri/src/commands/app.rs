@@ -14,7 +14,9 @@ use ts_rs::TS;
 
 use crate::background::CloseChoice;
 use crate::desktop::open_with_the_system;
+use crate::engine::health_banner;
 use crate::error::guarded;
+use crate::events::HealthBanner;
 use crate::lifecycle;
 use crate::state::AppState;
 
@@ -29,6 +31,8 @@ pub struct Bootstrap {
     settings: Settings,
     /// Without a pack it says only why.
     engine: EngineStatus,
+    /// Null when it is not due.
+    banner: Option<HealthBanner>,
     /// What the project has to say to this version of the app.
     messages: Vec<Message>,
     /// Set when the data cannot be read, or can be read but not changed.
@@ -42,6 +46,10 @@ pub fn bootstrap(state: &AppState) -> Bootstrap {
         version: state.version().into(),
         settings: (*state.settings()).clone(),
         engine: state.engine_status(),
+        banner: state
+            .engine()
+            .ok()
+            .and_then(|engine| health_banner(*engine.banner().borrow())),
         messages: state.messages(),
         storage_error: state.storage_error(),
     }

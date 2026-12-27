@@ -17,6 +17,9 @@ pub const TOAST_EVENT: &str = "moonreel://notify/toast";
 /// Carries an `EngineStatus`, whenever the pack or its mode changes, and after each operation.
 pub const ENGINE_STATUS_EVENT: &str = "moonreel://engine/status";
 
+/// Carries nothing: `engine_packs` would answer something else now.
+pub const ENGINE_PACKS_EVENT: &str = "moonreel://engine/packs";
+
 /// Carries a [`HealthBanner`], and null when the banner is no longer due.
 pub const HEALTH_BANNER_EVENT: &str = "moonreel://engine/health-banner";
 

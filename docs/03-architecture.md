@@ -347,7 +347,7 @@ types.
 
 | Command | Purpose | Detail |
 |---|---|---|
-| `app_bootstrap()` | Everything the shell needs at start: settings, engine status, the project's messages, setup state, tracker accounts, version | 02 |
+| `app_bootstrap()` | Everything the shell needs at start: settings, engine status, the health banner, the project's messages, setup state, tracker accounts, version | 02 |
 | `app_close_answer(choice)` | What the user says to the question that closing the window raised: `keep`, `pause` or `cancel` | 02 |
 | `app_open_external(url)` | Open a page of AniList or MyAnimeList in the browser: `https` on those two hosts, and nothing else | 13 |
 | `app_export_diagnostics(options)` | Write a diagnostics bundle, return its path | 10 |
@@ -366,7 +366,8 @@ types.
 | `engine_self_test()` | Run the health check: each step with its duration and, if it failed, its `CommandError` | 04 |
 | `engine_packs()` | `EnginePacks`: the installed packs and those that can be installed, with their state, test, pin and use; the last check and its error; the pack that waits for a click; the newer app a newer pack needs | 12 |
 | `engine_check_updates()` / `engine_install_pack(id)` / `engine_use_pack(id \| null)` / `engine_remove_pack(id)` | Pack management. `engine_install_pack` takes the newest pack only; `engine_use_pack` installs any listed one, pins it and uses it, and `null` unpins. Each answers `EnginePacks` | 12 |
-| `engine_fetch_untested()` / `engine_accept_untested(sha256)` / `engine_discard_untested()` | The escape hatch: fetch and check, then activate or drop | 12 |
+| `engine_fetch_untested()` / `engine_accept_untested(sha256)` / `engine_discard_untested()` | The escape hatch: fetch and check; then install, test and, if it passes, activate; or drop it, which also ends a fetch. Fetching answers what it is: unchecked with version, checksum and size, or a pack that is installed or listed already. Accepting answers the verdict and the step that stopped it, and tests a script again that was accepted before | 12 |
+| `engine_repair()` | Choose among the installed packs again when none runs, and put the bundled one back. Contacts nobody. Answers `EngineStatus`, or fails with the reason | 12 |
 | `catalog_home(part, refresh?)` | Rails for Home, in two parts that fail apart. `local`: Continue watching and the planned shows, from the database alone. `listings`: the trending and season lists as cached, each with `fetched_at` and `stale`; `refresh` asks AniList for the stale ones first | 08 |
 | `catalog_show(show, refresh?)` | Show page data of a show named by `{ anilist }` or `{ local }`, merged with local state. Today: the title, the source reference and, per episode, the saved position, the watched mark and `resume_at`, where playing would go on; and what AniList said of the show (`info`), from the cache, with `fetched_at` and `stale`; the list entry (`library`: status and progress), `needs_check`, for an entry that was guessed, `source_title`, what the source calls the show, and `moves_along`, whether what was recorded here goes along when the show is given another entry. It never asks the source, and asks AniList only with `refresh`, for a show that is stale | 08 |
 | `catalog_match_results(results)` | Which AniList show each result of a search is: `matched`, `tentative` or `unmatched`, with the AniList ID or the local ID, the confidence and list-level show data; or `hidden`, for one that is not to be shown. Answers without AniList too, with `complete: false`, and with `retry_after_s` when a pause AniList asks for is in the way; a newer call ends the wait of an older one | 08 |
@@ -407,6 +408,7 @@ types.
 | Event | Payload | Emitted when |
 |---|---|---|
 | `moonreel://engine/status` | `EngineStatus` | Pack or mode changes, and after each operation |
+| `moonreel://engine/packs` | none | `engine_packs` would answer something else now: a check, an installation, a test or a removal is over |
 | `moonreel://engine/health-banner` | `{ level, code }`, or `null` once it is no longer due | The "source may have changed" heuristic trips or clears |
 | `moonreel://player/state` | `PlayerSnapshot` | Any state change; position at most once a second |
 | `moonreel://player/skip-offer` | `{ kind, start, end }` | Playback enters a skippable segment |

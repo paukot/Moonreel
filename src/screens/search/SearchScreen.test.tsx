@@ -134,8 +134,8 @@ it('draws nothing of an earlier failure when that search is asked for again', as
 });
 
 it('says that matching is limited in fallback mode', async () => {
-  const { answers, player } = scenario(['limited']);
-  installMocks(answers, player);
+  const { engine } = scenario(['limited']);
+  installMocks({}, {}, true, engine);
   open();
 
   expect(await screen.findByText('Limited mode: matching may be less accurate.')).toBeTruthy();
@@ -143,8 +143,8 @@ it('says that matching is limited in fallback mode', async () => {
 
 it('offers the dub only where the source lists other shows for it', async () => {
   const asked = vi.fn(() => searchFixture);
-  const { answers } = scenario(['modes']);
-  installMocks({ ...answers, engine_search: asked });
+  const { answers, engine } = scenario(['modes']);
+  installMocks({ ...answers, engine_search: asked }, {}, true, engine);
   const user = userEvent.setup();
   open();
   await cards();
@@ -208,12 +208,17 @@ it('names the card of a show the source gave no title', async () => {
 
 it('asks the source once for a first search, where each version has its own results', async () => {
   const asked = vi.fn(() => searchFixture);
-  const { answers } = scenario(['modes']);
-  installMocks({
-    ...answers,
-    engine_search: asked,
-    settings_get_all: () => ({ ...settingsFixture, 'playback.mode': 'dub' }),
-  });
+  const { answers, engine } = scenario(['modes']);
+  installMocks(
+    {
+      ...answers,
+      engine_search: asked,
+      settings_get_all: () => ({ ...settingsFixture, 'playback.mode': 'dub' }),
+    },
+    {},
+    true,
+    engine,
+  );
   open();
 
   await cards();

@@ -26,6 +26,14 @@ pub enum UpdatesError {
     PackNotNewest(String),
     #[error("{0} has to stay")]
     PackInUse(String),
+    #[error("the newest ani-cli could not be fetched: {0}")]
+    UntestedFetchFailed(String),
+    #[error("what was fetched is not taken for ani-cli: {0}")]
+    UntestedRejected(String),
+    #[error("the newest ani-cli has been withdrawn")]
+    UntestedWithdrawn,
+    #[error("the fetched script is not here any more")]
+    UntestedExpired,
     #[error(transparent)]
     Storage(#[from] StorageError),
 }
@@ -50,6 +58,10 @@ impl UpdatesError {
             Self::PackUnknown(pack) => new("updates.pack_unknown").with_param("pack", pack),
             Self::PackNotNewest(pack) => new("updates.pack_not_newest").with_param("pack", pack),
             Self::PackInUse(pack) => new("updates.pack_in_use").with_param("pack", pack),
+            Self::UntestedFetchFailed(_) => new("updates.untested_fetch_failed").retryable(),
+            Self::UntestedRejected(_) => new("updates.untested_rejected"),
+            Self::UntestedWithdrawn => new("updates.untested_withdrawn"),
+            Self::UntestedExpired => new("updates.untested_expired"),
             Self::Storage(_) => new("storage.io").retryable(),
         };
         found.with_detail(self.to_string())

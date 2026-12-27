@@ -166,6 +166,14 @@
       "title": "File not used",
       "body": "The downloaded file does not look like ani-cli and was not used."
     },
+    "untested_withdrawn": {
+      "title": "Version withdrawn",
+      "body": "The newest ani-cli has been withdrawn for Moonreel, so it is not used."
+    },
+    "untested_expired": {
+      "title": "Download it again",
+      "body": "The downloaded ani-cli is no longer here. Download it again."
+    },
     "app_check_failed": { "title": "Could not check", "body": "Could not check for app updates." },
     "app_install_failed": { "title": "Update failed", "body": "The update could not be installed." },
     "app_unsupported_install": {

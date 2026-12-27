@@ -12,6 +12,11 @@ use crate::manifest::EntryState;
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
 pub struct EnginePacks {
+    /// False when the active pack does not work: the health banner is due, or its last test
+    /// failed and it has given no stream since.
+    pub works: bool,
+    /// False in a build that trusts no signed list, and so asks for none.
+    pub can_check: bool,
     /// Every installed pack, and the others that could be installed. Newest first.
     pub packs: Vec<EnginePack>,
     /// When the list was last asked for and an answer came.
@@ -80,4 +85,28 @@ pub struct NeedsApp {
     pub pack: String,
     /// The Moonreel it needs.
     pub version: String,
+}
+
+/// What the newest ani-cli turned out to be.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export, rename = "UntestedScript")]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Fetched {
+    /// The user has to say whether to use it.
+    Unchecked {
+        version: String,
+        sha256: String,
+        size: usize,
+    },
+    /// It is the script of an installed pack.
+    Installed {
+        pack: String,
+        version: String,
+        sha256: String,
+        /// False for one that the user took unchecked before.
+        is_checked: bool,
+        active: bool,
+    },
+    /// It is the script of the newest pack of the signed list, which can be installed.
+    Listed { pack: String, version: String },
 }

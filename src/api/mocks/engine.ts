@@ -1,9 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { emit } from '@tauri-apps/api/event';
+import type { CommandError } from '../bindings/CommandError';
+import type { EnginePack } from '../bindings/EnginePack';
 import type { EnginePacks } from '../bindings/EnginePacks';
 import type { EngineStatus } from '../bindings/EngineStatus';
 import type { EpisodeNumber } from '../bindings/EpisodeNumber';
+import type { HealthBanner } from '../bindings/HealthBanner';
+import type { ProjectMessage } from '../bindings/ProjectMessage';
 import type { SelfTest } from '../bindings/SelfTest';
+import type { Settings } from '../bindings/Settings';
 import type { SourceShow } from '../bindings/SourceShow';
+import type { UntestedResult } from '../bindings/UntestedResult';
+import type { UntestedScript } from '../bindings/UntestedScript';
 
 /** An engine with a made-up pack that runs in bridge mode. */
 export const engineStatusFixture: EngineStatus = {
@@ -22,6 +30,8 @@ export const engineStatusFixture: EngineStatus = {
 
 /** The bundled pack in use, and an older one that was installed before it. */
 export const enginePacksFixture: EnginePacks = {
+  works: true,
+  can_check: true,
   packs: [
     {
       id: '0.0.0-fixture-1',
@@ -93,3 +103,220 @@ export const selfTestFixture: SelfTest = {
     { operation: 'resolve', duration_ms: 1840 },
   ],
 };
+
+export const untestedScriptFixture: UntestedScript = {
+  kind: 'unchecked',
+  version: '0.1.0',
+  sha256: '5f0c3a1b9d2e4f6a8b7c0d1e2f3a4b5c6d7e8f901a2b3c4d5e6f708192a3b4c5',
+  size: 34_145,
+};
+
+/** The pack the newest ani-cli becomes once the user has taken it. */
+export const untestedPackFixture: EnginePack = {
+  id: 'untested-5f0c3a1b9d2e',
+  ani_cli_version: '0.1.0',
+  origin: 'untested',
+  state: 'unlisted',
+  released_at: null,
+  installed: true,
+  active: false,
+  pinned: false,
+  test: null,
+  tested_at: null,
+  removable: true,
+};
+
+/** A checked pack that is newer than the one in use. */
+export const newerPackFixture: EnginePack = {
+  id: '0.0.1-fixture-1',
+  ani_cli_version: '0.0.1',
+  origin: 'signed',
+  state: 'current',
+  released_at: 1_766_790_000,
+  installed: false,
+  active: false,
+  pinned: false,
+  test: null,
+  tested_at: null,
+  removable: false,
+};
+
+/** How the engine is when the page comes to it, and what becomes of what the page asks for. */
+export interface EngineScene {
+  status?: Partial<EngineStatus>;
+  packs?: Partial<EnginePacks>;
+  /** The health banner is due. */
+  due?: boolean;
+  messages?: ProjectMessage[];
+  /** What a check finds: a newer pack, or why it fails. Left out, there is nothing newer. */
+  check?: EnginePack | CommandError;
+  /** What the newest ani-cli turns out to be. */
+  found?: UntestedScript | CommandError;
+  /** How its test ends, or why it is not taken. */
+  tried?: UntestedResult | CommandError;
+  test?: SelfTest;
+  /** What never answers. */
+  slow?: ('test' | 'check' | 'fetch' | 'accept')[];
+}
+
+const now = () => Math.floor(Date.now() / 1000);
+const isError = (answer: object): answer is CommandError => 'code' in answer;
+const refused = (code: string): Promise<never> => Promise.reject({ code, retryable: false } satisfies CommandError);
+const never = () => new Promise<never>(() => {});
+
+/** The engine and its updates, which remember what was done as the host does. */
+export function engineMock(scene: EngineScene, settings: () => Settings) {
+  let status: EngineStatus = { ...engineStatusFixture, ...scene.status };
+  let packs: EnginePacks = { ...enginePacksFixture, ...scene.packs };
+  let banner: HealthBanner | null = scene.due ? { level: 'warning', code: 'engine.source_changed' } : null;
+  let held: Extract<UntestedScript, { kind: 'unchecked' }> | undefined;
+
+  const change = (list: EnginePack[], more: Partial<EnginePacks> = {}) => {
+    packs = { ...packs, ...more, packs: list };
+    // The page's listeners are there by the time it asks for a change.
+    queueMicrotask(() => void emit('moonreel://engine/packs', null));
+    return packs;
+  };
+  const setStatus = (more: Partial<EngineStatus>) => {
+    status = { ...status, ...more };
+    queueMicrotask(() => void emit('moonreel://engine/status', status));
+  };
+  const clearBanner = () => {
+    banner = null;
+    queueMicrotask(() => void emit('moonreel://engine/health-banner', null));
+  };
+  const find = (id: unknown) => packs.packs.find((pack) => pack.id === id);
+  const toast = (version: string) =>
+    queueMicrotask(
+      () =>
+        void emit('moonreel://notify/toast', { code: 'updates.engine_updated', params: { version }, level: 'success' }),
+    );
+
+  /** Makes a pack the active one, as a test that passed or the user's word does. */
+  const activate = (next: EnginePack, { pinned = false, passed = false } = {}) => {
+    const taken: EnginePack = {
+      ...next,
+      installed: true,
+      active: true,
+      pinned,
+      removable: next.origin === 'untested',
+      ...(passed && { test: 'passed' as const, tested_at: now() }),
+    };
+    const others = packs.packs
+      // An untested one that was left goes.
+      .filter((pack) => pack.id !== next.id && !(pack.origin === 'untested' && pack.active))
+      .map((pack) => ({
+        ...pack,
+        active: false,
+        pinned: false,
+        removable: pack.installed && pack.origin !== 'bundled',
+      }));
+    const untested = next.origin === 'untested';
+    setStatus({
+      pack: next.id,
+      ani_cli_version: next.ani_cli_version,
+      origin: next.origin,
+      mode: untested ? 'fallback' : 'bridge',
+      limited_by: untested ? 'no_bridge' : null,
+      problem: null,
+      last_use: passed ? { at: now(), code: null } : null,
+    });
+    if (passed) clearBanner();
+    return change([taken, ...others], { works: passed || !banner, available: null });
+  };
+  const checked = () => packs.packs.filter((pack) => pack.installed && pack.origin !== 'untested');
+
+  return {
+    banner: () => banner,
+    status: () => status,
+    answers: {
+      engine_status: () => status,
+      engine_packs: () => packs,
+      engine_self_test: () => {
+        if (scene.slow?.includes('test')) return never();
+        const test = scene.test ?? selfTestFixture;
+        const failure = test.steps.find((step) => step.error)?.error;
+        const at = now();
+        setStatus({ last_use: { at, code: failure?.code ?? null } });
+        change(
+          packs.packs.map((pack) =>
+            pack.active ? { ...pack, test: failure ? 'failed' : 'passed', tested_at: at } : pack,
+          ),
+          { works: !failure },
+        );
+        if (!failure) clearBanner();
+        return test;
+      },
+      engine_check_updates: () => {
+        if (scene.slow?.includes('check')) return never();
+        if (!packs.can_check) return refused('updates.manifest_unreachable');
+        const found = scene.check;
+        if (found && isError(found)) {
+          change(packs.packs, { check_error: found, checked_recently: false });
+          return Promise.reject(found);
+        }
+        const answered = { checked_at: now(), checked_recently: true, check_error: null };
+        if (!found || find(found.id)?.active) return change(packs.packs, answered);
+        const pinned = packs.packs.some((pack) => pack.pinned);
+        if (pinned || !settings()['engine.auto_update']) {
+          const listed = find(found.id) ? packs.packs : [found, ...packs.packs];
+          const available = pinned ? null : { pack: found.id, version: found.ani_cli_version };
+          return change(listed, { ...answered, available });
+        }
+        toast(found.ani_cli_version);
+        packs = { ...packs, ...answered };
+        return activate(found, { passed: true });
+      },
+      engine_install_pack: ({ id }: Record<string, unknown>) => {
+        const pack = find(id);
+        if (!pack) return refused('updates.pack_unknown');
+        if (pack.state !== 'current') return refused('updates.pack_not_newest');
+        toast(pack.ani_cli_version);
+        return activate(pack, { passed: true });
+      },
+      engine_use_pack: ({ id }: Record<string, unknown>) => {
+        const pack = id === null ? packs.packs.find((one) => one.state === 'current') : find(id);
+        if (!pack) return refused('updates.pack_unknown');
+        return activate(pack, { pinned: id !== null, passed: id === null });
+      },
+      engine_remove_pack: ({ id }: Record<string, unknown>) => {
+        const pack = find(id);
+        if (!pack) return refused('updates.pack_unknown');
+        if (!pack.removable) return refused('updates.pack_in_use');
+        if (pack.active) activate(checked()[0]);
+        return change(packs.packs.filter((one) => one.id !== id));
+      },
+      engine_fetch_untested: () => {
+        if (scene.slow?.includes('fetch')) return never();
+        const found = scene.found ?? untestedScriptFixture;
+        if (isError(found)) return Promise.reject(found);
+        if (found.kind === 'unchecked') held = found;
+        return found;
+      },
+      engine_discard_untested: () => {
+        held = undefined;
+        return null;
+      },
+      engine_accept_untested: ({ sha256 }: Record<string, unknown>) => {
+        const known = find(untestedPackFixture.id);
+        if (held?.sha256 !== sha256 && !known) return refused('updates.untested_expired');
+        held = undefined;
+        if (scene.slow?.includes('accept')) return never();
+        const result = scene.tried ?? { verdict: 'passed', stopped: null };
+        if (isError(result)) return Promise.reject(result);
+        const pack = { ...untestedPackFixture, test: result.verdict, tested_at: now() };
+        if (result.verdict === 'passed') activate(pack, { passed: true });
+        else change([pack, ...packs.packs.filter((one) => one.id !== pack.id)]);
+        return result;
+      },
+      engine_repair: () => {
+        if (status.problem) {
+          const bundled = checked().find((pack) => pack.origin === 'bundled');
+          if (!bundled) return Promise.reject(status.problem);
+          activate(bundled);
+        }
+        return status;
+      },
+    },
+  };
+}

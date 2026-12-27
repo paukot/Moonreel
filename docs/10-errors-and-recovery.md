@@ -164,6 +164,8 @@ the app itself stopped, such as a search replaced by a newer one.
 | `updates.pack_in_use` | `pack` | This engine version is needed and cannot be removed. | None |
 | `updates.untested_fetch_failed` | | Could not download the newest ani-cli. | Retry |
 | `updates.untested_rejected` | | The downloaded file does not look like ani-cli and was not used. | None |
+| `updates.untested_withdrawn` | | The newest ani-cli has been withdrawn for Moonreel, so it is not used. | None |
+| `updates.untested_expired` | | The downloaded ani-cli is no longer here. Download it again. | [Download again] |
 | `updates.app_check_failed` | | Could not check for app updates. | Silent unless the user pressed "Check now" |
 | `updates.app_install_failed` | | The update could not be installed. | [Open download page] |
 | `updates.app_unsupported_install` | | This copy of Moonreel is updated by your package manager. | Shows the new version only |

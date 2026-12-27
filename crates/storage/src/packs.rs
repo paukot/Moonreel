@@ -129,6 +129,18 @@ impl Database {
         Ok(())
     }
 
+    /// Writes the row that says that the user takes an untested script: with it the engine may run
+    /// it. `after` is the release time of the newest pack the user could have had instead.
+    pub async fn accept_pack(&self, pack: &PackRow, after: i64) -> Result<(), StorageError> {
+        self.add_pack(pack).await?;
+        sqlx::query("UPDATE engine_packs SET accepted_after = ? WHERE id = ?")
+            .bind(after)
+            .bind(&pack.id)
+            .execute(self.writer()?)
+            .await?;
+        Ok(())
+    }
+
     pub async fn delete_pack(&self, id: &str) -> Result<(), StorageError> {
         sqlx::query("DELETE FROM engine_packs WHERE id = ?")
             .bind(id)

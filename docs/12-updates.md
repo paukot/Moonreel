@@ -189,7 +189,7 @@ newest, so that one place that stands still cannot hide a newer list from somebo
 | `tools[].bin` | The programs in it: the name each is known by and its path. Paths are relative, with `/` and without `..`. |
 | `tools[].keep` | Beginnings of paths in the archive. Only what begins with one of them is written. Absent: everything. |
 | `tools[].unpacked_size` | Exactly the bytes that are written: the limit while unpacking, and what has to be free on the disk. Needed for every archive. |
-| `upstream.untested_url` | Where the escape hatch fetches from. The same URL is compiled into the app and used when no manifest can be read. Only `https://raw.githubusercontent.com/pystardust/ani-cli/` URLs are accepted. |
+| `upstream.untested_url` | Where the escape hatch fetches from. The same URL is compiled into the app and used when no manifest can be read. Only `https://raw.githubusercontent.com/pystardust/ani-cli/` URLs are accepted; another one counts as none. |
 | `messages` | Short notices from the project, shown as a banner. Text only, no markup, no links. `level` is `info` or `warning`. At most 300 characters, and English is always there. Used for "the source is down, do nothing" so users stop reinstalling. |
 
 Unknown fields are ignored, so fields can be added without a schema bump. An entry that this app
@@ -375,11 +375,12 @@ the same file in as the build-time list that a `bundled` pack is checked against
 ## The escape hatch
 
 For when playback is broken, no signed pack fixes it, and nothing new has been published
-yet ([D11](17-decisions.md), F-ENG-3).
+yet ([D11](17-decisions.md), F-ENG-3). A user can also want the newest ani-cli without a
+problem: it is tested before it is used, and one that does not pass changes nothing.
 
-**When the button is offered.** Always on Settings → Engine, under "Having trouble?". In
-the health banner only when a manifest check within the last hour found nothing newer
-than the active pack.
+**When the button is offered.** Always on Settings → Engine, under "Newest ani-cli", also
+while the engine works. In the health banner only when a manifest check within the last hour
+found nothing newer than the active pack.
 
 **What happens**
 
@@ -392,22 +393,39 @@ than the active pack.
    > terminal users get from `ani-cli -U`. It may fix playback, or it may not work with
    > Moonreel at all.
 
-2. Fetch `untested_url` over HTTPS (limit 300 KB, 20 s).
+2. Fetch `untested_url` over HTTPS (limit 300 KB, 20 s). The address that answers after
+   redirects must be a file of the same repository too: other people's repositories are on
+   the same host. The script is held in memory. Nothing is written yet, so nothing is left of
+   it when the app ends, and no other program can change what the user is shown.
 3. Sanity checks; any failure stops with `updates.untested_rejected`:
-   - starts with `#!/bin/sh`;
-   - contains a line `version_number="<digits and dots>"`;
-   - is valid UTF-8 with no NUL bytes.
-4. If its SHA-256 equals an installed signed pack's script: say "You already have the
-   newest version" and stop.
+   - the first line is exactly `#!/bin/sh`;
+   - exactly one line is `version_number="<digits and dots>"`;
+   - is valid UTF-8 with no NUL bytes, and ends with a line break.
+4. If the list has withdrawn its SHA-256, stop with `updates.untested_withdrawn`. If an
+   installed pack has the same script, say so and stop. If the newest signed pack has it, offer
+   that one: it is the same script, checked and with a bridge.
 5. Show what was fetched: version, SHA-256, size, a link to upstream's commit history,
    and [Use this version] / [Discard].
 6. On confirmation: write a pack with id `untested-<first 12 hex>`, origin `untested`, no
-   bridge, and its row in `engine_packs`. That row, with the SHA-256 shown in step 5, is the
+   bridge, and then its row in `engine_packs`. That row, with the SHA-256 shown in step 5, is the
    record of the user's acceptance: the engine runs an untested script only when its checksum
    is in such a row, whatever the `pack.json` beside it says. Nothing but this confirmation
-   writes it. Run the self-test in fallback mode.
-7. Passes → the pack becomes active. Fails → it stays installed but inactive, and the
-   dialog says the newest script did not work either.
+   writes it, and at the start a folder without a row is deleted. Its provider is its own ID:
+   nobody knows which one the script uses, and an address of another one could lead to the
+   wrong show. Run the self-test in fallback mode, beside the active pack.
+7. The test ends in one of three ways:
+
+   | Result | What follows |
+   |---|---|
+   | Passes | The pack becomes active. A pin is taken away: this is the later word of the user |
+   | Fails | It stays installed but inactive, so that the page can say so later. The dialog says that the newest script did not work either and that nothing was changed |
+   | Unclear, such as without a connection | The same, but it says that the script could not be tested, and offers the test again |
+
+   Only one untested pack is kept beside the active one. The test finds the links of one show
+   and no more, and the dialog says so.
+
+The checks of step 3 find accidents, such as an error page. They cannot find a script that does
+harm: it runs with the rights of the user, as `ani-cli` in a terminal does.
 
 **While an untested pack is active**
 
@@ -417,7 +435,9 @@ than the active pack.
 - A signed pack replaces it automatically, even if `engine.auto_update` is off, when it has the
   same script or was released after the packs that were listed when the user accepted the
   untested one. The untested pack is deleted, and a toast says so.
-- [Remove untested engine] on the engine page goes back to the newest signed pack.
+- [Remove untested engine] on the engine page goes back to the best checked pack that is
+  installed. It needs no connection: the pack that was active before is kept for this.
+- A script that the list withdraws is left at once, like a withdrawn pack.
 
 This path is the only way Moonreel ever executes code that is not covered by a signature
 or a build-time checksum, and it cannot happen without the two confirmations above.

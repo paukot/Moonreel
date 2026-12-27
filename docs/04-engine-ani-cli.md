@@ -729,8 +729,8 @@ is available, "Try newest ani-cli (untested)" ([12](12-updates.md#the-escape-hat
 goes when no counted failure is left; a show without episodes is an answer and counts as a success. The
 failures are counted in memory, so a new start begins without a banner. The host tells the
 page with `moonreel://engine/health-banner`: level `warning` and code
-`engine.source_changed`, then `null`. No screen shows the banner yet, and the code has no
-string until one does.
+`engine.source_changed`, then `null`. It is part of `app_bootstrap` too, so that a
+page that is loaded again shows the same.
 
 ## What changes when upstream changes
 

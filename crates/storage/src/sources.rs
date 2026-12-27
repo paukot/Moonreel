@@ -144,6 +144,12 @@ impl StoredSource {
     }
 }
 
+/// An address that does not hold the only title of its show.
+const TITLE_NOT_NEEDED: &str = "(coalesce(source_title, '') = ''
+    OR EXISTS (SELECT 1 FROM shows WHERE shows.anilist_id = source_refs.anilist_id
+      AND '' <> coalesce(title_romaji, '') || coalesce(title_english, '')
+        || coalesce(title_native, '')))";
+
 const COLUMNS: &str = "anilist_id, provider, token, query, result_index, source_title, \
                        verified, manual, confidence, needs_check, updated_at";
 
@@ -498,12 +504,20 @@ impl Database {
     /// Forgets the addresses of shows at other providers. One stays while it holds the only
     /// title of its show.
     pub async fn delete_sources_of_others(&self, provider: &str) -> Result<(), StorageError> {
-        sqlx::query(
-            "DELETE FROM source_refs WHERE provider <> ? AND (coalesce(source_title, '') = ''
-               OR EXISTS (SELECT 1 FROM shows WHERE shows.anilist_id = source_refs.anilist_id
-                 AND '' <> coalesce(title_romaji, '') || coalesce(title_english, '')
-                   || coalesce(title_native, '')))",
-        )
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM source_refs WHERE provider <> ? AND {TITLE_NOT_NEEDED}"
+        )))
+        .bind(provider)
+        .execute(self.writer()?)
+        .await?;
+        Ok(())
+    }
+
+    /// The same for the addresses at one provider that is gone for good.
+    pub async fn delete_sources_at(&self, provider: &str) -> Result<(), StorageError> {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM source_refs WHERE provider = ? AND {TITLE_NOT_NEEDED}"
+        )))
         .bind(provider)
         .execute(self.writer()?)
         .await?;

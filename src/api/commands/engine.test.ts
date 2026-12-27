@@ -4,8 +4,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { commands } from '.';
 import { COMMAND_NAMES } from '../commands.generated';
 import { installMocks } from '../mocks';
+import { untestedScriptFixture } from '../mocks/engine';
 
 afterEach(clearMocks);
+
+const { sha256 } = untestedScriptFixture as { sha256: string };
 
 describe('the engine commands', () => {
   const calls = {
@@ -17,7 +20,11 @@ describe('the engine commands', () => {
     engine_check_updates: () => commands.engine_check_updates(),
     engine_install_pack: () => commands.engine_install_pack('0.0.0-fixture-1'),
     engine_use_pack: () => commands.engine_use_pack(null),
-    engine_remove_pack: () => commands.engine_remove_pack('0.0.0-fixture-1'),
+    engine_remove_pack: () => commands.engine_remove_pack('0.0.0-fixture-0'),
+    engine_fetch_untested: () => commands.engine_fetch_untested(),
+    engine_accept_untested: () => commands.engine_accept_untested(sha256),
+    engine_discard_untested: () => commands.engine_discard_untested().then(() => true),
+    engine_repair: () => commands.engine_repair(),
   };
 
   it('all have a fixture', async () => {
@@ -26,8 +33,8 @@ describe('the engine commands', () => {
       expect.arrayContaining(COMMAND_NAMES.filter((name) => name.startsWith('engine_'))),
     );
 
-    for (const call of Object.values(calls)) await expect(call()).resolves.toBeTruthy();
     await expect(commands.app_bootstrap()).resolves.toHaveProperty('engine.mode', 'bridge');
+    for (const call of Object.values(calls)) await expect(call()).resolves.toBeTruthy();
   });
 
   it('send their arguments under the names the host expects', async () => {
@@ -42,6 +49,7 @@ describe('the engine commands', () => {
     await commands.engine_install_pack('1');
     await commands.engine_use_pack(null);
     await commands.engine_remove_pack('2');
+    await commands.engine_accept_untested('abc');
 
     expect(sent).toEqual([
       ['engine_search', { query: 'a show', opts: { mode: 'dub', exact: true } }],
@@ -49,6 +57,7 @@ describe('the engine commands', () => {
       ['engine_install_pack', { id: '1' }],
       ['engine_use_pack', { id: null }],
       ['engine_remove_pack', { id: '2' }],
+      ['engine_accept_untested', { sha256: 'abc' }],
     ]);
   });
 });

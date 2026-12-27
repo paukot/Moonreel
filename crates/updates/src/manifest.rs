@@ -25,9 +25,8 @@ const LARGEST_SEQUENCE: u64 = (1 << 53) - 1;
 const LARGEST_SCRIPT: u64 = 1024 * 1024;
 const LARGEST_TOOL: u64 = 1024 * 1024 * 1024;
 const LONGEST_MESSAGE: usize = 300;
-const UPSTREAM: &str = "https://raw.githubusercontent.com/pystardust/ani-cli/";
 /// The IDs of the packs a user fetches past this list.
-const UNTESTED: &str = "untested-";
+pub(crate) const UNTESTED: &str = "untested-";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Manifest {
@@ -38,8 +37,8 @@ pub struct Manifest {
     /// Each withdrawn ID, and its script's SHA-256 where the entry could be read that far.
     revoked: Vec<(String, Option<String>)>,
     tools: Vec<ToolEntry>,
-    /// Where the escape hatch fetches from.
-    pub untested_url: Option<Url>,
+    /// Where the escape hatch fetches from, as the list has it: whoever fetches checks it.
+    pub(crate) untested_url: Option<String>,
     messages: Vec<Message>,
 }
 
@@ -192,20 +191,13 @@ impl Manifest {
             .into_iter()
             .flat_map(|(name, entries)| readable("tool", entries, |entry| read_tool(&name, entry)))
             .collect();
-        let untested_url = raw
-            .upstream
-            .and_then(|upstream| upstream.untested_url)
-            .filter(|url| url.starts_with(UPSTREAM))
-            .and_then(|url| Url::parse(&url).ok())
-            // Also once `..` in it is worked out.
-            .filter(|url| url.as_str().starts_with(UPSTREAM));
         Ok(Self {
             sequence: raw.sequence,
             generated_at: read_time(&raw.generated_at).map_err(unsupported)?,
             packs,
             revoked,
             tools,
-            untested_url,
+            untested_url: raw.upstream.and_then(|upstream| upstream.untested_url),
             messages: readable("message", raw.messages, read_message),
         })
     }
