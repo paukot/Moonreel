@@ -178,8 +178,7 @@ impl World {
     pub fn waiting(&self) -> Option<&Listed> {
         let new = self.candidate()?;
         let is_active = self.active.as_ref() == Some(&new.id);
-        // Nothing can install the pack that comes with the app.
-        let is_there = new.id != self.bundled.id || self.is_usable(&new.id);
+        let is_there = self.active.is_some() || self.can_install(new);
         let is_better = match &self.untested {
             Some(untested) if !untested.is_revoked => untested.is_older_than(new),
             _ => true,
@@ -264,7 +263,7 @@ impl World {
         if self.active.is_some() {
             return Step::Stop;
         }
-        match self.candidate() {
+        match self.candidate().filter(|new| self.can_install(new)) {
             Some(new) if !self.wants(&new.id) => Step::Offer(new.id.clone()),
             Some(new) => self.install(&new.id),
             None => Step::Rest,
@@ -285,6 +284,12 @@ impl World {
                 )
             })
             .map(|entry| &entry.id)
+    }
+
+    /// The pack that comes with the app is put back by a repair and by nothing else. Without a pack
+    /// in use the engine has refused it.
+    fn can_install(&self, new: &Listed) -> bool {
+        new.id != self.bundled.id
     }
 
     fn install(&self, id: &str) -> Step {

@@ -547,6 +547,21 @@ async fn an_offer_is_repeated_when_the_engine_has_stopped() {
 }
 
 #[tokio::test]
+async fn a_damaged_bundled_pack_is_not_offered() {
+    let mut world = World::new().await;
+    world.set("engine.auto_update", json!(false)).await;
+    world.publish_list(1, &[]);
+    world.engine.refuses.lock().unwrap().insert(BUNDLED.into());
+    *world.engine.active.lock().unwrap() = None;
+
+    world.updates.check(Asked::Click).await.unwrap();
+
+    assert_eq!(world.engine.active(), None);
+    assert_eq!(world.updates.packs().await.unwrap().available, None);
+    assert!(world.told().is_empty());
+}
+
+#[tokio::test]
 async fn a_pack_that_comes_back_was_not_replaced() {
     let mut world = World::new().await;
     world.publish_list(1, &[json!({ "id": BUNDLED, "state": "revoked" })]);

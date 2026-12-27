@@ -483,6 +483,15 @@ fn the_newest_pack_waits_for_the_user_unless_it_is_in_use() {
     };
     assert_eq!(waiting(taken_back), Some(OLD.into()));
 
+    // The engine has refused the pack that comes with the app. Only a repair helps then.
+    let without_engine = |new| World {
+        listed: listed(Current, new),
+        active: None,
+        ..world()
+    };
+    assert_eq!(waiting(without_engine(Superseded)), None);
+    assert_eq!(waiting(without_engine(Current)), new);
+
     let untested = |accepted_after| World {
         active: Some("untested".into()),
         untested: Some(Untested {
