@@ -17,6 +17,7 @@ import { IconButton } from '../../components/ui/IconButton';
 import { Menu, MenuItem } from '../../components/ui/Menu';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { Spinner } from '../../components/ui/Spinner';
+import { useFocusAfter } from '../../components/useHeldFocus';
 import { toastFailure, useQueueCommand } from '../../features/downloads/commands';
 import { downloadedFilesQuery, downloadsQuery, toolsQuery } from '../../features/downloads/queries';
 import { qualityName } from '../../features/downloads/words';
@@ -176,6 +177,8 @@ export const DownloadRow = memo(function DownloadRow({
     enabled: done,
     select: (files) => files.find((one) => one.episode === job?.episode && one.mode === job?.mode),
   }).data;
+  // A button can go with what it did, such as Retry. The row's menu has the focus then.
+  const holding = useFocusAfter(() => document.querySelector<HTMLElement>(`[data-job="${id}"] [data-menu]`));
   if (!job) return null;
 
   const { episode, state, mode } = job;
@@ -184,6 +187,12 @@ export const DownloadRow = memo(function DownloadRow({
   const show = { anilist: job.anilist_id };
   const target = { job: id };
   const pausable = state === 'queued' || ACTIVE.has(state);
+  const pauseWords =
+    state === 'paused'
+      ? 'action.resume'
+      : job.tool === 'ffmpeg' && ACTIVE.has(state)
+        ? 'action.pause_restarts'
+        : 'action.pause';
   const share = state === 'finishing' ? 1 : job.progress;
   const hasBar = share !== null && (ACTIVE.has(state) || state === 'paused');
   // Nothing is asked where nothing would be lost.
@@ -223,6 +232,7 @@ export const DownloadRow = memo(function DownloadRow({
     <ContextMenu menu={menu}>
       <div
         data-job={id}
+        {...holding}
         className="flex items-start gap-3 rounded-md bg-surface-2 p-3 wrap-anywhere"
         onKeyDown={onKeyDown}
       >
@@ -259,18 +269,16 @@ export const DownloadRow = memo(function DownloadRow({
           {state === 'queued' && job.retry_at !== null && (
             <Button onClick={() => send(target, 'retry')}>{t('action.retry_now')}</Button>
           )}
-          {pausable && state !== 'finishing' && (
+          {/* One button, so that the focus stays on it when the row is paused or goes on. */}
+          {(state === 'paused' || (pausable && state !== 'finishing')) && (
             <IconButton
-              label={t(job.tool === 'ffmpeg' && ACTIVE.has(state) ? 'action.pause_restarts' : 'action.pause', named)}
-              icon={<Pause />}
-              onClick={() => send(target, 'pause')}
+              label={t(pauseWords, named)}
+              icon={state === 'paused' ? <Play /> : <Pause />}
+              onClick={() => send(target, state === 'paused' ? 'resume' : 'pause')}
             />
           )}
-          {state === 'paused' && (
-            <IconButton label={t('action.resume', named)} icon={<Play />} onClick={() => send(target, 'resume')} />
-          )}
           {!done && <IconButton data-ask="cancel" label={t('action.cancel', named)} icon={<X />} onClick={cancel} />}
-          <Menu trigger={<IconButton label={t('action.menu', named)} icon={<Ellipsis />} />}>{menu}</Menu>
+          <Menu trigger={<IconButton data-menu label={t('action.menu', named)} icon={<Ellipsis />} />}>{menu}</Menu>
         </div>
       </div>
     </ContextMenu>

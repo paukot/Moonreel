@@ -12,6 +12,7 @@ import { LoadError } from '../../components/LoadError';
 import { useHeldError } from '../../components/useHeldError';
 import { VirtualRows } from '../../components/VirtualRows';
 import { Waiting } from '../../components/Waiting';
+import { useFocusAfter } from '../../components/useHeldFocus';
 import { Banner } from '../../components/ui/Banner';
 import { Button } from '../../components/ui/Button';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
@@ -104,6 +105,9 @@ export function QueueTab() {
     document.querySelector(`[data-job="${followed.current}"]`)?.scrollIntoView?.({ block: 'nearest' });
     followed.current = undefined;
   }, [queue?.order]);
+  // The banner goes with its [Resume]. The button under it has the focus then.
+  const toggle = useRef<HTMLButtonElement>(null);
+  const holding = useFocusAfter(() => toggle.current);
   const [asked, setAsked] = useState<Question>();
   // The question stays what it was while its dialog goes.
   const [open, setOpen] = useState(false);
@@ -136,8 +140,11 @@ export function QueueTab() {
 
   return (
     <div className="flex flex-col gap-4">
-      {queue.paused_by && <Stopped error={queue.paused_by} />}
-      <ToolsMissing />
+      {/* No box of its own: it only tells where the focus was. */}
+      <div className="contents" {...holding}>
+        {queue.paused_by && <Stopped error={queue.paused_by} />}
+        <ToolsMissing />
+      </div>
       {queue.order.length === 0 ? (
         <EmptyState
           message={t('queue_empty')}
@@ -150,7 +157,7 @@ export function QueueTab() {
       ) : (
         <>
           <div className="flex flex-wrap justify-end gap-2">
-            <Button onClick={() => send('all', queue.paused ? 'resume' : 'pause')}>
+            <Button ref={toggle} onClick={() => send('all', queue.paused ? 'resume' : 'pause')}>
               {t(queue.paused ? 'queue.resume_all' : 'queue.pause_all')}
             </Button>
             <Button

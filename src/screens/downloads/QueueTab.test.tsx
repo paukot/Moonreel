@@ -80,6 +80,48 @@ it('pauses and resumes a job', async () => {
   ]);
 });
 
+const button = (name: string) => screen.findByRole('button', { name });
+const focusOn = async (name: string) => waitFor(async () => expect(document.activeElement).toBe(await button(name)));
+
+/** Presses a button with the keyboard. */
+async function enter(name: string) {
+  (await button(name)).focus();
+  await userEvent.keyboard('{Enter}');
+}
+
+it('keeps the focus on the button that pauses and resumes', async () => {
+  queueOf([downloadFixture(1)]);
+  const pause = await button('Pause The Lantern Keeper, episode 1');
+
+  await enter('Pause The Lantern Keeper, episode 1');
+  await focusOn('Resume The Lantern Keeper, episode 1');
+  expect(document.activeElement).toBe(pause);
+  await userEvent.keyboard('{Enter}');
+
+  await focusOn('Pause The Lantern Keeper, episode 1');
+});
+
+it.each([
+  ['Retry', { state: 'failed', error: { code: 'downloads.stalled', retryable: true } }],
+  ['Retry now', { state: 'queued', retry_at: 4_000_000_000 }],
+] as const)("gives the row's menu the focus once %s has gone", async (name, job) => {
+  queueOf([downloadFixture(1, job)]);
+
+  await enter(name);
+
+  await focusOn('More actions for The Lantern Keeper, episode 1');
+});
+
+it('gives the focus to what is under the banner once it has gone', async () => {
+  // A queue of its own: that of the scenario is shared by the tests of this file.
+  const full = { code: 'downloads.disk_full', params: { free: 1, needed: 2 }, retryable: false };
+  open(undefined, downloadsMock([downloadFixture(1)], { paused_by: full }));
+
+  await enter('Resume');
+
+  await focusOn('Pause all');
+});
+
 it('says of an ffmpeg job that pausing it starts over', async () => {
   queueOf([downloadFixture(1, { state: 'downloading', tool: 'ffmpeg' })]);
 
