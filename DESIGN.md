@@ -430,6 +430,8 @@ is not allowed.
   wash as well; the light theme's text colours do not. A fade into `canvas` may begin below
   the text, never under it. The picture is part of the page: it scrolls with it, and never
   moves by itself.
+- On the wash, the focus ring and any progress fill are `on-video`, in both themes: the
+  light theme's `focus` and `accent` stay under 3:1 there.
 - Cover-art colour (AniList's `color` field) may tint a poster's loading placeholder and
   nothing else.
 
@@ -527,8 +529,8 @@ wash looks soft and is not blur.
 - A skeleton has the corners of what it stands for.
 - Icons: Lucide, 20 px, the top bar included, 1.75 px stroke, never filled.
   An icon alone always has an accessible name and a tooltip.
-- **Focus ring:** 2 px solid `focus`, offset 2 px from the element, following its radius.
-  In controller mode: 3 px, and the focused card scales to 1.04.
+- **Focus ring:** 2 px solid `focus` (`on-video` on the wash), offset 2 px from the element,
+  following its radius. In controller mode: 3 px, and the focused card scales to 1.04.
 - The mark is the drawing of the app icon, a cat on a crescent moon. It appears only in
   the app icon, the empty states and the first-run screen, and at the left end of the top
   bar if it is clear at that size; else the plain crescent stands there. It is not a
