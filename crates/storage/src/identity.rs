@@ -112,7 +112,8 @@ pub(crate) async fn came_with_source(
                SELECT created_at AS at FROM library_entries WHERE anilist_id = ?1
                UNION ALL SELECT updated_at FROM watch_progress WHERE anilist_id = ?1
                UNION ALL SELECT coalesce(ended_at, started_at) FROM history_events
-                         WHERE anilist_id = ?1)
+                         WHERE anilist_id = ?1
+               UNION ALL SELECT created_at FROM downloads WHERE anilist_id = ?1)
              WHERE at < ?3)",
     )
     .bind(source.anilist_id.0)
@@ -131,7 +132,8 @@ async fn has_anything(
         "SELECT EXISTS (SELECT 1 FROM source_refs WHERE anilist_id = ?1)
              OR EXISTS (SELECT 1 FROM library_entries WHERE anilist_id = ?1)
              OR EXISTS (SELECT 1 FROM watch_progress WHERE anilist_id = ?1)
-             OR EXISTS (SELECT 1 FROM history_events WHERE anilist_id = ?1)",
+             OR EXISTS (SELECT 1 FROM history_events WHERE anilist_id = ?1)
+             OR EXISTS (SELECT 1 FROM downloads WHERE anilist_id = ?1)",
     )
     .bind(id.0)
     .fetch_one(connection)
@@ -156,7 +158,11 @@ pub(crate) async fn rekey_show(
     move_progress(transaction, from, to).await?;
     move_by(
         transaction,
-        &["UPDATE history_events SET anilist_id = ?2 WHERE anilist_id = ?1"],
+        &[
+            "UPDATE history_events SET anilist_id = ?2 WHERE anilist_id = ?1",
+            // Two jobs for one episode are the queue's to settle: one of them may be running.
+            "UPDATE downloads SET anilist_id = ?2 WHERE anilist_id = ?1",
+        ],
         from,
         to,
     )

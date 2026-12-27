@@ -249,12 +249,15 @@ CREATE TABLE downloads (
   quality_pref TEXT    NOT NULL,                   -- 'best' | 'worst' | '1080' …
   subtitles    TEXT    NOT NULL,                   -- 'embed' | 'sidecar' | 'none'
   state        TEXT    NOT NULL,
-  tool         TEXT,
+  tool         TEXT,                               -- 'yt_dlp' | 'ffmpeg'
   received_bytes INTEGER NOT NULL DEFAULT 0, total_bytes INTEGER,
   quality_actual TEXT,
-  attempts     INTEGER NOT NULL DEFAULT 0,
+  attempts     INTEGER NOT NULL DEFAULT 0,         -- failures since the user last asked for it
   error_code   TEXT, error_params TEXT,
-  target_path  TEXT    NOT NULL,
+  not_before   INTEGER,                            -- when a retry is due
+  downloaded   INTEGER NOT NULL DEFAULT 0,         -- the video in the job folder is whole
+  temp_dir     TEXT    NOT NULL,                   -- where the job folder is, whatever is set later
+  target_path  TEXT    NOT NULL DEFAULT '',        -- '' until it is chosen
   order_index  INTEGER NOT NULL,
   created_at   INTEGER NOT NULL, updated_at INTEGER NOT NULL
 );
