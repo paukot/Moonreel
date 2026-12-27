@@ -96,7 +96,7 @@ pub async fn setup_choose_path(
     guarded(async {
         // Before the dialog: nothing else is chosen for.
         key_of(tool)?;
-        let Some(path) = dialog::open_program(&window).await? else {
+        let Some(path) = dialog::open_program(&window, tool.tool()).await? else {
             return Ok(None);
         };
         use_path(&state, tool, &path).await.map(Some)

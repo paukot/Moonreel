@@ -5,6 +5,7 @@
 use std::path::PathBuf;
 
 use moonreel_common::error::CommandError;
+use moonreel_tools::discovery::Tool;
 use tauri::{Manager, WebviewWindow, Wry};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath};
 use tokio::sync::oneshot;
@@ -39,13 +40,22 @@ pub async fn open_library(window: &WebviewWindow) -> Result<Option<PathBuf>, Com
     path(choice.await)
 }
 
-/// The program of a player. None when the user closes the dialog.
-pub async fn open_program(window: &WebviewWindow) -> Result<Option<PathBuf>, CommandError> {
+/// The program of `tool`. None when the user closes the dialog.
+pub async fn open_program(
+    window: &WebviewWindow,
+    tool: Tool,
+) -> Result<Option<PathBuf>, CommandError> {
+    let title = match tool {
+        Tool::YtDlp => "host.dialog.yt_dlp",
+        Tool::Ffmpeg => "host.dialog.ffmpeg",
+        Tool::CurlImpersonate => "host.dialog.curl_impersonate",
+        _ => "host.dialog.program",
+    };
     let dialog = window
         .dialog()
         .file()
         .set_parent(window)
-        .set_title(host_string(window, "host.dialog.program"));
+        .set_title(host_string(window, title));
     let (chosen, choice) = oneshot::channel();
     dialog.pick_file(move |path| {
         let _ = chosen.send(path);

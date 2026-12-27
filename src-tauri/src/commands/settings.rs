@@ -77,7 +77,7 @@ pub async fn settings_choose_path(
         }
         // Before the dialog: nothing else is chosen for.
         let tool = program_of(&key).ok_or_else(|| invalid(&key))?;
-        let Some(path) = dialog::open_program(&window).await? else {
+        let Some(path) = dialog::open_program(&window, tool).await? else {
             return Ok(None);
         };
         use_program(&state, &key, tool, &path).await.map(Some)

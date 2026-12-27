@@ -41,6 +41,9 @@
       "library_file": "Moonreel library",
       "all_files": "All files",
       "program": "Choose the player program",
+      "yt_dlp": "Choose the yt-dlp program",
+      "ffmpeg": "Choose the ffmpeg program",
+      "curl_impersonate": "Choose the curl-impersonate program",
       "folder": "Choose a folder"
     }
   },
