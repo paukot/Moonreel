@@ -86,7 +86,9 @@ About.
 ## From Debian 12
 
 The libraries and programs below are Debian's builds. \`linuxdeploy\` strips them and sets where
-they look for each other; their code is unchanged. Each link has the source of that version.
+they look for each other. In the WebKitGTK libraries the bundler also writes \`././\` where they say
+\`/usr\`, so that they find their helper programs inside the image. Nothing else in them is
+changed. Each link has the source of that version.
 Their licence texts are in the AppImage under \`usr/share/doc/<package>/copyright\`.
 
 | Source package | Version | Packages in the AppImage | Source |
