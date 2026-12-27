@@ -26,7 +26,7 @@ export function bridgeAt(url) {
   return commit ? { commit, file } : null;
 }
 
-// The names of crates/updates/src/names.rs. Both are tested against
+// The names of crates/common/src/names.rs. Both are tested against
 // engine/fixtures/manifest/names.json.
 const isDevice = (name) => /^(con|prn|aux|nul|(com|lpt)[1-9])$/.test(name.split('.')[0].trimEnd().toLowerCase());
 

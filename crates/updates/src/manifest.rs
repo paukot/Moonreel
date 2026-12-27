@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use jiff::Timestamp;
+use moonreel_common::names::{is_folder_name, is_inner_path};
 use moonreel_common::pack::{ListedPack, ModeScope, PackList};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -16,7 +17,6 @@ use url::Url;
 
 use crate::download::Wanted;
 use crate::error::UpdatesError;
-use crate::names::{is_folder_name, is_inner_path};
 use crate::version::AppVersion;
 
 const SCHEMA: u64 = 1;
