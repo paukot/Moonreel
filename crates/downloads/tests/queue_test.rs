@@ -180,9 +180,13 @@ struct Going {
 
 impl Going {
     fn start(&self, tool: Tool) {
+        self.start_in(tool, "720p");
+    }
+
+    fn start_in(&self, tool: Tool, quality: &str) {
         (self.tell)(News::Started(Some(Chosen {
             tool,
-            quality: "720p".into(),
+            quality: quality.into(),
         })));
     }
 
@@ -1593,6 +1597,63 @@ async fn a_video_that_is_no_good_is_downloaded_once_more_and_then_kept() {
     let ending = stage.next_finish().await;
     assert!(ending.order.row.keeps_anyway);
     stage.assert_no_run().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_video_that_takes_the_place_of_another_is_named_by_its_own_quality() {
+    enum Dropped {
+        ByTheCheck,
+        ByRetry,
+        ByACorrection,
+        ByACorrectionWhileItRuns,
+    }
+    use Dropped::*;
+    for dropped in [ByTheCheck, ByRetry, ByACorrection, ByACorrectionWhileItRuns] {
+        let mut stage = Stage::with(Vec::new());
+        stage.holds.store(true, Ordering::Relaxed);
+        let template = Template::parse("{title} {episode} {quality}.mp4").unwrap();
+        stage.store.settings.lock().unwrap().template = template;
+        stage.downloads.enqueue(vec![item(7, 1)]).await.unwrap();
+        let run = stage.next_run().await;
+        run.start_in(Tool::YtDlp, "1080p");
+        run.end(DONE);
+        let ending = stage.next_finish().await;
+        let first = stage.video("Show 7 1 1080p.mp4");
+        assert_eq!(ending.target(), first);
+
+        let invalid = || Outcome::Failed(DownloadError::OutputInvalid(None));
+        match dropped {
+            ByTheCheck => ending.end(invalid()),
+            ByRetry => {
+                ending.end(invalid());
+                stage.next_run().await.end(DONE);
+                stage.next_finish().await.end(invalid());
+                stage.settle().await;
+                stage.command(1, DownloadCommand::Retry).await;
+            }
+            ByACorrection => {
+                stage.command(1, DownloadCommand::Pause).await;
+                ending.end(Outcome::Stopped);
+                stage.settle().await;
+                stage.downloads.readdressed(AnilistId(7), true);
+                stage.settle().await;
+                stage.command(1, DownloadCommand::Resume).await;
+            }
+            ByACorrectionWhileItRuns => {
+                let placing = ending.put().await;
+                stage.downloads.readdressed(AnilistId(7), true);
+                ending.stop.cancelled().await;
+                ending.end(Outcome::Placed(placing));
+            }
+        }
+        let run = stage.next_run().await;
+        // The old name was still needed to find it.
+        assert!(!first.exists());
+        run.start_in(Tool::YtDlp, "720p");
+        run.end(DONE);
+        let ending = stage.next_finish().await;
+        assert_eq!(ending.target(), stage.video("Show 7 1 720p.mp4"));
+    }
 }
 
 #[tokio::test(start_paused = true)]

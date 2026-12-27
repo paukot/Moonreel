@@ -425,7 +425,8 @@ Rules:
   against another show, both where both are needed. The folder is shared.
 - `target_path` is worked out from the template at enqueue, and changing the template or the folder
   later affects new jobs only. The one token that is not known then, `{quality}`, stays in it as it is
-  until the job finishes.
+  until the job finishes. A job whose video was dropped, because it failed the check or came from
+  another address, is named anew like a new one: the next video can have another quality.
 
 ## The offline library
 

@@ -914,7 +914,8 @@ impl Queue {
             undo(&mut job.row).await;
             // It may have written the record anew before it stopped.
             disown(&job.row).await;
-            let row = job.row.clone();
+            let mut row = job.row.clone();
+            self.drop_video(&mut row).await;
             return self.keep(id, row).await;
         }
         match outcome {
@@ -940,7 +941,7 @@ impl Queue {
                 if row.conflict == Some(Conflict::Adopt) {
                     row.conflict = None;
                 } else {
-                    forget_download(&mut row);
+                    self.drop_video(&mut row).await;
                 }
                 self.keep(id, row).await;
             }
@@ -1044,7 +1045,7 @@ impl Queue {
         }
         if is_afresh {
             row.was_invalid = true;
-            forget_download(&mut row);
+            self.drop_video(&mut row).await;
             disown(&row).await;
         } else if is_again && !is_full {
             let wait = retry::wait(attempts);
@@ -1275,6 +1276,7 @@ impl Queue {
                     row.was_invalid = false;
                     if !was_adopted {
                         forget_download(row);
+                        row.target_path = self.named(row).await?;
                     }
                 }
                 if code == "downloads.permission_denied" {
@@ -1312,6 +1314,16 @@ impl Queue {
         forget_download(row);
         row.target_path = self.named(row).await?;
         Ok(())
+    }
+
+    /// The video of a job is no good. The next one can have another quality, so the name is open
+    /// again as well. Not before what lies under the old one was taken back.
+    async fn drop_video(&self, row: &mut DownloadRow) {
+        forget_download(row);
+        match self.named(row).await {
+            Ok(path) => row.target_path = path,
+            Err(error) => tracing::error!(%error, job = row.id, "a download keeps its old name"),
+        }
     }
 
     /// The name of a job as it would get it now.
@@ -1470,8 +1482,8 @@ impl Queue {
             DownloadRow { attempts: 0, ..row }
         };
         let has_run = job.run.is_some();
+        let is_void = job.run.as_ref().is_some_and(|run| run.is_void);
         job.forget_error(&mut row);
-        forget_download(&mut row);
         row.tool = None;
         row.quality_actual = None;
         row.subtitle_warning = None;
@@ -1481,6 +1493,12 @@ impl Queue {
         if !has_run {
             // Left by a run that was cut off. One that goes on now is undone at its end.
             undo(&mut row).await;
+        }
+        if is_void {
+            // The rest at the end of the run.
+            forget_download(&mut row);
+        } else {
+            self.drop_video(&mut row).await;
         }
         tracing::info!(job = id, "a download starts over from another address");
         disown(&row).await;
