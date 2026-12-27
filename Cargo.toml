@@ -51,8 +51,10 @@ unicode-normalization = "0.1"
 url = "2.5"
 which = "8.0"
 wiremock = "0.6"
-# Only to ask for the session bus before `souvlaki` does, which cannot say that there is none.
+# The web view's own binding, at Tauri's version: Tauri does not say that the page's process died.
 webkit2gtk = { version = "3.1", features = ["v2_20"] }
+# For the sleep lock and the tray, and to ask for the session bus before `souvlaki` does, which
+# cannot say that there is none.
 zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
 
 [workspace.lints.rust]
