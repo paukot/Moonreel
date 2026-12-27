@@ -75,5 +75,11 @@ needs mpv. VLC works too, with fewer controls.
   offers that one. It never switches by itself.
 - Choose where downloads go, what the files are called, their quality and subtitles, how many run
   at once, how fast, and how much space is kept free.
+- Close the window while episodes download, and Moonreel asks what to do: go on in the system tray,
+  or pause and quit. It can remember the answer. Without a tray the window is minimised instead.
+- When the downloads are done, or cannot go on, a notification says so. A click on it opens the
+  Downloads screen.
+- The computer does not go to sleep while something downloads. The screen still turns off and
+  locks. This can be turned off in the settings.
 - Ctrl+1 opens Home, Ctrl+2 Search, Ctrl+3 the Watchlist, Ctrl+4 Downloads and Ctrl+5 History.
   Ctrl+Tab goes through the lists of the Watchlist, and F11 switches full screen.
