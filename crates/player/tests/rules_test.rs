@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::time::Duration;
+
 use moonreel_common::ids::EpisodeNumber;
 use moonreel_player::rules::{
-    backends_to_try, is_the_end, next, next_means_watched, previous, reaches_threshold, resume_at,
+    backends_to_try, is_the_end, next, next_means_watched, previous, ran_long_enough,
+    reaches_threshold, resume_at,
 };
 use moonreel_storage::settings::Backend;
 
@@ -94,6 +97,29 @@ fn an_end_counts_only_near_the_end() {
             is_the_end(position, duration),
             expected,
             "{position} of {duration:?}"
+        );
+    }
+}
+
+#[test]
+fn a_launched_player_has_to_run_for_seven_tenths_of_the_episode() {
+    let cases = [
+        (69, Some(100.0), false),
+        (70, Some(100.0), true),
+        // Nothing says how long it is: 24 minutes.
+        (1007, None, false),
+        (1008, None, true),
+        // A length that cannot be one says nothing.
+        (1007, Some(0.0), false),
+        (1008, Some(-1.0), true),
+        (0, Some(f64::NAN), false),
+    ];
+    for (seconds, length, counts) in cases {
+        let ran = Duration::from_secs(seconds);
+        assert_eq!(
+            ran_long_enough(ran, length),
+            counts,
+            "{seconds} of {length:?}"
         );
     }
 }

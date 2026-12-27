@@ -48,6 +48,7 @@ impl Setup {
     fn finding(user_paths: HashMap<Tool, PathBuf>, search_path: OsString, mode: &str) -> Self {
         let folder = TempDir::new().unwrap();
         let settings = Arc::new(Mutex::new(MpvSettings {
+            flatpak: false,
             extra_args: vec!["--fs".into()],
             key_next: "Shift+n".into(),
             key_cancel_next: "ESC".into(),
@@ -123,6 +124,8 @@ impl Setup {
 fn media(what: &str) -> Media {
     Media {
         title: "Big Show Episode 2".into(),
+        show: "Big Show".into(),
+        episode: "2".into(),
         url: format!("https://example.invalid/{what}"),
         referer: Some("https://referer.invalid/".into()),
         origin: None,
@@ -780,4 +783,94 @@ async fn a_real_mpv_takes_another_quality_whatever_the_user_has_set() {
         assert!(sockets[0].to_str().unwrap().ends_with("-0.sock"));
         setup.mpv.quit().await;
     }
+}
+
+/// A `flatpak` that runs the fake in the place of the mpv of a Flatpak, and writes down what it
+/// was told to share.
+fn flatpak(folder: &TempDir) -> OsString {
+    let program = folder.path().join("flatpak");
+    let script = format!(
+        "#!/bin/sh\n\
+         [ \"$*\" = \"run io.mpv.Mpv --version\" ] && {{ echo mpv v0.42.0; exit 0; }}\n\
+         [ \"$1\" = run ] || exit 1\n\
+         shift\n\
+         case $1 in --filesystem=*) echo \"$1\" >> '{}'; shift ;; esac\n\
+         [ \"$1\" = io.mpv.Mpv ] || exit 1\n\
+         shift\n\
+         exec '{}' \"$@\"\n",
+        folder.path().join("shared").display(),
+        env!("CARGO_BIN_EXE_fake-mpv"),
+    );
+    fs::write(&program, script).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    folder.path().into()
+}
+
+#[tokio::test]
+async fn a_flatpak_mpv_is_driven_over_a_socket_it_may_see() {
+    let bin = TempDir::new().unwrap();
+    // Without another mpv, and then also when the settings do not ask for it.
+    for asked_for in [false, true] {
+        let setup = Setup::finding(HashMap::new(), flatpak(&bin), "");
+        setup.settings.lock().unwrap().flatpak = asked_for;
+
+        let mut events = setup.load("plays").await;
+
+        assert_eq!(some(&mut events, 3).await, beginning());
+        let told = setup.told();
+        // The last of two wins: no window before the socket is known to work.
+        assert!(told.contains(r#""--force-window=immediate""#), "{told}");
+        assert!(
+            told.contains(r#""--no-terminal","--force-window=no"]"#),
+            "{told}"
+        );
+        let shared = fs::read_to_string(bin.path().join("shared")).unwrap();
+        let sockets = setup.folder.path().join("sockets");
+        assert_eq!(
+            shared.lines().last().unwrap(),
+            format!("--filesystem={}", sockets.display())
+        );
+        setup.mpv.quit().await;
+        setup.processes.shutdown().await;
+    }
+}
+
+#[tokio::test]
+async fn a_flatpak_mpv_without_a_socket_gets_its_file_on_the_command_line() {
+    let bin = TempDir::new().unwrap();
+    let setup = Setup::finding(HashMap::new(), flatpak(&bin), "no socket");
+    // The version check runs on the real clock.
+    assert!(setup.mpv.info().await.available);
+    // The wait for the socket does not.
+    tokio::time::pause();
+
+    let mut events = setup.load("plays").await;
+
+    tokio::time::resume();
+    let first = [PortEvent::LaunchOnly, PortEvent::Loaded];
+    assert_eq!(some(&mut events, 2).await, first);
+    let mut told = String::new();
+    // Both lines in full: the fake may be writing the second one.
+    while told.matches("]\n").count() < 2 {
+        tokio::task::yield_now().await;
+        told += &setup.told();
+    }
+    let second = told.lines().last().unwrap();
+    assert!(
+        second.ends_with(r#""--","https://example.invalid/plays"]"#),
+        "{second}"
+    );
+    assert!(!second.contains("input-ipc-server"), "{second}");
+    assert!(
+        second.contains(r#""--fs","--force-window=immediate""#),
+        "{second}"
+    );
+
+    // It stays when Moonreel ends, and is ended by a stop.
+    setup.mpv.quit().await;
+    let log = fs::File::open(setup.folder.path().join("log")).unwrap();
+    assert!(log.try_lock().is_err(), "mpv is gone");
+    drop(log);
+    setup.mpv.stop().await;
+    setup.mpv_is_gone().await;
 }

@@ -21,6 +21,7 @@ it('keeps the skip offer while paused', async () => {
     quality: 'best',
     start: 'beginning',
     backend: null,
+    queue: [],
   });
   // Found, loaded, and six seconds in: the intro begins at five.
   await vi.advanceTimersByTimeAsync(7400);

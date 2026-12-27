@@ -8,7 +8,7 @@ import type { CatalogShow } from '../../api/bindings/CatalogShow';
 import { installMocks } from '../../api/mocks';
 import { catalogFixture } from '../../api/mocks/catalog';
 import { episodesFixture } from '../../api/mocks/engine';
-import { playingFixture } from '../../api/mocks/player';
+import { backendsFixture, playingFixture } from '../../api/mocks/player';
 import { scenario } from '../../api/mocks/scenarios';
 import { settingsFixture } from '../../api/mocks/settings';
 import { usePlayerStore } from '../../features/player/store';
@@ -57,6 +57,7 @@ it('continues where the show was left, without asking', async () => {
     quality: 'best',
     start: 'resume',
     backend: null,
+    queue: [],
   });
   expect(screen.queryByRole('dialog')).toBeNull();
 });
@@ -717,4 +718,75 @@ it('keeps the menu of the web view away from an open menu', async () => {
 
   fireEvent.contextMenu(playButton(first));
   expect(fireEvent.contextMenu(await screen.findByRole('menu'))).toBe(false);
+});
+
+/** The players of the mocks, with another one as what a play would use. */
+const used = (backend: string) => () => backendsFixture.map((one) => ({ ...one, used: one.backend === backend }));
+const playMenu = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(await screen.findByRole('button', { name: 'More ways to play' }));
+  return screen.findByRole('menu');
+};
+
+it('plays with a player that is picked, for this play only', async () => {
+  const play = vi.fn(() => 1);
+  installMocks({ player_play: play });
+  const user = userEvent.setup();
+  openApp('/show/1');
+
+  const menu = await playMenu(user);
+  await user.click(await within(menu).findByRole('menuitem', { name: 'VLC' }));
+
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+  expect(request(play).request).toMatchObject({ episode: '2', start: 'resume', backend: 'vlc', queue: [] });
+});
+
+it('plays a range of the list from its first episode', async () => {
+  const play = vi.fn(() => 1);
+  installMocks({ player_play: play });
+  const user = userEvent.setup();
+  openApp('/show/1');
+
+  const menu = await playMenu(user);
+  const item = within(menu).getByRole('menuitem', { name: 'Play a range…' });
+  await waitFor(() => expect(item.getAttribute('aria-disabled')).not.toBe('true'));
+  await user.click(item);
+  const dialog = await screen.findByRole('dialog', { name: 'Play a range' });
+  await expectAccessible(dialog);
+  const from = within(dialog).getByRole('textbox', { name: 'First episode' });
+  const to = within(dialog).getByRole('textbox', { name: 'Last episode' });
+  expect(from).toHaveProperty('value', '2');
+  expect(to).toHaveProperty('value', episodesFixture.at(-1));
+
+  await user.clear(to);
+  await user.type(to, '1');
+  expect(dialog.textContent).toContain('Choose episode 2 or a later one.');
+  expect(within(dialog).getByRole('button', { name: 'Play' })).toHaveProperty('disabled', true);
+  await user.clear(to);
+  await user.type(to, '9');
+  expect(dialog.textContent).toContain('There is no episode 9 in this list.');
+  await user.clear(to);
+  await user.type(to, '3');
+  await user.click(within(dialog).getByRole('button', { name: 'Play' }));
+
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+  expect(request(play).request).toMatchObject({ episode: '2', start: 'beginning', queue: ['2', '2.5', '3'] });
+});
+
+it('says why a range cannot be played with the player in use, where it can be reached', async () => {
+  installMocks({ player_list_backends: used('vlc') });
+  const user = userEvent.setup();
+  openApp('/show/1');
+
+  const menu = await playMenu(user);
+  const item = within(menu).getByRole('menuitem', { name: 'Play a range…' });
+  await waitFor(() => expect(item.getAttribute('aria-describedby')).toBeTruthy());
+  expect(item.getAttribute('aria-disabled')).toBe('true');
+  expect(document.getElementById(item.getAttribute('aria-describedby')!)?.textContent).toBe(
+    'Not available in VLC. Switch to mpv.',
+  );
+  await user.keyboard('{ArrowDown}{ArrowDown}');
+  expect(document.activeElement).toBe(item);
+  await user.keyboard('{Enter}');
+
+  expect(screen.queryByRole('dialog')).toBeNull();
 });

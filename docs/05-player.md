@@ -24,7 +24,9 @@ The points that still need an experiment before code depends on them are listed 
 
 `player_list_backends()` returns each back end with `available`, `path`, `version` and,
 when unavailable, a reason code (`not_installed`, `too_old`, `not_supported_on_os`,
-`init_failed`). It lists only the back ends this build has. For `too_old`, `path` and
+`init_failed`), and with two flags: `control` (without it there is no seek, no next episode
+and no range) and `used` (a play would use it now, by the rule below). It lists only the back
+ends this build has, and `custom` only while a command is set. For `too_old`, `path` and
 `version` name the copy that was found.
 
 ### Which back end a play uses
@@ -32,8 +34,9 @@ when unavailable, a reason code (`not_installed`, `too_old`, `not_supported_on_o
 1. The back end named in the play request (the "Play with…" menu), if given.
 2. Otherwise the setting `playback.default_backend`.
 3. If that back end is unavailable or fails to start, fall back in this order:
-   `embedded` → `mpv` → `iina` → `vlc`. The first that starts is used, and a toast says
-   which and why. If none starts, the error `player.no_backend` opens the tools setup.
+   `embedded` → `mpv` → `iina` → `vlc`, each at most once. The first that starts is used, and
+   a toast names it and the one that did not start; why is in the log. If none starts, the
+   error `player.no_backend` opens the tools setup.
 
 Default value of `playback.default_backend`: `embedded` on a platform where the embedded
 back end has shipped and passes its start-up check; otherwise `mpv` (`iina` on macOS when
@@ -50,7 +53,7 @@ pub struct PlaybackRequest {
     pub quality: QualityPref,
     pub start: StartAt,                    // Resume | Beginning | Seconds(f64)
     pub backend: Option<BackendId>,
-    pub queue: Vec<EpisodeNumber>,         // further episodes for range play; may be empty
+    pub queue: Vec<EpisodeNumber>,         // range play: all its episodes, `episode` among them
 }
 
 pub enum PlayerCommand {
@@ -64,6 +67,7 @@ pub enum PlayerCommand {
     SkipSegment,                           // jump to the end of the current skippable segment
     Next, Previous, Replay, PlayEpisode(EpisodeNumber),
     CancelAutoNext,
+    AnswerWatched(bool),                   // to "was it watched?" after a launch-only player
     SetFullscreen(bool), SetMiniPlayer(bool),   // embedded only
     Stop,
 }
@@ -88,6 +92,8 @@ pub struct PlayerSnapshot {
     pub segments: Vec<SkipSegment>,        // { kind: Op | Ed | Recap | MixedOp | MixedEd, start, end }
     pub skip_offer: Option<SkipSegment>,   // the one that can be skipped at this moment
     pub has_next: bool, pub has_previous: bool,
+    pub asks_if_watched: bool,             // only with `state: Ended`: see Launch-only back ends
+    pub range: Option<EpisodeRange>,       // { first, last } while a range is being played
     pub error: Option<CommandError>,
 }
 
@@ -164,7 +170,7 @@ not arrived.
 | On watched | `watch_progress.watched = true`; the library entry follows by [the library rules](07-data-and-storage.md#rules-the-schema-cannot-express): progress rises if this is the next episode in order, and the status may change; a tracker update is queued ([08](08-metadata-and-trackers.md)) | |
 | **Auto-next** | At end of file (or when the outro is skipped to the end) a 10-second countdown card offers the next episode; it starts unless cancelled | `playback.auto_next` (default on), `playback.auto_next_seconds` (0–30) |
 | Next episode is | The next number in the engine's episode list for the same mode, not `n + 1` | fixed |
-| Range play | The request's `queue` is played in order with the same countdown | |
+| Range play | See [Range play](#range-play) | |
 | Previous | The previous number in the episode list | |
 | After the last available episode | The card says when the next one airs if AniList knows | |
 
@@ -181,6 +187,21 @@ is written again keeps a watchlist entry in step and never creates one.
 Watched marks never go backwards through playback. Un-watching is a manual action on the
 show page. The only automatic un-watching is a tracker pull that reports lower progress
 ([08](08-metadata-and-trackers.md#sync)).
+
+### Range play
+
+The request's `queue` holds the episodes of the range, in the order of the list, and the play
+starts with one of them. At the end of each, the countdown of auto-next offers the one after it
+in the queue, whatever `playback.auto_next` says; after the last one the session ends. Cancel
+on the countdown and Stop end it as anywhere. Next, Previous and a chosen episode move as
+anywhere: to an episode of the range and the range goes on from there, to one outside it and
+the range is over. A change of version or quality keeps it. A failure leaves it in place, so
+Retry goes on with it.
+
+A range needs a player that says when a file has ended. The page offers range play only where
+the player that a play would use now can be controlled ([02](02-screens-and-flows.md#show-page)).
+Where the player turns out to be launch-only after all (Flatpak mpv without a socket), the
+episode plays, the range ends with it, and one message (`player.range_ended`) says so.
 
 ### Quality change during playback
 
@@ -271,10 +292,15 @@ mpv <user's extra flags from settings>
 - IINA: `iina-cli --no-stdin --keep-running --mpv-input-ipc-server=<socket>`
   plus the same options with the `--mpv-` prefix. IINA is started fresh for each session
   because options are only accepted at launch.
-- Flatpak mpv on Linux (`flatpak run io.mpv.Mpv`): supported as a launch path; the socket
-  must be in a directory the sandbox can reach, so the runtime directory is passed with
-  `--filesystem=xdg-run/moonreel`. If the socket does not appear within 5 s, the back end
-  degrades to launch-only for that session.
+- Flatpak mpv on Linux (`flatpak run io.mpv.Mpv`) is a launch path of the `mpv` back end
+  ([S5](appendix-b-open-spikes.md#s5-flatpak-mpv-and-iina)). The sandbox reaches the socket's
+  folder because it is passed by its full path, `--filesystem=<folder>`, and exists before the
+  start. It is started with `--force-window=no`, so that there is no window until a file is
+  loaded. If the socket does not appear within 5 s, that mpv is ended and the back end is
+  launch-only for the session: `flatpak run io.mpv.Mpv` with the file, its headers and its
+  start position on the command line. Its own configuration is in
+  `~/.var/app/io.mpv.Mpv/config/mpv`, not in `~/.config/mpv`. Stopping it ends its whole
+  process group: ending `flatpak run` alone leaves the sandbox running.
 - Moonreel waits up to 5 s for the socket, then connects. The mpv process is reused
   between episodes of one sitting and quits when Moonreel quits or after 10 minutes idle.
 - After `Stop` or the last episode the window goes and the process stays:
@@ -444,13 +470,18 @@ an opaque intermediate surface on some platforms).
 Commands (from [appendix A](appendix-a-ani-cli-reference.md#players-lines-403452-498509-534551)):
 
 ```
-vlc --http-referrer=<referer> --play-and-exit --meta-title="<title> Episode <n>" <url>
+vlc --no-one-instance --play-and-exit --http-referrer=<referer>
+    --meta-title="<title> Episode <n>" [--start-time=<seconds>] <url>
     ":input-slave=<subtitle url>#<audio url>"
 
 syncplay <url> -- --referrer=<referer> [--http-header-fields=Origin: <origin>]
     [--demuxer-lavf-format=hls] [--audio-file=<audio url>] [--sub-file=<subtitle url>]
-    --force-media-title="<title> Episode <n>"
+    --force-media-title="<title> Episode <n>" [--start=<seconds>]
 ```
+
+`--no-one-instance` keeps VLC from handing the file to a window that is already open and
+returning at once, which would look like an episode closed right away. VLC on macOS does not
+have the option, so it is left out there.
 
 Syncplay's executable: `syncplay` on Linux and BSD,
 `/Applications/Syncplay.app/Contents/MacOS/syncplay` on macOS,
@@ -459,23 +490,39 @@ Syncplay shows its own room dialog; Moonreel does not configure rooms.
 
 **Custom command.** A template stored as an argument list, with placeholders replaced per
 argument (never through a shell): `{url}`, `{referer}`, `{origin}`, `{audio}`,
-`{subtitle}`, `{title}`, `{episode}`. Example for Chromecast: `catt`, `cast`, `{url}`.
-An argument that consists only of an empty placeholder is dropped.
+`{subtitle}`, `{title}` (of the show), `{episode}`. Example for Chromecast: `catt`, `cast`,
+`{url}`. The first entry is the program and is taken as it stands. A value fills the argument
+its placeholder stands in and no more, whatever it holds: nothing is split, quoted or filled
+in a second time. An argument that consists only of an empty placeholder is dropped. There is
+no placeholder for the start position, so the page does not ask where to resume before a play
+with this player.
 
 Launch-only players are started detached, outside the process group Moonreel kills on
-exit, so quitting Moonreel leaves them running.
+exit, so quitting Moonreel leaves them running. Stop, and a play that starts while one runs,
+close the player Moonreel started: its process group is asked to end, and after 2 s killed.
+No other window of the same program is touched.
+
+A program that ends within 2 s with an error code, or by a signal, did not start, and the
+play fails with that error (`player.backend_start_failed`, with the fallback above). One that
+ends at once without an error counts as a viewing that was closed at once.
 
 Since nothing is reported back ([G18](17-decisions.md)):
 
-- The session state is `Playing` while the process runs and `Ended` when it exits.
-- If the process ran for at least 70 % of the episode's length (AniSkip's episode length,
-  else AniList's `duration`, else 24 minutes), the episode is marked watched.
-- Otherwise the now-playing bar asks "Mark Episode N as watched?" with Yes and No for
-  30 s; no answer means no.
-- If Moonreel quits while the player is still running, the 70 % rule is applied to the
-  time elapsed so far and nothing is asked.
-- No resume position is stored. No auto-next: the show page simply highlights the next
-  episode.
+- The session state is `Playing` while the process runs. No position is known.
+- When the process ends, or on Stop: if it ran for at least 70 % of the episode's length
+  (AniSkip's episode length, else AniList's `duration`, else 24 minutes), the episode is marked
+  watched and the session is over (`Idle`).
+- Otherwise the state is `Ended` with `asks_if_watched`, and the now-playing bar asks "Mark
+  Episode N as watched?" with Yes and No for 30 s; no answer means no. Yes marks it by the same
+  rule as any watched episode. (`Ended` without `asks_if_watched` is the end of a file in a
+  controlled player.) For a show that AniList does not know yet nothing can be marked, and
+  nothing is asked.
+- If Moonreel quits, or another play starts, while the player is still running, the 70 % rule
+  is applied to the time elapsed so far and nothing is asked.
+- The time is measured by a clock that neither a change of the system's time nor, on Linux, a
+  suspended computer moves.
+- No resume position is stored, and a saved one stays. No auto-next: the show page simply
+  highlights the next episode.
 
 ## Skip segments (AniSkip)
 

@@ -88,6 +88,11 @@ impl ShowExtras for Identity {
         self.catalog.skip_segments(show, episode, duration).await
     }
 
+    async fn episode_length(&self, show: AnilistId) -> Option<f64> {
+        let minutes = self.catalog.episode_minutes(show).await?;
+        Some(f64::from(minutes) * 60.0)
+    }
+
     async fn poster(&self, show: AnilistId) -> Option<PathBuf> {
         self.catalog.poster_file(show).await
     }

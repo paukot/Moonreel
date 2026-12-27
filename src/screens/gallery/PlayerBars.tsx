@@ -51,6 +51,8 @@ export function PlayerBars({ data }: { data: (typeof DATA)['demo'] }) {
     skip_offer: null,
     has_next: true,
     has_previous: false,
+    asks_if_watched: false,
+    range: null,
     error: null,
   };
   const failed = (code: string, params?: Record<string, string>): PlayerSnapshot => ({
@@ -66,7 +68,13 @@ export function PlayerBars({ data }: { data: (typeof DATA)['demo'] }) {
     resolving: { snapshot: { ...playing, state: 'resolving' } },
     countdown: { snapshot: { ...playing, state: 'ended' }, offer: { episode: data.number, seconds: 8 } },
     launched: { snapshot: { ...playing, capabilities: { ...playing.capabilities, control: false } } },
-    error: { snapshot: failed('player.stream_failed'), onRetry: () => {} },
+    range: { snapshot: { ...playing, range: { first: data.number, last: '24' } } },
+    asked: { snapshot: { ...playing, state: 'ended', asks_if_watched: true } },
+    error: {
+      snapshot: failed('player.stream_failed'),
+      onRetry: () => {},
+      playWith: [{ backend: 'vlc', name: 'VLC', play: () => {} }],
+    },
     'no dub': { snapshot: failed('engine.no_sources', { mode: 'dub' }), onOtherMode: { mode: 'sub', play: () => {} } },
     'no player': {
       snapshot: failed('player.no_backend', {

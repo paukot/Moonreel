@@ -39,11 +39,13 @@ fn snapshot() -> PlayerSnapshot {
         quality_wanted: QualityPref::Best,
         start: StartAt::Seconds(42.0),
         next_offer: None,
+        asks_if_watched: false,
         segments: Vec::new(),
         skip_offer: None,
         offer_due: None,
         has_next: false,
         has_previous: false,
+        range: None,
         error: None,
     }
 }

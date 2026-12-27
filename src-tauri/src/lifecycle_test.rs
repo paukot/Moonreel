@@ -38,11 +38,13 @@ fn session(state: PlayerState) -> Option<PlayerSnapshot> {
         quality_wanted: QualityPref::Best,
         start: StartAt::Beginning,
         next_offer: None,
+        asks_if_watched: false,
         segments: Vec::new(),
         skip_offer: None,
         offer_due: None,
         has_next: false,
         has_previous: false,
+        range: None,
         error: None,
     })
 }

@@ -85,7 +85,7 @@ the app itself stopped, such as a search replaced by a newer one.
 | Code | Params | Message | Action |
 |---|---|---|---|
 | `player.no_backend` | `reason`, `command`, `family` | No video player was found. | Opens Tools |
-| `player.backend_start_failed` | `backend` | {backend} did not start. | Automatic fallback; toast names the one used |
+| `player.backend_start_failed` | `backend`, `used` | {backend} did not start. | Automatic fallback; the toast adds "Using {used} instead." |
 | `player.embedded_init_failed` | | The built-in player could not start on this system. Moonreel will use {backend} instead. | [Try again] in Settings → Players |
 | `player.load_failed` | | The stream could not be loaded. | Retry; [Play with…] |
 | `player.stream_failed` | | The stream stopped. Your position is saved. | Retry |

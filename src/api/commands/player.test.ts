@@ -14,6 +14,7 @@ const request: PlaybackRequest = {
   quality: 'best',
   start: 'resume',
   backend: null,
+  queue: [],
 };
 
 beforeEach(() => {

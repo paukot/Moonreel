@@ -44,6 +44,7 @@ pub fn request(number: &str) -> PlaybackRequest {
         quality: QualityPref::Best,
         start: StartAt::Beginning,
         backend: None,
+        queue: Vec::new(),
     }
 }
 
@@ -190,6 +191,8 @@ pub struct PortState {
     pub unavailable: Option<Unavailable>,
     pub start_hangs: bool,
     pub hangs: bool,
+    /// The player is one that cannot be controlled.
+    pub launches: bool,
 }
 
 pub struct FakePort {
@@ -219,6 +222,8 @@ impl PlayerPort for FakePort {
             path: None,
             version: None,
             reason,
+            control: false,
+            used: false,
         }
     }
 
@@ -230,6 +235,11 @@ impl PlayerPort for FakePort {
                 return Err(PortError("no socket".into()));
             }
             state.loads.push(media);
+            if state.launches {
+                for event in [PortEvent::LaunchOnly, PortEvent::Loaded] {
+                    drop(sender.send(event));
+                }
+            }
             state.events = Some(sender);
             state.start_hangs
         };
@@ -347,6 +357,8 @@ pub struct ExtrasState {
     pub hangs: watch::Sender<bool>,
     /// A question fails its task, as a fault in what answers it would.
     pub breaks: bool,
+    /// What the catalog says an episode runs, in seconds.
+    pub length: Option<f64>,
     pub poster: Option<PathBuf>,
 }
 
@@ -376,6 +388,10 @@ impl ShowExtras for FakeExtras {
         // Fails only without the stage, and then nobody waits.
         drop(hangs.wait_for(|hangs| !hangs).await);
         answer
+    }
+
+    async fn episode_length(&self, _: AnilistId) -> Option<f64> {
+        self.0.lock().unwrap().length
     }
 
     async fn poster(&self, _: AnilistId) -> Option<PathBuf> {

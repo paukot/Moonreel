@@ -429,6 +429,7 @@ mod e2e {
                 quality: QualityPref::Best,
                 start: StartAt::Beginning,
                 backend: None,
+                queue: Vec::new(),
             });
             block_on(async {
                 let ended = snapshots

@@ -14,7 +14,8 @@ import { Input } from '../../components/ui/Input';
 import { Menu, MenuItem } from '../../components/ui/Menu';
 import { Tabs } from '../../components/ui/Tabs';
 import { VirtualRows } from '../../components/VirtualRows';
-import type { Intent } from '../../features/player/play';
+import type { How, Intent } from '../../features/player/play';
+import { PlayWith } from '../../features/player/PlayWith';
 import { unwatchedBelow } from '../../features/show/marks';
 import { nextUp } from '../../features/show/nextUp';
 import { useShowStore } from '../../features/show/store';
@@ -28,7 +29,7 @@ const RANGE = 100;
 const itself = (episode: EpisodeNumber) => episode;
 
 interface Actions {
-  onPlay: (episode: EpisodeNumber, intent: Intent) => void;
+  onPlay: (episode: EpisodeNumber, intent: Intent, how?: How) => void;
   onMark: (episodes: EpisodeNumber[], watched: boolean) => void;
 }
 
@@ -308,6 +309,7 @@ function List({
         >
           {t('row.mark_up_to')}
         </MenuItem>
+        <PlayWith onPick={(backend) => onPlay(episode, 'saved', { backend })} />
       </>
     );
     return (

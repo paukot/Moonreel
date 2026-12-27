@@ -85,8 +85,16 @@ pub async fn start(
 
 /// The programs the user has chosen by hand.
 pub fn user_paths(settings: &Settings) -> HashMap<Tool, PathBuf> {
-    let mpv = &settings.mpv_path;
-    HashMap::from_iter((!mpv.is_empty()).then(|| (Tool::Mpv, mpv.into())))
+    let chosen = [
+        (Tool::Mpv, &settings.mpv_path),
+        (Tool::Vlc, &settings.vlc_path),
+        (Tool::Syncplay, &settings.syncplay_path),
+    ];
+    chosen
+        .into_iter()
+        .filter(|(_, path)| !path.is_empty())
+        .map(|(tool, path)| (tool, path.into()))
+        .collect()
 }
 
 /// The list of the pack this build brings, and the folder it is copied from.

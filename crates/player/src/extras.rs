@@ -21,6 +21,10 @@ pub trait ShowExtras: Send + Sync {
         duration: Option<f64>,
     ) -> Vec<StoredSegment>;
 
+    /// How long an episode of the show usually runs, in seconds. From what is kept of the show:
+    /// nothing is asked of anyone.
+    async fn episode_length(&self, show: AnilistId) -> Option<f64>;
+
     /// The cached file of the show's poster.
     async fn poster(&self, show: AnilistId) -> Option<PathBuf>;
 }

@@ -2,4 +2,4 @@
 import type { EpisodeNumber } from "./EpisodeNumber";
 import type { QualityPref } from "./QualityPref";
 
-export type PlayerCommand = "pause" | "resume" | "toggle_pause" | { "seek_to": number } | { "seek_by": number } | { "set_volume": number } | { "set_muted": boolean } | { "set_speed": number } | { "set_subtitles_visible": boolean } | { "set_subtitle_delay": number } | { "set_subtitle_scale": number } | { "set_audio_delay": number } | { "set_quality": QualityPref } | "skip_segment" | "next" | "previous" | "replay" | { "play_episode": EpisodeNumber } | "cancel_auto_next" | "stop";
+export type PlayerCommand = "pause" | "resume" | "toggle_pause" | { "seek_to": number } | { "seek_by": number } | { "set_volume": number } | { "set_muted": boolean } | { "set_speed": number } | { "set_subtitles_visible": boolean } | { "set_subtitle_delay": number } | { "set_subtitle_scale": number } | { "set_audio_delay": number } | { "set_quality": QualityPref } | "skip_segment" | "next" | "previous" | "replay" | { "play_episode": EpisodeNumber } | "cancel_auto_next" | "stop" | { "answer_watched": boolean };

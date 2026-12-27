@@ -5,6 +5,7 @@ import { CircleAlert, Ellipsis, Pause, Play, SkipBack, SkipForward, Square, Volu
 import { useRef, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import type { Backend } from '../api/bindings/Backend';
 import type { EpisodeNumber } from '../api/bindings/EpisodeNumber';
 import type { Mode } from '../api/bindings/Mode';
 import type { PlayerCommand } from '../api/bindings/PlayerCommand';
@@ -15,6 +16,7 @@ import { clockTime, spokenTime } from '../features/time';
 import { Button } from './ui/Button';
 import { Checkbox } from './ui/Checkbox';
 import { IconButton } from './ui/IconButton';
+import { Menu, MenuItem } from './ui/Menu';
 import { Popover, PopoverClose } from './ui/Popover';
 import { RadioGroup } from './ui/RadioGroup';
 import { Slider } from './ui/Slider';
@@ -60,6 +62,8 @@ export interface NowPlayingBarProps {
   showPath?: string;
   /** How the player is called, such as "mpv". */
   playerName: string;
+  /** Other players to try where this one failed, each to play the episode again. */
+  playWith?: { backend: Backend; name: string; play: () => void }[];
   onCommand: (command: PlayerCommand) => void;
   onEpisodes: () => void;
   /** Left out where trying again cannot help. */
@@ -100,6 +104,8 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
           </p>
           <Button onClick={() => props.onCommand('stop')}>{t('common:cancel')}</Button>
         </>
+      ) : snapshot.asks_if_watched ? (
+        <Question {...props} />
       ) : snapshot.state === 'ended' && offer ? (
         <>
           <Title {...props} />
@@ -129,11 +135,16 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
 }
 
 function Title({ snapshot, showPath }: NowPlayingBarProps) {
-  const { t } = useTranslation('show');
+  const { t } = useTranslation(['show', 'player']);
+  const { range } = snapshot;
   const words = (
     <>
       <span className="truncate text-label">{snapshot.title}</span>
-      <span className="truncate text-caption text-text-muted">{t('episode.number', { number: snapshot.episode })}</span>
+      <span className="truncate text-caption text-text-muted">
+        {range
+          ? t('player:bar.range', { episode: snapshot.episode, from: range.first, to: range.last })
+          : t('episode.number', { number: snapshot.episode })}
+      </span>
     </>
   );
   const look = 'flex max-w-1/4 min-w-24 flex-col rounded-sm';
@@ -151,6 +162,31 @@ function Title({ snapshot, showPath }: NowPlayingBarProps) {
 function Stop({ onCommand }: NowPlayingBarProps) {
   const { t } = useTranslation('player');
   return <IconButton label={t('bar.stop')} icon={<Square />} onClick={() => onCommand('stop')} />;
+}
+
+/**
+ * After a player that does not say how far it got. No answer means no, which the host sees to.
+ */
+function Question(props: NowPlayingBarProps) {
+  const { t } = useTranslation('player');
+  const { snapshot, onCommand } = props;
+  return (
+    <>
+      <Title {...props} />
+      <p role="status" className="min-w-0 flex-1 text-end">
+        {/* Takes the focus of Stop, which was there before. Not Yes or No: a second press of the
+            same key would answer a question that was not read. */}
+        <span data-takes-focus="" tabIndex={-1} className="rounded-sm">
+          {t('bar.mark_watched', { episode: snapshot.episode })}
+        </span>
+      </p>
+      {/* The second click of a double click on Stop may land here. */}
+      <Button {...ownPress(() => onCommand({ answer_watched: true }))}>{t('bar.yes')}</Button>
+      <Button variant="ghost" {...ownPress(() => onCommand({ answer_watched: false }))}>
+        {t('bar.no')}
+      </Button>
+    </>
+  );
 }
 
 function Controls(props: NowPlayingBarProps) {
@@ -321,7 +357,7 @@ function More({ snapshot, onCommand, onEpisodes }: NowPlayingBarProps) {
 
 function Failed(props: NowPlayingBarProps) {
   const { t } = useTranslation(['player', 'common', 'errors', 'a11y']);
-  const { snapshot, onRetry, onOtherMode, onSearchAgain, onCommand } = props;
+  const { snapshot, playWith, onRetry, onOtherMode, onSearchAgain, onCommand } = props;
   if (!snapshot.error) return null;
   const { body, code } = errorText(snapshot.error);
   const { command, family, reason } = snapshot.error.params ?? {};
@@ -357,6 +393,15 @@ function Failed(props: NowPlayingBarProps) {
       )}
       {onSearchAgain && <Button onClick={onSearchAgain}>{t('bar.search_again')}</Button>}
       {onRetry && <Button onClick={onRetry}>{t('common:retry')}</Button>}
+      {playWith && playWith.length > 0 && (
+        <Menu trigger={<Button>{t('play_with')}</Button>}>
+          {playWith.map(({ backend, name, play }) => (
+            <MenuItem key={backend} onClick={play}>
+              {name}
+            </MenuItem>
+          ))}
+        </Menu>
+      )}
       <IconButton label={t('a11y:dismiss')} icon={<X />} onClick={() => onCommand('stop')} />
     </>
   );

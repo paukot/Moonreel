@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { Check } from 'lucide-react';
-import type { ReactElement, ReactNode } from 'react';
+import { useId, type ReactElement, type ReactNode } from 'react';
 import { menuBox } from './menuBox';
 
 const item =
@@ -24,17 +24,35 @@ export function MenuItem({
   icon,
   children,
   disabled,
+  note,
   onClick,
 }: {
   icon?: ReactNode;
   children: ReactNode;
   disabled?: boolean;
+  /** A line below, such as why the item cannot be picked. */
+  note?: string;
   onClick?: () => void;
 }) {
+  const id = useId();
   return (
-    <BaseMenu.Item className={item} disabled={disabled} onClick={onClick}>
+    <BaseMenu.Item
+      className={item}
+      disabled={disabled}
+      onClick={onClick}
+      // The line below describes the item, and is no part of its name.
+      aria-labelledby={note && `${id}label`}
+      aria-describedby={note && `${id}note`}
+    >
       {icon}
-      <span className="min-w-0">{children}</span>
+      <span className="min-w-0">
+        <span id={`${id}label`}>{children}</span>
+        {note && (
+          <span id={`${id}note`} className="block text-caption text-text-muted">
+            {note}
+          </span>
+        )}
+      </span>
     </BaseMenu.Item>
   );
 }

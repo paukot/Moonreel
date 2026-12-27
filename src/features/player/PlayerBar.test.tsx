@@ -445,3 +445,42 @@ it('keeps the focus in the menu when the offer goes while it is open', async () 
 
   await waitFor(() => expect(more.contains(document.activeElement)).toBe(true));
 });
+
+it('asks whether an episode was watched where the player does not say', async () => {
+  const { user, sent } = await open();
+  await tell({ backend: 'vlc', capabilities: { ...playingFixture.capabilities, control: false } });
+  expect((await screen.findByRole('region', { name: 'Now playing' })).textContent).toContain('Playing in VLC');
+  press('Stop').focus();
+
+  await tell({ backend: 'vlc', state: 'ended', asks_if_watched: true });
+
+  expect(bar().textContent).toContain('Mark Episode 2 as watched?');
+  // Stop had the focus. A second press of the same key must not answer.
+  expect(document.activeElement?.textContent).toBe('Mark Episode 2 as watched?');
+  await expectAccessible();
+  await user.click(press('Yes'));
+  await user.click(press('No'));
+
+  expect(sent()).toEqual([{ answer_watched: true }, { answer_watched: false }]);
+});
+
+it('says which range is being played', async () => {
+  await open();
+
+  await tell({ range: { first: '1', last: '3' } });
+
+  expect((await screen.findByRole('region', { name: 'Now playing' })).textContent).toContain('Episode 2 · range 1–3');
+});
+
+it('offers another player where one failed', async () => {
+  const { user, play } = await open();
+  await failure('player.load_failed');
+
+  await user.click(await screen.findByRole('button', { name: 'Play with…' }));
+  // Neither the one that failed nor one that is not there.
+  expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['VLC']);
+  await user.click(screen.getByRole('menuitem', { name: 'VLC' }));
+
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+  expect(play.mock.calls[0][0].request).toMatchObject({ episode: '2', backend: 'vlc' });
+});

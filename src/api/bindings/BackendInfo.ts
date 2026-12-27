@@ -9,4 +9,12 @@ export type BackendInfo = { backend: Backend, available: boolean, path: string |
 /**
  * Null when it is available.
  */
-reason: Unavailable | null, };
+reason: Unavailable | null, 
+/**
+ * It can be controlled: without that there is no seek, no next episode and no range.
+ */
+control: boolean, 
+/**
+ * It is the one a play would use now, as the settings are.
+ */
+used: boolean, };

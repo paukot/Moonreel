@@ -3,6 +3,8 @@
 //! The rules for resuming, for what counts as watched and for what comes next
 //! (docs/05-player.md, Resume, watched and next), and the order of the back ends.
 
+use std::time::Duration;
+
 use moonreel_common::ids::EpisodeNumber;
 use moonreel_storage::settings::Backend;
 
@@ -10,6 +12,10 @@ use moonreel_storage::settings::Backend;
 const WORTH_RESUMING: f64 = 30.0;
 /// The sound and the picture of a file, and the length its list promises, differ by less.
 const MISSING_AT_THE_END: f64 = 10.0;
+/// A player that cannot be controlled has to run for this share of the episode.
+const RAN_FOR_WATCHED: f64 = 0.7;
+/// The length of an episode of which nothing says anything, in seconds.
+const USUAL_LENGTH: f64 = 24.0 * 60.0;
 const FALLBACK_ORDER: [Backend; 4] = [Backend::Embedded, Backend::Mpv, Backend::Iina, Backend::Vlc];
 
 /// Where to go on. None is the beginning. `threshold` is the setting, in percent.
@@ -33,6 +39,13 @@ pub fn next_means_watched(position: f64, duration: Option<f64>) -> bool {
 pub fn is_the_end(position: f64, duration: Option<f64>) -> bool {
     known(duration)
         .is_some_and(|duration| duration - position <= (duration * 0.05).min(MISSING_AT_THE_END))
+}
+
+/// Whether a player that cannot be controlled ran long enough for its episode to count as
+/// watched. `length` is the episode's, in seconds, where something says it.
+pub fn ran_long_enough(ran: Duration, length: Option<f64>) -> bool {
+    let length = known(length).unwrap_or(USUAL_LENGTH);
+    ran.as_secs_f64() >= length * RAN_FOR_WATCHED
 }
 
 /// A live or broken stream reports a length of zero.

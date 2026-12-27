@@ -59,7 +59,10 @@ mod fake {
             .rev()
             .find_map(|arg| arg.strip_prefix("--input-ipc-server="))
             .unwrap_or_default();
-        let others: Vec<_> = args.iter().filter(|arg| !arg.ends_with(socket)).collect();
+        let others = args.iter();
+        let others: Vec<_> = others
+            .filter(|arg| socket.is_empty() || !arg.ends_with(socket))
+            .collect();
         writeln!(log, "started {}", json!(others))?;
         if mode == "no socket" {
             loop {

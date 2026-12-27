@@ -5,15 +5,6 @@
   "yesterday": "Yesterday",
   "episode": "Episode {{episode}}",
   "minutes": "{{minutes, number}} min",
-  "backend": {
-    "embedded": "In-window",
-    "mpv": "mpv",
-    "iina": "IINA",
-    "vlc": "VLC",
-    "syncplay": "Syncplay",
-    "custom": "Custom player",
-    "unknown": "Unknown player"
-  },
   "row": {
     "open_menu": "Options for {{title}}, episode {{episode}}",
     "open": "Open show",
