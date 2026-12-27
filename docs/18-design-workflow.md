@@ -144,8 +144,11 @@ Notes for the builder:
   its background to the canvas of the theme and adds an initialisation script that puts
   theme, motion and text size on the root element. The page holds no inline script, which
   its content security policy would refuse; the host's script is run by the web view and was
-  seen to run before the page's own in a built app on Linux. Under `system` the script and
-  the page follow the system; the window's background behind them is the dark canvas.
+  seen to run before the page's own in a built app on Linux. The script's values are those
+  of the app's start, so the page keeps the look it applied last in the session storage, which
+  the script prefers after a reload. Under `system` the script and the page follow the system.
+  The window behind them is created with the dark canvas and gets the light one as soon as it
+  exists, if the system is light; a later change of the system reaches it at the next start.
 - Tailwind scans `src/` alone for class names, so that the documents add none to the build.
 - Component tokens (`components.*` in the front matter) are not exported as utilities.
   They are the specification that `src/components/ui/` is checked against in review.

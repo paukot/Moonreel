@@ -5,6 +5,9 @@
 import { useEffect } from 'react';
 import type { Settings } from '../api/bindings/Settings';
 
+/** Where `src-tauri/src/first_paint.js` finds the last look after a reload. */
+const LAST_LOOK = 'moonreel.look';
+
 /** Calls `apply` with whether the system matches, now and each time that changes. */
 function follow(query: string, apply: (matches: boolean) => void): () => void {
   const list = window.matchMedia(query);
@@ -19,6 +22,11 @@ export function useAppearance(
   motion: Settings['ui.reduce_motion'] | undefined,
   textScale: Settings['ui.text_scale'] | undefined,
 ): void {
+  useEffect(() => {
+    if (theme === undefined || motion === undefined || textScale === undefined) return;
+    window.sessionStorage.setItem(LAST_LOOK, JSON.stringify({ theme, motion, textScale }));
+  }, [theme, motion, textScale]);
+
   useEffect(() => {
     if (textScale === undefined) return;
     // Every size of the theme is in `rem`, which follows the root.
