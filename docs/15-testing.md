@@ -273,7 +273,9 @@ folder of `engine/fixtures/fake-ani-cli/` gives a pack with that script.
 Linux and off the screen: its head has the two build commands. With a key pair, lists and a server of
 its own it checks that a file with another key, an old genuine version under a new number and a file
 at a foreign address are refused; that the new version takes the old one's place, starts once and goes on
-with a download; and that "Restore backup" starts the app again. The programs are plain ones with the
+with a download; that a download which begins meanwhile puts the restart off until [Restart now]; that a
+Quit while the file is written ends the app for good, with the new version in its place; and that
+"Restore backup" starts the app again, and changes nothing once the program was renamed. The programs are plain ones with the
 mark of an AppImage, so the mount of a real one and its environment are only tried with packages.
 `scripts/e2e-driver.mjs`, which it uses, knows nothing of updates: it starts an app in a window system
 of its own without a network, and presses and reads through `WebKitWebDriver`.

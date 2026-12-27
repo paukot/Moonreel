@@ -130,8 +130,11 @@ export async function openApp(program, env, folder) {
     },
     go: (route) => js('location.hash = arguments[0]', route),
     sees: (text) => until(`"${text}"`, () => js('return document.body.innerText.includes(arguments[0])', text)),
-    /** Presses the last button or link of this name, which is the one of the dialog on top. */
-    press: (name) =>
+    /**
+     * Presses the last button or link of this name, which is the one of the dialog on top. With
+     * `ends` the app may be gone before the driver has heard that it was pressed.
+     */
+    press: (name, { ends = false } = {}) =>
       until(`a button "${name}"`, async () => {
         const found = await js(
           `return [...document.querySelectorAll('button, a')].filter((one) =>
@@ -143,6 +146,7 @@ export async function openApp(program, env, folder) {
         return ask('POST', `${session}/element/${Object.values(found)[0]}/click`, {}).then(
           () => true,
           (error) => {
+            if (ends && error.message.includes('Session terminated')) return true;
             if (/^element (not interactable|click intercepted)|^stale element/.test(error.message)) return false;
             throw error;
           },

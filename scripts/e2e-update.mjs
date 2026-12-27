@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Lets a built `e2e` app update itself, on Linux (docs/15-testing.md, End-to-end). It has to
 // download the new version from a server here, take the old one's place, start again and go on with
-// a download, and to refuse what is not signed for it. Then a damaged database has to be replaced
-// by its backup, which starts the app again by the same way. Everything is in the given folder.
+// a download, and to refuse what is not signed for it. What begins while it downloads has to put
+// the restart off, and a Quit while it takes the old one's place has to end the app for good. Then a
+// damaged database has to be replaced by its backup, which starts the app again by the same way.
+// Everything is in the given folder.
 //
 //   npm run tauri build -- --debug --no-bundle --features e2e
 //   npm run tauri build -- --debug --no-bundle --features e2e --config '{"version":"0.1.1"}'
@@ -57,14 +59,22 @@ function sign(key, file, version) {
   return fs.readFileSync(`${file}.sig`, 'utf8');
 }
 
-/** The lists, the new version, and a clip that stops halfway until it is let go. */
+/**
+ * The lists, the new version, and a clip that stops halfway until it is let go. With `isPart` the
+ * new version stops halfway too, and `sendRest` sends the other half.
+ */
 async function serve(folder, clip) {
-  const state = { list: {}, file: '', isHeld: true, asked: [] };
+  const state = { list: {}, file: '', isHeld: true, isPart: false, sendRest: null, asked: [] };
   const half = fs.readFileSync(path.join(folder, 'clip.mp4'));
   const server = http.createServer((request, response) => {
     state.asked.push(`${request.headers.host}${request.url}`);
     if (request.url === '/beta.json' || request.url === '/stable.json') {
       response.end(JSON.stringify(state.list));
+    } else if (request.url === '/app.AppImage' && state.isPart) {
+      const file = fs.readFileSync(state.file);
+      response.writeHead(200, { 'content-length': file.length });
+      response.write(file.subarray(0, file.length / 2));
+      state.sendRest = () => response.end(file.subarray(file.length / 2));
     } else if (request.url === '/app.AppImage') {
       response.writeHead(200, { 'content-length': fs.statSync(state.file).size });
       fs.createReadStream(state.file).pipe(response);
@@ -80,6 +90,22 @@ async function serve(folder, clip) {
   // Every address of 127.0.0.0/8, one of which stands for a foreign host.
   await new Promise((resolve) => server.listen(0, '0.0.0.0', resolve));
   return Object.assign(state, { port: server.address().port });
+}
+
+/** Stops the process as soon as the file is there, and answers once every thread stands still. */
+async function stopAt(file, process_) {
+  await new Promise((resolve, reject) => {
+    const watcher = fs.watch(path.dirname(file), (_, name) => {
+      if (name !== path.basename(file)) return;
+      process.kill(process_, 'SIGSTOP');
+      watcher.close();
+      resolve();
+    });
+    watcher.once('error', reject);
+  });
+  const threads = `/proc/${process_}/task`;
+  const stands = (id) => /^State:\s+T/m.test(fs.readFileSync(`${threads}/${id}/status`, 'utf8'));
+  await until('the stop of the app', () => fs.readdirSync(threads).every(stands));
 }
 
 async function trial([oldProgram, newProgram, folder]) {
@@ -136,8 +162,26 @@ async function trial([oldProgram, newProgram, folder]) {
     await until('the end of the app', () => running(image).length === 0);
   };
 
-  fs.copyFileSync(oldImage, image);
-  fs.chmodSync(image, 0o750);
+  const isOld = () => sha256(image) === sha256(oldImage);
+  const isNew = () => sha256(image) === sha256(newImage);
+  const putOldBack = () => {
+    // Not written into: it may be the file of a process that is just ending.
+    fs.rmSync(image, { force: true });
+    fs.copyFileSync(oldImage, image);
+    fs.chmodSync(image, 0o750);
+  };
+  /** Begins to install 0.1.1, of which only half arrives. */
+  const installHalf = async (app) => {
+    Object.assign(server, { isPart: true, sendRest: null });
+    offer('0.1.1', sign(own, newImage, '0.1.1'), newImage);
+    await app.invoke('updates_check_app');
+    await app.go('/history');
+    await app.sees('Moonreel 0.1.1 is available.');
+    await app.press('Install and restart');
+    await until('half of the new version', () => server.sendRest);
+  };
+
+  putOldBack();
   let app = await start();
   await app.invoke('setup_accept_notice');
   await app.invoke('setup_finish', { anicliOffered: false });
@@ -169,16 +213,39 @@ async function trial([oldProgram, newProgram, folder]) {
     await app.sees('Moonreel 0.1.1 was not installed.');
     await app.sees(reason);
     await app.picture(`refused-${refusals.findIndex(([name]) => name === what)}`);
-    expect(sha256(image) === sha256(oldImage) && running(image).includes(app.process), 'the old version stays');
+    expect(isOld() && running(image).includes(app.process), 'the old version stays');
   }
   expect(!server.asked.some((address) => address.startsWith('127.0.0.2')), 'the foreign address was never asked');
 
-  console.log('the new version, while a download runs');
-  offer('0.1.1', sign(own, newImage, '0.1.1'), newImage);
+  const clipIsAsked = () => server.asked.includes(`${here}/clip.mp4`);
+  console.log('a download that begins while the new version is fetched');
+  await installHalf(app);
   await app.invoke('downloads_enqueue', {
     items: [{ anilist_id: 1, episode: '1', mode: 'sub', quality: 'best', subtitles: 'embed' }],
   });
-  await until('half of the clip', () => server.asked.includes(`${here}/clip.mp4`));
+  await until('half of the clip', clipIsAsked);
+  server.sendRest();
+  await app.sees('Moonreel 0.1.1 is installed and runs from the next start on.');
+  await app.picture('installed');
+  expect(isNew(), 'the file is the new version');
+  expect(running(image).join() === String(app.process) && starts().join() === '0.1.0', 'the old one goes on');
+  await app.invoke('updates_check_app');
+  await app.sees('Moonreel 0.1.1 is installed and runs from the next start on.');
+  await app.press('Restart now');
+  await app.sees('1 download will stop and go on after the restart.');
+  await app.picture('asked-to-restart');
+  await app.press('Restart now', { ends: true });
+  const later = await startedAgain(app.process, '0.1.1');
+  await app.close();
+  expect(starts().join() === '0.1.0,0.1.1', 'it started once');
+  await end(later);
+
+  console.log('the new version, while a download runs');
+  putOldBack();
+  Object.assign(server, { isPart: false, asked: [] });
+  offer('0.1.1', sign(own, newImage, '0.1.1'), newImage);
+  app = await start();
+  await until('half of the clip', clipIsAsked);
   await app.invoke('updates_check_app');
   await app.go('/history');
   await app.sees('Moonreel 0.1.1 is available.');
@@ -186,12 +253,12 @@ async function trial([oldProgram, newProgram, folder]) {
   await app.press('Install and restart');
   await app.sees('1 download will stop and go on after the restart.');
   await app.picture('asked');
-  await app.press('Install and restart');
+  await app.press('Install and restart', { ends: true });
   const next = await startedAgain(app.process, '0.1.1');
   await app.close();
-  expect(sha256(image) === sha256(newImage), 'the file is the new version');
+  expect(isNew(), 'the file is the new version');
   expect((fs.statSync(image).mode & 0o777) === 0o750, 'it has the permissions of the old one');
-  expect(starts().join() === '0.1.0,0.1.1', 'it started once');
+  expect(starts().join() === '0.1.0,0.1.1,0.1.0,0.1.1', 'it started once');
   expect(running(image).join() === String(next), 'one process is left');
   server.isHeld = false;
   const video = await until('the downloaded file', () =>
@@ -201,6 +268,22 @@ async function trial([oldProgram, newProgram, folder]) {
   );
   expect(video, `the download went on: ${video}`);
   await end(next);
+
+  console.log('a Quit while the new version takes the place of the old one');
+  putOldBack();
+  app = await start();
+  await installHalf(app);
+  const beside = path.join(folder, '.Moonreel.AppImage.moonreel-new');
+  const stopped = stopAt(beside, app.process);
+  server.sendRest();
+  await stopped;
+  expect(fs.existsSync(beside) && isOld(), 'the old version is still in its place');
+  process.kill(app.process, 'SIGTERM');
+  process.kill(app.process, 'SIGCONT');
+  await until('the end of the app', () => running(image).length === 0);
+  await app.close();
+  expect(isNew() && !fs.existsSync(beside), 'the file is the new version, and nothing is left beside it');
+  expect(starts().length === 5 && running(image).length === 0, 'it did not start again');
 
   console.log('a damaged database with a backup');
   const database = path.join(
@@ -214,10 +297,19 @@ async function trial([oldProgram, newProgram, folder]) {
   await app.press('Restore backup');
   await app.sees('Restore the backup?');
   await app.picture('restore');
+  const elsewhere = path.join(folder, 'Renamed.AppImage');
+  fs.renameSync(image, elsewhere);
   await app.press('Restore backup');
+  await app.sees('Moonreel was moved or renamed since it started.');
+  await app.picture('renamed');
+  expect(fs.readFileSync(database).subarray(0, 14).toString() === 'not a database', 'the database is as it was');
+  fs.renameSync(elsewhere, image);
+  await app.press('Restore backup');
+  await app.sees('Restore the backup?');
+  await app.press('Restore backup', { ends: true });
   const restored = await startedAgain(app.process, '0.1.1');
   await app.close();
-  expect(starts().length === 4, 'it started again');
+  expect(starts().length === 7, 'it started again');
   expect(fs.readFileSync(database).subarray(0, 15).toString() === 'SQLite format 3', 'the database is the backup');
   await end(restored);
 }
