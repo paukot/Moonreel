@@ -42,6 +42,7 @@ const SCREENS = [
   ['/settings/general', 'Settings'],
   ['/settings/playback', 'Settings'],
   ['/settings/players', 'Settings'],
+  ['/settings/downloads', 'Settings'],
   ['/settings/library', 'Settings'],
   ['/settings/privacy', 'Settings'],
   ['/setup', 'Setup'],
