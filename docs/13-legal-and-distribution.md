@@ -76,8 +76,9 @@ Moonreel is **GPL-3.0-or-later** ([D12](17-decisions.md)).
 - Every source file carries `SPDX-License-Identifier: GPL-3.0-or-later`. The bridge
   files do too; they load ani-cli's functions and are a combined work with it.
 - `LICENSE` (the GPL text) is in the repository root and inside every package.
-- The About screen shows the licence, a link to the exact source for the running version
-  (the release tag), and the third-party list.
+- The About screen shows the licence, a link to the source, and the third-party list. In a
+  published build the link leads to the exact source of the running version (the release tag),
+  and otherwise to the repository.
 - Contributions are accepted under the same licence; no contributor agreement.
 
 ### Third-party components
