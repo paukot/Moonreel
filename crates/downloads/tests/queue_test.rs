@@ -1659,39 +1659,49 @@ async fn no_two_jobs_have_one_name() {
 #[tokio::test(start_paused = true)]
 async fn only_a_whole_file_that_is_there_makes_a_download_needless() {
     let stage = Stage::with(Vec::new());
-    for episode in ["1", "2", "3", "4"] {
+    for episode in ["1", "2", "3", "4", "5"] {
         let path = stage.put_file(&format!("{episode}.mp4"));
         stage.know(episode, &path);
     }
     {
         let mut files = stage.store.files.lock().unwrap();
+        // Marked while its drive was away. Now it is back.
         files[1].missing = true;
         files[2].file.incomplete = Some(SHORT);
+        files[4].missing = true;
     }
-    fs::remove_file(stage.video("4.mp4")).unwrap();
+    for gone in ["4.mp4", "5.mp4"] {
+        fs::remove_file(stage.video(gone)).unwrap();
+    }
 
-    let items = (1..=4).map(|episode| item(7, episode)).collect();
+    let items = (1..=5).map(|episode| item(7, episode)).collect();
     let enqueued = stage.downloads.enqueue(items).await.unwrap();
     let refused: Vec<_> = enqueued.refused.iter().map(|one| &one.episode.0).collect();
-    assert_eq!(refused, ["1"]);
+    assert_eq!(refused, ["1", "2"]);
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_short_file_that_was_kept_makes_room_for_a_new_one_at_the_end() {
-    let mut stage = Stage::with(Vec::new());
-    let old = stage.put_file("elsewhere/short.mp4");
-    let file = stage.know("1", &old);
-    stage.store.files.lock().unwrap()[0].file = NewFile {
-        incomplete: Some(SHORT),
-        sidecar: Some("short.en.vtt".into()),
-        ..file
-    };
-    stage.downloads.enqueue(vec![item(7, 1)]).await.unwrap();
-    let ending = stage.finishing().await;
-    assert_eq!(ending.target(), old);
-    let sidecar = Some("short.en.vtt".into());
-    assert_eq!(ending.order.replaces, Some(Replaced { sidecar }));
-    assert!(old.exists());
+    // Also one that is marked as missing, and back since.
+    for missing in [false, true] {
+        let mut stage = Stage::with(Vec::new());
+        let old = stage.put_file("elsewhere/short.mp4");
+        let file = stage.know("1", &old);
+        stage.store.files.lock().unwrap()[0] = DownloadFile {
+            missing,
+            ..known(NewFile {
+                incomplete: Some(SHORT),
+                sidecar: Some("short.en.vtt".into()),
+                ..file
+            })
+        };
+        stage.downloads.enqueue(vec![item(7, 1)]).await.unwrap();
+        let ending = stage.finishing().await;
+        assert_eq!(ending.target(), old);
+        let sidecar = Some("short.en.vtt".into());
+        assert_eq!(ending.order.replaces, Some(Replaced { sidecar }));
+        assert!(old.exists());
+    }
 }
 
 #[tokio::test(start_paused = true)]

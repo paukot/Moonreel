@@ -718,7 +718,9 @@ impl Queue {
             return (row.target_path.clone(), None);
         }
         let own = files.iter().find(|known| is_of(known, row));
-        if let Some(own) = own.filter(|own| own.file.incomplete.is_some() && !own.missing) {
+        if let Some(own) = own.filter(|own| own.file.incomplete.is_some())
+            && is_there(own).await
+        {
             let sidecar = own.file.sidecar.clone();
             return (own.file.path.clone(), Some(Replaced { sidecar }));
         }
@@ -1547,8 +1549,13 @@ fn is_of(known: &DownloadFile, row: &DownloadRow) -> bool {
 
 /// Whether the episode need not be downloaded. One that the user kept too short may be.
 async fn is_whole(known: &DownloadFile) -> bool {
-    let is_known = !known.missing && known.file.incomplete.is_none();
-    is_known && size_of(Path::new(&known.file.path)).await.is_some()
+    known.file.incomplete.is_none() && is_there(known).await
+}
+
+/// Asks the disk. The mark that a file is missing is only as new as the last look at the library,
+/// and a drive may have come or gone since.
+async fn is_there(known: &DownloadFile) -> bool {
+    size_of(Path::new(&known.file.path)).await.is_some()
 }
 
 fn path_in(settings: &QueueSettings, subject: Subject<'_>) -> String {
