@@ -243,7 +243,9 @@ ffmpeg -nostdin -hide_banner -loglevel warning -progress pipe:1 -nostats
   is `out_time` divided by the expected duration (AniList's `duration`); when no duration is known
   the UI shows bytes and elapsed time without a percentage.
 - **ffmpeg leaves out a segment it cannot get, and still ends with 0.** The only sign is the
-  warning "failed too many times, skipping". Moonreel then stops it and fails the job with
+  warning "Failed to open segment <n> of playlist <m>". No retries are set
+  (`-seg_max_retry`, which ffmpeg 5 does not have, is 0 by default), so in every version the
+  first failure is a skipped segment. Moonreel then stops it and fails the job with
   `downloads.tool_failed`.
 - **ffmpeg has no speed limit** and one connection: `downloads.speed_limit` and
   `downloads.fragments` mean nothing for it.

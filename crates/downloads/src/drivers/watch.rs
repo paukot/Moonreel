@@ -38,7 +38,7 @@ impl Cause {
             Some(Self::PermissionDenied)
         } else if has("will be delegated to") {
             Some(Self::NeedsFfmpeg)
-        } else if has("failed too many times, skipping") {
+        } else if has("Failed to open segment ") {
             Some(Self::SegmentMissing)
         } else if has("Did not get any data blocks") {
             Some(Self::NoData)

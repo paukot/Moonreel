@@ -189,7 +189,8 @@ fn ffmpeg(args: &[String]) -> io::Result<()> {
     match source.rsplit('/').next().unwrap_or_default() {
         "half" => wait_here()?,
         "skips" => {
-            eprintln!("[hls @ 0x1] Segment 3 of playlist 0 failed too many times, skipping");
+            // All that ffmpeg 5 says. Later ones add that it is skipped.
+            eprintln!("[hls @ 0x1] Failed to open segment 3 of playlist 0");
             // It would go on, and end with 0.
             hold();
         }
