@@ -4,7 +4,7 @@ import { emit } from '@tauri-apps/api/event';
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import type { ProjectMessage } from '../api/bindings/ProjectMessage';
 import { commands } from '../api/commands';
 import { installMocks, type Answers } from '../api/mocks';
@@ -17,6 +17,7 @@ import { expectAccessible } from '../test/axe';
 import { errorText } from './errorText';
 
 afterEach(() => {
+  vi.useRealTimers();
   clearMocks();
   useBannerStore.setState(useBannerStore.getInitialState());
   useUntested.setState(useUntested.getInitialState());
@@ -196,6 +197,27 @@ it('leaves out a message that is over, and one that was put away', async () => {
   await user.click(screen.getByRole('button', { name: 'Dismiss' }));
   await screen.findByText('Message second');
   expect(screen.queryByText('Message over')).toBeNull();
+});
+
+it.each([
+  ['an hour', 60 * 60 * 1000],
+  // More than one time-out can hold.
+  ['60 days', 60 * 24 * 60 * 60 * 1000],
+])('takes a message away when its time is over, after %s', async (_, length) => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const until = Math.floor((Date.now() + length) / 1000);
+  await open([], { scene: { messages: [message('short', { until })] } });
+  await screen.findByText('Message short');
+
+  act(() => {
+    vi.advanceTimersByTime(length - 60_000);
+  });
+  screen.getByText('Message short');
+  act(() => {
+    vi.advanceTimersByTime(60_000);
+  });
+
+  expect(screen.queryByText('Message short')).toBeNull();
 });
 
 it('shows a message of the project that was there at the start', async () => {

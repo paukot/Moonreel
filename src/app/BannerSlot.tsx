@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import i18next from 'i18next';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CommandError } from '../api/bindings/CommandError';
 import type { ProjectMessage } from '../api/bindings/ProjectMessage';
@@ -52,6 +52,7 @@ function useBanner(): ReactNode {
 function useMessage(messages: ProjectMessage[]) {
   const putAway = useBannerStore((store) => store.messages);
   const left = messages.filter((message) => !putAway.includes(message.id) && !isOver(message));
+  useRedrawAt(Math.min(...left.map(({ until }) => (until === null ? Infinity : until * 1000))));
   return left.find((message) => message.level === 'warning') ?? left[0];
 }
 
@@ -60,6 +61,20 @@ const isOver = ({ until }: ProjectMessage) => until !== null && until * 1000 <= 
 
 /** With a pin too, which only changes what the button is called. */
 const hasUpdate = (kind: Advice['kind']) => kind === 'update' || kind === 'unpin';
+
+/** A longer time-out would end at once. */
+const LONGEST_MS = 2 ** 31 - 1;
+
+/** Draws the component again at this time, in milliseconds. */
+function useRedrawAt(time: number) {
+  const [waits, setWaits] = useState(0);
+  useEffect(() => {
+    if (time === Infinity) return undefined;
+    // Too early after the longest one, and then it waits for the rest.
+    const timer = setTimeout(() => setWaits(waits + 1), Math.min(time - Date.now(), LONGEST_MS));
+    return () => clearTimeout(timer);
+  }, [time, waits]);
+}
 
 /** What to do about the engine, while there is a reason to and it was not put away. */
 function useHealth(due: boolean) {
