@@ -116,6 +116,27 @@ it('tells after a check without a find to try the newest ani-cli, and leads ther
   await screen.findByRole('dialog', { name: 'Try the newest ani-cli?' });
 });
 
+it('gives the focus to the heading when the newest ani-cli has ended the banner', async () => {
+  const { user } = await open(['banner-nothing']);
+  await user.click(await screen.findByRole('button', { name: 'Try newest ani-cli (untested)' }));
+  await user.click(await screen.findByRole('button', { name: 'Download and check' }));
+  await user.click(await screen.findByRole('button', { name: 'Use this version' }));
+
+  await user.click(await screen.findByRole('button', { name: 'Done' }));
+
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })));
+});
+
+it('gives the focus back to the banner that is still there', async () => {
+  const { user } = await open(['banner-nothing']);
+  const opener = await screen.findByRole('button', { name: 'Try newest ani-cli (untested)' });
+  await user.click(opener);
+
+  await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+  await waitFor(() => expect(document.activeElement).toBe(opener));
+});
+
 it('leads to the engine page, and there has no link to it', async () => {
   const { router, user } = await open(['banner', 'engine-needs-app']);
 

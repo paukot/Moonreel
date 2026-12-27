@@ -15,7 +15,15 @@ import { useFocusAfter } from '../../components/useHeldFocus';
 import { byteSize } from '../units';
 import { enginePacksQuery, toastError } from './queries';
 import { stepName } from './steps';
-import { acceptUntested, closeUntested, fetchUntested, installListed, useUntested, type Phase } from './untested';
+import {
+  acceptUntested,
+  afterUntested,
+  closeUntested,
+  fetchUntested,
+  installListed,
+  useUntested,
+  type Phase,
+} from './untested';
 
 /** Upstream's own list of what has changed. */
 const CHANGES = 'https://github.com/pystardust/ani-cli/commits/master/ani-cli';
@@ -49,15 +57,18 @@ function Steps({ open }: { open: boolean }) {
       onOpenChange={(to) => {
         if (!to) closeUntested();
       }}
+      // The steps differ in height, so the second click of a double one can land outside.
+      staysOnOutsideClick
+      returnFocus={afterUntested}
       title={title}
       actions={
         <div className="contents" {...holding}>
-          <Button ref={safe} onClick={closeUntested}>
+          <Button ref={safe} onClick={once(closeUntested)}>
             {close}
           </Button>
           {next && (
             // Another one at each step: a second Enter must not agree to what was not read.
-            <Button key={phase.at} variant="primary" onClick={next.act}>
+            <Button key={phase.at} variant="primary" onClick={once(next.act)}>
               {next.label}
             </Button>
           )}
@@ -70,6 +81,11 @@ function Steps({ open }: { open: boolean }) {
     </Dialog>
   );
 }
+
+/** Leaves out the second click of a double one: it was meant for the step before. */
+const once = (act: () => void) => (event: { detail: number }) => {
+  if (event.detail < 2) act();
+};
 
 function useStep(phase: Phase, client: QueryClient): Step {
   const { t } = useTranslation(['engine', 'common', 'errors']);

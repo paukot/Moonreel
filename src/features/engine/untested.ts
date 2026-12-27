@@ -42,7 +42,15 @@ const enter = <P extends Phase>(phase: P): P => {
 /** Another step has not begun since. */
 const isStill = (phase: Phase) => useUntested.getState().phase === phase;
 
-export function openUntested() {
+let opener: Element | null = null;
+
+/** Where the focus goes after the dialog. What it led to may have taken its opener away. */
+export const afterUntested = () =>
+  opener instanceof HTMLElement && opener.isConnected ? opener : document.querySelector<HTMLElement>('h1');
+
+/** For a button's click, which in WebKit on macOS does not give the button the focus. */
+export function openUntested(event: { currentTarget: Element }) {
+  opener = event.currentTarget;
   const { phase } = useUntested.getState();
   // A test that still runs is what there is to see.
   useUntested.setState({ open: true, used: true, phase: isRunning(phase) ? phase : { at: 'explain' } });

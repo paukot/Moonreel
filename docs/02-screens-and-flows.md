@@ -626,8 +626,8 @@ beside it. "Reset this page" is on the pages with settings. The Library page's a
 - A build without manifest keys ([G63](17-decisions.md)) says that it gets no checked updates, and
   has neither the switch nor "Check now". A pin and [Unpin] are there as in any other build.
 - The untested button is always there. It opens the dialog in
-  [12](12-updates.md#the-escape-hatch), whose safe button has the focus at each step. The test goes
-  on when the dialog is closed, and a toast tells how it ended. How the last try went stays on the
+  [12](12-updates.md#the-escape-hatch), whose safe button has the focus at each step. A click outside does not close it, and the
+  second click of a double one does nothing. The test goes on when the dialog is closed, and a toast tells how it ended. How the last try went stays on the
   page. While an untested pack is active, a persistent "Untested engine" chip sits in the top
   bar and links here.
 

@@ -16,6 +16,8 @@ export interface DialogProps {
   actions: ReactNode;
   /** While destructive work is in flight, neither Escape nor a click outside closes it. */
   busy?: boolean;
+  /** A click outside does not close it. Escape does. */
+  staysOnOutsideClick?: boolean;
   /** Focus starts on the last button, where the first one is not the safe one. */
   focusPrimary?: boolean;
   /** Where the focus goes on closing, for a dialog whose opener may be gone by then. */
@@ -23,7 +25,8 @@ export interface DialogProps {
 }
 
 export function Dialog(props: DialogProps) {
-  const { open, onOpenChange, trigger, title, children, actions, busy, focusPrimary, returnFocus } = props;
+  const { open, onOpenChange, trigger, title, children, actions, busy } = props;
+  const { staysOnOutsideClick, focusPrimary, returnFocus } = props;
   const buttons = useRef<HTMLDivElement>(null);
   const [scrolls, setScrolls] = useState(false);
   // WebKit does not focus a box because it scrolls, so the keyboard could not scroll the text.
@@ -37,7 +40,7 @@ export function Dialog(props: DialogProps) {
   return (
     <BaseDialog.Root
       open={open}
-      disablePointerDismissal={busy}
+      disablePointerDismissal={busy || staysOnOutsideClick}
       onOpenChange={(next, details) => {
         if (!next && busy) details.cancel();
         else onOpenChange?.(next);

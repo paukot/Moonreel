@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The way of the newest ani-cli, as the user goes it.
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../../api/mocks';
@@ -87,6 +87,22 @@ it('runs nothing at a second Enter', async () => {
   await user.keyboard('{Enter}');
 
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(accept).not.toHaveBeenCalled();
+});
+
+it('goes one step at a double click, and is not closed by a click outside', async () => {
+  const fetched = later();
+  const accept = vi.fn();
+  const user = await open([], { engine_fetch_untested: fetched.answer, engine_accept_untested: accept });
+
+  await user.dblClick(within(screen.getByRole('dialog')).getByRole('button', { name: FETCH }));
+  await screen.findByText('Downloading…');
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }), { detail: 2 });
+  await user.click(document.querySelector('[role=presentation]')!);
+  await act(async () => fetched.resolve(untestedScriptFixture));
+
+  await step('Use ani-cli 0.1.0?');
+  fireEvent.click(screen.getByRole('button', { name: USE }), { detail: 2 });
   expect(accept).not.toHaveBeenCalled();
 });
 
