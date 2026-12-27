@@ -4,7 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { Info } from 'lucide-react';
 import { expect, it, vi } from 'vitest';
 import { expectAccessible } from '../test/axe';
-import { PosterCard, PosterCardSkeleton } from './PosterCard';
+import { CARD } from './card';
+import { PosterCard, PosterCardSkeleton, PosterGridSkeleton } from './PosterCard';
 
 const TITLE = 'The Lighthouse at Low Tide';
 const card = () => screen.getByRole('button', { name: TITLE });
@@ -62,6 +63,11 @@ it('shows the title where the art is missing or fails', async () => {
   expect(screen.queryByRole('img', { hidden: true })).toBeNull();
   expect(screen.getAllByText(TITLE)).toHaveLength(2);
   await expectAccessible();
+});
+
+it('has a skeleton grid with the gap of the real one, in pixels at every text size', () => {
+  const { container } = render(<PosterGridSkeleton />);
+  expect((container.firstElementChild as HTMLElement).style.gap).toBe(`${CARD.gap}px`);
 });
 
 it('has a skeleton of its own shape while loading', async () => {

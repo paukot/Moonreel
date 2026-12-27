@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { CARD } from './card';
 import { Facts } from './Facts';
 import { Badge } from './ui/Badge';
 import { cn } from './ui/cn';
@@ -150,10 +151,16 @@ export function PosterCardSkeleton({ size = 'default' }: { size?: keyof typeof w
   );
 }
 
-/** Two rows or more of them, each where a card of the grid will stand (VirtualRows). */
+/**
+ * Some of them, each where a card of the grid will stand (VirtualRows): with its gap, which does not
+ * grow with the text.
+ */
 export function PosterGridSkeleton() {
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,--spacing(37))] justify-between gap-4 controller:grid-cols-[repeat(auto-fill,--spacing(46))]">
+    <div
+      className="grid grid-cols-[repeat(auto-fill,--spacing(37))] justify-between controller:grid-cols-[repeat(auto-fill,--spacing(46))]"
+      style={{ gap: CARD.gap }}
+    >
       {Array.from({ length: 12 }, (_, at) => (
         <PosterCardSkeleton key={at} />
       ))}
