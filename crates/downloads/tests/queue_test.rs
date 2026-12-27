@@ -1555,7 +1555,10 @@ async fn a_file_that_was_to_be_added_and_is_gone_is_downloaded() {
 
 #[tokio::test(start_paused = true)]
 async fn a_video_that_is_no_good_is_downloaded_once_more_and_then_kept() {
-    let mut stage = Stage::with_episodes(1).await;
+    let mut stage = Stage::with(Vec::new());
+    // It is no retry.
+    stage.store.settings.lock().unwrap().retries = 0;
+    stage.downloads.enqueue(vec![item(7, 1)]).await.unwrap();
     let ending = stage.finishing().await;
     ending.end(Outcome::Failed(DownloadError::OutputInvalid(None)));
 
@@ -1563,6 +1566,7 @@ async fn a_video_that_is_no_good_is_downloaded_once_more_and_then_kept() {
     let run = stage.next_run().await;
     let row = stage.stored(1).unwrap();
     assert_eq!((row.downloaded, row.received_bytes), (false, 0));
+    assert_eq!(row.attempts, 0);
     run.end(DONE);
     let ending = stage.next_finish().await;
     ending.end(Outcome::Failed(DownloadError::OutputInvalid(None)));

@@ -1024,10 +1024,9 @@ impl Queue {
         let Some(job) = self.job(id) else { return };
         let attempts = job.row.attempts.saturating_add(1);
         // The same file would be found again, so this one goes. Not one of the user's.
-        let is_afresh = is_invalid
-            && retries > 0
-            && !job.row.was_invalid
-            && job.row.conflict != Some(Conflict::Adopt);
+        // This is no retry, so it happens once however many of them the user wants.
+        let is_afresh =
+            is_invalid && !job.row.was_invalid && job.row.conflict != Some(Conflict::Adopt);
         // A full disk is the fault of no job: it goes on when the queue does.
         let is_again = is_full || is_afresh || (error.retryable && attempts <= retries);
         let event = if is_again {
@@ -1040,7 +1039,7 @@ impl Queue {
         };
         store_error(&mut row, Some(&error));
         job.error = Some(error.clone());
-        if !is_full {
+        if !is_full && !is_afresh {
             row.attempts = attempts;
         }
         if is_afresh {
