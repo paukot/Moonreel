@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The jobs of docs/15-testing.md, CI. `e2e` and `bundle` arrive with what they test.
+# The jobs of docs/15-testing.md, CI. `e2e` arrives with what it tests.
 # No job reaches anything but package registries and GitHub, and none holds a signing key.
 name: CI
 
@@ -31,7 +31,7 @@ jobs:
       - name: Install system packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libayatana-appindicator3-dev librsvg2-dev libudev-dev pkg-config
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev librsvg2-dev libudev-dev pkg-config
       - run: rustup toolchain install
       - run: npm ci
       # A fresh checkout has no linked skills.
@@ -75,7 +75,7 @@ jobs:
       - name: Install system packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libayatana-appindicator3-dev librsvg2-dev libudev-dev pkg-config
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev librsvg2-dev libudev-dev pkg-config
       - run: rustup toolchain install
       # Neither script needs an npm package.
       - run: npm run gen:types
@@ -126,7 +126,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libayatana-appindicator3-dev librsvg2-dev libudev-dev pkg-config busybox dash
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev librsvg2-dev libudev-dev pkg-config busybox dash
       - run: rustup toolchain install
       - uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
         with:

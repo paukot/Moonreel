@@ -169,9 +169,9 @@ function ffmpeg(args) {
   if (made.status !== 0) throw new Error('ffmpeg could not make the files of the pack');
 }
 
-const makePoster = (file) => ffmpeg([...source('testsrc2=size=460x650'), '-frames:v', '1', file]);
+export const makePoster = (file) => ffmpeg([...source('testsrc2=size=460x650'), '-frames:v', '1', file]);
 
-function makeClip(file) {
+export function makeClip(file) {
   ffmpeg([
     ...source('testsrc2=size=640x360:rate=24'),
     ...source('sine=frequency=330'),

@@ -49,6 +49,7 @@ wildcards = "allow"
 deny = [
     { crate = "openssl-sys", reason = "one TLS stack: rustls" },
     { crate = "native-tls", reason = "one TLS stack: rustls" },
+    { crate = "ring", reason = "one library for cryptography: aws-lc-rs" },
 ]
 
 [sources]

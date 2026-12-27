@@ -150,13 +150,15 @@ impl Host {
         );
         paths.create().unwrap();
         let logging = Logging::start(paths.logs(), None);
+        // As the app has it: a reset refuses a default that is not a full path.
         let defaults = SettingsDefaults {
-            downloads_folder: "/videos/Moonreel".into(),
+            downloads_folder: paths.default_downloads().to_string_lossy().into_owned(),
             pre_release: true,
         };
         let database = paths.database();
         let mut state = block_on(AppState::open(&database, defaults, "1.2.3".into(), logging));
         state.start_catalog(paths.images(), overrides);
+        state.start_updater(overrides);
         state.start_history(self.path("ani-hsts"));
         if let Ok(catalog) = state.catalog() {
             // A test asks nobody.

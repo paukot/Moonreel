@@ -23,12 +23,24 @@ use crate::state::AppState;
 
 const TITLE: &str = "Planted Show Title";
 
+/// A full path as the system that runs the test writes it.
+fn full(path: &str) -> String {
+    if cfg!(windows) {
+        format!("C:{}", path.replace('/', "\\"))
+    } else {
+        path.to_owned()
+    }
+}
+
 fn folders(root: &Path) -> Folders {
-    let home = root.join("home/al");
-    let data = home.join(".local/share/dev.moonreel.client");
+    let home = root.join("home").join("al");
+    let data = home
+        .join(".local")
+        .join("share")
+        .join("dev.moonreel.client");
     let paths = AppPaths::new(
         data.clone(),
-        home.join(".cache/dev.moonreel.client"),
+        home.join(".cache").join("dev.moonreel.client"),
         data.join("logs"),
         home.join("Videos"),
     );
@@ -61,7 +73,7 @@ fn plant(folders: &Folders) {
     for (key, value) in [
         (
             "network.proxy",
-            json!("socks5://pat:hunter22@proxy.corp.lan:1080"),
+            json!("socks5://proxyuser:hunter22@proxy.corp.lan:1080"),
         ),
         (
             "players.mpv_extra_args",
@@ -69,10 +81,16 @@ fn plant(folders: &Folders) {
         ),
         (
             "players.custom_command",
-            json!(["/srv/tools/myplayer", "--key=usersecret", "{url}"]),
+            json!([full("/srv/tools/myplayer"), "--key=usersecret", "{url}"]),
         ),
-        ("players.mpv_path", json!("/run/media/pat/Stick/bin/mpv")),
-        ("downloads.folder", json!("/run/media/pat/Stick/Anime")),
+        (
+            "players.mpv_path",
+            json!(full("/run/media/pat/Stick/bin/mpv")),
+        ),
+        (
+            "downloads.folder",
+            json!(full("/run/media/pat/Stick/Anime")),
+        ),
         ("trackers.mal_client_id", json!("plantedclientid")),
         ("advanced.log_level", json!("debug")),
     ] {
@@ -88,21 +106,36 @@ fn plant(folders: &Folders) {
         mode: Mode::Sub,
         quality: QualityPref::Best,
         subtitles: SubtitleHandling::Embed,
-        temp_dir: "/run/media/pat/Stick/tmp".into(),
-        target_path: format!("/run/media/pat/Stick/Anime/{TITLE}/1.mp4"),
+        temp_dir: full("/run/media/pat/Stick/tmp"),
+        target_path: full(&format!("/run/media/pat/Stick/Anime/{TITLE}/1.mp4")),
     };
     block_on(database.add_downloads(&[job], 100)).unwrap();
 
-    // As the engine and the download tools start programs.
+    // As the engine and the download tools start programs: one that the system has, that takes
+    // any arguments and ends at once.
+    let (program, first): (PathBuf, &[&str]) = if cfg!(windows) {
+        // A copy in Moonreel's own folder, as its own tools are: the export keeps such a path,
+        // and with it the arguments that follow on the line.
+        let shell = folders.paths.data().join("cmd.exe");
+        std::fs::copy(std::env::var_os("ComSpec").unwrap(), &shell).unwrap();
+        (shell, &["/D", "/C", "rem"])
+    } else {
+        ("/bin/sh".into(), &["-c", "true"])
+    };
+    let planted = [
+        Arg::Query("hidden longing".into()),
+        Arg::Title(TITLE.into()),
+        Arg::Title("sourceshowid99".into()),
+        Arg::User("--proxy=usersecret".into()),
+        Arg::Stream("https://cdn.streamy.to/v/plantedpath.m3u8?sig=plantedsig".into()),
+    ];
     let process = Process {
-        program: PathBuf::from("/bin/true"),
-        args: vec![
-            Arg::Query("hidden longing".into()),
-            Arg::Title(TITLE.into()),
-            Arg::Title("sourceshowid99".into()),
-            Arg::User("--proxy=usersecret".into()),
-            Arg::Stream("https://cdn.streamy.to/v/plantedpath.m3u8?sig=plantedsig".into()),
-        ],
+        program,
+        args: first
+            .iter()
+            .map(|&one| Arg::plain(one))
+            .chain(planted)
+            .collect(),
         env: Vec::new(),
         folder: folders.paths.data().to_owned(),
         timeout: Duration::from_secs(10),
@@ -111,13 +144,16 @@ fn plant(folders: &Folders) {
     let processes = Processes::default();
     block_on(processes.run(process, &Default::default())).unwrap();
 
-    let home = folders.home.as_ref().unwrap().display();
+    let home = folders.home.as_ref().unwrap();
+    let file = home
+        .join("Private Folder")
+        .join(format!("{TITLE} - 01.mkv"));
     tracing::warn!("GET https://cdn.streamy.to/v/plantedpath/a.ts?token=plantedtoken failed");
     tracing::warn!("curl: (6) Could not resolve host: api.sourceplace.to");
     tracing::warn!("curl: (7) Failed to connect to proxy.corp.lan port 1080");
     tracing::warn!("Authorization: Bearer plantedbearer");
-    tracing::warn!("cannot write '{home}/Private Folder/{TITLE} - 01.mkv': denied");
-    tracing::warn!(path = ?Path::new("/home/bob/secret-plan/a.mkv"), "a file stays");
+    tracing::warn!("cannot write '{}': denied", file.display());
+    tracing::warn!(path = ?Path::new(&full("/home/bob/secret-plan/a.mkv")), "a file stays");
     tracing::warn!(title = TITLE, "a download keeps its old name");
     tracing::warn!("no results for hidden longing");
     block_on(state.close());
@@ -141,7 +177,7 @@ const PRIVATE: [&str; 27] = [
     "hidden longing",
     "hidden+longing",
     "hunter22",
-    "pat:",
+    "proxyuser",
     "corp.lan",
     "envpass",
     "envuser",
@@ -175,7 +211,6 @@ fn private_variables(name: &str) -> Option<String> {
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn nothing_private_is_in_any_file_of_the_bundle() {
     let root = TempDir::new().unwrap();
@@ -204,8 +239,11 @@ fn nothing_private_is_in_any_file_of_the_bundle() {
         assert_eq!(names.iter().filter(|n| n.starts_with("logs/")).count(), 2);
 
         for (name, text) in &files {
+            // Windows writes a path with `\`, which `Debug` and JSON double.
+            let slashed = text.replace("\\\\", "/").replace('\\', "/");
             for private in PRIVATE {
-                assert!(!text.contains(private), "{private} in {name}: {text}");
+                let found = text.contains(private) || slashed.contains(private);
+                assert!(!found, "{private} in {name}: {text}");
             }
             // Titles stay only where the user left them: in the logs.
             if remove_titles || !name.starts_with("logs/") {
@@ -221,6 +259,7 @@ fn nothing_private_is_in_any_file_of_the_bundle() {
             .collect();
         // What helps with a report is still there.
         assert!(log.contains("starting a program"), "{log}");
+        assert!(log.contains("args=["), "{log}");
         assert!(log.contains("<query>"), "{log}");
         assert!(log.contains("https://<host>/v"), "{log}");
         assert_eq!(log.contains(TITLE), !remove_titles, "{log}");

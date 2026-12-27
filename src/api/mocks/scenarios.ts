@@ -46,6 +46,7 @@ import type { PlayerScene } from './player';
 import { backendsFixture } from './player';
 import { licencesFixture, settingsFixture } from './settings';
 import { systemCopiesFixture, type SetupScene } from './setup';
+import { appOfferFixture, type AppUpdateScene } from './updates';
 
 interface Scenario {
   answers?: Answers;
@@ -54,10 +55,11 @@ interface Scenario {
   engine?: EngineScene;
   setup?: SetupScene;
   storage?: StorageScene;
+  update?: AppUpdateScene;
 }
 
 /** What the start says about data that cannot be used. */
-export type StorageScene = Pick<Bootstrap, 'storage_error' | 'backup_date'>;
+export type StorageScene = Partial<Pick<Bootstrap, 'storage_error' | 'backup_date' | 'app_update'>>;
 
 /** The machine has what the engine needs and nothing else. */
 const { sh, sed, grep, curl } = systemCopiesFixture;
@@ -580,8 +582,49 @@ const engineScenarios = Object.fromEntries(
   Object.entries(engineScenes).map(([name, engine]) => [name, { engine }]),
 ) as Record<keyof typeof engineScenes, { engine: EngineScene }>;
 
+/** What is known of a newer Moonreel. */
+const updateScenarios = {
+  update: { update: { known: { offer: appOfferFixture } } },
+  /** A copy that cannot put it in its own place. */
+  'update-announce': { update: { known: { offer: { ...appOfferFixture, can_install: false } } } },
+  /** With nothing that says what is new. */
+  'update-bare': { update: { known: { offer: { ...appOfferFixture, changes: undefined } } } },
+  'update-busy': { update: { known: { offer: appOfferFixture }, busy: { downloads: 2, playing: 1 } } },
+  'update-loading': {
+    update: {
+      known: {
+        offer: appOfferFixture,
+        state: { kind: 'downloading', received: 64_000_000, total: 162_000_000 },
+      },
+    },
+  },
+  /** Something began while it was fetched. */
+  'update-installed': {
+    update: {
+      known: { offer: appOfferFixture, state: { kind: 'installed' } },
+      busy: { downloads: 1, playing: 0 },
+    },
+  },
+  'update-restarting': { update: { known: { offer: appOfferFixture, state: { kind: 'restarting' } } } },
+  'update-failed': {
+    update: {
+      known: {
+        offer: appOfferFixture,
+        state: { kind: 'failed', error: error('updates.app_install_failed', { reason: 'signature' }) },
+      },
+    },
+  },
+  'update-never': { update: { known: { checked_at: undefined, answered: false } } },
+  // After a start, before the first check of this run.
+  'update-not-yet': { update: { known: { answered: false } } },
+  'update-check-fails': { update: { check: fails(error('updates.app_check_failed', undefined, true)) } },
+  /** A build without a key. */
+  'update-off': { update: { known: { state: { kind: 'off' }, checked_at: undefined, answered: false } } },
+} satisfies Record<string, Scenario>;
+
 export const scenarios = {
   ...engineScenarios,
+  ...updateScenarios,
   worst: { answers: worst },
   modes: {
     engine: { status: { mode_scope: 'all' } },
@@ -703,6 +746,8 @@ export const scenarios = {
       app_start_fresh: fails(error('storage.io', undefined, true)),
     },
   },
+  /** The app stays, and nothing looks for a newer version of it. */
+  'database-unreadable': { storage: { storage_error: error('storage.io'), app_update: null } },
   'database-damaged': { storage: { storage_error: error('storage.corrupt'), backup_date: 1_790_000_000 } },
   'database-damaged-no-backup': { storage: { storage_error: error('storage.corrupt') } },
   'database-not-updated': {
@@ -832,6 +877,7 @@ export function scenario(names: readonly string[]): {
   engine: EngineScene;
   setup: SetupScene;
   storage: StorageScene;
+  update: AppUpdateScene;
 } {
   const chosen = names.map((name) => (scenarios as Record<string, Scenario>)[name] ?? {});
   return {
@@ -841,5 +887,6 @@ export function scenario(names: readonly string[]): {
     engine: mergedScenes(chosen.map((one) => one.engine ?? {})),
     setup: Object.assign({}, ...chosen.map((one) => one.setup)) as SetupScene,
     storage: Object.assign({}, ...chosen.map((one) => one.storage)) as StorageScene,
+    update: Object.assign({}, ...chosen.map((one) => one.update)) as AppUpdateScene,
   };
 }

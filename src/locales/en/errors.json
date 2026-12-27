@@ -213,10 +213,19 @@
       "body": "The downloaded ani-cli is no longer here. Download it again."
     },
     "app_check_failed": { "title": "Could not check", "body": "Could not check for app updates." },
-    "app_install_failed": { "title": "Update failed", "body": "The update could not be installed." },
+    "app_install_failed": {
+      "title": "Update failed",
+      "body": "The update could not be installed.",
+      "body_download": "The new version could not be downloaded.",
+      "body_signature": "The downloaded file is not one the project has signed.",
+      "body_not_writable": "Moonreel may not replace {{path}}.",
+      "body_replaced": "{{path}} has changed since Moonreel started. Restart Moonreel and try again.",
+      "body_disk": "The new version could not be saved. Check that there is enough free space."
+    },
+    "app_busy": { "title": "Moonreel is busy", "body": "Downloads or playback would stop." },
     "app_unsupported_install": {
       "title": "Updated elsewhere",
-      "body": "This copy of Moonreel is updated by your package manager."
+      "body": "This copy of Moonreel cannot update itself."
     }
   },
   "storage": {
@@ -247,6 +256,10 @@
     "export_in_own_folder": {
       "title": "Not saved",
       "body": "{{path}} is inside a folder that Moonreel uses for its own files. Choose another place."
+    },
+    "cannot_restart": {
+      "title": "Cannot restart",
+      "body": "Moonreel was moved or renamed since it started. Close it and start it again."
     },
     "internal": { "title": "Problem", "body": "Something went wrong inside Moonreel." }
   }

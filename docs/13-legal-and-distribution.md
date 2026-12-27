@@ -148,7 +148,7 @@ approved on 2026-12-26. None of it is shipped.
 
 - "Moonreel" was checked for clashes on GitHub, npm, crates.io, PyPI and the AUR
   ([D1](17-decisions.md)). **No trademark search was done.**
-- "AniList", "MyAnimeList", "Kitsu", "mpv", "VLC", "IINA", "Syncplay" and "Discord" are
+- "AniList", "MyAnimeList", "Kitsu", "mpv", "VLC", "IINA" and "Syncplay" are
   used as plain text only, to say what Moonreel connects to. No logos, no use in the app
   name or icon. AniList's naming rule and MyAnimeList's mark rule are in
   [08](08-metadata-and-trackers.md#terms-moonreel-must-respect).
@@ -212,7 +212,7 @@ nothing at run time depends on the repository except update checks.
 | Item | Effect of a takedown | Mitigation built in |
 |---|---|---|
 | Installed apps | Keep running | None needed |
-| App updates | Stop (endpoint 404) | Update check fails quietly; a second endpoint can be added in a release beforehand |
+| App updates | Stop (endpoint 404) | On the beta channel the update check fails quietly. On the stable channel the 404 cannot be told from "no release yet", so About goes on saying that Moonreel is up to date. A second endpoint can be added in a release beforehand |
 | Engine manifest | Stops, if it is only on GitHub | The compiled-in mirror list ([12](12-updates.md#the-manifest)); because the manifest is signed, any static host works |
 | Bridge files referenced by the manifest | URLs break | Each file entry takes several URLs; mirror the bridge files with the manifest |
 | Upstream script URLs | Unaffected (they point at ani-cli's repository) | If *upstream* is taken down, packs can point to any mirror; the checksum pins the content. The builder takes only upstream's addresses today, so its rule has to change first |
@@ -245,8 +245,7 @@ reporting.
 
 Every host Moonreel contacts, why, and what it learns besides the user's IP address.
 Settings → Privacy shows the same, in words where a host is not known to the app. It lists
-every allowed host, also for features still to come, and leaves out only Discord, for which
-Moonreel contacts nobody. Nothing else is ever contacted
+every allowed host, also for features still to come. Nothing else is ever contacted
 ([01](01-product-scope.md#anti-goals)); a test enforces the list
 ([15](15-testing.md#network-allow-list)).
 
@@ -261,8 +260,7 @@ Moonreel contacts nobody. Nothing else is ever contacted
 | `github.com`, `raw.githubusercontent.com`, `codeload.github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` (the last three are where GitHub redirects downloads) | Moonreel | App update check, engine manifest, pack files, tool downloads, and the newest ani-cli when the user looks for it ([12](12-updates.md#the-escape-hatch)) | That a copy of Moonreel checked for updates |
 | Other download hosts (from the signed manifest) | Moonreel | When the user installs a tool, and when a file of an engine pack cannot be had from GitHub. Packs are installed without a click unless automatic engine updates are off. Even then, a pinned pack is downloaded again when its files are missing or damaged, and a signed pack that replaces an untested one is downloaded | That a file was downloaded |
 | The mirror host, once one is compiled in | Moonreel | When the primary manifest location fails, and on every click that asks all locations: "Check now", the banner's button, "Install", and a pin taken away | Same as GitHub |
-| The user's browser → `anilist.co`, `github.com`, `myanimelist.net` | The browser | Tracker sign-in, when the user opens a show's page there, when they look at the changes of ani-cli on GitHub, and from the About page the source of their version, the form for a problem and the rules for it. On GitHub only pages of ani-cli's and of Moonreel's own repository are opened | Whatever the user enters there, and which page was opened |
-| Discord (local socket, no network from Moonreel) | Moonreel | Only when Discord presence is on | Title and episode being watched |
+| The user's browser → `anilist.co`, `github.com`, `myanimelist.net` | The browser | Tracker sign-in, when the user opens a show's page there, when they look at the changes of ani-cli on GitHub, when they open the page of a new version from its banner, its dialog or the About page, and from the About page the list of releases, the source of their version, the form for a problem and the rules for it. On GitHub only pages of ani-cli's and of Moonreel's own repository are opened | Whatever the user enters there, and which page was opened |
 
 GitHub sends release files from `release-assets.githubusercontent.com` and source archives from
 `codeload.github.com` (seen on 2026-12-27). `objects.githubusercontent.com` was not seen then, but GitHub

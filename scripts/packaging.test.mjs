@@ -19,7 +19,7 @@ const line = (text, start) => text.split('\n').find((one) => one.startsWith(star
 
 describe('the AUR packages', () => {
   it('are of the version of the app', () => {
-    const { version } = json('package.json');
+    const version = /^\[workspace\.package\]\nversion = "(.*)"$/m.exec(read('Cargo.toml'))[1];
 
     expect(line(source, 'pkgver=')).toBe(`pkgver=${version}`);
     expect(line(binary, 'pkgver=')).toBe(`pkgver=${version}`);

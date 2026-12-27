@@ -257,7 +257,9 @@ async fn a_small_file_is_fetched_within_its_limits() {
             "{path}: {found:?}"
         );
     }
-    for path in ["missing", "cut", "away"] {
+    let found = fetch("missing", 10).await;
+    assert!(matches!(found, Err(FetchError::NotFound)), "{found:?}");
+    for path in ["cut", "away"] {
         let found = fetch(path, 10).await;
         assert!(
             matches!(found, Err(FetchError::Unreachable(_))),

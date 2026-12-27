@@ -5,6 +5,9 @@
 # curl. Nothing is installed, and everything it writes is in the work folder, but for the image.
 #
 #   packaging/build-linux.sh <work folder> [<commit>]    the packages are left in <work folder>/out
+#
+# With MOONREEL_PUBLISH=1 they are to be published, and a build without the keys fails. No secret
+# gets in here: the AppImage is signed afterwards (docs/12-updates.md, Releasing the app).
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -53,5 +56,6 @@ podman run --rm --security-opt label=disable \
   --volume "$work/npm:/root/.npm" \
   --volume "$work/tools:/root/.cache/tauri" \
   --env CARGO_TARGET_DIR=/work/target \
+  --env MOONREEL_PUBLISH \
   --workdir /work/src \
   "$image" packaging/in-container.sh

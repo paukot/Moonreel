@@ -200,8 +200,9 @@ Fetches the engine manifest and verifies its signature; offers one verified down
 and chooses the active one by the rules in [12](12-updates.md#choosing-a-pack).
 It switches packs and tests a new one through a small trait the host wires to `engine`, so the
 two crates do not depend on each other; what both know of a pack is in `common`. Depends on:
-`storage`. The app's own updater is
-the Tauri updater plugin, wired in the host. Detail:
+`storage`. It also looks for a newer version of the app, keeps
+what is known of it and puts a new AppImage in the place of the running one. Fetching it and checking its
+signature is done in the host, with Tauri's updater plugin. Detail:
 [12-updates.md](12-updates.md).
 
 ### host (`src-tauri`, crate `moonreel-desktop`)
@@ -297,12 +298,19 @@ and stored as text.
   the window itself (`"create": false` in `tauri.conf.json`), because Tauri makes the
   windows of its configuration before the setup function runs. A database that cannot be
   opened does not stop the start: `app_bootstrap` carries the storage error.
-- **Shutdown order:** stop accepting commands → at the same time, pause downloads (or hand over
-  to tray mode), persist the playback position and stop the in-window player or tell a
+- **Shutdown order:** stop accepting commands → end the download of a new version, or wait for its
+  file to be written → at the same time, put running downloads back into the queue, persist the playback position and stop the in-window player or tell a
   controlled external player to quit, and end the installations of tools → flush storage → kill remaining subprocess groups.
   Each step has at most 10 seconds. From the last one on no program can be started, so
   nothing outlives the app. SIGTERM, SIGHUP and SIGINT run all of it. A crash, SIGKILL or the
   loss of the display server skips all of it.
+- **After the end**, once the windows are gone and the files are closed, comes what cannot be done
+  while the app runs: the files of "Delete all data" go, and Moonreel starts again where that was
+  asked for, after an update or a repaired database. It is started like a program of the user's,
+  from the AppImage it runs from or from its own file (`src-tauri/src/restart.rs`). Tauri's own
+  restart is not used: it starts whatever `APPIMAGE` names, which may be another program, hands on
+  the environment of the image, and never gets to this point. A Quit wins over a restart, and once
+  the app is ending no restart can be asked for any more.
   Launch-only players (VLC, Syncplay, custom command) are started detached and are not
   killed by it; Stop and a new play close them ([05](05-player.md#launch-only-back-ends-vlc-syncplay-custom)). Closing the window is not always a shutdown: with a controlled external player
   running the process stays alive without a window until the session ends
@@ -420,7 +428,11 @@ types.
 | `downloads_template_example(template)` | What a file would be called, or `app.setting_invalid` | 06 |
 | `trackers_accounts()` / `trackers_begin_login(tracker)` / `trackers_finish_login(tracker, payload)` / `trackers_logout(tracker)` | Accounts | 08 |
 | `trackers_sync_now(tracker?)` / `trackers_conflicts()` / `trackers_resolve_conflict(id, choice)` | Sync | 08 |
-| `updates_check_app()` / `updates_install_app()` | App updater | 12 |
+| `updates_check_app()` | Look for a newer Moonreel now. Answers an `AppUpdate`: the state, the offer and when it was last asked. A build without a key answers with the state `off` | 12 |
+| `updates_install_app(confirmed)` | Begin to install the offered version. At its end Moonreel starts again, or the state is `installed` when that would stop something the user has not agreed to. Without `confirmed` it answers `updates.app_busy` while a download or playback would stop. How far it is comes as `updates/app` | 12 |
+| `updates_restart_app(confirmed)` | Start again into the installed version. `confirmed` is as above | 12 |
+| `updates_cancel_app()` | End the download of it | 12 |
+| `updates_skip_app(version)` | "Skip this version" | 12 |
 
 ### Events
 
@@ -441,7 +453,8 @@ types.
 | `moonreel://trackers/status` | `{ tracker, state, pending, last_error? }` | Sync starts, ends, fails |
 | `moonreel://trackers/conflict` | `Conflict` | A conflict needs the user |
 | `moonreel://setup/progress` | `{ tool, phase, received, total, error }`, with `phase` `preparing`, `downloading`, `unpacking`, `testing`, and at the end `done`, `failed` or `cancelled`. `error` only with `failed` | An installation goes on or ends |
-| `moonreel://updates/available` | `{ kind: "engine", pack, version }` or `{ kind: "app", version }` | A newer app exists, or a newer pack that waits for a click |
+| `moonreel://updates/app` | `AppUpdate` | Something else is known of a newer Moonreel or of its installation. A page that comes later finds it in `app_bootstrap` |
+| `moonreel://updates/available` | `{ kind: "engine", pack, version }` | A newer pack waits for a click |
 | `moonreel://updates/messages` | `ProjectMessage[]`: every message that counts now | A new signed list changes them |
 | `moonreel://input/mode` | `"pointer" \| "keyboard" \| "controller"` | The host's view of the input mode changes. The page tells pointer and keyboard apart by itself ([14](14-i18n-and-accessibility.md#input-modes)) |
 | `moonreel://input/gamepad` | `{ button \| axis, value }` | Gamepad input read by the host |

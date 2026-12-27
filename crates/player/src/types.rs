@@ -169,6 +169,13 @@ impl PlayerSnapshot {
         // An error in a session that goes on is a player that cannot be reached any more.
         !is_over && (self.capabilities.control || self.error.is_some())
     }
+
+    /// Whether the end of the app cuts the session off, also while its first episode is being
+    /// opened. A player that was only launched goes on.
+    pub fn ends_with_the_app(&self) -> bool {
+        matches!(self.state, PlayerState::Resolving | PlayerState::Loading)
+            || self.outlives_the_window()
+    }
 }
 
 /// A back end of this build, and whether it could play here.

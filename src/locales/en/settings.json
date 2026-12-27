@@ -286,7 +286,7 @@
     },
     "browser": {
       "host": "Your browser",
-      "when": "When you open a show’s page there, sign in, or look at the changes of ani-cli",
+      "when": "When you open a show’s page there, sign in, look at the changes of ani-cli, or open the page of a new version or another of Moonreel’s own pages",
       "learns": "Which page, and what you enter there"
     },
     "clear": {
@@ -471,6 +471,25 @@
     "source": "Source for this version",
     "source_code": "Source code",
     "whats_new": "What's new",
+    "updates": {
+      "title": "Updates",
+      "current": "Moonreel is up to date.",
+      "checked": "Last checked {{when}}",
+      "never": "Not checked yet",
+      "check": "Check now",
+      "skipped": "You skipped this version.",
+      "system": "Update it the way you installed it.",
+      "portable": "Download the new version and replace the files in this folder.",
+      "auto": "Check for new versions automatically",
+      "channel": {
+        "label": "Versions to look for",
+        "stable": "Releases",
+        "beta": "Also test versions"
+      },
+      "off": "This build does not check for new versions of Moonreel.",
+      "unreadable": "Moonreel cannot look for new versions while its data cannot be read.",
+      "releases": "Open releases"
+    },
     "third_party": {
       "title": "Third-party licences",
       "show_one": "{{count}} component",

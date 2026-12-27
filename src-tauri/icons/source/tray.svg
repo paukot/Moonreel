@@ -2,7 +2,8 @@
   <!-- One colour and no ground, for a menu bar that colours the icon itself. -->
   <mask id="moon">
       <circle cx="512" cy="512" r="320" fill="white"/>
-      <circle cx="640" cy="420" r="260" fill="black"/>
+      <circle cx="600" cy="370" r="290" fill="black"/>
+      <path d="M-92 40C-104 -56 -78 -112 -46 -140C-78 -162 -84 -208 -70 -290L-28 -254Q0 -261 28 -254L70 -290C84 -208 78 -162 46 -140C78 -112 104 -56 92 40Z" fill="white" transform="translate(590 690) scale(1.5)"/>
   </mask>
   <rect width="1024" height="1024" fill="#FFFFFF" mask="url(#moon)"/>
 </svg>

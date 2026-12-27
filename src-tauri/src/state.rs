@@ -35,6 +35,7 @@ use crate::overrides::Overrides;
 use crate::player;
 use crate::setup;
 use crate::tray::Tray;
+use crate::updater::Updater;
 use crate::updates::PackUpdates;
 
 /// A database or a player that hangs must not keep the app, and the programs it started, alive.
@@ -51,6 +52,8 @@ pub struct AppState {
     services: Result<Services, CommandError>,
     /// None without a database, and before `start_catalog`.
     listings: Option<Listings>,
+    /// None without a database, and before `start_updater`.
+    updater: Option<Updater>,
     /// None without a database, and before `start_history`.
     history: Option<Arc<AnicliHistory>>,
     background: Mutex<Background>,
@@ -62,6 +65,7 @@ pub struct AppState {
     /// Whether the notice of the first run has been accepted.
     accepted: watch::Sender<bool>,
     replacing: AtomicBool,
+    end: End,
 }
 
 /// What needs the database.
@@ -130,6 +134,7 @@ impl AppState {
             processes: Processes::default(),
             services: Err(EngineError::NoPack.into()),
             listings: None,
+            updater: None,
             history: None,
             background: Mutex::default(),
             tray: Tray::default(),
@@ -137,6 +142,7 @@ impl AppState {
             page_listens: watch::Sender::new(false),
             accepted: watch::Sender::new(accepted),
             replacing: AtomicBool::new(false),
+            end: End::default(),
         };
         state.apply_settings().await;
         state
@@ -152,6 +158,14 @@ impl AppState {
                 &self.version,
                 overrides,
             ));
+        }
+    }
+
+    /// The updates of the app itself need the database and the settings, and nothing else: a
+    /// newer version may be what mends the rest.
+    pub fn start_updater(&mut self, overrides: &Overrides) {
+        if let Storage::Open { settings, .. } = &self.storage {
+            self.updater = Some(Updater::new(settings.clone(), &self.version, overrides));
         }
     }
 
@@ -351,6 +365,16 @@ impl AppState {
         Ok(&self.running()?.updates.service)
     }
 
+    /// The updates of the app itself.
+    pub fn updater(&self) -> Result<&Updater, CommandError> {
+        match &self.updater {
+            Some(updater) => Ok(updater),
+            None => Err(self
+                .storage_error()
+                .unwrap_or_else(|| CommandError::internal("the updater has not started"))),
+        }
+    }
+
     /// The messages of the project. None without an engine.
     pub fn messages(&self) -> Vec<Message> {
         self.updates()
@@ -467,6 +491,10 @@ impl AppState {
         self.replacing.store(false, Ordering::SeqCst);
     }
 
+    pub fn end(&self) -> &End {
+        &self.end
+    }
+
     pub fn database(&self) -> Result<&Database, CommandError> {
         match &self.storage {
             Storage::Open { database, .. } => Ok(database),
@@ -488,6 +516,10 @@ impl AppState {
         if let Some(listings) = &self.listings {
             listings.set_proxy(&self.version, &settings.proxy);
         }
+        if let Some(updater) = &self.updater {
+            updater.set_proxy(&self.version, &settings.proxy);
+            updater.service.settings_changed();
+        }
         if let Ok(services) = self.running() {
             services.engine.set_proxy(settings.proxy.clone());
             let paths = engine::user_paths(&settings);
@@ -503,6 +535,10 @@ impl AppState {
 
     /// The shutdown order of docs/03-architecture.md.
     pub async fn close(&self) {
+        self.end.begin();
+        if let Some(updater) = &self.updater {
+            in_time("the new version", updater.service.close()).await;
+        }
         if let Ok(services) = self.running() {
             tokio::join!(
                 in_time("the player", services.player.close()),
@@ -516,6 +552,53 @@ impl AppState {
         in_time("the programs", self.processes.shutdown()).await;
         tracing::info!("Moonreel stopped");
         self.logging.stop();
+    }
+}
+
+/// Whether the app is ending, and whether it starts again then.
+#[derive(Debug, Default)]
+pub struct End(Mutex<Ending>);
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Ending {
+    #[default]
+    No,
+    ForGood,
+    ToStartAgain,
+}
+
+impl End {
+    /// Also when it was about to start again.
+    pub fn quit(&self) {
+        *self.lock() = Ending::ForGood;
+    }
+
+    /// False when it is ending already.
+    pub fn restart(&self) -> bool {
+        self.go_from_no_to(Ending::ToStartAgain)
+    }
+
+    /// The end has come, whoever wanted it. Too late for a restart from here on.
+    pub fn begin(&self) {
+        self.go_from_no_to(Ending::ForGood);
+    }
+
+    pub fn starts_again(&self) -> bool {
+        *self.lock() == Ending::ToStartAgain
+    }
+
+    fn go_from_no_to(&self, ending: Ending) -> bool {
+        let mut now = self.lock();
+        let goes = *now == Ending::No;
+        if goes {
+            *now = ending;
+        }
+        goes
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Ending> {
+        // A panic while it was held leaves nothing half done.
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

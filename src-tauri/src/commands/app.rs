@@ -9,7 +9,7 @@ use moonreel_common::install_kind::InstallKind;
 use moonreel_engine::EngineStatus;
 use moonreel_storage::settings::{LogLevel, Settings};
 use moonreel_storage::{newest_backup, restore_backup, start_fresh, write_replacing};
-use moonreel_updates::Message;
+use moonreel_updates::{AppUpdate, Message};
 use serde::Serialize;
 use serde_json::json;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
@@ -50,6 +50,8 @@ pub struct Bootstrap {
     banner: Option<HealthBanner>,
     /// What the project has to say to this version of the app.
     messages: Vec<Message>,
+    /// Null without a database.
+    app_update: Option<AppUpdate>,
     setup: SetupRecord,
     /// Set when the data cannot be read, or can be read but not changed.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -74,6 +76,7 @@ pub fn bootstrap(state: &AppState) -> Bootstrap {
             .ok()
             .and_then(|engine| health_banner(*engine.banner().borrow())),
         messages: state.messages(),
+        app_update: state.updater().ok().map(|updater| updater.service.status()),
         setup: setup::record(state),
         storage_error: state.storage_error(),
         backup_date: state
@@ -145,7 +148,7 @@ pub async fn app_show_window(app: AppHandle) -> Result<(), CommandError> {
 #[tauri::command]
 pub async fn app_quit(app: AppHandle) -> Result<(), CommandError> {
     guarded(async {
-        app.exit(0);
+        lifecycle::quit(&app);
         Ok(())
     })
     .await
@@ -178,7 +181,7 @@ pub async fn app_reset(
             ResetScope::MetadataCache => reset::clear_metadata(&state).await,
             ResetScope::Everything => {
                 reset::ask_to_delete_everything(&state, &folders).await?;
-                app.exit(0);
+                lifecycle::quit(&app);
                 Ok(())
             }
         }
@@ -209,8 +212,9 @@ pub async fn app_restore_backup(
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     guarded(async {
+        lifecycle::check_restart(&app)?;
         reset::replace_damaged(&state, restore_backup).await?;
-        app.request_restart();
+        lifecycle::restart(&app);
         Ok(())
     })
     .await
@@ -223,8 +227,9 @@ pub async fn app_start_fresh(
     state: State<'_, AppState>,
 ) -> Result<(), CommandError> {
     guarded(async {
+        lifecycle::check_restart(&app)?;
         reset::replace_damaged(&state, start_fresh).await?;
-        app.request_restart();
+        lifecycle::restart(&app);
         Ok(())
     })
     .await

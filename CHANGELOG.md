@@ -109,5 +109,8 @@ needs mpv. VLC works too, with fewer controls.
 - If Moonreel's data is damaged, it offers the newest backup or an empty start, and keeps the
   damaged file.
 - The About page shows the version, what is new, and the licences of everything Moonreel is made of.
+- A finished package can tell when there is a newer Moonreel. The AppImage installs it on a click,
+  the other packages show where to get it. Nothing has been published yet, and a version you build
+  yourself does not look for one.
 - Ctrl+1 opens Home, Ctrl+2 Search, Ctrl+3 the Watchlist, Ctrl+4 Downloads and Ctrl+5 History.
   Ctrl+Tab goes through the lists of the Watchlist, and F11 switches full screen.

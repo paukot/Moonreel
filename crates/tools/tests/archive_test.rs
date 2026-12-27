@@ -4,7 +4,6 @@
 
 use std::fs;
 use std::io::{Seek, Write};
-use std::path::Path;
 
 use flate2::Compression;
 use flate2::write::GzEncoder;
@@ -405,11 +404,13 @@ fn it_stops_when_it_is_cancelled() {
 }
 
 #[test]
-fn a_folder_that_is_gone_is_the_fault_of_the_disk() {
+fn a_folder_that_cannot_be_made_is_the_fault_of_the_disk() {
     let mut archive = tempfile::tempfile().unwrap();
     archive.write_all(&zip(&[file("tool", "x")])).unwrap();
     archive.rewind().unwrap();
-    let missing = Path::new("/nowhere/at/all");
-    let result = unpack(archive, &NONE, missing, &CancellationToken::new());
+    // No system takes a name this long.
+    let folder = tempfile::tempdir().unwrap();
+    let too_long = folder.path().join("x".repeat(300));
+    let result = unpack(archive, &NONE, &too_long, &CancellationToken::new());
     assert!(matches!(result, Err(UnpackError::Io(_))), "{result:?}");
 }

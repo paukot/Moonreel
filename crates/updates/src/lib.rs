@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The signed engine manifest, verified downloads and the choice between engine packs
-//! (docs/12-updates.md).
+//! (docs/12-updates.md), and whether there is a newer version of the app itself.
 
+mod app;
 pub mod download;
 mod error;
 pub mod fetch;
+mod image;
 #[cfg(test)]
 mod key_file;
 mod manifest;
@@ -19,7 +21,12 @@ pub mod testing;
 mod verify;
 mod version;
 
+pub use app::{
+    AppChangeKind, AppChanges, AppChangesSection, AppInstall, AppOffer, AppPlaces, AppUpdate,
+    AppUpdateState, AppUpdates, AppUpdatesParts,
+};
 pub use error::UpdatesError;
+pub use image::{AppInstallError, RunningImage};
 pub use manifest::{
     AppRange, Archive, BridgeEntry, EntryState, Manifest, Message, MessageLevel, PackEntry,
     Program, ToolEntry, read_time,

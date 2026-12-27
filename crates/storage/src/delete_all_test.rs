@@ -575,9 +575,12 @@ fn a_run_for_testing_deletes_its_own_folder_and_no_other() {
         data("moonreel.db"),
         format!("home/.cache/{ID}/{}", picture()),
         format!("home/.config/{ID}/.window-state.json"),
-        "run/moonreel".to_owned(),
     ] {
         assert!(computer.there(&kept), "{kept} is gone");
+    }
+    // Only Unix has a folder of sockets.
+    if cfg!(unix) {
+        assert!(computer.there("run/moonreel"), "the sockets are gone");
     }
     computer.untouched();
 }

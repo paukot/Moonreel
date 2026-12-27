@@ -40,6 +40,8 @@
   "engine.untested.stopped": "{{step}} is one of engine.steps, {{reason}} the heading of an error message.",
   "engine.packs.use_name": "Read by screen readers. {{pack}} is the name of a package, such as 5.2.4-a-1. The same for the other names of packages.",
   "engine.untested.explain": "The words in <strong> are bold. The name ani-cli and the command stay as they are.",
+  "notices.app_update.failed": "{{reason}} is a whole sentence, the text of an error message.",
+  "notices.app_update.progress": "Name of the progress bar, for screen readers.",
   "notices.untested.chip": "In the top bar while an unchecked engine is in use. Keep it short.",
   "common.whats_new.release": "Heading of one version in \"What's new\". {{version}} is a number such as 1.2.0, {{date}} a day written out.",
   "settings.about.third_party.package": "A piece of software and its version, both names that are never translated.",

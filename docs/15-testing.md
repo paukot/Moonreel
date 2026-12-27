@@ -249,6 +249,8 @@ download tools, catalog and trackers pointed at a local mock server.
 | `MOONREEL_E2E_PACK` | The folder of a made-up engine pack |
 | `MOONREEL_E2E_ANILIST` | `127.0.0.1:<port>` of a mock AniList, which is asked for AniSkip's paths as well, read only when `MOONREEL_E2E_DATA_DIR` is set too. Without both an `e2e` build asks neither |
 | `MOONREEL_E2E_MANIFEST` and `MOONREEL_E2E_MANIFEST_KEY` | `127.0.0.1:<port>` of a server with a signed list at `/engine-manifest.signed`, and the public key of the throwaway pair that signed it. Read only when `MOONREEL_E2E_DATA_DIR` is set too. Without all three an `e2e` build trusts no list and asks for none. It never uses the keys of a normal build. The newest ani-cli of [the escape hatch](12-updates.md#the-escape-hatch) comes from the same server, at `/pystardust/ani-cli/master/ani-cli`: an `e2e` build never fetches the real script. The files of tools come from that server alone too: its list has to name addresses there, and any other host is refused |
+| `MOONREEL_E2E_UPDATE` and `MOONREEL_E2E_UPDATE_KEY` | `127.0.0.1:<port>` of a server with the lists of versions at `/stable.json` and `/beta.json`, and the public key of a throwaway pair in the form of `tauri signer`. Read only when `MOONREEL_E2E_DATA_DIR` is set too. Without all three an `e2e` build looks for no new version of itself, whatever `tauri.conf.json` says |
+| `MOONREEL_E2E_APPIMAGE` | The file that a new version takes the place of, and that is started then. Read only beside the two above. Without it an `e2e` build only announces |
 | `MOONREEL_E2E_SEARCH_PATH` | Where programs are looked for in the place of `PATH`. The host's own tests give a folder with what the engine runs and no player, so that none of the machine's is found or started |
 | `MOONREEL_FORCE_FALLBACK` | `1` runs every pack in fallback mode, for this run only: nothing of it is stored. Read in debug builds too, so that `npm run tauri dev` can try that mode while the bridge still fits |
 
@@ -266,6 +268,17 @@ stopped, together with a mock AniList that answers the query of the show page an
 intro from 0:10 to 0:40 in every episode.
 `renamed-function` fails the bridge's self-test and can search in fallback mode. Any other
 folder of `engine/fixtures/fake-ani-cli/` gives a pack with that script.
+
+`node scripts/e2e-update.mjs <old program> <new program> <folder>` lets a built app update itself, on
+Linux and off the screen: its head has the two build commands. With a key pair, lists and a server of
+its own it checks that a file with another key, an old genuine version under a new number and a file
+at a foreign address are refused; that the new version takes the old one's place, starts once and goes on
+with a download; that a download which begins meanwhile puts the restart off until [Restart now]; that a
+Quit while the file is written ends the app for good, with the new version in its place; and that
+"Restore backup" starts the app again, and changes nothing once the program was renamed. The programs are plain ones with the
+mark of an AppImage, so the mount of a real one and its environment are only tried with packages.
+`scripts/e2e-driver.mjs`, which it uses, knows nothing of updates: it starts an app in a window system
+of its own without a network, and presses and reads through `WebKitWebDriver`.
 
 
 | Flow | Asserts |
@@ -289,7 +302,9 @@ the list in `crates/common`, and asserts that Moonreel's HTTP client refuses any
 that come from the signed manifest are not in that list: a client made for one download allows them
 besides, and only that one. The client is the only
 way Rust code makes requests (a clippy lint bans direct use of the HTTP library outside
-`crates/common`). Requests made by ani-cli, players and download tools are outside this
+`crates/common`), but for one: Tauri's updater plugin fetches a new version of the app with a client
+of its own. It gets the same rules for redirects, time limits and the proxy, and the host looks at
+the first address itself. A test refuses both a foreign address and a redirect to one. Requests made by ani-cli, players and download tools are outside this
 check by nature; they go where the script and the stream point.
 
 A frontend test holds the table of Settings → Privacy to the same two lists, read from the
@@ -318,10 +333,12 @@ Public GitHub Actions, on every push to `dev` or `main` and on pull requests:
 | `rust` | Linux, Windows, macOS | `cargo nextest run --workspace --all-features --locked` including the shell-fixture runs; `cargo nextest run -p moonreel-desktop --locked` without features |
 | `frontend` | Linux | Vitest |
 | `e2e` | Linux, Windows | Build with fakes, run the flows |
-| `bundle` (tags only) | Linux, Windows, macOS | Packages, updater artifacts, checksums, draft release |
 
-No job has network access to anything but package registries and GitHub; none holds the
-manifest key.
+A tag starts another workflow, which builds the packages, signs the AppImage for the updater and makes a
+draft release ([12](12-updates.md#releasing-the-app)). It cannot be tried without a tag.
+
+No job has network access to anything but package registries, GitHub and, for the build image, what
+`packaging/Containerfile` names; none holds the manifest key.
 
 ## Performance checks
 
@@ -384,8 +401,6 @@ Record the result in the release issue.
 - [ ] Self-test passes in bridge mode; forced fallback mode (`MOONREEL_FORCE_FALLBACK=1` in a debug build) also plays
 - [ ] A test manifest with a newer pack installs automatically
 - [ ] Escape hatch: dialog texts, fetch, sanity checks, activation, removal
-- [ ] App update from the previous version through the in-app updater (not on `system`
-      or portable kinds, which must show the announce-only banner)
 
 **Input and accessibility**
 
@@ -400,3 +415,11 @@ Record the result in the release issue.
 - [ ] Added as a non-Steam game; starts in controller mode at 1280×800 in Gaming Mode
 - [ ] Playback and downloads work in Gaming Mode; tokens file fallback notice appears
 - [ ] Desktop Mode: tracker sign-in through the browser returns to the app
+
+**After publishing**
+
+The app finds no draft, so this is tried with the published release
+([12, Releasing the app](12-updates.md#releasing-the-app), step 4).
+
+- [ ] App update from the previous version through the in-app updater (not on `system`
+      or portable kinds, which must show the announce-only banner)

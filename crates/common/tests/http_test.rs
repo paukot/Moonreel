@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use moonreel_common::http::{ALLOWED_HOSTS, HttpClient, HttpError, browser_link};
+use moonreel_common::http::{ALLOWED_HOSTS, ClientBuilder, HttpClient, HttpError, browser_link};
 use wiremock::matchers::{header, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -91,6 +91,54 @@ async fn a_redirect_is_followed_only_to_an_allowed_host() {
         matches!(&error, HttpError::NotAllowed(target) if target == "https://example.com"),
         "{error}"
     );
+}
+
+/// A library that builds its own client gets the rules of ours.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the builder of a library is what the rules are for"
+)]
+#[tokio::test]
+async fn a_client_built_elsewhere_follows_the_same_rules() {
+    let server = MockServer::start().await;
+    for (from, to) in [
+        ("/inside", "/end"),
+        ("/outside", "https://example.com/end"),
+        ("/plain", "http://github.com/end"),
+    ] {
+        Mock::given(path(from))
+            .respond_with(ResponseTemplate::new(302).insert_header("location", to))
+            .mount(&server)
+            .await;
+    }
+    Mock::given(path("/end"))
+        .and(header("user-agent", "Moonreel/test"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&server)
+        .await;
+    let ours = HttpClient::for_tests(&server.address().to_string()).unwrap();
+    let theirs = ours
+        .rules_for(ClientBuilder::new().user_agent("another"))
+        .build()
+        .unwrap();
+    let get = |name: &str| theirs.get(format!("{}/{name}", server.uri())).send();
+
+    assert_eq!(get("inside").await.unwrap().status(), 200);
+    for (name, refused) in [
+        ("outside", "https://example.com"),
+        ("plain", "http://github.com"),
+    ] {
+        let error = HttpError::from(get(name).await.unwrap_err());
+        assert!(
+            matches!(&error, HttpError::NotAllowed(target) if target == refused),
+            "{error}"
+        );
+    }
+
+    assert!(ours.allows("https://github.com/x"));
+    assert!(!ours.allows("http://github.com/x"));
+    assert!(!ours.allows("https://example.com/x"));
+    assert!(!ours.allows("no address"));
 }
 
 #[test]
@@ -202,6 +250,9 @@ fn the_browser_gets_every_address_that_a_page_passes() {
         // About: the source of a build that is not published, and of one that is.
         repository.to_owned(),
         format!("{repository}/tree/v1.0.0"),
+        // About: all versions, and the page of a newer one.
+        format!("{repository}/releases"),
+        format!("{repository}/releases/tag/v1.0.0-beta.1"),
         // About: the two buttons for reports.
         format!("{repository}/issues/new/choose"),
         format!(

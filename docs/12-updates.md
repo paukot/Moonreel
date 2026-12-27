@@ -15,28 +15,16 @@ The repository is <https://github.com/paukot/Moonreel>.
 
 ## The app
 
-Tauri's updater plugin (facts from Tauri 2's documentation, read 2026-12-25).
+Moonreel looks for a new version with its own HTTP client, the same way for every install kind.
+Only an installation uses Tauri's updater plugin.
 
-**Configuration**
-
-```json
-{
-  "bundle": { "createUpdaterArtifacts": true },
-  "plugins": {
-    "updater": {
-      "pubkey": "<contents of the updater public key>",
-      "endpoints": ["https://github.com/paukot/Moonreel/releases/latest/download/latest.json"]
-    }
-  }
-}
-```
-
-The endpoint serves a static JSON file produced by the release build:
+**The list.** Each release has a `latest.json`:
 
 ```json
 {
   "version": "1.2.0",
   "notes": "…",
+  "changes": { "version": "1.2.0", "date": "2027-03-01", "intro": [], "sections": [{ "kind": "new", "points": ["…"] }] },
   "pub_date": "2027-03-01T12:00:00Z",
   "platforms": {
     "linux-x86_64":   { "signature": "<.sig contents>", "url": "https://github.com/paukot/Moonreel/releases/download/v1.2.0/Moonreel_1.2.0_amd64.AppImage" },
@@ -47,38 +35,91 @@ The endpoint serves a static JSON file produced by the release build:
 }
 ```
 
+**It is not signed**, only the files it names are. So nothing it says is believed further than it
+is checked: at most 256 KB, 30 s in all, a version that `semver` reads, and `changes` only when the
+page can show it (a real day, the three kinds of section, at most 60 texts of 500 characters).
+Changes that do not pass are left out and the version is still offered. No address of the list is
+ever opened: the page of a release is put together from the checked version.
+
 **Channels.** GitHub's "latest release" skips pre-releases, so:
 
-| Channel | Endpoint | Used by |
+| Channel | Address | Used by |
 |---|---|---|
 | `stable` | `…/releases/latest/download/latest.json` | 1.0 and later, by default |
-| `beta` | `https://raw.githubusercontent.com/paukot/Moonreel/release-channels/beta.json` (a file on a branch, rewritten by the release job for every pre-release and release) | All builds before 1.0; opt-in afterwards (`updates.channel`) |
+| `beta` | `https://raw.githubusercontent.com/paukot/Moonreel/release-channels/beta.json` (a file on a branch) | All builds before 1.0; opt-in afterwards (`updates.channel`) |
 
-The channel endpoint is chosen at run time through the updater's builder; the config file
-holds the stable one.
+Both addresses are in `crates/updates/src/app.rs`. Choosing another channel asks its list at once,
+also with the automatic check off, and again after an hour until it has answered; during an
+installation, once that is over. What was offered in the other channel and the time of its last
+check go. A 404 from `stable` is an answer: there is no release yet, only test versions.
+
+**The key.** `plugins.updater.pubkey` in `src-tauri/tauri.conf.json` is the public key that every
+new version has to be signed with, as `tauri signer generate` writes it. While it is empty, a build
+looks for no new version: it asks nobody, shows no banner, and About says so. With
+`MOONREEL_PUBLISH=1` a build without the key fails.
 
 **Behaviour**
 
-1. Check 30 s after start and then every 24 h while open, if `updates.app_auto_check` is
-   on. "Check now" in Settings → About always works.
+1. Check 30 s after start and then every 24 h by the wall clock while open, if
+   `updates.app_auto_check` is on. A check that failed is made again an hour later and shows
+   nothing. "Check now" in Settings → About always works. About says "Moonreel is up to date" only
+   after an answer of this channel in this run, and otherwise only when it last asked. Nobody is
+   asked before the notice of the first run is accepted. It also works with data that can only be
+   read, such as that of a newer Moonreel. Without any data nobody is asked, and About says that.
 2. A newer version raises the banner "Moonreel 1.2.0 is available" with
-   [Install and restart] and a "What's new" link. The link opens a dialog with the
-   release notes and the buttons [Install and restart], [Skip this version] and [Later].
-3. Installing downloads the artifact, verifies its signature against the public key, and
-   replaces the app. It never happens without a click, and never while a download job is
-   in an active state unless the user confirms ("2 downloads will pause and resume after
-   the restart").
-4. Install kinds that cannot self-update (`system`, `portable`;
-   [11](11-platforms-and-packaging.md#install-kinds)) get the same banner with
-   [Open download page] and the "What's new" link; the dialog offers [Open download
-   page], [Skip this version] and [Later].
+   [Install and restart] and "What's new in 1.2.0". The latter opens a dialog with the
+   release notes and the buttons [Later], [Skip this version] and [Install and restart]; it is
+   left out when the list has no notes that can be shown. "Later" and a dismissal hold until the
+   next start or a newer version. A skipped version is offered on About only. The same banner
+   shows the download, with [Cancel], and why an installation failed. That reason stays until the
+   user asks for new versions or a check finds another one.
+3. An installation never begins without a click. When a download runs or something plays, the
+   page asks first: both stop, and the downloads go on after the restart. They are not paused,
+   because a pause is stored and would hold them after the restart too. The restart stops only
+   what the user has agreed to. When something of another kind began during the download, the new
+   version is put in its place all the same, and the banner and About say "Moonreel 1.2.0 is
+   installed and runs from the next start on." with [Restart now], which asks in the same way.
+   Until then no other version is looked for or offered, and a Quit just ends the app.
+4. Copies that cannot replace themselves ([11](11-platforms-and-packaging.md#install-kinds)) get
+   the same banner with [Open download page], and so does the dialog. A `system` copy is told to
+   update it the way it was installed. No command is named: Moonreel cannot tell a `.deb` from the
+   AUR or a source build, and none of the package managers has a repository of Moonreel's.
 5. Downgrades are never offered.
 6. The data schema may migrate on first start of the new version
    ([07](07-data-and-storage.md#migrations)); a backup is taken first.
 
-**Release notes** shown in the app come from the `notes` field, written in plain
-language for users, in English. Translated notes are out of scope for 1.0. The release script
-fills the field, and the text of the GitHub release, with the version's entry in the changelog.
+**Installing an AppImage.** Whatever is not certain ends it, and the old version stays.
+
+1. Before anything is fetched: the file may be replaced, and it is the one that runs. The variable
+   `APPIMAGE` alone does not prove that, because every program that an AppImage starts inherits it.
+   So the system has to say that `$APPDIR` is a FUSE mount named after that file, and the file has to
+   be the same one (device and inode) as at the start. An image that was unpacked to run, for want
+   of FUSE, is not mounted and only announces. A file that may not be replaced is a failed
+   installation with its reason and [Open download page].
+2. Tauri's updater plugin gets the list that the check has read (`restore_update`), so it asks for
+   none itself. The address of the file has to be on the allow-list, and so has every redirect.
+   The file is kept in memory, at most 512 MB.
+3. It has to be signed with the key of this build **for just this version**: the version stands in
+   the signed comment of the signature. The list is not signed, and could otherwise offer an old
+   genuine file as a new version. `tauri signer sign` writes the version only with
+   `--app-version`; a signature without one is refused.
+4. The new file has to be an AppImage. It is written beside the old one and takes its place in one
+   step, with the same permissions; a symbolic link stays one. An interruption at any time leaves a
+   program that starts. Until it is whole the new file has a fixed name,
+   `.<name of the AppImage>.moonreel-new`: what an interruption left there is removed at the next start
+   and before the next write, and no other file of the folder is touched. When a second Moonreel has
+   taken that name meanwhile, nothing is put in place: only the file that was written may be. The plugin's own installation is not used: it moves the old file away
+   first, and runs a package manager as root for a `.deb` or `.rpm`.
+5. Moonreel ends the ordinary way and starts again ([03](03-architecture.md#process-and-threading-model)),
+   unless that has to wait (3 above). A Quit during step 4 lets the file be written and is not
+   followed by a start: the user wants the app gone.
+
+Until step 4 it can be cancelled. The Windows installer and the macOS app get their own way with
+their packages; until then they announce.
+
+**Release notes** shown in the app come from the `changes` field, which is the version's entry in
+the changelog as `scripts/changelog.mjs` reads it, in English. Translated notes are out of scope
+for 1.0. `notes` has the same as plain text, for others who read the format.
 
 ### Changelog
 
@@ -467,7 +508,7 @@ Covered in [11](11-platforms-and-packaging.md#managed-installs). Update rules:
 
 | Key | Signs | Lives | If lost | If leaked |
 |---|---|---|---|---|
-| Updater key (Tauri) | App update artifacts | Private half and its password as secrets of a protected CI environment that only the release job uses (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`), plus an offline backup | Existing installs can no longer update in-app; users must download by hand once | Attacker still needs to serve a file from the release URL; rotate by releasing a build with a new public key through the old one |
+| Updater key (Tauri) | App update artifacts | Private half and its password as secrets of the protected CI environment `release` (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`), which only the job `sign` uses: it builds nothing. Plus an offline backup | Existing installs can no longer update in-app; users must download by hand once | Attacker still needs to serve a file from the release URL; rotate by releasing a build with a new public key through the old one |
 | Engine manifest key | `engine-manifest.signed` | **Only** offline with the maintainer, and in a backup; never in CI | Sign with the spare key, which is in every app | Sign a list with the spare key, which ends the leaked one wherever that list arrives; ship an app release in which the spare key is the current one, beside a new spare |
 | Spare manifest key | Nothing until needed | Offline only, apart from the other | Put a new spare into the next app release | The same, soon: a list signed with it would end the current key |
 
@@ -483,17 +524,54 @@ user's machine. Signing it is a deliberate act after the maintainer's own live c
 
 ### Releasing the app
 
-1. Version bump and [changelog](#changelog) on `dev`, then merge into `main` (`git merge --no-ff dev`), so
-   that `main` has one commit for each version.
-2. Write the `sequence` of the published engine manifest into `engine/manifest/min-sequence`, before the merge.
-3. Tag. CI builds, with `MOONREEL_PUBLISH=1`, every package, the updater artifacts and `latest.json`, and creates a
-   **draft** release with SHA-256 sums.
-4. Run the release checklist ([15](15-testing.md#release-checklist)) on the draft's
-   files.
-5. Publish the release (stable) or mark it pre-release; the job rewrites `beta.json`.
-6. Update the AUR packages.
+A version is `x.y.z`, with no suffix. Before 1.0 the release is marked as a pre-release, which is
+what tells a test version from a stable one. A number like `1.0.0-beta.1` is refused by the scripts:
+Debian takes it for newer than `1.0.0`, and Arch does not allow it. How a beta after 1.0 is
+numbered is decided when there is one.
 
-Nothing is published by a push alone.
+1. On `dev`: head the newest entry of the [changelog](#changelog) with the version and its date, write the
+   `sequence` of the published engine manifest into `engine/manifest/min-sequence`, and commit. Then
+   `node scripts/release.mjs prepare <version>` writes the version into `Cargo.toml`, `Cargo.lock` and
+   the PKGBUILDs. Commit that too. `node scripts/release.mjs check` says what is still missing.
+2. Merge into `main` (`git merge --no-ff dev`), so that `main` has one commit for each version, and push.
+3. Tag that commit `v<version>` and push the tag. `.github/workflows/release.yml` then
+
+   | Job | Does | Rights |
+   |---|---|---|
+   | `check` | The same check, and that the tag is that of the version and its commit is on `main` | Read |
+   | `build` | `packaging/build-linux.sh` with `MOONREEL_PUBLISH=1`, which fails without the keys. SHA-256 sums | Read, no secrets |
+   | `sign` | Waits for an approval. Signs the AppImage for just this version, checks the signature with the public key in `src-tauri/tauri.conf.json`, and hands on the signature only | Read; the updater key in one step |
+   | `draft` | Checks the sums and the signature again, writes `latest.json`, and makes a **draft** release with all files | Write, no key |
+
+   The packages stay byte for byte the ones that were checked in the build image. A draft or release
+   that is there already is never changed: a draft is deleted by hand to make it anew.
+4. Run the release checklist ([15](15-testing.md#release-checklist)) on the draft's files. An update
+   from inside the app can only be tried once the release is published: the last part of the list.
+5. Publish the release. The job `channel` then puts its `latest.json` in the place of `beta.json` on
+   the branch `release-channels`, but only when its version is higher: a fix of an old version must not
+   take a newer one away from those who test.
+6. Update the AUR packages: `node scripts/release.mjs aur <version>` prints the checksums of the
+   published files.
+
+Tags and published releases wait in two queues, each in its order: a tag without an approval holds
+up no channel. Nothing is published by a push alone. The files of a published release and its tag never change
+again, so the workflow works with GitHub's immutable releases as well as without. A faulty
+release gets a new version.
+
+**Once, before the first release:**
+
+1. `npx tauri signer generate -w <offline folder>/moonreel-updater.key`, with a password. Two offline
+   copies, each read back once. The content of the `.pub` file goes into `plugins.updater.pubkey` in
+   `src-tauri/tauri.conf.json`.
+2. An environment `release` in the settings of the repository: a required reviewer (one person who
+   releases alone needs "Prevent self-review" off), deployment from tags `v*` only, and the two
+   secrets `TAURI_SIGNING_PRIVATE_KEY` (the text of the key file) and
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Neither is a secret of the repository, where every
+   workflow could read it.
+3. A ruleset by which only the maintainer creates, moves or deletes tags `v*`: the workflow that runs is
+   the one in the tagged commit.
+4. The branch `release-channels` with any one file. The job makes `beta.json` in it.
+5. The two manifest keys ([the builder's README](../engine/manifest/README.md)).
 
 ### Publishing an engine pack (when upstream changes)
 

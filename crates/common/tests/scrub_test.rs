@@ -120,6 +120,56 @@ fn paths_stay_only_below_the_system_and_moonreel() {
 }
 
 #[test]
+fn moonreels_folders_stay_as_windows_writes_them() {
+    let home = Path::new(r"C:\Users\al");
+    let mut scrub = Scrub::new(Redactor::new(Some(home)), false);
+    scrub.keep_folder(r"C:\Users\al\AppData\Roaming\dev.moonreel.client");
+    // Outside the home folder, where the drive stays in front of the path.
+    scrub.keep_folder(r"D:\Moonreel\data");
+    // Names a server, and mostly the user as well.
+    scrub.keep_folder(r"\\fs01\home$\pat\dev.moonreel.client");
+    table(
+        &scrub,
+        &[
+            (
+                r#"program=C:\Users\al\AppData\Roaming\dev.moonreel.client\sh.exe args=["-c"]"#,
+                r#"program=~\AppData\Roaming\dev.moonreel.client\sh.exe args=["-c"]"#,
+            ),
+            // As "Debug" writes it, with every "\" doubled.
+            (
+                r#"folder="C:\\Users\\al\\AppData\\Roaming\\dev.moonreel.client\\engine" n=1"#,
+                r#"folder="~\\AppData\\Roaming\\dev.moonreel.client\\engine" n=1"#,
+            ),
+            (
+                r#"file="D:\\Moonreel\\data\\moonreel.db" busy"#,
+                r#"file="D:\\Moonreel\\data\\moonreel.db" busy"#,
+            ),
+            (
+                r"open D:\Moonreel\data/moonreel.db",
+                r"open D:\Moonreel\data/moonreel.db",
+            ),
+            (
+                r"program=\\fs01\home$\pat\dev.moonreel.client\sh.exe",
+                "program=<path>",
+            ),
+            (
+                r#"file="\\\\fs01\\home$\\pat\\dev.moonreel.client\\a" busy"#,
+                r#"file="<path>" busy"#,
+            ),
+            // A folder beside one of them is not inside it.
+            (
+                r"open C:\Users\al\AppData\Roaming\dev.moonreel.client.old\a",
+                "open ~/<path>",
+            ),
+            (
+                r#"file="D:\\Moonreel\\database\\a" busy"#,
+                r#"file="<path>" busy"#,
+            ),
+        ],
+    );
+}
+
+#[test]
 fn secrets_go_wherever_they_stand() {
     let mut scrub = scrub(false);
     scrub.proxy("socks5://pat:hunter22@proxy.corp.lan:1080");

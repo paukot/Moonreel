@@ -10,6 +10,7 @@ import { libraryCommands } from './library';
 import { playerCommands } from './player';
 import { settingsCommands } from './settings';
 import { setupCommands } from './setup';
+import { updatesCommands } from './updates';
 
 // Fails the type check when a command has no wrapper. A wrapper without a command fails in
 // its own file, which may hold command names only.
@@ -23,4 +24,5 @@ export const commands = {
   ...playerCommands,
   ...settingsCommands,
   ...setupCommands,
+  ...updatesCommands,
 } satisfies Record<CommandName, unknown>;

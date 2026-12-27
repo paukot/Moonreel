@@ -34,6 +34,8 @@ pub enum UpdatesError {
     UntestedWithdrawn,
     #[error("the fetched script is not here any more")]
     UntestedExpired,
+    #[error("could not look for a newer version of the app: {0}")]
+    AppCheckFailed(String),
     #[error(transparent)]
     Storage(#[from] StorageError),
 }
@@ -62,6 +64,7 @@ impl UpdatesError {
             Self::UntestedRejected(_) => new("updates.untested_rejected"),
             Self::UntestedWithdrawn => new("updates.untested_withdrawn"),
             Self::UntestedExpired => new("updates.untested_expired"),
+            Self::AppCheckFailed(_) => new("updates.app_check_failed").retryable(),
             Self::Storage(_) => new("storage.io").retryable(),
         };
         found.with_detail(self.to_string())

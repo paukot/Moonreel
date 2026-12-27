@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
-pub use reqwest::{RequestBuilder, Response, StatusCode, header};
+pub use reqwest::{ClientBuilder, RequestBuilder, Response, StatusCode, header};
 use url::Url;
 
 /// Every host Moonreel itself may contact, as listed in docs/13-legal-and-distribution.md,
@@ -141,13 +141,17 @@ pub struct HttpClient {
     client: reqwest::Client,
     allowed: AllowList,
     app_version: String,
-    proxy: String,
+    proxy: Option<reqwest::Proxy>,
 }
 
 impl HttpClient {
     /// `proxy` is the setting `network.proxy`. Empty means the proxy variables of the
     /// environment, if there are any.
     pub fn new(app_version: &str, proxy: &str) -> Result<Self, HttpError> {
+        let proxy = match proxy {
+            "" => None,
+            proxy => Some(reqwest::Proxy::all(proxy).map_err(|_| HttpError::InvalidProxy)?),
+        };
         Self::build(app_version, proxy, AllowList::default())
     }
 
@@ -158,7 +162,7 @@ impl HttpClient {
             test_server: Some(test_server.into()),
             ..AllowList::default()
         };
-        Self::build("test", "", allowed)
+        Self::build("test", None, allowed)
     }
 
     /// A client that reaches this server and nothing else, not even the hosts of a list. For the
@@ -170,34 +174,43 @@ impl HttpClient {
             is_closed: true,
             ..AllowList::default()
         };
-        Self::build("test", "", allowed)
+        Self::build("test", None, allowed)
     }
 
-    fn build(app_version: &str, proxy: &str, allowed: AllowList) -> Result<Self, HttpError> {
-        let on_redirect = allowed.clone();
-        let mut builder = reqwest::Client::builder()
-            .user_agent(format!("Moonreel/{app_version}"))
-            .connect_timeout(CONNECT_TIMEOUT)
-            .read_timeout(READ_TIMEOUT)
-            .redirect(reqwest::redirect::Policy::custom(move |attempt| {
-                if attempt.previous().len() > MAX_REDIRECTS {
-                    return attempt.error("too many redirects");
-                }
-                match on_redirect.check(attempt.url()) {
-                    Ok(()) => attempt.follow(),
-                    Err(target) => attempt.error(RefusedRedirect(target)),
-                }
-            }));
-        if !proxy.is_empty() {
-            let proxy = reqwest::Proxy::all(proxy).map_err(|_| HttpError::InvalidProxy)?;
-            builder = builder.proxy(proxy);
-        }
+    fn build(
+        app_version: &str,
+        proxy: Option<reqwest::Proxy>,
+        allowed: AllowList,
+    ) -> Result<Self, HttpError> {
+        let client = follow_rules(
+            reqwest::Client::builder(),
+            app_version,
+            proxy.as_ref(),
+            &allowed,
+        );
         Ok(Self {
-            client: builder.build()?,
+            client: client.build()?,
             allowed,
             app_version: app_version.into(),
-            proxy: proxy.into(),
+            proxy,
         })
+    }
+
+    /// The rules of this client for one that a library builds itself: its redirects, time
+    /// limits, proxy and name. The first address of a request is not among them, see
+    /// [`Self::allows`].
+    pub fn rules_for(&self, builder: ClientBuilder) -> ClientBuilder {
+        follow_rules(
+            builder,
+            &self.app_version,
+            self.proxy.as_ref(),
+            &self.allowed,
+        )
+    }
+
+    /// Whether this client would ask this address.
+    pub fn allows(&self, url: &str) -> bool {
+        self.checked(url).is_ok()
     }
 
     /// This client, which may also reach `hosts`. For the hosts a verified list names, and for
@@ -210,7 +223,7 @@ impl HttpClient {
             more: public.cloned().collect(),
             ..self.allowed.clone()
         };
-        Self::build(&self.app_version, &self.proxy, allowed)
+        Self::build(&self.app_version, self.proxy.clone(), allowed)
     }
 
     pub fn get(&self, url: &str) -> Result<RequestBuilder, HttpError> {
@@ -225,6 +238,32 @@ impl HttpClient {
         let url = Url::parse(url).map_err(|_| HttpError::InvalidUrl)?;
         self.allowed.check(&url).map_err(HttpError::NotAllowed)?;
         Ok(url)
+    }
+}
+
+fn follow_rules(
+    builder: ClientBuilder,
+    app_version: &str,
+    proxy: Option<&reqwest::Proxy>,
+    allowed: &AllowList,
+) -> ClientBuilder {
+    let allowed = allowed.clone();
+    let builder = builder
+        .user_agent(format!("Moonreel/{app_version}"))
+        .connect_timeout(CONNECT_TIMEOUT)
+        .read_timeout(READ_TIMEOUT)
+        .redirect(reqwest::redirect::Policy::custom(move |attempt| {
+            if attempt.previous().len() > MAX_REDIRECTS {
+                return attempt.error("too many redirects");
+            }
+            match allowed.check(attempt.url()) {
+                Ok(()) => attempt.follow(),
+                Err(target) => attempt.error(RefusedRedirect(target)),
+            }
+        }));
+    match proxy {
+        Some(proxy) => builder.proxy(proxy.clone()),
+        None => builder,
     }
 }
 

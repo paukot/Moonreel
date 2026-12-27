@@ -50,7 +50,7 @@ pub use progress::{
     EpisodeProgress, HistoryCursor, HistoryEvent, HistoryRow, HistoryScope, Position,
 };
 pub use recovery::{Backup, newest_backup, restore_backup, start_fresh};
-pub use replace::write_replacing;
+pub use replace::{make_beside, put_in_place, remove_beside, write_replacing};
 pub use shows::{Picture, Relation, ShowData, StoredShow};
 pub use skip_times::{SegmentKind, StoredSegment};
 pub use sources::{Guess, GuessOutcome, StoredSource};

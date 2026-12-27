@@ -198,7 +198,8 @@ the image of `packaging/Containerfile` with Podman, without root, and leaves the
 checks of `packaging/{appimage,deb,rpm}/verify.sh`. The one of the AppImage refuses a library
 that something in it is linked with and that is neither inside nor in
 `packaging/appimage/system-libraries.txt`. The AUR packages are built on an Arch
-system and checked by `packaging/aur/verify.sh`. The upstream script is a `source` entry of the
+system and checked by `packaging/aur/verify.sh`. `moonreel` is built with `MOONREEL_PUBLISH=1` as the
+release is, so it cannot be built from a tree without the project's keys. The upstream script is a `source` entry of the
 AUR package, at the commit and checksum of `engine/manifest/bundled.json`
 (`scripts/packaging.test.mjs` holds the two together).
 
@@ -319,7 +320,7 @@ the first target has been built so far:
 
 No target needs CMake, Go or bindgen: the bindings are included. If `pkg-config` or the
 `OPENSSL_*` variables point at an installed AWS-LC, the build links that one instead;
-`AWS_LC_SYS_USE_SYSTEM=0` prevents it.
+`AWS_LC_SYS_USE_SYSTEM=0` prevents it, and the build image sets it.
 
 Identifiers read at build time ([08](08-metadata-and-trackers.md#client-identifiers)):
 
@@ -327,14 +328,13 @@ Identifiers read at build time ([08](08-metadata-and-trackers.md#client-identifi
 |---|---|---|
 | `MOONREEL_ANILIST_CLIENT_ID` | Built-in AniList sign-in | The committed default is used |
 | `MOONREEL_MAL_CLIENT_ID` | Built-in MyAnimeList sign-in (CI secret) | MyAnimeList offers only "Use my own client ID". This is the case for source builds, including the AUR source package |
-| `MOONREEL_DISCORD_APP_ID` | Discord presence | The committed default is used |
 
 Cargo features of `moonreel-desktop`:
 
 | Feature | Default | Effect |
 |---|---|---|
 | `embedded-player` | on from the phase that ships it per OS | Links libmpv and builds the in-window back end |
-| `managed-downloads` | on | Compiles in managed tool installs, and the app updater once there is one. Off for BSD builds, and available to any packager who wants a build that downloads no programs. What the updater actually does is decided at run time by the install kind (below), because the `.deb`, `.rpm` and AppImage carry the same binary. |
+| `managed-downloads` | on | Compiles in managed tool installs and the installation of new versions of the app. Off for BSD builds, and available to any packager who wants a build that downloads no programs; such a build still says that there is a new version. What the updater actually does is decided at run time by the install kind (below), because the `.deb`, `.rpm` and AppImage carry the same binary. |
 | `e2e` | off | For trying and testing the app: a made-up engine pack and a data folder of its own ([15](15-testing.md#end-to-end)). Never in a release |
 
 `embedded-player` arrives with what it switches. The engine pack has no
@@ -342,7 +342,7 @@ feature of its own: every build takes what `engine/bundled/` holds
 ([G12](17-decisions.md)).
 
 CI (public GitHub Actions) builds every package on tags and runs the checks in
-[15](15-testing.md#ci); the Linux ones are built as [above](#linux-packages). The app updater's signing key is a CI secret; the engine
+[15](15-testing.md#ci); the Linux ones are built as [above](#linux-packages). The app updater's signing key is a CI secret of a job that builds nothing; the engine
 manifest key never touches CI ([12](12-updates.md#keys)).
 
 ## Install kinds
@@ -351,10 +351,10 @@ The app must know how it was installed, because update behaviour differs.
 
 | Kind | Detected by | Updater | Managed tools |
 |---|---|---|---|
-| `appimage` | `APPIMAGE` is set and the program lies below `$APPDIR` | in-app | yes |
-| `nsis` | `uninstall.exe` beside the executable (**check** with the first installer) | in-app | yes |
+| `appimage` | `APPIMAGE` is set and the program lies below `$APPDIR` | in-app, when `$APPDIR` is the mount of that file ([12](12-updates.md#the-app)) | yes |
+| `nsis` | `uninstall.exe` beside the executable (**check** with the first installer) | in-app; until the first installer it announces | yes |
 | `portable` | `moonreel.portable` beside the executable | announce only | yes |
-| `dmg` | The executable lies in `<name>.app/Contents/MacOS/` | in-app | yes |
+| `dmg` | The executable lies in `<name>.app/Contents/MacOS/` | in-app; until the first `.dmg` it announces | yes |
 | `system` (deb, rpm, AUR, source) | None of the above | announce only | Package-manager command shown first; a managed download is the second choice for yt-dlp, ffmpeg and curl-impersonate, and is never offered for mpv |
 
 `APPIMAGE` alone says nothing: a terminal or an editor that is itself an AppImage hands its

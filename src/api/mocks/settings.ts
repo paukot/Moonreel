@@ -77,7 +77,6 @@ export const settingsFixture: Settings = {
   'trackers.mal_client_id': '',
   'notifications.download_finished': true,
   'notifications.new_episodes': false,
-  'integrations.discord_presence': false,
   'engine.auto_update': true,
   'engine.pinned_pack': null,
   'engine.use_curl_impersonate': 'auto',

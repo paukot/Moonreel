@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What this copy is, what changed, whose work is in it, and where to report a problem
+// What this copy is, whether there is a newer one, what changed, whose work is in it, and where to report a problem
 // (docs/02, Settings). Opening it asks nobody outside the computer anything.
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import changelog from 'virtual:changelog';
 import type { InstallKind } from '../../api/bindings/InstallKind';
-import { commands } from '../../api/commands';
-import { toIpcError } from '../../api/ipc';
-import { errorText } from '../../app/errorText';
 import { useBootstrap } from '../../app/queries';
+import { PageButton } from '../../components/PageButton';
 import { WhatsNew } from '../../components/WhatsNew';
 import { Button } from '../../components/ui/Button';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
-import { showToast } from '../../components/ui/toasts';
+import { AppUpdates } from './AppUpdates';
 import { OwnLicence, ThirdParty } from './Licences';
 
 const KINDS = {
@@ -22,16 +20,6 @@ const KINDS = {
   dmg: 'about.kind.dmg',
   system: 'about.kind.system',
 } as const satisfies Record<InstallKind, string>;
-
-/** A page of the project, in the user's browser. */
-function Page({ address, children }: { address: string; children: ReactNode }) {
-  const open = () =>
-    void commands.app_open_external(address).catch((error: unknown) => {
-      const { title, body } = errorText(toIpcError(error));
-      showToast({ level: 'danger', title, message: body });
-    });
-  return <Button onClick={open}>{children}</Button>;
-}
 
 /** The changelog, in a dialog: on the page it would push everything else out of sight. */
 function Changes() {
@@ -65,7 +53,7 @@ export function AboutPage() {
   // The shell has it before any page is drawn.
   const { data } = useBootstrap();
   if (!data) return null;
-  const { version, repository, install_kind: kind, published } = data;
+  const { version, repository, install_kind: kind, published, app_update: update } = data;
   return (
     <div className="flex flex-col gap-8">
       <Part title={t('about.app.title')}>
@@ -77,11 +65,14 @@ export function AboutPage() {
         <div className="flex flex-wrap gap-2">
           <OwnLicence />
           {/* Only a published version has a tag to lead to. */}
-          <Page address={published ? `${repository}/tree/v${version}` : repository}>
+          <PageButton address={published ? `${repository}/tree/v${version}` : repository}>
             {t(published ? 'about.source' : 'about.source_code')}
-          </Page>
+          </PageButton>
           <Changes />
         </div>
+      </Part>
+      <Part title={t('about.updates.title')}>
+        <AppUpdates update={update} kind={kind} repository={repository} />
       </Part>
       <Part title={t('about.third_party.title')}>
         <ThirdParty />
@@ -92,10 +83,10 @@ export function AboutPage() {
       <Part title={t('about.report.title')}>
         <p className="max-w-prose text-text-secondary">{t('about.report.body')}</p>
         <div className="flex flex-wrap gap-2">
-          <Page address={`${repository}/issues/new/choose`}>{t('about.report.open')}</Page>
-          <Page address={`${repository}/blob/main/docs/13-legal-and-distribution.md#the-projects-public-face`}>
+          <PageButton address={`${repository}/issues/new/choose`}>{t('about.report.open')}</PageButton>
+          <PageButton address={`${repository}/blob/main/docs/13-legal-and-distribution.md#the-projects-public-face`}>
             {t('about.report.rules')}
-          </Page>
+          </PageButton>
         </div>
       </Part>
     </div>

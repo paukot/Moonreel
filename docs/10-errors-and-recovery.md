@@ -174,8 +174,9 @@ the app itself stopped, such as a search replaced by a newer one.
 | `updates.untested_withdrawn` | | The newest ani-cli has been withdrawn for Moonreel, so it is not used. | None |
 | `updates.untested_expired` | | The downloaded ani-cli is no longer here. Download it again. | [Download again] |
 | `updates.app_check_failed` | | Could not check for app updates. | Silent unless the user pressed "Check now" |
-| `updates.app_install_failed` | | The update could not be installed. | [Open download page] |
-| `updates.app_unsupported_install` | | This copy of Moonreel is updated by your package manager. | Shows the new version only |
+| `updates.app_install_failed` | `reason`: `download`, `signature`, `not_writable`, `replaced` or `disk`; `path` with the third and fourth | The update could not be installed. For a reason: The new version could not be downloaded. / The downloaded file is not one the project has signed. / Moonreel may not replace {path}. / {path} has changed since Moonreel started. Restart Moonreel and try again. / The new version could not be saved. Check that there is enough free space. | [Open download page]. The old version is in its place in every case |
+| `updates.app_busy` | `downloads`, `playing` | Downloads or playback would stop. | Never shown as an error: the page asks before it goes on ([12](12-updates.md#the-app)) |
+| `updates.app_unsupported_install` | | This copy of Moonreel cannot update itself. | [Open download page] |
 
 ### storage and app
 
@@ -192,6 +193,7 @@ the app itself stopped, such as a search replaced by a newer one.
 | `library.anicli_unreadable` | `path` | Could not read ani-cli's history at {path}. | Retry |
 | `app.setting_invalid` | `key` | That value is not allowed. | Inline, next to the control |
 | `app.internal` | | Something went wrong inside Moonreel. | [Export diagnostics] |
+| `app.cannot_restart` | | Moonreel was moved or renamed since it started. Close it and start it again. | None. Nothing was changed yet ([Damaged data](#damaged-data), and "Restart now" of [an update](12-updates.md#the-app)) |
 | `app.export_failed` | `path` | Could not write {path}. Choose another place. | Choose another place |
 | `app.export_in_own_folder` | `path` | {path} is inside a folder that Moonreel uses for its own files. Choose another place. | Choose another place |
 
@@ -215,7 +217,8 @@ the whole window says what happened, with the heading under the focus, and offer
 `storage.io` keep the app, with a banner.
 
 Only `storage.corrupt` offers two ways out, each asked about first and each ending in a
-restart. The commands refuse every other state.
+restart. The commands refuse every other state, and change nothing when this program could not be
+started again (`app.cannot_restart`): an AppImage goes on running after it was moved.
 
 - **Restore backup** is there when `moonreel.db.bak-<n>` is, with `n` no higher than the
   newest schema the app knows; the newest one is taken, and its date is shown.
@@ -275,6 +278,8 @@ environment, and what follows `Bearer`, `token=`, `sig=` and the like; the rest 
 URL and the home folder; the name of every server but Moonreel's own and this machine;
 every path outside the system's program folders and Moonreel's own; every stored search
 and, with the box ticked, every stored title and source ID of a show in the database.
+A folder of Moonreel's own on a server (`\\server\…`, such as a redirected profile) counts as
+outside, because its path names the server and mostly the user.
 
 Before saving, the dialog shows the file list and says: "This file contains no passwords
 or sign-in tokens. It may contain show titles from the log. Look through it before

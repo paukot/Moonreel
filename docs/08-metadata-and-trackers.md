@@ -443,7 +443,6 @@ treated as a remote change.
 | AniList | Client ID | No. It is visible in the sign-in URL every user opens | Committed in `crates/trackers/identifiers.toml`; overridable at build time with `MOONREEL_ANILIST_CLIENT_ID` |
 | MyAnimeList | Client ID | Yes, by MAL's agreement | Build-time only: `MOONREEL_MAL_CLIENT_ID`, a CI secret. Never committed |
 | Kitsu | Whatever spike S12 finds is required | Unknown | Decided with S12 |
-| Discord presence | Application ID | No | Committed in the same file; `MOONREEL_DISCORD_APP_ID` overrides |
 
 - A build without an identifier for a service hides that service's built-in sign-in. This
   is the normal state of MyAnimeList in source builds, including the AUR source package.

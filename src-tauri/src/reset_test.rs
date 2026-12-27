@@ -141,10 +141,11 @@ fn delete_all_takes_the_job_folders_also_with_a_database_of_a_newer_version() {
 }
 
 async fn newer_than_this_version(file: &Path) {
-    use sqlx::Connection;
+    use sqlx::sqlite::SqliteConnectOptions;
+    use sqlx::{ConnectOptions, Connection};
 
-    let url = format!("sqlite://{}", file.display());
-    let mut connection = sqlx::SqliteConnection::connect(&url).await.unwrap();
+    let options = SqliteConnectOptions::new().filename(file);
+    let mut connection = options.connect().await.unwrap();
     sqlx::raw_sql("PRAGMA user_version = 999")
         .execute(&mut connection)
         .await

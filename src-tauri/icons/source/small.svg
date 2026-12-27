@@ -1,8 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- For 16, 24 and 32 px, where the perforations would blur. -->
+  <!-- For 16, 24 and 32 px, where a larger cat stays readable. -->
   <mask id="moon">
       <circle cx="512" cy="512" r="320" fill="white"/>
-      <circle cx="640" cy="420" r="260" fill="black"/>
+      <circle cx="600" cy="370" r="290" fill="black"/>
+      <path d="M-92 40C-104 -56 -78 -112 -46 -140C-78 -162 -84 -208 -70 -290L-28 -254Q0 -261 28 -254L70 -290C84 -208 78 -162 46 -140C78 -112 104 -56 92 40Z" fill="white" transform="translate(590 690) scale(1.5)"/>
   </mask>
   <rect x="32" y="32" width="960" height="960" rx="220" fill="#0C1018"/>
   <rect width="1024" height="1024" fill="#E9D8A6" mask="url(#moon)"/>

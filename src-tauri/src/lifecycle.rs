@@ -2,6 +2,7 @@
 //! When the window goes and when the app ends (docs/02-screens-and-flows.md, Window and OS
 //! behaviour). The rules are [`Background`]'s; here they meet the window and the modules.
 
+use moonreel_common::error::CommandError;
 use moonreel_downloads::{DownloadCommand, DownloadTarget};
 use moonreel_player::{Player, PlayerSnapshot};
 use moonreel_storage::settings::CloseAction;
@@ -11,6 +12,7 @@ use tokio::sync::watch;
 use crate::background::{Background, CloseChoice, CloseRequest, Input, Step};
 use crate::events::{CLOSE_REQUESTED_EVENT, Destination, NAVIGATE_EVENT};
 use crate::notification;
+use crate::restart::ThisProgram;
 use crate::state::AppState;
 use crate::tray;
 
@@ -116,12 +118,14 @@ fn take(app: &AppHandle, state: &AppState, step: Step) {
             if let Some(window) = window {
                 let _ = window.hide();
             }
+            // Not a quit: the end of the player also comes here when the app is starting again.
+            state.end().begin();
             app.exit(0);
         }
     }
 }
 
-fn goes_on(snapshot: &Option<PlayerSnapshot>) -> bool {
+pub fn goes_on(snapshot: &Option<PlayerSnapshot>) -> bool {
     snapshot
         .as_ref()
         .is_some_and(PlayerSnapshot::outlives_the_window)
@@ -206,7 +210,7 @@ pub fn end_on_signal(app: &AppHandle) {
                 Ok(told) => {
                     let name = told.await;
                     tracing::info!(name, "the system asks the app to end");
-                    app.exit(0);
+                    quit(&app);
                 }
                 Err(error) => tracing::warn!(%error, "a signal would end the app at once"),
             }
@@ -214,6 +218,30 @@ pub fn end_on_signal(app: &AppHandle) {
     }
     #[cfg(not(unix))]
     let _ = app;
+}
+
+/// Before anything is done that needs a restart.
+pub fn check_restart(app: &AppHandle) -> Result<(), CommandError> {
+    if app.state::<ThisProgram>().can_start() {
+        return Ok(());
+    }
+    Err(CommandError::new("app.cannot_restart"))
+}
+
+/// Ends the app for good, also when it was about to start again.
+pub fn quit(app: &AppHandle) {
+    app.state::<AppState>().end().quit();
+    app.exit(0);
+}
+
+/// Ends the app as Quit does, and starts it again once everything is closed. False when it is
+/// ending already: then the user or the system wants it gone.
+pub fn restart(app: &AppHandle) -> bool {
+    let begins = app.state::<AppState>().end().restart();
+    if begins {
+        app.exit(0);
+    }
+    begins
 }
 
 /// For a page that has drawn itself. One that is loaded again behind a closed window does not

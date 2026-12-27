@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Drives a built `e2e` app on Linux as a user would (docs/15-testing.md, End-to-end): off the
+// screen, with folders of its own and no network but 127.0.0.0/8. `WebKitWebDriver` is asked with
+// `fetch`, so no package is needed. It needs that program, KWin, `dbus-run-session` and `unshare`.
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const PORT = 4455;
+const LONGEST_WAIT_MS = 20_000;
+const INSIDE = 'MOONREEL_E2E_OFF_SCREEN';
+
+const pause = () => new Promise((resolve) => setTimeout(resolve, 100));
+
+/** Asks until there is an answer. */
+export async function until(what, ask) {
+  for (const end = Date.now() + LONGEST_WAIT_MS; Date.now() < end; await pause()) {
+    const answer = await ask();
+    if (answer) return answer;
+  }
+  throw new Error(`waited too long: ${what}`);
+}
+
+/**
+ * Starts this script once more, in a window system of its own, and answers with its exit code.
+ * Null when this is that second time. `folder` becomes the home of all it starts, and is emptied first.
+ */
+export function runOffScreen(folder, argv = process.argv) {
+  if (process.env[INSIDE]) return null;
+  // Only one of its own is emptied.
+  const mark = path.join(folder, '.moonreel-e2e');
+  if (fs.existsSync(folder) && fs.readdirSync(folder).length > 0 && !fs.existsSync(mark)) {
+    throw new Error(`${folder} holds files that this script did not put there`);
+  }
+  fs.rmSync(folder, { recursive: true, force: true });
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(mark, '');
+  // Sockets have to have short names, and no other session may share them.
+  const runtime = fs.mkdtempSync(path.join(process.env.XDG_RUNTIME_DIR ?? '/tmp', 'mr-'));
+  const at = (name) => {
+    fs.mkdirSync(path.join(folder, name), { recursive: true });
+    return path.join(folder, name);
+  };
+  const env = {
+    [INSIDE]: '1',
+    PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`,
+    LANG: 'C.UTF-8',
+    HOME: at('home'),
+    XDG_DATA_HOME: at('home/data'),
+    XDG_CONFIG_HOME: at('home/config'),
+    XDG_CACHE_HOME: at('home/cache'),
+    XDG_STATE_HOME: at('home/state'),
+    XDG_RUNTIME_DIR: runtime,
+    TMPDIR: at('tmp'),
+    GDK_BACKEND: 'wayland',
+  };
+  // KWin ends with the command it is given, and takes one without arguments.
+  const start = path.join(folder, 'start.sh');
+  const code = path.join(folder, 'exit-code');
+  const quoted = argv.map((one) => `'${one.replaceAll("'", `'\\''`)}'`).join(' ');
+  fs.writeFileSync(start, `#!/bin/sh\n${quoted} >'${folder}/output' 2>&1\necho $? >'${code}'\n`, { mode: 0o755 });
+  const messages = fs.openSync(path.join(folder, 'session.log'), 'w');
+  spawnSync(
+    'unshare',
+    [
+      // With processes of its own, so that nothing is left when this one ends.
+      ...['--user', '--map-current-user', '--keep-caps', '--net'],
+      ...['--pid', '--fork', '--kill-child', '--mount-proc', '--'],
+      ...['sh', '-c', 'ip link set lo up && exec "$@"', 'sh'],
+      ...['dbus-run-session', '--', 'kwin_wayland', '--virtual', '--width', '1280', '--height', '900'],
+      ...['--no-lockscreen', '--exit-with-session', start],
+    ],
+    { env, stdio: ['ignore', messages, messages] },
+  );
+  fs.rmSync(runtime, { recursive: true, force: true });
+  if (!fs.existsSync(code)) throw new Error(`the window system did not start, see ${folder}/session.log`);
+  process.stdout.write(fs.readFileSync(path.join(folder, 'output')));
+  return Number(fs.readFileSync(code, 'utf8'));
+}
+
+/** The processes that run this file, also when another one has taken its place since. */
+export const running = (file) =>
+  fs
+    .readdirSync('/proc')
+    .filter((name) => /^\d+$/.test(name))
+    .map(Number)
+    .filter((id) => {
+      try {
+        return fs.readlinkSync(`/proc/${id}/exe`).replace(/ \(deleted\)$/, '') === file;
+      } catch {
+        return false;
+      }
+    });
+
+/** Starts the program under the driver. `folder` gets the pictures. */
+export async function openApp(program, env, folder) {
+  const driver = spawn('WebKitWebDriver', [`--port=${PORT}`], {
+    env: { ...process.env, ...env, TAURI_AUTOMATION: 'true', TAURI_WEBVIEW_AUTOMATION: 'true' },
+    stdio: 'ignore',
+  });
+  const ended = new Promise((resolve) => driver.once('exit', resolve));
+  const ask = async (method, place, body) => {
+    const response = await fetch(`http://127.0.0.1:${PORT}${place}`, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body: body && JSON.stringify(body),
+    });
+    const { value } = await response.json();
+    if (value?.error) throw new Error(`${value.error}: ${value.message}`);
+    return value;
+  };
+  await until('the driver', () => ask('GET', '/status').catch(() => false));
+  const { sessionId } = await ask('POST', '/session', {
+    capabilities: { alwaysMatch: { 'webkitgtk:browserOptions': { binary: program, args: [] } } },
+  });
+  const session = `/session/${sessionId}`;
+
+  const js = (script, ...args) => ask('POST', `${session}/execute/sync`, { script, args });
+  const app = {
+    js,
+    /** A command of the host, for what a flow only needs to have been done. */
+    invoke: async (command, args = {}) => {
+      const [value, error] = await ask('POST', `${session}/execute/async`, {
+        script: `const [command, args, done] = arguments;
+          window.__TAURI_INTERNALS__.invoke(command, args).then((value) => done([value, null]), (error) => done([null, error]));`,
+        args: [command, args],
+      });
+      if (error) throw new Error(`${command}: ${JSON.stringify(error)}`);
+      return value;
+    },
+    go: (route) => js('location.hash = arguments[0]', route),
+    sees: (text) => until(`"${text}"`, () => js('return document.body.innerText.includes(arguments[0])', text)),
+    /**
+     * Presses the last button or link of this name, which is the one of the dialog on top. With
+     * `ends` the app may be gone before the driver has heard that it was pressed.
+     */
+    press: (name, { ends = false } = {}) =>
+      until(`a button "${name}"`, async () => {
+        const found = await js(
+          `return [...document.querySelectorAll('button, a')].filter((one) =>
+            (one.ariaLabel ?? one.innerText).trim() === arguments[0] && !one.matches(':disabled, [data-disabled]')).pop() ?? null`,
+          name,
+        );
+        if (!found) return false;
+        // Refused while something is still moving or in front of it.
+        return ask('POST', `${session}/element/${Object.values(found)[0]}/click`, {}).then(
+          () => true,
+          (error) => {
+            if (ends && error.message.includes('Session terminated')) return true;
+            if (/^element (not interactable|click intercepted)|^stale element/.test(error.message)) return false;
+            throw error;
+          },
+        );
+      }),
+    picture: async (name) =>
+      fs.writeFileSync(path.join(folder, `${name}.png`), await ask('GET', `${session}/screenshot`), 'base64'),
+    reload: () => ask('POST', `${session}/refresh`, {}),
+    /** Ends the app, unless it has ended itself, and the driver. */
+    close: async () => {
+      await ask('DELETE', session).catch(() => undefined);
+      driver.kill();
+      await ended;
+    },
+  };
+  await until('the page', () => js("return document.querySelector('h1') !== null"));
+  return app;
+}
