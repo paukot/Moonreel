@@ -198,7 +198,7 @@ const failed = (id: number, code: string, params?: CommandError['params'], more:
 
 /** One job for each way a download fails, and one whose subtitles went wrong. */
 const failedJobs = () => [
-  failed(1, 'engine.no_sources', undefined, { mode: 'dub' }),
+  failed(1, 'engine.no_sources', { mode: 'dub' }, { mode: 'dub' }),
   failed(2, 'downloads.output_invalid'),
   failed(3, 'downloads.output_invalid', { found_s: 12 * 60, expected_s: 24 * 60 }, { received_bytes: 1 }),
   failed(4, 'downloads.file_exists', { path: '/home/user/Videos/Moonreel/Episode 4.mp4' }),

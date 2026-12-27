@@ -118,6 +118,7 @@ it('offers what answers each failure', async () => {
       .filter(Boolean);
 
   expect(buttons(0)).toEqual(['Retry', 'Use sub']);
+  expect(items[0]!.textContent).toContain('There is no dub version from the current source.');
   expect(buttons(1)).toEqual(['Retry']);
   expect(buttons(2)).toEqual(['Retry', 'Keep anyway']);
   expect(items[2]!.textContent).toContain(
