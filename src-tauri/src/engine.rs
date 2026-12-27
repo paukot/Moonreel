@@ -61,9 +61,10 @@ pub async fn start(
     let checks = check_env(&env).map_err(|error| EngineError::Internal {
         detail: error.to_string(),
     })?;
+    let search_path = overrides.search_path.clone();
     let discovery = Arc::new(Discovery::new(
         processes.clone(),
-        std::env::var_os("PATH").unwrap_or_default(),
+        search_path.unwrap_or_else(|| std::env::var_os("PATH").unwrap_or_default()),
         checks,
         paths.scratch(),
         user_paths(settings),

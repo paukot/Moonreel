@@ -221,11 +221,12 @@ download tools, catalog and trackers pointed at a local mock server.
 | `MOONREEL_E2E_DATA_DIR` | Everything the app would otherwise keep in the user's folders: data, cache, logs, videos, and ani-cli's history (`ani-hsts`) |
 | `MOONREEL_E2E_PACK` | The folder of a made-up engine pack |
 | `MOONREEL_E2E_ANILIST` | `127.0.0.1:<port>` of a mock AniList, which is asked for AniSkip's paths as well, read only when `MOONREEL_E2E_DATA_DIR` is set too. Without both an `e2e` build asks neither |
+| `MOONREEL_E2E_SEARCH_PATH` | Where programs are looked for in the place of `PATH`. The host's own tests give a folder with what the engine runs and no player, so that none of the machine's is found or started |
 
 An `e2e` build never installs or runs the pack of the app. It runs the pack of
 `MOONREEL_E2E_PACK` only when both variables are set, the pack names the provider `e2e` and
 its files pass their checksums; otherwise every engine operation is `engine.no_pack`. The
-test that a build without the feature ignores both variables is compiled without the
+test that a build without the feature reads none of these variables is compiled without the
 feature, so CI and the checks of [19](19-stack.md#checks-before-a-change-is-done) run the
 host's tests once without `--all-features`.
 

@@ -12,8 +12,8 @@ fn a_mock_is_asked_only_beside_a_data_folder_of_its_own() {
     let anilist = Some("127.0.0.1:9".parse().unwrap());
     let run = |data: Option<PathBuf>| Overrides {
         data,
-        pack: None,
         anilist,
+        ..Overrides::default()
     };
 
     let without = Server::of_this_run(&run(None));

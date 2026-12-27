@@ -3,6 +3,7 @@
 //! `engine/fixtures/` beside the real bridge.
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -87,7 +88,29 @@ impl Host {
             data: Some(self.path("data")),
             pack,
             anilist: None,
+            search_path: None,
         }
+    }
+
+    /// A search path with the programs the engine runs and no player, so that a test neither
+    /// finds nor starts one of the machine's, also not to ask for its version.
+    fn search_path(&self) -> OsString {
+        let folder = self.path("bin");
+        fs::create_dir_all(&folder).unwrap();
+        #[cfg(unix)]
+        {
+            let machine = std::env::var_os("PATH").unwrap_or_default();
+            for name in ["sh", "sed", "grep", "curl"] {
+                let mut found = std::env::split_paths(&machine).map(|one| one.join(name));
+                let link = folder.join(name);
+                if let Some(program) = found.find(|program| program.is_file())
+                    && !link.exists()
+                {
+                    std::os::unix::fs::symlink(program, link).unwrap();
+                }
+            }
+        }
+        folder.into()
     }
 
     /// The host after its start, with an app that brings no pack of its own.
@@ -97,6 +120,10 @@ impl Host {
 
     /// With what the services tell the page.
     fn start_telling(&self, overrides: &Overrides) -> (AppState, Option<Told>) {
+        let overrides = &Overrides {
+            search_path: Some(self.search_path()),
+            ..overrides.clone()
+        };
         let paths = AppPaths::new(
             self.path("data"),
             self.path("cache"),
@@ -260,6 +287,7 @@ mod e2e {
         let backends = block_on(state.player().unwrap().backends());
         assert_eq!(backends[0].version.as_deref(), Some("0.99.0"));
         assert_eq!(backends[0].path.as_deref(), mpv.to_str());
+        assert!(backends[1..].iter().all(|one| !one.available));
     }
 
     #[cfg(unix)]
@@ -326,9 +354,8 @@ mod e2e {
         let host = Host::new();
         let pack = fake_pack(&host.path("fake"), |_| {});
         let overrides = Overrides {
-            data: None,
             pack: Some(pack),
-            anilist: None,
+            ..Overrides::default()
         };
 
         let state = host.start(&overrides);
