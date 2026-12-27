@@ -14,7 +14,8 @@ afterEach(() => vi.restoreAllMocks());
 // There is no layout here, so it is said what each element measures: a card of 294 with 164 around it.
 it.each([
   { seen: 700, block: 'nearest' },
-  { seen: 500, block: 'center' },
+  // It would fit if the bars were left out of the sum.
+  { seen: 600, block: 'center' },
 ])('shows a focused card whole where $seen px are seen of the screen', async ({ seen, block }) => {
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(294);
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 900, seen + 80));
