@@ -162,7 +162,60 @@ it('says why a chosen file is refused', async () => {
 
   await user.click(button('Choose a file… ffmpeg'));
 
-  await within(row('Download tools')).findByText('That file is not a working ffmpeg.');
+  const downloads = row('Download tools');
+  await within(downloads).findByText('That file is not a working ffmpeg.');
+  // No installation has failed, so there is nothing to try again: the button still says what it
+  // downloads.
+  none(/^Retry/);
+  expect(button('Install (55 MB) ffmpeg')).toBeTruthy();
+
+  await user.click(button('Install (55 MB) ffmpeg'));
+
+  await within(downloads).findByText('Installed by Moonreel');
+  expect(within(downloads).queryByRole('alert')).toBeNull();
+});
+
+const refusedFile = () => Promise.reject({ code: 'setup.path_invalid', params: { tool: 'yt-dlp' }, retryable: false });
+
+it('says how a later installation failed, in place of the refusal of a file', async () => {
+  const user = await open(['tools-failed'], { setup_choose_path: refusedFile });
+  await user.click(button('Choose a file… yt-dlp'));
+  await screen.findByText('That file is not a working yt-dlp.');
+
+  await user.click(button('Install (42 MB) yt-dlp'));
+
+  await screen.findByText('The downloaded yt-dlp did not pass its integrity check and was deleted.');
+  expect(screen.queryByText('That file is not a working yt-dlp.')).toBeNull();
+});
+
+it('drops the refusal of a file once the tool is there', async () => {
+  const system: NonNullable<SetupScene['system']> = {};
+  const user = await open([], { setup_choose_path: refusedFile }, { system });
+  await user.click(button('Choose a file… yt-dlp'));
+  await screen.findByText('That file is not a working yt-dlp.');
+
+  // With the package manager, meanwhile.
+  system.yt_dlp = { version: '2026.12.12', path: '/usr/bin/yt-dlp' };
+  await user.click(button('Check again'));
+
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+});
+
+it('does not offer to try an incomplete removal again by installing', async () => {
+  const own: NonNullable<SetupScene['own']> = { yt_dlp: '2026.12.12' };
+  // The host lets the copy go and then says that some of it stayed.
+  const left = () => {
+    delete own.yt_dlp;
+    return Promise.reject({ code: 'setup.files_left', params: { tool: 'yt-dlp' }, retryable: false });
+  };
+  const user = await open([], { ...downloadsMock([], { files: [] }), setup_remove: left }, { system: {}, own });
+
+  await user.click(button('Remove yt-dlp'));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }));
+
+  await screen.findByRole('button', { name: 'Install (42 MB) yt-dlp' });
+  await within(row('Download tools')).findByText(/some of its files could not be deleted/);
+  none(/^Retry/);
 });
 
 it('says beside a switched off helper that a copy of the system stays in use', async () => {

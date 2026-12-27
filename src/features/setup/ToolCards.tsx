@@ -4,7 +4,7 @@
 // about it.
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CircleAlert, CircleCheck, CircleDashed, CircleX, TriangleAlert } from 'lucide-react';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SetupStatus } from '../../api/bindings/SetupStatus';
 import type { ToolOrigin } from '../../api/bindings/ToolOrigin';
@@ -219,9 +219,25 @@ function Entry({ tool, variant }: { tool: ToolStatus; variant: Variant }) {
 
   const { installing, download, managed, place } = tool;
   const isFound = place === 'found';
+  // What an action here was refused for is over once something newer has happened to the tool: an
+  // installation that starts or fails, or the tool being found.
+  const { reset } = act;
+  const isInstalling = installing !== null;
+  const hasFailed = tool.failed !== null;
+  useEffect(() => {
+    if (isInstalling) reset();
+  }, [isInstalling, reset]);
+  useEffect(() => {
+    if (hasFailed) reset();
+  }, [hasFailed, reset]);
+  useEffect(() => {
+    if (isFound) reset();
+  }, [isFound, reset]);
   // One that is moot, once the tool is there, is not told any more.
   const failed = installing || (isFound && !tool.update) ? null : tool.failed;
   const error = act.error ? toIpcError(act.error) : failed;
+  // Only an installation is tried again. A file is chosen again, and a removal is left to the host.
+  const isRetry = failed !== null || (act.isError && act.variables === 'install');
   const canUpdate = variant === 'page' && isFound && tool.update && download;
   const isAsked = (action: Action) => act.isPending && act.variables === action;
   // Named by what it does and which program it does it for.
@@ -238,7 +254,7 @@ function Entry({ tool, variant }: { tool: ToolStatus; variant: Variant }) {
   );
 
   const size = download ? byteSize(download.size) : '';
-  const install = error
+  const install = isRetry
     ? t('common:retry')
     : place === 'too_old'
       ? t('setup:tools.install_newer', { size })
