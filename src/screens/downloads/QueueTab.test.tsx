@@ -353,3 +353,15 @@ it('goes to the library by its tab, and keeps the focus there', async () => {
 
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Library' })));
 });
+
+it.each([
+  ['Clear finished', () => downloadsMock([downloadFixture(1, { state: 'completed' })])],
+  ['Resume', () => downloadsMock([], { paused_by: { code: 'downloads.disk_full', params: {}, retryable: false } })],
+])('gives the heading the focus when [%s] leaves an empty queue', async (name, host) => {
+  open(undefined, host());
+
+  await enter(name);
+
+  await waitFor(() => expect(screen.queryByRole('button', { name })).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })));
+});

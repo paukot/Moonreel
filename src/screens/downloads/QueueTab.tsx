@@ -107,9 +107,10 @@ export function QueueTab() {
     document.querySelector(`[data-job="${followed.current}"]`)?.scrollIntoView?.({ block: 'nearest' });
     followed.current = undefined;
   }, [queue?.order]);
-  // The banner goes with its [Resume]. The button under it has the focus then.
+  // The banner goes with its [Resume], and the toolbar with the last job. The focus goes to what
+  // pauses the queue, and to the screen's heading where the queue is empty.
   const toggle = useRef<HTMLButtonElement>(null);
-  const holding = useFocusAfter(() => toggle.current);
+  const holding = useFocusAfter(() => toggle.current ?? document.querySelector<HTMLElement>('h1'));
   const [asked, setAsked] = useState<Question>();
   // The question stays what it was while its dialog goes.
   const [open, setOpen] = useState(false);
@@ -141,12 +142,9 @@ export function QueueTab() {
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* No box of its own: it only tells where the focus was. */}
-      <div className="contents" {...holding}>
-        {queue.paused_by && <Stopped error={queue.paused_by} />}
-        <ToolsMissing />
-      </div>
+    <div className="flex flex-col gap-4" {...holding}>
+      {queue.paused_by && <Stopped error={queue.paused_by} />}
+      <ToolsMissing />
       {queue.order.length === 0 ? (
         <EmptyState
           message={t('queue_empty')}
