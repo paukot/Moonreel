@@ -278,6 +278,8 @@ environment, and what follows `Bearer`, `token=`, `sig=` and the like; the rest 
 URL and the home folder; the name of every server but Moonreel's own and this machine;
 every path outside the system's program folders and Moonreel's own; every stored search
 and, with the box ticked, every stored title and source ID of a show in the database.
+A folder of Moonreel's own on a server (`\\server\…`, such as a redirected profile) counts as
+outside, because its path names the server and mostly the user.
 
 Before saving, the dialog shows the file list and says: "This file contains no passwords
 or sign-in tokens. It may contain show titles from the log. Look through it before

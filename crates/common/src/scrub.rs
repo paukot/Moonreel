@@ -81,11 +81,13 @@ impl Scrub {
         }
     }
 
-    /// A folder of Moonreel's own, as it is on disk. Paths below it stay.
+    /// A folder of Moonreel's own, as it is on disk. Paths below it stay, unless it is on a
+    /// server, whose name would stay with them.
     pub fn keep_folder(&mut self, folder: &str) {
         let folder = self.redactor.redact(folder);
         let folder = folder.trim_end_matches(['/', '\\']);
-        if !folder.is_empty() && folder != "~" {
+        let on_a_server = folder.starts_with(r"\\") || folder.starts_with("//");
+        if !folder.is_empty() && folder != "~" && !on_a_server {
             // Windows separates with either, and a field of the log doubles each "\".
             for form in [folder.to_owned(), as_logged(folder)] {
                 self.folders.push(format!("{form}/"));

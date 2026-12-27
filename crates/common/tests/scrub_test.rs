@@ -126,6 +126,8 @@ fn moonreels_folders_stay_as_windows_writes_them() {
     scrub.keep_folder(r"C:\Users\al\AppData\Roaming\dev.moonreel.client");
     // Outside the home folder, where the drive stays in front of the path.
     scrub.keep_folder(r"D:\Moonreel\data");
+    // Names a server, and mostly the user as well.
+    scrub.keep_folder(r"\\fs01\home$\pat\dev.moonreel.client");
     table(
         &scrub,
         &[
@@ -145,6 +147,14 @@ fn moonreels_folders_stay_as_windows_writes_them() {
             (
                 r"open D:\Moonreel\data/moonreel.db",
                 r"open D:\Moonreel\data/moonreel.db",
+            ),
+            (
+                r"program=\\fs01\home$\pat\dev.moonreel.client\sh.exe",
+                "program=<path>",
+            ),
+            (
+                r#"file="\\\\fs01\\home$\\pat\\dev.moonreel.client\\a" busy"#,
+                r#"file="<path>" busy"#,
             ),
             // A folder beside one of them is not inside it.
             (
