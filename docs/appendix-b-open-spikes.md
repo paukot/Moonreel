@@ -468,6 +468,7 @@ not possible: its glibc 2.36 is the floor.
 | Size | 155 MiB, 496 MB unpacked. What only mpv needs is 114 libraries, about 155 MB unpacked and 52 MB compressed on their own |
 | Hardware decoding | AMD graphics, `--hwdec=vaapi-copy`: works with the system's `libva` |
 | The same with the build image's `libva` inside | `vaapiInitialize` fails and mpv decodes in software. So `libva` and `libvdpau` are left out |
+| Mounting and drawing | The image mounts through FUSE, and `--vo=gpu` draws the clip with the system's Mesa on a virtual display |
 | Sound | `--ao=pipewire` lists the PipeWire, PulseAudio and ALSA devices |
 | What the AppImage's start script exports | All of it is taken out again of what a player gets |
 | What a bare system must have | On Debian 13, `libgpg-error0` and `libcom-err2` besides the desktop libraries |
