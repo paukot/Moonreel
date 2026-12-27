@@ -42,7 +42,6 @@ export function EpisodesSection({
   show,
   version,
   status,
-  refresh,
   episodes,
   instead,
   notice,
@@ -60,9 +59,8 @@ export function EpisodesSection({
   show: string;
   /** The switch between sub and dub. */
   version: ReactNode;
-  /** How many there are. */
+  /** How many there are, or that they are asked for again. */
   status: ReactNode;
-  refresh: ReactNode;
   episodes: EpisodeNumber[] | undefined;
   /** What stands where the list would be, while there is none. */
   instead: ReactNode;
@@ -109,7 +107,6 @@ export function EpisodesSection({
           {chosen ? t('select_done') : t('select')}
         </Button>
         {status}
-        {refresh}
       </div>
 
       {chosen && listed && (

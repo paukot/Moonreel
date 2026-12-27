@@ -4,7 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { Info } from 'lucide-react';
 import { expect, it, vi } from 'vitest';
 import { expectAccessible } from '../test/axe';
-import { PosterCard, PosterCardSkeleton } from './PosterCard';
+import { CARD } from './card';
+import { PosterCard, PosterCardSkeleton, PosterGridSkeleton } from './PosterCard';
 
 const TITLE = 'The Lighthouse at Low Tide';
 const card = () => screen.getByRole('button', { name: TITLE });
@@ -34,6 +35,24 @@ it('describes the badge and the facts, and shows the progress', async () => {
   await expectAccessible();
 });
 
+it('keeps several facts apart, and says them with spaces between', () => {
+  render(<PosterCard title={TITLE} facts={['TV', '2026', '4 ep']} />);
+
+  const line = document.getElementById(card().getAttribute('aria-describedby')!)!;
+  expect([...line.children].map((fact) => fact.textContent)).toEqual(['TV', '2026', '4 ep']);
+  expect(line.textContent).toBe('TV 2026 4 ep');
+});
+
+it('has the colour of the poster behind it while it loads, and not where there is none', () => {
+  render(<PosterCard title={TITLE} image="/art.jpg" color="#2f4858" />);
+  const art = screen.getByRole('img', { hidden: true });
+  const behind = art.parentElement!;
+  expect(behind.style.backgroundColor).toBe('rgb(47, 72, 88)');
+
+  fireEvent.error(art);
+  expect(behind.style.backgroundColor).toBe('');
+});
+
 it('shows the title where the art is missing or fails', async () => {
   const { rerender } = render(<PosterCard title={TITLE} />);
   expect(screen.getAllByText(TITLE)).toHaveLength(2);
@@ -44,6 +63,11 @@ it('shows the title where the art is missing or fails', async () => {
   expect(screen.queryByRole('img', { hidden: true })).toBeNull();
   expect(screen.getAllByText(TITLE)).toHaveLength(2);
   await expectAccessible();
+});
+
+it('has a skeleton grid with the gap of the real one, in pixels at every text size', () => {
+  const { container } = render(<PosterGridSkeleton />);
+  expect((container.firstElementChild as HTMLElement).style.gap).toBe(`${CARD.gap}px`);
 });
 
 it('has a skeleton of its own shape while loading', async () => {

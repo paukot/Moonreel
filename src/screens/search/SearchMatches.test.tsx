@@ -12,6 +12,7 @@ import { searchFixture } from '../../api/mocks/engine';
 import { scenario } from '../../api/mocks/scenarios';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
+import { facts } from '../../test/facts';
 
 afterEach(() => clearMocks());
 
@@ -26,10 +27,10 @@ it('shows the results at once, and adds what AniList has of them', async () => {
   openApp('/search?q=lantern');
 
   expect(await cards()).toHaveLength(3);
-  expect(screen.queryByText('TV · 2026 · 4 ep')).toBeNull();
+  expect(screen.queryByText(facts('TV 2026 4 ep'))).toBeNull();
   await act(async () => answer());
 
-  expect(await screen.findAllByText('TV · 2026 · 4 ep')).toHaveLength(2);
+  expect(await screen.findAllByText(facts('TV 2026 4 ep'))).toHaveLength(2);
   expect(screen.getAllByRole('img', { name: /Lantern/ })).toHaveLength(2);
   await expectAccessible();
 });
@@ -86,7 +87,7 @@ it('asks as often on each visit, and keeps what an earlier answer said', async (
   );
   installMocks({ catalog_match_results: asked });
   const router = openApp('/search?q=lantern');
-  expect(await screen.findAllByText('TV · 2026 · 4 ep')).toHaveLength(2);
+  expect(await screen.findAllByText(facts('TV 2026 4 ep'))).toHaveLength(2);
 
   await act(() => router.navigate('/history'));
   await screen.findByRole('heading', { level: 1, name: 'History' });
@@ -96,7 +97,7 @@ it('asks as often on each visit, and keeps what an earlier answer said', async (
 
   // Once on the first visit, and on the second once and once more.
   expect(asked).toHaveBeenCalledTimes(3);
-  expect(screen.getAllByText('TV · 2026 · 4 ep')).toHaveLength(2);
+  expect(screen.getAllByText(facts('TV 2026 4 ep'))).toHaveLength(2);
 });
 
 it('asks about a result anew when the source has learnt which show it is', async () => {

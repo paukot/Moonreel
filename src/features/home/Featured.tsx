@@ -186,7 +186,7 @@ function Spotlight({
                 // The heading names the show, so its poster is not read.
                 <div
                   aria-hidden="true"
-                  className={cn(POSTER, 'overflow-hidden rounded-md bg-surface-3')}
+                  className={cn(POSTER, 'overflow-hidden rounded-lg bg-surface-3')}
                   style={{ backgroundColor: info?.cover_color ?? undefined }}
                 >
                   <img src={poster} alt="" className="size-full object-cover" onError={() => fail(poster)} />
@@ -211,7 +211,7 @@ export function FeaturedSkeleton({ on }: { on: 'anilist' | 'computer' }) {
             <Skeleton className="h-6 w-96" />
             <Skeleton className="h-12 w-48 rounded-full" />
           </div>
-          <Skeleton className={POSTER} />
+          <Skeleton className={cn(POSTER, 'rounded-lg')} />
         </div>
       </Waiting>
     </div>

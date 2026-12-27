@@ -15,6 +15,7 @@ import { settingsFixture } from '../../api/mocks/settings';
 import { usePlayerStore } from '../../features/player/store';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
+import { refreshShow } from '../../test/refresh';
 import { pressAndFail, unreadable } from '../../test/retry';
 
 afterEach(() => clearMocks());
@@ -36,7 +37,8 @@ it('lists the episodes with what has been watched of them', async () => {
   expect(first.textContent).toContain('Watched');
   expect(second.textContent).toContain('00:42 of 01:30');
   expect(third.textContent).not.toContain('of');
-  expect(screen.getByText('4 available')).toBeTruthy();
+  // As many as AniList says it has.
+  expect(screen.queryByText('4 available')).toBeNull();
   expect(screen.getByRole('button', { name: 'Continue Ep 2' })).toBeTruthy();
   await expectAccessible();
 });
@@ -133,11 +135,33 @@ it('asks for the list again when told to, past the cache', async () => {
   openApp('/show/1');
   await rows();
 
-  await user.click(screen.getByRole('button', { name: 'Refresh the episode list' }));
+  await refreshShow(user);
 
   expect(await screen.findByText('1 available')).toBeTruthy();
   expect(asked).toHaveBeenNthCalledWith(1, { show: { anilist: 1 }, mode: 'sub', byUser: true });
   expect(asked).toHaveBeenLastCalledWith({ show: { anilist: 1 }, mode: 'sub', refresh: true, byUser: true });
+});
+
+it('says that the list is asked for again, and has nothing else to ask with', async () => {
+  let answer = (_: string[]) => {};
+  installMocks({
+    engine_episodes: ({ refresh }) =>
+      refresh ? new Promise<string[]>((resolve) => (answer = resolve)) : episodesFixture,
+  });
+  const user = userEvent.setup();
+  openApp('/show/1');
+  await rows();
+  expect(screen.queryByRole('button', { name: /refresh/i })).toBeNull();
+
+  await refreshShow(user);
+  expect(await screen.findByText('Asking the source…')).toBeTruthy();
+  // The list stays, and the focus goes back to the menu's button.
+  expect(await rows()).toHaveLength(4);
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'More' })));
+
+  await act(async () => answer(['1', '2', '3', '4', '5']));
+  expect(await screen.findByText('5 available')).toBeTruthy();
+  expect(screen.queryByText('Asking the source…')).toBeNull();
 });
 
 it('asks for the dub when it is chosen', async () => {
@@ -234,7 +258,7 @@ it('keeps Retry while a list that could not be refreshed is asked for again', as
   openApp('/show/1');
   await rows();
   read.hang();
-  await user.click(screen.getByRole('button', { name: 'Refresh the episode list' }));
+  await refreshShow(user);
   await read.end();
 
   await pressAndFail(user, read);
@@ -333,7 +357,7 @@ it('repeats a refresh that failed, past the cache', async () => {
   openApp('/show/1');
   await rows();
   online = false;
-  await user.click(screen.getByRole('button', { name: 'Refresh the episode list' }));
+  await refreshShow(user);
   await screen.findByText(/Could not reach the source/);
 
   online = true;
@@ -346,15 +370,16 @@ it('repeats a refresh that failed, past the cache', async () => {
 
 it.each(['succeeds', 'fails'])('keeps a refresh to the version it was started for, when it %s', async (ending) => {
   let settle = () => {};
+  let sub = ['1', '2'];
   const { answers, engine } = scenario(['modes']);
   installMocks(
     {
       ...answers,
       engine_episodes: ({ mode, refresh }) => {
-        if (!refresh) return mode === 'sub' ? ['1', '2'] : ['1'];
+        if (!refresh) return mode === 'sub' ? sub : ['1'];
         return new Promise((resolve, reject) => {
           settle = () =>
-            ending === 'fails' ? reject({ code: 'engine.network', retryable: true }) : resolve(['1', '2', '3']);
+            ending === 'fails' ? reject({ code: 'engine.network', retryable: true }) : resolve((sub = ['1', '2', '3']));
         });
       },
     },
@@ -365,17 +390,17 @@ it.each(['succeeds', 'fails'])('keeps a refresh to the version it was started fo
   const user = userEvent.setup();
   openApp('/show/1');
   await rows();
-  await user.click(screen.getByRole('button', { name: 'Refresh the episode list' }));
+  await refreshShow(user);
   await user.click(screen.getByRole('radio', { name: 'Dub' }));
   await screen.findByText('1 available');
 
   await act(async () => settle());
-  // Its end is on the screen once the button is free again.
-  const again = screen.getByRole('button', { name: 'Refresh the episode list' });
-  await waitFor(() => expect(again.getAttribute('aria-busy')).toBeNull());
 
   expect(screen.getByText('1 available')).toBeTruthy();
   expect(screen.queryByRole('alert')).toBeNull();
+  // It has ended, and belongs to the other version.
+  await user.click(screen.getByRole('radio', { name: 'Sub' }));
+  expect(await screen.findByText(ending === 'fails' ? /Could not reach the source/ : '3 available')).toBeTruthy();
 });
 
 it.each(['/show/1', '/show/local/7'])('asks the source once for the list at %s', async (path) => {
@@ -464,7 +489,16 @@ it('lets a picture that fails stay away, whichever fails after it', async () => 
   await title('The Lantern Keeper');
   const [banner, art] = pictures();
 
+  await rows();
+  const main = screen.getByRole('button', { name: /Ep 2$/ });
+  main.focus();
+  const genres = screen.getByRole('list', { name: 'Genres' });
+  expect(genres.className).not.toContain('text-text-secondary');
   fireEvent.error(banner);
+  // White is for the wash; on the canvas they are quieter than the title.
+  expect(genres.className).toContain('text-text-secondary');
+  // The buttons are the same ones without it.
+  expect(document.activeElement).toBe(main);
   fireEvent.error(art);
 
   expect(pictures()).toHaveLength(0);

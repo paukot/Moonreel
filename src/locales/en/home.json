@@ -13,6 +13,7 @@
   "aired": "Ep {{episode}} aired",
   "waiting": "No date yet",
   "list": "List",
+  "not_all": "These lists hold only the most popular shows. Use the search for any other.",
   "day": "Day of the week",
   "all_days": "All",
   "nothing_airs": "Nothing airs on {{day}}.",

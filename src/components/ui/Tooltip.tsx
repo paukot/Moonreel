@@ -28,7 +28,7 @@ export function Tooltip({
       <BaseTooltip.Trigger render={children} />
       <BaseTooltip.Portal>
         <BaseTooltip.Positioner sideOffset={8}>
-          <BaseTooltip.Popup className="max-w-prose rounded-sm bg-surface-4 px-2 py-1 text-caption text-text shadow-raised transition-opacity duration-(--duration-base) ease-standard data-ending-style:opacity-0 data-ending-style:ease-exit data-starting-style:opacity-0 light:border light:border-border">
+          <BaseTooltip.Popup className="max-w-prose rounded-sm bg-surface-4 px-2 py-1 text-caption wrap-anywhere text-text shadow-raised transition-opacity duration-(--duration-base) ease-standard data-ending-style:opacity-0 data-ending-style:ease-exit data-starting-style:opacity-0 light:border light:border-border">
             {label}
           </BaseTooltip.Popup>
         </BaseTooltip.Positioner>

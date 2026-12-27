@@ -8,7 +8,7 @@ import { Tooltip } from './Tooltip';
 const variants = {
   ghost: 'text-text-secondary hover:bg-surface-3 hover:text-text data-disabled:text-text-disabled',
   /** A disc that can lie on video or art. */
-  'on-video': 'bg-video/40 text-on-video/90 hover:bg-video/60',
+  'on-video': 'bg-video/40 text-on-video/90 hover:bg-video/60 data-disabled:text-on-video/50',
 };
 
 export type IconButtonProps = Omit<ComponentProps<typeof BaseButton>, 'className' | 'children'> & {

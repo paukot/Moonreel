@@ -25,13 +25,20 @@ export function ArtBackdrop({
         <div
           aria-hidden="true"
           // The padding of the screen is taken back, and is given to the wash.
-          className="absolute -inset-x-6 -top-[calc(var(--shell-top)+(--spacing(3)))] -bottom-8 -z-1 flex overflow-hidden min-[100rem]:-inset-x-8 min-[100rem]:-top-[calc(var(--shell-top)+(--spacing(5)))]"
+          className="absolute -inset-x-6 -top-[calc(var(--shell-top)+(--spacing(3)))] -bottom-8 -z-1 overflow-hidden min-[100rem]:-inset-x-8 min-[100rem]:-top-[calc(var(--shell-top)+(--spacing(5)))]"
         >
-          <img src={image} alt="" className="absolute inset-0 size-full object-cover" onError={onFail} />
-          {/* At its full strength as far as text can reach, and only then thinner. */}
-          <div className="relative box-content w-full max-w-2xl shrink-0 bg-wash ps-6 min-[100rem]:ps-8" />
-          <div className="relative w-80 bg-linear-to-r from-wash to-transparent" />
-          <div className="absolute inset-x-0 bottom-0 h-12 bg-linear-to-t from-canvas to-transparent" />
+          {/* A line shows where see-through edges meet within a pixel of the screen, as they do at a
+              display scale of 125 %. So the picture and the wash end where the lower fade is all
+              canvas, and the wash is one element: at its full strength as far as text can reach, and
+              only then thinner. */}
+          <img
+            src={image}
+            alt=""
+            className="absolute inset-x-0 top-0 h-[calc(100%-(--spacing(0.5)))] w-full object-cover"
+            onError={onFail}
+          />
+          <div className="absolute start-0 top-0 bottom-0.5 box-content w-full max-w-2xl bg-linear-to-r from-wash from-[calc(100%-(--spacing(80)))] to-transparent ps-6 pe-80 min-[100rem]:ps-8" />
+          <div className="absolute inset-x-0 bottom-0 h-12 bg-linear-to-t from-canvas from-8% to-transparent" />
         </div>
       )}
       {/* White on the wash in both themes, and so is the ring of what has the focus. */}

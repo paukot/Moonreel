@@ -10,6 +10,7 @@ import { scenario } from '../../api/mocks/scenarios';
 import { useShowStore } from '../../features/show/store';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
+import { refreshShow } from '../../test/refresh';
 
 afterEach(() => {
   clearMocks();
@@ -242,7 +243,7 @@ it.each(['the list is there', 'the list is still loading'])('runs one refresh at
   const user = userEvent.setup();
   openApp('/show/1');
   await title('The Lantern Keeper');
-  if (!loading) await user.click(screen.getByRole('button', { name: 'Refresh the episode list' }));
+  if (!loading) await refreshShow(user);
 
   await user.click(screen.getByRole('button', { name: 'More' }));
   await user.click(await screen.findByRole('menuitem', { name: 'Refresh' }));
@@ -359,7 +360,7 @@ it('says when a show that has not aired starts, in the place of the list', async
   expect(screen.queryByRole('list', { name: 'Episodes' })).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getByRole('button', { name: 'Play' }).hasAttribute('disabled')).toBe(true);
-  expect(screen.getByText('OVA · 2027 · Not yet aired · 1 episode · 24 min')).toBeTruthy();
+  expect(screen.getByText('Not yet aired').closest('ul')!.textContent).toBe('OVA2027Not yet aired1 episode24 min');
   await expectAccessible();
 });
 
@@ -377,7 +378,7 @@ it('says what is known of a show, and leads to those beside it', async () => {
   const router = openApp('/show/1');
   await title('The Lantern Keeper');
 
-  expect(screen.getByText('TV · 2026 · Finished · 4 episodes · 24 min · ★ 8.1')).toBeTruthy();
+  expect(screen.getByText('Finished').closest('ul')!.textContent).toBe('TV2026Finished4 episodes24 min★ 8.1');
   expect(screen.getByText('灯台守').getAttribute('lang')).toBe('ja');
   expect(screen.getByText(/^A keeper stays with the light/)).toBeTruthy();
   await user.click(screen.getByRole('link', { name: /Second Watch/ }));

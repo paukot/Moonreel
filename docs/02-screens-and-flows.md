@@ -26,7 +26,7 @@ live in the translation files ([14](14-i18n-and-accessibility.md)).
 |---|---|
 | `/setup` | [First-run setup](#first-run-setup) |
 | `/` | [Home](#home) |
-| `/browse?list=` | [Browse](#browse) |
+| `/browse?list=&day=` | [Browse](#browse) |
 | `/search?q=` | [Search](#search) |
 | `/show/:anilistId` | [Show page](#show-page) |
 | `/show/local/:localId` | Show page for an unmatched result |
@@ -231,11 +231,27 @@ leads to Home.
 
 ## Browse
 
-The two lists of Home as whole grids, one at a time: the season at `/browse`, and what is trending at
-`/browse?list=trending`. Each has one address, so that Back always changes something. A
-switch at the top changes between them; the choice is in the address, so Back from a show finds the
-list that was open. Both show what is cached: 50 shows of the season, 20 that are trending.
-Cards, menus and states are those of the [rails of Home](#home).
+```
+  Browse
+  Airing this season   Trending now
+  ──────────────────
+  [All] Mon Tue Wed Thu Fri Sat Sun
+  ┌────────┐   ┌────────┐   ┌────────┐   ┌────────┐   ┌────────┐
+  …
+  These lists hold only the most popular shows. Use the search for any other.
+```
+
+- The two lists of Home as whole grids, one at a time: the season at `/browse`, and what is trending
+  at `/browse?list=trending`. Tabs at the top change between them.
+- The season has the day filter of Home, for itself: `/browse?day=5` is what airs on Friday, numbered
+  from Sunday as 0. A day on which nothing airs says so. An unknown day shows the whole season.
+- What is chosen is in the address, so Back from a show finds the list as it was left. The whole
+  season has no choice in its address, so that no screen has two and Back always changes something.
+- Both show what is cached: the 50 most popular shows of the season, 20 that are trending. The line
+  below the grid says that this is not everything there is.
+- Cards, menus and states are those of the [rails of Home](#home). A list without a show has the
+  empty state of Home in its place.
+- A choice of season and year, should there be one, belongs beside the days.
 
 ## Search
 
@@ -247,7 +263,7 @@ Cards, menus and states are those of the [rails of Home](#home).
   └────────┘ └────────┘ └────────┘
   Frieren: Beyond     Frieren: Beyond     Frieren Mini…
   Journey's End       Journey's End S2
-  TV · 2023 · 28 ep   TV · 2026 · 12 ep   ONA · 2023
+  TV  2023  28 ep     TV  2026  12 ep     ONA  2023
 ```
 
 - The query runs through the engine (`engine_search`), not AniList: results are what can
@@ -275,16 +291,16 @@ Cards, menus and states are those of the [rails of Home](#home).
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────────┐
-│ banner image (dimmed)                                                         │
+│ wide picture, behind the bars as well, under a wash where the words stand     │
 │  ┌────────┐  Frieren: Beyond Journey's End                                    │
 │  │ poster │  葬送のフリーレン                                                   │
-│  │        │  TV · 2023 · Finished · 28 episodes · 24 min · ★ 9.1              │
-│  └────────┘  Adventure  Drama  Fantasy                                        │
-│              [ ▶ Continue Ep 7 ]  [ + Watching ▾ ]  [ ↓ Download ]  [ ⋯ ]      │
+│  │        │  TV   2023   Finished   28 episodes   24 min   ★ 9.1              │
+│  └────────┘  Adventure   Drama   Fantasy                                      │
+│  [ ▶ Continue Ep 7 ] (▾)  [ + Watching ▾ ]  [ ↓ Download ]  (⋯)                │
 ├───────────────────────────────────────────────────────────────────────────────┤
 │ Synopsis (3 lines)                                              [ Show more ] │
 ├───────────────────────────────────────────────────────────────────────────────┤
-│ Episodes   [ Sub | Dub ]          [ Select ]            28 available   ⟳      │
+│ Episodes   [ Sub | Dub ]          [ Select ]                26 available      │
 │  ✓  1                                                              ↓          │
 │  ✓  2                                                                         │
 │  …                                                                            │
@@ -297,6 +313,10 @@ Cards, menus and states are those of the [rails of Home](#home).
 
 **Header**
 
+- The words beside the poster stand on its lower edge and the buttons below both, so that a button
+  keeps its place when the facts and the wide picture arrive, as long as the words are no taller than
+  the poster. A title is never cut here, so under a very long one the buttons move down when the
+  facts arrive. Without a wide picture the same column stands on the canvas.
 - Primary button: "Play Ep 1" (nothing watched), "Continue Ep N" (in progress or next
   unwatched), "Watch again" (all watched). Its menu arrow offers "Play from the beginning",
   "Play a range…" (F-PLAY-13) and, under "Play with…", each available back end, for that play
@@ -342,7 +362,11 @@ Cards, menus and states are those of the [rails of Home](#home).
 - Where the source cannot give an episode and the other version of it is downloaded, the error
   offers [Play downloaded sub] or [Play downloaded dub]. Nothing switches on its own, neither for
   Next nor for auto-next or a range.
-- `⟳` refreshes the list from the source (it is otherwise cached for 30 minutes).
+- Refresh in the `⋯` menu asks the source for the list again (it is otherwise cached for 30
+  minutes), and AniList for the show. While the source is asked, "Asking the source…" stands at the
+  end of the line above the list.
+- In the same place stands how many episodes the source has ("26 available"), where that is not the
+  number of episodes in the header.
 
 **States**
 

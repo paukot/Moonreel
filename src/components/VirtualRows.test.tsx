@@ -38,6 +38,12 @@ it('puts as many cards in a row as fit', () => {
   expect(drawn()[4].getAttribute('aria-posinset')).toBe('5');
 });
 
+it('makes the place of a card no narrower than the card, which it is measured by', () => {
+  draw(148);
+  expect(drawn()[0].className).toContain('w-fit');
+  expect((drawn()[0].parentElement as HTMLElement).style.justifyContent).toBe('space-between');
+});
+
 it('guesses the rows of a grid it has not drawn by the card it has drawn', () => {
   // A card wider and taller than the usual one, as in the controller size. There is no layout
   // here, so it is said what each element measures.

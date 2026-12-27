@@ -73,6 +73,7 @@ export function ShowItem({
         lang={titleLang(title)}
         facts={facts}
         image={poster(id, info)}
+        color={info?.cover_color ?? undefined}
         onClick={() => void navigate(showPath({ anilist: id }))}
       />
     </ContextMenu>

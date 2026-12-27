@@ -182,9 +182,10 @@ export function Rail<T>({
         {to ? (
           <Link
             to={to}
-            className="relative z-1 inline-flex min-h-9 items-center rounded-sm hover:underline controller:min-h-12"
+            className="relative z-1 inline-flex min-h-9 items-center gap-1 rounded-sm hover:underline controller:min-h-12"
           >
             {title}
+            <ChevronRight className="text-text-muted" />
           </Link>
         ) : (
           title

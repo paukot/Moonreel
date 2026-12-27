@@ -13,25 +13,16 @@ import { ScreenHeading } from '../../components/ScreenHeading';
 import { useHeldError } from '../../components/useHeldError';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { Tabs } from '../../components/ui/Tabs';
 import { useHeldFocus } from '../../components/useHeldFocus';
 import { Waiting } from '../../components/Waiting';
 import { WideCardSkeleton } from '../../components/WideCard';
 import { ContinueItem, ShowItem } from '../../features/home/cards';
+import { DayFilter } from '../../features/home/DayFilter';
+import { airingOn, ALL_DAYS, weekday } from '../../features/home/days';
 import { FeaturedContinuing, FeaturedShow, FeaturedSkeleton } from '../../features/home/Featured';
 import { useListFacts } from '../../features/home/facts';
 import { useContinuing, useHomeStore, useListings } from '../../features/home/home';
 import { ListingsFailed } from '../../features/home/ListingsFailed';
-
-/** Monday first, as `Date.getDay` numbers them. */
-const DAYS = [1, 2, 3, 4, 5, 6, 0];
-
-/** The 1st of January 2024 was a Monday. */
-const weekday = (day: number, width: 'short' | 'long', language: string) =>
-  new Intl.DateTimeFormat(language, { weekday: width }).format(new Date(2024, 0, day === 0 ? 7 : day));
-
-const airsOn = (info: ShowInfo) =>
-  info.next_airing_at === null ? undefined : String(new Date(info.next_airing_at * 1000).getDay());
 
 const byId = (info: ShowInfo) => String(info.anilist_id);
 
@@ -68,11 +59,6 @@ export function HomeScreen() {
   const empty = local.data && !asking && !continuing.length && !planned.length && !season.length && !trending.length;
 
   const day = useHomeStore((state) => state.day);
-  const onDay = day === 'all' ? season : season.filter((info) => airsOn(info) === day);
-  const tabs = [
-    { value: 'all', label: t('all_days') },
-    ...DAYS.map((one) => ({ value: String(one), label: weekday(one, 'short', i18n.language) })),
-  ];
 
   // A card or a whole rail can go while it has the focus, such as after "Remove". A rail gives
   // it to a neighbour itself. With the rail gone, the heading has it.
@@ -131,19 +117,13 @@ export function HomeScreen() {
           id="season"
           title={t('season')}
           to="/browse"
-          items={onDay}
+          items={airingOn(season, day)}
           keyOf={byId}
-          empty={day === 'all' ? undefined : t('nothing_airs', { day: weekday(Number(day), 'long', i18n.language) })}
+          empty={day === ALL_DAYS ? undefined : t('nothing_airs', { day: weekday(day, 'long', i18n.language) })}
           frame={(row) => (
-            <Tabs
-              label={t('day')}
-              variant="segment"
-              tabs={tabs}
-              value={day}
-              onChange={(next) => useHomeStore.setState({ day: next })}
-            >
-              <div className="pt-2">{row}</div>
-            </Tabs>
+            <DayFilter day={day} onChange={(next) => useHomeStore.setState({ day: next })}>
+              {row}
+            </DayFilter>
           )}
         >
           {(info) => <ShowItem id={info.anilist_id} info={info} facts={facts.season(info)} />}

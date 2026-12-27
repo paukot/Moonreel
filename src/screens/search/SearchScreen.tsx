@@ -18,7 +18,7 @@ import { LoadError } from '../../components/LoadError';
 import { useHeldError } from '../../components/useHeldError';
 import { useFocusAfter } from '../../components/useHeldFocus';
 import { CARD } from '../../components/card';
-import { PosterCard, PosterCardSkeleton } from '../../components/PosterCard';
+import { PosterCard, PosterGridSkeleton } from '../../components/PosterCard';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Banner } from '../../components/ui/Banner';
 import { Button } from '../../components/ui/Button';
@@ -175,11 +175,7 @@ function Results({
         </div>
       ) : (
         <Waiting>
-          <div className="flex flex-wrap gap-4">
-            {Array.from({ length: 5 }, (_, at) => (
-              <PosterCardSkeleton key={at} />
-            ))}
-          </div>
+          <PosterGridSkeleton />
         </Waiting>
       )}
     </div>
@@ -257,8 +253,9 @@ function Grid({ shows }: { shows: Found[] }) {
           <PosterCard
             title={title}
             lang={titleLang(title)}
-            facts={info ? cardFacts(info) || undefined : undefined}
+            facts={info ? cardFacts(info) : undefined}
             image={info?.poster ? coverUrl(info.anilist_id, 'large') : undefined}
+            color={info?.cover_color ?? undefined}
             badge={
               found.match?.outcome === 'tentative'
                 ? {

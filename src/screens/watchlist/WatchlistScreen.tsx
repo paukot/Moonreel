@@ -10,7 +10,7 @@ import { focusSearch } from '../../app/search';
 import { keyIsTaken, layerIsOpen } from '../../app/useShortcuts';
 import { CARD } from '../../components/card';
 import { LoadError } from '../../components/LoadError';
-import { PosterCardSkeleton } from '../../components/PosterCard';
+import { PosterGridSkeleton } from '../../components/PosterCard';
 import { RemoveDialog } from '../../components/RemoveDialog';
 import { ScoreDatesDialog } from '../../components/ScoreDatesDialog';
 import { ScreenHeading } from '../../components/ScreenHeading';
@@ -195,11 +195,7 @@ export function WatchlistScreen() {
     shown = (
       <Waiting on="computer">
         {view === 'grid' ? (
-          <div className="flex flex-wrap gap-4">
-            {Array.from({ length: 6 }, (_, at) => (
-              <PosterCardSkeleton key={at} />
-            ))}
-          </div>
+          <PosterGridSkeleton />
         ) : (
           <div className="flex flex-col gap-2">
             {Array.from({ length: 8 }, (_, at) => (
@@ -249,8 +245,7 @@ export function WatchlistScreen() {
         gap={CARD.gap}
       >
         {(item) => (
-          // As wide as its card, which the grid measures to know how many fit.
-          <div data-show={item.show.anilist_id} className="w-fit">
+          <div data-show={item.show.anilist_id}>
             <EntryCard {...entryProps(item)} />
           </div>
         )}

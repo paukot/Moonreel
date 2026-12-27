@@ -31,6 +31,7 @@ import { useFocusAfter } from '../../components/useHeldFocus';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import { cn } from '../../components/ui/cn';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { IconButton } from '../../components/ui/IconButton';
 import { Menu, MenuItem } from '../../components/ui/Menu';
@@ -176,7 +177,10 @@ function Show({ show }: { show: WantedShow }) {
   const withoutRetry = unlisted?.code === 'catalog.not_found' || unlisted?.code === 'catalog.rate_limited';
   // A show that neither a search nor AniList has named yet, such as a related one.
   const unnamed = catalog.data && !info && !catalog.data.title && catalog.data.stale && !listing.isFetchedAfterMount;
-  const notRefreshed = scope !== 'all' || refresh.variables === mode ? refresh.error : null;
+  // Whether what was asked for anew is the list on the screen.
+  const ofThis = scope !== 'all' || refresh.variables === mode;
+  const refreshing = refresh.isPending && ofThis;
+  const notRefreshed = ofThis ? refresh.error : null;
   const asked = JSON.stringify(key);
   const heldRefresh = useHeldError({ error: notRefreshed, data: refresh.data, isFetching: refresh.isPending }, asked);
   const heldList = useHeldError(episodes, asked);
@@ -252,104 +256,112 @@ function Show({ show }: { show: WantedShow }) {
   const airing = info && nextAiring(info);
 
   return (
-    <div ref={page} className="flex flex-col gap-6">
+    <div ref={page} className="flex flex-col gap-8">
       {(catalog.isPending && !unread) || unnamed ? (
         <Waiting on="anilist">
-          <Header title={<Skeleton className="h-10 w-64" />}>
-            <Skeleton className="h-12 w-40 rounded-full" />
-          </Header>
+          <Header
+            words={() => (
+              <>
+                <Skeleton className="h-10 w-64 max-w-full" />
+                <Skeleton className="h-4 w-80 max-w-full" />
+              </>
+            )}
+            actions={() => <Skeleton className="h-12 w-40 rounded-full" />}
+          />
         </Waiting>
       ) : (
         <Header
-          title={
-            <ScreenHeading display>
-              <span lang={titleLang(title)}>{title}</span>
-            </ScreenHeading>
-          }
           art={title}
           banner={info?.banner ? bannerUrl(info.anilist_id) : undefined}
           poster={info?.poster ? coverUrl(info.anilist_id, 'extra_large') : undefined}
           color={info?.cover_color ?? undefined}
-        >
-          {native && (
-            <p lang={titleLang(native)} className="text-text-secondary">
-              {native}
-            </p>
+          // Over a picture all of them are white.
+          words={(onPicture) => (
+            <>
+              <ScreenHeading display>
+                <span lang={titleLang(title)}>{title}</span>
+              </ScreenHeading>
+              {native && (
+                <p lang={titleLang(native)} className={onPicture ? undefined : 'text-text-secondary'}>
+                  {native}
+                </p>
+              )}
+              {info && <Line items={pageFacts(info)} onPicture={onPicture} />}
+              {/* AniList writes them in English. */}
+              {info && <Line label={t('genres')} lang="en" items={info.genres} onPicture={onPicture} />}
+              {airing && <p>{airing}</p>}
+              {updated != null && (
+                <p className={cn('text-caption', !onPicture && 'text-text-muted')}>
+                  {t('last_updated', { when: timeAgo(updated) })}
+                </p>
+              )}
+              {catalog.data?.needs_check && (
+                <button
+                  type="button"
+                  ref={handOnFocus}
+                  onClick={(event) => wrongShow(event.currentTarget)}
+                  className="flex min-h-9 w-fit items-center rounded-full controller:min-h-12"
+                >
+                  <Badge icon={<CircleHelp />}>{t('common:check_match')}</Badge>
+                </button>
+              )}
+              {'local' in show && (
+                <Button ref={handOnFocus} onClick={(event) => wrongShow(event.currentTarget)}>
+                  {t('match_to_anilist')}
+                </Button>
+              )}
+            </>
           )}
-          {info && <p className="text-caption text-text-secondary">{pageFacts(info)}</p>}
-          {airing && <p>{airing}</p>}
-          {info && info.genres.length > 0 && (
-            <ul aria-label={t('genres')} className="flex flex-wrap gap-2">
-              {info.genres.map((genre) => (
-                // AniList writes them in English.
-                <li key={genre} lang="en" className="rounded-full bg-surface-3 px-2 py-1 text-caption">
-                  {genre}
-                </li>
-              ))}
-            </ul>
-          )}
-          {catalog.data?.needs_check && (
-            <button
-              type="button"
-              ref={handOnFocus}
-              onClick={(event) => wrongShow(event.currentTarget)}
-              className="flex min-h-9 w-fit items-center rounded-full controller:min-h-12"
-            >
-              <Badge icon={<CircleHelp />}>{t('common:check_match')}</Badge>
-            </button>
-          )}
-          {unread && (
-            <div {...holdingUnread}>
-              <LoadError error={unread} busy={catalog.isFetching} onAction={() => void catalog.refetch()} />
-            </div>
-          )}
-          {unlisted && (
-            <LoadError
-              error={unlisted}
-              busy={listing.isFetching}
-              buttonRef={handOnFocus}
-              onAction={withoutRetry ? undefined : () => void listing.refetch()}
-            />
-          )}
-          {updated != null && <p className="text-text-muted">{t('last_updated', { when: timeAgo(updated) })}</p>}
-          <div className="flex flex-wrap items-center gap-2">
-            <Primary episodes={listed} saved={catalog.data?.episodes ?? []} onPlay={start} />
-            <WatchlistButton
-              ref={watchlist}
-              onScore={() => setScoring(({ openings }) => ({ open: true, openings: openings + 1 }))}
-              title={title}
-              entry={catalog.data?.library ?? null}
-              busy={actions.identifying}
-              onStatus={actions.setStatus}
-              onRemove={actions.remove}
-            />
-            <Button
-              icon={<Download />}
-              disabled={!episodes.data?.length}
-              onClick={(event) => {
-                const opener = event.currentTarget;
-                download({ choice: 'unwatched', returnFocus: () => opener });
-              }}
-            >
-              {t('download')}
-            </Button>
-            {'local' in show && (
-              <Button ref={handOnFocus} onClick={(event) => wrongShow(event.currentTarget)}>
-                {t('match_to_anilist')}
+          actions={(onPicture) => (
+            <>
+              <Primary episodes={listed} saved={catalog.data?.episodes ?? []} onPicture={onPicture} onPlay={start} />
+              <WatchlistButton
+                ref={watchlist}
+                onScore={() => setScoring(({ openings }) => ({ open: true, openings: openings + 1 }))}
+                title={title}
+                entry={catalog.data?.library ?? null}
+                busy={actions.identifying}
+                onStatus={actions.setStatus}
+                onRemove={actions.remove}
+              />
+              <Button
+                icon={<Download />}
+                disabled={!episodes.data?.length}
+                onClick={(event) => {
+                  const opener = event.currentTarget;
+                  download({ choice: 'unwatched', returnFocus: () => opener });
+                }}
+              >
+                {t('download')}
               </Button>
-            )}
-            <ShowMenu
-              trigger={more}
-              onWrongShow={catalog.data ? () => wrongShow(more.current) : undefined}
-              title={title}
-              anilist={catalog.data?.anilist_id ?? null}
-              onRefresh={() => {
-                if ('anilist' in show) void listing.refetch();
-                refreshList();
-              }}
-            />
-          </div>
-        </Header>
+              <ShowMenu
+                trigger={more}
+                onPicture={onPicture}
+                onWrongShow={catalog.data ? () => wrongShow(more.current) : undefined}
+                title={title}
+                anilist={catalog.data?.anilist_id ?? null}
+                onRefresh={() => {
+                  if ('anilist' in show) void listing.refetch();
+                  refreshList();
+                }}
+              />
+            </>
+          )}
+        />
+      )}
+
+      {unread && (
+        <div {...holdingUnread}>
+          <LoadError error={unread} busy={catalog.isFetching} onAction={() => void catalog.refetch()} />
+        </div>
+      )}
+      {unlisted && (
+        <LoadError
+          error={unlisted}
+          busy={listing.isFetching}
+          buttonRef={handOnFocus}
+          onAction={withoutRetry ? undefined : () => void listing.refetch()}
+        />
       )}
 
       {info?.synopsis && <Synopsis text={info.synopsis} />}
@@ -371,17 +383,14 @@ function Show({ show }: { show: WantedShow }) {
         }
         status={
           <p role="status" className="ms-auto text-text-muted">
-            {episodes.data && !instead && t('available', { count: episodes.data.length })}
+            {refreshing
+              ? t('common:asking_source')
+              : // As many as the show has go without saying.
+                episodes.data &&
+                !instead &&
+                episodes.data.length !== info?.episodes_total &&
+                t('available', { count: episodes.data.length })}
           </p>
-        }
-        refresh={
-          <IconButton
-            label={t('refresh')}
-            icon={<RefreshCw />}
-            loading={refresh.isPending}
-            disabled={!loaded && !episodes.isError}
-            onClick={refreshList}
-          />
         }
         episodes={listed}
         instead={instead}
@@ -447,6 +456,30 @@ function handOnFocus(button: HTMLButtonElement | null) {
   };
 }
 
+/** Facts side by side, which take another line where there is no room. */
+function Line({
+  items,
+  onPicture,
+  label,
+  lang,
+}: {
+  items: readonly string[];
+  onPicture: boolean;
+  label?: string;
+  lang?: string;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <ul aria-label={label} className={cn('flex flex-wrap gap-x-3 text-caption', !onPicture && 'text-text-secondary')}>
+      {items.map((item) => (
+        <li key={item} lang={lang}>
+          {item}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const LABELS = { play: 'play', continue: 'continue', again: 'watch_again' } as const;
 // "Continue" says that it resumes; "Watch again" that it starts over.
 const INTENTS = { play: 'resume', continue: 'resume', again: 'beginning' } as const;
@@ -455,9 +488,11 @@ const INTENTS = { play: 'resume', continue: 'resume', again: 'beginning' } as co
 function Primary({
   episodes,
   saved,
+  onPicture,
   onPlay,
 }: {
   episodes: EpisodeNumber[] | undefined;
+  onPicture: boolean;
   saved: CatalogShow['episodes'];
   onPlay: (episode: EpisodeNumber, intent: Intent, how?: How) => void;
 }) {
@@ -478,7 +513,17 @@ function Primary({
       >
         {next ? t(LABELS[next.kind], { number: next.episode }) : t('play_nothing')}
       </Button>
-      <Menu trigger={<IconButton ref={arrow} label={t('play_menu')} icon={<ChevronDown />} disabled={!next} />}>
+      <Menu
+        trigger={
+          <IconButton
+            ref={arrow}
+            label={t('play_menu')}
+            icon={<ChevronDown />}
+            variant={onPicture ? 'on-video' : 'ghost'}
+            disabled={!next}
+          />
+        }
+      >
         <MenuItem icon={<RotateCcw />} onClick={() => next && onPlay(next.episode, 'beginning')}>
           {t('from_beginning')}
         </MenuItem>
@@ -528,12 +573,14 @@ function RangeItem({ onClick }: { onClick: () => void }) {
 
 function ShowMenu({
   trigger,
+  onPicture,
   title,
   anilist,
   onRefresh,
   onWrongShow,
 }: {
   trigger: Ref<HTMLButtonElement>;
+  onPicture: boolean;
   title: string;
   anilist: number | null;
   onRefresh: () => void;
@@ -552,7 +599,11 @@ function ShowMenu({
     );
 
   return (
-    <Menu trigger={<IconButton ref={trigger} label={t('more')} icon={<Ellipsis />} />}>
+    <Menu
+      trigger={
+        <IconButton ref={trigger} label={t('more')} icon={<Ellipsis />} variant={onPicture ? 'on-video' : 'ghost'} />
+      }
+    >
       {anilist !== null && (
         <MenuItem icon={<ExternalLink />} onClick={() => void open()}>
           {t('open_anilist')}
