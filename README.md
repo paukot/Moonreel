@@ -3,9 +3,9 @@
 A desktop client for [ani-cli](https://github.com/pystardust/ani-cli): search, watch, keep
 a watchlist and download, without a terminal.
 
-> **Early.** There are no releases and no packages yet. To use it you build it yourself. It
-> has been built and run on Linux only, and as a whole it has been tried with a made-up
-> source only.
+> **Early.** There are no releases yet, so there is nothing to download: you build it
+> yourself. It has been built and run on Linux only, and as a whole it has been tried with a
+> made-up source only.
 
 ## What it does
 
@@ -21,17 +21,30 @@ Not there yet: a player inside the window, and sync with tracking services.
 
 ## What you need
 
-- Linux with WebKitGTK 4.1.
+- Linux. The packages need glibc 2.36 or newer, which is that of Debian 12.
 - curl.
-- mpv 0.35 or newer. VLC and other players work too, with fewer controls.
+- With the AppImage: FUSE to start it. It brings WebKitGTK and mpv with it.
+- With any other build: WebKitGTK 4.1, and mpv 0.35 or newer. VLC and other players work
+  too, with fewer controls.
 - For downloads: yt-dlp from 2024 or newer, and ffmpeg 5 or newer.
 
-Install these with your system's package manager. Moonreel cannot install them for you yet.
+A package manager installs what a package of Moonreel names. Install the rest with it too:
+Moonreel cannot install these for you yet.
 
 ## Install
 
-Building needs [Rust through rustup](https://rustup.rs), which picks the version this
-repository asks for, Node 26, and the packages listed under
+**The packages** (AppImage, `.deb` and `.rpm`) are built in a container. With git, curl and
+[Podman](https://podman.io), without root:
+
+```sh
+packaging/build-linux.sh ~/moonreel-build
+```
+
+It builds what is committed, needs a few gigabytes and leaves the packages in
+`~/moonreel-build/out` ([Linux packages](docs/11-platforms-and-packaging.md#linux-packages)).
+
+**The program alone** needs [Rust through rustup](https://rustup.rs), which picks the version
+this repository asks for, Node 26, and the packages listed under
 [Build](docs/11-platforms-and-packaging.md#build). Then:
 
 ```sh
