@@ -193,6 +193,7 @@ the app itself stopped, such as a search replaced by a newer one.
 | `app.setting_invalid` | `key` | That value is not allowed. | Inline, next to the control |
 | `app.internal` | | Something went wrong inside Moonreel. | [Export diagnostics] |
 | `app.export_failed` | `path` | Could not write {path}. Choose another place. | Choose another place |
+| `app.export_in_own_folder` | `path` | {path} is in one of Moonreel's own folders, which "Delete all data" empties. Choose another place. | Choose another place |
 
 ## Crashes
 

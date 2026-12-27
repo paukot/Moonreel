@@ -2,8 +2,9 @@
 
 //! Where Moonreel's things are on this system, for what works on its files as a whole.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use moonreel_common::error::CommandError;
 use moonreel_common::paths::AppPaths;
 use moonreel_storage::DeleteAll;
 
@@ -23,5 +24,14 @@ impl Folders {
             identifier: &self.identifier,
             home: self.home.as_deref(),
         }
+    }
+
+    /// Refuses a place for an export that "Delete all data" would empty.
+    pub fn check_export_place(&self, file: &Path) -> Result<(), CommandError> {
+        if self.delete_all().holds(file) {
+            return Err(CommandError::new("app.export_in_own_folder")
+                .with_param("path", file.display().to_string()));
+        }
+        Ok(())
     }
 }

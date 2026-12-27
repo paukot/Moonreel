@@ -19,6 +19,7 @@ use crate::catalog::describe_new_shows;
 use crate::dialog;
 use crate::error::guarded;
 use crate::events::library_changed;
+use crate::folders::Folders;
 use crate::state::AppState;
 
 #[cfg(test)]
@@ -50,7 +51,12 @@ pub struct LibraryExport {
     pub history: u32,
 }
 
-pub async fn export(state: &AppState, file: PathBuf) -> Result<LibraryExport, CommandError> {
+pub async fn export(
+    state: &AppState,
+    folders: &Folders,
+    file: PathBuf,
+) -> Result<LibraryExport, CommandError> {
+    folders.check_export_place(&file)?;
     let library = state.database()?.export_library(unix_now()).await?;
     let written = LibraryExport {
         file: file.display().to_string(),
@@ -131,12 +137,13 @@ pub async fn set_watched(
 pub async fn library_export(
     window: WebviewWindow,
     state: State<'_, AppState>,
+    folders: State<'_, Folders>,
 ) -> Result<Option<LibraryExport>, CommandError> {
     guarded(async {
         let day = state.database()?.local_day(unix_now()).await?;
         let name = format!("moonreel-library-{day}.json");
         match dialog::save_library(&window, name).await? {
-            Some(file) => export(&state, file).await.map(Some),
+            Some(file) => export(&state, &folders, file).await.map(Some),
             None => Ok(None),
         }
     })

@@ -269,13 +269,18 @@ pub async fn app_export_diagnostics(
         };
         let variable = |name: &str| std::env::var(name).ok();
         let bundle = diagnostics::bundle(&state, &folders, remove_titles, &variable).await?;
-        write_bundle(file, bundle).await?;
+        write_bundle(&folders, file, bundle).await?;
         Ok(true)
     })
     .await
 }
 
-async fn write_bundle(file: PathBuf, content: Vec<u8>) -> Result<(), CommandError> {
+async fn write_bundle(
+    folders: &Folders,
+    file: PathBuf,
+    content: Vec<u8>,
+) -> Result<(), CommandError> {
+    folders.check_export_place(&file)?;
     let path = file.display().to_string();
     // A large file does not hold up the runtime.
     let written =

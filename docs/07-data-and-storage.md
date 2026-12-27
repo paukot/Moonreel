@@ -49,7 +49,8 @@ Nothing is written outside these folders and the download folder, with six excep
 - the window-state file of `tauri-plugin-window-state` ([19](19-stack.md#rust)), which
   the plugin keeps in the app's own config folder as `.window-state.json`
   (`~/.config/dev.moonreel.client/` on Linux). "Delete all" has to include it;
-- files saved through an OS dialog the user confirmed (library export, diagnostics);
+- files saved through an OS dialog the user confirmed (library export, diagnostics), which
+  may not lie in a folder of Moonreel's own ([Reset and uninstall](#reset-and-uninstall));
 - the trash of the system, when the user deletes or replaces a downloaded file;
 - the control socket for external players on Linux and BSD, in
   `$XDG_RUNTIME_DIR/moonreel/` (on macOS it sits in the cache folder, and Windows uses a
@@ -675,3 +676,6 @@ The guard (`moonreel_storage::DeleteAll`):
    | Cache | In `images`, the files named by the hash of an address; the sockets; `scratch` once empty |
    | Logs, where the system has a place of its own for them | The log files |
    | Sockets | The sockets that have the name of a player's, and then the folder if empty |
+
+A file saved through a dialog must not lie in a folder that this empties: the library export
+and the diagnostics bundle are refused there (`app.export_in_own_folder`).
