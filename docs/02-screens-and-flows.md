@@ -560,7 +560,7 @@ setting that needs a restart says so beside it.
 | General | Language, theme, title language, text size, reduced motion, controller mode, start screen, exact match, remember searches |
 | Playback | Default player, sub or dub, quality, resume, watched threshold, auto-next, skipping, subtitles |
 | Players | Detected players with paths and versions, extra mpv flags, custom command editor, in-window player options |
-| Downloads | Folder, folder for unfinished files, naming template with live example, quality, subtitles, parallel jobs, connections per job, speed limit, free-space floor, retries, close behaviour |
+| Downloads | Folder, folder for unfinished files, naming template with live example, quality, subtitles, parallel jobs, connections per job, speed limit, free-space floor, retries, close behaviour, keeping the computer awake |
 | Library | Auto-add, ani-cli history import and write-back, export, import |
 | Trackers | One card per tracker: connect or account, last sync, pending count, Sync now, Sign out; open conflicts |
 | Notifications | Download finished, new episodes, Discord presence |

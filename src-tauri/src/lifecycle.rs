@@ -21,7 +21,35 @@ pub fn hear(app: &AppHandle, input: Input) {
     for step in steps {
         take(app, &state, step);
     }
+    state.update_awake();
     tray::redraw(app);
+}
+
+/// Holds the computer awake while the downloads ask for it.
+pub fn stay_awake(app: &AppHandle) {
+    #[cfg(target_os = "linux")]
+    {
+        let wanted = app.state::<AppState>().awake();
+        let app = app.clone();
+        tauri::async_runtime::spawn(crate::inhibit::keep_awake(
+            wanted,
+            || async {
+                let system = zbus::Connection::system().await.ok();
+                (system, zbus::Connection::session().await.ok())
+            },
+            move || {
+                let store = app.state::<AppState>();
+                let store = store.settings_store().ok();
+                let text = store.and_then(|store| {
+                    let texts = &store.internal().host_strings;
+                    texts.get("host.sleep.reason").cloned()
+                });
+                text.unwrap_or_default()
+            },
+        ));
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = app;
 }
 
 /// The tray's "Pause all" and "Resume all".

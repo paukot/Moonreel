@@ -88,3 +88,12 @@ it('keeps what closing the window does during downloads', async () => {
 
   await waitFor(() => expect(set).toHaveBeenCalledWith({ key: 'downloads.on_close', value: 'pause' }));
 });
+
+it('lets the computer sleep during downloads again', async () => {
+  const set = vi.fn(() => null);
+  const user = await open({ settings_set: set });
+
+  await user.click(screen.getByRole('switch', { name: 'Keep the computer awake while downloading' }));
+
+  await waitFor(() => expect(set).toHaveBeenCalledWith({ key: 'downloads.prevent_sleep', value: false }));
+});

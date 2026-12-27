@@ -494,8 +494,15 @@ The table of the cases is in [02](02-screens-and-flows.md#window-and-os-behaviou
   back into the queue and nothing starts, until the window is there again. This is not a stored
   pause.
 
-The computer is kept from sleeping while a job is active (`downloads.prevent_sleep`,
-default on), using the same OS mechanisms as the player.
+## Keeping the computer awake
+
+While downloads continue (as above, retry waits included) and `downloads.prevent_sleep` is on
+(the default), the computer is kept from suspending. On Linux a logind `sleep` lock of mode
+`block` does it: it refuses every suspend request, one made by hand too. The screen still turns
+off and locks, and closing a laptop's lid still suspends. Where there is no logind, the desktop
+portal is asked to hold off suspend. Where neither is there, the computer may sleep; that never
+fails a download. No lock is held while the queue is paused or held. The lock goes when the app
+does, however it ends. Windows and macOS follow with those systems.
 
 ## Batches
 

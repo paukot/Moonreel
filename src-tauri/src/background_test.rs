@@ -241,3 +241,18 @@ fn a_window_that_is_there_again_forgets_the_pause_of_the_tray() {
     // Closed again, a paused queue keeps nothing.
     assert_eq!(close(&mut background, Continue, true), [Step::Exit]);
 }
+
+/// Whether the settings want it or not.
+#[test]
+fn the_computer_is_to_stay_awake_while_downloads_go_on_and_are_not_held() {
+    assert!(!with(false, false).keeps_awake());
+    assert!(with(true, false).keeps_awake());
+
+    let mut background = with(true, true);
+    close(&mut background, Pause, true);
+    assert!(!background.keeps_awake());
+    background.step(Input::Shown);
+    assert!(background.keeps_awake());
+    background.step(heard(paused()));
+    assert!(!background.keeps_awake());
+}

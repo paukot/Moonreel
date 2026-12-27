@@ -23,6 +23,9 @@
       "resume_all": "Resume all",
       "quit": "Quit"
     },
+    "sleep": {
+      "reason": "Downloading episodes"
+    },
     "dialog": {
       "export": "Export library",
       "import": "Import library",

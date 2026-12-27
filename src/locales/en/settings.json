@@ -353,6 +353,10 @@
       "ask": "Ask",
       "continue": "Keep downloading",
       "pause": "Pause and quit"
+    },
+    "awake": {
+      "label": "Keep the computer awake while downloading",
+      "help": "Suspend is refused while episodes download. The screen can still turn off and lock."
     }
   }
 }

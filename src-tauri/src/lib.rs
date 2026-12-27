@@ -13,6 +13,8 @@ mod error;
 pub mod events;
 mod identity;
 mod image_protocol;
+#[cfg(target_os = "linux")]
+mod inhibit;
 mod lifecycle;
 mod logging;
 mod overrides;
@@ -190,6 +192,7 @@ fn start(app: &mut App) -> tauri::Result<()> {
     app.manage(state);
     lifecycle::end_on_signal(app.handle());
     app.handle().on_menu_event(tray::on_menu_event);
+    lifecycle::stay_awake(app.handle());
     report_the_connection(app.handle());
     tidy_the_catalog(app.handle().clone());
     let state = app.state::<AppState>();

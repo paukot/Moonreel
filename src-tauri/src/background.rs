@@ -91,6 +91,11 @@ impl Background {
         self.hidden
     }
 
+    /// Whether there are downloads that the computer should stay awake for.
+    pub fn keeps_awake(&self) -> bool {
+        self.queue.continues() && !self.held
+    }
+
     /// None while there is to be no tray icon.
     pub fn tray(&self) -> Option<TrayView> {
         let goes_on = self.queue.continues();
@@ -198,8 +203,7 @@ impl Background {
 
     /// Without a window, only a player, or downloads that go on or wait in the tray, keep the app.
     fn is_over(&self) -> bool {
-        let downloads = self.queue.continues() && !self.held;
-        self.hidden && !self.player && !downloads && !self.tray_paused
+        self.hidden && !self.player && !self.keeps_awake() && !self.tray_paused
     }
 }
 

@@ -16,6 +16,7 @@ use moonreel_storage::settings::{Settings, SettingsDefaults, SettingsStore};
 use moonreel_storage::{AnicliHistory, Database, StorageError};
 use moonreel_tools::discovery::Discovery;
 use moonreel_tools::process::Processes;
+use tokio::sync::watch;
 use tokio::time::timeout;
 
 use crate::background::Background;
@@ -46,6 +47,8 @@ pub struct AppState {
     history: Option<Arc<AnicliHistory>>,
     background: Mutex<Background>,
     pub tray: Tray,
+    /// Whether the computer is to be held awake.
+    awake: watch::Sender<bool>,
 }
 
 /// What needs the database.
@@ -106,6 +109,7 @@ impl AppState {
             history: None,
             background: Mutex::default(),
             tray: Tray::default(),
+            awake: watch::Sender::new(false),
         };
         state.apply_settings().await;
         state
@@ -231,6 +235,18 @@ impl AppState {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
+    #[cfg(target_os = "linux")]
+    pub fn awake(&self) -> watch::Receiver<bool> {
+        self.awake.subscribe()
+    }
+
+    /// After a change to the downloads or to the settings.
+    pub fn update_awake(&self) {
+        let wanted = self.settings().downloads_prevent_sleep && self.background().keeps_awake();
+        self.awake
+            .send_if_modified(|held| std::mem::replace(held, wanted) != wanted);
+    }
+
     fn running(&self) -> Result<&Services, CommandError> {
         self.services.as_ref().map_err(Clone::clone)
     }
@@ -342,6 +358,7 @@ impl AppState {
             services.discovery.set_user_paths(paths).await;
             services.downloads.settings_changed();
         }
+        self.update_awake();
     }
 
     /// The shutdown order of docs/03-architecture.md.
