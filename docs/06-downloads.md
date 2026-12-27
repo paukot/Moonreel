@@ -328,8 +328,8 @@ retried, because trying again without a change cannot help:
 
 - `engine.no_sources`, `engine.no_episodes`, `engine.invalid_episode`,
   `engine.episode_not_released`: the source has answered;
-- `engine.no_pack`, `engine.pack_invalid`, `engine.runtime_missing`, `engine.dependency_missing`:
-  the engine cannot run;
+- `engine.no_pack`, `engine.pack_invalid`, `engine.pack_revoked`, `engine.runtime_missing`,
+  `engine.dependency_missing`: the engine cannot run;
 - `downloads.disk_full`, `downloads.tool_missing`, `downloads.file_exists`,
   `downloads.permission_denied`, `downloads.proxy_unsupported`, `downloads.output_invalid`,
   `app.internal`.

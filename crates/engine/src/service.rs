@@ -29,14 +29,17 @@ use crate::health::{Entry, Health};
 use crate::launcher::{Launcher, Shell};
 use crate::limits::Limits;
 use crate::link_choice;
-use crate::pack::{Bundled, Trust, blocking};
+use crate::pack::{Bundled, ModeScope, Pack, PackList, Trust, blocking};
 use crate::runner::Runner;
-use crate::select::{self, Active};
+use crate::select::{self, Active, Sources};
 use crate::source_ref::{self, Lookups, Other};
+use crate::started_by::StartedBy;
 use crate::types::{
-    Engine, EngineHealth, EngineMode, EngineStatus, HealthStep, ModeScope, Operation, Resolved,
-    SearchOpts, Shows, StepOutcome, WantedShow,
+    Engine, EngineHealth, EngineMode, EngineStatus, HealthStep, Operation, Resolved, SearchOpts,
+    Shows, StepOutcome, WantedShow,
 };
+
+mod trial;
 
 /// How long an unmatched show keeps its local ID after the last search that gave it.
 const UNMATCHED_KEPT_S: i64 = 30 * 24 * 60 * 60;
@@ -50,6 +53,8 @@ pub struct EngineParts {
     pub folders: PackFolders,
     /// The pack of this build, from [`Bundled::read`].
     pub bundled: Bundled,
+    /// What else it may run, see [`EngineService::set_list`].
+    pub listed: PackList,
     pub shows: Arc<dyn Shows>,
 }
 
@@ -64,10 +69,12 @@ pub struct EngineService {
     health: Health,
     /// The setting `network.proxy`, which can change while the app runs.
     proxy: RwLock<String>,
+    listed: RwLock<PackList>,
     active: RwLock<Result<Arc<Active>, EngineError>>,
     status: watch::Sender<EngineStatus>,
     /// Whether the last run that says got to the source.
     reach: watch::Sender<bool>,
+    source_used: watch::Sender<()>,
 }
 
 /// Where a show is asked for.
@@ -129,37 +136,79 @@ impl EngineService {
             named: Mutex::default(),
             health: Health::new(parts.database.clone()),
             proxy: RwLock::new(parts.env.proxy.clone()),
+            listed: RwLock::new(parts.listed.clone()),
             active: RwLock::new(Err(EngineError::NoPack)),
             status: watch::Sender::new(EngineStatus::default()),
             reach: watch::Sender::new(true),
+            source_used: watch::Sender::new(()),
             parts,
         };
-        service.activate().await;
+        let listed = service.listed();
+        match select::choose_pack(service.sources(&listed)).await {
+            Ok((pack, trust)) => service.activate(pack, trust).await,
+            Err(error) => service.run_none(error).await,
+        }
         service
     }
 
-    /// Chooses the pack and its mode again. For the start, and after the packs have changed.
-    pub async fn activate(&self) {
-        let chosen = {
-            let parts = &self.parts;
-            select::choose_pack(&parts.database, &parts.folders, &parts.bundled).await
+    /// What it may run from now on, besides the pack of this build. The active pack goes on
+    /// until [`EngineService::use_pack`].
+    pub fn set_list(&self, listed: PackList) {
+        *self.listed.write().unwrap_or_else(PoisonError::into_inner) = listed;
+    }
+
+    /// Runs another installed pack from now on, or none, for want of one that may run. A pack
+    /// that cannot be used is not taken, and the one before goes on. `passed`: its test has
+    /// just shown that the source works with it.
+    pub async fn use_pack(&self, id: Option<&str>, passed: bool) {
+        let Some(id) = id else {
+            let pack = self.parts.bundled.id.clone();
+            return self.run_none(EngineError::PackRevoked { pack }).await;
         };
-        let active = match chosen {
+        match select::open(self.sources(&self.listed()), id).await {
             Ok((pack, trust)) => {
-                let launcher = self.launcher(&trust, true).await.ok();
-                let database = &self.parts.database;
-                Ok(Arc::new(
-                    select::activate(database, pack, trust, launcher).await,
-                ))
+                self.activate(pack, trust).await;
+                if passed {
+                    self.health.clear();
+                }
             }
-            Err(error) => {
-                tracing::error!(%error, "there is no usable engine pack");
-                Err(error)
-            }
-        };
+            Err(error) => tracing::warn!(%error, "the pack cannot be used"),
+        }
+    }
+
+    async fn activate(&self, pack: Pack, trust: Trust) {
+        let database = &self.parts.database;
+        let launcher = self.launcher(&trust, true).await.ok();
+        let active = select::prepare(database, pack, trust, launcher).await;
+        let active = select::activate(database, active).await;
+        self.replace_active(Ok(Arc::new(active))).await;
+    }
+
+    async fn run_none(&self, error: EngineError) {
+        tracing::error!(%error, "there is no usable engine pack");
+        self.replace_active(Err(error)).await;
+    }
+
+    async fn replace_active(&self, active: Result<Arc<Active>, EngineError>) {
         self.cache.clear();
         *self.active.write().unwrap_or_else(PoisonError::into_inner) = active;
         self.publish_status().await;
+    }
+
+    fn listed(&self) -> PackList {
+        self.listed
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    fn sources<'a>(&'a self, listed: &'a PackList) -> Sources<'a> {
+        Sources {
+            database: &self.parts.database,
+            folders: &self.parts.folders,
+            bundled: &self.parts.bundled,
+            listed,
+        }
     }
 
     /// Takes the setting `network.proxy` from the next run on.
@@ -178,9 +227,21 @@ impl EngineService {
         self.reach.subscribe()
     }
 
+    /// Changes whenever the source has answered something the user did, whatever it said: also
+    /// when the pack in use could not make sense of it.
+    pub fn source_used(&self) -> watch::Receiver<()> {
+        self.source_used.subscribe()
+    }
+
     /// Whether the banner "the source may have changed" is due, and every change of that.
     pub fn banner(&self) -> watch::Receiver<bool> {
         self.health.banner()
+    }
+
+    /// The ID of the pack in use.
+    pub fn active_pack(&self) -> Option<String> {
+        let active = self.active().ok()?;
+        Some(active.pack.info.id.clone())
     }
 
     fn active(&self) -> Result<Arc<Active>, EngineError> {
@@ -293,6 +354,11 @@ impl EngineService {
             Err(EngineError::Network { .. }) => self.reach.send_replace(false),
             Err(_) => true,
         };
+        // A repeated failure can be one without a request.
+        let is_by_the_user = StartedBy::of_this_work() == StartedBy::User;
+        if is_by_the_user && !repeats && result.as_ref().err().is_none_or(is_an_answer) {
+            self.source_used.send_replace(());
+        }
         self.health
             .record(Entry {
                 operation,
@@ -1031,13 +1097,22 @@ impl EngineService {
         value
     }
 
+    /// An untested pack brings none, and is then of the provider this build knows.
+    fn selftest_title<'a>(&'a self, active: &'a Active) -> &'a str {
+        let known = &active.trust.packs;
+        known
+            .iter()
+            .find(|pack| pack.id == active.pack.info.id)
+            .map_or(&self.parts.bundled.selftest_title, |pack| {
+                &pack.selftest_title
+            })
+    }
+
     /// Stops at the first step that fails.
     async fn test_steps(&self, steps: &mut Vec<HealthStep>) -> Option<()> {
-        let missing = |what: &str| EngineError::ParseFailed {
-            detail: format!("the self-test found no {what}"),
-        };
         let show = Self::step(steps, Operation::Search, async {
-            let title = &self.parts.bundled.selftest_title;
+            let active = self.active()?;
+            let title = self.selftest_title(&active);
             let shows = self.find_shows(title, Mode::Sub, Some(title)).await?;
             let first = shows.into_iter().next();
             first.ok_or_else(|| missing("show"))
@@ -1234,6 +1309,32 @@ fn result_of<'a>(
             id: place.id.filter(|_| !place.manual && !place.guessed),
         }),
         SourceRefKind::Bridge { .. } => Err(wrong_kind()),
+    }
+}
+
+/// Whether an operation that ended like this has got something from the source, a refusal of
+/// its protection aside.
+fn is_an_answer(error: &EngineError) -> bool {
+    if error.is_outage() {
+        return false;
+    }
+    matches!(
+        error,
+        EngineError::HttpStatus { .. }
+            | EngineError::NoEpisodes
+            | EngineError::NoSources { .. }
+            | EngineError::NoValidSources
+            | EngineError::EpisodeNotReleased
+            | EngineError::InvalidEpisode
+            | EngineError::ResultShifted
+            | EngineError::ParseFailed { .. }
+            | EngineError::UpstreamFailed { .. }
+    )
+}
+
+fn missing(what: &str) -> EngineError {
+    EngineError::ParseFailed {
+        detail: format!("the self-test found no {what}"),
     }
 }
 

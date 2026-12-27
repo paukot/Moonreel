@@ -3,7 +3,7 @@
 
 use std::fs;
 
-use moonreel_engine::pack::{Bundled, Pack, PackOrigin, Trust, TrustedPack};
+use moonreel_engine::pack::{Bundled, ListedPack, Pack, PackOrigin, Trust};
 use moonreel_engine::{EngineError, ModeScope};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -44,10 +44,11 @@ impl Fixture {
                 "added_later": true
             }),
             trust: Trust {
-                packs: vec![TrustedPack {
+                packs: vec![ListedPack {
                     id: "1.0.0-made-up-1".into(),
                     ani_cli_sha256: hash(SCRIPT),
                     bridge_sha256: Some(hash(BRIDGE)),
+                    selftest_title: String::new(),
                 }],
                 accepted: Vec::new(),
             },

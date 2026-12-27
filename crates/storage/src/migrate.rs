@@ -61,6 +61,11 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         sql: include_str!("../migrations/0008_download_files.sql"),
         foreign_keys_off: false,
     },
+    Migration {
+        version: 9,
+        sql: include_str!("../migrations/0009_signed_packs.sql"),
+        foreign_keys_off: false,
+    },
 ];
 
 pub(crate) fn latest(migrations: &[Migration]) -> u32 {

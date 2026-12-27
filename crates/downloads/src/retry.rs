@@ -23,7 +23,7 @@ const ANSWERS: [&str; 4] = [
 ];
 
 /// Nothing changes by itself about these either.
-const NEEDS_THE_USER: [&str; 14] = [
+const NEEDS_THE_USER: [&str; 15] = [
     "app.internal",
     "downloads.disk_full",
     "downloads.duplicate",
@@ -38,6 +38,7 @@ const NEEDS_THE_USER: [&str; 14] = [
     "engine.dependency_missing",
     "engine.no_pack",
     "engine.pack_invalid",
+    "engine.pack_revoked",
     "engine.runtime_missing",
 ];
 

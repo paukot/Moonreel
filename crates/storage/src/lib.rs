@@ -40,7 +40,7 @@ pub use library::{
     LibraryCounts, LibraryEntry, LibraryPatch, LibraryRows, LibraryRules, LibraryStatus,
     ListedEntry,
 };
-pub use packs::{HealthRow, PackRow};
+pub use packs::{HealthRow, ManifestRow, PackRow, StoredPack};
 pub use progress::{
     EpisodeProgress, HistoryCursor, HistoryEvent, HistoryRow, HistoryScope, Position,
 };

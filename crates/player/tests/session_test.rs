@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use moonreel_common::error::ErrorParam;
 use moonreel_common::ids::{AnilistId, QualityPref};
 use moonreel_common::toast::{Toast, ToastLevel};
-use moonreel_engine::{EngineError, WantedShow};
+use moonreel_engine::{EngineError, StartedBy, WantedShow};
 use moonreel_player::media_controls::MediaKey;
 use moonreel_player::port::{PortCommand, PortEvent};
 use moonreel_player::segments::SkipSegment;
@@ -672,6 +672,36 @@ async fn the_next_episode_starts_when_the_countdown_ends() {
     stage.loaded().await;
     // The list is asked for once.
     assert_eq!(stage.engine().lists, 1);
+}
+
+/// Only what the user starts lets a new engine pack be tested.
+#[tokio::test(start_paused = true)]
+async fn the_engine_hears_who_started_an_episode() {
+    use StartedBy::{Moonreel, User};
+    let after = async |seconds, command: Option<PlayerCommand>, event: Option<PortEvent>| {
+        let stage = Stage::new();
+        stage.settings().auto_next_seconds = seconds;
+        stage.play(request("2")).await;
+        if let Some(event) = event {
+            stage.event(event).await;
+        } else {
+            stage.ends().await;
+        }
+        if let Some(command) = command {
+            stage.command(command).await;
+        }
+        stage.pass(20.0).await;
+        stage.engine().started_by.clone()
+    };
+
+    assert_eq!(after(7, None, None).await, [User, Moonreel]);
+    assert_eq!(after(0, None, None).await[..2], [User, Moonreel]);
+    let next = Some(PlayerCommand::Next);
+    assert_eq!(after(7, next, None).await, [User, User]);
+    let pressed = Some(PortEvent::NextPressed);
+    assert_eq!(after(7, None, pressed).await, [User, User]);
+    let failed = Some(PortEvent::Failed("network".into()));
+    assert_eq!(after(7, None, failed).await, [User, Moonreel]);
 }
 
 /// A reloaded page hears no offer: it reads it, with the time that is left.

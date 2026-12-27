@@ -16,8 +16,6 @@ Paths come from Tauri's path API with the bundle identifier `dev.moonreel.app`
 <data>/
   moonreel.db                 SQLite database (WAL mode)
   engine/
-    manifest.json             last verified engine manifest
-    manifest.json.minisig
     packs/<pack_id>/          ani-cli, moonreel-bridge.sh, pack.json
   tools/<tool>/<version>/     managed tools (see 11)
   secrets.json                only when no OS keychain exists (0600)
@@ -303,7 +301,21 @@ CREATE TABLE engine_packs (
   state        TEXT NOT NULL,                      -- 'installed' | 'active' | 'revoked'
   fallback_only INTEGER NOT NULL DEFAULT 0,        -- 1: no bridge, or its self-test reported a mismatch
   mode_scope   TEXT,                               -- 'links' | 'all'; NULL without a bridge
-  installed_at INTEGER NOT NULL
+  installed_at INTEGER NOT NULL,
+  activated_at INTEGER,                            -- NULL: never active. Rises with each change of the active pack
+  test_result  TEXT,                               -- 'passed' | 'failed' | 'unclear'; NULL: never tested
+  tested_at    INTEGER,
+  accepted_after INTEGER                           -- untested packs: release time of the newest listed pack when the user accepted it
+);
+
+-- The engine manifest that was accepted last, as it was signed (12). One row, so that the
+-- list and its number cannot disagree. No reset of the settings touches it.
+CREATE TABLE engine_manifest (
+  only_row     INTEGER PRIMARY KEY CHECK (only_row = 1),
+  signed       BLOB    NOT NULL,                   -- the signature, an empty line and the JSON
+  sequence     INTEGER NOT NULL,
+  signed_by    TEXT    NOT NULL,                   -- 'current' | 'spare'
+  accepted_at  INTEGER NOT NULL
 );
 
 CREATE TABLE engine_health (

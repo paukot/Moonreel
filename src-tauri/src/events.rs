@@ -47,6 +47,12 @@ pub const DOWNLOADS_QUEUE_EVENT: &str = "moonreel://downloads/queue";
 /// Carries a [`ConnectionState`], after each request that says whether there is a connection.
 pub const CONNECTION_EVENT: &str = "moonreel://app/connection";
 
+/// Carries an `UpdateAvailable`, when a newer version waits for the user.
+pub const UPDATE_AVAILABLE_EVENT: &str = "moonreel://updates/available";
+
+/// Carries every message of the project that counts now, when a new list changes them.
+pub const MESSAGES_EVENT: &str = "moonreel://updates/messages";
+
 /// A screen the host asks the page for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]

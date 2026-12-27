@@ -3,6 +3,10 @@
     "generic": { "title": "Engine problem", "body": "Something went wrong while looking for streams." },
     "no_pack": { "title": "Engine missing", "body": "The engine is missing." },
     "pack_invalid": { "title": "Engine damaged", "body": "The engine files were changed or damaged." },
+    "pack_revoked": {
+      "title": "Engine withdrawn",
+      "body": "This engine was withdrawn, and there is no other one yet."
+    },
     "runtime_missing": { "title": "Shell runtime needed", "body": "Moonreel needs a shell runtime to find streams." },
     "dependency_missing": { "title": "Program missing", "body": "A program the engine needs is missing: {{program}}." },
     "cloudflare_blocked": { "title": "Request blocked", "body": "The site's protection blocked the request." },
@@ -143,6 +147,20 @@
       "title": "Newer Moonreel needed",
       "body": "A newer engine needs Moonreel {{version}} or later."
     },
+    "manifest_unsupported": {
+      "title": "Newer Moonreel needed",
+      "body": "The engine update list needs a newer Moonreel."
+    },
+    "pack_install_failed": {
+      "title": "Update not installed",
+      "body": "An engine update could not be downloaded or saved."
+    },
+    "pack_unknown": { "title": "Not available", "body": "This engine version is not available any more." },
+    "pack_not_newest": {
+      "title": "Not the newest",
+      "body": "There is a newer engine version. To go back to an older one, use it instead."
+    },
+    "pack_in_use": { "title": "Not removed", "body": "This engine version is needed and cannot be removed." },
     "untested_fetch_failed": { "title": "Download failed", "body": "Could not download the newest ani-cli." },
     "untested_rejected": {
       "title": "File not used",

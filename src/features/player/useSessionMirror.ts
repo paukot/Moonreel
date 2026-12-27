@@ -54,7 +54,7 @@ function recover(client: QueryClient, snapshot: PlayerSnapshot): void {
   if (error.code === 'engine.invalid_episode' || error.code === 'engine.episode_not_released') {
     const scope = client.getQueryData<EngineStatus>(['engine_status']);
     commands
-      .engine_episodes(wish.show, wish.mode, true)
+      .engine_episodes(wish.show, wish.mode, { refresh: true })
       .then((episodes) => client.setQueryData(episodesKey(wish.show, wish.mode, scope?.mode_scope), episodes))
       // The list on the show page stays, with its own Retry.
       .catch(() => undefined);

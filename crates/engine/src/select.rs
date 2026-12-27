@@ -14,9 +14,9 @@ use crate::bundled::{self, PackFolders};
 use crate::error::EngineError;
 use crate::fallback_parser;
 use crate::launcher::Launcher;
-use crate::pack::{Bundled, Pack, PackOrigin, Trust, blocking};
+use crate::pack::{Bundled, ModeScope, Pack, PackList, Trust, blocking};
 use crate::service::or_default;
-use crate::types::{EngineMode, ModeScope};
+use crate::types::EngineMode;
 
 /// The pack in use.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,16 +28,23 @@ pub(crate) struct Active {
     pub user_agent: Option<String>,
 }
 
+/// Where a pack may come from.
+#[derive(Clone, Copy)]
+pub(crate) struct Sources<'a> {
+    pub database: &'a Database,
+    pub folders: &'a PackFolders,
+    pub bundled: &'a Bundled,
+    pub listed: &'a PackList,
+}
+
 /// The pack marked active, if it may still run; otherwise the bundled one.
-pub(crate) async fn choose_pack(
-    database: &Database,
-    folders: &PackFolders,
-    bundled: &Bundled,
-) -> Result<(Pack, Trust), EngineError> {
-    let trust = Trust {
-        packs: vec![bundled.trusted()],
-        accepted: or_default(database.accepted_scripts().await),
-    };
+pub(crate) async fn choose_pack(sources: Sources<'_>) -> Result<(Pack, Trust), EngineError> {
+    let Sources {
+        database,
+        folders,
+        bundled,
+        ..
+    } = sources;
     if let Err(error) = bundled::remove_others(folders, bundled).await {
         tracing::warn!(%error, "an old bundled pack could not be removed");
     }
@@ -46,13 +53,53 @@ pub(crate) async fn choose_pack(
     if let Some(row) = or_default(database.active_pack().await)
         && row.id != bundled.id
     {
-        match load(&folders.installed, &row.id, &trust).await {
-            Ok(pack) => return Ok((pack, trust)),
+        match open(sources, &row.id).await {
+            Ok(found) => return Ok(found),
             Err(error) => tracing::warn!(%error, "the active pack cannot be used"),
         }
     }
-    let pack = bundled::install(folders, bundled).await?;
+    open(sources, &bundled.id).await
+}
+
+/// The installed pack with this ID, checked, and what it was checked against.
+pub(crate) async fn open(sources: Sources<'_>, id: &str) -> Result<(Pack, Trust), EngineError> {
+    let Sources {
+        folders,
+        bundled,
+        listed,
+        ..
+    } = sources;
+    if listed.revoked.iter().any(|revoked| revoked == id) {
+        return Err(EngineError::PackRevoked { pack: id.into() });
+    }
+    let trust = trust(sources).await;
+    let pack = if id == bundled.id {
+        bundled::install(folders, bundled).await?
+    } else {
+        load(&folders.installed, id, &trust).await?
+    };
     Ok((pack, trust))
+}
+
+async fn trust(sources: Sources<'_>) -> Trust {
+    let Sources {
+        database,
+        bundled,
+        listed,
+        ..
+    } = sources;
+    let mut packs = vec![bundled.trusted()];
+    // Under the ID of this build's pack only its own files count.
+    packs.extend(
+        listed
+            .packs
+            .iter()
+            .filter(|pack| pack.id != bundled.id)
+            .cloned(),
+    );
+    let mut accepted = or_default(database.accepted_scripts().await);
+    accepted.retain(|script| !listed.revoked_scripts.contains(script));
+    Trust { packs, accepted }
 }
 
 async fn load(packs: &Path, id: &str, trust: &Trust) -> Result<Pack, EngineError> {
@@ -75,9 +122,9 @@ async fn load(packs: &Path, id: &str, trust: &Trust) -> Result<Pack, EngineError
     Ok(pack)
 }
 
-/// Finds out how the pack runs, by its bridge's offline self-test, and marks it active.
-/// `launcher` is None when there is no shell, which says nothing about the pack.
-pub(crate) async fn activate(
+/// Finds out how the pack runs, by its bridge's offline self-test. `launcher` is None when
+/// there is no shell, which says nothing about the pack.
+pub(crate) async fn prepare(
     database: &Database,
     pack: Pack,
     trust: Trust,
@@ -128,6 +175,11 @@ pub(crate) async fn activate(
             }
         }
     }
+    active
+}
+
+/// Marks the pack as the one in use.
+pub(crate) async fn activate(database: &Database, mut active: Active) -> Active {
     if or_default(database.activate_pack(&row(&active)).await) {
         // An operation may have found the mismatch while the self-test ran.
         active.mode = EngineMode::Fallback;
@@ -154,20 +206,12 @@ fn row(active: &Active) -> PackRow {
         provider: info.provider.clone(),
         bridge_protocol: info.bridge_protocol,
         bridge_sha256: info.bridge_sha256.clone(),
-        origin: match info.origin {
-            PackOrigin::Bundled => "bundled",
-            PackOrigin::Signed => "signed",
-            PackOrigin::Untested => "untested",
-        }
-        .into(),
+        origin: info.origin.name().into(),
         fallback_only: active.mode == EngineMode::Fallback,
-        mode_scope: info.bridge_sha256.as_ref().map(|_| {
-            match active.mode_scope {
-                ModeScope::Links => "links",
-                ModeScope::All => "all",
-            }
-            .into()
-        }),
+        mode_scope: info
+            .bridge_sha256
+            .as_ref()
+            .map(|_| active.mode_scope.name().into()),
         installed_at: unix_now(),
     }
 }

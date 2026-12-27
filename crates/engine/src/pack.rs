@@ -5,64 +5,20 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use moonreel_common::pack::{BRIDGE, DESCRIPTION, SCRIPT};
+pub use moonreel_common::pack::{ListedPack, ModeScope, PackInfo, PackList, PackOrigin, Verdict};
+use serde::Deserialize;
 
 use crate::error::EngineError;
-use crate::types::ModeScope;
-
-const SCRIPT: &str = "ani-cli";
-const BRIDGE: &str = "moonreel-bridge.sh";
-const DESCRIPTION: &str = "pack.json";
 
 /// The file the build fetches the bundled pack by.
 const BUNDLED: &str = include_str!("../../../engine/manifest/bundled.json");
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum PackOrigin {
-    /// Shipped inside the installer.
-    Bundled,
-    /// Downloaded from the signed manifest.
-    Signed,
-    /// Fetched by the user through the escape hatch. Never has a bridge.
-    Untested,
-}
-
-/// `pack.json`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PackInfo {
-    pub id: String,
-    pub ani_cli_version: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ani_cli_commit: Option<String>,
-    pub ani_cli_sha256: String,
-    pub provider: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bridge_protocol: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bridge_sha256: Option<String>,
-    #[serde(default)]
-    pub mode_scope: ModeScope,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub min_app_version: Option<String>,
-    pub origin: PackOrigin,
-    pub installed_at: String,
-}
-
-/// The checksums a pack that is not untested has to have: from the build-time list or from
-/// the signed manifest.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TrustedPack {
-    pub id: String,
-    pub ani_cli_sha256: String,
-    pub bridge_sha256: Option<String>,
-}
-
 /// What may run. A pack's own `pack.json` never decides that, whatever origin it claims.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Trust {
-    pub packs: Vec<TrustedPack>,
+    /// From the build-time list and from the signed one.
+    pub packs: Vec<ListedPack>,
     /// The SHA-256 of each script the user accepted through the escape hatch
     /// (docs/12-updates.md, The escape hatch).
     pub accepted: Vec<String>,
@@ -78,6 +34,8 @@ pub struct Bundled {
     pub mode_scope: ModeScope,
     pub ani_cli: BundledScript,
     pub bridge: BundledBridge,
+    /// As the signed list writes it. Which pack is newer is decided by it.
+    pub released_at: String,
     pub min_app_version: String,
     pub selftest_title: String,
 }
@@ -116,36 +74,42 @@ impl Bundled {
                 protocol: info.bridge_protocol?,
                 sha256: info.bridge_sha256.clone()?,
             },
+            released_at: info.installed_at.clone(),
             min_app_version: info.min_app_version.clone()?,
             selftest_title,
         };
         list.is_described_by(info).then_some(list)
     }
 
-    pub fn trusted(&self) -> TrustedPack {
-        TrustedPack {
+    pub fn trusted(&self) -> ListedPack {
+        ListedPack {
             id: self.id.clone(),
             ani_cli_sha256: self.ani_cli.sha256.clone(),
             bridge_sha256: Some(self.bridge.sha256.clone()),
+            selftest_title: self.selftest_title.clone(),
+        }
+    }
+
+    /// The `pack.json` of a copy that was installed at this time.
+    pub fn info(&self, installed_at: String) -> PackInfo {
+        PackInfo {
+            id: self.id.clone(),
+            ani_cli_version: self.ani_cli_version.clone(),
+            ani_cli_commit: Some(self.ani_cli_commit.clone()),
+            ani_cli_sha256: self.ani_cli.sha256.clone(),
+            provider: self.provider.clone(),
+            bridge_protocol: Some(self.bridge.protocol),
+            bridge_sha256: Some(self.bridge.sha256.clone()),
+            mode_scope: self.mode_scope,
+            min_app_version: Some(self.min_app_version.clone()),
+            origin: PackOrigin::Bundled,
+            installed_at,
         }
     }
 
     /// Whether `info` says about this pack what the list says.
     pub fn is_described_by(&self, info: &PackInfo) -> bool {
-        *info
-            == PackInfo {
-                id: self.id.clone(),
-                ani_cli_version: self.ani_cli_version.clone(),
-                ani_cli_commit: Some(self.ani_cli_commit.clone()),
-                ani_cli_sha256: self.ani_cli.sha256.clone(),
-                provider: self.provider.clone(),
-                bridge_protocol: Some(self.bridge.protocol),
-                bridge_sha256: Some(self.bridge.sha256.clone()),
-                mode_scope: self.mode_scope,
-                min_app_version: Some(self.min_app_version.clone()),
-                origin: PackOrigin::Bundled,
-                installed_at: info.installed_at.clone(),
-            }
+        *info == self.info(info.installed_at.clone())
     }
 }
 
@@ -193,17 +157,10 @@ impl Pack {
         if let Err(reason) = self.check_description(trust) {
             return Err(self.invalid(reason));
         }
-        let mut files = vec![(self.script(), self.info.ani_cli_sha256.clone())];
-        if let (Some(path), Some(sha256)) = (self.bridge(), self.info.bridge_sha256.clone()) {
-            files.push((path, sha256));
-        }
-        blocking(move || {
-            Ok(files
-                .iter()
-                .try_for_each(|(path, sha256)| check(path, sha256)))
-        })
-        .await?
-        .map_err(|reason| self.invalid(reason))
+        let (info, folder) = (self.info.clone(), self.folder.clone());
+        blocking(move || Ok(info.check_files(&folder)))
+            .await?
+            .map_err(|reason| self.invalid(reason))
     }
 
     fn check_description(&self, trust: &Trust) -> Result<(), String> {
@@ -246,16 +203,6 @@ impl Pack {
             pack: self.info.id.clone(),
             reason,
         }
-    }
-}
-
-fn check(path: &Path, sha256: &str) -> Result<(), String> {
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let bytes = std::fs::read(path).map_err(|error| format!("{name}: {error}"))?;
-    if hex::encode(Sha256::digest(&bytes)) == sha256 {
-        Ok(())
-    } else {
-        Err(format!("{name} has another checksum"))
     }
 }
 

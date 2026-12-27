@@ -396,3 +396,30 @@ async fn a_job_from_before_files_were_kept_is_read_with_the_new_columns_empty() 
     assert!(!rows[0].was_invalid && !rows[0].keeps_anyway);
     assert_eq!(db.number("SELECT count(*) FROM download_files").await, 0);
 }
+
+#[tokio::test]
+async fn the_active_pack_from_before_signed_packs_counts_as_activated() {
+    let mut db = Fixture::new().await;
+    db.run(&MIGRATIONS[..8]).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO engine_packs (id, ani_cli_version, ani_cli_sha256, provider, origin, state,
+                                   installed_at)
+           VALUES ('a', '1', 'x', 'made-up', 'bundled', 'active', 70),
+                  ('b', '1', 'y', 'made-up', 'untested', 'installed', 60);",
+    )
+    .execute(&mut db.connection)
+    .await
+    .unwrap();
+
+    db.run(&MIGRATIONS[..9]).await.unwrap();
+
+    assert_eq!(db.backups(), ["test.db.bak-8"]);
+    let packs: Vec<crate::StoredPack> = sqlx::query_as("SELECT * FROM engine_packs ORDER BY id")
+        .fetch_all(&mut db.connection)
+        .await
+        .unwrap();
+    assert_eq!(packs[0].activated_at, Some(70));
+    assert_eq!(packs[1].activated_at, None);
+    assert!(packs.iter().all(|pack| pack.test_result.is_none()));
+    assert_eq!(db.number("SELECT count(*) FROM engine_manifest").await, 0);
+}

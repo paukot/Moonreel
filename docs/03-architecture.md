@@ -80,7 +80,7 @@ moonreel/
   engine/
     bridges/<provider>-<n>/moonreel-bridge.sh   bridge files, one folder per bridge
     shims/                      menu stand-in used by fallback mode
-    manifest/                   tooling that builds and signs the manifest
+    manifest/                   builds and checks the manifest, its public keys; signing is by hand
     fixtures/                   fake ani-cli scripts and captured outputs for tests
 ```
 
@@ -137,8 +137,10 @@ the correction of a wrong guess that a resolve has shown.
 
 Types, modes, pack handling and failure modes: [04-engine-ani-cli.md](04-engine-ani-cli.md).
 Depends on: `tools` (shell and curl paths), `storage` (pack table, health log). It does
-not depend on `updates`: it runs whichever pack is marked active, checks that pack's
-hashes before every start, decides the mode and runs the self-test.
+not depend on `updates`: the host hands it what the signed list says about packs as a
+`PackList` of `crates/common`. It runs the pack it is told to use, marks it active, checks its
+hashes before every start, decides the mode, runs the self-test, and can test another
+installed pack beside the active one.
 
 ### catalog (`crates/catalog`)
 
@@ -192,9 +194,10 @@ stopped, and the host ends them all when the app ends. Depends on: `updates`, `s
 
 Fetches the engine manifest and verifies its signature; offers one verified download
 (URL, expected SHA-256, size limit) that packs and managed tools both use; installs packs
-and chooses the active one by the rules in [12](12-updates.md#checking-and-installing).
-It runs a new pack's self-test through a small trait the host wires to `engine`, so the
-two crates do not depend on each other. Depends on: `storage`. The app's own updater is
+and chooses the active one by the rules in [12](12-updates.md#choosing-a-pack).
+It switches packs and tests a new one through a small trait the host wires to `engine`, so the
+two crates do not depend on each other; what both know of a pack is in `common`. Depends on:
+`storage`. The app's own updater is
 the Tauri updater plugin, wired in the host. Detail:
 [12-updates.md](12-updates.md).
 
@@ -344,13 +347,13 @@ types.
 
 | Command | Purpose | Detail |
 |---|---|---|
-| `app_bootstrap()` | Everything the shell needs at start: settings, engine status, setup state, tracker accounts, version | 02 |
+| `app_bootstrap()` | Everything the shell needs at start: settings, engine status, the project's messages, setup state, tracker accounts, version | 02 |
 | `app_close_answer(choice)` | What the user says to the question that closing the window raised: `keep`, `pause` or `cancel` | 02 |
 | `app_open_external(url)` | Open a page of AniList or MyAnimeList in the browser: `https` on those two hosts, and nothing else | 13 |
 | `app_export_diagnostics(options)` | Write a diagnostics bundle, return its path | 10 |
 | `app_log(level, message)` | Forward a frontend error to the log file | 10 |
 | `app_open_logs_folder()` | Open the logs folder in the OS file manager | 10 |
-| `app_show_window()` | The page has drawn itself: the window it started in is shown. A closed window stays closed when its page is loaded again | 03 |
+| `app_show_window()` | The page has drawn itself and listens to `moonreel://notify/toast`: the window it started in is shown, and what the engine updates have told so far is handed on. If the page does not call it, both happen 5 s after it has loaded. A closed window stays closed when its page is loaded again | 03 |
 | `app_set_host_strings(map)` | Hand the host the translated strings it needs for the tray, notifications and mpv hints | 14 |
 | `app_quit()` | End the app, and with it a session that would outlive the window | 02 |
 | `app_reset(scope)` | Clear caches, reset settings or delete all data | 07 |
@@ -359,9 +362,10 @@ types.
 | `setup_status()` / `setup_install(tool)` / `setup_choose_path(tool)` / `setup_remove(tool)` | First-run and tools page. `setup_choose_path` opens the OS file dialog in Rust, checks the chosen program and stores it | 11 |
 | `engine_status()` | `EngineStatus`: pack, mode, mode scope, runtime paths, user agent; empty without a pack. Also part of `app_bootstrap` | 04 |
 | `engine_search(query, opts)` | Search the source. A result without an AniList ID carries a `local_id` | 04 |
-| `engine_episodes(show, mode, refresh?)` | Episode list of a show named by `{ anilist }` or `{ local }`. `refresh` skips the kept list | 04 |
+| `engine_episodes(show, mode, refresh?, by_user?)` | Episode list of a show named by `{ anilist }` or `{ local }`. `refresh` skips the kept list. `by_user`: the user opened or refreshed the list, so a new engine pack may be tested behind it ([12](12-updates.md#the-test-of-a-new-pack)) | 04 |
 | `engine_self_test()` | Run the health check: each step with its duration and, if it failed, its `CommandError` | 04 |
-| `engine_check_updates()` / `engine_install_pack(id)` / `engine_use_pack(id \| null)` / `engine_remove_pack(id)` | Pack management; `null` unpins | 12 |
+| `engine_packs()` | `EnginePacks`: the installed packs and those that can be installed, with their state, test, pin and use; the last check and its error; the pack that waits for a click; the newer app a newer pack needs | 12 |
+| `engine_check_updates()` / `engine_install_pack(id)` / `engine_use_pack(id \| null)` / `engine_remove_pack(id)` | Pack management. `engine_install_pack` takes the newest pack only; `engine_use_pack` installs any listed one, pins it and uses it, and `null` unpins. Each answers `EnginePacks` | 12 |
 | `engine_fetch_untested()` / `engine_accept_untested(sha256)` / `engine_discard_untested()` | The escape hatch: fetch and check, then activate or drop | 12 |
 | `catalog_home(part, refresh?)` | Rails for Home, in two parts that fail apart. `local`: Continue watching and the planned shows, from the database alone. `listings`: the trending and season lists as cached, each with `fetched_at` and `stale`; `refresh` asks AniList for the stale ones first | 08 |
 | `catalog_show(show, refresh?)` | Show page data of a show named by `{ anilist }` or `{ local }`, merged with local state. Today: the title, the source reference and, per episode, the saved position, the watched mark and `resume_at`, where playing would go on; and what AniList said of the show (`info`), from the cache, with `fetched_at` and `stale`; the list entry (`library`: status and progress), `needs_check`, for an entry that was guessed, `source_title`, what the source calls the show, and `moves_along`, whether what was recorded here goes along when the show is given another entry. It never asks the source, and asks AniList only with `refresh`, for a show that is stale | 08 |
@@ -416,7 +420,8 @@ types.
 | `moonreel://trackers/status` | `{ tracker, state, pending, last_error? }` | Sync starts, ends, fails |
 | `moonreel://trackers/conflict` | `Conflict` | A conflict needs the user |
 | `moonreel://setup/progress` | `{ tool, phase, received, total }` | Tool download progress |
-| `moonreel://updates/available` | `{ kind: "app" \| "engine", version }` | A newer app or pack exists |
+| `moonreel://updates/available` | `{ kind: "engine", pack, version }` or `{ kind: "app", version }` | A newer app exists, or a newer pack that waits for a click |
+| `moonreel://updates/messages` | `ProjectMessage[]`: every message that counts now | A new signed list changes them |
 | `moonreel://input/mode` | `"pointer" \| "keyboard" \| "controller"` | The host's view of the input mode changes. The page tells pointer and keyboard apart by itself ([14](14-i18n-and-accessibility.md#input-modes)) |
 | `moonreel://input/gamepad` | `{ button \| axis, value }` | Gamepad input read by the host |
 | `moonreel://notify/toast` | `{ code, params, level }`, `level` being `info`, `success`, `warning` or `danger` | Host-originated toast |
@@ -481,8 +486,8 @@ images from `src/api/mocks/`.
   string. The only shell Moonreel starts is `sh <bridge> <args…>` in bridge mode or
   `sh <ani-cli> <args…>` in fallback mode, with fixed script paths inside Moonreel's data
   folder.
-- **Engine code** is only executed if its SHA-256 matches a signed manifest entry, or the
-  user explicitly fetched it as untested ([12](12-updates.md)).
+- **Engine code** is only executed if its SHA-256 matches a signed manifest entry or the list
+  compiled into this build, or the user explicitly fetched it as untested ([12](12-updates.md)).
 - **Secrets:** tracker tokens in the OS keychain ([07](07-data-and-storage.md#secrets));
   never in the database, logs, diagnostics bundle or events.
 - **Deep links** (`moonreel://`) accept exactly the OAuth callback paths in

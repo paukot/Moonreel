@@ -495,6 +495,21 @@ impl Database {
         Ok(())
     }
 
+    /// Forgets the addresses of shows at other providers. One stays while it holds the only
+    /// title of its show.
+    pub async fn delete_sources_of_others(&self, provider: &str) -> Result<(), StorageError> {
+        sqlx::query(
+            "DELETE FROM source_refs WHERE provider <> ? AND (coalesce(source_title, '') = ''
+               OR EXISTS (SELECT 1 FROM shows WHERE shows.anilist_id = source_refs.anilist_id
+                 AND '' <> coalesce(title_romaji, '') || coalesce(title_english, '')
+                   || coalesce(title_native, '')))",
+        )
+        .bind(provider)
+        .execute(self.writer()?)
+        .await?;
+        Ok(())
+    }
+
     /// The stored list and when it was fetched: 0 when it is of another pack. `mode` is None where sub and dub have the same.
     pub async fn source_episodes(
         &self,

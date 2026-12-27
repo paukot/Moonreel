@@ -90,7 +90,7 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
   const catalog = useQuery({ ...catalogQuery(wanted ?? asked.show), enabled: wanted !== undefined });
   const episodes = useQuery({
     queryKey: episodesKey(wanted ?? asked.show, mode, scope),
-    queryFn: () => commands.engine_episodes(wanted!, mode),
+    queryFn: () => commands.engine_episodes(wanted!, mode, { byUser: true }),
     enabled: wanted !== undefined && settings !== undefined && !status.isPending,
   });
   const files = useQuery({ ...downloadedFilesQuery(id), enabled: id !== undefined });

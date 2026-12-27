@@ -6,6 +6,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 pub use moonreel_common::ids::WantedShow;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, SourceRef, SourceShow, StreamLink};
+use moonreel_common::pack::{ModeScope, Verdict};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -85,18 +86,6 @@ pub enum EngineMode {
     Fallback,
 }
 
-/// Where sub or dub makes a difference for a provider.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "snake_case")]
-pub enum ModeScope {
-    /// Only when resolving.
-    Links,
-    /// In searches and episode lists too. Always correct, at the cost of extra requests.
-    #[default]
-    All,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "snake_case")]
@@ -109,6 +98,16 @@ pub enum Operation {
 }
 
 impl Operation {
+    /// As `engine_health.op` holds it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Selftest => "selftest",
+            Self::Search => "search",
+            Self::Episodes => "episodes",
+            Self::Resolve => "resolve",
+        }
+    }
+
     /// docs/04-engine-ani-cli.md, Timeouts and limits.
     pub fn timeout(self, mode: EngineMode) -> Duration {
         let seconds = match (self, mode) {
@@ -142,6 +141,34 @@ pub struct EngineStatus {
 pub struct EngineHealth {
     pub mode: Option<EngineMode>,
     pub steps: Vec<HealthStep>,
+}
+
+impl EngineHealth {
+    /// What the test says about the pack. Only an answer of the source that the pack could not
+    /// use speaks against it.
+    pub fn verdict(&self) -> Verdict {
+        match self
+            .steps
+            .last()
+            .map(|step| (step.operation, &step.outcome))
+        {
+            Some((Operation::Resolve, StepOutcome::Passed)) => Verdict::Passed,
+            Some((_, StepOutcome::Failed(error))) if error.is_outage() => Verdict::Unclear,
+            Some((
+                _,
+                StepOutcome::Failed(
+                    EngineError::ParseFailed { .. }
+                    | EngineError::NoValidSources
+                    | EngineError::UpstreamFailed { .. }
+                    | EngineError::HttpStatus { .. }
+                    | EngineError::NoSources { .. }
+                    | EngineError::NoEpisodes
+                    | EngineError::ResultShifted,
+                ),
+            )) => Verdict::Failed,
+            _ => Verdict::Unclear,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

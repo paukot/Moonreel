@@ -26,6 +26,8 @@ pub enum StorageError {
     InvalidSetting { key: String, reason: &'static str },
     #[error("{field} of a list entry is not allowed")]
     InvalidEntry { field: &'static str },
+    #[error("the engine pack {id} has no row")]
+    UnknownPack { id: String },
     #[error("not a library export: {reason}")]
     ImportInvalid { reason: String },
     #[error("the export is of version {found}, which is newer than this one")]
@@ -83,6 +85,8 @@ impl From<StorageError> for CommandError {
             }
             // The page offers only what is allowed.
             StorageError::InvalidEntry { .. } => Self::new("app.internal"),
+            // Every pack that is tested has been installed before.
+            StorageError::UnknownPack { .. } => Self::new("app.internal"),
             StorageError::ImportInvalid { .. } => Self::new("library.import_invalid"),
             StorageError::ImportNewer { .. } => Self::new("library.import_newer"),
             StorageError::ImportUnreadable(_) => Self::new("library.import_unreadable"),

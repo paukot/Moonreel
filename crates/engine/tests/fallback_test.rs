@@ -12,7 +12,7 @@ use moonreel_engine::bridge::BridgeFailure;
 use moonreel_engine::fallback::{Fallback, Found, Place};
 use moonreel_engine::launcher::{Launcher, Shell};
 use moonreel_engine::limits::Limits;
-use moonreel_engine::pack::{Pack, Trust, TrustedPack};
+use moonreel_engine::pack::{ListedPack, Pack, Trust};
 use moonreel_engine::runner::ProcessRunner;
 use moonreel_engine::{EngineError, Resolved, shims};
 use serde_json::json;
@@ -48,10 +48,11 @@ impl Fixture {
             pack,
             scratch: TempDir::new().unwrap(),
             trust: Trust {
-                packs: vec![TrustedPack {
+                packs: vec![ListedPack {
                     id: "made-up".into(),
                     ani_cli_sha256: sha256,
                     bridge_sha256: None,
+                    selftest_title: String::new(),
                 }],
                 accepted: Vec::new(),
             },

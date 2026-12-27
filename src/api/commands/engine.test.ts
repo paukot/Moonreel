@@ -13,6 +13,11 @@ describe('the engine commands', () => {
     engine_search: () => commands.engine_search('a show', { mode: 'sub', exact: false }),
     engine_episodes: () => commands.engine_episodes({ anilist: 1 }, 'sub'),
     engine_self_test: () => commands.engine_self_test(),
+    engine_packs: () => commands.engine_packs(),
+    engine_check_updates: () => commands.engine_check_updates(),
+    engine_install_pack: () => commands.engine_install_pack('0.0.0-fixture-1'),
+    engine_use_pack: () => commands.engine_use_pack(null),
+    engine_remove_pack: () => commands.engine_remove_pack('0.0.0-fixture-1'),
   };
 
   it('all have a fixture', async () => {
@@ -33,11 +38,17 @@ describe('the engine commands', () => {
     });
 
     await commands.engine_search('a show', { mode: 'dub', exact: true });
-    await commands.engine_episodes({ local: 7 }, 'sub', true);
+    await commands.engine_episodes({ local: 7 }, 'sub', { refresh: true, byUser: true });
+    await commands.engine_install_pack('1');
+    await commands.engine_use_pack(null);
+    await commands.engine_remove_pack('2');
 
     expect(sent).toEqual([
       ['engine_search', { query: 'a show', opts: { mode: 'dub', exact: true } }],
-      ['engine_episodes', { show: { local: 7 }, mode: 'sub', refresh: true }],
+      ['engine_episodes', { show: { local: 7 }, mode: 'sub', refresh: true, byUser: true }],
+      ['engine_install_pack', { id: '1' }],
+      ['engine_use_pack', { id: null }],
+      ['engine_remove_pack', { id: '2' }],
     ]);
   });
 });

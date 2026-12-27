@@ -76,8 +76,9 @@ one. Neither mode has run on macOS or Windows.
   and only costs extra requests.
 - Before every use the engine re-hashes both files and refuses a pack whose hashes do not
   match `pack.json` and, for `bundled` and `signed` packs, the signed manifest or the
-  build-time list. This is cheap (two small files) and closes the window for tampering in
-  the data folder.
+  build-time list. This is cheap (two small files) and catches damaged and carelessly edited
+  files. It is no protection against another program of the same user
+  ([12](12-updates.md#verification)).
 - An `untested` pack has no list that vouches for it, and its own `pack.json` is not enough:
   it runs only when the database holds the SHA-256 of its script as one the user accepted
   ([12](12-updates.md#the-escape-hatch)).
@@ -88,8 +89,8 @@ How packs are listed, signed, downloaded and selected: [12-updates.md](12-update
 
 ```
 active pack = the pack pinned in Settings → Engine, if there is one; otherwise the pack
-              chosen by the update rules (12-updates.md, "Checking and installing"):
-              normally the newest installed pack that is not revoked and passed its
+              chosen by the update rules (12-updates.md, "Choosing a pack"): normally the
+              newest one that is `current` in the signed list, once it has passed its
               self-test
 mode        = Bridge    if the pack has a bridge AND its selftest passed
               Fallback  otherwise (untested packs, or a bridge that reports a mismatch)
@@ -703,12 +704,12 @@ cache, nor for the bridge's offline `selftest`: they say nothing about the sourc
 operation that changed the mode or searched again and went on is one row, with its final
 outcome; the search has a row of its own. Two things follow from the operations.
 
-**Self-test** (Settings → Engine → Test, and automatically after a pack is installed from the
-manifest or through the escape hatch; copying the bundled pack at the first start is not such
-an installation, because a start must not contact the source):
+**Self-test** (Settings → Engine → Test; for a new pack of the manifest, beside the active one, the
+next time the user uses the source or clicks ([12](12-updates.md#the-test-of-a-new-pack)); and after the
+escape hatch. Never at a start or on a timer, which must not contact the source):
 
-1. Search for the reference title in `pack.json`'s manifest entry (default
-   `one piece`), expect at least one result.
+1. Search for the reference title (`selftest_title` of the pack's entry in the manifest or in
+   `bundled.json`), expect at least one result.
 2. List episodes of the first result, expect at least one.
 3. Resolve the first episode, sub, expect at least one link whose URL starts with
    `http`.

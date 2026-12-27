@@ -45,6 +45,8 @@ jobs:
             sh -n "$file"
             shellcheck -s sh "$file"
           done
+      # A withdrawal may leave no current pack. `--build` asks the maintainer about that.
+      - run: npm run engine:manifest -- --check --without-current
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run format:check

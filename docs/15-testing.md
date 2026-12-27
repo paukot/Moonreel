@@ -194,11 +194,20 @@ HTTP is mocked with a local mock server in tests.
 
 ## Updates
 
-With test keys generated in the test: valid manifest accepted; bad signature, lower
-`sequence`, unknown schema, oversized file each refused and the stored manifest kept;
-spare key accepted; pack install table (new passes or fails against current working or
-not); revocation; pinning; checksum mismatch; escape-hatch sanity checks; untested pack
-replaced by a signed one.
+With test keys generated in the test:
+
+- **The list:** a valid one is accepted; a bad signature, a lower `sequence`, an unknown schema and an
+  oversized file are each refused and the stored list is kept; the spare key is accepted and
+  retires the current one; an entry that cannot be read is left out alone.
+- **Choosing a pack:** the [table](12-updates.md#choosing-a-pack) row by row, then every combination of the states
+  of two packs, the pin, the setting and who asks, with rules that hold everywhere: nothing
+  revoked is ever used, the timer never tests, and it always comes to rest.
+- **The timer never reaches the source:** a paused clock, seven days, and an engine that counts.
+- **Downloads:** cut, too long, dripping, another checksum, the next address after a bad one.
+- **The builder** (`engine/manifest/build.test.mjs`, Vitest): each rule with a list that breaks it, and
+  signatures by a made-up pair. A Rust test reads `manifest.source.json` as the app would, and
+  `engine/fixtures/manifest/names.json` holds the names that both sides have to judge alike.
+- Escape-hatch sanity checks; an untested pack replaced by a signed one.
 
 ## Frontend
 
@@ -237,6 +246,7 @@ download tools, catalog and trackers pointed at a local mock server.
 | `MOONREEL_E2E_DATA_DIR` | Everything the app would otherwise keep in the user's folders: data, cache, logs, videos, and ani-cli's history (`ani-hsts`) |
 | `MOONREEL_E2E_PACK` | The folder of a made-up engine pack |
 | `MOONREEL_E2E_ANILIST` | `127.0.0.1:<port>` of a mock AniList, which is asked for AniSkip's paths as well, read only when `MOONREEL_E2E_DATA_DIR` is set too. Without both an `e2e` build asks neither |
+| `MOONREEL_E2E_MANIFEST` and `MOONREEL_E2E_MANIFEST_KEY` | `127.0.0.1:<port>` of a server with a signed list at `/engine-manifest.signed`, and the public key of the throwaway pair that signed it. Read only when `MOONREEL_E2E_DATA_DIR` is set too. Without all three an `e2e` build trusts no list and asks for none. It never uses the keys of a normal build |
 | `MOONREEL_E2E_SEARCH_PATH` | Where programs are looked for in the place of `PATH`. The host's own tests give a folder with what the engine runs and no player, so that none of the machine's is found or started |
 
 An `e2e` build never installs or runs the pack of the app. It runs the pack of
@@ -273,8 +283,8 @@ manual checks and the same flows are covered at the Rust integration level in `s
 A test reads the hosts from the rows of
 [13](13-legal-and-distribution.md#network-endpoints) that say "Moonreel", compares them with
 the list in `crates/common`, and asserts that Moonreel's HTTP client refuses any other host, also as the target of a redirect. Hosts
-that come from the signed manifest or the mirror setting are not in that list and are added
-with the phase that needs them. The client is the only
+that come from the signed manifest are not in that list: a client made for one download allows them
+besides, and only that one. The client is the only
 way Rust code makes requests (a clippy lint bans direct use of the HTTP library outside
 `crates/common`). Requests made by ani-cli, players and download tools are outside this
 check by nature; they go where the script and the stream point.
@@ -287,7 +297,8 @@ client's source.
 `npm run canary [-- <pack folder>]` runs, against the real source, the engine self-test and
 a second resolve for dub, in bridge mode and in fallback mode, and prints a table of mode,
 step, outcome and duration. Without a folder it takes the pack of this build from
-`engine/bundled/`. That is eight engine operations. A resolve alone asks the source 8 to 11
+`engine/bundled/`. The folder can be one made like it, or that of a signed pack in the app's
+`engine/packs/`, which is copied and never changed. That is eight engine operations. A resolve alone asks the source 8 to 11
 times ([04](04-engine-ani-cli.md#timeouts-and-limits)), so a run makes about 40 requests.
 It is run by hand before a pack release and when a problem is reported. It is never
 scheduled on shared infrastructure ([G13](17-decisions.md)).
@@ -298,7 +309,7 @@ Public GitHub Actions, on every push to `dev` or `main` and on pull requests:
 
 | Job | Runs on | Contains |
 |---|---|---|
-| `lint` | Linux | fmt, clippy, lint, typecheck, format check, i18n check, DESIGN.md lint, `design:check` and `design:contrast`, skills check, ShellCheck |
+| `lint` | Linux | fmt, clippy, lint, typecheck, format check, i18n check, DESIGN.md lint, `design:check` and `design:contrast`, skills check, ShellCheck, `engine/manifest/build.mjs --check --without-current` |
 | `generated` | Linux | `npm run gen:types` and `npm run gen:commands`, then fail if a committed file differs ([19](19-stack.md#typed-ipc)) |
 | `supply-chain` | Linux | `cargo deny check`, `npm run licenses:check`, `npm audit --omit=dev` ([19](19-stack.md#dependencies-and-the-supply-chain)) |
 | `rust` | Linux, Windows, macOS | `cargo nextest run --workspace --all-features --locked` including the shell-fixture runs; `cargo nextest run -p moonreel-desktop --locked` without features |

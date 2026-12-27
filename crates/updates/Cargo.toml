@@ -1,0 +1,41 @@
+[package]
+name = "moonreel-updates"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Keys made in a test, and lists signed with them. Only dev-dependencies may switch it on.
+test-support = ["dep:minisign"]
+
+[dependencies]
+async-trait.workspace = true
+hex.workspace = true
+jiff.workspace = true
+minisign = { workspace = true, optional = true }
+minisign-verify.workspace = true
+moonreel-common = { path = "../common" }
+moonreel-storage = { path = "../storage" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
+tokio-util.workspace = true
+tracing.workspace = true
+ts-rs.workspace = true
+url.workspace = true
+
+[build-dependencies]
+minisign-verify.workspace = true
+
+[dev-dependencies]
+moonreel-common = { path = "../common", features = ["test-support"] }
+moonreel-updates = { path = ".", features = ["test-support"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
+wiremock.workspace = true
+
+[lints]
+workspace = true

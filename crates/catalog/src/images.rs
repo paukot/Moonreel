@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use moonreel_common::http::HttpError;
+use moonreel_common::http::{Connection, HttpError};
 use moonreel_common::ids::AnilistId;
 use moonreel_common::time::unix_now;
 use moonreel_storage::settings::SettingsStore;
@@ -19,7 +19,6 @@ use sha2::{Digest, Sha256};
 use tokio::sync::{Mutex as AsyncMutex, RwLock};
 
 use crate::CatalogError;
-use crate::connection::Connection;
 
 /// Far above any poster or banner.
 const LARGEST_IMAGE: u64 = 8 * 1024 * 1024;

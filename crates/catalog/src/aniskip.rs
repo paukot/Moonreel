@@ -7,14 +7,13 @@ use std::collections::HashSet;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use moonreel_common::http::{HttpError, StatusCode};
+use moonreel_common::http::{Connection, HttpError, StatusCode};
 use moonreel_common::ids::{AnilistId, EpisodeNumber, MalId};
 use moonreel_common::time::unix_now;
 use moonreel_storage::{SegmentKind, StoredSegment};
 use serde::Deserialize;
 
 use crate::Catalog;
-use crate::connection::Connection;
 use crate::results::or_default;
 use crate::shows::older_than;
 

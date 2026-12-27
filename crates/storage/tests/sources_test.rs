@@ -4,7 +4,9 @@
 use moonreel_common::ids::{
     AnilistId, EpisodeNumber, LocalId, MalId, Mode, SourceRef, SourceRefKind, SourceShow,
 };
-use moonreel_storage::{Database, Guess, GuessOutcome, HealthRow, PackRow, StoredSource};
+use moonreel_storage::{
+    Database, Guess, GuessOutcome, HealthRow, ManifestRow, PackRow, StorageError, StoredSource,
+};
 use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{ConnectOptions, SqliteConnection};
 use tempfile::TempDir;
@@ -274,6 +276,151 @@ async fn one_pack_is_active() {
 
     db.delete_bundled_packs_except("new").await.unwrap();
     assert_eq!(db.pack("old").await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn the_order_of_activation_holds_when_the_clock_does_not() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    let at = |id: &str, installed_at| PackRow {
+        installed_at,
+        ..pack(id, "signed")
+    };
+    let order = async || -> Vec<(String, Option<i64>)> {
+        let packs = db.packs().await.unwrap();
+        packs
+            .into_iter()
+            .map(|stored| (stored.pack.id, stored.activated_at))
+            .collect()
+    };
+
+    db.activate_pack(&at("a", 100)).await.unwrap();
+    db.activate_pack(&at("b", 50)).await.unwrap();
+    db.add_pack(&at("c", 200)).await.unwrap();
+    assert_eq!(
+        order().await,
+        [
+            ("a".into(), Some(100)),
+            ("b".into(), Some(101)),
+            ("c".into(), None)
+        ]
+    );
+    // The same pack again, as at each start, is no change.
+    db.activate_pack(&at("b", 300)).await.unwrap();
+    assert_eq!(order().await[1].1, Some(101));
+    db.activate_pack(&at("a", 300)).await.unwrap();
+    assert_eq!(order().await[0].1, Some(300));
+}
+
+#[tokio::test]
+async fn a_pack_installed_again_keeps_what_is_known_about_its_files() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    let row = pack("a", "bundled");
+    db.activate_pack(&row).await.unwrap();
+    db.set_pack_test("a", "passed", 7).await.unwrap();
+    let signed = pack("a", "signed");
+
+    db.add_pack(&signed).await.unwrap();
+    let stored = db.packs().await.unwrap().remove(0);
+    assert!(stored.is_active());
+    assert_eq!(stored.pack, signed);
+    assert_eq!(
+        (stored.test_result.as_deref(), stored.tested_at),
+        (Some("passed"), Some(7))
+    );
+
+    let other = PackRow {
+        ani_cli_sha256: "other".into(),
+        ..signed
+    };
+    db.add_pack(&other).await.unwrap();
+    let stored = db.packs().await.unwrap().remove(0);
+    assert!(!stored.is_active());
+    assert_eq!((stored.pack, stored.test_result), (other, None));
+
+    db.delete_pack("a").await.unwrap();
+    assert!(db.packs().await.unwrap().is_empty());
+    let lost = db.set_pack_test("a", "passed", 8).await;
+    assert!(matches!(lost, Err(StorageError::UnknownPack { .. })));
+}
+
+#[tokio::test]
+async fn a_pack_worked_when_it_gave_a_stream() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    for (at, op, pack_id, outcome) in [
+        (5, "resolve", "p", "ok"),
+        (8, "search", "p", "ok"),
+        (8, "resolve", "p", "engine.timeout"),
+        (8, "resolve", "other", "ok"),
+    ] {
+        db.add_health(&HealthRow {
+            at,
+            op: op.into(),
+            pack_id: pack_id.into(),
+            mode: "bridge".into(),
+            outcome: outcome.into(),
+            show_key: None,
+            duration_ms: 1,
+        })
+        .await
+        .unwrap();
+    }
+    assert!(db.pack_worked_since("p", 5).await.unwrap());
+    assert!(!db.pack_worked_since("p", 6).await.unwrap());
+}
+
+#[tokio::test]
+async fn one_list_is_kept() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    assert_eq!(db.engine_manifest().await.unwrap(), None);
+    let list = |sequence| ManifestRow {
+        signed: vec![0, 159, 146, 150],
+        sequence,
+        signed_by: "current".into(),
+        accepted_at: 9,
+    };
+    for sequence in [3, 4] {
+        db.put_engine_manifest(&list(sequence)).await.unwrap();
+        assert_eq!(db.engine_manifest().await.unwrap(), Some(list(sequence)));
+    }
+    assert_eq!(
+        fixture.number("SELECT count(*) FROM engine_manifest").await,
+        1
+    );
+}
+
+#[tokio::test]
+async fn addresses_of_other_providers_go_unless_they_hold_the_only_title() {
+    let fixture = Fixture::new().await;
+    fixture
+        .run(
+            "INSERT INTO shows (anilist_id, title_romaji, title_english) VALUES
+               (1, '', 'Known'), (2, NULL, NULL);
+             INSERT INTO source_refs (anilist_id, provider, kind, source_title, updated_at) VALUES
+               (1, 'old', 'bridge', 'Known', 1), (1, 'new', 'bridge', 'Known', 1),
+               (2, 'old', 'fallback', 'Only here', 1), (3, 'old', 'fallback', 'Only here', 1),
+               (4, 'old', 'bridge', NULL, 1);",
+        )
+        .await;
+
+    fixture
+        .database
+        .delete_sources_of_others("new")
+        .await
+        .unwrap();
+
+    let left: Vec<(i64, String)> =
+        sqlx::query_as("SELECT anilist_id, provider FROM source_refs ORDER BY 1")
+            .fetch_all(&mut fixture.plain().await)
+            .await
+            .unwrap();
+    assert_eq!(
+        left,
+        [(1, "new".into()), (2, "old".into()), (3, "old".into())]
+    );
 }
 
 #[tokio::test]

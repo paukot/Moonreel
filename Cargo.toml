@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["src-tauri", "crates/catalog", "crates/common", "crates/downloads", "crates/engine", "crates/player", "crates/storage", "crates/tools"]
+members = ["src-tauri", "crates/catalog", "crates/common", "crates/downloads", "crates/engine", "crates/player", "crates/storage", "crates/tools", "crates/updates"]
 
 [workspace.package]
 version = "0.1.0"
@@ -21,6 +21,9 @@ jiff = { version = "1.1", default-features = false, features = [
   "tzdb-bundle-platform",
   "tzdb-zoneinfo",
 ] }
+# Signs the lists of tests, with keys made in the test. Never in the app.
+minisign = "0.11"
+minisign-verify = "0.3"
 open = { version = "5.4", features = ["shellexecute-on-windows"] }
 process-wrap = { version = "11.1", default-features = false, features = ["tokio1", "process-group", "job-object", "kill-on-drop", "creation-flags"] }
 proptest = { version = "1.12", default-features = false, features = ["std"] }

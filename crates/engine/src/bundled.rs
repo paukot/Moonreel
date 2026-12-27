@@ -5,6 +5,8 @@
 
 use std::path::{Path, PathBuf};
 
+use moonreel_common::pack::STAGING_PREFIX;
+
 use crate::error::EngineError;
 use crate::pack::{Bundled, Pack, PackOrigin, Trust, blocking};
 
@@ -50,7 +52,7 @@ pub async fn install(folders: &PackFolders, bundled: &Bundled) -> Result<Pack, E
         std::fs::create_dir_all(&installed)
             .and_then(|()| {
                 let staged = tempfile::Builder::new()
-                    .prefix(".new-")
+                    .prefix(STAGING_PREFIX)
                     .tempdir_in(installed)?;
                 source.copy_to(staged.path())?;
                 Ok(staged)

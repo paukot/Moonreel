@@ -16,18 +16,20 @@ use moonreel_storage::settings::{Settings, SettingsDefaults, SettingsStore};
 use moonreel_storage::{AnicliHistory, Database, StorageError};
 use moonreel_tools::discovery::Discovery;
 use moonreel_tools::process::Processes;
+use moonreel_updates::{Message, Updates};
 use tokio::sync::watch;
 use tokio::time::timeout;
 
 use crate::background::Background;
 use crate::catalog::Listings;
 use crate::downloads;
-use crate::engine::{self, Places};
+use crate::engine::{self, Packs, Places};
 use crate::identity::{Changes, Identity};
 use crate::logging::Logging;
 use crate::overrides::Overrides;
 use crate::player;
 use crate::tray::Tray;
+use crate::updates::PackUpdates;
 
 /// A database or a player that hangs must not keep the app, and the programs it started, alive.
 const LONGEST_STEP_OF_THE_END: Duration = Duration::from_secs(10);
@@ -49,11 +51,14 @@ pub struct AppState {
     pub tray: Tray,
     /// Whether the computer is to be held awake.
     awake: watch::Sender<bool>,
+    /// Whether the page listens to events. One sent before is lost.
+    page_listens: watch::Sender<bool>,
 }
 
 /// What needs the database.
 struct Services {
     engine: Arc<EngineService>,
+    updates: PackUpdates,
     discovery: Arc<Discovery>,
     player: Arc<Player>,
     downloads: Arc<Downloads>,
@@ -66,6 +71,7 @@ pub struct Told {
     pub player: player::Events,
     pub changes: Changes,
     pub downloads: downloads::Events,
+    pub updates: moonreel_updates::Changes,
     /// The player has it. The start gives it the window.
     pub media: Arc<SystemMedia>,
 }
@@ -110,6 +116,7 @@ impl AppState {
             background: Mutex::default(),
             tray: Tray::default(),
             awake: watch::Sender::new(false),
+            page_listens: watch::Sender::new(false),
         };
         state.apply_settings().await;
         state
@@ -179,15 +186,33 @@ impl AppState {
         };
         let (identity, changes) = Identity::new(catalog);
         let processes = self.processes.clone();
+        let brought = engine::pack_of_this_run(places.resources.clone(), overrides).await?;
+        let (bundled, resources) = brought;
+        let (updates, updates_told) = PackUpdates::open(
+            database.clone(),
+            settings.clone(),
+            &places.paths,
+            &bundled,
+            &self.version,
+            overrides,
+        )
+        .await?;
+        let packs = Packs {
+            bundled,
+            resources,
+            listed: updates.service.for_engine(),
+        };
         let (engine, discovery) = engine::start(
             database.clone(),
             places,
+            packs,
             &settings.current(),
             processes.clone(),
             identity.clone(),
             overrides,
         )
         .await?;
+        updates.join(engine.clone());
         let modules = downloads::Modules {
             engine: engine.clone(),
             discovery: discovery.clone(),
@@ -212,6 +237,7 @@ impl AppState {
         identity.join(&engine, &player, &downloads);
         let services = Services {
             engine,
+            updates,
             discovery,
             player,
             downloads,
@@ -222,6 +248,7 @@ impl AppState {
             player: events,
             changes,
             downloads: downloads_told,
+            updates: updates_told,
             media,
         };
         Ok((services, told))
@@ -233,6 +260,14 @@ impl AppState {
         self.background
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn set_page_listens(&self, listens: bool) {
+        self.page_listens.send_replace(listens);
+    }
+
+    pub fn page_listens(&self) -> watch::Receiver<bool> {
+        self.page_listens.subscribe()
     }
 
     #[cfg(target_os = "linux")]
@@ -253,6 +288,17 @@ impl AppState {
 
     pub fn engine(&self) -> Result<&EngineService, CommandError> {
         Ok(&self.running()?.engine)
+    }
+
+    pub fn updates(&self) -> Result<&Arc<Updates>, CommandError> {
+        Ok(&self.running()?.updates.service)
+    }
+
+    /// The messages of the project. None without an engine.
+    pub fn messages(&self) -> Vec<Message> {
+        self.updates()
+            .map(|updates| updates.messages())
+            .unwrap_or_default()
     }
 
     pub fn discovery(&self) -> Result<&Discovery, CommandError> {
@@ -357,6 +403,8 @@ impl AppState {
             let paths = engine::user_paths(&settings);
             services.discovery.set_user_paths(paths).await;
             services.downloads.settings_changed();
+            services.updates.set_proxy(&self.version, &settings.proxy);
+            services.updates.service.settings_changed();
         }
         self.update_awake();
     }

@@ -58,6 +58,7 @@ are stable; never rename one, add a new one instead.
 |---|---|---|---|
 | `engine.no_pack` | | The engine is missing. | [Repair] reinstalls the bundled pack |
 | `engine.pack_invalid` | `pack` | The engine files were changed or damaged. | [Repair]; the pack is not run |
+| `engine.pack_revoked` | `pack` | This engine was withdrawn, and there is no other one yet. | Opens the Engine page |
 | `engine.runtime_missing` | | Moonreel needs a shell runtime to find streams. | Opens Tools |
 | `engine.dependency_missing` | `program` | A program the engine needs is missing: {program}. | Opens Tools |
 | `engine.cloudflare_blocked` | | The site's protection blocked the request. | [Install protection helper] (curl-impersonate) if absent; otherwise "Try again later" and Retry |
@@ -156,6 +157,11 @@ the app itself stopped, such as a search replaced by a newer one.
 | `updates.manifest_rollback` | | An older engine update list was offered and ignored. | None; logged |
 | `updates.pack_checksum_mismatch` | `pack` | An engine update failed its integrity check and was not installed. | Retry |
 | `updates.pack_needs_newer_app` | `pack`, `version` | A newer engine needs Moonreel {version} or later. | [Update Moonreel] |
+| `updates.manifest_unsupported` | | The engine update list needs a newer Moonreel. | [Update Moonreel]; the last good list stays in use |
+| `updates.pack_install_failed` | `pack` | An engine update could not be downloaded or saved. | Retry |
+| `updates.pack_unknown` | `pack` | This engine version is not available any more. | None |
+| `updates.pack_not_newest` | `pack` | There is a newer engine version. To go back to an older one, use it instead. | None; [Use] on the pack |
+| `updates.pack_in_use` | `pack` | This engine version is needed and cannot be removed. | None |
 | `updates.untested_fetch_failed` | | Could not download the newest ani-cli. | Retry |
 | `updates.untested_rejected` | | The downloaded file does not look like ani-cli and was not used. | None |
 | `updates.app_check_failed` | | Could not check for app updates. | Silent unless the user pressed "Check now" |

@@ -25,6 +25,7 @@ moonreel-engine = { path = "../crates/engine" }
 moonreel-player = { path = "../crates/player" }
 moonreel-storage = { path = "../crates/storage" }
 moonreel-tools = { path = "../crates/tools" }
+moonreel-updates = { path = "../crates/updates" }
 async-trait.workspace = true
 open.workspace = true
 serde.workspace = true
@@ -49,10 +50,12 @@ zbus.workspace = true
 tauri-build.workspace = true
 
 [dev-dependencies]
+moonreel-updates = { path = "../crates/updates", features = ["test-support"] }
 hex.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt", "test-util"] }
+wiremock.workspace = true
 
 [lints]
 workspace = true

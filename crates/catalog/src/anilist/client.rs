@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use moonreel_common::http::{HttpError, Response, StatusCode, header};
+use moonreel_common::http::{Connection, HttpError, Response, StatusCode, header};
 use moonreel_common::ids::AnilistId;
 use moonreel_storage::ShowData;
 use serde::Deserialize;
@@ -20,7 +20,6 @@ use super::limiter::{Limiter, Priority};
 use super::model::Media;
 use super::queries;
 use crate::CatalogError;
-use crate::connection::Connection;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 /// What a 429 without `Retry-After` stands for.

@@ -13,6 +13,7 @@
     "build": "tsc -b && vite build",
     "tauri": "tauri",
     "engine:fetch": "node scripts/fetch-engine.mjs",
+    "engine:manifest": "node engine/manifest/build.mjs",
     "canary": "cargo run -p moonreel-engine --example canary --locked --",
     "gen:types": "node scripts/gen-types.mjs",
     "gen:commands": "node scripts/gen-commands.mjs",

@@ -25,6 +25,7 @@ mod state;
 #[cfg(target_os = "linux")]
 mod test_bus;
 mod tray;
+mod updates;
 mod web_process;
 
 use std::time::Duration;
@@ -43,7 +44,7 @@ use crate::overrides::Overrides;
 use crate::state::AppState;
 
 /// Longer than a slow machine needs to draw the first screen.
-const SHOW_ANYWAY_AFTER: Duration = Duration::from_secs(5);
+const GO_ON_AFTER: Duration = Duration::from_secs(5);
 
 pub fn run() -> tauri::Result<()> {
     tauri::Builder::default()
@@ -89,10 +90,15 @@ pub fn run() -> tauri::Result<()> {
             commands::downloads::downloads_rescan,
             commands::downloads::downloads_reveal_file,
             commands::downloads::downloads_template_example,
+            commands::engine::engine_check_updates,
             commands::engine::engine_episodes,
+            commands::engine::engine_install_pack,
+            commands::engine::engine_packs,
+            commands::engine::engine_remove_pack,
             commands::engine::engine_search,
             commands::engine::engine_self_test,
             commands::engine::engine_status,
+            commands::engine::engine_use_pack,
             commands::history::history_clear,
             commands::history::history_forget_search,
             commands::history::history_hide_continue,
@@ -118,10 +124,10 @@ pub fn run() -> tauri::Result<()> {
         ])
         // The window starts hidden so no blank frame is seen, and the page shows it once it
         // has drawn itself.
-        .on_page_load(|webview, payload| {
-            if payload.event() == PageLoadEvent::Finished {
-                show_if_the_page_does_not(webview.window());
-            }
+        .on_page_load(|webview, payload| match payload.event() {
+            // Also when it is loaded again: the page before has gone.
+            PageLoadEvent::Started => webview.state::<AppState>().set_page_listens(false),
+            PageLoadEvent::Finished => go_on_if_the_page_does_not_report(webview.window()),
         })
         .on_window_event(lifecycle::on_window_event)
         .setup(|app| Ok(start(app)?))
@@ -136,10 +142,13 @@ pub fn run() -> tauri::Result<()> {
 }
 
 /// A page whose script failed never shows its window. It still has to be seen, and closed.
-fn show_if_the_page_does_not(window: Window) {
+/// Nothing is kept for such a page any longer either.
+fn go_on_if_the_page_does_not_report(window: Window) {
     std::thread::spawn(move || {
-        std::thread::sleep(SHOW_ANYWAY_AFTER);
-        let was_closed = window.state::<AppState>().background().is_hidden();
+        std::thread::sleep(GO_ON_AFTER);
+        let state = window.state::<AppState>();
+        state.set_page_listens(true);
+        let was_closed = state.background().is_hidden();
         if !was_closed && matches!(window.is_visible(), Ok(false)) {
             tracing::warn!("the page did not show the window");
             // Fails only if the window is already gone.
@@ -207,6 +216,7 @@ fn start(app: &mut App) -> tauri::Result<()> {
         player::forward_events(app.handle(), player, told.player);
         identity::forward_events(app.handle(), told.changes);
         downloads::forward_events(app.handle(), told.downloads);
+        updates::forward_events(app.handle(), told.updates, state.page_listens());
         lifecycle::follow_the_player(app.handle(), player);
     }
 
@@ -234,6 +244,9 @@ fn start(app: &mut App) -> tauri::Result<()> {
     if let Ok(files) = state.files() {
         let files = files.clone();
         tauri::async_runtime::spawn(async move { files.rescan_when_due().await });
+    }
+    if let Ok(updates) = state.updates() {
+        updates::begin(updates);
     }
     Ok(())
 }

@@ -56,6 +56,7 @@ async fn a_new_database_has_every_table() {
             "download_files",
             "downloads",
             "engine_health",
+            "engine_manifest",
             "engine_packs",
             "history_events",
             "images",

@@ -552,15 +552,14 @@ it('names exactly the hosts the host allows, and no other', async () => {
 });
 
 it.each([
-  ['home', '/'],
-  ['watchlist', '/watchlist'],
-  // Not there yet.
-  ['downloads', '/'],
-] as const)('starts on %s', async (screenName, path) => {
+  ['home', '/', 'Home'],
+  ['watchlist', '/watchlist', 'Watchlist'],
+  ['downloads', '/downloads/queue', 'Downloads'],
+] as const)('starts on %s', async (screenName, path, name) => {
   installMocks({ settings_get_all: () => ({ ...settingsFixture, 'ui.start_screen': screenName }) });
   const router = openApp('/');
 
-  await screen.findByRole('heading', { level: 1, name: path === '/' ? 'Home' : 'Watchlist' });
+  await screen.findByRole('heading', { level: 1, name });
 
   expect(router.state.location.pathname).toBe(path);
 });

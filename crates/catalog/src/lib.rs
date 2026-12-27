@@ -5,7 +5,6 @@
 
 pub mod anilist;
 pub mod aniskip;
-mod connection;
 mod error;
 mod home;
 mod identity;
@@ -20,7 +19,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use moonreel_common::http::HttpClient;
+use moonreel_common::http::{Connection, HttpClient};
 use moonreel_common::ids::{AnilistId, LocalId};
 use moonreel_storage::Database;
 use moonreel_storage::settings::SettingsStore;
@@ -31,7 +30,6 @@ use crate::aniskip::AniSkip;
 use crate::images::ImageCache;
 use crate::results::{Missing, Offers};
 
-pub use connection::Connection;
 pub use error::CatalogError;
 pub use home::{CatalogHome, ContinueCard, HomeList, HomeLocal, HomeShow};
 pub use identity::{Moves, Rematch, Source};

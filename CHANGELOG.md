@@ -81,5 +81,9 @@ needs mpv. VLC works too, with fewer controls.
   Downloads screen.
 - The computer does not go to sleep while something downloads. The screen still turns off and
   locks. This can be turned off in the settings.
+- Moonreel can get newer versions of its engine by itself. It takes only those that are signed by the
+  project, and tries a new one right after your own next search or play before it relies on it.
+  A version that turns out bad is withdrawn. None has been published yet, so for now the engine
+  is the one that comes with Moonreel.
 - Ctrl+1 opens Home, Ctrl+2 Search, Ctrl+3 the Watchlist, Ctrl+4 Downloads and Ctrl+5 History.
   Ctrl+Tab goes through the lists of the Watchlist, and F11 switches full screen.

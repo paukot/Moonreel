@@ -100,8 +100,8 @@ fails to start, and at app start.
 [G11](17-decisions.md): a missing tool is offered as a per-user download.
 
 1. The signed engine manifest ([12](12-updates.md#the-manifest)) lists, per tool, OS and
-   architecture: version, URLs, SHA-256, size, archive type, and the path of the
-   executable inside the archive.
+   architecture: version, URLs, SHA-256, size, archive type, what of the archive is kept, its
+   unpacked size, and the name and path of each program inside.
 2. Moonreel downloads to `<data>/tools/.partial/`, verifies the SHA-256, unpacks into
    `<data>/tools/<tool>/<version>/`, marks files executable (Unix), runs the version
    check, then records the tool.

@@ -23,10 +23,11 @@ export function Root() {
   useLanguage(settings.data?.['ui.language']);
   useAppearance(settings.data?.['ui.theme'], settings.data?.['ui.reduce_motion'], settings.data?.['ui.text_scale']);
   useStartScreen(settings.data?.['ui.start_screen']);
-  // After the appearance, so that the first frame seen has it.
-  useShowWindow(!settings.isPending);
+  const hearsToasts = useHostToasts();
+  // After the appearance, so that the first frame seen has it. And with this the host starts to
+  // hand on what it has to tell.
+  useShowWindow(!settings.isPending && hearsToasts);
   useHostConnection();
-  useHostToasts();
   useHostNavigation();
   useSessionMirror();
   useDownloadsMirror();

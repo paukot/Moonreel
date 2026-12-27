@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use moonreel_common::http::HttpClient;
+use moonreel_common::http::{Connection, HttpClient};
 use moonreel_common::ids::AnilistId;
 use moonreel_storage::settings::{SettingsDefaults, SettingsStore};
 use moonreel_storage::{Database, Picture, ShowData};
@@ -11,7 +11,6 @@ use wiremock::matchers::method;
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::{ImageCache, ImageRoute, sniff};
-use crate::connection::Connection;
 
 #[test]
 fn a_route_holds_an_id_and_a_size_only() {

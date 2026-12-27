@@ -11,7 +11,7 @@ use std::sync::Arc;
 use moonreel_common::paths::AppPaths;
 use moonreel_engine::bundled::PackFolders;
 use moonreel_engine::env::EngineEnv;
-use moonreel_engine::pack::Bundled;
+use moonreel_engine::pack::{Bundled, PackList};
 use moonreel_engine::runner::ProcessRunner;
 use moonreel_engine::service::{EngineParts, EngineService};
 use moonreel_engine::{EngineError, Shows};
@@ -35,17 +35,24 @@ pub struct Places {
     pub resources: PathBuf,
 }
 
-/// Contacts nothing. Fails only when there is no pack this build may run; a pack that turns
-/// out to be damaged is reported by each operation.
+/// What the engine may run.
+pub struct Packs {
+    pub bundled: Bundled,
+    /// The folder the bundled pack is copied from.
+    pub resources: PathBuf,
+    pub listed: PackList,
+}
+
+/// Contacts nothing. A pack that cannot run is reported by each operation.
 pub async fn start(
     database: Database,
     places: Places,
+    packs: Packs,
     settings: &Settings,
     processes: Processes,
     shows: Arc<dyn Shows>,
     overrides: &Overrides,
 ) -> Result<(Arc<EngineService>, Arc<Discovery>), EngineError> {
-    let (bundled, resources) = pack_of_this_run(places.resources, overrides).await?;
     let paths = places.paths;
     let env = EngineEnv {
         inherited: inherited(),
@@ -72,10 +79,11 @@ pub async fn start(
         discovery: discovery.clone(),
         env,
         folders: PackFolders {
-            resources,
+            resources: packs.resources,
             installed: paths.engine().join("packs"),
         },
-        bundled,
+        bundled: packs.bundled,
+        listed: packs.listed,
         shows,
     })
     .await;
@@ -115,9 +123,10 @@ pub fn user_paths(settings: &Settings) -> HashMap<Tool, PathBuf> {
         .collect()
 }
 
-/// The list of the pack this build brings, and the folder it is copied from.
+/// The list of the pack this build brings, and the folder it is copied from. Fails only in a
+/// build for testing.
 #[cfg(not(feature = "e2e"))]
-async fn pack_of_this_run(
+pub async fn pack_of_this_run(
     resources: PathBuf,
     _overrides: &Overrides,
 ) -> Result<(Bundled, PathBuf), EngineError> {
@@ -127,7 +136,7 @@ async fn pack_of_this_run(
 /// An `e2e` build never looks at the pack of the app: it runs the made-up one it was given,
 /// with a data folder of its own, or none.
 #[cfg(feature = "e2e")]
-async fn pack_of_this_run(
+pub async fn pack_of_this_run(
     _resources: PathBuf,
     overrides: &Overrides,
 ) -> Result<(Bundled, PathBuf), EngineError> {

@@ -56,10 +56,11 @@ rule names its source (D.. and G.. are in docs/17). Hand off by name: Rust mecha
 | `mode_scope` is `links` or `all`. It comes from the manifest and is confirmed by the bridge's `selftest`. A pack that does not say is treated as `all` | G31, [04](../../../docs/04-engine-ani-cli.md#the-engine-pack) |
 | Before every use the engine re-hashes both files against `pack.json` and, for bundled and signed packs, the signed manifest or the build-time list. On a mismatch the pack is not run (`engine.pack_invalid`) | [04](../../../docs/04-engine-ani-cli.md#the-engine-pack), [10](../../../docs/10-errors-and-recovery.md#engine) |
 | An untested pack never gets a bridge and runs in fallback mode only. The escape hatch, with its two confirmations and its sanity checks, is the only path to unsigned code. Do not add another | D11, [12](../../../docs/12-updates.md#the-escape-hatch) |
-| The manifest is one JSON file with a detached minisign signature. Follow its field table: `sequence` never goes down; `state` is `current`, `superseded` or `revoked`; `ani_cli.urls` are upstream's own repository at a fixed commit; `bridge` is absent for a fallback-only pack; unknown fields are ignored | [12](../../../docs/12-updates.md#the-manifest) |
+| The manifest is one signed file, `engine-manifest.signed`: a minisign signature, an empty line and the JSON. Its source is `engine/manifest/manifest.source.json`, which has the bundled pack too. Follow the field table: `sequence` goes up by one with each list, which the builder does; `released_at` decides which pack is newer; `state` is `current`, `superseded` or `revoked`; `ani_cli.urls` are upstream's own repository at a fixed commit; `bridge` is absent for a fallback-only pack; unknown fields are ignored. An entry is never deleted, only `superseded` or `revoked` | [12](../../../docs/12-updates.md#the-manifest) |
+| A new pack is tested at the source only behind something the user does, never on a timer or at a start | G40, G61, [12](../../../docs/12-updates.md#the-test-of-a-new-pack) |
 | Never sign a manifest, push it to the `engine` branch or a mirror, revoke a pack or publish anything. Those are the maintainer's acts, after the maintainer's own live check | G25, [AGENTS.md](../../../AGENTS.md#rules-that-hold-for-every-task), [12](../../../docs/12-updates.md#keys) |
 | The maintainer generates and holds every signing key. The manifest key lives only on the maintainer's machine and an offline backup. Never commit a key, and never give CI a step that needs it | [12](../../../docs/12-updates.md#keys), [15](../../../docs/15-testing.md#ci) |
-| Manifest tooling goes in `engine/manifest/`. Tests of manifest handling sign with test keys generated in the test | [03](../../../docs/03-architecture.md#repository-layout), [15](../../../docs/15-testing.md#updates) |
+| Manifest tooling goes in `engine/manifest/`. What the app refuses to read, the builder (`rules.mjs`) refuses to build: change both sides together. Tests of manifest handling sign with test keys generated in the test | [03](../../../docs/03-architecture.md#repository-layout), [15](../../../docs/15-testing.md#updates) |
 
 ## Bridge mode and fallback mode
 
@@ -92,9 +93,11 @@ From [12](../../../docs/12-updates.md#publishing-an-engine-pack-when-upstream-ch
 3. Fixtures for the new version are recorded by hand (next section). Add them and run the
    engine tests.
 4. Hand over. The live self-test is run by hand, not by you (G13).
-5. After that: add the pack to the manifest source, mark the previous one `superseded`,
-   raise `sequence`, run the `engine/manifest` tooling to compute checksums and write the
-   JSON. The maintainer signs it and pushes the two files. Never do that part.
+5. After that: add the pack to `engine/manifest/manifest.source.json`, mark the previous one
+   `superseded`, take the checksums from the script that was read
+   (`build.mjs --pin`), and run `npm run engine:manifest -- --check`. The maintainer builds the
+   list, signs it and publishes the one file ([README](../../../engine/manifest/README.md)). Never do
+   that part.
 6. Correct 04 and appendix A in the same change as the bridge (AGENTS.md).
 
 | Upstream change ([04](../../../docs/04-engine-ani-cli.md#what-changes-when-upstream-changes)) | Effect, and what follows |
@@ -146,5 +149,6 @@ the last edit.
 
 | Changed | Run |
 |---|---|
+| `engine/manifest/` | `npm run engine:manifest -- --check`, `npm test`, `cargo nextest run -p moonreel-updates --all-features` |
 | `engine/` shell files | `sh -n`, ShellCheck, the shell-fixture tests, which run inside `cargo nextest` ([15](../../../docs/15-testing.md#ci)) |
 | Rust: parsers, the message mapping, pack handling | `cargo fmt --all`, then `cargo clippy --workspace --all-targets --all-features -- -D warnings`, then the affected tests; the whole workspace with `cargo nextest run --workspace --all-features` |

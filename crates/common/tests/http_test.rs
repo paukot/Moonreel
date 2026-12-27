@@ -94,6 +94,65 @@ async fn a_redirect_is_followed_only_to_an_allowed_host() {
 }
 
 #[test]
+fn the_hosts_of_a_list_are_added_for_one_client_only() {
+    let client = HttpClient::new("1.2.3", "").unwrap();
+    let names = |names: &[&str]| names.iter().map(|&name| name.into()).collect();
+    let more = client
+        .also_allowing(&names(&["tools.example.com"]))
+        .unwrap();
+
+    assert!(more.get("https://tools.example.com/x").is_ok());
+    assert!(more.get("https://github.com/x").is_ok());
+    for url in [
+        "http://tools.example.com/x",
+        "https://tools.example.com:8443/x",
+        "https://sub.tools.example.com/x",
+        "https://example.com/x",
+    ] {
+        assert!(more.get(url).is_err(), "{url}");
+    }
+    assert!(client.get("https://tools.example.com/x").is_err());
+
+    for host in [
+        "localhost",
+        "a.localhost",
+        "printer.local",
+        "router",
+        "example.com.",
+        "127.0.0.1",
+        "192.168.1.1",
+        "0x7f.1",
+        "[::1]",
+        "user@example.com",
+        "example.com/x",
+        "",
+    ] {
+        let more = client.also_allowing(&names(&[host])).unwrap();
+        assert!(more.get(&format!("https://{host}/x")).is_err(), "{host}");
+    }
+}
+
+#[tokio::test]
+async fn a_redirect_to_a_host_the_list_does_not_name_is_refused() {
+    let server = MockServer::start().await;
+    Mock::given(path("/tool"))
+        .respond_with(
+            ResponseTemplate::new(302).insert_header("location", "https://other.example.com/"),
+        )
+        .mount(&server)
+        .await;
+    let client = HttpClient::for_tests(&server.address().to_string()).unwrap();
+    let hosts = BTreeSet::from(["tools.example.com".to_owned()]);
+    let client = client.also_allowing(&hosts).unwrap();
+
+    let sent = client.get(&format!("{}/tool", server.uri())).unwrap();
+    let error = HttpError::from(sent.send().await.unwrap_err());
+    assert!(
+        matches!(error, HttpError::NotAllowed(target) if target == "https://other.example.com")
+    );
+}
+
+#[test]
 fn the_browser_gets_pages_of_the_listed_sites_only() {
     let page = "https://anilist.co/anime/154587";
     assert_eq!(browser_link(page).as_deref(), Some(page));

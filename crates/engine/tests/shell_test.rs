@@ -15,7 +15,7 @@ use moonreel_engine::EngineError;
 use moonreel_engine::bridge::{Bridge, BridgeFailure};
 use moonreel_engine::launcher::{Launcher, OUTPUT_LIMIT, Shell};
 use moonreel_engine::limits::Limits;
-use moonreel_engine::pack::{Pack, Trust, TrustedPack};
+use moonreel_engine::pack::{ListedPack, Pack, Trust};
 use moonreel_engine::runner::ProcessRunner;
 use moonreel_tools::process::{Arg, Process, Processes};
 use serde_json::json;
@@ -136,10 +136,11 @@ impl Fixture {
                 env: environment(&shell, &scratch),
                 shell,
                 trust: Trust {
-                    packs: vec![TrustedPack {
+                    packs: vec![ListedPack {
                         id: "made-up".into(),
                         ani_cli_sha256: script,
                         bridge_sha256: Some(bridge),
+                        selftest_title: String::new(),
                     }],
                     accepted: Vec::new(),
                 },

@@ -219,7 +219,9 @@ pub fn end_on_signal(app: &AppHandle) {
 /// For a page that has drawn itself. One that is loaded again behind a closed window does not
 /// bring it back.
 pub fn page_is_drawn(app: &AppHandle) {
-    let hidden = app.state::<AppState>().background().is_hidden();
+    let state = app.state::<AppState>();
+    state.set_page_listens(true);
+    let hidden = state.background().is_hidden();
     if let Some(window) = app.get_webview_window("main")
         && !hidden
     {
