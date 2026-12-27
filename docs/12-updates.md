@@ -314,12 +314,16 @@ that says nothing does not count.
 | Another quality during a play | Links asked for again after a stream has failed |
 | | Finding out which show a result is, and the self-test |
 
+An answer that only says that the source is down or has had enough (HTTP 5xx, 408, 429) starts no test.
+
 - It waits behind the user's own calls, under the same limits, and uses no cache and no stored address.
 - Its steps are kept under the new pack's own ID and do not count for the health banner.
 - A bridge that does not fit the script is tried once more in fallback mode.
-- **Passed**: every step gave something. **Failed**: a step shows that the pack is at fault. **Unclear**: anything
-  that says nothing about the pack, such as no network. An unclear test is repeated on a
-  click, or behind the user's next use of the source after an hour.
+- **Passed**: every step gave something. **Failed**: a step shows that the pack is at fault: the source
+  answered and the pack found nothing in it, or it refused the pack's request (HTTP 404, 410 and the
+  others that are not named next). **Unclear**: anything that says nothing about the pack, such as no
+  network, or a source that is down or has had enough (HTTP 5xx, 408, 429). An unclear test is
+  repeated on a click, or behind the user's next use of the source after an hour.
 
 
 ### The bundled pack

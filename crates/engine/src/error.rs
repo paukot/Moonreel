@@ -58,6 +58,14 @@ fn mode_name(mode: Mode) -> &'static str {
 }
 
 impl EngineError {
+    /// The source is down or has had enough for now, which it would say to any pack.
+    pub(crate) fn is_outage(&self) -> bool {
+        let Self::HttpStatus { status, .. } = self else {
+            return false;
+        };
+        status.starts_with('5') || matches!(&**status, "408" | "429")
+    }
+
     pub(crate) fn internal(detail: &dyn std::fmt::Display) -> Self {
         Self::Internal {
             detail: detail.to_string(),

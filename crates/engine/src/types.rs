@@ -153,6 +153,7 @@ impl EngineHealth {
             .map(|step| (step.operation, &step.outcome))
         {
             Some((Operation::Resolve, StepOutcome::Passed)) => Verdict::Passed,
+            Some((_, StepOutcome::Failed(error))) if error.is_outage() => Verdict::Unclear,
             Some((
                 _,
                 StepOutcome::Failed(

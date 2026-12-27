@@ -834,9 +834,13 @@ async fn a_failed_trial_says_nothing_about_the_pack_in_use() {
     let banner = engine.banner();
     fixture.site().episodes = "";
 
-    for expected in ["no_episodes", "http_status", "http_status"] {
+    for (expected, verdict) in [
+        ("no_episodes", Verdict::Failed),
+        ("http_status", Verdict::Unclear),
+        ("http_status", Verdict::Unclear),
+    ] {
         let health = engine.test_pack(NEWER).await;
-        assert_eq!(health.verdict(), Verdict::Failed);
+        assert_eq!(health.verdict(), verdict);
         let StepOutcome::Failed(error) = &health.steps.last().unwrap().outcome else {
             panic!("{health:?}");
         };
@@ -891,6 +895,10 @@ async fn a_pack_that_cannot_run_is_not_judged() {
 #[test]
 fn only_an_answer_of_the_source_speaks_against_a_pack() {
     let detail = String::new;
+    let status = |status: &str| EngineError::HttpStatus {
+        status: status.into(),
+        detail: detail(),
+    };
     let verdict = |operation, outcome| {
         let took = Duration::ZERO;
         let steps = vec![HealthStep {
@@ -903,10 +911,9 @@ fn only_an_answer_of_the_source_speaks_against_a_pack() {
     for error in [
         EngineError::ParseFailed { detail: detail() },
         EngineError::UpstreamFailed { detail: detail() },
-        EngineError::HttpStatus {
-            status: "503".into(),
-            detail: detail(),
-        },
+        status("403"),
+        status("404"),
+        status("410"),
         EngineError::NoValidSources,
         EngineError::NoSources { mode: Mode::Sub },
         EngineError::NoEpisodes,
@@ -915,7 +922,12 @@ fn only_an_answer_of_the_source_speaks_against_a_pack() {
         let failed = verdict(Operation::Search, StepOutcome::Failed(error.clone()));
         assert_eq!(failed, Verdict::Failed, "{error:?}");
     }
+    // It is down or has had enough for now, with every pack.
     for error in [
+        status("408"),
+        status("429"),
+        status("500"),
+        status("503"),
         EngineError::Network { detail: detail() },
         EngineError::CloudflareBlocked { detail: detail() },
         EngineError::Timeout {
@@ -1735,10 +1747,13 @@ async fn whatever_the_source_says_shows_that_it_is_in_use() {
 
     assert_eq!(asked("one").await, ("ok", true));
     assert_eq!(asked("one").await, ("ok", false), "from the cache");
-    fixture.site().broken = Some("Request failed: HTTP 503 from https://example.invalid/a");
+    fixture.site().broken = Some("Request failed: HTTP 404 from https://example.invalid/a");
     assert_eq!(asked("two").await, ("engine.http_status", true));
+    // The next request would get no better answer, also not one of a test.
+    fixture.site().broken = Some("Request failed: HTTP 503 from https://example.invalid/a");
+    assert_eq!(asked("three").await, ("engine.http_status", false));
     fixture.site().broken = Some("Connection error: could not fetch https://example.invalid/a");
-    assert_eq!(asked("three").await, ("engine.network", false));
+    assert_eq!(asked("four").await, ("engine.network", false));
 }
 
 #[tokio::test]

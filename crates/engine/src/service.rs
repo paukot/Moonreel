@@ -1315,6 +1315,9 @@ fn result_of<'a>(
 /// Whether an operation that ended like this has got something from the source, a refusal of
 /// its protection aside.
 fn is_an_answer(error: &EngineError) -> bool {
+    if error.is_outage() {
+        return false;
+    }
     matches!(
         error,
         EngineError::HttpStatus { .. }
