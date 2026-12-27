@@ -134,7 +134,8 @@ function after(job: DownloadJob, command: DownloadCommand): DownloadJob | null {
     case 'resume':
       return is('paused') ? { ...job, state: 'queued' } : job;
     case 'retry':
-      return is('failed') ? again : job;
+      // One that waits for its next try does not wait any longer.
+      return is('failed') || (is('queued') && job.retry_at !== null) ? { ...again, retry_at: null } : job;
     case 'keep':
       return error?.code === 'downloads.output_invalid' && error.params?.found_s !== undefined ? again : job;
     case 'replace':
@@ -178,10 +179,23 @@ function example(template: string): string | null {
   return isGood && !/[{}]/.test(filled) ? filled : null;
 }
 
-export function downloadsMock(jobs = downloadsFixture) {
-  let files = downloadedFilesFixture;
-  let paused = false;
-  let last = Math.max(...jobs.map(({ id }) => id));
+/** How a mock queue begins, where it is not the usual one. */
+export interface QueueScene {
+  files?: DownloadedFile[];
+  paused?: boolean;
+  /** The failure that stopped the queue. */
+  paused_by?: CommandError;
+  /** A program that no download can do without. */
+  missing?: CommandError;
+  /** What downloads goes on downloading. Not for a test: it runs on the clock. */
+  live?: boolean;
+}
+
+export function downloadsMock(jobs = downloadsFixture, scene: QueueScene = {}) {
+  let files = scene.files ?? downloadedFilesFixture;
+  let paused = scene.paused ?? scene.paused_by !== undefined;
+  let stopped = scene.paused_by ?? null;
+  let last = Math.max(0, ...jobs.map(({ id }) => id));
 
   const list = (): DownloadList => {
     const count = (...states: DownloadState[]) => jobs.filter(({ state }) => states.includes(state)).length;
@@ -189,7 +203,7 @@ export function downloadsMock(jobs = downloadsFixture) {
       jobs,
       queue: {
         paused,
-        paused_by: null,
+        paused_by: stopped,
         waiting: count('queued'),
         active: count(...ACTIVE),
         paused_jobs: count('paused'),
@@ -225,6 +239,20 @@ export function downloadsMock(jobs = downloadsFixture) {
     }
     return removed.length;
   };
+  let clock: ReturnType<typeof setInterval> | undefined;
+  /** Only once the queue is read: a scene that nobody chose stays still. */
+  const run = () => {
+    if (!scene.live || clock !== undefined) return;
+    clock = setInterval(() => {
+      change(
+        jobs.map((job) => {
+          if (job.state !== 'downloading' || job.progress === null) return job;
+          const progress = job.progress >= 0.99 ? 0 : job.progress + 0.01;
+          return { ...job, progress, received_bytes: Math.round((job.total_bytes ?? 0) * progress) };
+        }),
+      );
+    }, 500);
+  };
   const sorted = (ids: number[]) => {
     const place = ({ id }: DownloadJob) => (ids.includes(id) ? ids.indexOf(id) : ids.length);
     return [...jobs].sort((a, b) => place(a) - place(b));
@@ -245,12 +273,16 @@ export function downloadsMock(jobs = downloadsFixture) {
       change([...jobs, ...answer.added]);
       return answer;
     },
-    downloads_list: list,
+    downloads_list: () => {
+      run();
+      return list();
+    },
     downloads_command: (args) => {
       const target = args.target as DownloadTarget;
       const command = args.command as DownloadCommand;
       if (target === 'all' && (command === 'pause' || command === 'resume')) {
         paused = command === 'pause';
+        stopped = null;
         // What runs goes back into the queue.
         return change(
           jobs.map((job) => (paused && ACTIVE.includes(job.state) ? { ...job, state: 'queued', ...idle } : job)),
@@ -273,7 +305,7 @@ export function downloadsMock(jobs = downloadsFixture) {
     downloads_estimate: ({ items }): DownloadEstimate => {
       const needed_bytes = (items as DownloadItem[]).length * 600_000_000;
       const free_bytes = 148_000_000_000;
-      return { needed_bytes, free_bytes, fits: needed_bytes < free_bytes, tools_missing: null };
+      return { needed_bytes, free_bytes, fits: needed_bytes < free_bytes, tools_missing: scene.missing ?? null };
     },
     downloads_files: ({ anilistId }) => files.filter((file) => (anilistId ?? file.anilist_id) === file.anilist_id),
     downloads_delete_file: ({ id }) => {

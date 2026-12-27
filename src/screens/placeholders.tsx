@@ -33,16 +33,6 @@ function Placeholder({ title, message }: { title: ReactNode; message: string }) 
   );
 }
 
-export function DownloadQueueScreen() {
-  const { t } = useTranslation(['nav', 'downloads']);
-  return <Placeholder title={t('downloads')} message={t('downloads:queue_empty')} />;
-}
-
-export function DownloadLibraryScreen() {
-  const { t } = useTranslation(['nav', 'downloads']);
-  return <Placeholder title={t('downloads')} message={t('downloads:library_empty')} />;
-}
-
 export function SetupScreen() {
   const { t } = useTranslation(['nav', 'setup']);
   return <Placeholder title={t('setup')} message={t('setup:empty')} />;

@@ -1,4 +1,67 @@
 {
-  "queue_empty": "Downloads in progress appear here.",
-  "library_empty": "Downloaded episodes appear here."
+  "queue_empty": "No downloads. Use the Download button on a show page.",
+  "library_empty": "Downloaded episodes appear here.",
+  "tabs": {
+    "label": "Downloads",
+    "queue": "Queue",
+    "library": "Library"
+  },
+  "queue": {
+    "label": "Download queue",
+    "pause_all": "Pause all",
+    "resume_all": "Resume all",
+    "resume": "Resume",
+    "clear_finished": "Clear finished",
+    "open_settings": "Open settings",
+    "disk_full": "There is not enough free space: {{free}} free, {{needed}} needed. Downloads are paused.",
+    "stopped": "Downloads are paused after several failures. {{reason}}"
+  },
+  "row": {
+    "episode": "Episode {{episode}}",
+    "waiting": "Waiting",
+    "retry_at": "Trying again {{when}}",
+    "resolving": "Finding the episode…",
+    "fragment": "Fragment {{done}} of {{total}}",
+    "received": "{{size}} received",
+    "left": "{{time}} left",
+    "finishing": "Finishing",
+    "paused": "Paused",
+    "done": "Done",
+    "too_short": "This episode was not downloaded properly. The file is {{found}} long; about {{expected}} was expected.",
+    "incomplete": "Possibly incomplete",
+    "subtitles_missing": "Subtitles could not be fetched",
+    "subtitles_beside": "Subtitles saved beside the video"
+  },
+  "action": {
+    "pause": "Pause {{title}}, episode {{episode}}",
+    "pause_restarts": "Pause {{title}}, episode {{episode}}. It starts over when resumed.",
+    "resume": "Resume {{title}}, episode {{episode}}",
+    "cancel": "Cancel {{title}}, episode {{episode}}",
+    "menu": "More actions for {{title}}, episode {{episode}}",
+    "open_show": "Open show",
+    "move_top": "Move to top",
+    "menu_pause": "Pause",
+    "menu_resume": "Resume",
+    "menu_cancel": "Cancel",
+    "play": "Play",
+    "reveal": "Show in folder",
+    "retry": "Retry",
+    "retry_now": "Retry now",
+    "keep": "Keep anyway",
+    "use_sub": "Use sub",
+    "add_to_library": "Add to library",
+    "replace": "Replace",
+    "choose_folder": "Choose another folder",
+    "install": "Install download tools"
+  },
+  "cancel_dialog": {
+    "title": "Cancel this download?",
+    "body": "{{title}}, episode {{episode}}. What has been downloaded so far is deleted.",
+    "keep": "Keep it",
+    "cancel": "Cancel download"
+  },
+  "replace_dialog": {
+    "title": "Replace the file?",
+    "body": "The file with this name goes to the trash. Where there is no trash, it is overwritten for good."
+  }
 }

@@ -18,5 +18,6 @@
     "completed": "{{title}}, episode {{episode}} downloaded",
     "failed": "{{title}}, episode {{episode}} could not be downloaded. {{reason}}",
     "stopped": "Downloads are paused. {{reason}}"
-  }
+  },
+  "download_progress": "Download progress, {{title}}, episode {{episode}}"
 }

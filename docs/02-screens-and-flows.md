@@ -457,7 +457,9 @@ Two tabs.
   left), Finishing, Paused, Failed (message and actions), Done.
 - `≡` drags to reorder; row menu has Move to top. Keyboard: `Alt+Up`/`Alt+Down`.
 - Queue-wide: Pause all / Resume all, Clear finished. A queue paused for disk space shows
-  a banner row with the free space and [Open settings].
+  a banner row with the free space, [Open settings] and [Resume].
+- Cancel asks first only when something has been downloaded that would be lost. [Replace]
+  always asks, and says that the file is overwritten for good where there is no trash.
 - Missing download tools: the tab shows the explanation and [Install download tools].
 - Empty: "No downloads. Use the Download button on a show page."
 

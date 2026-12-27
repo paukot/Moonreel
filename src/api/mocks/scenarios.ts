@@ -4,6 +4,7 @@
 import { emit } from '@tauri-apps/api/event';
 import type { CatalogShow } from '../bindings/CatalogShow';
 import type { CommandError } from '../bindings/CommandError';
+import type { DownloadJob } from '../bindings/DownloadJob';
 import type { EngineStatus } from '../bindings/EngineStatus';
 import type { HistoryItem } from '../bindings/HistoryItem';
 import type { HistoryPage } from '../bindings/HistoryPage';
@@ -24,6 +25,7 @@ import {
   showInfoFixture,
   unmatchedFixture,
 } from './catalog';
+import { downloadFixture, downloadsFixture, downloadsMock } from './downloads';
 import { engineStatusFixture, searchFixture } from './engine';
 import { anicliFixture, libraryEntry } from './library';
 import type { PlayerScene } from './player';
@@ -190,7 +192,49 @@ const longLists: Answers = {
   }),
 };
 
+const failed = (id: number, code: string, params?: CommandError['params'], more: Partial<DownloadJob> = {}) =>
+  downloadFixture(id, { state: 'failed', error: error(code, params), ...more });
+
+/** One job for each way a download fails, and one whose subtitles went wrong. */
+const failedJobs = () => [
+  failed(1, 'engine.no_sources', undefined, { mode: 'dub' }),
+  failed(2, 'downloads.output_invalid'),
+  failed(3, 'downloads.output_invalid', { found_s: 12 * 60, expected_s: 24 * 60 }, { received_bytes: 1 }),
+  failed(4, 'downloads.file_exists', { path: '/home/user/Videos/Moonreel/Episode 4.mp4' }),
+  failed(5, 'downloads.permission_denied', { path: '/media/stick' }),
+  failed(6, 'downloads.tool_missing', { tool: 'ffmpeg' }),
+  failed(7, 'downloads.tool_failed', { tool: 'yt-dlp', exit_code: '1' }),
+  failed(8, 'engine.something_new'),
+  downloadFixture(9, { state: 'completed', subtitle_warning: 'fetch_failed' }),
+  downloadFixture(10, {
+    state: 'queued',
+    retry_at: Math.floor(Date.now() / 1000) + 2 * 60,
+    error: error('downloads.stalled'),
+  }),
+];
+
+const missingTool = error('downloads.tool_missing', {
+  tool: 'ffmpeg',
+  command: 'sudo pacman -S yt-dlp ffmpeg',
+  family: 'arch',
+});
+
+/** Titles and figures as large as they come. */
+const crowdedJobs = () =>
+  TITLES.map((title, at) =>
+    downloadFixture(at + 1, {
+      ...downloadsFixture[at % downloadsFixture.length],
+      id: at + 1,
+      title,
+      episode: at % 2 ? '1089.5' : '100000',
+      total_bytes: 987_654_321_000,
+      speed_bps: 987_654_321,
+      eta_seconds: 359_999,
+    }),
+  );
+
 const worst: Answers = {
+  ...downloadsMock(crowdedJobs()),
   ...longHome,
   ...longLists,
   catalog_search_metadata: () => TITLES.map((title, at) => titled(at + 1, title)),
@@ -253,6 +297,7 @@ const guessed: Answers = {
 const nothing = () => ({ shows: [], fetched_at: Math.floor(Date.now() / 1000), stale: false });
 
 const empty: Answers = {
+  ...downloadsMock([], { files: [] }),
   library_list: (): LibraryList => ({
     counts: { watching: 0, planning: 0, completed: 0, paused: 0, dropped: 0 },
     entries: [],
@@ -329,12 +374,16 @@ export const scenarios = {
       catalog_rematch: never,
       library_list: never,
       history_list: never,
+      downloads_list: never,
+      downloads_files: never,
     },
   },
   'lists-fail': {
     answers: {
       library_list: fails(error('storage.io', undefined, true)),
       history_list: fails(error('storage.io', undefined, true)),
+      downloads_list: fails(error('storage.io', undefined, true)),
+      downloads_files: fails(error('storage.io', undefined, true)),
     },
   },
   'listings-fail': { answers: home(fails(error('catalog.network', undefined, true))) },
@@ -400,6 +449,20 @@ export const scenarios = {
       library_import: fails(error('library.import_newer')),
     },
   },
+  'queue-paused': { answers: downloadsMock(downloadsFixture, { paused: true }) },
+  'queue-disk-full': {
+    answers: downloadsMock(downloadsFixture, {
+      paused_by: error('downloads.disk_full', { free: 1_400_000_000, needed: 3_200_000_000 }),
+    }),
+  },
+  'queue-failures': {
+    answers: downloadsMock(downloadsFixture, { paused_by: error('engine.parse', undefined, true) }),
+  },
+  'queue-errors': { answers: downloadsMock(failedJobs(), { missing: missingTool }) },
+  'no-tools': {
+    answers: downloadsMock([failed(1, 'downloads.tool_missing', { tool: 'ffmpeg' })], { missing: missingTool }),
+  },
+  'downloads-live': { answers: downloadsMock(downloadsFixture, { live: true }) },
   quality: {
     answers: { settings_get_all: () => ({ ...settingsFixture, 'playback.quality': '1080' }) },
     player: { qualityFallback: true },

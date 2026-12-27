@@ -1,0 +1,265 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { emit } from '@tauri-apps/api/event';
+import { clearMocks } from '@tauri-apps/api/mocks';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, it, vi } from 'vitest';
+import type { DownloadJob } from '../../api/bindings/DownloadJob';
+import { installMocks, type Answers } from '../../api/mocks';
+import { downloadFixture, downloadsMock } from '../../api/mocks/downloads';
+import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
+import { titleLang } from '../../features/show/facts';
+import { openApp } from '../../test/app';
+import { expectAccessible } from '../../test/axe';
+
+// Once for each time a row is drawn.
+vi.mock(import('../../features/show/facts'), async (load) => {
+  const real = await load();
+  return { ...real, titleLang: vi.fn(real.titleLang) };
+});
+
+afterEach(() => {
+  clearMocks();
+  vi.restoreAllMocks();
+});
+
+function open(name?: ScenarioName, more: Answers = {}) {
+  const { answers } = scenario(name ? [name] : []);
+  installMocks({ ...answers, ...more });
+  openApp('/downloads/queue');
+}
+
+/** A queue of these jobs, with its commands watched. */
+function queueOf(jobs: DownloadJob[]) {
+  const host = downloadsMock(jobs);
+  const command = vi.fn(host.downloads_command);
+  open(undefined, { ...host, downloads_command: command });
+  const sent = () => command.mock.calls.map(([args]) => [args.target, args.command]);
+  return { host, sent };
+}
+
+const list = () => screen.findByRole('list', { name: 'Download queue' });
+const rows = async () => within(await list()).getAllByRole('listitem');
+const press = async (name: string) => userEvent.click(await screen.findByRole('button', { name }));
+
+it('shows where every job stands', async () => {
+  open();
+
+  const [downloading, resolving, waiting, paused, failed, done] = await rows();
+
+  expect(downloading!.textContent).toContain('40%');
+  expect(downloading!.textContent).toContain('6.3 MB/s');
+  expect(downloading!.textContent).toContain('35 sec left');
+  expect(within(downloading!).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('40');
+  expect(resolving!.textContent).toContain('Finding the episode…');
+  expect(waiting!.textContent).toContain('Waiting');
+  expect(paused!.textContent).toContain('Paused');
+  expect(failed!.textContent).toContain('The download stopped unexpectedly.');
+  expect(done!.textContent).toContain('Done');
+  await expectAccessible();
+});
+
+it('counts fragments where the size is not known', async () => {
+  queueOf([downloadFixture(1, { state: 'downloading', fragments_done: 120, fragments_total: 340 })]);
+
+  const [row] = await rows();
+
+  expect(row!.textContent).toContain('Fragment 120 of 340');
+  expect(within(row!).queryByRole('progressbar')).toBeNull();
+});
+
+it('pauses and resumes a job', async () => {
+  const { sent } = queueOf([downloadFixture(1)]);
+
+  await press('Pause The Lantern Keeper, episode 1');
+  await press('Resume The Lantern Keeper, episode 1');
+
+  expect(sent()).toEqual([
+    [{ job: 1 }, 'pause'],
+    [{ job: 1 }, 'resume'],
+  ]);
+});
+
+it('says of an ffmpeg job that pausing it starts over', async () => {
+  queueOf([downloadFixture(1, { state: 'downloading', tool: 'ffmpeg' })]);
+
+  expect(
+    await screen.findByRole('button', { name: 'Pause The Lantern Keeper, episode 1. It starts over when resumed.' }),
+  ).toBeDefined();
+});
+
+it('asks before a cancel that loses what was downloaded, and not otherwise', async () => {
+  const { sent } = queueOf([downloadFixture(1, { state: 'paused', received_bytes: 5 }), downloadFixture(2)]);
+
+  await press('Cancel The Lantern Keeper, episode 2');
+  expect(sent()).toEqual([[{ job: 2 }, 'cancel']]);
+
+  await press('Cancel The Lantern Keeper, episode 1');
+  const dialog = await screen.findByRole('dialog', { name: 'Cancel this download?' });
+  expect(sent()).toHaveLength(1);
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel download' }));
+
+  expect(sent()).toEqual([
+    [{ job: 2 }, 'cancel'],
+    [{ job: 1 }, 'cancel'],
+  ]);
+  // Nothing is left: the heading has the focus.
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })));
+});
+
+it('offers what answers each failure', async () => {
+  open('queue-errors');
+
+  const items = await rows();
+  const buttons = (at: number) =>
+    within(items[at]!)
+      .getAllByRole('button')
+      .map((button) => button.textContent)
+      .filter(Boolean);
+
+  expect(buttons(0)).toEqual(['Retry', 'Use sub']);
+  expect(buttons(1)).toEqual(['Retry']);
+  expect(buttons(2)).toEqual(['Retry', 'Keep anyway']);
+  expect(items[2]!.textContent).toContain(
+    'This episode was not downloaded properly. The file is 12 min long; about 24 min was expected.',
+  );
+  expect(buttons(3)).toEqual(['Add to library', 'Replace']);
+  expect(buttons(4)).toEqual(['Choose another folder', 'Retry']);
+  await waitFor(() => expect(buttons(5)).toEqual(['Install download tools', 'Retry']));
+  expect(items[7]!.textContent).toContain('engine.something_new');
+  expect(items[8]!.textContent).toContain('Subtitles could not be fetched');
+  expect(buttons(9)).toEqual(['Retry now']);
+  expect(items[9]!.textContent).toContain('Trying again in 2 minutes');
+  await expectAccessible();
+});
+
+it('keeps a short file only when asked to', async () => {
+  const short = { code: 'downloads.output_invalid', params: { found_s: 60, expected_s: 1440 }, retryable: false };
+  const { sent } = queueOf([downloadFixture(1, { state: 'failed', error: short })]);
+
+  await press('Keep anyway');
+
+  expect(sent()).toEqual([[{ job: 1 }, 'keep']]);
+});
+
+it('says before a replacement that the old file may be gone for good', async () => {
+  const taken = { code: 'downloads.file_exists', retryable: false };
+  const { sent } = queueOf([downloadFixture(1, { state: 'failed', error: taken })]);
+
+  await press('Replace');
+  const dialog = await screen.findByRole('dialog', { name: 'Replace the file?' });
+  expect(dialog.textContent).toContain('Where there is no trash, it is overwritten for good.');
+  expect(sent()).toEqual([]);
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Replace' }));
+
+  expect(sent()).toEqual([[{ job: 1 }, 'replace']]);
+});
+
+it('tries again in the folder that is chosen', async () => {
+  const denied = { code: 'downloads.permission_denied', retryable: false };
+  const host = downloadsMock([downloadFixture(1, { state: 'failed', error: denied })]);
+  const command = vi.fn(host.downloads_command);
+  const choose = vi.fn(() => '/mnt/videos');
+  open(undefined, { ...host, downloads_command: command, settings_choose_path: choose });
+
+  await press('Choose another folder');
+
+  await waitFor(() => expect(command).toHaveBeenCalled());
+  expect(choose).toHaveBeenCalledWith({ key: 'downloads.folder' });
+  expect(command.mock.calls[0]![0].command).toBe('retry');
+});
+
+it('marks a finished file that was kept although it is too short', async () => {
+  queueOf([downloadFixture(5, { anilist_id: 2, episode: '2', state: 'completed' })]);
+
+  await waitFor(async () => expect((await rows())[0]!.textContent).toContain('Possibly incomplete'));
+});
+
+it('pauses all and resumes all', async () => {
+  const { sent } = queueOf([downloadFixture(1, { state: 'downloading' })]);
+
+  await press('Pause all');
+  await press('Resume all');
+
+  expect(sent()).toEqual([
+    ['all', 'pause'],
+    ['all', 'resume'],
+  ]);
+});
+
+it('clears the finished jobs, where there are any', async () => {
+  const { sent } = queueOf([downloadFixture(1, { state: 'completed' }), downloadFixture(2)]);
+
+  await press('Clear finished');
+
+  await waitFor(async () => expect(await rows()).toHaveLength(1));
+  expect(sent()).toEqual([['all', 'clear_finished']]);
+});
+
+it('says how much room is missing, and offers to go on', async () => {
+  open('queue-disk-full');
+
+  const banner = await screen.findByText(
+    'There is not enough free space: 1.4 GB free, 3.2 GB needed. Downloads are paused.',
+  );
+  expect(within(banner.parentElement!).getByRole('link', { name: 'Open settings' })).toBeDefined();
+  await userEvent.click(within(banner.parentElement!).getByRole('button', { name: 'Resume' }));
+
+  await waitFor(() => expect(banner.isConnected).toBe(false));
+});
+
+it('says why the queue stopped after several failures', async () => {
+  open('queue-failures');
+
+  expect(await screen.findByText(/^Downloads are paused after several failures\. /)).toBeDefined();
+});
+
+it('shows the command that installs a missing tool', async () => {
+  open('no-tools');
+
+  const [explanation] = await screen.findAllByRole('button', { name: 'Install download tools' });
+  await userEvent.click(explanation!);
+
+  expect(screen.getByText('sudo pacman -S yt-dlp ffmpeg')).toBeDefined();
+});
+
+it('says that there are no downloads', async () => {
+  open('empty');
+
+  expect(await screen.findByText('No downloads. Use the Download button on a show page.')).toBeDefined();
+  await expectAccessible();
+});
+
+it('offers to read the queue again when it could not be read', async () => {
+  open('lists-fail');
+
+  expect(await screen.findByRole('button', { name: 'Retry' })).toBeDefined();
+});
+
+it('draws only the row of the job that moved on', async () => {
+  const jobs = [
+    downloadFixture(1, { state: 'downloading', title: 'One', progress: 0.1 }),
+    downloadFixture(2, { state: 'downloading', title: 'Two', progress: 0.1 }),
+  ];
+  queueOf(jobs);
+  await rows();
+  await waitFor(() => expect(screen.getAllByText('10%')).toHaveLength(2));
+  const drawn = (title: string) => vi.mocked(titleLang).mock.calls.filter(([one]) => one === title).length;
+  const before = [drawn('One'), drawn('Two')];
+
+  const { id, episode: _1, quality: _2, subtitles: _3, ...patch } = jobs[0]!;
+  await act(() => emit('moonreel://downloads/changed', { id, patch: { ...patch, progress: 0.2 } }));
+  await screen.findByText('20%');
+
+  expect(drawn('One')).toBeGreaterThan(before[0]!);
+  expect(drawn('Two')).toBe(before[1]);
+});
+
+it('goes to the library by its tab, and keeps the focus there', async () => {
+  open();
+  await rows();
+
+  await userEvent.click(screen.getByRole('tab', { name: 'Library' }));
+
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Library' })));
+});

@@ -122,9 +122,9 @@ const DATA = new Set([
   ),
 ]);
 
-/** Times of a video or of a day, and the day itself, are written by `Intl`. */
+/** Numbers, sizes, times of a video or of a day, and the day itself, are written by `Intl`. */
 const BY_INTL =
-  /^(\d{1,3}%|\d{1,2}:\d\d(\s[AP]M)?|(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, [A-Z][a-z]+ \d{1,2}(, \d{4})?)$/;
+  /^(\d+|\d{1,3}%|\d+(\.\d)? [kMG]B(\/s)?|\d{1,2}:\d\d(\s[AP]M)?|(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, [A-Z][a-z]+ \d{1,2}(, \d{4})?)$/;
 
 /** Every text a person can see or hear that does not come out of the pseudo-locale. */
 function untranslated() {
@@ -303,7 +303,11 @@ it('reaches the rail, the search field and the action of the screen with Tab, in
   await user.tab();
   expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Downloads, 3 in progress' }));
   await user.tab();
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Search for a show' }));
+  expect(document.activeElement).toBe(screen.getByRole('tab', { name: /^Queue/ }));
+  await user.tab();
+  expect(document.activeElement).toBe(screen.getByRole('tabpanel'));
+  await user.tab();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Pause all' }));
 });
 
 it('searches from the field, and Back returns with the field as it was', async () => {

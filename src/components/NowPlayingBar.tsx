@@ -13,6 +13,7 @@ import type { PlayerCommand } from '../api/bindings/PlayerCommand';
 import type { PlayerSnapshot } from '../api/bindings/PlayerSnapshot';
 import type { SegmentKind } from '../api/bindings/SegmentKind';
 import { errorText } from '../app/errorText';
+import { InstallCommand } from './InstallCommand';
 import { clockTime, spokenTime } from '../features/time';
 import { Button } from './ui/Button';
 import { Checkbox } from './ui/Checkbox';
@@ -404,10 +405,7 @@ function Failed(props: NowPlayingBarProps) {
         {code && <p className="text-caption text-text-muted">{code}</p>}
         {snapshot.error.code === 'player.no_backend' &&
           (command ? (
-            <p className="text-caption text-text-secondary">
-              {t('install.with')} <code className="text-text select-all">{command}</code>
-              {family === 'fedora' && <span className="block">{t('install.fedora')}</span>}
-            </p>
+            <InstallCommand command={String(command)} family={family} />
           ) : (
             advice && <p className="text-caption text-text-secondary">{advice}</p>
           ))}

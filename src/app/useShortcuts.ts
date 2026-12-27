@@ -42,7 +42,8 @@ const NUMBERED = new Map([
   ['1', '/'],
   ['2', '/search'],
   ['3', '/watchlist'],
-  ['4', '/downloads'],
+  // The queue itself: its own address takes its own place when it is open already.
+  ['4', '/downloads/queue'],
   ['5', '/history'],
 ]);
 

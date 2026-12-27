@@ -15,6 +15,15 @@ export const clockTime = (seconds: number) =>
 export const spokenTime = (seconds: number) =>
   new Intl.DurationFormat(i18next.language, { style: 'long', secondsDisplay: 'always' }).format(parts(seconds));
 
+/** "2 min" or "35 sec", for how long something is or still takes. */
+export function shortDuration(seconds: number) {
+  const whole = Math.max(1, Math.round(seconds));
+  const minutes = Math.round(whole / 60);
+  return new Intl.DurationFormat(i18next.language, { style: 'short' }).format(
+    whole < 60 ? { seconds: whole } : { hours: Math.floor(minutes / 60), minutes: minutes % 60 },
+  );
+}
+
 const AGES = [
   ['day', 86_400],
   ['hour', 3600],
