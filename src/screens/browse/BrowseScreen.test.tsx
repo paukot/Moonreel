@@ -100,6 +100,69 @@ it('says why a whole list is not there, and offers to ask again', async () => {
   await expectAccessible();
 });
 
+const heading = () => screen.getByRole('heading', { level: 1, name: 'Browse' });
+const unreachable = { code: 'catalog.network', retryable: true };
+
+it('gives the focus to the heading when Retry has done its work', async () => {
+  let answer = (): unknown => Promise.reject(unreachable);
+  installMocks({ catalog_home: () => answer() });
+  const user = userEvent.setup();
+  openApp('/browse');
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+
+  answer = listingsFixture;
+  retry.focus();
+  await user.keyboard('{Enter}');
+
+  await screen.findByRole('list', { name: 'Airing this season' });
+  expect(retry.isConnected).toBe(false);
+  expect(document.activeElement).toBe(heading());
+});
+
+it('gives the focus to the heading when the days go because nothing could be read', async () => {
+  let fail = () => {};
+  installMocks({ catalog_home: () => new Promise((_, reject) => (fail = () => reject(unreachable))) });
+  openApp('/browse');
+  const all = await screen.findByRole('tab', { name: 'All' });
+  act(() => all.focus());
+
+  await act(async () => fail());
+
+  await screen.findByRole('button', { name: 'Retry' });
+  expect(all.isConnected).toBe(false);
+  expect(document.activeElement).toBe(heading());
+});
+
+it('gives the focus to the heading when the last show of a day moves to another', async () => {
+  const before = listingsFixture();
+  const [only] = before.season.shows;
+  const at = new Date(2026, 0, 5, 12).getTime() / 1000;
+  const airs = (when: number) => ({
+    ...before,
+    season: { ...before.season, stale: when === at, shows: [{ ...only!, next_airing_at: when }] },
+  });
+  let cached = airs(at);
+  let refreshed = () => {};
+  installMocks({
+    catalog_home: ({ refresh }) => {
+      if (!refresh) return cached;
+      return new Promise((resolve) => {
+        refreshed = () => resolve((cached = airs(at + 86_400)));
+      });
+    },
+  });
+  openApp(`/browse?day=${new Date(at * 1000).getDay()}`);
+  const list = await screen.findByRole('list', { name: 'Airing this season' });
+  const card = within(list).getByRole('button');
+  act(() => card.focus());
+
+  await act(async () => refreshed());
+
+  expect(await screen.findByText('Nothing airs on Monday.')).toBeTruthy();
+  expect(card.isConnected).toBe(false);
+  expect(document.activeElement).toBe(heading());
+});
+
 it('leads to the search where AniList has nothing in a list', async () => {
   const { answers } = scenario(['empty']);
   installMocks(answers);

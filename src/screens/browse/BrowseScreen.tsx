@@ -9,6 +9,7 @@ import { ScreenHeading } from '../../components/ScreenHeading';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Tabs } from '../../components/ui/Tabs';
+import { useFocusAfter } from '../../components/useHeldFocus';
 import { VirtualRows } from '../../components/VirtualRows';
 import { Waiting } from '../../components/Waiting';
 import { ShowItem } from '../../features/home/cards';
@@ -31,6 +32,8 @@ export function BrowseScreen() {
   const all = data?.[list].shows ?? [];
   const shows = airingOn(all, day);
   const choose = (choice: Record<string, string>) => setParams(choice, { replace: true });
+  // Retry, the days and the last card of a day may go with the focus in them.
+  const holding = useFocusAfter(() => document.querySelector<HTMLElement>('h1'));
 
   const grid =
     shows.length > 0 ? (
@@ -64,7 +67,7 @@ export function BrowseScreen() {
     );
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4" {...holding}>
       <ScreenHeading>{t('nav:browse')}</ScreenHeading>
       {failed && <ListingsFailed error={failed} busy={retrying} onRetry={retry} />}
       <Tabs
