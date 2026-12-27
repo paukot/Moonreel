@@ -309,6 +309,8 @@ struct File {
     episode: EpisodeNumber,
     /// Until the first link is there. From then on `position` counts.
     start: Option<StartAt>,
+    /// Where it was asked to start, until a player says how long it is.
+    unproven_start: Option<f64>,
     /// The episode is downloaded, and plays from there: there are no links.
     local: Option<LocalFile>,
     links: Vec<StreamLink>,
@@ -425,6 +427,7 @@ impl File {
         Self {
             episode,
             start: Some(start),
+            unproven_start: None,
             local: None,
             links: Vec::new(),
             links_since: now,
@@ -991,6 +994,7 @@ impl Stage {
             return;
         };
         let file = &mut session.file;
+        let is_first = file.start.is_some();
         match file.start.take() {
             Some(StartAt::Resume) => {
                 if let Some(id) = session.anilist_id
@@ -1003,6 +1007,11 @@ impl Stage {
             }
             Some(StartAt::Seconds(seconds)) => file.position = seconds.max(0.0),
             Some(StartAt::Beginning) | None => {}
+        }
+        if is_first {
+            let length = file.local.as_ref().and_then(|local| local.length);
+            file.position = rules::start_within(file.position, length);
+            file.unproven_start = Some(file.position);
         }
         self.load().await;
     }
@@ -1207,6 +1216,14 @@ impl Stage {
             }
             PortEvent::Duration(duration) => {
                 file.duration = Some(duration);
+                // Players show the end then, or nothing, and report that the episode is over. Asked
+                // once: a stream that is replaced goes on where the user has been.
+                if let Some(start) = file.unproven_start.take()
+                    && rules::start_within(start, file.duration) < start
+                {
+                    file.position = 0.0;
+                    return self.load().await;
+                }
                 self.ask_about_show();
                 self.follow_segments().await;
             }

@@ -5,7 +5,7 @@ use std::time::Duration;
 use moonreel_common::ids::EpisodeNumber;
 use moonreel_player::rules::{
     backends_to_try, is_the_end, next, next_means_watched, previous, ran_long_enough,
-    reaches_threshold, resume_at, run_around,
+    reaches_threshold, resume_at, run_around, start_within,
 };
 use moonreel_storage::settings::Backend;
 
@@ -25,6 +25,24 @@ fn a_position_is_worth_resuming_after_30_s_and_before_the_threshold() {
     for (position, duration, threshold, expected) in rows {
         let result = resume_at(position, duration, threshold);
         assert_eq!(result, expected, "{position} of {duration:?}");
+    }
+}
+
+#[test]
+fn a_start_behind_the_end_is_the_beginning() {
+    let rows = [
+        (599.9, Some(600.0), 599.9),
+        (600.0, Some(600.0), 0.0),
+        (900.0, Some(600.0), 0.0),
+        (900.0, None, 900.0),
+        (900.0, Some(0.0), 900.0),
+    ];
+    for (start, length, expected) in rows {
+        assert_eq!(
+            start_within(start, length),
+            expected,
+            "{start} of {length:?}"
+        );
     }
 }
 

@@ -243,6 +243,7 @@ async fn a_downloaded_file_is_looked_for_on_the_disk() {
     assert_eq!(look(Mode::Dub).await, Ok(None));
     let found = look(Mode::Sub).await.unwrap().unwrap();
     assert_eq!(found.path, video.to_string_lossy());
+    assert_eq!(found.length, None);
     let expected = sidecar.to_string_lossy();
     assert_eq!(found.sidecar.as_deref(), Some(&*expected));
     assert_eq!(

@@ -16,7 +16,7 @@ fn file(number: &str) -> LocalFile {
         sidecar: Some(format!("/videos/Big Show #{number}.en.vtt")),
         has_subtitles: true,
         quality: "720p".into(),
-        is_back: false,
+        ..LocalFile::default()
     }
 }
 
@@ -162,6 +162,44 @@ async fn a_broken_file_is_not_tried_again() {
         assert_eq!(stage.now().start, start);
         let written = stage.written();
         assert!(!written.iter().any(|line| line.contains("watched")));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_start_behind_the_end_of_the_file_is_the_beginning() {
+    // Kept as too short, and one of which nothing is known before it plays.
+    for (length, starts) in [(Some(600.0), vec![0.0]), (None, vec![900.0, 0.0])] {
+        let stage = offline(Mode::Sub, &["1", "2"]);
+        let short = LocalFile {
+            length,
+            ..file("1")
+        };
+        let short = ("1 Sub".to_owned(), Some(short));
+        stage.store.files.lock().unwrap().extend([short]);
+        let request = PlaybackRequest {
+            start: StartAt::Seconds(900.0),
+            ..request("1")
+        };
+        stage.player.play(request);
+        stage.settle().await;
+        for start in starts.iter().copied() {
+            stage.event(PortEvent::Loaded).await;
+            // As mpv does it: at the end already, and then the length.
+            stage.event(PortEvent::Position(f64::min(start, 600.0))).await;
+            stage.event(PortEvent::Duration(600.0)).await;
+        }
+        let loads: Vec<_> = stage.port().loads.iter().map(|media| media.start).collect();
+        assert_eq!(loads, starts);
+        let written = stage.written();
+        assert!(!written.iter().any(|line| line.contains("watched")));
+
+        // Now it is seen to its end.
+        stage.event(PortEvent::Loaded).await;
+        stage.event(PortEvent::Position(599.0)).await;
+        stage.event(PortEvent::EndOfFile).await;
+        let written = stage.written();
+        assert!(written.iter().any(|line| line.contains("watched")));
+        assert_eq!(stage.port().loads.len(), starts.len());
     }
 }
 

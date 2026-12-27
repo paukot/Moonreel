@@ -20,7 +20,7 @@ use crate::rules;
 use crate::types::backend_name;
 
 /// An episode that is downloaded.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct LocalFile {
     pub path: String,
     /// The subtitle file beside it.
@@ -28,6 +28,8 @@ pub struct LocalFile {
     pub has_subtitles: bool,
     /// As the source wrote it, or empty.
     pub quality: String,
+    /// In seconds. Only known of a file that was kept although it is too short.
+    pub length: Option<f64>,
     /// It counted as gone until now.
     pub is_back: bool,
 }
@@ -165,6 +167,7 @@ impl SessionStore for Progress {
             sidecar,
             has_subtitles,
             quality: known.file.quality.unwrap_or_default(),
+            length: known.file.incomplete.map(|incomplete| incomplete.found_s),
             is_back: known.missing,
         }))
     }
