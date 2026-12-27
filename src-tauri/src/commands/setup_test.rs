@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The host with its own tools, on a machine that has none but the made-up ones.
+#![cfg(unix)]
+
+use std::path::{Path, PathBuf};
+
+use moonreel_common::error::CommandError;
+use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref};
+use moonreel_downloads::{DownloadCommand, DownloadItem, DownloadTarget};
+use moonreel_storage::settings::SubtitleHandling;
+use moonreel_tools::managed::ManagedTool;
+use moonreel_tools::setup::{SetupTool, ToolOrigin, ToolPlace, ToolStatus};
+use serde_json::json;
+use tauri::async_runtime::block_on;
+
+use super::{clear_path, remove, use_path};
+use crate::engine::engine_test::Host;
+use crate::state::AppState;
+
+fn program(path: PathBuf, answer: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, format!("#!/bin/sh\necho {answer}\n")).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+fn status(state: &AppState, id: SetupTool) -> ToolStatus {
+    let status = block_on(state.setup().unwrap().status(false));
+    status.tools.into_iter().find(|tool| tool.id == id).unwrap()
+}
+
+fn choose(state: &AppState, tool: SetupTool, path: &Path) -> Result<String, CommandError> {
+    block_on(use_path(state, tool, path))
+}
+
+/// Without keys, as every build is until there are real ones.
+#[test]
+fn the_page_is_told_that_nothing_can_be_installed_and_why() {
+    let host = Host::new();
+    let state = host.start_with_services();
+
+    let answer = block_on(state.setup().unwrap().status(true));
+    let answer = serde_json::to_value(answer).unwrap();
+    assert_eq!(answer["list"], json!({ "state": "untrusted" }));
+    let tools = answer["tools"].as_array().unwrap();
+    let yt_dlp = tools.iter().find(|tool| tool["id"] == "yt_dlp").unwrap();
+    assert_eq!(yt_dlp["place"], "missing");
+    let reason = if cfg!(feature = "managed-downloads") {
+        "untrusted"
+    } else {
+        "disabled"
+    };
+    assert_eq!(yt_dlp["no_download"], reason);
+
+    let refused = state.setup().unwrap().install(ManagedTool::YtDlp);
+    let expected = if cfg!(feature = "managed-downloads") {
+        "setup.no_list"
+    } else {
+        "setup.unsupported_platform"
+    };
+    assert_eq!(CommandError::from(refused.unwrap_err()).code, expected);
+    block_on(state.close());
+}
+
+#[test]
+fn a_file_is_chosen_only_if_it_does_all_the_tool_is_for() {
+    let host = Host::new();
+    let state = host.start_with_services();
+    let refused = |tool, path: &Path| {
+        let error = choose(&state, tool, path).unwrap_err();
+        assert_eq!(error.code, "setup.path_invalid", "{path:?}");
+    };
+
+    let yt_dlp = program(host.path("own/yt-dlp"), "2026.12.12");
+    choose(&state, SetupTool::YtDlp, &yt_dlp).unwrap();
+    let found = status(&state, SetupTool::YtDlp);
+    assert_eq!(found.origin, Some(ToolOrigin::User));
+    assert_eq!(found.user_path, Some(yt_dlp.display().to_string()));
+
+    let ffmpeg = program(host.path("own/ffmpeg"), "ffmpeg version 8.0");
+    refused(SetupTool::Ffmpeg, &ffmpeg);
+    program(host.path("own/ffprobe"), "ffprobe version 8.0");
+    choose(&state, SetupTool::Ffmpeg, &ffmpeg).unwrap();
+    refused(SetupTool::Ffmpeg, &yt_dlp);
+    assert_eq!(status(&state, SetupTool::Ffmpeg).place, ToolPlace::Found);
+
+    refused(SetupTool::Curl, &program(host.path("own/curl"), "curl 8.0"));
+
+    // One that has gone is still named, so that it can be cleared.
+    std::fs::remove_file(&yt_dlp).unwrap();
+    let gone = status(&state, SetupTool::YtDlp);
+    assert_eq!(gone.place, ToolPlace::Missing);
+    assert!(gone.user_path.is_some());
+    block_on(clear_path(&state, SetupTool::YtDlp)).unwrap();
+    assert_eq!(status(&state, SetupTool::YtDlp).user_path, None);
+    block_on(state.close());
+}
+
+#[test]
+fn a_chosen_curl_impersonate_is_what_the_engine_uses_unless_it_is_off() {
+    let host = Host::new();
+    let state = host.start_with_services();
+    let other = program(host.path("own/curl-impersonate"), "curl 8.0");
+    let error = choose(&state, SetupTool::CurlImpersonate, &other).unwrap_err();
+    assert_eq!(error.code, "setup.path_invalid", "the script finds no such");
+    let unusable = program(host.path("a:b/curl_chrome136"), "curl 8.0");
+    choose(&state, SetupTool::CurlImpersonate, &unusable).unwrap_err();
+
+    let chosen = program(host.path("own/curl_chrome136"), "curl 8.0");
+    choose(&state, SetupTool::CurlImpersonate, &chosen).unwrap();
+    assert_eq!(state.engine_status().curl, Some(chosen.clone()));
+
+    let store = state.settings_store().unwrap();
+    let set = |mode: &str| {
+        block_on(store.set_from_page("engine.use_curl_impersonate", &json!(mode))).unwrap();
+        block_on(state.apply_settings());
+    };
+    set("off");
+    assert_ne!(state.engine_status().curl, Some(chosen.clone()));
+    block_on(state.close());
+
+    // Also from the start on.
+    let state = host.start_with_services();
+    assert_ne!(state.engine_status().curl, Some(chosen));
+    block_on(state.close());
+}
+
+/// The queue is never told to begin here, so that no program is started.
+#[test]
+fn a_tool_is_not_removed_while_downloads_wait_for_it() {
+    let host = Host::new();
+    let state = host.start_with_services();
+    let downloads = state.downloads().unwrap();
+    let item = DownloadItem {
+        anilist_id: AnilistId(7),
+        episode: EpisodeNumber("2".into()),
+        mode: Mode::Sub,
+        quality: QualityPref::Best,
+        subtitles: SubtitleHandling::Embed,
+    };
+    let added = block_on(downloads.enqueue(vec![item])).unwrap().added;
+
+    let error = block_on(remove(&state, ManagedTool::Ffmpeg)).unwrap_err();
+    assert_eq!(error.code, "setup.in_use");
+    block_on(remove(&state, ManagedTool::CurlImpersonate)).unwrap();
+    let target = DownloadTarget::Job(added[0].id);
+    block_on(downloads.command(target, DownloadCommand::Pause)).unwrap();
+    block_on(remove(&state, ManagedTool::Ffmpeg)).unwrap();
+    block_on(state.close());
+}
+
+/// Only an `e2e` build trusts a key made in a test.
+#[cfg(all(feature = "e2e", feature = "managed-downloads"))]
+#[test]
+fn a_tool_comes_from_the_server_of_the_test_and_is_used_until_it_is_removed() {
+    use moonreel_tools::setup::SetupPhase;
+    use moonreel_updates::SignedBy;
+    use moonreel_updates::testing::{ThrowawayKeys, list};
+    use sha2::{Digest, Sha256};
+    use wiremock::matchers::path;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    use crate::engine::engine_test::fake_pack;
+    use crate::overrides::Overrides;
+
+    let host = Host::new();
+    let keys = ThrowawayKeys::default();
+    let server = block_on(MockServer::start());
+    let file = "#!/bin/sh\necho 2026.12.12\n";
+    let mut signed = list(1, &[]);
+    signed["tools"] = json!({ "yt-dlp": [{
+        "version": "2026.12.12", "os": std::env::consts::OS, "arch": std::env::consts::ARCH,
+        "urls": [format!("{}/yt-dlp", server.uri())],
+        "sha256": hex::encode(Sha256::digest(file)), "size": file.len(),
+        "archive": "none", "unpacked_size": file.len(),
+        "bin": [{ "name": "yt-dlp", "path": "yt-dlp" }],
+    }] });
+    let files = [
+        (
+            "/engine-manifest.signed",
+            keys.sign(SignedBy::Current, &signed),
+        ),
+        ("/yt-dlp", file.into()),
+    ];
+    for (place, bytes) in files {
+        let answer = ResponseTemplate::new(200).set_body_bytes(bytes);
+        block_on(
+            Mock::given(path(place))
+                .respond_with(answer)
+                .expect(1)
+                .mount(&server),
+        );
+    }
+    let pack = fake_pack(&host.path("fake"), |_| {});
+    let (state, told) = host.start_telling(&Overrides {
+        manifest: Some(*server.address()),
+        manifest_key: Some(keys.line(SignedBy::Current)),
+        ..host.overrides(Some(pack))
+    });
+    let mut told = told.unwrap().setup;
+    block_on(state.updates().unwrap().refresh_list()).unwrap();
+
+    // A command runs on the runtime too.
+    block_on(async { state.setup().unwrap().install(ManagedTool::YtDlp) }).unwrap();
+    let mut last = block_on(told.recv()).unwrap();
+    while !matches!(last.phase, SetupPhase::Done | SetupPhase::Failed) {
+        last = block_on(told.recv()).unwrap();
+    }
+    assert_eq!(last.error, None);
+    let own = status(&state, SetupTool::YtDlp);
+    assert_eq!(own.origin, Some(ToolOrigin::Managed));
+    assert!(
+        own.path
+            .unwrap()
+            .starts_with(host.path("data/tools").to_str().unwrap())
+    );
+
+    block_on(remove(&state, ManagedTool::YtDlp)).unwrap();
+    assert_eq!(status(&state, SetupTool::YtDlp).place, ToolPlace::Missing);
+    let left = std::fs::read_dir(host.path("data/tools/yt-dlp")).unwrap();
+    assert_eq!(left.count(), 0);
+    block_on(state.close());
+}

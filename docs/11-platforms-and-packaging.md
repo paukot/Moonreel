@@ -114,7 +114,14 @@ fails to start, and at app start.
 4. The copy installed last is the one in use. Older ones, and what was not finished, are deleted
    at the next start: a download may still run with them.
 5. Nothing is installed system-wide, nothing needs administrator rights, and "Remove" on
-   the Tools page deletes the folder.
+   the Tools page deletes the folder. yt-dlp and ffmpeg are not removed while downloads run,
+   or wait in a queue that is not paused.
+6. A build without manifest keys trusts no list ([12](12-updates.md#keys)): it says that it
+   cannot install tools, and shows the package command and "Choose a file instead…".
+7. A file chosen by hand is checked as a copy that is found is. Beside ffmpeg there has to be
+   a working ffprobe, and a curl-impersonate has to have one of its names in a folder that can be
+   part of `PATH`. If several of the names are in that folder, the script takes the first of
+   them in its own order, whichever was chosen.
 
 Moonreel never runs a tool's own self-updater (`yt-dlp -U` is never called).
 
@@ -283,10 +290,10 @@ Cargo features of `moonreel-desktop`:
 | Feature | Default | Effect |
 |---|---|---|
 | `embedded-player` | on from the phase that ships it per OS | Links libmpv and builds the in-window back end |
-| `managed-downloads` | on | Compiles in the app updater and managed tool installs. Off for BSD builds, and available to any packager who wants a build that downloads no programs. What the updater actually does is decided at run time by the install kind (below), because the `.deb`, `.rpm` and AppImage carry the same binary. |
+| `managed-downloads` | on | Compiles in managed tool installs, and the app updater once there is one. Off for BSD builds, and available to any packager who wants a build that downloads no programs. What the updater actually does is decided at run time by the install kind (below), because the `.deb`, `.rpm` and AppImage carry the same binary. |
 | `e2e` | off | For trying and testing the app: a made-up engine pack and a data folder of its own ([15](15-testing.md#end-to-end)). Never in a release |
 
-Only `e2e` exists so far; the other two arrive with what they switch. The engine pack has no
+`embedded-player` arrives with what it switches. The engine pack has no
 feature of its own: every build takes what `engine/bundled/` holds
 ([G12](17-decisions.md)).
 

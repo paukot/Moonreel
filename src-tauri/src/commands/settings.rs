@@ -113,15 +113,24 @@ pub(crate) async fn use_program(
     tool: Tool,
     path: &Path,
 ) -> Result<String, CommandError> {
-    let discovery = state.discovery()?;
-    let text = path.to_str().ok_or_else(|| invalid(key))?;
-    if !discovery.accepts(tool, path).await {
+    if !state.discovery()?.accepts(tool, path).await {
         return Err(invalid(key));
     }
+    store_program(state, key, tool, path).await
+}
+
+/// For a file that was found to work.
+pub(crate) async fn store_program(
+    state: &AppState,
+    key: &str,
+    tool: Tool,
+    path: &Path,
+) -> Result<String, CommandError> {
+    let text = path.to_str().ok_or_else(|| invalid(key))?;
     state.settings_store()?.set(key, &json!(text)).await?;
-    state.apply_settings().await;
     // Also for the same path once more, over which another version may have been installed.
-    discovery.forget(tool).await;
+    state.discovery()?.forget(tool).await;
+    state.apply_settings().await;
     Ok(text.into())
 }
 

@@ -20,6 +20,7 @@ use ts_rs::TS;
 use crate::discovery::Discovery;
 use crate::managed::{ManagedTool, Store};
 
+mod chosen;
 mod error;
 #[cfg(feature = "managed")]
 mod install;

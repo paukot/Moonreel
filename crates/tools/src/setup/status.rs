@@ -46,6 +46,14 @@ impl SetupTool {
         Self::CurlImpersonate,
     ];
 
+    /// As error codes name it.
+    pub fn name(self) -> &'static str {
+        match ManagedTool::with(self.tool()) {
+            Some(tool) => tool.name(),
+            None => self.tool().names()[0],
+        }
+    }
+
     pub fn tool(self) -> Tool {
         match self {
             Self::Sh => Tool::Sh,

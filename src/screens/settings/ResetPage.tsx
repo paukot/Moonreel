@@ -17,6 +17,7 @@ function useLoses(page: Page): boolean {
   const settings = usePageSettings();
   // Where downloads go and what they are called: the page cannot tell the defaults apart.
   if (page === 'downloads') return true;
+  if (page === 'engine') return settings['engine.curl_impersonate_path'] !== '';
   return (
     page === 'players' &&
     (settings['players.mpv_extra_args'].length > 0 ||

@@ -198,6 +198,8 @@ settings! {
         Downloads {
             "downloads.folder" downloads_folder: String = env.downloads_folder.clone(), Dialog, |v| is_path(v);
             "downloads.temp_dir" downloads_temp_dir: String = String::new(), Dialog, |v| is_empty_or_path(v);
+            "downloads.ytdlp_path" ytdlp_path: String = String::new(), Dialog, |v| is_empty_or_path(v);
+            "downloads.ffmpeg_path" ffmpeg_path: String = String::new(), Dialog, |v| is_empty_or_path(v);
             "downloads.template" downloads_template: String = template::DEFAULT.into(), Page, |v| Template::parse(v).is_some();
             "downloads.quality" downloads_quality: QualityPref = QualityPref::Best, Page, is_offered_quality;
             "downloads.subtitles" downloads_subtitles: SubtitleHandling = SubtitleHandling::Embed, Page;
@@ -231,6 +233,7 @@ settings! {
             "engine.auto_update" engine_auto_update: bool = true, Page;
             "engine.pinned_pack" engine_pinned_pack: Option<String> = None, Host;
             "engine.use_curl_impersonate" engine_use_curl_impersonate: ImpersonateMode = ImpersonateMode::Auto, Page;
+            "engine.curl_impersonate_path" curl_impersonate_path: String = String::new(), Dialog, |v| is_empty_or_path(v);
             "engine.manifest_interval_h" engine_manifest_interval_h: u8 = 6, Page, |v| (1..=48).contains(v);
         }
         Updates {

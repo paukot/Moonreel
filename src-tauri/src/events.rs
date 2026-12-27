@@ -56,6 +56,9 @@ pub const UPDATE_AVAILABLE_EVENT: &str = "moonreel://updates/available";
 /// Carries every message of the project that counts now, when a new list changes them.
 pub const MESSAGES_EVENT: &str = "moonreel://updates/messages";
 
+/// Carries a `SetupProgress`, while a tool is installed. The last one says how it ended.
+pub const SETUP_PROGRESS_EVENT: &str = "moonreel://setup/progress";
+
 /// A screen the host asks the page for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]

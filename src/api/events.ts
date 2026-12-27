@@ -12,6 +12,7 @@ import type { NextOffer } from './bindings/NextOffer';
 import type { PlayerSnapshot } from './bindings/PlayerSnapshot';
 import type { ProjectMessage } from './bindings/ProjectMessage';
 import type { QueueSummary } from './bindings/QueueSummary';
+import type { SetupProgress } from './bindings/SetupProgress';
 import type { SkipSegment } from './bindings/SkipSegment';
 import type { Toast } from './bindings/Toast';
 import type { UpdateAvailable } from './bindings/UpdateAvailable';
@@ -32,6 +33,7 @@ interface Payloads {
   'moonreel://player/next-offer': NextOffer;
   'moonreel://player/skip-offer': SkipSegment;
   'moonreel://player/state': PlayerSnapshot;
+  'moonreel://setup/progress': SetupProgress;
   'moonreel://updates/available': UpdateAvailable;
   'moonreel://updates/messages': ProjectMessage[];
 }

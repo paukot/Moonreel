@@ -44,13 +44,19 @@ import { anicliFixture, libraryEntry } from './library';
 import type { PlayerScene } from './player';
 import { backendsFixture } from './player';
 import { settingsFixture } from './settings';
+import { systemCopiesFixture, type SetupScene } from './setup';
 
 interface Scenario {
   answers?: Answers;
   player?: PlayerScene;
   pictures?: false;
   engine?: EngineScene;
+  setup?: SetupScene;
 }
+
+/** The machine has what the engine needs and nothing else. */
+const { sh, sed, grep, curl } = systemCopiesFixture;
+const withoutTools: SetupScene['system'] = { sh, sed, grep, curl };
 
 const error = (code: string, params?: CommandError['params'], retryable = false): CommandError => ({
   code,
@@ -725,6 +731,38 @@ export const scenarios = {
       },
     },
   },
+  'tools-missing': { setup: { system: withoutTools } },
+  'tools-old': {
+    setup: {
+      system: {
+        ...systemCopiesFixture,
+        mpv: { version: '0.34.1', path: '/usr/bin/mpv', too_old: true },
+        ffmpeg: { version: '4.4.2', path: '/usr/bin/ffmpeg', too_old: true },
+      },
+      own: { yt_dlp: '2026.9.1' },
+    },
+  },
+  'tools-offline': {
+    setup: {
+      system: withoutTools,
+      list: { state: 'unavailable', error: error('updates.manifest_unreachable', undefined, true) },
+      offline: error('updates.manifest_unreachable', undefined, true),
+    },
+  },
+  /** A build without keys, which trusts no list. */
+  'tools-nolist': { setup: { system: withoutTools, list: { state: 'untrusted' } } },
+  'tools-installing': {
+    setup: {
+      system: withoutTools,
+      installing: [
+        { tool: 'yt_dlp', phase: 'downloading', received: 18_000_000, total: 41_508_826, error: null },
+        { tool: 'ffmpeg', phase: 'unpacking', received: 54_834_744, total: 54_834_744, error: null },
+      ],
+    },
+  },
+  'tools-failed': {
+    setup: { system: withoutTools, ends: error('setup.checksum_mismatch', { tool: 'yt-dlp' }, true) },
+  },
   'close-question': { answers: closes({ kind: 'ask', with_player: false, has_tray: true }) },
   'close-question-player': { answers: closes({ kind: 'ask', with_player: true, has_tray: true }) },
   'close-no-tray': { answers: closes({ kind: 'no_tray' }) },
@@ -749,6 +787,7 @@ export function scenario(names: readonly string[]): {
   player: PlayerScene;
   pictures: boolean;
   engine: EngineScene;
+  setup: SetupScene;
 } {
   const chosen = names.map((name) => (scenarios as Record<string, Scenario>)[name] ?? {});
   return {
@@ -756,5 +795,6 @@ export function scenario(names: readonly string[]): {
     player: Object.assign({}, ...chosen.map((one) => one.player)) as PlayerScene,
     pictures: chosen.every((one) => one.pictures !== false),
     engine: mergedScenes(chosen.map((one) => one.engine ?? {})),
+    setup: Object.assign({}, ...chosen.map((one) => one.setup)) as SetupScene,
   };
 }

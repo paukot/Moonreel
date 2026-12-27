@@ -98,6 +98,8 @@ Rules for all settings:
 |---|---|---|---|
 | `downloads.folder` | path | OS videos folder + `Moonreel` | |
 | `downloads.temp_dir` | path or empty | empty | Empty means `<folder>/.moonreel-tmp`. A different volume makes the final move a copy. Holds for jobs that are added from then on. |
+| `downloads.ytdlp_path` | path or empty | empty | Set by `setup_choose_path`. Empty means the copy that is found ([11](11-platforms-and-packaging.md#discovery)). |
+| `downloads.ffmpeg_path` | path or empty | empty | The same. A working `ffprobe` has to lie beside it. |
 | `downloads.template` | string | `{title}/{title} Episode {episode}.mp4` | Rules in [06](06-downloads.md#naming); a value that breaks one is refused. A live example is shown. Holds for jobs that are added from then on. |
 | `downloads.quality` | as `playback.quality` | `best` | |
 | `downloads.subtitles` | `embed`, `sidecar`, `none` | `embed` | |
@@ -148,7 +150,8 @@ the keychain.
 |---|---|---|---|
 | `engine.auto_update` | bool | true | Install signed packs automatically ([D11](17-decisions.md)). |
 | `engine.pinned_pack` | pack ID or null | null | Set by "Use" on the engine page. |
-| `engine.use_curl_impersonate` | `auto`, `off` | `auto` | `off` removes it from the engine's `PATH`. |
+| `engine.use_curl_impersonate` | `auto`, `off` | `auto` | "Site protection help". `off` switches off Moonreel's own copy and one chosen by hand. A copy of the system stays in use, because the script finds it by itself, and the page says so. |
+| `engine.curl_impersonate_path` | path or empty | empty | Set by `setup_choose_path`. The file has to have a name the script looks for ([11](11-platforms-and-packaging.md#discovery)). |
 | `engine.manifest_interval_h` | 1–48 | 6 | How often the manifest is checked while the app is open. Also checked at start. |
 
 ## Updates

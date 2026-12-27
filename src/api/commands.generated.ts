@@ -63,6 +63,13 @@ export const COMMAND_NAMES = [
   'settings_get_all',
   'settings_reset',
   'settings_set',
+  'setup_cancel',
+  'setup_choose_path',
+  'setup_clear_path',
+  'setup_install',
+  'setup_load_list',
+  'setup_remove',
+  'setup_status',
 ] as const;
 
 export type CommandName = (typeof COMMAND_NAMES)[number];

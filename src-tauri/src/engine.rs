@@ -16,8 +16,9 @@ use moonreel_engine::runner::ProcessRunner;
 use moonreel_engine::service::{EngineParts, EngineService};
 use moonreel_engine::{EngineError, Shows};
 use moonreel_storage::Database;
-use moonreel_storage::settings::Settings;
+use moonreel_storage::settings::{ImpersonateMode, Settings};
 use moonreel_tools::discovery::{Discovery, Tool};
+use moonreel_tools::managed::Store;
 use moonreel_tools::process::Processes;
 use moonreel_tools::users_env::users_env;
 use tauri::{AppHandle, Emitter};
@@ -68,13 +69,15 @@ pub async fn start(
     })?;
     let search_path = overrides.search_path.as_ref();
     let search_path = search_path.or_else(|| env.users_path()).cloned();
-    let discovery = Arc::new(Discovery::new(
+    let discovery = Discovery::new(
         processes.clone(),
         search_path.unwrap_or_default(),
         checks,
         paths.scratch(),
         user_paths(settings),
-    ));
+    );
+    let discovery = Arc::new(discovery.with_managed(Store::new(paths.tools())));
+    set_impersonation(&discovery, settings).await;
     let engine = EngineService::start(EngineParts {
         runner: Arc::new(ProcessRunner(processes)),
         database,
@@ -122,12 +125,24 @@ pub fn user_paths(settings: &Settings) -> HashMap<Tool, PathBuf> {
         (Tool::Mpv, &settings.mpv_path),
         (Tool::Vlc, &settings.vlc_path),
         (Tool::Syncplay, &settings.syncplay_path),
+        (Tool::YtDlp, &settings.ytdlp_path),
+        (Tool::Ffmpeg, &settings.ffmpeg_path),
+        (Tool::CurlImpersonate, &settings.curl_impersonate_path),
     ];
     chosen
         .into_iter()
         .filter(|(_, path)| !path.is_empty())
         .map(|(tool, path)| (tool, path.into()))
         .collect()
+}
+
+/// The setting `engine.use_curl_impersonate`. Off leaves a copy of the system in use: the script
+/// finds that one by itself.
+pub async fn set_impersonation(discovery: &Discovery, settings: &Settings) {
+    let is_off = settings.engine_use_curl_impersonate == ImpersonateMode::Off;
+    discovery
+        .set_system_only(Tool::CurlImpersonate, is_off)
+        .await;
 }
 
 /// The list of the pack this build brings, and the folder it is copied from. Fails only in a

@@ -16,6 +16,13 @@ it('picks the plural form by count', () => {
   expect(body(40)).toBe('Confirmation needed for 40 episodes.');
 });
 
+it('has a text of its own for a reason that has one', () => {
+  const body = (reason: string) => errorText({ code: 'setup.extract_failed', params: { tool: 'ffmpeg', reason } }).body;
+
+  expect(body('archive')).toBe('Could not unpack ffmpeg.');
+  expect(body('disk_full')).toBe('There is not enough free space to unpack ffmpeg. Free some and try again.');
+});
+
 it('falls back to the text of the module, then of the app, and shows the code', () => {
   expect(errorText({ code: 'engine.brand_new' })).toEqual({
     title: 'Engine problem',

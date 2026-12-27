@@ -13,6 +13,10 @@ name = "moonreel"
 path = "src/main.rs"
 
 [features]
+default = ["managed-downloads"]
+# Installs tools from downloads. A package for a system whose rules forbid that is built with
+# `--no-default-features` (docs/11-platforms-and-packaging.md, Managed installs).
+managed-downloads = ["moonreel-tools/managed"]
 # A build for trying and testing the app: it runs a made-up engine pack and nothing else
 # (docs/15-testing.md, End-to-end). Never in a release.
 e2e = ["moonreel-common/test-support"]

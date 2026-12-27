@@ -20,10 +20,10 @@ export function playerName(backend: Backend, custom?: string): string {
   return (backend === 'custom' && custom) || i18next.t(PLAYERS[backend]);
 }
 
-/** The host names players by their IDs, as the parameters `backend` and `used` of its codes. */
+/** The host names players by their IDs, as the parameters `backend`, `used` and `tool` of its codes. */
 export function namedPlayers<T extends Record<string, unknown>>(params: T, custom?: string): T {
   const named: Record<string, unknown> = { ...params };
-  for (const key of ['backend', 'used']) {
+  for (const key of ['backend', 'used', 'tool']) {
     const id = named[key];
     if (typeof id === 'string' && Object.hasOwn(PLAYERS, id)) named[key] = playerName(id as Backend, custom);
   }
