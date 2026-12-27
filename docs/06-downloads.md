@@ -370,11 +370,16 @@ start-over and the end of the app stop it like a download.
    - `Sidecar`: `<final name>.en.<vtt|srt|ass>` beside the video, or `.en.2.` and so on where a
      file of the user has that name.
 3. **Ask the queue**, which alone knows whether the job is still wanted. It stores what is about to
-   be placed (`placing`: size and subtitles) and only then says yes. From here on a file with that
-   name and size is known to be Moonreel's, also after a crash.
+   be placed (`placing`: size and subtitles) and only then says yes.
 4. **Move** the sidecar, then the video, to `target_path`. On another volume it is copied as
-   `.moonreel-<id>.part` in the target folder, checked for its size and then renamed. A name that
-   somebody took in the meantime is `downloads.file_exists`.
+   `.moonreel-<id>.part` in the target folder, checked for its size and then renamed, and the
+   video in the job folder is deleted. A name that somebody took in the meantime is
+   `downloads.file_exists`.
+
+   So after a crash a file with the name and size of `placing` is known to be Moonreel's when the
+   video is gone from the job folder. While it is still there, a file that was to be replaced may be
+   the old one, for the same episode can come out at the same size: the finish then places the video
+   anew.
 5. **Index** the file and complete the job in one transaction
    ([07](07-data-and-storage.md#schema-version-1)), emit `moonreel://library/changed`, and delete the job
    folder last.
@@ -382,8 +387,11 @@ start-over and the end of the app stop it like a download.
    finished batch, not per episode.
 
 A job that is cancelled or started over in the moment its file is placed takes the file back, by
-`placing`. A job folder without a job is deleted at the start only when it has the name, the lock
-and the record of one, no program holds the lock, and nothing was written for 30 days.
+`placing` and only when the video has left the job folder. A crash between the last two steps of a
+copy to another volume can therefore leave a file behind, but never costs the user one.
+
+A job folder without a job is deleted at the start only when it has the name, the lock and the
+record of one, no program holds the lock, and nothing was written for 30 days.
 
 ## Naming
 

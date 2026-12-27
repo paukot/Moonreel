@@ -222,7 +222,7 @@ impl Ending {
         self.order.row.target_path.clone().into()
     }
 
-    /// Passes the gate and puts a file of nine bytes where it belongs.
+    /// Passes the gate and moves a file of nine bytes to where it belongs.
     async fn put(&self) -> Placing {
         let placing = Placing {
             size_bytes: 9,
@@ -233,6 +233,9 @@ impl Ending {
         assert!((self.gate)(placing.clone()).await.unwrap());
         fs::create_dir_all(self.target().parent().unwrap()).unwrap();
         fs::write(self.target(), "the video").unwrap();
+        let row = &self.order.row;
+        let folder = Path::new(&row.temp_dir).join(format!("moonreel-{}", row.id));
+        fs::remove_file(folder.join("video.mp4")).ok();
         placing
     }
 
@@ -1485,6 +1488,18 @@ async fn what_a_killed_finish_has_left_goes_with_a_cancelled_job() {
     let stage = Stage::with(Vec::new());
     let target = stage.put_file("a.mp4");
     let users = stage.put_file("b.mp4");
+    // These were to be replaced by videos of the same size, which are still in their job folders.
+    let old = stage.put_file("c.mp4");
+    let part = stage.put_file(".moonreel-3.part");
+    let short = stage.put_file("d.mp4");
+    for id in [1, 2, 3, 4] {
+        stage.put_video(id);
+    }
+    for id in [1, 2] {
+        let folder = stage.folder.path().join(format!("moonreel-{id}"));
+        fs::remove_file(folder.join("video.mp4")).unwrap();
+    }
+    row.temp_dir = stage.folder.path().to_string_lossy().into_owned();
     row.target_path = target.to_string_lossy().into_owned();
     row.placing = Some(Placing {
         size_bytes: 11,
@@ -1502,11 +1517,61 @@ async fn what_a_killed_finish_has_left_goes_with_a_cancelled_job() {
         }),
         ..row.clone()
     };
-    stage.store.rows.lock().unwrap().extend([row, other]);
+    let replacing = DownloadRow {
+        id: 3,
+        target_path: old.to_string_lossy().into_owned(),
+        conflict: Some(Conflict::Replace),
+        ..row.clone()
+    };
+    let instead_of_short = DownloadRow {
+        id: 4,
+        target_path: short.to_string_lossy().into_owned(),
+        ..row.clone()
+    };
+    // The first queue must not see them.
+    stage.settle().await;
+    let rows = [row, other, replacing, instead_of_short];
+    stage.store.rows.lock().unwrap().extend(rows);
 
     let next = Stage::on(stage.store.clone(), stage.folder.clone());
     assert!(next.list().await.jobs.is_empty());
     assert!(!target.exists() && users.exists());
+    assert_eq!(
+        [old, short, part].map(|path| path.exists()),
+        [true, true, false]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_folder_of_a_cancelled_job_goes_only_when_its_file_is_settled() {
+    let stage = Stage::with(Vec::new());
+    stage.settle().await;
+    let old = stage.put_file("a.mp4");
+    stage.put_video(1);
+    let row = DownloadRow {
+        temp_dir: stage.folder.path().to_string_lossy().into_owned(),
+        target_path: old.to_string_lossy().into_owned(),
+        conflict: Some(Conflict::Replace),
+        placing: Some(Placing {
+            size_bytes: 11,
+            subtitles: FileSubtitles::None,
+            sidecar: None,
+            incomplete: None,
+        }),
+        ..stored_row(1, JobState::Cancelled)
+    };
+    stage.store.rows.lock().unwrap().push(row);
+    // Without the video in it the old file would pass for the new one at the next start.
+    stage.store.fails.store(true, Ordering::Relaxed);
+    let next = Stage::on(stage.store.clone(), stage.folder.clone());
+    next.settle().await;
+    assert!(stage.has_folder(1) && old.exists());
+
+    stage.store.fails.store(false, Ordering::Relaxed);
+    let next = Stage::on(stage.store.clone(), stage.folder.clone());
+    next.settle().await;
+    assert!(!stage.has_folder(1) && old.exists());
+    assert_eq!(stage.stored(1), None);
 }
 
 #[tokio::test(start_paused = true)]
@@ -1661,6 +1726,7 @@ async fn a_video_that_takes_the_place_of_another_is_named_by_its_own_quality() {
         stage.downloads.enqueue(vec![item(7, 1)]).await.unwrap();
         let run = stage.next_run().await;
         run.start_in(Tool::YtDlp, "1080p");
+        stage.put_video(1);
         run.end(DONE);
         let ending = stage.next_finish().await;
         let first = stage.video("Show 7 1 1080p.mp4");

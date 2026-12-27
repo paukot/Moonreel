@@ -338,6 +338,29 @@ async fn a_whole_file_takes_the_place_of_a_short_one_and_its_subtitles() {
 }
 
 #[tokio::test]
+async fn an_old_file_of_the_same_size_is_not_taken_for_the_new_one() {
+    let old = "x".repeat(embedded().len());
+    for conflict in [Some(Conflict::Replace), None] {
+        let (stage, worker) = Stage::finished().await;
+        stage.put_file("Show.mp4", &old);
+        let mut order = stage.finish_order();
+        order.row.conflict = conflict;
+        order.replaces = conflict.is_none().then(Replaced::default);
+        // Cut off after the queue had said yes, and before anything was moved.
+        order.row.placing = Some(Placing {
+            size_bytes: old.len() as u64,
+            subtitles: FileSubtitles::Embedded,
+            sidecar: None,
+            incomplete: None,
+        });
+        placed(stage.finish_with(&worker, &order).await);
+        assert!(fs::read(stage.target()).unwrap() == embedded());
+        let trashed = stage.trash.has.lock().unwrap().len();
+        assert_eq!(trashed, usize::from(conflict.is_some()));
+    }
+}
+
+#[tokio::test]
 async fn a_file_that_is_there_is_taken_as_it_is() {
     let (stage, worker) = Stage::finished().await;
     let mine = String::from_utf8(vec![b'x'; 2 * 1024 * 1024]).unwrap();
@@ -423,6 +446,8 @@ async fn a_video_gets_to_another_disk() {
     order.row.target_path = target.to_string_lossy().into_owned();
     placed(stage.finish_with(&worker, &order).await);
     assert_eq!(fs::read(&target).unwrap(), embedded());
+    // As after a move. By that a later run knows that the file is placed.
+    assert!(!stage.folder().join("video.mp4").exists());
     let names = fs::read_dir(target.parent().unwrap()).unwrap();
     assert_eq!(names.count(), 1);
 }

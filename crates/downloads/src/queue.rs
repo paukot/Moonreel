@@ -1399,7 +1399,14 @@ impl Queue {
         };
         let mut row = self.jobs.remove(at).row;
         if row.state != JobState::Completed {
+            let was_placing = row.placing.is_some();
             undo(&mut row).await;
+            // Before the video goes: without it a file that was to be replaced would pass for the
+            // new one if the app ended now.
+            if was_placing && let Err(error) = self.parts.store.save(&row).await {
+                tracing::error!(%error, job = id, "the files of a download stay");
+                return;
+            }
         }
         let folder: PathBuf = parts::folder_of(&row.temp_dir, id);
         if let Err(error) = parts::delete(&folder).await {

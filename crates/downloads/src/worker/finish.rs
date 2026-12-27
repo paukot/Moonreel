@@ -46,6 +46,12 @@ pub struct Replaced {
 /// that whatever happens then the file is known to be Moonreel's.
 pub type Gate = Box<dyn Fn(Placing) -> oneshot::Receiver<bool> + Send + Sync>;
 
+impl FinishOrder {
+    fn may_replace(&self) -> bool {
+        self.replaces.is_some() || self.row.conflict == Some(Conflict::Replace)
+    }
+}
+
 impl Worker {
     pub(super) async fn place(
         &self,
@@ -57,6 +63,8 @@ impl Worker {
         let target = PathBuf::from(&row.target_path);
         if let Some(placing) = &row.placing
             && size_of(&target).await == Some(placing.size_bytes)
+            // Where nothing was to be replaced, there was no file when the queue said yes.
+            && (!order.may_replace() || has_moved(row).await)
         {
             // The app ended before it could be stored.
             drop_file(&part_of(row)).await;
@@ -225,7 +233,7 @@ impl Worker {
         let broken = |error: io::Error| End::from(DownloadError::of_file(&error, folder));
         fs::create_dir_all(folder).await.map_err(broken)?;
         let old = fs::symlink_metadata(target).await.ok();
-        let may_replace = order.replaces.is_some() || row.conflict == Some(Conflict::Replace);
+        let may_replace = order.may_replace();
         let is_folder = old.as_ref().is_some_and(std::fs::Metadata::is_dir);
         if old.is_some() && (!may_replace || is_folder) {
             return Err(occupied(target));
@@ -275,7 +283,10 @@ impl Worker {
                     if !may_replace && fs::symlink_metadata(target).await.is_ok() {
                         return Err(occupied(target));
                     }
-                    fs::rename(&part, target).await.map_err(broken)
+                    fs::rename(&part, target).await.map_err(broken)?;
+                    // As after a move, which is what `has_moved` goes by.
+                    drop_file(video).await;
+                    Ok(())
                 }
                 moved => moved.map_err(broken),
             }
@@ -304,8 +315,8 @@ async fn drop_old_sidecar(order: &FinishOrder, target: &Path, placing: &Placing)
 }
 
 /// Undoes what a finish has done in the folder of the user, for a job that is not wanted any
-/// more. Only what is surely its own goes: that it was about to be put there is stored, and the
-/// size has to fit. Never to be used for a file that was adopted.
+/// more. Only what is surely its own goes: that it was about to be put there is stored, the video
+/// has left the job folder, and the size has to fit. Never to be used for a file that was adopted.
 pub(crate) async fn take_back(row: &DownloadRow) {
     if row.target_path.is_empty() {
         return;
@@ -313,12 +324,23 @@ pub(crate) async fn take_back(row: &DownloadRow) {
     drop_file(&part_of(row)).await;
     let Some(placing) = &row.placing else { return };
     let target = Path::new(&row.target_path);
-    if size_of(target).await == Some(placing.size_bytes) {
+    if has_moved(row).await && size_of(target).await == Some(placing.size_bytes) {
         drop_file(target).await;
         if let Some(sidecar) = &placing.sidecar {
             drop_file(&target.with_file_name(sidecar)).await;
         }
     }
+}
+
+/// Whether the video of a job that was about to be placed has left the job folder. If not, a file at
+/// the target may still be the old one, which can have the same size. Without the folder nobody
+/// knows.
+async fn has_moved(row: &DownloadRow) -> bool {
+    let folder = folder_of(&row.temp_dir, row.id);
+    let is_there = fs::metadata(&folder)
+        .await
+        .is_ok_and(|found| found.is_dir());
+    is_there && !parts::has_video(&folder).await
 }
 
 fn occupied(target: &Path) -> End {

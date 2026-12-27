@@ -61,8 +61,8 @@ pub enum Conflict {
     Replace,
 }
 
-/// The file a job is about to put in its place, stored before it does. After a crash it says
-/// whether the file in the target folder is this one.
+/// The file a job is about to put in its place, stored before it does. After a crash it helps
+/// to tell whether the file in the target folder is this one.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Placing {
     pub size_bytes: u64,
