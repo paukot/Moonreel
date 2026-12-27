@@ -150,11 +150,11 @@ async function trial([oldProgram, newProgram, folder]) {
     const [process] = running(image);
     return { ...app, process };
   };
-  /** Waits for the app that the old one has started, which no driver holds. */
-  const startedAgain = async (before, version) => {
+  /** Waits for the app that the old one has started, the `count`th in all. No driver holds it. */
+  const startedAgain = async (before, count) => {
     await until('the end of the old process', () => !running(image).includes(before));
     const next = await until('a new process', () => running(image)[0]);
-    await until(`the start of ${version} in the log`, () => starts().at(-1) === version);
+    await until('its start in the log', () => starts().length >= count);
     return next;
   };
   const end = async (process_) => {
@@ -235,7 +235,7 @@ async function trial([oldProgram, newProgram, folder]) {
   await app.sees('1 download will stop and go on after the restart.');
   await app.picture('asked-to-restart');
   await app.press('Restart now', { ends: true });
-  const later = await startedAgain(app.process, '0.1.1');
+  const later = await startedAgain(app.process, 2);
   await app.close();
   expect(starts().join() === '0.1.0,0.1.1', 'it started once');
   await end(later);
@@ -254,7 +254,7 @@ async function trial([oldProgram, newProgram, folder]) {
   await app.sees('1 download will stop and go on after the restart.');
   await app.picture('asked');
   await app.press('Install and restart', { ends: true });
-  const next = await startedAgain(app.process, '0.1.1');
+  const next = await startedAgain(app.process, 4);
   await app.close();
   expect(isNew(), 'the file is the new version');
   expect((fs.statSync(image).mode & 0o777) === 0o750, 'it has the permissions of the old one');
@@ -304,12 +304,14 @@ async function trial([oldProgram, newProgram, folder]) {
   await app.picture('renamed');
   expect(fs.readFileSync(database).subarray(0, 14).toString() === 'not a database', 'the database is as it was');
   fs.renameSync(elsewhere, image);
+  // Its button can still be pressed while it fades.
+  await until('the end of the dialog', () => app.js('return !document.querySelector("[role=dialog]")'));
   await app.press('Restore backup');
   await app.sees('Restore the backup?');
   await app.press('Restore backup', { ends: true });
-  const restored = await startedAgain(app.process, '0.1.1');
+  const restored = await startedAgain(app.process, 7);
   await app.close();
-  expect(starts().length === 7, 'it started again');
+  expect(starts().length === 7, 'it started again, and once');
   expect(fs.readFileSync(database).subarray(0, 15).toString() === 'SQLite format 3', 'the database is the backup');
   await end(restored);
 }
