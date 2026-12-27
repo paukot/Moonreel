@@ -36,8 +36,8 @@ it('lists every tool with where it is and offers nothing to do for one that is t
   expect(within(player).getByText('Version 0.42.0')).toBeTruthy();
   expect(within(row('Shell')).getByText('/usr/bin/sed')).toBeTruthy();
   // The one that is not there does not make the row wrong: only what is not ready is marked.
-  expect(within(player).queryByText('Ready')).toBeNull();
-  expect(within(player).queryByText('Needs attention')).toBeNull();
+  expect(within(player).getByText('Video player: Ready')).toBeTruthy();
+  expect(within(player).queryByText('Missing')).toBeNull();
   expect(within(player).getByText('Not found')).toBeTruthy();
   // Only the optional helper is not there.
   expect(screen.getAllByRole('button', { name: /^Install/ })).toEqual([button('Install (11 MB) curl-impersonate')]);
