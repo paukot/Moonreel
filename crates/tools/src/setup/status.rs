@@ -202,6 +202,9 @@ impl Setup {
         for id in SetupTool::ALL {
             tools.push(self.tool(id).await);
         }
+        if look_again {
+            self.changed.send_replace(());
+        }
         SetupStatus {
             install_kind: self.parts.kind,
             list,

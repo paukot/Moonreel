@@ -122,7 +122,8 @@ impl Setup {
         (Arc::new(setup), told)
     }
 
-    /// Changes whenever a copy of Moonreel has come or gone.
+    /// Changes whenever a copy of Moonreel has come or gone, and when every tool was looked for
+    /// again: one of the system may have.
     pub fn changed(&self) -> watch::Receiver<()> {
         self.changed.subscribe()
     }

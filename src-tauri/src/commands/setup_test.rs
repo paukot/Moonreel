@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref};
 use moonreel_downloads::{DownloadCommand, DownloadItem, DownloadTarget};
+use moonreel_engine::EngineStatus;
 use moonreel_storage::settings::SubtitleHandling;
 use moonreel_tools::managed::ManagedTool;
 use moonreel_tools::setup::{SetupTool, ToolOrigin, ToolPlace, ToolStatus};
@@ -124,6 +125,20 @@ fn the_status_names_the_mpv_that_the_player_would_start() {
     // The player starts no other one then.
     std::fs::remove_file(flatpak).unwrap();
     assert_eq!(used(), (None, None));
+    block_on(state.close());
+}
+
+#[test]
+fn looking_again_also_corrects_what_the_engine_page_shows() {
+    let host = Host::new();
+    let state = host.start_with_services();
+    let mut told = state.engine().unwrap().status_changes();
+    let installed = program(host.path("bin/curl_chrome136"), "curl 8.0");
+
+    block_on(state.setup().unwrap().status(true));
+
+    let shows_it = |status: &EngineStatus| status.curl.as_ref() == Some(&installed);
+    block_on(told.wait_for(shows_it)).unwrap();
     block_on(state.close());
 }
 
