@@ -225,7 +225,8 @@ pub(crate) fn describe(
             } else {
                 // After a restart there is only what was stored.
                 let bytes = |bytes: u64| bytes as f64;
-                let stored = || part(Some(bytes(row.received_bytes)), row.total_bytes.map(bytes));
+                let received = Some(row.received_bytes).filter(|received| *received > 0);
+                let stored = || part(received.map(bytes), row.total_bytes.map(bytes));
                 live.fraction.or_else(stored)
             },
             received_bytes: row.received_bytes,
