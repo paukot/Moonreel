@@ -126,9 +126,9 @@ pin changes is in [docs/12](../../docs/12-updates.md#updating-tool-pins).
    `--short-lived`, or with the last one once the month is over. `--build` refuses the old one when its
    two weeks are over, and as soon as the month is. `--check --short-lived` only warns then.
 
-3. Write the new values into the entries of `manifest.source.json`, for every `os` and `arch`: `version`,
-   `urls`, `keep` and `bin`. The version is also a folder name, so another file needs another
-   version.
+3. Write the new values into the tool's entry in `manifest.source.json`: `version`, `urls`, `keep`
+   and `bin`. Its `os` is `linux` and its `arch` is `x86_64`; the builder takes nothing else. The
+   version is also a folder name, so another file needs another version.
 4. Download the files and compare them with the checksums their project publishes. Then write
    the checksum of each file on disk:
 
