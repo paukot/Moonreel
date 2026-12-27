@@ -4,14 +4,26 @@ import { useTranslation } from 'react-i18next';
 import type { SetupStatus } from '../../api/bindings/SetupStatus';
 import { errorText } from '../../app/errorText';
 import { Button } from '../../components/ui/Button';
+import { isAnythingMissing } from './tools';
 
-export function ListNotice({ status, busy, onRetry }: { status: SetupStatus; busy: boolean; onRetry: () => void }) {
+export function ListNotice(props: { status: SetupStatus; hasPlayer: boolean; busy: boolean; onRetry: () => void }) {
+  const { status, hasPlayer, busy, onRetry } = props;
   const { t } = useTranslation(['setup', 'common', 'errors']);
   const { list, tools } = status;
+  const without = isAnythingMissing(tools, hasPlayer) && (
+    <p className="text-text-secondary">{t('tools.list.without')}</p>
+  );
   if (tools.some((tool) => tool.no_download === 'disabled')) {
     return <p className="text-text-secondary">{t('tools.list.disabled')}</p>;
   }
-  if (list.state === 'untrusted') return <p className="text-text-secondary">{t('tools.list.untrusted')}</p>;
+  if (list.state === 'untrusted') {
+    return (
+      <div className="flex flex-col gap-1">
+        <p className="text-text-secondary">{t('tools.list.untrusted')}</p>
+        {without}
+      </div>
+    );
+  }
   if (list.state === 'loading') {
     return (
       <p role="status" className="text-text-secondary">
@@ -26,7 +38,7 @@ export function ListNotice({ status, busy, onRetry }: { status: SetupStatus; bus
       <p>
         {list.error.code === 'updates.manifest_unreachable' ? t('tools.list.unreachable') : errorText(list.error).body}
       </p>
-      <p className="text-text-secondary">{t('tools.list.without')}</p>
+      {without}
       <Button loading={busy} onClick={onRetry}>
         {t('common:retry')}
       </Button>

@@ -350,3 +350,11 @@ it('says that the command could not be copied', async () => {
 
   expect(await screen.findAllByText('The command could not be copied.')).not.toHaveLength(0);
 });
+
+it('says nothing of downloads or of installing where nothing is downloaded and nothing is missing', async () => {
+  await open([], {}, { list: { state: 'untrusted' } });
+
+  expect(screen.getByText('This version of Moonreel cannot install tools itself.')).toBeTruthy();
+  expect(screen.queryByText(/release pages/)).toBeNull();
+  expect(screen.queryByText(/choose their files/)).toBeNull();
+});

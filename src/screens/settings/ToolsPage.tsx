@@ -41,12 +41,15 @@ export function ToolsPage() {
   return held(
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="max-w-prose text-text-secondary">{t('tools.downloads_note')}</p>
+        {/* Only where there is something to download. */}
+        <p className="max-w-prose text-text-secondary">
+          {status.tools.some((tool) => tool.download) && t('tools.downloads_note')}
+        </p>
         <Button ref={check} loading={tools.isChecking} onClick={() => void tools.checkAgain()}>
           {t('tools.check_again')}
         </Button>
       </div>
-      <ListNotice status={status} busy={tools.isLoadingList} onRetry={tools.loadList} />
+      <ListNotice status={status} hasPlayer={hasPlayer} busy={tools.isLoadingList} onRetry={tools.loadList} />
       <ToolCards
         status={status}
         hasPlayer={hasPlayer}

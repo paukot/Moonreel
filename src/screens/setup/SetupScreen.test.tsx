@@ -171,6 +171,9 @@ it('checks once on the way to step 3 and not again on the way back to it', async
   await expectAccessible();
 
   await press(user, 'Back');
+  // Nothing is asked from here again, and nothing says so.
+  expect(screen.getByRole('heading', { level: 2, name: 'Video player' })).toBeTruthy();
+  expect(screen.queryByText(/it asks the source for one show/)).toBeNull();
   await press(user, 'Continue');
 
   expect(await screen.findByText('It works.')).toBeTruthy();

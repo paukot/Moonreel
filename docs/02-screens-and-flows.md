@@ -126,6 +126,9 @@ each row.
   `setup_choose_path`).
 - Linux packages that the system should provide are shown as a command with a [Copy] button, for the
   detected distribution instead of an Install button.
+- What is said about downloads, about installing by hand and about the check that follows is
+  there only where it is true: something can be downloaded, something is missing, Continue starts
+  a check.
 - Progress per tool from `moonreel://setup/progress`: "Downloading 34 MB of 96 MB",
   "Unpacking", "Testing". The checksum is taken while the bytes arrive, so checking it is no
   step of its own.

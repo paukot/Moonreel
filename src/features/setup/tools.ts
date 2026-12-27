@@ -62,6 +62,12 @@ export function rowStanding(
   return tools.some((tool) => tool.place === 'too_old') ? 'too_old' : 'missing';
 }
 
+/** Something that Moonreel asks for is not there. The helper is not asked for. */
+export const isAnythingMissing = (tools: readonly ToolStatus[], hasPlayer: boolean) =>
+  (['shell', 'player', 'downloads'] as const).some(
+    (row) => rowStanding(row, toolsOf(tools, row), hasPlayer) !== 'ready',
+  );
+
 /** What "Install missing" installs: what is needed for downloads and can be had. */
 export const missingDownloads = (tools: readonly ToolStatus[]): ManagedTool[] =>
   toolsOf(tools, 'downloads').flatMap((tool) =>
