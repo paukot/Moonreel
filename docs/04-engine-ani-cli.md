@@ -147,7 +147,8 @@ Every engine subprocess starts with a cleared environment and exactly these vari
 
 | Variable | Value | Why |
 |---|---|---|
-| `PATH` | The `menu` folder of the run's own folder (fallback mode only) : `<managed tools>/curl-impersonate` (if installed) : `<runtime bin dir>` : the user's `PATH`, without empty entries, which would mean the working directory | The script picks the first curl-impersonate name it finds, then `curl` |
+| `PATH` | The `menu` folder of the run's own folder (fallback mode only) : the folder of curl-impersonate, if Moonreel's own copy or one chosen by hand is in use : `<runtime bin dir>` : the user's `PATH`, without empty entries, which would mean the working directory | The script picks the first curl-impersonate name it finds, then `curl` |
+| `CURL_CA_BUNDLE` | Only with such a curl-impersonate, and only where `/etc/ssl/certs/ca-certificates.crt` is missing: `/etc/ssl/ca-bundle.pem` (openSUSE) or `/etc/pki/tls/certs/ca-bundle.crt` (Fedora) | It was built to look for the certificates in the first place |
 | `HOME` | The user's home | curl and the shell expect it |
 | `TMPDIR` | The scratch folder; in fallback mode the run's own folder in it | Keeps stray temp files inside Moonreel's cache |
 | `TEMP` | The user's value, or the scratch folder if unset | Git for Windows takes the `TEMP` of the first running shell as the `/tmp` of every shell of the user. A folder that is removed after the run would take `/tmp` away from the others, the user's own Git Bash included |

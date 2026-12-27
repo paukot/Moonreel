@@ -5,7 +5,7 @@
 //! real one, because the database needs it, so each start after the first takes a second.
 
 use std::collections::HashMap;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -74,14 +74,19 @@ struct FakeSource {
     started: Mutex<Vec<String>>,
     /// The folder of the pack that ran last.
     pack: Mutex<String>,
-    /// What the last run got as `all_proxy`.
-    proxy: Mutex<Option<OsString>>,
+    /// What the last run got.
+    env: Mutex<HashMap<OsString, OsString>>,
     waiting: Notify,
     /// Ends the wait of a run that hangs.
     go_on: Notify,
 }
 
 impl FakeSource {
+    /// A variable of the last run.
+    fn variable(&self, name: &str) -> Option<OsString> {
+        self.env.lock().unwrap().get(OsStr::new(name)).cloned()
+    }
+
     /// The runs since the last call.
     fn started(&self) -> Vec<String> {
         std::mem::take(&mut *self.started.lock().unwrap())
@@ -216,11 +221,7 @@ impl Runner for FakeSource {
             .map(|arg| &**arg)
             .collect();
         let name = if is_bridge { "bridge" } else { "fallback" };
-        *self.proxy.lock().unwrap() = process
-            .env
-            .iter()
-            .find(|(name, _)| name == "all_proxy")
-            .map(|(_, value)| value.clone());
+        *self.env.lock().unwrap() = process.env.iter().cloned().collect();
         self.started
             .lock()
             .unwrap()
@@ -309,6 +310,7 @@ impl Shows for FakeShows {
 }
 
 struct Fixture {
+    discovery: Arc<Discovery>,
     shows: Arc<FakeShows>,
     folder: TempDir,
     source: Arc<FakeSource>,
@@ -323,7 +325,17 @@ impl Fixture {
         let database = Database::open(&folder.path().join("test.db"))
             .await
             .unwrap();
+        // A shell that is never run: the fake source answers instead.
+        let sh = folder.path().join("sh");
+        fs::write(&sh, "").unwrap();
         let fixture = Self {
+            discovery: Arc::new(Discovery::new(
+                Processes::default(),
+                OsString::new(),
+                Vec::new(),
+                folder.path().join("checks"),
+                HashMap::from([(Tool::Sh, sh)]),
+            )),
             shows: Arc::new(FakeShows {
                 database: database.clone(),
                 titles: Mutex::default(),
@@ -347,7 +359,7 @@ impl Fixture {
                 }),
                 started: Mutex::default(),
                 pack: Mutex::default(),
-                proxy: Mutex::default(),
+                env: Mutex::default(),
                 waiting: Notify::new(),
                 go_on: Notify::new(),
             }),
@@ -409,19 +421,10 @@ impl Fixture {
     }
 
     async fn start_as(&self, listed: PackList, force_fallback: bool) -> EngineService {
-        // A shell that is never run: the fake source answers instead.
-        let sh = self.path("sh");
-        fs::write(&sh, "").unwrap();
         EngineService::start(EngineParts {
             runner: self.source.clone(),
             database: self.database.clone(),
-            discovery: Arc::new(Discovery::new(
-                Processes::default(),
-                OsString::new(),
-                Vec::new(),
-                self.path("checks"),
-                HashMap::from([(Tool::Sh, sh)]),
-            )),
+            discovery: self.discovery.clone(),
             env: EngineEnv {
                 scratch: self.path("scratch"),
                 ..EngineEnv::default()
@@ -1879,13 +1882,59 @@ async fn a_changed_proxy_setting_reaches_the_next_run() {
     let fixture = Fixture::new().await;
     let engine = fixture.start().await;
     engine.search("first", SUB).await.unwrap();
-    assert_eq!(*fixture.source.proxy.lock().unwrap(), None);
+    assert_eq!(fixture.source.variable("all_proxy"), None);
 
     engine.set_proxy("http://127.0.0.1:8080".into());
     engine.search("second", SUB).await.unwrap();
 
-    let proxy = fixture.source.proxy.lock().unwrap().clone();
+    let proxy = fixture.source.variable("all_proxy");
     assert_eq!(proxy, Some("http://127.0.0.1:8080".into()));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_curl_impersonate_brought_along_is_the_first_on_path_until_it_is_switched_off() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = Fixture::new().await;
+    let engine = fixture.start().await;
+    engine.search("first", SUB).await.unwrap();
+    assert_eq!(fixture.source.variable("PATH"), Some(OsString::new()));
+
+    let curl = |folder: &str| {
+        let path = fixture.path(folder).join("curl_chrome136");
+        fs::create_dir(fixture.path(folder)).unwrap();
+        fs::write(&path, "#!/bin/sh\necho curl 8.15.0\n").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    };
+    let choose = async |path: &Path| {
+        let sh = (Tool::Sh, fixture.path("sh"));
+        let chosen = HashMap::from([sh, (Tool::CurlImpersonate, path.to_owned())]);
+        fixture.discovery.set_user_paths(chosen).await;
+        engine.tools_changed().await;
+    };
+    let status = engine.status_changes();
+
+    let good = curl("own");
+    choose(&good).await;
+    assert_eq!(status.borrow().curl.as_ref(), Some(&good));
+    engine.search("second", SUB).await.unwrap();
+    let path = fixture.source.variable("PATH");
+    assert_eq!(path, Some(fixture.path("own").into()));
+
+    // A `PATH` would take it for two folders.
+    choose(&curl("a:b")).await;
+    assert_eq!(status.borrow().curl, None);
+    engine.search("third", SUB).await.unwrap();
+    assert_eq!(fixture.source.variable("PATH"), Some(OsString::new()));
+
+    choose(&good).await;
+    let discovery = &fixture.discovery;
+    discovery.set_system_only(Tool::CurlImpersonate, true).await;
+    engine.tools_changed().await;
+    assert_eq!(status.borrow().curl, None);
+    engine.search("fourth", SUB).await.unwrap();
+    assert_eq!(fixture.source.variable("PATH"), Some(OsString::new()));
 }
 
 // What a search again leaves behind
