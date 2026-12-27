@@ -21,7 +21,7 @@ Code that uses the dependency follows `rust-host-work` or `frontend-screen`.
 | What a package carries, needs at run time and at build time | [11, Packages](../../../docs/11-platforms-and-packaging.md#packages), [11, Build](../../../docs/11-platforms-and-packaging.md#build) |
 | Managed tools, keys | [11, Managed installs](../../../docs/11-platforms-and-packaging.md#managed-installs), [12, Managed tools](../../../docs/12-updates.md#managed-tools), [12, Keys](../../../docs/12-updates.md#keys) |
 | D2, D9, D12, D15 to D18, G11, G27, G44, G48 to G50 | [17-decisions.md](../../../docs/17-decisions.md) |
-| Unproven facts (S3, S13, S15, S23) | [Appendix B](../../../docs/appendix-b-open-spikes.md) |
+| Unproven facts (S15, S23) | [Appendix B](../../../docs/appendix-b-open-spikes.md) |
 | Rules for every task | [AGENTS.md](../../../AGENTS.md) |
 
 ## Who decides
@@ -56,8 +56,7 @@ Code that uses the dependency follows `rust-host-work` or `frontend-screen`.
 5. **Spikes.** Where a row points at a spike, run it and write its result into appendix
    B before the dependency goes in (AGENTS.md). `webdriverio` with `tauri-driver` waits
    for S23. `keyring` back ends wait for the keychain spike
-   S15. `sevenz-rust2` is added only if S3 keeps the Git for Windows portable build or
-   the pinned mpv build for Windows is a 7z archive.
+   S15.
 
 ## Bans
 
@@ -76,7 +75,7 @@ Code that uses the dependency follows `rust-host-work` or `frontend-screen`.
   row has it (`sqlx`, `reqwest`, `jiff`). `sqlx` keeps `migrate` and `macros` off
   (D15, G50). Feature names for `sqlx`, `reqwest`, `process-wrap` and `libmpv2` were read
   from the registry only: confirm them in live documentation.
-- `windows` stays on the version Tauri uses, and Tauri on the 2.13 line.
+- Tauri stays on the 2.13 line.
 - Rust is pinned in `rust-toolchain.toml`, Node in `.nvmrc`. Bump Rust by hand, in its
   own commit, never as a side effect ([Toolchain](../../../docs/19-stack.md#toolchain)).
 
@@ -110,13 +109,12 @@ Code that uses the dependency follows `rust-host-work` or `frontend-screen`.
 
 | Rule | Source |
 |---|---|
-| yt-dlp, ffmpeg, mpv, the Windows shell runtime and curl-impersonate are not in `package.json` or `Cargo.toml`. Each is an entry under `tools` in the signed engine manifest, whose format and tooling belong to `engine-pack-change` | [12](../../../docs/12-updates.md#the-manifest) |
-| An entry (per tool, OS and architecture) pins version, URLs, SHA-256, size, archive type, what is kept of the archive, its unpacked size and the path of each program. URLs point at the tool's own release page; nothing is re-hosted | [11](../../../docs/11-platforms-and-packaging.md#managed-installs), G11, G27 |
+| yt-dlp, ffmpeg and curl-impersonate are not in `package.json` or `Cargo.toml`. Each is an entry under `tools` in the signed engine manifest, whose format and tooling belong to `engine-pack-change` | [12](../../../docs/12-updates.md#the-manifest) |
+| An entry (for `linux` and `x86_64`, the only ones the builder takes) pins version, URLs, SHA-256, size, archive type, what is kept of the archive, its unpacked size and the path of each program. URLs point at the tool's own release page; nothing is re-hosted | [11](../../../docs/11-platforms-and-packaging.md#managed-installs), G11, G27 |
 | Change a pin when a release matters (a security fix, a yt-dlp change needed for HLS). Otherwise pins are reviewed every three months | [12](../../../docs/12-updates.md#updating-tool-pins) |
 | You prepare the entry. The maintainer signs and pushes: the manifest key is never in CI | [12, Keys](../../../docs/12-updates.md#keys), AGENTS.md |
 | A newer pin shows as "Update available" on the Tools page: a click, never automatic. System copies are never touched | [12](../../../docs/12-updates.md#managed-tools) |
-| mpv is never downloaded on Linux. No tool's own self-updater is ever run | G11, [11](../../../docs/11-platforms-and-packaging.md#managed-installs) |
-| Builds marked **check** in 11 are from memory: verify them when the manifest is first written (S3 for the shell runtime, S13 for curl-impersonate) | [11](../../../docs/11-platforms-and-packaging.md#managed-installs) |
+| mpv is never downloaded. No tool's own self-updater is ever run | G11, [11](../../../docs/11-platforms-and-packaging.md#managed-installs) |
 
 ## Third-party skills
 

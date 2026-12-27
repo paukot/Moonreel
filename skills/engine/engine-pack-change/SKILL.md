@@ -44,8 +44,7 @@ rule names its source (D.. and G.. are in docs/17). Hand off by name: Rust mecha
 | Rule | Source |
 |---|---|
 | Files in `engine/bridges/` and `engine/shims/` are POSIX `sh` and pass ShellCheck. Each carries `SPDX-License-Identifier: GPL-3.0-or-later` | [AGENTS.md](../../../AGENTS.md#conventions), [13](../../../docs/13-legal-and-distribution.md#licence) |
-| CI runs the real bridge and the real stand-ins under `dash`, `bash --posix` and `busybox sh` on Linux, `/bin/sh` on macOS and Git for Windows `sh.exe`, and asserts the exact protocol output and exit code. Write nothing that works only in bash | [15](../../../docs/15-testing.md#engine-fixtures) |
-| Passing under `busybox sh` does not make BusyBox for Windows a runtime. That waits for spike S3 | [04](../../../docs/04-engine-ani-cli.md#what-the-script-needs) |
+| CI runs the real bridge and the real stand-ins under `dash`, `bash --posix` and `busybox sh`, and asserts the exact protocol output and exit code. Write nothing that works only in bash | [15](../../../docs/15-testing.md#engine-fixtures) |
 
 ## Engine packs, the manifest and keys
 
@@ -133,14 +132,12 @@ From [12](../../../docs/12-updates.md#publishing-an-engine-pack-when-upstream-ch
 
 Do not build on a claim below as fact (AGENTS.md). Its spike runs first, the result goes
 into appendix B, the documents are corrected, then code is written. S1, S2 and S22 are
-closed for Linux: made-up pages, and one live run with one show on 2026-12-26. Their
+closed: made-up pages, and one live run with one show on 2026-12-26. Their
 results name what that run did not show.
 
 | Unproven claim | Spike |
 |---|---|
-| Bridge mode under the macOS and Git for Windows shells, and against the real source with plain curl | [S1](../../../docs/appendix-b-open-spikes.md#s1-bridge-loading) |
-| Fallback mode on macOS and Git Bash (does it find an extension-less script?) | [S2](../../../docs/appendix-b-open-spikes.md#s2-fallback-mode-stand-in) |
-| Which Git for Windows package is enough; which curl-impersonate build ships the names the script looks for | [S3](../../../docs/appendix-b-open-spikes.md#s3-windows-shell-runtime), [S13](../../../docs/appendix-b-open-spikes.md#s13-curl-impersonate) |
+| Bridge mode against the real source with plain curl | [S1](../../../docs/appendix-b-open-spikes.md#s1-bridge-loading) |
 
 ## Checks
 

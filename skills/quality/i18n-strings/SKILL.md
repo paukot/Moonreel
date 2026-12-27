@@ -74,7 +74,7 @@ Rust never produces user text. It sends codes and params; the page supplies the 
 | Unknown code | The page shows `errors.<module>.generic` and the code in small print, so `errors.json` needs a `generic` entry for every module in the catalogue | [10](../../../docs/10-errors-and-recovery.md#principles) |
 | Host toasts | Arrive as `moonreel://notify/toast` with `{ code, params, level }`: a code, never text. An error code's text is in `errors`, any other code's in `notices.json` as `toast.<code>` | [03](../../../docs/03-architecture.md#events), [14](../../../docs/14-i18n-and-accessibility.md#rust-never-produces-user-text) |
 | Tray menu, OS notifications, native dialog titles, mpv `show-text` hints | `host.*` keys in `common.json`. The page sends them with `app_set_host_strings(map)` on start and on every language change; the host keeps them in memory and in the setting `ui.host_strings`. Never an English literal in Rust | [14](../../../docs/14-i18n-and-accessibility.md#strings-used-outside-the-page) |
-| The mpv `show-text` hint | Accepted by mpv on Linux (spike S4). Windows and macOS are unproven | [S4](../../../docs/appendix-b-open-spikes.md#s4-mpv-control-socket) |
+| The mpv `show-text` hint | Accepted by mpv (spike S4) | [S4](../../../docs/appendix-b-open-spikes.md#s4-mpv-control-socket) |
 
 Hand off: a changed command, event or setting goes to `tauri-ipc-feature`; the Rust side
 of a code to `rust-host-work`; how upstream messages map to codes to `engine-pack-change`.
