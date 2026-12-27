@@ -109,6 +109,10 @@ impl Files {
         let Some(known) = self.database.download_file(id).await? else {
             return Ok(());
         };
+        // A file whose entry cannot be taken off the list is left where it is.
+        if let Some(error) = self.database.write_error() {
+            return Err(error.into());
+        }
         let path = Path::new(&known.file.path);
         self.discard(path, permanently).await?;
         if let Some(sidecar) = &known.file.sidecar

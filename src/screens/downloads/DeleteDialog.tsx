@@ -20,7 +20,10 @@ export interface Deletion {
   all: boolean;
 }
 
-/** The files the trash did not take, and by code those that stayed for another reason. */
+// The failures after which the file is still where it was. Any other may have come once it was gone.
+const NOT_TAKEN = new Set(['downloads.permission_denied', 'storage.newer_schema']);
+
+/** The files the trash did not take, and by code those that failed for another reason. */
 async function remove(files: readonly DownloadedFile[], permanently: boolean) {
   const refused: DownloadedFile[] = [];
   const failed = new Map<string, { error: IpcError; count: number }>();
@@ -82,7 +85,8 @@ export function DeleteDialog({
     // One toast for each reason, however many files have it.
     for (const { error, count } of left.failed) {
       const { title, body: reason } = errorText(error);
-      showToast({ level: 'danger', title, message: t('delete.stayed', { count, reason }) });
+      const message = NOT_TAKEN.has(error.code) ? t('delete.stayed', { count, reason }) : reason;
+      showToast({ level: 'danger', title, message });
     }
     if (left.refused.length) setRefused(left.refused);
     else onOpenChange(false);

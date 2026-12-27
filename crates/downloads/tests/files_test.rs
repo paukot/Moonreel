@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use moonreel_common::error::CommandError;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref};
 use moonreel_common::time::unix_now;
 use moonreel_downloads::{
@@ -199,6 +200,27 @@ async fn nothing_is_deleted_for_good_without_the_word_of_the_user() {
     assert!(!stage.path("7-1.mp4").exists());
     assert!(!stage.path("7-1.en.vtt").exists());
     assert!(stage.missing().await.is_empty());
+}
+
+#[tokio::test]
+async fn nothing_is_taken_where_the_database_cannot_be_written() {
+    let mut stage = Stage::new().await;
+    let id = stage.put(7, "1").await;
+    stage.files.database.close().await;
+    // As a newer version would have left it: `user_version` is the four bytes at 60 of the header.
+    let database = stage.path("test.db");
+    let mut bytes = fs::read(&database).unwrap();
+    bytes[60..64].copy_from_slice(&999_u32.to_be_bytes());
+    fs::write(&database, bytes).unwrap();
+    stage.files.database = Database::open(&database).await.unwrap();
+
+    for permanently in [false, true] {
+        let failed = stage.files.delete(id, permanently).await.unwrap_err();
+        assert_eq!(CommandError::from(failed).code, "storage.newer_schema");
+        assert!(stage.path("7-1.mp4").exists());
+        assert!(stage.path("7-1.en.vtt").exists());
+    }
+    assert!(stage.told().is_empty());
 }
 
 #[tokio::test]

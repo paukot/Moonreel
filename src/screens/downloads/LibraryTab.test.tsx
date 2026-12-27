@@ -306,7 +306,9 @@ it('says what went wrong with a delete and keeps the row', async () => {
   await press('Move to trash');
 
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete this episode?' })).toBeNull());
-  await screen.findAllByText("Could not read or write Moonreel's data. 1 file stayed.");
+  // The file may have gone before the database failed: nothing is said of where it is.
+  await screen.findAllByText("Could not read or write Moonreel's data.");
+  expect(screen.queryByText(/stayed/)).toBeNull();
   expect(await items()).toHaveLength(7);
 });
 
@@ -328,4 +330,14 @@ it('does not call an episode watched whose file is only missing', async () => {
 
   await screen.findAllByText('Episode 1 is not watched, but its file was not found.');
   expect(play).not.toHaveBeenCalled();
+});
+
+it('says that the file stayed where the database is from a newer version', async () => {
+  const newer = { code: 'storage.newer_schema', retryable: false };
+  open(undefined, { ...downloadsMock(), downloads_delete_file: () => Promise.reject(newer) });
+
+  await press(`Delete ${LANTERN}, episode 1, Sub`);
+  await press('Move to trash');
+
+  await screen.findAllByText('This data was written by a newer Moonreel. 1 file stayed.');
 });
