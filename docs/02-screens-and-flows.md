@@ -105,7 +105,7 @@ Continue is disabled until the box is ticked, and records the acceptance
 
 **2. Tools.** Runs `setup_status()` and lists what Moonreel needs on this OS in one card, with a
 row for each kind of tool. A row that is ready says what it found; only a row that is not ready
-is marked.
+is marked, and in it each tool that is there still says that it was found.
 
 ```
    What Moonreel needs
@@ -118,7 +118,7 @@ is marked.
    │   mpv found                                                      │
    ├──────────────────────────────────────────────────────────────────┤
    │ Download tools                                          Missing  │
-   │   yt-dlp   Not found     [ Install (42 MB) ] [ Choose a file… ]  │
+   │   yt-dlp 2026.12.12 found                    [ Choose a file… ]  │
    │   ffmpeg   Not found     [ Install (55 MB) ] [ Choose a file… ]  │
    ├──────────────────────────────────────────────────────────────────┤
    │ Site protection help                                    Optional │
