@@ -17,3 +17,18 @@ it('leaves a first sentence that is too long as it is, with what follows', () =>
   expect(opening(`${sentence} Then day comes.`)).toBe(`${sentence} Then day comes.`);
   expect(opening('  ')).toBe('');
 });
+
+it.each([
+  'Mr. Tanaka',
+  'A quiet student moves in with his strange uncle, Dr. Tanaka',
+  'Monkey D. Luffy',
+  'In 2050 A.D. Tokyo',
+])('does not end a sentence at the point of "%s"', (start) => {
+  const sentence = `${start} counts the ships, and ${long.trimEnd()}`;
+  expect(opening(sentence)).toBe(sentence);
+  expect(opening(`One light. ${sentence}`)).toBe('One light.');
+});
+
+it('keeps a text that ends in an abbreviation', () => {
+  expect(opening('One light. Kept by Tanaka Jr.')).toBe('One light. Kept by Tanaka Jr.');
+});
