@@ -249,7 +249,8 @@ leads to Home.
   season has no choice in its address, so that no screen has two and Back always changes something.
 - Both show what is cached: the 50 most popular shows of the season, 20 that are trending. The line
   below the grid says that this is not everything there is.
-- Cards, menus and states are those of the [rails of Home](#home).
+- Cards, menus and states are those of the [rails of Home](#home). A list without a show has the
+  empty state of Home in its place.
 - A choice of season and year, should there be one, belongs beside the days.
 
 ## Search

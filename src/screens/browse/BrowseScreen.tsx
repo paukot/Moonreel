@@ -2,9 +2,12 @@
 // The two lists of Home as whole grids (docs/02, Browse): where the titles of their rails lead.
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
+import { focusSearch } from '../../app/search';
 import { PosterGridSkeleton } from '../../components/PosterCard';
 import { CARD } from '../../components/card';
 import { ScreenHeading } from '../../components/ScreenHeading';
+import { Button } from '../../components/ui/Button';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { Tabs } from '../../components/ui/Tabs';
 import { VirtualRows } from '../../components/VirtualRows';
 import { Waiting } from '../../components/Waiting';
@@ -45,13 +48,19 @@ export function BrowseScreen() {
       </VirtualRows>
     ) : all.length > 0 ? (
       <p className="text-text-secondary">{t('nothing_airs', { day: weekday(day, 'long', i18n.language) })}</p>
+    ) : failed ? null : asking ? (
+      <Waiting on="anilist">
+        <PosterGridSkeleton />
+      </Waiting>
     ) : (
-      asking &&
-      !failed && (
-        <Waiting on="anilist">
-          <PosterGridSkeleton />
-        </Waiting>
-      )
+      <EmptyState
+        message={t('empty')}
+        action={
+          <Button variant="primary" onClick={() => focusSearch()}>
+            {t('nav:search')}
+          </Button>
+        }
+      />
     );
 
   return (

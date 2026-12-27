@@ -99,3 +99,16 @@ it('says why a whole list is not there, and offers to ask again', async () => {
   expect(screen.queryByRole('list', { name: 'Airing this season' })).toBeNull();
   await expectAccessible();
 });
+
+it('leads to the search where AniList has nothing in a list', async () => {
+  const { answers } = scenario(['empty']);
+  installMocks(answers);
+  const user = userEvent.setup();
+  openApp('/browse');
+
+  expect(await screen.findByText('Search for a show to start')).toBeTruthy();
+  expect(screen.queryByText(/^These lists hold only/)).toBeNull();
+  await expectAccessible();
+  await user.click(screen.getByRole('button', { name: 'Search' }));
+  expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Search' }));
+});
