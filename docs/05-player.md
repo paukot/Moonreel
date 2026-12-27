@@ -631,8 +631,10 @@ Retry, and the offer of the other version, send the `start` of the snapshot: the
 asked for while no link was there to apply it to, and the position reached after that. So a
 declined "Resume" stays declined, and a stream that dies past the watched threshold goes on
 where it was. `player.no_backend` says what is wrong with mpv in the param `reason`
-(`not_installed`, `too_old`, `not_supported`, `not_started`); the command that installs it
-comes with `not_installed` alone.
+(`not_installed`, `flatpak_missing`, `too_old`, `not_supported`, `not_started`); the command
+that installs it comes with `not_installed` alone. `flatpak_missing` is the state where
+`players.mpv_flatpak` is on and the Flatpak is not there: no other mpv is looked for then, so a
+package would change nothing, and [Open Tools] leads to the Flatpak command and the switch.
 
 Engine errors during `Resolving` are passed through unchanged
 ([04](04-engine-ani-cli.md#mapping-upstream-messages)).

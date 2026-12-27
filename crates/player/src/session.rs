@@ -1061,7 +1061,9 @@ impl Stage {
             .filter(|(backend, port)| port.is_some() || *backend == session.backend)
             .map(|(backend, port)| (backend, port.cloned()))
             .collect();
-        session.phase = Phase::Loading(Some(work(start_first(ports, media))));
+        let wants_flatpak = self.parts.store.settings().mpv_flatpak;
+        let start = start_first(ports, media, wants_flatpak);
+        session.phase = Phase::Loading(Some(work(start)));
         self.publish();
     }
 
@@ -2016,6 +2018,7 @@ async fn stop(ports: &[Arc<dyn PlayerPort>]) {
 async fn start_first(
     ports: Vec<(Backend, Option<Arc<dyn PlayerPort>>)>,
     media: Media,
+    wants_flatpak: bool,
 ) -> Result<Started, CommandError> {
     let mut failed = None;
     let mut reasons = Vec::new();
@@ -2050,6 +2053,8 @@ async fn start_first(
     // What can be done about it is known for mpv alone.
     if let Some(port) = mpv {
         let reason = match port.info().await.reason {
+            // With the Flatpak asked for, no other mpv is looked for.
+            Some(Unavailable::NotInstalled) if wants_flatpak => "flatpak_missing",
             Some(Unavailable::NotInstalled) => "not_installed",
             Some(Unavailable::TooOld) => "too_old",
             Some(Unavailable::NotSupportedOnOs) => "not_supported",

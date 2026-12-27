@@ -406,7 +406,9 @@ function Failed(props: NowPlayingBarProps) {
         ? t('install.too_old')
         : reason === 'not_started'
           ? t('install.not_started')
-          : undefined;
+          : reason === 'flatpak_missing'
+            ? t('install.flatpak_missing')
+            : undefined;
 
   return (
     <>
