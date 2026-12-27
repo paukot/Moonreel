@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../../api/mocks';
@@ -121,6 +121,40 @@ it('asks again before it deletes what the trash cannot take', async () => {
 
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(remove).toHaveBeenLastCalledWith({ id: 1, permanently: true });
+});
+
+it.each([
+  [
+    'a second Enter',
+    async (trash: HTMLElement) => {
+      trash.focus();
+      await userEvent.keyboard('{Enter}');
+    },
+  ],
+  ['a double click', async (trash: HTMLElement) => userEvent.dblClick(trash)],
+])('never deletes for good by %s', async (_, press_) => {
+  // A library of its own: that of the scenario is shared by the tests of this file.
+  const host = downloadsMock();
+  const unavailable = { code: 'downloads.trash_unavailable', retryable: false };
+  const remove = vi.fn((args: Record<string, unknown>) =>
+    args.permanently ? host.downloads_delete_file(args) : Promise.reject(unavailable),
+  );
+  open(undefined, { ...host, downloads_delete_file: remove });
+  await press(`Delete ${LANTERN}, episode 1`);
+  const trash = await screen.findByRole('button', { name: 'Move to trash' });
+
+  await press_(trash);
+  await screen.findByRole('dialog', { name: 'Delete permanently?' });
+  // The button that was pressed is gone, and the one that changes nothing has the focus.
+  expect(trash.isConnected).toBe(false);
+  const cancel = screen.getByRole('button', { name: 'Cancel' });
+  await waitFor(() => expect(document.activeElement).toBe(cancel));
+  // A key that is still held does not answer the new question.
+  expect(fireEvent.keyDown(cancel, { key: 'Enter', repeat: true })).toBe(false);
+  await userEvent.keyboard('{Enter}');
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(remove.mock.calls.map(([args]) => args.permanently)).toEqual([false]);
 });
 
 it('deletes all files of a show that are there', async () => {

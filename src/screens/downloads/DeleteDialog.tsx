@@ -85,13 +85,34 @@ export function DeleteDialog({
       title={title}
       busy={busy}
       returnFocus={returnFocus}
+      // Each question has buttons of its own, so that what answered one cannot answer the next.
       actions={
-        <>
-          <DialogClose render={<Button disabled={busy} />}>{t('common:cancel')}</DialogClose>
-          <Button variant="danger" loading={busy} onClick={() => void press()}>
-            {t(refused ? 'delete.forever' : 'delete.trash')}
-          </Button>
-        </>
+        refused ? (
+          <>
+            {/* At the other end from where the button was that brought this question. */}
+            <Button key="forever" variant="danger" className="me-auto" loading={busy} onClick={() => void press()}>
+              {t('delete.forever')}
+            </Button>
+            <DialogClose
+              key="keep"
+              render={
+                // The one that changes nothing has the focus, and a key still held does not press it.
+                <Button autoFocus disabled={busy} onKeyDown={(event) => event.repeat && event.preventDefault()} />
+              }
+            >
+              {t('common:cancel')}
+            </DialogClose>
+          </>
+        ) : (
+          <>
+            <DialogClose key="cancel" render={<Button disabled={busy} />}>
+              {t('common:cancel')}
+            </DialogClose>
+            <Button key="trash" variant="danger" loading={busy} onClick={() => void press()}>
+              {t('delete.trash')}
+            </Button>
+          </>
+        )
       }
     >
       <p>{body}</p>
