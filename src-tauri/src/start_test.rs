@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! What the start lets go, with the host's own parts and made-up programs.
+#![cfg(unix)]
+
+use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref};
+use moonreel_downloads::DownloadItem;
+use moonreel_downloads::job::JobState;
+use moonreel_storage::settings::SubtitleHandling;
+use tauri::async_runtime::block_on;
+
+use super::go_on;
+use crate::commands::setup;
+use crate::engine::engine_test::Host;
+use crate::state::AppState;
+
+fn first_state(state: &AppState) -> JobState {
+    // The queue answers in the order it is told things in: had it begun, this says so.
+    let list = block_on(state.downloads().unwrap().list()).unwrap();
+    list.jobs[0].status.state
+}
+
+/// Someone who used the app before quits with a download left, and starts the version that has
+/// the setup.
+#[test]
+fn a_queue_of_before_waits_for_the_end_of_the_setup() {
+    let host = Host::new();
+    let state = host.start_with_services();
+    let item = DownloadItem {
+        anilist_id: AnilistId(7),
+        episode: EpisodeNumber("2".into()),
+        mode: Mode::Sub,
+        quality: QualityPref::Best,
+        subtitles: SubtitleHandling::Embed,
+    };
+    block_on(state.downloads().unwrap().enqueue(vec![item])).unwrap();
+    block_on(state.close());
+
+    let state = host.start_with_services();
+    go_on(&state, || {});
+    assert_eq!(first_state(&state), JobState::Queued);
+    block_on(setup::accept_notice(&state)).unwrap();
+    assert_eq!(first_state(&state), JobState::Queued);
+
+    block_on(setup::finish(&state, false)).unwrap();
+    assert_ne!(first_state(&state), JobState::Queued);
+    block_on(state.close());
+
+    // From then on the start itself lets it go.
+    let state = host.start_with_services();
+    go_on(&state, || {});
+    assert_ne!(first_state(&state), JobState::Queued);
+    block_on(state.close());
+}
+
+/// Only an `e2e` build asks servers of the test.
+#[cfg(feature = "e2e")]
+mod e2e {
+    use moonreel_common::ids::AnilistId;
+    use moonreel_storage::LibraryPatch;
+    use moonreel_updates::SignedBy;
+    use moonreel_updates::testing::ThrowawayKeys;
+    use serde_json::json;
+    use tauri::async_runtime::block_on;
+    use tokio::sync::mpsc;
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
+
+    use super::go_on;
+    use crate::commands::library::set_entry;
+    use crate::commands::setup;
+    use crate::engine::engine_test::{Host, fake_pack};
+    use crate::overrides::Overrides;
+
+    /// Has nothing, and says what it was asked for.
+    struct Asked(mpsc::UnboundedSender<String>);
+
+    impl Respond for Asked {
+        fn respond(&self, request: &Request) -> ResponseTemplate {
+            let _ = self.0.send(request.url.path().into());
+            ResponseTemplate::new(404)
+        }
+    }
+
+    /// The signed list and AniList, for someone whose library has a show that is not described.
+    #[test]
+    fn nobody_is_asked_before_the_notice_is_accepted() {
+        let host = Host::new();
+        let keys = ThrowawayKeys::default();
+        let server = block_on(MockServer::start());
+        let (asked, mut requests) = mpsc::unbounded_channel();
+        block_on(Mock::given(any()).respond_with(Asked(asked)).mount(&server));
+        let bundled = fake_pack(&host.path("fake"), |_| {});
+        let state = host.start(&Overrides {
+            anilist: Some(*server.address()),
+            manifest: Some(*server.address()),
+            manifest_key: Some(keys.line(SignedBy::Current)),
+            ..host.overrides(Some(bundled))
+        });
+        // Gives the catalog its connection again, which a test host is started without.
+        block_on(state.apply_settings());
+        let patch: LibraryPatch = serde_json::from_value(json!({ "status": "planning" })).unwrap();
+        block_on(set_entry(&state, AnilistId(7), &patch)).unwrap();
+
+        go_on(&state, || {});
+        // Both that would ask stand before the acceptance, so neither can have asked.
+        assert_eq!(state.waiting_for_the_notice(), 2);
+        assert!(requests.try_recv().is_err());
+
+        block_on(setup::accept_notice(&state)).unwrap();
+        let mut heard = [
+            block_on(requests.recv()).unwrap(),
+            block_on(requests.recv()).unwrap(),
+        ];
+        heard.sort();
+        assert_eq!(heard, ["/engine-manifest.signed", "/graphql"]);
+        block_on(state.close());
+    }
+}

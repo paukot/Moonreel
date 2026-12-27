@@ -240,7 +240,7 @@ The list is made and checked by `engine/manifest/build.mjs` from `engine/manifes
 
 | Trigger | Fetches the list | May install | May ask the source |
 |---|---|---|---|
-| Start, once the window is up | yes | yes | **no** |
+| Start, once the window is up and the [first-run notice](02-screens-and-flows.md#first-run-setup) is accepted | yes | yes | **no** |
 | Every `engine.manifest_interval_h` hours | yes | yes | **no** |
 | The source has answered [something the user started](#the-test-of-a-new-pack) | no | no | one test |
 | The health banner comes up | no | no | no, but the choice between the installed packs is made again |

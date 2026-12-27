@@ -77,7 +77,10 @@ no rail, top bar or banners. A step is no address of its own. Back, which is als
 `Alt+Left` and the mouse's back button, goes to the step before; no other shortcut leads out
 of the setup ([14](14-i18n-and-accessibility.md#keyboard-shortcuts)). Nothing is downloaded
 without a click, and the source is not asked before the notice was accepted and a button was
-pressed.
+pressed. Before the notice is accepted Moonreel itself contacts nobody: the check of the
+signed list and the questions to AniList about shows that are not described wait for it. A
+queue of downloads left from an earlier run waits until the setup is finished. Someone who
+used the app before there was a setup is treated the same.
 
 **1. Welcome**
 

@@ -233,7 +233,7 @@ Moonreel contacts nobody. Nothing else is ever contacted
 | Host | Contacted by | When | Learns |
 |---|---|---|---|
 | The source site and its video hosts (set by ani-cli; they change when upstream changes) | The engine (curl, run by ani-cli), the player, the download tools | Search, episode list, play, download. Also a test of an engine version: on a click ("Test now", "Check now", an installation, the newest ani-cli), and behind the user's own use of the source when a new version waits for its test ([12](12-updates.md#the-test-of-a-new-pack)). The timer starts none | Search text, what is watched or downloaded. A test asks for one fixed title, whatever the user watches |
-| `graphql.anilist.co` | Moonreel | Home, show pages, matching, library shows with no details yet (at the start and after an import), tracker sync, Retry of the offline banner | Titles and IDs looked up; with sign-in, list changes |
+| `graphql.anilist.co` | Moonreel | Home, show pages, matching, library shows with no details yet (at the start, once the first-run notice is accepted, and after an import), tracker sync, Retry of the offline banner | Titles and IDs looked up; with sign-in, list changes |
 | `s4.anilist.co` (AniList's image host) | Moonreel | Posters and banners, cached afterwards | Which images |
 | `api.aniskip.com` | Moonreel | At the start of a play, unless `playback.skip_times` is off | MAL ID, episode number and the length of the file |
 | `myanimelist.net`, `api.myanimelist.net` | Moonreel | Only when connected | List changes |

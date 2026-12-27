@@ -136,7 +136,8 @@ mod e2e {
         let store = state.settings_store().unwrap();
         block_on(store.set_from_page("engine.auto_update", &json!(false))).unwrap();
 
-        begin(state.updates().unwrap());
+        block_on(setup::accept_notice(&state)).unwrap();
+        begin(state.updates().unwrap(), state.notice_accepted());
         let messages = block_on(changes.recv()).unwrap();
         assert!(matches!(messages, Change::Messages(told) if told.len() == 1));
         let offer = block_on(changes.recv()).unwrap();
@@ -151,7 +152,6 @@ mod e2e {
 
         block_on(store.set_from_page("engine.auto_update", &json!(true))).unwrap();
         block_on(state.apply_settings());
-        block_on(setup::accept_notice(&state)).unwrap();
         assert!(
             requests.try_recv().is_err(),
             "nothing is downloaded before the setup is finished"

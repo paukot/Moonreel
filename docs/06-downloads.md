@@ -83,6 +83,9 @@ pub struct DownloadJob {
   alone: active jobs go back to `Queued`, and a job that was paused by itself stays `Paused`
   when the queue goes on. Reorder is drag and drop or
   "move to top".
+- The queue of the last run goes on by itself at the start of the app, once the first-run setup
+  is finished ([02](02-screens-and-flows.md#first-run-setup)); where nothing can be stored there
+  is no setup to wait for.
 - **When nothing can be stored** (a full disk, or a database of a newer version, which is
   read-only) the jobs are listed all the same, and none starts: at the first that would, the queue
   pauses with the `storage.*` error as its reason. When the jobs cannot even be read, every

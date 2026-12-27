@@ -21,6 +21,7 @@ mod notification;
 mod overrides;
 mod player;
 mod setup;
+mod start;
 mod state;
 #[cfg(test)]
 #[cfg(target_os = "linux")]
@@ -222,7 +223,6 @@ fn start(app: &mut App) -> tauri::Result<()> {
     lifecycle::stay_awake(app.handle());
     notification::on_click(app.handle());
     report_the_connection(app.handle());
-    tidy_the_catalog(app.handle().clone());
     let state = app.state::<AppState>();
     let media = told.as_ref().map(|told| told.media.clone());
     if let (Ok(engine), Ok(player), Some(told)) = (state.engine(), state.player(), told) {
@@ -256,16 +256,8 @@ fn start(app: &mut App) -> tauri::Result<()> {
         }
     }
     // The last of the start-up order, so that the window is not kept waiting by it.
-    if let Ok(downloads) = state.downloads() {
-        downloads.begin();
-    }
-    if let Ok(files) = state.files() {
-        let files = files.clone();
-        tauri::async_runtime::spawn(async move { files.rescan_when_due().await });
-    }
-    if let Ok(updates) = state.updates() {
-        updates::begin(updates);
-    }
+    let handle = app.handle().clone();
+    start::go_on(&state, move || events::library_changed(&handle, None));
     Ok(())
 }
 
@@ -278,20 +270,6 @@ fn report_the_connection(app: &AppHandle) {
     if let Ok(catalog) = state.catalog() {
         events::forward_connection(app, Service::Anilist, catalog.reach());
     }
-}
-
-/// Beside the start, which does not wait for it. The task then stays, as the one that asks
-/// AniList about the shows that are not described.
-fn tidy_the_catalog(app: AppHandle) {
-    tauri::async_runtime::spawn(async move {
-        let state = app.state::<AppState>();
-        if let Ok(catalog) = state.catalog() {
-            catalog.tidy().await;
-            catalog
-                .keep_described(|| events::library_changed(&app, None))
-                .await;
-        }
-    });
 }
 
 fn app_paths(app: &App, overrides: &Overrides) -> tauri::Result<AppPaths> {

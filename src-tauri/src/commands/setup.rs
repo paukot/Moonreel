@@ -14,6 +14,7 @@ use ts_rs::TS;
 use crate::commands::settings::store_program;
 use crate::dialog;
 use crate::error::guarded;
+use crate::start;
 use crate::state::AppState;
 
 /// What the first run has recorded.
@@ -47,6 +48,7 @@ pub(crate) async fn accept_notice(state: &AppState) -> Result<SetupRecord, Comma
         let key = "setup.notice_accepted_at";
         store.set(key, &json!(unix_now())).await?;
     }
+    state.set_notice_accepted();
     Ok(record(state))
 }
 
@@ -60,8 +62,9 @@ pub(crate) async fn finish(
         store.set(key, &json!(true)).await?;
     }
     store.set("setup.completed", &json!(true)).await?;
-    // Packs of the engine may install by themselves from now on.
+    // Packs of the engine may install by themselves from now on, and a queue of before goes on.
     state.apply_settings().await;
+    start::begin_queue(state);
     Ok(record(state))
 }
 

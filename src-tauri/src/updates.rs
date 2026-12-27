@@ -208,9 +208,12 @@ pub enum UpdateAvailable {
 }
 
 /// The schedule, which begins with a check. Beside the start, which does not wait for it.
-pub fn begin(updates: &Arc<Updates>) {
+pub fn begin(updates: &Arc<Updates>, accepted: impl Future<Output = ()> + Send + 'static) {
     let updates = updates.clone();
-    tauri::async_runtime::spawn(async move { updates.run().await });
+    tauri::async_runtime::spawn(async move {
+        accepted.await;
+        updates.run().await;
+    });
 }
 
 /// The events of the engine updates (docs/03-architecture.md, Events).

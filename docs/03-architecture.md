@@ -283,7 +283,9 @@ and stored as text.
   of the platform toolkit ([05](05-player.md#in-window-back-end-embedded)).
 - **Startup order:** logging → storage → settings → catalog → tools discovery → engine status → player → host window
   shown → (background) manifest check, catalog tidy-up and warm-up, tracker sync, download queue
-  resume. The window must be interactive before any network call returns. The host creates
+  resume. What of it contacts a server waits until the first-run notice is accepted, and the
+  queue until the setup is finished ([02](02-screens-and-flows.md#first-run-setup)).
+  The window must be interactive before any network call returns. The host creates
   the window itself (`"create": false` in `tauri.conf.json`), because Tauri makes the
   windows of its configuration before the setup function runs. A database that cannot be
   opened does not stop the start: `app_bootstrap` carries the storage error.

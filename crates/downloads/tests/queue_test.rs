@@ -341,6 +341,12 @@ fn item(show: u32, episode: u32) -> DownloadItem {
 impl Stage {
     /// With the jobs of an earlier run.
     fn with(rows: Vec<DownloadRow>) -> Self {
+        let (store, folder) = Self::last_run(rows);
+        Self::on(store, folder)
+    }
+
+    /// What a run of the app has left behind.
+    fn last_run(rows: Vec<DownloadRow>) -> (Arc<Store>, Arc<TempDir>) {
         let folder = Arc::new(TempDir::new().unwrap());
         let temp_dir = folder.path().to_string_lossy().into_owned();
         let settings = QueueSettings {
@@ -363,10 +369,17 @@ impl Stage {
             fails: AtomicBool::new(false),
             is_unreadable: AtomicBool::new(false),
         };
-        Self::on(Arc::new(store), folder)
+        (Arc::new(store), folder)
     }
 
     fn on(store: Arc<Store>, folder: Arc<TempDir>) -> Self {
+        let stage = Self::unbegun(store, folder);
+        stage.downloads.begin();
+        stage
+    }
+
+    /// A queue that was never told to begin.
+    fn unbegun(store: Arc<Store>, folder: Arc<TempDir>) -> Self {
         let (going, runs) = mpsc::unbounded_channel();
         let (ending, finishes) = mpsc::unbounded_channel();
         let holds = Arc::new(AtomicBool::new(false));
@@ -383,7 +396,6 @@ impl Stage {
             disk: room.clone(),
             events,
         });
-        downloads.begin();
         Self {
             downloads,
             store,
@@ -2236,6 +2248,22 @@ async fn the_queue_of_the_last_run_is_heard_of_when_it_begins() {
     stage.settle().await;
     let events = changes(&mut stage);
     assert_eq!(summary(&events).map(|queue| queue.waiting), Some(1));
+}
+
+/// The host goes by it for a closed window: a queue that waits for its start keeps nothing
+/// going, though its jobs can be read.
+#[tokio::test(start_paused = true)]
+async fn a_queue_is_not_heard_of_before_it_begins() {
+    let (store, folder) = Stage::last_run(vec![stored_row(1, JobState::Queued)]);
+    let mut stage = Stage::unbegun(store, folder);
+
+    assert_eq!(stage.list().await.queue.waiting, 1);
+    stage.settle().await;
+    assert_eq!(summary(&changes(&mut stage)), None);
+
+    stage.downloads.begin();
+    stage.settle().await;
+    assert!(summary(&changes(&mut stage)).is_some());
 }
 
 /// The counts of a batch rest on it.
