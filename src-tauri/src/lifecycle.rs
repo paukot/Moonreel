@@ -4,9 +4,11 @@
 
 use moonreel_downloads::{DownloadCommand, DownloadTarget};
 use moonreel_player::{Player, PlayerSnapshot};
+use moonreel_storage::settings::CloseAction;
 use tauri::{AppHandle, Emitter, Manager, Window, WindowEvent};
+use tokio::sync::watch;
 
-use crate::background::{CloseChoice, CloseRequest, Input, Step};
+use crate::background::{Background, CloseChoice, CloseRequest, Input, Step};
 use crate::events::{CLOSE_REQUESTED_EVENT, Destination, NAVIGATE_EVENT};
 use crate::notification;
 use crate::state::AppState;
@@ -14,11 +16,15 @@ use crate::tray;
 
 /// Tells [`Background`](crate::background::Background) what has happened, and does what follows.
 pub fn hear(app: &AppHandle, input: Input) {
+    tell(app, |background| background.step(input));
+}
+
+fn tell(app: &AppHandle, news: impl FnOnce(&mut Background) -> Vec<Step>) {
     // The first start may still be at work.
     let Some(state) = app.try_state::<AppState>() else {
         return;
     };
-    let steps = state.background().step(input);
+    let steps = news(&mut state.background());
     for step in steps {
         take(app, &state, step);
     }
@@ -115,6 +121,19 @@ fn goes_on(snapshot: &Option<PlayerSnapshot>) -> bool {
         .is_some_and(PlayerSnapshot::outlives_the_window)
 }
 
+/// The session is looked at in the same step as the window is closed: what changes from then on
+/// reaches a [`Background`] that has closed it.
+fn close_window(
+    background: &mut Background,
+    session: &watch::Receiver<Option<PlayerSnapshot>>,
+    on_close: CloseAction,
+    has_tray: bool,
+) -> Vec<Step> {
+    let mut steps = background.step(Input::Player(goes_on(&session.borrow())));
+    steps.extend(background.step(Input::Close { on_close, has_tray }));
+    steps
+}
+
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
     let WindowEvent::CloseRequested { api, .. } = event else {
         return;
@@ -125,14 +144,14 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         return;
     };
     api.prevent_close();
-    // As it is now: the news of a change may not be in yet.
-    let player = goes_on(&player.snapshots().borrow());
+    let session = player.snapshots();
     let app = window.app_handle().clone();
     tauri::async_runtime::spawn(async move {
         let has_tray = tray::is_there().await;
-        hear(&app, Input::Player(player));
         let on_close = app.state::<AppState>().settings().downloads_on_close;
-        hear(&app, Input::Close { on_close, has_tray });
+        tell(&app, |background| {
+            close_window(background, &session, on_close, has_tray)
+        });
     });
 }
 
