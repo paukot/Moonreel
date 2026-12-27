@@ -257,7 +257,7 @@ CREATE TABLE downloads (
   not_before   INTEGER,                            -- when a retry is due
   downloaded   INTEGER NOT NULL DEFAULT 0,         -- the video in the job folder is whole
   temp_dir     TEXT    NOT NULL,                   -- where the job folder is, whatever is set later
-  target_path  TEXT    NOT NULL DEFAULT '',        -- '' until it is chosen
+  target_path  TEXT    NOT NULL DEFAULT '',        -- keeps {quality} until the finish; '' = not named yet
   order_index  INTEGER NOT NULL,
   created_at   INTEGER NOT NULL, updated_at INTEGER NOT NULL
 );

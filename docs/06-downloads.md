@@ -30,7 +30,7 @@ pub struct DownloadJob {
     pub retry_at: Option<i64>,         // a job in the queue that has to wait first
     pub downloaded: bool,              // the video in the job folder is whole; only the finish is left
     pub temp_dir: PathBuf,             // decided at enqueue; the job folder is inside it
-    pub target_path: PathBuf,          // final file, decided when the job finishes
+    pub target_path: PathBuf,          // final file, fixed at enqueue but for {quality}
     pub order: i64,                    // queue position
 }
 ```
@@ -368,7 +368,10 @@ Rules:
   collapse runs of whitespace, and cut the segment to 120 UTF-8 bytes without splitting a
   character. An empty segment becomes `_`.
 - The same sanitiser runs on every OS so a library moves between systems unchanged.
-- `target_path` is fixed at enqueue. Changing the template later affects new jobs only.
+- `target_path` is worked out from the template at enqueue, and changing the template later
+  affects new jobs only. The one token that is not known then, `{quality}`, stays in it as it is
+  until the job finishes. This build has no naming yet: its jobs have an empty `target_path`, and
+  get theirs from the template that is set when they finish.
 
 ## The offline library
 
