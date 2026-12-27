@@ -182,6 +182,7 @@ fn start(app: &mut App) -> tauri::Result<()> {
     state.start_history(history);
     let told = tauri::async_runtime::block_on(state.start_services(places, &overrides));
     app.manage(state);
+    lifecycle::end_on_signal(app.handle());
     report_the_connection(app.handle());
     tidy_the_catalog(app.handle().clone());
     let state = app.state::<AppState>();

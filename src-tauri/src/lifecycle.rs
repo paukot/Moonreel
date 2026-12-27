@@ -82,6 +82,44 @@ pub fn end_with_the_session(app: &AppHandle, player: &Player) {
     });
 }
 
+/// Registers for the signals by which a system asks the app to end, and gives the name of the
+/// first that comes. Without a handler each of them kills the process, and nothing is shut down.
+#[cfg(unix)]
+fn end_signal() -> std::io::Result<impl Future<Output = &'static str>> {
+    use tokio::signal::unix::{SignalKind, signal};
+    let mut terminate = signal(SignalKind::terminate())?;
+    let mut hang_up = signal(SignalKind::hangup())?;
+    let mut interrupt = signal(SignalKind::interrupt())?;
+    Ok(async move {
+        tokio::select! {
+            _ = terminate.recv() => "SIGTERM",
+            _ = hang_up.recv() => "SIGHUP",
+            _ = interrupt.recv() => "SIGINT",
+        }
+    })
+}
+
+/// Ends the app in order when the system asks it to. Call it once the state is there: the end
+/// closes what is in it.
+pub fn end_on_signal(app: &AppHandle) {
+    #[cfg(unix)]
+    {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            match end_signal() {
+                Ok(told) => {
+                    let name = told.await;
+                    tracing::info!(name, "the system asks the app to end");
+                    app.exit(0);
+                }
+                Err(error) => tracing::warn!(%error, "a signal would end the app at once"),
+            }
+        });
+    }
+    #[cfg(not(unix))]
+    let _ = app;
+}
+
 /// For a second start of the app.
 pub fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {

@@ -288,7 +288,8 @@ and stored as text.
   to tray mode), and persist the playback position and stop the in-window player or tell a
   controlled external player to quit → flush storage → kill remaining subprocess groups.
   Each step has at most 10 seconds. From the last one on no program can be started, so
-  nothing outlives the app. A crash or a kill of Moonreel skips all of it.
+  nothing outlives the app. SIGTERM, SIGHUP and SIGINT run all of it. A crash, SIGKILL or the
+  loss of the display server skips all of it.
   Launch-only players (VLC, Syncplay, custom command) are started detached and are not
   killed by it; Stop and a new play close them ([05](05-player.md#launch-only-back-ends-vlc-syncplay-custom)). Closing the window is not always a shutdown: with a controlled external player
   running the process stays alive without a window until the session ends
