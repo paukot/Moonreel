@@ -314,6 +314,14 @@ it.each([
   expect(document.activeElement).toBe(left());
 });
 
+it('keeps the Enter that writes a list to itself', async () => {
+  const { user } = await open('players');
+  await user.click(screen.getByRole('button', { name: 'Add argument' }));
+
+  // A refusal may move the focus to a button before the key is done with, which would press it.
+  expect(fireEvent.keyDown(screen.getByRole('textbox', { name: 'Argument 1' }), { key: 'Enter' })).toBe(false);
+});
+
 it('leaves the focus where it went when a list is refused later', async () => {
   let answer = () => {};
   const { user } = await open(

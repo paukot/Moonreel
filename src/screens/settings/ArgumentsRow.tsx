@@ -80,7 +80,11 @@ export function ArgumentsRow({
                   type(fields.map((other, at) => (at === index ? next : other)));
                 }}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.nativeEvent.isComposing) commit();
+                  if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+                  // The key stops here: a refusal may move the focus to a button, which it
+                  // would press.
+                  event.preventDefault();
+                  commit();
                 }}
                 autoComplete="off"
                 spellCheck={false}
