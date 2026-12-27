@@ -272,6 +272,9 @@ struct Session {
     volume: u8,
     muted: bool,
     speed: f64,
+    /// The volume and speed it began with. Only what was changed since is written back: the
+    /// settings may have been changed meanwhile.
+    began_with: (u8, f64),
     subtitles_visible: bool,
     subtitle_scale: f64,
     /// The episodes to play one after the other, the one on screen among them. Empty without
@@ -471,6 +474,7 @@ impl Session {
             volume: settings.volume,
             muted: false,
             speed: settings.speed,
+            began_with: (settings.volume, settings.speed),
             subtitles_visible: settings.subtitles,
             subtitle_scale: settings.subtitle_scale,
             range: Some(request.queue)
@@ -1833,10 +1837,11 @@ impl Stage {
         let settings = store.settings();
         // A player may go further in its own window than the settings do.
         let (volume, speed) = (session.volume.min(LOUDEST), in_range(session.speed));
-        if volume != settings.volume {
+        let (began_volume, began_speed) = session.began_with;
+        if volume != began_volume.min(LOUDEST) && volume != settings.volume {
             store.remember_volume(volume).await;
         }
-        if settings.remember_speed && speed != settings.speed {
+        if settings.remember_speed && speed != in_range(began_speed) && speed != settings.speed {
             store.remember_speed(speed).await;
         }
 
