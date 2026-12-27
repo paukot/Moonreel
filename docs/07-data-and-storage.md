@@ -672,10 +672,13 @@ The guard (`moonreel_storage::DeleteAll`):
 
    | Folder | What goes |
    |---|---|
-   | Data | The files whose name starts with `moonreel.db`; `secrets.json`; of a pack in `engine/packs` that has a readable `pack.json` or is still being made, its three files; in `tools`, a copy that has its `installed.json`, and a copy that was being made; in `logs`, the log files |
+   | Data | The files whose name starts with `moonreel.db`; of a pack in `engine/packs` that has a readable `pack.json` or is still being made, its three files; in `tools`, a copy that has its `installed.json`, and a copy that was being made; in `logs`, the log files, whose names start with `moonreel.log.` |
    | Cache | In `images`, the files named by the hash of an address; the sockets; `scratch` once empty |
    | Logs, where the system has a place of its own for them | The log files |
    | Sockets | The sockets that have the name of a player's, and then the folder if empty |
+
+`secrets.json` is left in such a folder, since nothing writes it yet. Whoever adds the writing
+gives the file a mark to know it by, and this rule then takes the file that has it.
 
 A file saved through a dialog must not lie in a folder that this empties: the library export
 and the diagnostics bundle are refused there (`app.export_in_own_folder`).

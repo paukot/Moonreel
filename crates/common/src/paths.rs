@@ -25,8 +25,14 @@ pub fn player_sockets_in(runtime: &Path) -> PathBuf {
 /// The database. What is beside it is named after it.
 pub const DATABASE_FILE: &str = "moonreel.db";
 
-/// What the name of every log file begins with.
+/// What the name of every log file begins with, before a dot and the date.
 pub const LOG_FILE_PREFIX: &str = "moonreel.log";
+
+/// Whether a name is one that a log file of Moonreel's has.
+pub fn is_log_file(name: &str) -> bool {
+    name.strip_prefix(LOG_FILE_PREFIX)
+        .is_some_and(|rest| rest.starts_with('.'))
+}
 
 /// What lies in a copy that Moonreel installed, `<data>/tools/<tool>/<version>/`: what was
 /// unpacked, and the record that is written only for a copy that works.

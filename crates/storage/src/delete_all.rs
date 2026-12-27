@@ -16,8 +16,7 @@ use std::path::{Path, PathBuf};
 
 use moonreel_common::pack::{BRIDGE, DESCRIPTION, PackInfo, SCRIPT, STAGING_PREFIX};
 use moonreel_common::paths::{
-    AppPaths, DATABASE_FILE, LOG_FILE_PREFIX, TOOL_PARTIAL, TOOL_RECORD, TOOL_STAGED,
-    is_player_socket,
+    AppPaths, DATABASE_FILE, TOOL_PARTIAL, TOOL_RECORD, TOOL_STAGED, is_log_file, is_player_socket,
 };
 use serde::{Deserialize, Serialize};
 
@@ -28,8 +27,6 @@ const MARKER: &str = "delete-all.pending";
 const WINDOW_STATE: &str = ".window-state.json";
 /// The last part of the folder of the players' sockets.
 const SOCKET_FOLDER: &str = "moonreel";
-/// Where secrets are kept on a system without a keychain.
-const SECRETS: &str = "secrets.json";
 
 /// Which folder of Moonreel's is looked through: each has names of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -221,7 +218,7 @@ impl DeleteAll<'_> {
         let paths = self.paths;
         for (path, name, kind) in inside(ground.real) {
             let is = |folder: &Path| folder == paths.data().join(&name);
-            if kind.is_file() && (name.starts_with(DATABASE_FILE) || name == SECRETS) {
+            if kind.is_file() && name.starts_with(DATABASE_FILE) {
                 ground.remove(path, plan);
             } else if !kind.is_dir() {
                 continue;
@@ -322,7 +319,7 @@ fn is_file(path: &Path) -> bool {
 
 fn plan_own_logs(ground: &Ground, folder: &Path, plan: &mut Plan) {
     for (path, name, kind) in inside(folder) {
-        if kind.is_file() && name.starts_with(LOG_FILE_PREFIX) {
+        if kind.is_file() && is_log_file(&name) {
             ground.remove(path, plan);
         }
     }

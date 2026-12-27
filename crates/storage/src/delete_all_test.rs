@@ -17,7 +17,7 @@ const ID: &str = "dev.moonreel.client";
 /// The names Moonreel gives in its data folder, so what goes from it also where it is shared.
 const PACK: &str = "engine/packs/1.0.0-1";
 const TOOL: &str = "tools/yt-dlp/2026.01.01";
-const DATA: [&str; 8] = [
+const DATA: [&str; 7] = [
     "moonreel.db",
     "moonreel.db-wal",
     "moonreel.db.bak-3",
@@ -25,7 +25,6 @@ const DATA: [&str; 8] = [
     "engine",
     "tools",
     "logs",
-    "secrets.json",
 ];
 
 /// A picture's place in the cache: the hash of its address, below its first two digits.
@@ -83,7 +82,6 @@ impl Computer {
             "moonreel.db-wal",
             "moonreel.db.bak-3",
             "moonreel.db.damaged-7",
-            "secrets.json",
             "logs/moonreel.log.2026-01-01",
         ] {
             self.file(&format!("{root}/{file}"));
@@ -269,6 +267,8 @@ fn inside_a_folder_that_is_shared_only_what_has_moonreels_shape_goes() {
         data("tools/other-tool/1.0/program"),
         data("tools/.partial/mine/new/file"),
         data("logs/other.log"),
+        data("logs/moonreel.logo.png"),
+        data("secrets.json"),
         format!("{cache}/images/holiday.jpg"),
         format!("{cache}/images/ab/holiday.jpg"),
         format!("{cache}/images/cd/ab{}", "0".repeat(62)),
@@ -383,6 +383,8 @@ mod links {
         computer.file(&format!("drive/{picture}"));
         fs::create_dir_all(computer.at("drive/scratch")).unwrap();
         let mine = [
+            "drive/secrets.json",
+            "drive/logs/moonreel.logo.png",
             "drive/holiday.jpg",
             "drive/other-app/settings",
             "drive/images/holiday.jpg",
