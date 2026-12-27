@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Stands in for yt-dlp and for ffmpeg in tests/worker_test.rs, by the name it is started with
-//! (docs/15-testing.md, Downloads). It leaves the files that the real ones leave. The last part
+//! Stands in for yt-dlp, ffmpeg, ffprobe and curl in tests/worker_test.rs, by the name it is
+//! started with (docs/15-testing.md, Downloads). It leaves the files that the real ones leave. The last part
 //! of an address says what becomes of the download, since a tool gets no variables from a test.
 //! Every start is written down in `$HOME/calls.log`.
 
@@ -12,14 +12,14 @@ use std::process::{Command, Stdio, exit};
 use std::thread::park;
 
 const PACKET: usize = 188;
-const PACKETS: usize = 20;
+/// So that ten fragments are as large as the smallest episode that is believed.
+const PACKETS: usize = 600;
 const FRAGMENTS: usize = 10;
 
 fn main() -> io::Result<()> {
     let mut args = std::env::args();
     let program = args.next().unwrap_or_default();
     let args: Vec<_> = args.collect();
-    let is_ffmpeg = Path::new(&program).ends_with("ffmpeg");
     match args.first().map(String::as_str) {
         Some("--version") => return say("2026.12.12"),
         Some("-version") => return say("ffmpeg version n9.1 Copyright (c) the FFmpeg developers"),
@@ -29,11 +29,43 @@ fn main() -> io::Result<()> {
         }
         _ => {}
     }
-    write_down(if is_ffmpeg { "ffmpeg" } else { "yt-dlp" }, &args)?;
-    if is_ffmpeg {
-        ffmpeg(&args)
-    } else {
-        ytdlp(&args)
+    let name = Path::new(&program).file_name().unwrap_or_default();
+    let name = name.to_string_lossy();
+    write_down(&name, &args)?;
+    match name.as_ref() {
+        "ffmpeg" => ffmpeg(&args),
+        "ffprobe" => ffprobe(&args),
+        "curl" => curl(&args),
+        _ => ytdlp(&args),
+    }
+}
+
+/// A whole episode of 24 minutes, unless the test has written down in `$HOME/probe.json` what to
+/// say.
+fn ffprobe(args: &[String]) -> io::Result<()> {
+    let home = home();
+    if args.iter().any(|arg| arg == "packet=pts_time") {
+        return say(if fs::exists(Path::new(&home).join("cut-off"))? {
+            "{}"
+        } else {
+            r#"{"packets":[{"pts_time":"1300.0"}]}"#
+        });
+    }
+    if let Ok(report) = fs::read_to_string(Path::new(&home).join("probe.json")) {
+        return say(&report);
+    }
+    say(
+        r#"{"streams":[{"codec_type":"video"},{"codec_type":"audio"}],
+            "format":{"format_name":"mov,mp4,m4a","duration":"1440.0"}}"#,
+    )
+}
+
+fn curl(args: &[String]) -> io::Result<()> {
+    let address = args.last().map(String::as_str).unwrap_or_default();
+    match address.rsplit('/').next().unwrap_or_default() {
+        "gone" => exit(22),
+        "page" => say("<!DOCTYPE html><html></html>"),
+        _ => say("WEBVTT\n\n00:01.000 --> 00:02.000\nHello"),
     }
 }
 
@@ -195,6 +227,13 @@ fn ffmpeg(args: &[String]) -> io::Result<()> {
         exit(2);
     };
     let mut out = File::create(target)?;
+    if args.iter().any(|arg| arg == "mov_text") {
+        if fs::exists(Path::new(&home()).join("no-embedding"))? {
+            exit(1);
+        }
+        out.write_all(&fs::read(source)?)?;
+        return out.write_all(b"SUBS");
+    }
     out.write_all(b"MP4")?;
     if let Some(name) = source.strip_prefix("file:") {
         if fs::exists(Path::new(&home()).join("hold-remux"))? {

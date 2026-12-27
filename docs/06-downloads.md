@@ -25,12 +25,14 @@ pub struct DownloadJob {
     pub fragments_done: Option<u32>, pub fragments_total: Option<u32>,
     pub speed_bps: Option<u64>, pub eta_seconds: Option<u64>,
     pub quality_actual: Option<String>,
+    pub subtitle_warning: Option<SubtitleWarning>, // FetchFailed | KeptBeside
     pub attempts: u32,
     pub error: Option<CommandError>,
     pub retry_at: Option<i64>,         // a job in the queue that has to wait first
     pub downloaded: bool,              // the video in the job folder is whole; only the finish is left
     pub temp_dir: PathBuf,             // decided at enqueue; the job folder is inside it
     pub target_path: PathBuf,          // final file, fixed at enqueue but for {quality}
+    pub placing: Option<Placing>,      // set just before the target folder is touched
     pub order: i64,                    // queue position
 }
 ```
@@ -60,10 +62,10 @@ pub struct DownloadJob {
 | `Queued` | Waiting for a slot, or after a failure for the time of the next try | yes | stays; the wait goes on, for at most 10 min |
 | `Resolving` | Asking the engine for links | yes | → `Queued` |
 | `Downloading` | A tool process is running | yes | → `Queued` (part files are kept) |
-| `Finishing` | Subtitles, mux, move | yes | → `Queued`, and from there straight back to `Finishing` if the video is still in the job folder; the finishing step is repeatable |
+| `Finishing` | Check, mux, move | yes | → `Queued`, and from there straight back to `Finishing` if the video is still in the job folder; the finishing step is repeatable |
 | `Paused` | Stopped by the user, this job alone. A queue-wide pause puts jobs back to `Queued` | yes | stays |
 | `Failed` | Gave up; `error` says why | yes | stays |
-| `Completed` | File is in place and indexed | yes | stays; the row leaves the queue view after the session, the file stays in the library |
+| `Completed` | File is in place and indexed | yes | the row is deleted: it leaves the queue view after the session, and the file stays in the library |
 | `Cancelled` | Removed by the user. The row stays until the tool has ended and the files are deleted | until then | files and row are deleted |
 
 ### The queue
@@ -86,9 +88,12 @@ pub struct DownloadJob {
   pauses with the `storage.*` error as its reason. When the jobs cannot even be read, every
   command of the queue answers with that error, never with an empty queue, and the next one
   tries again. No event tells of the queue before they could be read.
-- A job is a duplicate if a non-cancelled job or an indexed file exists for the same
-  show, episode and mode. Enqueuing a duplicate is refused per item with
-  `downloads.duplicate`; a batch reports how many were skipped.
+- A job is a duplicate if a job that is neither cancelled nor completed, or an indexed file that is
+  there, exists for the same show, episode and mode. A file that is gone does not count, nor does one
+  that was kept although it is too short ([Finish](#6-finish)): that one stays until the new
+  one takes its place. Enqueuing a duplicate is refused per item with
+  `downloads.duplicate`; a batch reports how many were skipped. A file that a job has just placed
+  itself, and that is not indexed yet, never counts against that job.
 - A job always has an AniList ID. The page asks `catalog_identify` first for a show without
   one ([08](08-metadata-and-trackers.md)).
 - When a wrong match is corrected, the jobs of the show move with it and get the new title. If
@@ -96,7 +101,7 @@ pub struct DownloadJob {
   cancelled.
 - When the address of a show turns out to be another show's and the ID stays, what came from it is
   no good: for jobs that did not go along to another ID, and after "Wrong show?" with another source
-  result, or "Match to AniList" with a show that had another address
+  result, or when an address is given to an AniList entry that had another one
   ([08](08-metadata-and-trackers.md)). Whoever picks another address there has said that the show
   was wrong. That holds for a result with the same title too: from another search it can be
   another show, and to keep a wrong file is worse than to load a right one again.
@@ -104,7 +109,8 @@ pub struct DownloadJob {
   dub: their files are deleted and they go back to `Queued`, a `Failed` one too. A `Paused` one
   stays paused, and a `Completed` one keeps its file. When it was a resolve that found out, a job
   that is just `Resolving` goes on, because it sees for itself that its links are wrong
-  ([Resolve](#2-resolve)).
+  ([Resolve](#2-resolve)). Where an address comes to an entry together with the jobs of the show it
+  was taken from, only the jobs that the entry had before start over.
 
 ## Running a job
 
@@ -115,19 +121,33 @@ pub struct DownloadJob {
   missing is looked for again at each start of a job, and one that could not be started at the
   next: it may have been installed since. The oldest
   versions are yt-dlp 2024.01.01 and ffmpeg 5.0.
-- **Disk space:** free space on the target volume must be at least
-  `downloads.min_free_space` (default 2 GB) plus an estimate for this job (height-based:
-  360p 120 MB, 480p 180 MB, 720p 320 MB, 1080p 600 MB per 24 minutes, scaled by AniList's
-  episode duration). If not, the whole queue pauses with `downloads.disk_full`.
-- **Folder:** create the show folder. If the final file already exists and is not in the
-  index, do not overwrite: fail with `downloads.file_exists` and offer "Add to library" or
-  "Replace".
+- **Disk space:** the volume of the temporary folder must have at least
+  `downloads.min_free_space` (default 2 GB of 10⁹ bytes) free, plus what this job and those that
+  run still lack. The target volume needs the floor and this job. How large an episode is, nobody
+  knows before: 360p 120 MB, 480p 180 MB, 720p 320 MB, 1080p and "best" 600 MB per 24 minutes, scaled
+  by the length of the episode. If there is less, the whole queue pauses with
+  `downloads.disk_full`. A system that does not say how much is free stops nothing.
+- **Folder:** if something Moonreel does not know has the name of the final file, it is not
+  overwritten: the job fails with `downloads.file_exists` before anything is loaded. The user may
+  take that file for the episode ("Add to library": it is checked like a download and not
+  touched) or have it replaced ("Replace": it goes to the trash, and is overwritten where there is
+  none).
 
 ### 2. Resolve
 
 `engine.resolve` for the job's show, episode and mode, then the quality rule from
 [04](04-engine-ani-cli.md#choosing-a-link). Record `quality_actual`. Links are never
 stored; every start and every resume resolves again.
+
+**Subtitles** are fetched here, while the link is fresh, so that the finish needs neither the engine
+nor a network. If the link has a subtitle URL and handling is not `None`, the engine's curl fetches
+it with the script's user agent (reported by the engine,
+[04](04-engine-ani-cli.md#output-protocol-bridge-protocol-1); omitted if unknown), the link's referer
+and origin, over HTTP and HTTPS only, within 20 seconds and up to 5 MB. ffmpeg makes an empty
+track of an error page and ends well, so the text is looked at first: WebVTT, SubRip and ASS
+with at least one line are taken, and lie in the job folder as `subs.<vtt|srt|ass>`. A failed
+fetch is not fatal: the job goes on without subtitles, and its row says so
+(`subtitle_warning = fetch_failed`).
 
 A resolve can reveal that the address was another show's ([08](08-metadata-and-trackers.md)). The
 job then goes along to that show, or stays with its own when it was meant for it. In the second
@@ -311,7 +331,13 @@ retried, because trying again without a change cannot help:
 - `engine.no_pack`, `engine.pack_invalid`, `engine.runtime_missing`, `engine.dependency_missing`:
   the engine cannot run;
 - `downloads.disk_full`, `downloads.tool_missing`, `downloads.file_exists`,
-  `downloads.permission_denied`, `downloads.proxy_unsupported`, `app.internal`.
+  `downloads.permission_denied`, `downloads.proxy_unsupported`, `downloads.output_invalid`,
+  `app.internal`.
+
+A video that fails the check of the finish is loaded once more from the start, at once and without
+counting as a retry: the tool would take the same file for finished otherwise. The second time the
+job fails with `downloads.output_invalid`. Retry after `downloads.permission_denied` takes the folders
+that are set by then.
 
 A full disk pauses the whole queue and blames no job: the one that met it goes back to `Queued`
 and goes on when the queue does. If three different jobs fail in a row with engine errors, the
@@ -323,25 +349,49 @@ the banner.
 
 ### 6. Finish
 
-1. **Subtitles**, if the chosen link has a subtitle URL and handling is not `None`:
-   fetch it with the engine's curl binary, with the script's user agent (reported by the
-   engine, [04](04-engine-ani-cli.md#output-protocol-bridge-protocol-1); omitted if
-   unknown), the link's referer and origin, and a 20-second limit, to `<job folder>/subs.vtt`. A failed fetch is not fatal; the job
-   completes, its file is indexed with `subtitles = 'none'`
-   ([07](07-data-and-storage.md#schema-version-1)), and the row shows a warning badge ("Subtitles
-   could not be fetched").
-   - `Embed` (default): ani-cli's command,
-     `ffmpeg -y -loglevel error -i video.mp4 -i subs.vtt -map 0 -map -0:s -map 1 -c copy -c:s mov_text subbed.mp4`,
-     then replace `video.mp4`. If muxing fails, fall back to `Sidecar`.
-   - `Sidecar`: keep the file as `<final name>.en.vtt` next to the video.
-2. **Verify:** the output exists and is larger than 1 MB; `ffprobe` (if present) reports a
-   video stream and a duration within 10 % of the expected one when that is known. A
-   failed check fails the job with `downloads.output_invalid` and keeps the file in the
-   job folder for inspection.
-3. **Move** `video.mp4` (and the sidecar) to `target_path`; delete the job folder.
-4. **Index** the file ([07](07-data-and-storage.md)) and emit `moonreel://library/changed`.
-5. **Notify** if `notifications.download_finished` is on: one OS notification per
+It takes no slot, asks nobody, and can be repeated after a crash at any point. Pause, cancel, a
+start-over and the end of the app stop it like a download.
+
+1. **Check** the video. It is larger than 1 MB. If `ffprobe` lies beside the ffmpeg in use, it also
+   has to be an MP4 file with a picture, sound and a length, and to have something near its end:
+   what the head of a file says stays when the rest is cut off. Then the length:
+   - where AniSkip has said how long this very episode is ([05](05-player.md)), at least 90 % of it;
+   - else at least half of what AniList gives for the show. A first episode is often longer and
+     a special shorter, so this only finds what is badly cut.
+
+   Longer is never wrong. A video that is only too short says so with `found_s` and `expected_s`, and
+   the user may keep it ([Keep anyway]). It is then marked as possibly incomplete for as long as it is
+   in the library, and a new download of the episode takes its place.
+2. **Subtitles**, if there are any in the job folder:
+   - `Embed` (default):
+     `ffmpeg … -i video.mp4 -f <kind> -i subs.<kind> -map 0 -map -0:s -map 1 -c copy -c:s mov_text -metadata:s:s:0 language=eng unfinished.mp4`,
+     which takes the place of `video.mp4` when it passes the check too. If not, they stay beside the
+     video, and the row says so (`subtitle_warning = kept_beside`).
+   - `Sidecar`: `<final name>.en.<vtt|srt|ass>` beside the video, or `.en.2.` and so on where a
+     file of the user has that name.
+3. **Ask the queue**, which alone knows whether the job is still wanted. It stores what is about to
+   be placed (`placing`: size and subtitles) and only then says yes.
+4. **Move** the sidecar, then the video, to `target_path`. On another volume it is copied as
+   `.moonreel-<id>.part` in the target folder, checked for its size and then renamed, and the
+   video in the job folder is deleted. A name that somebody took in the meantime is
+   `downloads.file_exists`.
+
+   So after a crash a file with the name and size of `placing` is known to be Moonreel's when the
+   video is gone from the job folder. While it is still there, a file that was to be replaced may be
+   the old one, for the same episode can come out at the same size: the finish then places the video
+   anew.
+5. **Index** the file and complete the job in one transaction
+   ([07](07-data-and-storage.md#schema-version-1)), emit `moonreel://library/changed`, and delete the job
+   folder last.
+6. **Notify** if `notifications.download_finished` is on: one OS notification per
    finished batch, not per episode.
+
+A job that is cancelled or started over in the moment its file is placed takes the file back, by
+`placing` and only when the video has left the job folder. A crash between the last two steps of a
+copy to another volume can therefore leave a file behind, but never costs the user one.
+
+A job folder without a job is deleted at the start only when it has the name, the lock and the
+record of one, no program holds the lock, and nothing was written for 30 days.
 
 ## Naming
 
@@ -358,24 +408,35 @@ ani-cli's file name (`<title> Episode <n>.mp4`) inside a per-show folder.
 | `{episode}` | Episode number as text (`7`, `12.5`) |
 | `{episode:02}`, `{episode:03}` | Integer part zero-padded; a fractional part is kept (`07`, `12.5`) |
 | `{mode}` | `sub` or `dub` |
-| `{quality}` | Actual quality (`1080p`) |
-| `{year}` | Start year from AniList, or empty |
+| `{quality}` | Actual quality (`1080p`), or empty when the source does not say |
+| `{year}` | Start year from AniList, or empty. A pair of brackets around nothing goes with it |
 | `{anilist_id}` | The ID |
 
 Rules:
 
-- The template must end in `.mp4` and contain `{episode}` in some form; the settings
-  field validates this and shows a live example.
-- Each path segment is sanitised after substitution: replace `<>:"/\|?*` and control
-  characters with `_` (ani-cli's set), trim trailing dots and spaces, replace Windows
-  reserved names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`9`, `LPT1`–`9`) by appending `_`,
-  collapse runs of whitespace, and cut the segment to 120 UTF-8 bytes without splitting a
-  character. An empty segment becomes `_`.
-- The same sanitiser runs on every OS so a library moves between systems unchanged.
-- `target_path` is worked out from the template at enqueue, and changing the template later
-  affects new jobs only. The one token that is not known then, `{quality}`, stays in it as it is
-  until the job finishes. This build has no naming yet: its jobs have an empty `target_path`, and
-  get theirs from the template that is set when they finish.
+- The template ends in `.mp4`, contains `{episode}` in some form, knows no other tokens, has at most
+  five segments, none of them empty, `.` or `..`, no `\` and no `/` at its beginning. A template that
+  breaks a rule is refused.
+- Each value is cleaned before it is put in, so a title that holds `{episode}` or `/` does nothing.
+  Cleaning: Unicode NFC; `<>:"/\|?*` and control characters become `_` (ani-cli's set);
+  marks that cannot be seen go, except the joiners that emoji and some scripts need; runs of
+  whitespace become one space; spaces at both ends and dots at the end go; a dot at the beginning,
+  which would hide the file, becomes `_`.
+- Windows reserved names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`9`, `LPT1`–`9`, also with `¹²³` and before
+  an ending such as `.txt`) get a `_`. An empty segment becomes `_`.
+- A segment has at most 120 UTF-8 bytes, and the name of a file 96 before its ending, so that additions
+  and the ending of a subtitle file fit. Only the title gets shorter, never within a character with
+  its marks; episode, mode, quality, ID and ending stay.
+- The same rules hold on every OS so a library moves between systems unchanged. For the same reason
+  two names count as one when they differ only in capitals or in Unicode form.
+- **Two episodes with one name.** When another job or an indexed file has the path, the file gets an
+  addition before `.mp4`: ` (dub)` or ` (sub)` against the other version of the show, ` [<AniList ID>]`
+  against another show, both where both are needed. The folder is shared.
+- `target_path` is worked out from the template at enqueue, and changing the template or the folder
+  later affects new jobs only. The one token that is not known then, `{quality}`, stays in it as it is
+  until the job finishes. A job whose video was dropped, because it failed the check or came from
+  another address, is named anew like a new one: the next video can have another quality. Not one that is to replace a
+  file: that word of the user holds for the file with this name and for no other.
 
 ## The offline library
 
@@ -389,10 +450,15 @@ quality, subtitle state, added time).
   file manager, delete.
 - **Rescan** (`downloads_rescan`, also at startup, at most once a day unless asked): for
   each indexed row check the file exists. Missing files are marked `missing`, not
-  removed, so a detached drive does not wipe the index; a "Clean up missing" action
-  removes them.
-- **Delete** moves the file to the OS trash where the platform supports it, otherwise
-  deletes it, after a confirmation.
+  removed, so a detached drive does not wipe the index, and the mark goes when the file is back. A
+  size that has changed is stored. "Clean up missing" (`downloads_clean_missing`) looks for the marked
+  ones once more and forgets those that are still gone.
+- **Delete** moves the file and its subtitle file to the OS trash, after a confirmation. It is never
+  deleted for good unasked: where there is no trash, or it does not take the file, the answer is
+  `downloads.trash_unavailable`, and the page asks again. Only Linux has the trash so far, through the
+  desktop's own library. A file that is gone is just removed from the list.
+- **Reveal** asks the file manager over D-Bus (`org.freedesktop.FileManager1`) to show the file. Where
+  none answers, and on other systems, the folder is opened.
 - Files the user drops into the folder by hand are not imported in 1.0.
 
 ## Enqueueing from the UI
@@ -406,7 +472,8 @@ The "Download" dialog on a show page ([02](02-screens-and-flows.md#download-dial
 | Quality | Best; 1080p; 720p; 480p; 360p; worst (default from `downloads.quality`) |
 | Subtitles | Embed; separate file; none |
 
-A batch larger than 50 episodes asks for confirmation and states the estimated size.
+A batch larger than 50 episodes asks for confirmation and states the estimated size
+(`downloads_estimate`, by the same rule as [Before starting](#1-before-starting)).
 
 ## Closing the window with downloads running
 
@@ -425,14 +492,16 @@ default on), using the same OS mechanisms as the player.
 
 | Code | Cause | Retried automatically |
 |---|---|---|
-| `downloads.tool_missing` (param `tool`) | ffmpeg not found, or neither tool found | no |
-| `downloads.disk_full` | Below the free-space floor, or a write failed with "no space" | no; queue pauses |
-| `downloads.file_exists` | Target path occupied by an unknown file | no |
+| `downloads.tool_missing` (param `tool`, and from `downloads_estimate` the command that installs it, where known: `command`, `family`) | ffmpeg not found, or neither tool found | no |
+| `downloads.disk_full` (params `free`, `needed`, in bytes, where known) | Below the free-space floor, or a write failed with "no space" | no; queue pauses |
+| `downloads.file_exists` (param `path`) | Target path occupied by an unknown file | no |
 | `downloads.duplicate` | Already queued or downloaded | no |
 | `downloads.tool_failed` (params `tool`, `exit_code`) | Tool exited non-zero | yes |
 | `downloads.stalled` | No progress for 120 s: neither bytes nor fragments nor time grew, whether or not lines still come | yes (process is killed first) |
-| `downloads.output_invalid` | Verification failed | yes, once |
-| `downloads.permission_denied` | Cannot write to the folder | no |
+| `downloads.output_invalid` (params `found_s`, `expected_s`, only when it is just too short) | The check of the finish failed | started over once |
+| `downloads.permission_denied` (param `path`) | Cannot write to the folder | no |
+| `downloads.trash_unavailable` | Delete: there is no trash for the file, or it does not take it | |
+| `downloads.file_missing` | Reveal: the file is gone. It is marked as missing | |
 | `downloads.proxy_unsupported` | The job needs ffmpeg, which cannot use the proxy in force | no |
 | `downloads.pause_restarts` | Informational | |
 | any `engine.*` | From resolve | per the list above |

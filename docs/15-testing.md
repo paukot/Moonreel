@@ -108,6 +108,9 @@ including the subtitle preference and the fallback flag.
   replies, and can misbehave (never create the socket, close mid-session, send malformed
   JSON, reply out of order). Covers property observation, the load sequence, list-valued
   options sent as arrays, key-binding messages, and degradation to launch-only.
+- **Downloaded episodes** in a session: they play with an engine that reaches nothing, from one to
+  the next; a missing, returned and broken file; the version is never switched. What is on the disk is
+  looked up in a temporary folder.
 - **Argument builders** for mpv, IINA, VLC, Syncplay and the custom command, as tables
   from `StreamLink` to argument vectors, including URLs with spaces, quotes, `%`, `:` and
   `,`; dropped empty placeholders; no shell involved.
@@ -118,13 +121,15 @@ including the subtitle preference and the fallback flag.
   transparency, resize and fullscreen are manual (release checklist), per OS.
 - **Real mpv** (optional job, where mpv is installed on the runner): start external mpv
   with `--vo=null --ao=null`, play the generated clip over the real socket, then a stream that
-  breaks off halfway. Until there is such a job, by hand:
+  breaks off halfway, then a downloaded file whose folder also holds the subtitles of another
+  episode, then one between two others, once with mpv's own `autoload.lua` (looked for in
+  `/usr/share/mpv/scripts`) and once with `autocreate-playlist`. Until there is such a job, by hand:
   `cargo nextest run -p moonreel-player --all-features --run-ignored only`.
 
 ## Downloads
 
 - **Fake tools:** one helper binary (`crates/downloads/src/bin/fake-download-tool.rs`, built only
-  with the feature `fake-tools`) that runs under the names `yt-dlp` and `ffmpeg`, parses the
+  with the feature `fake-tools`) that runs under the names `yt-dlp`, `ffmpeg`, `ffprobe` and `curl`, parses the
   arguments Moonreel sends, prints progress lines and leaves the files the real ones leave. The
   last part of the address is the scenario, since a tool gets no variables from a test. For
   yt-dlp: `ok`, `half` (stays there, with a child of its own), `silent`, `forbidden`, `full`,
@@ -133,7 +138,8 @@ including the subtitle preference and the fallback flag.
 - **Real tools**, by hand, against a server on this computer and a generated video:
   `cargo nextest run -p moonreel-downloads --all-features --run-ignored only`. It stops and
   resumes both tools and checks that the result is whole, also with an encrypted stream, a
-  segment that is missing and a stream that has become shorter.
+  segment that is missing and a stream that has become shorter. It also puts each kind of
+  subtitles into a file and looks for them with ffprobe.
 - **State machine:** every transition in [06](06-downloads.md#states), restart recovery
   from each persisted state, parallel limit, reorder, queue-wide pause, duplicate
   refusal, automatic retries and the codes that must not retry, the three-in-a-row rule.
@@ -143,7 +149,7 @@ including the subtitle preference and the fallback flag.
   a UTF-8 character, is never empty, never equals a Windows reserved name, and is the
   same on every OS).
 - **Finish step:** subtitle embed, fall back to sidecar, verification failure keeps the
-  file, repeatable after a simulated crash.
+  file, repeatable after a simulated crash, and that a playback session finds what was put away.
 - **Disk-space check** against a fake free-space provider.
 
 ## Storage

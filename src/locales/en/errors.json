@@ -39,6 +39,10 @@
     "load_failed": { "title": "Could not load", "body": "The stream could not be loaded." },
     "stream_failed": { "title": "Stream stopped", "body": "The stream stopped. Your position is saved." },
     "file_missing": { "title": "File gone", "body": "The downloaded file is gone." },
+    "file_failed": {
+      "title": "File does not play",
+      "body": "The downloaded file could not be played to its end. It may be damaged."
+    },
     "ipc_lost": {
       "title": "Player connection lost",
       "body": "Lost the connection to the player. Controls are unavailable for this episode."
@@ -49,8 +53,10 @@
     "tool_missing": { "title": "Tool needed", "body": "{{tool}} is needed for downloads." },
     "disk_full": {
       "title": "Not enough space",
-      "body": "Not enough free space ({{free}} free, {{needed}} needed). Downloads are paused."
+      "body": "There is not enough free space. Downloads are paused."
     },
+    "file_missing": { "title": "File gone", "body": "The downloaded file is gone." },
+    "trash_unavailable": { "title": "No trash", "body": "This file cannot be put in the trash." },
     "file_exists": { "title": "File already there", "body": "A file with this name already exists." },
     "duplicate": { "title": "Already there", "body": "Already downloaded or in the queue." },
     "permission_denied": { "title": "Folder not writable", "body": "Moonreel cannot write to this folder." },
@@ -60,7 +66,7 @@
     },
     "tool_failed": { "title": "Download stopped", "body": "The download stopped unexpectedly." },
     "stalled": { "title": "Download stalled", "body": "The download stopped making progress." },
-    "output_invalid": { "title": "File looks broken", "body": "The downloaded file looks broken." },
+    "output_invalid": { "title": "Episode not whole", "body": "This episode was not downloaded properly." },
     "pause_restarts": { "title": "Pausing starts over", "body": "This download starts over when resumed." },
     "batch_too_large": {
       "title": "Large download",

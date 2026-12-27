@@ -7,6 +7,7 @@ use moonreel_common::ids::StreamLink;
 use moonreel_tools::process::Arg;
 
 use crate::parts::VIDEO;
+use crate::subtitles::Kind;
 
 /// What is being written. It becomes the video once ffmpeg has ended well.
 pub(crate) const UNFINISHED: &str = "unfinished.mp4";
@@ -64,6 +65,37 @@ pub fn remux_args() -> Vec<Arg> {
         "-ignore_unknown",
         "-c",
         "copy",
+        "-y",
+        UNFINISHED,
+    ];
+    COMMON.into_iter().chain(work).map(Arg::plain).collect()
+}
+
+/// Puts the subtitles of the job folder into the video. The kind is said and not guessed: a
+/// playlist would make ffmpeg open other files.
+pub(crate) fn embed_args(kind: Kind) -> Vec<Arg> {
+    let subtitles = kind.file();
+    let work = [
+        "-i",
+        VIDEO,
+        "-f",
+        kind.format(),
+        "-i",
+        &subtitles,
+        "-map",
+        "0",
+        "-map",
+        "-0:s",
+        "-map",
+        "1",
+        "-dn",
+        "-ignore_unknown",
+        "-c",
+        "copy",
+        "-c:s",
+        "mov_text",
+        "-metadata:s:s:0",
+        "language=eng",
         "-y",
         UNFINISHED,
     ];

@@ -29,12 +29,13 @@ Paths come from Tauri's path API with the bundle identifier `dev.moonreel.app`
   downloads-tmp/              only if the user points the temp folder here
 ```
 
-Nothing is written outside these folders and the download folder, with five exceptions:
+Nothing is written outside these folders and the download folder, with six exceptions:
 
 - the window-state file of `tauri-plugin-window-state` ([19](19-stack.md#rust)), which
   the plugin keeps in the app's own config folder as `.window-state.json`
   (`~/.config/dev.moonreel.app/` on Linux). "Delete all" has to include it;
 - files saved through an OS dialog the user confirmed (library export, diagnostics);
+- the trash of the system, when the user deletes or replaces a downloaded file;
 - the control socket for external players on Linux and BSD, in
   `$XDG_RUNTIME_DIR/moonreel/` (on macOS it sits in the cache folder, and Windows uses a
   named pipe; [05](05-player.md#starting));
@@ -258,6 +259,11 @@ CREATE TABLE downloads (
   downloaded   INTEGER NOT NULL DEFAULT 0,         -- the video in the job folder is whole
   temp_dir     TEXT    NOT NULL,                   -- where the job folder is, whatever is set later
   target_path  TEXT    NOT NULL DEFAULT '',        -- keeps {quality} until the finish; '' = not named yet
+  placing      TEXT,                               -- JSON: {size_bytes, subtitles, sidecar, incomplete}; set once the target folder may be touched
+  subtitle_warning TEXT,                           -- 'fetch_failed' | 'kept_beside'
+  was_invalid  INTEGER NOT NULL DEFAULT 0,         -- failed the check of the finish once
+  keeps_anyway INTEGER NOT NULL DEFAULT 0,         -- the user keeps a file that is too short
+  conflict     TEXT,                               -- 'adopt' | 'replace': the user's word on a taken name
   order_index  INTEGER NOT NULL,
   created_at   INTEGER NOT NULL, updated_at INTEGER NOT NULL
 );
@@ -266,12 +272,15 @@ CREATE INDEX downloads_state ON downloads(state, order_index);
 CREATE TABLE download_files (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   anilist_id   INTEGER NOT NULL,
+  title        TEXT    NOT NULL,                   -- for a show AniList has not described
   episode      TEXT    NOT NULL, episode_sort REAL NOT NULL,
   mode         TEXT    NOT NULL,
   path         TEXT    NOT NULL UNIQUE,
   size_bytes   INTEGER NOT NULL,
   quality      TEXT,
   subtitles    TEXT    NOT NULL,                   -- 'embedded' | 'sidecar' | 'none'
+  sidecar      TEXT,                               -- name of the subtitle file beside the video
+  found_seconds REAL, expected_seconds REAL,       -- set: kept although it is too short
   missing      INTEGER NOT NULL DEFAULT 0,
   added_at     INTEGER NOT NULL,
   UNIQUE (anilist_id, episode, mode)
@@ -401,6 +410,7 @@ CREATE TABLE settings (
   | `library_entries` | The status of the newest `updated_at`, but `completed` or `dropped` under the new ID survives a `watching` from the old one; the higher progress and rewatch count; the earlier start date; both notes; anything else from the newest that has it. Counts as a local change |
   | `continue_hidden` | The later time |
   | `downloads` | Every job moves. Of two for the same episode and version the queue then cancels the one that is less far along ([06](06-downloads.md#the-queue)) |
+  | `download_files` | The file that is there, else the newer row. No file is renamed or deleted |
 
   Whether the show is completed is judged again by the new ID's episodes, also when only the
   old ID had an entry. One that was completed when it reached the old show's last episode goes

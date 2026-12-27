@@ -9,7 +9,8 @@ use moonreel_common::ids::{
 };
 use moonreel_storage::settings::SubtitleHandling;
 use moonreel_storage::{
-    CachedImage, Database, LibraryStatus, NewDownload, Picture, Position, Relation, ShowData,
+    CachedImage, Database, FileSubtitles, LibraryStatus, NewDownload, NewFile, Picture, Position,
+    Relation, ShowData,
 };
 use tempfile::TempDir;
 
@@ -152,8 +153,9 @@ async fn anilist_replaces_a_stub_and_a_later_search_leaves_it() {
 #[tokio::test]
 async fn old_rows_go_except_stubs_and_shows_of_the_user() {
     let (_folder, database) = database().await;
-    let [old, watched, fresh, stub, listed, downloading] = [1, 2, 3, 4, 5, 6].map(AnilistId);
-    for id in [old, watched, listed, downloading] {
+    let [old, watched, fresh, stub, listed, downloading, downloaded] =
+        [1, 2, 3, 4, 5, 6, 7].map(AnilistId);
+    for id in [old, watched, listed, downloading, downloaded] {
         database.put_show(&show(id), 100).await.unwrap();
     }
     database.put_show(&show(fresh), 900).await.unwrap();
@@ -183,21 +185,37 @@ async fn old_rows_go_except_stubs_and_shows_of_the_user() {
         .await
         .unwrap();
 
-    let queued = NewDownload {
-        anilist_id: downloading,
+    let queued = |anilist_id| NewDownload {
+        anilist_id,
         title: "Show".into(),
         episode: EpisodeNumber("1".into()),
         mode: Mode::Sub,
         quality: QualityPref::Best,
         subtitles: SubtitleHandling::Embed,
         temp_dir: "/t".into(),
+        target_path: String::new(),
     };
-    database.add_downloads(&[queued], 50).await.unwrap();
+    let jobs = [queued(downloading), queued(downloaded)];
+    let job = database.add_downloads(&jobs, 50).await.unwrap().remove(1);
+    let file = NewFile {
+        anilist_id: downloaded,
+        title: "Show".into(),
+        episode: EpisodeNumber("1".into()),
+        mode: Mode::Sub,
+        path: "/v/1.mp4".into(),
+        size_bytes: 1,
+        quality: None,
+        subtitles: FileSubtitles::None,
+        sidecar: None,
+        incomplete: None,
+    };
+    database.complete_download(&job, &file, 50).await.unwrap();
+    database.delete_download(job.id).await.unwrap();
 
     assert_eq!(database.prune_shows(500).await.unwrap(), 1);
 
     assert_eq!(database.show(old).await.unwrap(), None);
-    for id in [watched, fresh, listed, downloading] {
+    for id in [watched, fresh, listed, downloading, downloaded] {
         assert!(database.show(id).await.unwrap().is_some(), "{id:?}");
     }
     assert!(database.show_title(stub).await.unwrap().is_some());

@@ -8,6 +8,7 @@ use moonreel_storage::SegmentKind;
 use moonreel_storage::settings::Backend;
 use tokio::sync::mpsc;
 
+use crate::progress::LocalFile;
 use crate::segments::SkipSegment;
 use crate::types::{BackendInfo, Capabilities, NextOffer};
 
@@ -61,7 +62,11 @@ pub struct Media {
     /// The show's title and the episode's number on their own, for the user's own command.
     pub show: String,
     pub episode: String,
+    /// An address, or the path of a downloaded file.
     pub url: String,
+    /// It is a downloaded file, and so is what `subtitle_url` names. A player must not look for
+    /// more of them: it would take those of other episodes, whose names begin alike.
+    pub is_file: bool,
     pub referer: Option<String>,
     pub origin: Option<String>,
     pub hls: bool,
@@ -85,6 +90,7 @@ impl Media {
             episode: String::new(),
             title,
             url: link.url.clone(),
+            is_file: false,
             referer: link.referer.clone(),
             origin: link.origin.clone(),
             hls: link.hls,
@@ -97,6 +103,24 @@ impl Media {
             speed: 1.0,
             subtitles_visible: true,
             subtitle_scale: 1.0,
+        }
+    }
+
+    /// The same for a downloaded file.
+    pub fn of_file(title: String, file: &LocalFile) -> Self {
+        let link = StreamLink {
+            quality: file.quality.clone(),
+            server: String::new(),
+            url: file.path.clone(),
+            referer: None,
+            origin: None,
+            hls: false,
+            audio_url: None,
+            subtitle_url: file.sidecar.clone(),
+        };
+        Self {
+            is_file: true,
+            ..Self::of(title, &link)
         }
     }
 }

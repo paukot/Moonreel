@@ -54,6 +54,12 @@ impl CommandError {
     }
 
     #[must_use]
+    pub fn with_number(mut self, name: &str, value: f64) -> Self {
+        self.params.insert(name.into(), ErrorParam::Number(value));
+        self
+    }
+
+    #[must_use]
     pub fn with_detail(mut self, detail: impl Into<String>) -> Self {
         self.detail = Some(detail.into());
         self

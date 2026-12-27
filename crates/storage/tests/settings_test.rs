@@ -212,6 +212,14 @@ async fn bad_values_are_refused_and_change_nothing() {
         ("players.mpv_key_skip", json!("a quit")),
         ("downloads.template", json!("{title}.mp4")),
         ("downloads.template", json!("{episode}.mkv")),
+        ("downloads.template", json!("{foo} {episode}.mp4")),
+        ("downloads.template", json!("{title {episode}.mp4")),
+        ("downloads.template", json!("title} {episode}.mp4")),
+        ("downloads.template", json!("/{episode}.mp4")),
+        ("downloads.template", json!("a//{episode}.mp4")),
+        ("downloads.template", json!("../{episode}.mp4")),
+        ("downloads.template", json!("a\\{episode}.mp4")),
+        ("downloads.template", json!("1/2/3/4/5/{episode}.mp4")),
         ("network.proxy", json!("ftp://proxy.example")),
         ("network.proxy", json!("proxy.example:8080")),
         ("no.such_key", json!(true)),
@@ -237,6 +245,12 @@ async fn good_values_at_the_limits_are_taken() {
         ("playback.subtitle_color", json!("#ffcc00")),
         ("trackers.pull_interval_min", json!(240)),
         ("downloads.template", json!("{title}/{episode:02}.mp4")),
+        (
+            "downloads.template",
+            json!(
+                "{anilist_id}/{year}/{mode}/{quality}/{title_romaji} {title_english} {episode:03}.mp4"
+            ),
+        ),
         ("network.proxy", json!("socks5://user:pass@127.0.0.1:1080")),
         ("network.proxy", json!("")),
         ("storage.image_cache_mb", json!(5000)),
@@ -572,4 +586,15 @@ async fn a_reset_reaches_its_page_only_and_never_internal_or_unknown_rows() {
             "playback.embedded_disabled_reason"
         ]
     );
+}
+
+#[test]
+fn the_default_template_is_the_default_of_the_setting() {
+    use moonreel_storage::settings::template::Template;
+    let defaults = SettingsDefaults {
+        downloads_folder: "/videos".into(),
+        pre_release: false,
+    };
+    let text = moonreel_storage::settings::Settings::defaults(&defaults).downloads_template;
+    assert_eq!(Template::parse(&text), Some(Template::default()));
 }

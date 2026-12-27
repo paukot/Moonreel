@@ -11,6 +11,7 @@ use ts_rs::TS;
 use url::Url;
 
 use super::mpv_keys;
+use super::template::{self, Template};
 
 /// What the defaults depend on besides this table.
 #[derive(Debug, Clone)]
@@ -197,7 +198,7 @@ settings! {
         Downloads {
             "downloads.folder" downloads_folder: String = env.downloads_folder.clone(), Dialog, |v| is_path(v);
             "downloads.temp_dir" downloads_temp_dir: String = String::new(), Dialog, |v| is_empty_or_path(v);
-            "downloads.template" downloads_template: String = "{title}/{title} Episode {episode}.mp4".into(), Page, |v| is_template(v);
+            "downloads.template" downloads_template: String = template::DEFAULT.into(), Page, |v| Template::parse(v).is_some();
             "downloads.quality" downloads_quality: QualityPref = QualityPref::Best, Page, is_offered_quality;
             "downloads.subtitles" downloads_subtitles: SubtitleHandling = SubtitleHandling::Embed, Page;
             "downloads.parallel" downloads_parallel: u8 = 2, Page, |v| (1..=4).contains(v);
@@ -259,6 +260,7 @@ settings! {
             "updates.last_app_check" last_app_check: Option<i64> = None, Host;
             "catalog.home_cache" home_cache: Value = Value::Null, Host;
             "downloads.queue_paused" queue_paused: bool = false, Host;
+            "downloads.last_rescan" last_rescan: Option<i64> = None, Host;
         }
     }
 }
@@ -340,13 +342,6 @@ fn is_command(entries: &[String]) -> bool {
 
 fn is_one_word(text: &str) -> bool {
     !text.chars().any(|c| c.is_whitespace() || c.is_control())
-}
-
-fn is_template(template: &str) -> bool {
-    let has_episode = ["{episode}", "{episode:02}", "{episode:03}"]
-        .iter()
-        .any(|token| template.contains(token));
-    has_episode && template.ends_with(".mp4")
 }
 
 fn is_empty_or_proxy(text: &str) -> bool {

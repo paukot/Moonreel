@@ -19,12 +19,13 @@ use moonreel_player::mpv::{Mpv, MpvParts, MpvSettings};
 use moonreel_player::port::{Media, PlayerPort, PortCommand, PortError, PortEvent, PortEvents};
 use moonreel_player::rules::is_the_end;
 use moonreel_player::segments::{BySort, SkipSegment};
-use moonreel_player::{NextOffer, Unavailable};
+use moonreel_player::{LocalFile, NextOffer, Unavailable};
 use moonreel_storage::SegmentKind;
 use moonreel_tools::discovery::{Discovery, Tool};
 use moonreel_tools::process::Processes;
+use serde_json::Value;
 use tempfile::TempDir;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 
 struct Setup {
@@ -143,6 +144,7 @@ fn media(what: &str) -> Media {
         show: "Big Show".into(),
         episode: "2".into(),
         url: format!("https://example.invalid/{what}"),
+        is_file: false,
         referer: Some("https://referer.invalid/".into()),
         origin: None,
         hls: true,
@@ -798,6 +800,113 @@ async fn a_real_mpv_takes_another_quality_whatever_the_user_has_set() {
         assert_eq!(sockets.len(), 1);
         assert!(sockets[0].to_str().unwrap().ends_with("-0.sock"));
         setup.mpv.quit().await;
+    }
+}
+
+/// Run by hand, like the one above.
+#[tokio::test]
+#[ignore = "needs mpv and ffmpeg"]
+async fn a_real_mpv_plays_a_downloaded_file_with_its_own_subtitles_only() {
+    let search_path = std::env::var_os("PATH").unwrap();
+    let setup = Setup::finding(HashMap::new(), search_path, "");
+    let extra_args = ["--no-config", "--vo=null", "--ao=null", "--sub-auto=fuzzy"];
+    setup.settings.lock().unwrap().extra_args = extra_args.map(String::from).to_vec();
+    let place = |name: &str| setup.folder.path().join(format!("It's 100% #a, {name}"));
+    let text = |path: PathBuf| path.to_str().unwrap().to_owned();
+    make_clip(&place("Episode 1.mp4"));
+    for number in ["1", "10"] {
+        let subtitles = "WEBVTT\n\n00:00.000 --> 00:30.000\nhere\n";
+        fs::write(place(&format!("Episode {number}.en.vtt")), subtitles).unwrap();
+    }
+    let sidecar = text(place("Episode 1.en.vtt"));
+    let mut file = LocalFile {
+        path: text(place("Episode 1.mp4")),
+        sidecar: Some(sidecar.clone()),
+        ..LocalFile::default()
+    };
+    let plays = |event: &PortEvent| matches!(event, PortEvent::Position(at) if *at > 0.0);
+    for expected in [vec![sidecar], vec![]] {
+        let media = Media::of_file("Show Episode 1".into(), &file);
+        let mut events = setup.mpv.load(media).await.unwrap();
+        Followed::default().until(&mut events, plays).await;
+        assert_eq!(subtitle_files(&setup).await, expected);
+        // Kept as the only file, although others lie beside it.
+        file.sidecar = None;
+    }
+    setup.mpv.quit().await;
+    setup.processes.shutdown().await;
+}
+
+/// Run by hand, like the one above. Both ways in which the user's own mpv plays a whole folder.
+#[tokio::test]
+#[ignore = "needs mpv with its script autoload.lua, and ffmpeg"]
+async fn a_real_mpv_plays_no_other_file_of_the_folder() {
+    const AUTOLOAD: &str = "/usr/share/mpv/scripts/autoload.lua";
+    for by_script in [true, false] {
+        let search_path = std::env::var_os("PATH").unwrap();
+        let setup = Setup::finding(HashMap::new(), search_path, "");
+        let config = setup.folder.path().join("config");
+        fs::create_dir_all(config.join("scripts")).unwrap();
+        if by_script {
+            fs::copy(AUTOLOAD, config.join("scripts/autoload.lua")).unwrap();
+        } else {
+            fs::write(config.join("mpv.conf"), "autocreate-playlist=same\n").unwrap();
+        }
+        let config = format!("--config-dir={}", config.display());
+        let extra_args = [&config, "--vo=null", "--ao=null"];
+        setup.settings.lock().unwrap().extra_args = extra_args.map(String::from).to_vec();
+        let shows = setup.folder.path().join("Show");
+        fs::create_dir(&shows).unwrap();
+        let place = |number: u32| shows.join(format!("Show Episode {number}.mp4"));
+        make_clip(&place(2));
+        for number in [1, 3] {
+            fs::copy(place(2), place(number)).unwrap();
+        }
+        let path = place(2).to_str().unwrap().to_owned();
+        let file = LocalFile {
+            path: path.clone(),
+            ..LocalFile::default()
+        };
+        let media = Media {
+            start: 38.0,
+            ..Media::of_file("Show Episode 2".into(), &file)
+        };
+
+        let mut events = setup.mpv.load(media).await.unwrap();
+        let is_over = |event: &PortEvent| *event == PortEvent::EndOfFile;
+        Followed::default().until(&mut events, is_over).await;
+
+        let playlist = property(&setup, "playlist").await;
+        let files = playlist.as_array().unwrap().iter();
+        let files: Vec<_> = files.map(|entry| entry["filename"].as_str()).collect();
+        assert_eq!(files, [Some(path.as_str())], "by a script: {by_script}");
+        setup.mpv.quit().await;
+        setup.processes.shutdown().await;
+    }
+}
+
+/// The subtitle files that mpv has loaded, by its own word.
+async fn subtitle_files(setup: &Setup) -> Vec<String> {
+    let tracks = property(setup, "track-list").await;
+    let tracks = tracks.as_array().unwrap().iter();
+    let names = tracks.filter_map(|track| track["external-filename"].as_str());
+    names.map(String::from).collect()
+}
+
+async fn property(setup: &Setup, name: &str) -> Value {
+    let mut sockets = fs::read_dir(setup.folder.path().join("sockets")).unwrap();
+    let socket = sockets.next().unwrap().unwrap().path();
+    let stream = tokio::net::UnixStream::connect(socket).await.unwrap();
+    let (answers, mut asks) = stream.into_split();
+    let ask = format!("{{\"command\":[\"get_property\",\"{name}\"],\"request_id\":77}}\n");
+    asks.write_all(ask.as_bytes()).await.unwrap();
+    let mut lines = BufReader::new(answers).lines();
+    loop {
+        let line = lines.next_line().await.unwrap().unwrap();
+        let answer: Value = serde_json::from_str(&line).unwrap();
+        if answer["request_id"] == 77 {
+            return answer["data"].clone();
+        }
     }
 }
 

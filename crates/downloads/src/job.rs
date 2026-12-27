@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref};
 use moonreel_storage::settings::SubtitleHandling;
-use moonreel_storage::{DownloadRow, DownloadState, DownloadTool};
+use moonreel_storage::{DownloadRow, DownloadState, DownloadTool, SubtitleWarning};
 pub use moonreel_storage::{DownloadState as JobState, DownloadTool as Tool};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -48,7 +48,8 @@ pub fn next(state: JobState, event: Event) -> Option<JobState> {
         // Twice when yt-dlp leaves the stream to ffmpeg.
         (Resolving | Downloading, Event::LinksFound) => Some(Downloading),
         (Downloading, Event::Downloaded) => Some(Finishing),
-        (Finishing, Event::Placed) => Some(Completed),
+        // It was paused or put back when the file was all but there.
+        (Finishing | Paused | Queued, Event::Placed) => Some(Completed),
         (_, Event::Requeue) if is_active => Some(Queued),
         (_, Event::GiveUp) if is_active => Some(Failed),
         (_, Event::Pause) if is_active || state == Queued => Some(Paused),
@@ -112,6 +113,16 @@ pub enum DownloadCommand {
     MoveToTop,
     /// Takes completed jobs off the list. Their files stay.
     ClearFinished,
+    /// After `downloads.file_exists`: the file that has the name is the episode.
+    AddToLibrary,
+    /// After `downloads.file_exists`: the file that has the name goes to the trash. Where there is
+    /// none it is overwritten.
+    Replace,
+    /// For a dub that failed: downloads the sub instead.
+    UseSub,
+    /// After `downloads.output_invalid` with its two lengths: the file is kept as it is, and marked
+    /// as incomplete.
+    Keep,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -119,7 +130,6 @@ pub enum DownloadCommand {
 pub struct DownloadJob {
     pub id: i64,
     pub episode: EpisodeNumber,
-    pub mode: Mode,
     pub quality: QualityPref,
     pub subtitles: SubtitleHandling,
     #[serde(flatten)]
@@ -135,6 +145,8 @@ pub struct DownloadStatus {
     pub anilist_id: AnilistId,
     /// Of the show, in the language that was set when the job was added.
     pub title: String,
+    /// Changes when the sub is taken for a dub that failed.
+    pub mode: Mode,
     pub state: DownloadState,
     /// Known once it downloads. A job of ffmpeg starts over after a pause.
     pub tool: Option<DownloadTool>,
@@ -148,6 +160,7 @@ pub struct DownloadStatus {
     pub speed_bps: Option<u64>,
     pub eta_seconds: Option<u64>,
     pub quality_actual: Option<String>,
+    pub subtitle_warning: Option<SubtitleWarning>,
     /// How often it has failed since the user last asked for it.
     pub attempts: u32,
     /// Why it failed. On a job in the queue, why it has to be tried again.
@@ -212,12 +225,12 @@ pub(crate) fn describe(
     DownloadJob {
         id: row.id,
         episode: row.episode.clone(),
-        mode: row.mode,
         quality: row.quality,
         subtitles: row.subtitles,
         status: DownloadStatus {
             anilist_id: row.anilist_id,
             title: row.title.clone(),
+            mode: row.mode,
             state: row.state,
             tool: row.tool,
             progress: if row.downloaded {
@@ -236,6 +249,7 @@ pub(crate) fn describe(
             speed_bps: live.speed_bps,
             eta_seconds: live.eta_seconds,
             quality_actual: row.quality_actual.clone(),
+            subtitle_warning: row.subtitle_warning,
             attempts: row.attempts,
             error: error.cloned(),
             retry_at: row.not_before,

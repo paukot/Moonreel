@@ -20,7 +20,8 @@
       "import": "Import library",
       "library_file": "Moonreel library",
       "all_files": "All files",
-      "program": "Choose the player program"
+      "program": "Choose the player program",
+      "folder": "Choose a folder"
     }
   },
   "retry": "Retry",

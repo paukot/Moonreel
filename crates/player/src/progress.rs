@@ -2,6 +2,7 @@
 
 //! What a session reads from the database and the settings, and what it writes there.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -9,11 +10,29 @@ use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use moonreel_common::time::unix_now;
 use moonreel_storage::settings::{Backend, Settings, SettingsStore};
 use moonreel_storage::{
-    AnicliHistory, Database, EpisodeProgress, HistoryEvent, LibraryRules, Position, StorageError,
+    AnicliHistory, Database, EpisodeProgress, FileSubtitles, HistoryEvent, LibraryRules, Position,
+    StorageError,
 };
 use serde_json::{Value, json};
 
+use crate::error::PlayerError;
+use crate::rules;
 use crate::types::backend_name;
+
+/// An episode that is downloaded.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct LocalFile {
+    pub path: String,
+    /// The subtitle file beside it.
+    pub sidecar: Option<String>,
+    pub has_subtitles: bool,
+    /// As the source wrote it, or empty.
+    pub quality: String,
+    /// In seconds. Only known of a file that was kept although it is too short.
+    pub length: Option<f64>,
+    /// It counted as gone until now.
+    pub is_back: bool,
+}
 
 /// The time in front of one episode, from its first picture to its end.
 #[derive(Debug, Clone, PartialEq)]
@@ -27,6 +46,7 @@ pub struct Sitting {
     pub backend: Backend,
     /// The version it was played in.
     pub mode: Mode,
+    pub was_local: bool,
 }
 
 /// None of it can fail for the session: an episode plays on when the disk is full.
@@ -34,6 +54,21 @@ pub struct Sitting {
 pub trait SessionStore: Send + Sync {
     fn settings(&self) -> Arc<Settings>;
     async fn progress(&self, id: AnilistId, episode: &EpisodeNumber) -> Option<EpisodeProgress>;
+    /// The downloaded file of the episode in this version. When it turns out to be gone, that is
+    /// an error once; from then on the episode counts as not downloaded.
+    async fn local_file(
+        &self,
+        id: AnilistId,
+        episode: &EpisodeNumber,
+        mode: Mode,
+    ) -> Result<Option<LocalFile>, PlayerError>;
+    /// What is known without a connection of the episodes around this one, which is downloaded.
+    async fn known_episodes(
+        &self,
+        id: AnilistId,
+        episode: &EpisodeNumber,
+        mode: Mode,
+    ) -> Vec<EpisodeNumber>;
     /// Whether it was stored.
     async fn save_position(
         &self,
@@ -71,6 +106,11 @@ fn stored<T>(result: Result<T, StorageError>) -> Option<T> {
         .ok()
 }
 
+async fn size_of(path: &Path) -> Option<u64> {
+    let found = tokio::fs::metadata(path).await.ok()?;
+    found.is_file().then_some(found.len())
+}
+
 impl Progress {
     async fn set(&self, key: &str, value: Value) {
         stored(self.settings.set(key, &value).await);
@@ -85,6 +125,70 @@ impl SessionStore for Progress {
 
     async fn progress(&self, id: AnilistId, episode: &EpisodeNumber) -> Option<EpisodeProgress> {
         stored(self.database.episode_progress(id, episode).await).flatten()
+    }
+
+    async fn local_file(
+        &self,
+        id: AnilistId,
+        episode: &EpisodeNumber,
+        mode: Mode,
+    ) -> Result<Option<LocalFile>, PlayerError> {
+        let known = self.database.downloaded_file(id, episode, mode).await;
+        let Some(known) = stored(known).flatten() else {
+            return Ok(None);
+        };
+        let path = Path::new(&known.file.path);
+        let size = size_of(path).await;
+        if known.missing == size.is_some() {
+            let marked = stored(self.database.set_file_found(known.id, size).await);
+            // Without the mark the error would come back every time, and the episode never play.
+            if size.is_none() && marked.is_some() {
+                return Err(PlayerError::FileMissing);
+            }
+        }
+        if size.is_none() {
+            return Ok(None);
+        }
+        let sidecar = match &known.file.sidecar {
+            Some(name) => {
+                let beside = path.with_file_name(name);
+                let is_there = size_of(&beside).await.is_some();
+                is_there.then(|| beside.to_string_lossy().into_owned())
+            }
+            None => None,
+        };
+        let has_subtitles = match known.file.subtitles {
+            FileSubtitles::Embedded => true,
+            FileSubtitles::Sidecar => sidecar.is_some(),
+            FileSubtitles::None => false,
+        };
+        Ok(Some(LocalFile {
+            path: known.file.path,
+            sidecar,
+            has_subtitles,
+            quality: known.file.quality.unwrap_or_default(),
+            length: known.file.incomplete.map(|incomplete| incomplete.found_s),
+            is_back: known.missing,
+        }))
+    }
+
+    async fn known_episodes(
+        &self,
+        id: AnilistId,
+        episode: &EpisodeNumber,
+        mode: Mode,
+    ) -> Vec<EpisodeNumber> {
+        let list = stored(self.database.last_known_episodes(id, mode).await).unwrap_or_default();
+        if list.contains(episode) {
+            return list;
+        }
+        let files = stored(self.database.download_files(Some(id)).await).unwrap_or_default();
+        let there: Vec<_> = files
+            .into_iter()
+            .filter(|known| known.file.mode == mode && !known.missing)
+            .map(|known| known.file.episode)
+            .collect();
+        rules::run_around(&there, episode)
     }
 
     async fn save_position(
@@ -131,7 +235,7 @@ impl SessionStore for Progress {
             ended_at: unix_now(),
             seconds_watched: sitting.seconds_watched,
             backend: backend_name(sitting.backend).into(),
-            was_local: false,
+            was_local: sitting.was_local,
             mode: Some(sitting.mode),
         };
         stored(self.database.add_history_event(&event).await).is_some()

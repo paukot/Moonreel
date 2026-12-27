@@ -53,6 +53,20 @@ pub async fn open_program(window: &WebviewWindow) -> Result<Option<PathBuf>, Com
     path(choice.await)
 }
 
+/// A folder. None when the user closes the dialog.
+pub async fn open_folder(window: &WebviewWindow) -> Result<Option<PathBuf>, CommandError> {
+    let dialog = window
+        .dialog()
+        .file()
+        .set_parent(window)
+        .set_title(host_string(window, "host.dialog.folder"));
+    let (chosen, choice) = oneshot::channel();
+    dialog.pick_folder(move |path| {
+        let _ = chosen.send(path);
+    });
+    path(choice.await)
+}
+
 fn json_dialog(window: &WebviewWindow, title: &str) -> FileDialogBuilder<Wry> {
     window
         .dialog()

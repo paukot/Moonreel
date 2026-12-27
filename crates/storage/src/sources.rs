@@ -515,6 +515,25 @@ impl Database {
         Ok(row.and_then(|(text, at)| Some((serde_json::from_str(&text).ok()?, at))))
     }
 
+    /// The newest list of the show in this version, however old and of whatever provider.
+    pub async fn last_known_episodes(
+        &self,
+        id: AnilistId,
+        mode: Mode,
+    ) -> Result<Vec<EpisodeNumber>, StorageError> {
+        let list: Option<String> = sqlx::query_scalar(
+            "SELECT episodes FROM source_episodes WHERE anilist_id = ? AND mode IN ('any', ?)
+             ORDER BY fetched_at DESC LIMIT 1",
+        )
+        .bind(id.0)
+        .bind(mode_name(Some(mode)))
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(list
+            .and_then(|list| serde_json::from_str(&list).ok())
+            .unwrap_or_default())
+    }
+
     /// Keeps the list that was fetched at `address`. False when that is not, or no longer, where
     /// the show is.
     pub async fn put_source_episodes(

@@ -7,8 +7,9 @@ import type { EpisodeNumber } from "./EpisodeNumber";
 import type { Mode } from "./Mode";
 import type { QualityPref } from "./QualityPref";
 import type { SubtitleHandling } from "./SubtitleHandling";
+import type { SubtitleWarning } from "./SubtitleWarning";
 
-export type DownloadJob = { id: number, episode: EpisodeNumber, mode: Mode, quality: QualityPref, subtitles: SubtitleHandling, 
+export type DownloadJob = { id: number, episode: EpisodeNumber, quality: QualityPref, subtitles: SubtitleHandling, 
 /**
  * Changes when a wrong match is corrected, and the title with it.
  */
@@ -16,7 +17,11 @@ anilist_id: AnilistId,
 /**
  * Of the show, in the language that was set when the job was added.
  */
-title: string, state: DownloadState, 
+title: string, 
+/**
+ * Changes when the sub is taken for a dub that failed.
+ */
+mode: Mode, state: DownloadState, 
 /**
  * Known once it downloads. A job of ffmpeg starts over after a pause.
  */
@@ -28,7 +33,7 @@ progress: number | null, received_bytes: number,
 /**
  * Often an estimate.
  */
-total_bytes: number | null, fragments_done: number | null, fragments_total: number | null, speed_bps: number | null, eta_seconds: number | null, quality_actual: string | null, 
+total_bytes: number | null, fragments_done: number | null, fragments_total: number | null, speed_bps: number | null, eta_seconds: number | null, quality_actual: string | null, subtitle_warning: SubtitleWarning | null, 
 /**
  * How often it has failed since the user last asked for it.
  */

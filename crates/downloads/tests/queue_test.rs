@@ -6,7 +6,8 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -16,13 +17,18 @@ use moonreel_common::time::unix_now;
 use moonreel_downloads::job::{JobState, Tool};
 use moonreel_downloads::progress::Progress;
 use moonreel_downloads::{
-    Chosen, DownloadCommand, DownloadError, DownloadEvent, DownloadItem, DownloadJob, DownloadList,
-    DownloadTarget, Downloads, DownloadsParts, JobStore, News, Order, Outcome, QueueSettings,
-    QueueSummary, Runner, ShowNames, Tell,
+    Chosen, Disk, DownloadCommand, DownloadError, DownloadEvent, DownloadItem, DownloadJob,
+    DownloadList, DownloadTarget, Downloads, DownloadsParts, FinishOrder, Gate, JobStore, Lengths,
+    News, Order, Outcome, QueueSettings, QueueSummary, Replaced, Runner, ShowNames, ShowTitles,
+    Tell,
 };
 use moonreel_engine::EngineError;
 use moonreel_storage::settings::SubtitleHandling;
-use moonreel_storage::{DownloadRow, NewDownload, StorageError};
+use moonreel_storage::settings::template::Template;
+use moonreel_storage::{
+    Conflict, DownloadFile, DownloadRow, FileSubtitles, Incomplete, NewDownload, NewFile, Placing,
+    StorageError, SubtitleWarning,
+};
 use tempfile::TempDir;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, advance};
@@ -30,6 +36,7 @@ use tokio_util::sync::CancellationToken;
 
 struct Store {
     rows: Mutex<Vec<DownloadRow>>,
+    files: Mutex<Vec<DownloadFile>>,
     settings: Mutex<QueueSettings>,
     /// Nothing can be written, as in a database of a newer version.
     fails: AtomicBool,
@@ -97,6 +104,19 @@ impl JobStore for Store {
         Ok(())
     }
 
+    async fn complete(&self, row: &DownloadRow, file: &NewFile) -> Result<(), StorageError> {
+        self.save(row).await?;
+        let mut files = self.files.lock().unwrap();
+        let key = |file: &NewFile| (file.anilist_id, file.episode.clone(), file.mode);
+        files.retain(|known| key(&known.file) != key(file));
+        files.push(known(file.clone()));
+        Ok(())
+    }
+
+    async fn files(&self) -> Result<Vec<DownloadFile>, StorageError> {
+        Ok(self.files.lock().unwrap().clone())
+    }
+
     async fn put_in_order(&self, ids: &[i64]) -> Result<(), StorageError> {
         self.result()?;
         let place = |row: &DownloadRow| ids.iter().position(|id| *id == row.id);
@@ -108,6 +128,15 @@ impl JobStore for Store {
         self.result()?;
         self.rows.lock().unwrap().retain(|row| row.id != id);
         Ok(())
+    }
+}
+
+fn known(file: NewFile) -> DownloadFile {
+    DownloadFile {
+        id: 1,
+        file,
+        missing: false,
+        added_at: 5,
     }
 }
 
@@ -131,6 +160,12 @@ fn row(id: i64, job: &NewDownload) -> DownloadRow {
         not_before: None,
         downloaded: false,
         temp_dir: job.temp_dir.clone(),
+        target_path: job.target_path.clone(),
+        placing: None,
+        subtitle_warning: None,
+        was_invalid: false,
+        keeps_anyway: false,
+        conflict: None,
         created_at: 5,
     }
 }
@@ -145,9 +180,13 @@ struct Going {
 
 impl Going {
     fn start(&self, tool: Tool) {
+        self.start_in(tool, "720p");
+    }
+
+    fn start_in(&self, tool: Tool, quality: &str) {
         (self.tell)(News::Started(Some(Chosen {
             tool,
-            quality: "720p".into(),
+            quality: quality.into(),
         })));
     }
 
@@ -170,8 +209,48 @@ impl Going {
     }
 }
 
+/// A finish, in the hands of the test.
+struct Ending {
+    order: FinishOrder,
+    gate: Gate,
+    stop: CancellationToken,
+    end: oneshot::Sender<Outcome>,
+}
+
+impl Ending {
+    fn target(&self) -> PathBuf {
+        self.order.row.target_path.clone().into()
+    }
+
+    /// Passes the gate and moves a file of nine bytes to where it belongs.
+    async fn put(&self) -> Placing {
+        let placing = Placing {
+            size_bytes: 9,
+            subtitles: FileSubtitles::None,
+            sidecar: None,
+            incomplete: None,
+        };
+        assert!((self.gate)(placing.clone()).await.unwrap());
+        fs::create_dir_all(self.target().parent().unwrap()).unwrap();
+        fs::write(self.target(), "the video").unwrap();
+        let row = &self.order.row;
+        let folder = Path::new(&row.temp_dir).join(format!("moonreel-{}", row.id));
+        fs::remove_file(folder.join("video.mp4")).ok();
+        placing
+    }
+
+    fn end(self, outcome: Outcome) {
+        self.end.send(outcome).unwrap();
+    }
+}
+
 /// Hands every run to the test. A run whose end is dropped panics.
-struct Script(mpsc::UnboundedSender<Going>);
+struct Script {
+    runs: mpsc::UnboundedSender<Going>,
+    finishes: mpsc::UnboundedSender<Ending>,
+    /// A finish that is stopped ends only when the test says so.
+    holds: Arc<AtomicBool>,
+}
 
 #[async_trait]
 impl Runner for Script {
@@ -183,8 +262,24 @@ impl Runner for Script {
             stop,
             end,
         };
-        self.0.send(going).ok();
+        self.runs.send(going).ok();
         ended.await.unwrap()
+    }
+
+    async fn finish(&self, order: FinishOrder, stop: CancellationToken, gate: Gate) -> Outcome {
+        let (end, ended) = oneshot::channel();
+        let ending = Ending {
+            order,
+            gate,
+            stop: stop.clone(),
+            end,
+        };
+        self.finishes.send(ending).ok();
+        let holds = self.holds.load(Ordering::Relaxed);
+        tokio::select! {
+            outcome = ended => outcome.unwrap(),
+            () = stop.cancelled(), if !holds => Outcome::Stopped,
+        }
     }
 }
 
@@ -192,12 +287,33 @@ struct Names;
 
 #[async_trait]
 impl ShowNames for Names {
-    async fn title(&self, show: AnilistId) -> String {
-        format!("Show {}", show.0)
+    async fn titles(&self, show: AnilistId) -> ShowTitles {
+        // The last two are called the same.
+        let title = if show.0 >= 90 {
+            "Same".into()
+        } else {
+            format!("Show {}", show.0)
+        };
+        ShowTitles {
+            title,
+            ..ShowTitles::default()
+        }
     }
 
-    async fn episode_length(&self, _: AnilistId) -> Option<f64> {
-        Some(1440.0)
+    async fn lengths(&self, _: AnilistId, _: &EpisodeNumber) -> Lengths {
+        Lengths {
+            exact: None,
+            usual: Some(1440.0),
+        }
+    }
+}
+
+struct Room(AtomicU64);
+
+#[async_trait]
+impl Disk for Room {
+    async fn free(&self, _: &Path) -> Option<u64> {
+        Some(self.0.load(Ordering::Relaxed))
     }
 }
 
@@ -205,6 +321,9 @@ struct Stage {
     downloads: Downloads,
     store: Arc<Store>,
     runs: mpsc::UnboundedReceiver<Going>,
+    finishes: mpsc::UnboundedReceiver<Ending>,
+    holds: Arc<AtomicBool>,
+    room: Arc<Room>,
     events: mpsc::UnboundedReceiver<DownloadEvent>,
     folder: Arc<TempDir>,
 }
@@ -229,6 +348,9 @@ impl Stage {
             retries: 3,
             paused: false,
             temp_dir: temp_dir.clone(),
+            folder: folder.path().join("videos").to_string_lossy().into_owned(),
+            template: Template::default(),
+            least_free: 2_000_000_000,
         };
         let rows = rows.into_iter().map(|row| DownloadRow {
             temp_dir: temp_dir.clone(),
@@ -236,6 +358,7 @@ impl Stage {
         });
         let store = Store {
             rows: Mutex::new(rows.collect()),
+            files: Mutex::default(),
             settings: Mutex::new(settings),
             fails: AtomicBool::new(false),
             is_unreadable: AtomicBool::new(false),
@@ -245,11 +368,19 @@ impl Stage {
 
     fn on(store: Arc<Store>, folder: Arc<TempDir>) -> Self {
         let (going, runs) = mpsc::unbounded_channel();
+        let (ending, finishes) = mpsc::unbounded_channel();
+        let holds = Arc::new(AtomicBool::new(false));
+        let room = Arc::new(Room(AtomicU64::new(u64::MAX)));
         let (events, heard) = mpsc::unbounded_channel();
         let downloads = Downloads::new(DownloadsParts {
             store: store.clone(),
-            runner: Arc::new(Script(going)),
+            runner: Arc::new(Script {
+                runs: going,
+                finishes: ending,
+                holds: holds.clone(),
+            }),
             names: Arc::new(Names),
+            disk: room.clone(),
             events,
         });
         downloads.begin();
@@ -257,6 +388,9 @@ impl Stage {
             downloads,
             store,
             runs,
+            finishes,
+            holds,
+            room,
             events: heard,
             folder,
         }
@@ -294,6 +428,10 @@ impl Stage {
 
     async fn next_run(&mut self) -> Going {
         self.runs.recv().await.unwrap()
+    }
+
+    async fn next_finish(&mut self) -> Ending {
+        self.finishes.recv().await.unwrap()
     }
 
     /// Everything that is under way without the clock has happened.
@@ -350,6 +488,7 @@ fn stored_row(id: i64, state: JobState) -> DownloadRow {
         quality: QualityPref::Best,
         subtitles: SubtitleHandling::Embed,
         temp_dir: String::new(),
+        target_path: String::new(),
     };
     DownloadRow {
         state,
@@ -571,7 +710,7 @@ async fn a_full_disk_stops_the_queue_and_blames_no_job() {
     let first = stage.next_run().await;
     let second = stage.next_run().await;
     first.start(Tool::YtDlp);
-    first.fail(DownloadError::DiskFull);
+    first.fail(DownloadError::DiskFull(None));
     stage.settle().await;
 
     let list = stage.list().await;
@@ -690,7 +829,14 @@ async fn a_command_that_cannot_be_stored_changes_nothing() {
     run.start(Tool::YtDlp);
     run.end(DONE);
     stage.settle().await;
-    assert_eq!(stage.state(1).await, JobState::Finishing);
+    let list = stage.list().await;
+    assert_eq!(list.jobs[0].status.state, JobState::Queued);
+    assert!(list.queue.paused_by.is_some());
+    // And goes on once it can be stored.
+    stage.store.fails.store(false, Ordering::Relaxed);
+    stage.all(DownloadCommand::Resume).await;
+    assert_eq!(stage.next_finish().await.order.row.id, 1);
+    stage.assert_no_run().await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -722,6 +868,10 @@ async fn after_a_crash_every_job_is_there_once_and_none_seems_to_run() {
     stage.put_video(8);
     stage.store.settings.lock().unwrap().parallel = 9;
 
+    let mut finishes = [stage.next_finish().await, stage.next_finish().await];
+    finishes.sort_by_key(|ending| ending.order.row.id);
+    let [_whole, gone] = finishes;
+    gone.end(Outcome::NothingThere);
     let mut started = Vec::new();
     for _ in 0..4 {
         started.push(stage.next_run().await.order.id);
@@ -733,8 +883,8 @@ async fn after_a_crash_every_job_is_there_once_and_none_seems_to_run() {
     assert_eq!(stage.state(5).await, Paused);
     let failed = stage.job(6).await.status;
     assert_eq!(failed.error.unwrap().code, "downloads.disk_full");
-    assert_eq!(stage.state(7).await, Completed);
-    assert_eq!(stage.list().await.queue.order, [1, 2, 3, 4, 5, 6, 7, 9]);
+    assert!(stage.stored(7).is_none());
+    assert_eq!(stage.list().await.queue.order, [1, 2, 3, 4, 5, 6, 9]);
     assert!(stage.stored(8).is_none() && !stage.has_folder(8));
 }
 
@@ -759,7 +909,7 @@ async fn a_job_has_its_progress_after_a_restart_too() {
 #[tokio::test(start_paused = true)]
 async fn jobs_are_shown_but_not_started_when_nothing_can_be_stored() {
     use JobState::*;
-    let states = [Downloading, Queued, Paused, Completed];
+    let states = [Downloading, Queued, Paused];
     let rows = (1..).zip(states).map(|(id, state)| stored_row(id, state));
     let stage = Stage::with(rows.collect());
     // The first queue has not looked yet: it needs a turn for that.
@@ -769,7 +919,7 @@ async fn jobs_are_shown_but_not_started_when_nothing_can_be_stored() {
 
     let list = stage.list().await;
     let found: Vec<_> = list.jobs.iter().map(|job| job.status.state).collect();
-    assert_eq!(found, [Queued, Queued, Paused, Completed]);
+    assert_eq!(found, [Queued, Queued, Paused]);
     assert!(list.queue.paused);
     assert_eq!(list.queue.paused_by.unwrap().code, "storage.newer_schema");
     let same = stage.downloads.enqueue(vec![item(7, 1)]).await.unwrap();
@@ -844,7 +994,12 @@ async fn nothing_starts_before_it_may() {
     let stage = Stage::with(vec![stored_row(1, JobState::Queued)]);
     let downloads = Downloads::new(DownloadsParts {
         store: stage.store.clone(),
-        runner: Arc::new(Script(going)),
+        runner: Arc::new(Script {
+            runs: going,
+            finishes: mpsc::unbounded_channel().0,
+            holds: Arc::default(),
+        }),
+        disk: Arc::new(Room(AtomicU64::new(u64::MAX))),
         names: Arc::new(Names),
         events: mpsc::unbounded_channel().0,
     });
@@ -899,7 +1054,7 @@ async fn a_corrected_show_takes_its_jobs_along() {
     for row in stage.store.rows.lock().unwrap().iter_mut() {
         row.anilist_id = AnilistId(8);
     }
-    stage.downloads.moved(&[AnilistId(7), AnilistId(8)]);
+    stage.downloads.moved(&[AnilistId(7), AnilistId(8)], None);
     let list = stage.list().await;
 
     let shows: Vec<_> = list
@@ -935,7 +1090,7 @@ async fn of_two_jobs_for_one_episode_the_one_that_is_further_stays() {
     for row in stage.store.rows.lock().unwrap().iter_mut() {
         row.anilist_id = AnilistId(8);
     }
-    stage.downloads.moved(&[AnilistId(7), AnilistId(8)]);
+    stage.downloads.moved(&[AnilistId(7), AnilistId(8)], None);
 
     let jobs = stage.list().await.jobs;
     assert_eq!(jobs.iter().map(|job| job.id).collect::<Vec<_>>(), [1]);
@@ -977,7 +1132,6 @@ async fn jobs_start_over_when_the_user_gives_their_show_another_address() {
         stored_row(2, JobState::Queued),
         whole(3, JobState::Paused),
         failed,
-        whole(5, JobState::Completed),
         other_show,
     ]);
     let downloading = stage.next_run().await;
@@ -985,16 +1139,18 @@ async fn jobs_start_over_when_the_user_gives_their_show_another_address() {
     downloading.start(Tool::YtDlp);
     downloading.progress(400);
     stage.settle().await;
-    (1..=6).for_each(|id| put_parts(&stage, id));
+    for id in [1, 2, 3, 4, 6] {
+        put_parts(&stage, id);
+    }
 
     stage.downloads.readdressed(AnilistId(7), true);
 
     let list = stage.list().await;
     let states: Vec<_> = list.jobs.iter().map(|job| job.status.state).collect();
     use JobState::*;
-    assert_eq!(states, [Queued, Queued, Paused, Queued, Completed, Paused]);
-    for id in 1..=6 {
-        let is_kept = id >= 5;
+    assert_eq!(states, [Queued, Queued, Paused, Queued, Paused]);
+    for id in [1, 2, 3, 4, 6] {
+        let is_kept = id == 6;
         assert_eq!(has_parts(&stage, id), is_kept, "{id}");
         let row = stage.stored(id).unwrap();
         assert_eq!(row.downloaded, is_kept, "{id}");
@@ -1012,6 +1168,43 @@ async fn jobs_start_over_when_the_user_gives_their_show_another_address() {
     assert!(!stage.stored(1).unwrap().downloaded);
     resolving.end(Outcome::Stopped);
     assert_eq!(stage.next_run().await.order.id, 2);
+}
+
+/// The show 7 is said to be the show 8, which had an address of its own.
+#[tokio::test(start_paused = true)]
+async fn only_the_jobs_of_the_replaced_address_start_over() {
+    let job = |id, show, episode: &str, received_bytes| DownloadRow {
+        anilist_id: AnilistId(show),
+        episode: EpisodeNumber(episode.into()),
+        received_bytes,
+        total_bytes: Some(1000),
+        ..stored_row(id, JobState::Paused)
+    };
+    let stage = Stage::with(vec![
+        job(1, 7, "1", 100),
+        job(2, 7, "2", 100),
+        // Further along than the one that comes, but with the wrong video.
+        job(3, 8, "1", 900),
+        job(4, 8, "4", 900),
+    ]);
+    stage.list().await;
+    for id in 1..=4 {
+        put_parts(&stage, id);
+    }
+    for row in stage.store.rows.lock().unwrap().iter_mut() {
+        row.anilist_id = AnilistId(8);
+    }
+    stage
+        .downloads
+        .moved(&[AnilistId(7), AnilistId(8)], Some(AnilistId(8)));
+
+    let jobs = stage.list().await.jobs;
+    let ids: Vec<_> = jobs.iter().map(|job| job.id).collect();
+    assert_eq!(ids, [1, 2, 4]);
+    for (id, received) in [(1, 100), (2, 100), (4, 0)] {
+        assert_eq!(stage.stored(id).unwrap().received_bytes, received, "{id}");
+        assert_eq!(has_parts(&stage, id), received > 0, "{id}");
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -1042,7 +1235,7 @@ fn changes(stage: &mut Stage) -> Vec<DownloadEvent> {
 fn summary(events: &[DownloadEvent]) -> Option<&QueueSummary> {
     events.iter().rev().find_map(|event| match event {
         DownloadEvent::Queue(summary) => Some(summary),
-        DownloadEvent::Changed(_) => None,
+        DownloadEvent::Changed(_) | DownloadEvent::Library(_) => None,
     })
 }
 
@@ -1105,9 +1298,16 @@ async fn the_page_hears_when_the_queue_changes() {
 #[tokio::test(start_paused = true)]
 async fn commands_for_all_jobs_and_the_finished_ones() {
     use JobState::*;
-    let states = [Failed, Failed, Completed, Paused, Completed];
+    let states = [Failed, Failed, Queued, Paused, Queued];
     let rows = (1..).zip(states).map(|(id, state)| stored_row(id, state));
     let mut stage = Stage::with(rows.collect());
+
+    for _ in 0..2 {
+        let ending = stage.finishing().await;
+        let placing = ending.put().await;
+        ending.end(Outcome::Placed(placing));
+    }
+    stage.settle().await;
 
     let list = stage.all(DownloadCommand::Retry).await;
     assert_eq!((list.queue.failed, list.queue.completed), (0, 2));
@@ -1121,4 +1321,813 @@ async fn commands_for_all_jobs_and_the_finished_ones() {
     assert_eq!(list.queue.order, [5]);
     let list = stage.all(DownloadCommand::ClearFinished).await;
     assert!(list.jobs.is_empty());
+}
+
+// The finish
+
+impl Stage {
+    /// Runs job 1 up to its finish.
+    async fn finishing(&mut self) -> Ending {
+        let run = self.next_run().await;
+        run.start(Tool::YtDlp);
+        self.put_video(run.order.id);
+        run.end(DONE);
+        self.next_finish().await
+    }
+
+    fn video(&self, path: &str) -> PathBuf {
+        self.folder.path().join("videos").join(path)
+    }
+
+    fn put_file(&self, path: &str) -> PathBuf {
+        let path = self.video(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "of the user").unwrap();
+        path
+    }
+
+    fn know(&self, episode: &str, path: &Path) -> NewFile {
+        let file = NewFile {
+            anilist_id: AnilistId(7),
+            title: "Show 7".into(),
+            episode: EpisodeNumber(episode.into()),
+            mode: Mode::Sub,
+            path: path.to_string_lossy().into_owned(),
+            size_bytes: 11,
+            quality: None,
+            subtitles: FileSubtitles::None,
+            sidecar: None,
+            incomplete: None,
+        };
+        self.store.files.lock().unwrap().push(known(file.clone()));
+        file
+    }
+
+    async fn error(&self, id: i64) -> Option<String> {
+        self.job(id).await.status.error.map(|error| error.code)
+    }
+}
+
+const SHORT: Incomplete = Incomplete {
+    found_s: 60.0,
+    expected_s: 1440.0,
+};
+
+#[tokio::test(start_paused = true)]
+async fn a_downloaded_episode_is_put_in_its_place_and_into_the_library() {
+    let mut stage = Stage::with_episodes(1).await;
+    let ending = stage.finishing().await;
+    assert_eq!(stage.state(1).await, JobState::Finishing);
+    assert_eq!(ending.target(), stage.video("Show 7/Show 7 Episode 1.mp4"));
+    assert_eq!(ending.order.lengths.usual, Some(1440.0));
+
+    let placing = Placing {
+        subtitles: FileSubtitles::Sidecar,
+        sidecar: Some("a.en.vtt".into()),
+        ..ending.put().await
+    };
+    assert!(stage.stored(1).unwrap().placing.is_some());
+    changes(&mut stage);
+    ending.end(Outcome::Placed(placing));
+    stage.settle().await;
+
+    let status = stage.job(1).await.status;
+    assert_eq!((status.state, status.error), (JobState::Completed, None));
+    assert_eq!(status.subtitle_warning, Some(SubtitleWarning::KeptBeside));
+    assert!(!stage.has_folder(1));
+    assert!(stage.stored(1).unwrap().placing.is_none());
+    let files = stage.store.files.lock().unwrap().clone();
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].file.quality.as_deref(), Some("720p"));
+    assert_eq!(files[0].file.sidecar.as_deref(), Some("a.en.vtt"));
+    let told = changes(&mut stage);
+    assert!(told.contains(&DownloadEvent::Library(AnilistId(7))));
+
+    // What is completed leaves the list at the next start. The file stays.
+    let next = Stage::on(stage.store.clone(), stage.folder.clone());
+    assert!(next.list().await.jobs.is_empty());
+    assert!(next.store.rows.lock().unwrap().is_empty());
+    assert!(next.video("Show 7/Show 7 Episode 1.mp4").exists());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_finish_takes_no_slot() {
+    let mut stage = Stage::with_episodes(4).await;
+    let _finish = stage.finishing().await;
+    let runs = [stage.next_run().await, stage.next_run().await];
+    assert_eq!([runs[0].order.id, runs[1].order.id], [2, 3]);
+    stage.assert_no_run().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_paused_when_its_file_is_there_is_completed() {
+    let mut stage = Stage::with_episodes(1).await;
+    stage.holds.store(true, Ordering::Relaxed);
+    let ending = stage.finishing().await;
+    let placing = ending.put().await;
+    stage.command(1, DownloadCommand::Pause).await;
+    assert!(ending.stop.is_cancelled());
+    ending.end(Outcome::Placed(placing));
+    stage.settle().await;
+    assert_eq!(stage.state(1).await, JobState::Completed);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_paused_finish_begins_anew_without_a_download() {
+    let mut stage = Stage::with_episodes(1).await;
+    let ending = stage.finishing().await;
+    stage.command(1, DownloadCommand::Pause).await;
+    let placing = Placing {
+        size_bytes: 1,
+        subtitles: FileSubtitles::None,
+        sidecar: None,
+        incomplete: None,
+    };
+    // It is refused, whether or not it has heard of the pause.
+    assert!(!(ending.gate)(placing).await.unwrap());
+    drop(ending);
+    stage.settle().await;
+    assert_eq!(stage.state(1).await, JobState::Paused);
+
+    stage.command(1, DownloadCommand::Resume).await;
+    assert!(stage.next_finish().await.order.row.placing.is_none());
+    stage.assert_no_run().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_file_of_a_job_that_is_cancelled_or_voided_is_taken_back() {
+    for is_cancelled in [true, false] {
+        let mut stage = Stage::with_episodes(1).await;
+        stage.holds.store(true, Ordering::Relaxed);
+        let ending = stage.finishing().await;
+        let (target, placing) = (ending.target(), ending.put().await);
+        if is_cancelled {
+            stage.command(1, DownloadCommand::Cancel).await;
+        } else {
+            stage.downloads.readdressed(AnilistId(7), true);
+            stage.settle().await;
+        }
+        assert!(!(ending.gate)(placing.clone()).await.unwrap());
+        ending.end(Outcome::Placed(placing));
+        stage.settle().await;
+
+        assert!(!target.exists());
+        assert!(stage.store.files.lock().unwrap().is_empty());
+        if is_cancelled {
+            assert_eq!(stage.stored(1), None);
+        } else {
+            assert_eq!(stage.next_run().await.order.id, 1);
+            assert!(stage.stored(1).unwrap().placing.is_none());
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_a_killed_finish_has_left_goes_with_a_cancelled_job() {
+    let mut row = stored_row(1, JobState::Cancelled);
+    let stage = Stage::with(Vec::new());
+    let target = stage.put_file("a.mp4");
+    let users = stage.put_file("b.mp4");
+    // These were to be replaced by videos of the same size, which are still in their job folders.
+    let old = stage.put_file("c.mp4");
+    let part = stage.put_file(".moonreel-3.part");
+    let short = stage.put_file("d.mp4");
+    for id in [1, 2, 3, 4] {
+        stage.put_video(id);
+    }
+    for id in [1, 2] {
+        let folder = stage.folder.path().join(format!("moonreel-{id}"));
+        fs::remove_file(folder.join("video.mp4")).unwrap();
+    }
+    row.temp_dir = stage.folder.path().to_string_lossy().into_owned();
+    row.target_path = target.to_string_lossy().into_owned();
+    row.placing = Some(Placing {
+        size_bytes: 11,
+        subtitles: FileSubtitles::None,
+        sidecar: None,
+        incomplete: None,
+    });
+    // This one has another size than what was to come, so it is not Moonreel's.
+    let other = DownloadRow {
+        id: 2,
+        target_path: users.to_string_lossy().into_owned(),
+        placing: row.placing.clone().map(|placing| Placing {
+            size_bytes: 12,
+            ..placing
+        }),
+        ..row.clone()
+    };
+    let replacing = DownloadRow {
+        id: 3,
+        target_path: old.to_string_lossy().into_owned(),
+        conflict: Some(Conflict::Replace),
+        ..row.clone()
+    };
+    let instead_of_short = DownloadRow {
+        id: 4,
+        target_path: short.to_string_lossy().into_owned(),
+        ..row.clone()
+    };
+    // The first queue must not see them.
+    stage.settle().await;
+    let rows = [row, other, replacing, instead_of_short];
+    stage.store.rows.lock().unwrap().extend(rows);
+
+    let next = Stage::on(stage.store.clone(), stage.folder.clone());
+    assert!(next.list().await.jobs.is_empty());
+    assert!(!target.exists() && users.exists());
+    assert_eq!(
+        [old, short, part].map(|path| path.exists()),
+        [true, true, false]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_folder_of_a_cancelled_job_goes_only_when_its_file_is_settled() {
+    let stage = Stage::with(Vec::new());
+    stage.settle().await;
+    let old = stage.put_file("a.mp4");
+    stage.put_video(1);
+    let row = DownloadRow {
+        temp_dir: stage.folder.path().to_string_lossy().into_owned(),
+        target_path: old.to_string_lossy().into_owned(),
+        conflict: Some(Conflict::Replace),
+        placing: Some(Placing {
+            size_bytes: 11,
+            subtitles: FileSubtitles::None,
+            sidecar: None,
+            incomplete: None,
+        }),
+        ..stored_row(1, JobState::Cancelled)
+    };
+    stage.store.rows.lock().unwrap().push(row);
+    // Without the video in it the old file would pass for the new one at the next start.
+    stage.store.fails.store(true, Ordering::Relaxed);
+    let next = Stage::on(stage.store.clone(), stage.folder.clone());
+    next.settle().await;
+    assert!(stage.has_folder(1) && old.exists());
+
+    stage.store.fails.store(false, Ordering::Relaxed);
+    let next = Stage::on(stage.store.clone(), stage.folder.clone());
+    next.settle().await;
+    assert!(!stage.has_folder(1) && old.exists());
+    assert_eq!(stage.stored(1), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_is_not_doubled_by_the_video_it_has_just_placed() {
+    // The row is of an earlier file of the episode, which the user has deleted.
+    for missing in [true, false] {
+        let mut stage = Stage::with_episodes(1).await;
+        let ending = stage.finishing().await;
+        let video = ending.target();
+        stage.know("1", &video);
+        stage.store.files.lock().unwrap()[0].missing = missing;
+        let placing = ending.put().await;
+
+        let mut next = Stage::on(stage.store.clone(), stage.folder.clone());
+        // Another job for the episode is still one too many.
+        let twin = DownloadRow {
+            anilist_id: AnilistId(8),
+            episode: EpisodeNumber("1".into()),
+            ..stored_row(2, JobState::Paused)
+        };
+        next.store.rows.lock().unwrap().push(twin);
+        assert_eq!(next.list().await.jobs.len(), 2);
+        let again = next.next_finish().await;
+        assert_eq!(again.order.row.placing, Some(placing.clone()));
+        for row in next.store.rows.lock().unwrap().iter_mut() {
+            row.anilist_id = AnilistId(7);
+        }
+        next.downloads.moved(&[AnilistId(7)], None);
+        next.settle().await;
+        assert!(video.exists());
+        assert!(!again.stop.is_cancelled());
+        let jobs = next.list().await.jobs;
+        assert_eq!(jobs.iter().map(|job| job.id).collect::<Vec<_>>(), [1]);
+
+        again.end(Outcome::Placed(placing));
+        next.settle().await;
+        assert_eq!(next.state(1).await, JobState::Completed);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_taken_name_is_found_before_anything_is_downloaded() {
+    let mut stage = Stage::with(Vec::new());
+    let target = stage.put_file("Show 7/Show 7 Episode 1.mp4");
+    stage.downloads.enqueue(vec![item(7, 1)]).await.unwrap();
+    stage.assert_no_run().await;
+    let status = stage.job(1).await.status;
+    assert_eq!(status.state, JobState::Failed);
+    assert_eq!(status.error.unwrap().code, "downloads.file_exists");
+    assert_eq!(status.retry_at, None);
+    // It answers another failure.
+    stage.command(1, DownloadCommand::Keep).await;
+    stage.command(1, DownloadCommand::UseSub).await;
+    assert_eq!(stage.state(1).await, JobState::Failed);
+
+    // Taken as it is, and never deleted, whatever becomes of the job.
+    stage.holds.store(true, Ordering::Relaxed);
+    stage.command(1, DownloadCommand::AddToLibrary).await;
+    let ending = stage.next_finish().await;
+    assert_eq!(ending.order.row.conflict, Some(Conflict::Adopt));
+    stage.command(1, DownloadCommand::Cancel).await;
+    ending.end(Outcome::Placed(Placing {
+        size_bytes: 11,
+        subtitles: FileSubtitles::None,
+        sidecar: None,
+        incomplete: None,
+    }));
+    stage.assert_no_run().await;
+    assert!(target.exists() && stage.stored(1).is_none());
+
+    // The user has other plans for it.
+    stage.downloads.enqueue(vec![item(7, 1)]).await.unwrap();
+    stage.settle().await;
+    let id = stage.list().await.jobs[0].id;
+    stage.command(id, DownloadCommand::Replace).await;
+    let run = stage.next_run().await;
+    run.end(DONE);
+    let ending = stage.next_finish().await;
+    assert_eq!(ending.order.row.conflict, Some(Conflict::Replace));
+    assert_eq!(ending.target(), target);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_file_that_was_to_be_added_and_is_gone_is_downloaded() {
+    let mut stage = Stage::with(Vec::new());
+    stage.put_file("Show 7/Show 7 Episode 1.mp4");
+    stage.downloads.enqueue(vec![item(7, 1)]).await.unwrap();
+    stage.settle().await;
+    stage.command(1, DownloadCommand::AddToLibrary).await;
+    let ending = stage.next_finish().await;
+    fs::remove_file(ending.target()).unwrap();
+    ending.end(Outcome::NothingThere);
+    assert_eq!(stage.next_run().await.order.id, 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_video_that_is_no_good_is_downloaded_once_more_and_then_kept() {
+    let mut stage = Stage::with(Vec::new());
+    // It is no retry.
+    stage.store.settings.lock().unwrap().retries = 0;
+    stage.downloads.enqueue(vec![item(7, 1)]).await.unwrap();
+    let ending = stage.finishing().await;
+    ending.end(Outcome::Failed(DownloadError::OutputInvalid(None)));
+
+    // Without a wait, and from nothing.
+    let run = stage.next_run().await;
+    let row = stage.stored(1).unwrap();
+    assert_eq!((row.downloaded, row.received_bytes), (false, 0));
+    assert_eq!(row.attempts, 0);
+    run.end(DONE);
+    let ending = stage.next_finish().await;
+    ending.end(Outcome::Failed(DownloadError::OutputInvalid(None)));
+    stage.assert_no_run().await;
+    assert_eq!(stage.state(1).await, JobState::Failed);
+    assert!(stage.has_folder(1) && stage.stored(1).unwrap().downloaded);
+
+    // Broken is not short.
+    stage.command(1, DownloadCommand::Keep).await;
+    assert_eq!(stage.state(1).await, JobState::Failed);
+
+    // Retry means from the beginning, with a second chance as well.
+    stage.command(1, DownloadCommand::Retry).await;
+    for _ in 0..2 {
+        stage.next_run().await.end(DONE);
+        let ending = stage.next_finish().await;
+        ending.end(Outcome::Failed(DownloadError::OutputInvalid(Some(SHORT))));
+    }
+    stage.settle().await;
+    let error = stage.job(1).await.status.error.unwrap();
+    assert_eq!(error.code, "downloads.output_invalid");
+    assert_eq!(error.params.len(), 2);
+    stage.command(1, DownloadCommand::Keep).await;
+    let ending = stage.next_finish().await;
+    assert!(ending.order.row.keeps_anyway);
+    stage.assert_no_run().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_video_that_takes_the_place_of_another_is_named_by_its_own_quality() {
+    enum Dropped {
+        Check,
+        Retry,
+        Correction,
+        CorrectionWhileItRuns,
+    }
+    use Dropped::*;
+    for dropped in [Check, Retry, Correction, CorrectionWhileItRuns] {
+        let mut stage = Stage::with(Vec::new());
+        stage.holds.store(true, Ordering::Relaxed);
+        let template = Template::parse("{title} {episode} {quality}.mp4").unwrap();
+        stage.store.settings.lock().unwrap().template = template;
+        stage.downloads.enqueue(vec![item(7, 1)]).await.unwrap();
+        let run = stage.next_run().await;
+        run.start_in(Tool::YtDlp, "1080p");
+        stage.put_video(1);
+        run.end(DONE);
+        let ending = stage.next_finish().await;
+        let first = stage.video("Show 7 1 1080p.mp4");
+        assert_eq!(ending.target(), first);
+
+        let invalid = || Outcome::Failed(DownloadError::OutputInvalid(None));
+        match dropped {
+            Check => ending.end(invalid()),
+            Retry => {
+                ending.end(invalid());
+                stage.next_run().await.end(DONE);
+                stage.next_finish().await.end(invalid());
+                stage.settle().await;
+                stage.command(1, DownloadCommand::Retry).await;
+            }
+            Correction => {
+                stage.command(1, DownloadCommand::Pause).await;
+                ending.end(Outcome::Stopped);
+                stage.settle().await;
+                stage.downloads.readdressed(AnilistId(7), true);
+                stage.settle().await;
+                stage.command(1, DownloadCommand::Resume).await;
+            }
+            CorrectionWhileItRuns => {
+                let placing = ending.put().await;
+                stage.downloads.readdressed(AnilistId(7), true);
+                ending.stop.cancelled().await;
+                ending.end(Outcome::Placed(placing));
+            }
+        }
+        let run = stage.next_run().await;
+        // The old name was still needed to find it.
+        assert!(!first.exists());
+        run.start_in(Tool::YtDlp, "720p");
+        run.end(DONE);
+        let ending = stage.next_finish().await;
+        assert_eq!(ending.target(), stage.video("Show 7 1 720p.mp4"));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_word_to_replace_a_file_holds_for_that_file_only() {
+    let invalid = || Outcome::Failed(DownloadError::OutputInvalid(None));
+    for (drops, is_changed) in [
+        (invalid(), false),
+        (invalid(), true),
+        (Outcome::NothingThere, false),
+        (Outcome::NothingThere, true),
+    ] {
+        let mut stage = Stage::with(Vec::new());
+        let template = |text: &str| Template::parse(text).unwrap();
+        stage.store.settings.lock().unwrap().template = template("{title} {episode} {quality}.mp4");
+        stage.downloads.enqueue(vec![item(7, 1)]).await.unwrap();
+        let run = stage.next_run().await;
+        run.start_in(Tool::YtDlp, "1080p");
+        run.end(DONE);
+        let ending = stage.next_finish().await;
+        let chosen = stage.put_file("Show 7 1 1080p.mp4");
+        assert_eq!(ending.target(), chosen);
+        let path = chosen.to_string_lossy().into_owned();
+        ending.end(Outcome::Failed(DownloadError::FileExists { path }));
+        stage.settle().await;
+
+        stage.command(1, DownloadCommand::Replace).await;
+        let ending = stage.next_finish().await;
+        if is_changed {
+            // Another file of the user has the name that the job would get now.
+            stage.put_file("other 1.mp4");
+            stage.store.settings.lock().unwrap().template = template("other {episode}.mp4");
+        }
+        ending.end(drops);
+        let run = stage.next_run().await;
+        run.start_in(Tool::YtDlp, "720p");
+        run.end(DONE);
+        let ending = stage.next_finish().await;
+        assert_eq!(ending.order.row.conflict, Some(Conflict::Replace));
+        assert_eq!(ending.target(), chosen);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_download_begins_without_room_for_it() {
+    let mut stage = Stage::with(Vec::new());
+    // The floor of 2 GB and an episode of 600 MB fit, two do not.
+    stage.room.0.store(2_700_000_000, Ordering::Relaxed);
+    let items = vec![item(7, 1), item(7, 2)];
+    let estimate = stage.downloads.estimate(&items).await;
+    assert_eq!(
+        (estimate.needed_bytes, estimate.fits),
+        (1_200_000_000, false)
+    );
+    assert!(stage.downloads.estimate(&items[..1]).await.fits);
+
+    stage.downloads.enqueue(items).await.unwrap();
+    let run = stage.next_run().await;
+    stage.assert_no_run().await;
+    let queue = stage.list().await.queue;
+    assert_eq!((queue.waiting, queue.failed), (1, 0));
+    let error = queue.paused_by.unwrap();
+    assert_eq!(error.code, "downloads.disk_full");
+    assert_eq!(error.params.len(), 2);
+    // What runs is not touched.
+    assert!(!run.stop.is_cancelled());
+
+    stage.room.0.store(u64::MAX, Ordering::Relaxed);
+    stage.all(DownloadCommand::Resume).await;
+    assert_eq!(stage.next_run().await.order.id, 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_two_jobs_have_one_name() {
+    let stage = Stage::with(Vec::new());
+    let known = stage.put_file("Show 8/Show 8 Episode 1.mp4");
+    stage.know("9", &known);
+    let dub = |show, episode| DownloadItem {
+        mode: Mode::Dub,
+        ..item(show, episode)
+    };
+    let items = vec![
+        item(7, 1),
+        dub(7, 1),
+        item(90, 1),
+        item(91, 1),
+        dub(91, 1),
+        item(8, 1),
+    ];
+    stage.downloads.enqueue(items).await.unwrap();
+    let rows = stage.store.rows.lock().unwrap().clone();
+    let names = rows.iter().map(|row| {
+        let path = PathBuf::from(&row.target_path);
+        path.file_name().unwrap().to_string_lossy().into_owned()
+    });
+    assert_eq!(
+        names.collect::<Vec<_>>(),
+        [
+            "Show 7 Episode 1.mp4",
+            "Show 7 Episode 1 (dub).mp4",
+            "Same Episode 1.mp4",
+            "Same Episode 1 [91].mp4",
+            "Same Episode 1 (dub) [91].mp4",
+            "Show 8 Episode 1 [8].mp4",
+        ]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_a_whole_file_that_is_there_makes_a_download_needless() {
+    let stage = Stage::with(Vec::new());
+    for episode in ["1", "2", "3", "4", "5"] {
+        let path = stage.put_file(&format!("{episode}.mp4"));
+        stage.know(episode, &path);
+    }
+    {
+        let mut files = stage.store.files.lock().unwrap();
+        // Marked while its drive was away. Now it is back.
+        files[1].missing = true;
+        files[2].file.incomplete = Some(SHORT);
+        files[4].missing = true;
+    }
+    for gone in ["4.mp4", "5.mp4"] {
+        fs::remove_file(stage.video(gone)).unwrap();
+    }
+
+    let items = (1..=5).map(|episode| item(7, episode)).collect();
+    let enqueued = stage.downloads.enqueue(items).await.unwrap();
+    let refused: Vec<_> = enqueued.refused.iter().map(|one| &one.episode.0).collect();
+    assert_eq!(refused, ["1", "2"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_short_file_that_was_kept_makes_room_for_a_new_one_at_the_end() {
+    // Also one that is marked as missing, and back since.
+    for missing in [false, true] {
+        let mut stage = Stage::with(Vec::new());
+        let old = stage.put_file("elsewhere/short.mp4");
+        let file = stage.know("1", &old);
+        stage.store.files.lock().unwrap()[0] = DownloadFile {
+            missing,
+            ..known(NewFile {
+                incomplete: Some(SHORT),
+                sidecar: Some("short.en.vtt".into()),
+                ..file
+            })
+        };
+        stage.downloads.enqueue(vec![item(7, 1)]).await.unwrap();
+        let ending = stage.finishing().await;
+        assert_eq!(ending.target(), old);
+        let sidecar = Some("short.en.vtt".into());
+        assert_eq!(ending.order.replaces, Some(Replaced { sidecar }));
+        assert!(old.exists());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn subtitles_of_an_earlier_run_are_not_reported_as_missing() {
+    for (subtitles, expected) in [
+        (FileSubtitles::Embedded, None),
+        (FileSubtitles::Sidecar, Some(SubtitleWarning::KeptBeside)),
+        (FileSubtitles::None, Some(SubtitleWarning::FetchFailed)),
+    ] {
+        let mut stage = Stage::with_episodes(1).await;
+        let run = stage.next_run().await;
+        (run.tell)(News::Subtitles(Some(SubtitleWarning::FetchFailed)));
+        run.start(Tool::YtDlp);
+        run.end(DONE);
+        let ending = stage.next_finish().await;
+        let placing = Placing {
+            subtitles,
+            ..ending.put().await
+        };
+        ending.end(Outcome::Placed(placing));
+        stage.settle().await;
+        assert_eq!(stage.job(1).await.status.subtitle_warning, expected);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_replacement_that_was_cut_off_still_takes_the_place_of_the_short_file() {
+    let stage = Stage::with(Vec::new());
+    let old = stage.put_file("elsewhere/short.mp4");
+    let file = stage.know("1", &old);
+    stage.store.files.lock().unwrap()[0].file = NewFile {
+        incomplete: Some(SHORT),
+        ..file
+    };
+    let placing = Placing {
+        size_bytes: 1000,
+        subtitles: FileSubtitles::None,
+        sidecar: None,
+        incomplete: None,
+    };
+    let row = DownloadRow {
+        temp_dir: stage.folder.path().to_string_lossy().into_owned(),
+        target_path: old.to_string_lossy().into_owned(),
+        downloaded: true,
+        placing: Some(placing.clone()),
+        ..stored_row(1, JobState::Finishing)
+    };
+    stage.store.rows.lock().unwrap().push(row);
+
+    let mut next = Stage::on(stage.store.clone(), stage.folder.clone());
+    let ending = next.next_finish().await;
+    assert_eq!(ending.target(), old);
+    assert_eq!(ending.order.row.placing, Some(placing));
+    assert_eq!(ending.order.replaces, Some(Replaced::default()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_sub_is_downloaded_for_a_dub_only_when_the_user_says_so() {
+    let mut stage = Stage::with(Vec::new());
+    let dub = DownloadItem {
+        mode: Mode::Dub,
+        ..item(7, 1)
+    };
+    stage.downloads.enqueue(vec![dub]).await.unwrap();
+    let run = stage.next_run().await;
+    run.fail(DownloadError::Engine(EngineError::NoSources {
+        mode: Mode::Dub,
+    }));
+    stage.settle().await;
+    assert_eq!(stage.error(1).await.as_deref(), Some("engine.no_sources"));
+
+    // Not when it is there or on its way.
+    stage.downloads.enqueue(vec![item(7, 1)]).await.unwrap();
+    let target = DownloadTarget::Job(1);
+    let refused = stage
+        .downloads
+        .command(target, DownloadCommand::UseSub)
+        .await;
+    assert!(matches!(refused, Err(DownloadError::Duplicate)));
+    stage.command(2, DownloadCommand::Cancel).await;
+    stage.next_run().await.end(Outcome::Stopped);
+
+    changes(&mut stage);
+    stage.command(1, DownloadCommand::UseSub).await;
+    advance(Duration::from_secs(1)).await;
+    stage.settle().await;
+    let told = changes(&mut stage);
+    let is_told = told.iter().any(|event| {
+        matches!(event, DownloadEvent::Changed(job) if job.id == 1 && job.patch.mode == Mode::Sub)
+    });
+    assert!(is_told, "{told:?}");
+    let run = stage.next_run().await;
+    assert_eq!((run.order.id, run.order.mode), (1, Mode::Sub));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_file_that_cannot_be_stored_is_not_lost() {
+    let mut stage = Stage::with_episodes(1).await;
+    let ending = stage.finishing().await;
+    let placing = ending.put().await;
+    stage.store.fails.store(true, Ordering::Relaxed);
+    ending.end(Outcome::Placed(placing.clone()));
+    stage.settle().await;
+    let list = stage.list().await;
+    assert_eq!(list.jobs[0].status.state, JobState::Queued);
+    assert!(list.queue.paused_by.is_some());
+    assert!(stage.has_folder(1));
+
+    stage.store.fails.store(false, Ordering::Relaxed);
+    stage.all(DownloadCommand::Resume).await;
+    let ending = stage.next_finish().await;
+    assert_eq!(ending.order.row.placing, Some(placing.clone()));
+    ending.end(Outcome::Placed(placing));
+    stage.settle().await;
+    assert_eq!(stage.state(1).await, JobState::Completed);
+    assert_eq!(stage.store.files.lock().unwrap().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_file_of_the_user_stays_when_it_cannot_be_stored_and_the_job_ends_otherwise() {
+    enum End {
+        Correction,
+        CorrectionWhileItRuns,
+        Cancel,
+        CancelAfterRestart,
+    }
+    use End::*;
+    for end in [
+        Correction,
+        CorrectionWhileItRuns,
+        Cancel,
+        CancelAfterRestart,
+    ] {
+        let mut stage = Stage::with(Vec::new());
+        stage.holds.store(true, Ordering::Relaxed);
+        let video = stage.put_file("Show 7/Show 7 Episode 1.mp4");
+        let text = stage.put_file("Show 7/Show 7 Episode 1.en.vtt");
+        stage.downloads.enqueue(vec![item(7, 1)]).await.unwrap();
+        stage.settle().await;
+        stage.command(1, DownloadCommand::AddToLibrary).await;
+        let placing = Placing {
+            size_bytes: 11,
+            subtitles: FileSubtitles::Sidecar,
+            sidecar: Some("Show 7 Episode 1.en.vtt".into()),
+            incomplete: None,
+        };
+        let ending = stage.next_finish().await;
+        stage.store.fails.store(true, Ordering::Relaxed);
+        ending.end(Outcome::Placed(placing.clone()));
+        stage.settle().await;
+        assert!(stage.list().await.queue.paused_by.is_some());
+        stage.store.fails.store(false, Ordering::Relaxed);
+
+        match end {
+            Correction => stage.downloads.readdressed(AnilistId(7), true),
+            CorrectionWhileItRuns => {
+                stage.all(DownloadCommand::Resume).await;
+                let ending = stage.next_finish().await;
+                assert_eq!(ending.order.row.conflict, Some(Conflict::Adopt));
+                stage.downloads.readdressed(AnilistId(7), true);
+                ending.stop.cancelled().await;
+                ending.end(Outcome::Placed(placing));
+            }
+            Cancel => drop(stage.command(1, DownloadCommand::Cancel).await),
+            CancelAfterRestart => {
+                stage.command(1, DownloadCommand::Pause).await;
+                let next = Stage::on(stage.store.clone(), stage.folder.clone());
+                next.command(1, DownloadCommand::Cancel).await;
+                stage = next;
+            }
+        }
+        stage.settle().await;
+        assert!(video.exists() && text.exists());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_finish_that_asks_while_the_app_ends_gets_a_no() {
+    let mut stage = Stage::with_episodes(1).await;
+    stage.holds.store(true, Ordering::Relaxed);
+    let ending = stage.finishing().await;
+    let asks = async {
+        ending.stop.cancelled().await;
+        let placing = Placing {
+            size_bytes: 1,
+            subtitles: FileSubtitles::None,
+            sidecar: None,
+            incomplete: None,
+        };
+        assert!(!(ending.gate)(placing).await.unwrap());
+        ending.end(Outcome::Stopped);
+    };
+    tokio::join!(stage.downloads.close(), asks);
+    let row = stage.stored(1).unwrap();
+    assert_eq!((row.state, row.downloaded), (JobState::Queued, true));
+    assert_eq!(row.placing, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_retry_goes_to_the_folder_that_was_chosen_since() {
+    let mut stage = Stage::with_episodes(1).await;
+    let path = String::new();
+    let ending = stage.finishing().await;
+    ending.end(Outcome::Failed(DownloadError::PermissionDenied { path }));
+    stage.settle().await;
+    assert_eq!(stage.state(1).await, JobState::Failed);
+
+    let other = stage.folder.path().join("other");
+    stage.store.settings.lock().unwrap().folder = other.to_string_lossy().into_owned();
+    stage.command(1, DownloadCommand::Retry).await;
+    let ending = stage.next_finish().await;
+    assert_eq!(ending.target(), other.join("Show 7/Show 7 Episode 1.mp4"));
 }

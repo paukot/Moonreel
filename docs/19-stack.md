@@ -102,7 +102,9 @@ Workspace dependencies. Crate versions are written as `major.minor`.
 | `open` | 5.4 | host | Default, **checked** | Opening a web page, later a folder, in the OS. Feature `shellexecute-on-windows`. `tauri-plugin-opener` was turned down: it starts the launchers with the app's own environment, and on Linux a program of the user's gets theirs ([03](03-architecture.md#process-and-threading-model)) |
 | `gilrs` | 0.11 | host | Fixed | Gamepads ([14](14-i18n-and-accessibility.md)) |
 | `discord-rich-presence` | 1.2 | host | Default | Behind the off-by-default setting |
-| `strsim`, `unicode-normalization` | 0.11, 0.1 | catalog | Fixed, **checked** | Title matching ([08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist)). `strsim` only says how alike two words are (`normalized_damerau_levenshtein`). It has no token-set ratio: the score of a whole title is Moonreel's own. `unicode-normalization` gives the Unicode forms |
+| `fs4` | 1.1 | downloads | Default, **checked** | Free space of a volume (`available_space`), which the standard library does not tell. `default-features = false` |
+| `gio` | 0.22 | host, on Linux | Default, **checked** | The trash (`File::trash`) and asking the file manager over D-Bus to show a file. The library is linked and the crate built through Tauri already. The crate `trash` was turned down: its repository is archived and calls itself unmaintained. macOS and Windows have no trash in Moonreel yet: there the user is asked to delete for good |
+| `strsim`, `unicode-normalization` | 0.11, 0.1 | catalog; the second also downloads | Fixed, **checked** | Title matching ([08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist)). `strsim` only says how alike two words are (`normalized_damerau_levenshtein`). It has no token-set ratio: the score of a whole title is Moonreel's own. `unicode-normalization` gives the Unicode forms, also for file names |
 | `windows` | 0.62 | player (Windows) | Fixed | The same version Tauri uses, because window handles are shared with it. It is not the newest line, and `process-wrap` brings a newer copy of its own, so `deny.toml` allows that one duplicate |
 | `ts-rs` | 12.0 | every crate with types that cross IPC | Fixed, **checked** | [D17](17-decisions.md). See [Typed IPC](#typed-ipc) |
 
@@ -319,6 +321,7 @@ Zustand's store and `getInitialState`, and Base UI's Slider, Popover, Radio Grou
 Checkbox were read and compiled on the same day. Read on 2026-12-26, then compiled and tested: `strsim` 0.11's
 `normalized_damerau_levenshtein`, `unicode-normalization` 0.1's trait, and `proptest` 1.12's
 features and seed. Read on 2026-12-26, then compiled: `open` 5.4's
-`commands` and `that_detached` (from its source), and Base UI's Tabs and Autocomplete. Apart from what the lock
+`commands` and `that_detached` (from its source), and Base UI's Tabs and Autocomplete. Read on 2026-12-27,
+then compiled and tested: `fs4` 1.1's `available_space` and `gio` 0.22's `File::trash`. Apart from what the lock
 files hold, nothing here has been compiled or
 run.

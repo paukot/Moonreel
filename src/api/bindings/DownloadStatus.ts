@@ -3,6 +3,8 @@ import type { AnilistId } from "./AnilistId";
 import type { CommandError } from "./CommandError";
 import type { DownloadState } from "./DownloadState";
 import type { DownloadTool } from "./DownloadTool";
+import type { Mode } from "./Mode";
+import type { SubtitleWarning } from "./SubtitleWarning";
 
 /**
  * The part of a job that changes.
@@ -15,7 +17,11 @@ anilist_id: AnilistId,
 /**
  * Of the show, in the language that was set when the job was added.
  */
-title: string, state: DownloadState, 
+title: string, 
+/**
+ * Changes when the sub is taken for a dub that failed.
+ */
+mode: Mode, state: DownloadState, 
 /**
  * Known once it downloads. A job of ffmpeg starts over after a pause.
  */
@@ -27,7 +33,7 @@ progress: number | null, received_bytes: number,
 /**
  * Often an estimate.
  */
-total_bytes: number | null, fragments_done: number | null, fragments_total: number | null, speed_bps: number | null, eta_seconds: number | null, quality_actual: string | null, 
+total_bytes: number | null, fragments_done: number | null, fragments_total: number | null, speed_bps: number | null, eta_seconds: number | null, quality_actual: string | null, subtitle_warning: SubtitleWarning | null, 
 /**
  * How often it has failed since the user last asked for it.
  */

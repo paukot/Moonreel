@@ -71,7 +71,9 @@ export function installMocks(
       }),
     settings_get_all: () => settings,
     settings_choose_path: ({ key }) => {
-      const chosen = `/opt/players/${String(key).replace(/^players\.|_path$/g, '')}`;
+      const chosen = String(key).startsWith('downloads.')
+        ? '/mnt/videos'
+        : `/opt/players/${String(key).replace(/^players\.|_path$/g, '')}`;
       settings = { ...settings, [String(key)]: chosen };
       return chosen;
     },

@@ -21,12 +21,18 @@ use moonreel_common::ids::{
 use moonreel_downloads::drivers::env::ToolEnv;
 use moonreel_downloads::job::{JobState, Tool};
 use moonreel_downloads::{
-    Chosen, DownloadCommand, DownloadError, DownloadEvent, DownloadItem, DownloadTarget, Downloads,
-    DownloadsParts, News, Order, Outcome, Runner, ShowNames, StoredJobs, Tell, Worker, WorkerParts,
+    Chosen, Disk, DownloadCommand, DownloadError, DownloadEvent, DownloadItem, DownloadTarget,
+    Downloads, DownloadsParts, FinishOrder, Gate, Lengths, News, Order, Outcome, Replaced, Runner,
+    ShowNames, ShowTitles, StoredJobs, Tell, Trash, TrashError, Worker, WorkerParts,
 };
-use moonreel_engine::{Engine, EngineError, EngineHealth, EngineStatus, Resolved, SearchOpts};
+use moonreel_engine::{
+    Engine, EngineError, EngineHealth, EngineStatus, ModeScope, Resolved, SearchOpts,
+};
 use moonreel_storage::settings::{SettingsDefaults, SettingsStore, SubtitleHandling};
-use moonreel_storage::{Database, NewDownload};
+use moonreel_storage::{
+    Conflict, Database, DownloadFile, DownloadRow, FileSubtitles, NewDownload, Placing,
+    SubtitleWarning,
+};
 use moonreel_tools::discovery::{self, Discovery};
 use moonreel_tools::process::Processes;
 use serde_json::json;
@@ -35,6 +41,10 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
+
+#[path = "worker/finish.rs"]
+mod finish;
+use finish::placed;
 
 /// Stands in every address, and must be found nowhere else.
 const SECRET: &str = "secret-token";
@@ -48,6 +58,35 @@ struct FakeEngine {
     named: Mutex<VecDeque<AnilistId>>,
     /// The shows whose address was asked for.
     asked: Mutex<Vec<WantedShow>>,
+    curl: Mutex<Option<PathBuf>>,
+}
+
+/// Takes files away without a trace, or says that there is no trash.
+#[derive(Default)]
+struct Bin {
+    fails: Mutex<Option<TrashError>>,
+    has: Mutex<Vec<PathBuf>>,
+}
+
+#[async_trait]
+impl Trash for Bin {
+    async fn trash(&self, path: &Path) -> Result<(), TrashError> {
+        if let Some(error) = *self.fails.lock().unwrap() {
+            return Err(error);
+        }
+        fs::remove_file(path).unwrap();
+        self.has.lock().unwrap().push(path.to_owned());
+        Ok(())
+    }
+}
+
+struct Room;
+
+#[async_trait]
+impl Disk for Room {
+    async fn free(&self, _: &Path) -> Option<u64> {
+        None
+    }
 }
 
 fn link(scenario: &str) -> StreamLink {
@@ -130,13 +169,21 @@ impl Engine for FakeEngine {
     }
 
     fn status(&self) -> EngineStatus {
-        panic!("a download does not look at the engine");
+        EngineStatus {
+            pack: None,
+            mode: None,
+            mode_scope: ModeScope::default(),
+            shell: None,
+            curl: self.curl.lock().unwrap().clone(),
+            user_agent: Some("Agent/1.0".into()),
+        }
     }
 }
 
 struct Stage {
     root: TempDir,
     engine: Arc<FakeEngine>,
+    trash: Arc<Bin>,
     database: Database,
     settings: Arc<SettingsStore>,
     env: ToolEnv,
@@ -155,6 +202,7 @@ impl Stage {
         let settings = SettingsStore::load(database.clone(), defaults).await;
         let stage = Self {
             engine: Arc::default(),
+            trash: Arc::default(),
             database,
             settings: Arc::new(settings.unwrap()),
             env: ToolEnv {
@@ -209,6 +257,7 @@ impl Stage {
                 database: self.database.clone(),
                 settings: self.settings.clone(),
             }),
+            trash: self.trash.clone(),
         })
     }
 
@@ -221,6 +270,7 @@ impl Stage {
             episode: EpisodeNumber(episode.into()),
             mode: Mode::Sub,
             quality: QualityPref::Best,
+            subtitles: SubtitleHandling::Embed,
             expected: Some(100.0),
         }
     }
@@ -286,11 +336,14 @@ impl Stage {
     }
 
     fn assert_nothing_runs(&self) {
-        // Every process of a job has this lock as its standard input.
+        // Every process of a job has this lock as its standard input. A killed one that nobody
+        // waits for, such as the child of a tool, may still be on its way out.
         let lock = File::open(self.folder().join("lock")).unwrap();
-        lock.try_lock().unwrap();
+        lock.lock().unwrap();
     }
 }
+
+const PACKETS: usize = 600;
 
 /// What the stand-in for yt-dlp writes, in the container of the one for ffmpeg.
 fn whole(fragments: u8) -> Vec<u8> {
@@ -298,7 +351,7 @@ fn whole(fragments: u8) -> Vec<u8> {
     for number in 0..fragments {
         let mut packet = [number; 188];
         packet[0] = 0x47;
-        video.extend(packet.repeat(20));
+        video.extend(packet.repeat(PACKETS));
     }
     video
 }
@@ -330,7 +383,7 @@ async fn an_episode_is_downloaded_and_gets_the_right_container() {
         tool: Tool::YtDlp,
         quality: "1080p".into(),
     }));
-    assert_eq!(news[..2], [News::Answered, started]);
+    assert_eq!(news[..3], [News::Answered, News::Subtitles(None), started]);
     assert!(news.iter().any(has_begun));
     let calls = stage.calls();
     assert_eq!([&calls[0][0], &calls[1][0]], ["yt-dlp", "ffmpeg"]);
@@ -344,7 +397,7 @@ async fn a_stopped_download_goes_on_where_it_was() {
     let worker = stage.worker().await;
     stage.stop_half_way(&worker).await;
     let part = stage.folder().join("video.mp4.part");
-    assert_eq!(fs::read(&part).unwrap().len(), 5 * 188 * 20);
+    assert_eq!(fs::read(&part).unwrap().len(), 5 * 188 * PACKETS);
 
     let (outcome, news) = stage.run(&worker).await;
 
@@ -368,6 +421,7 @@ async fn store_job(stage: &Stage, show: u32) {
         quality: QualityPref::Best,
         subtitles: SubtitleHandling::Embed,
         temp_dir: String::new(),
+        target_path: String::new(),
     };
     let rows = stage.database.add_downloads(&[job], 5).await.unwrap();
     assert_eq!(rows[0].id, stage.order("1").id);
@@ -430,7 +484,7 @@ async fn parts_of_another_stream_are_not_gone_on_with() {
         stage.stop_half_way(&worker).await;
         // Those of the first stream, to be told from the ones that come.
         let part = stage.folder().join("video.mp4.part");
-        fs::write(&part, vec![0xAA; 5 * 188 * 20]).unwrap();
+        fs::write(&part, vec![0xAA; 5 * 188 * PACKETS]).unwrap();
 
         let (outcome, _) = stage.run(&worker).await;
 
@@ -508,7 +562,7 @@ async fn ffmpeg_takes_streams_with_their_own_sound_and_starts_over_each_time() {
 
     assert!(matches!(outcome, Outcome::Downloaded { .. }), "{outcome:?}");
     assert_eq!(stage.video(), b"MP4 of 2");
-    let News::Started(Some(chosen)) = &news[1] else {
+    let News::Started(Some(chosen)) = &news[2] else {
         panic!("{news:?}")
     };
     assert_eq!(chosen.tool, Tool::Ffmpeg);
@@ -649,7 +703,7 @@ async fn ffmpeg_is_not_started_past_a_proxy_it_cannot_use() {
     assert_eq!(code(&outcome), "downloads.proxy_unsupported");
     assert!(stage.calls().is_empty());
     // The queue is to know that the engine works.
-    assert_eq!(news, [News::Answered]);
+    assert_eq!(news, [News::Answered, News::Subtitles(None)]);
 
     // Nor for a stream that yt-dlp cannot read, or only so slowly that it would count as stalled.
     for runs in 1..=2 {
@@ -679,18 +733,25 @@ impl Runner for Counted {
         self.now.fetch_sub(1, Ordering::SeqCst);
         outcome
     }
+
+    async fn finish(&self, order: FinishOrder, stop: CancellationToken, gate: Gate) -> Outcome {
+        self.worker.finish(order, stop, gate).await
+    }
 }
 
 struct Names;
 
 #[async_trait]
 impl ShowNames for Names {
-    async fn title(&self, _: AnilistId) -> String {
-        "--exec ../../Show".into()
+    async fn titles(&self, _: AnilistId) -> ShowTitles {
+        ShowTitles {
+            title: "--exec ../../Show".into(),
+            ..ShowTitles::default()
+        }
     }
 
-    async fn episode_length(&self, _: AnilistId) -> Option<f64> {
-        None
+    async fn lengths(&self, _: AnilistId, _: &EpisodeNumber) -> Lengths {
+        Lengths::default()
     }
 }
 
@@ -716,6 +777,7 @@ impl Stage {
             }),
             runner: Arc::new(runner),
             names: Arc::new(Names),
+            disk: Arc::new(Room),
             events,
         });
         downloads.begin();
@@ -736,7 +798,7 @@ impl Opened {
             let done = list
                 .jobs
                 .iter()
-                .filter(|job| job.status.state == JobState::Finishing);
+                .filter(|job| job.status.state == JobState::Completed);
             if done.count() >= wanted {
                 return heard;
             }
@@ -769,21 +831,32 @@ async fn a_season_is_downloaded_two_at_a_time_across_a_restart() {
     }
     first.downloads.close().await;
     let stored = stage.database.downloads().await.unwrap();
-    assert!(stored.iter().all(|row| row.state == JobState::Queued));
-    assert_eq!(stored.iter().filter(|row| row.downloaded).count(), 8);
+    let placed = stored.iter().filter(|row| row.state == JobState::Completed);
+    assert_eq!(placed.count(), 8);
+    let waiting = stored.iter().filter(|row| row.state == JobState::Queued);
+    assert_eq!(waiting.count(), 16);
 
     let mut second = stage.open().await;
-    heard.extend(second.until_downloaded(24).await);
+    // The list of a new start does not hold those that are done.
+    heard.extend(second.until_downloaded(16).await);
     let list = second.downloads.list().await.unwrap();
     second.downloads.close().await;
+    assert_eq!(list.jobs.len(), 16);
 
-    let found: Vec<_> = list.jobs.iter().map(|job| job.episode.0.clone()).collect();
-    assert_eq!(found, episodes);
-    for job in &list.jobs {
-        let folder = format!("videos/.moonreel-tmp/moonreel-{}", job.id);
-        let video = fs::read(stage.root.path().join(folder).join("video.mp4"));
-        assert_eq!(video.unwrap(), whole(10), "episode {}", job.episode.0);
+    let files = stage.database.download_files(None).await.unwrap();
+    let mut found: Vec<_> = files.iter().map(|one| &one.file.episode.0).collect();
+    found.sort_by_key(|episode| episode.parse::<u32>().unwrap());
+    assert_eq!(found, episodes.iter().collect::<Vec<_>>());
+    let videos = stage.root.path().join("videos");
+    for DownloadFile { file, .. } in &files {
+        let path = Path::new(&file.path);
+        assert!(path.starts_with(&videos), "{path:?}");
+        assert_eq!(path.components().count(), videos.components().count() + 2);
+        assert_eq!(fs::read(path).unwrap(), whole(10), "{path:?}");
+        assert_eq!(file.size_bytes, whole(10).len() as u64);
     }
+    let left = fs::read_dir(videos.join(".moonreel-tmp")).unwrap();
+    assert_eq!(left.count(), 0);
     assert_eq!(first.most.load(Ordering::SeqCst), 2);
     assert_eq!(second.most.load(Ordering::SeqCst), 2);
     // Twice only for the two that were cut off.
@@ -907,7 +980,7 @@ impl Real {
     async fn new() -> Self {
         let stage = Stage::new(&[]).await;
         let bin = stage.root.path().join("bin");
-        for tool in ["yt-dlp", "ffmpeg"] {
+        for tool in ["yt-dlp", "ffmpeg", "ffprobe"] {
             let path = std::env::var_os("PATH").unwrap();
             let mut places = std::env::split_paths(&path).map(|folder| folder.join(tool));
             let place = places.find(|place| place.is_file()).unwrap();
@@ -1091,6 +1164,55 @@ async fn the_real_ffmpeg_does_not_get_away_with_a_hole() {
         "{error}"
     );
     assert!(!real.stage.folder().join("video.mp4").exists());
+}
+
+#[tokio::test]
+#[ignore = "needs yt-dlp, ffmpeg, ffprobe and curl"]
+async fn the_real_tools_make_one_file_of_an_episode_and_its_subtitles() {
+    let real = Real::new().await;
+    // Large enough to be believed.
+    real.make(&format!(
+        "{VIDEO} {SOUND} -pix_fmt yuv420p -b:v 2M -minrate 2M -maxrate 2M -bufsize 2M \
+         -x264-params nal-hrd=cbr {HLS} -hls_segment_filename both-%03d.ts both.m3u8"
+    ));
+    *real.stage.engine.curl.lock().unwrap() = Some("/usr/bin/curl".into());
+    for (name, text) in [
+        ("a.vtt", "WEBVTT\n\n00:01.000 --> 00:02.000\nHello\n"),
+        ("a.srt", "1\n00:00:01,000 --> 00:00:02,000\nHello\n"),
+        (
+            "a.ass",
+            "[Script Info]\nScriptType: v4.00+\n\n[Events]\n\
+             Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n\
+             Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Hello\n",
+        ),
+    ] {
+        fs::write(real.media.join(name), text).unwrap();
+        let link = StreamLink {
+            subtitle_url: Some(format!("{}/{name}", real.server)),
+            ..real.link("both.m3u8")
+        };
+        real.stage.finds("1", [link]);
+        let (outcome, news) = real.stage.run(&real.worker).await;
+        assert!(matches!(outcome, Outcome::Downloaded { .. }), "{outcome:?}");
+        assert!(news.contains(&News::Subtitles(None)), "{news:?}");
+
+        let mut order = real.stage.finish_order();
+        order.lengths.exact = Some(20.0);
+        let placing = placed(real.stage.finish_with(&real.worker, &order).await);
+        assert_eq!(placing.subtitles, FileSubtitles::Embedded, "{name}");
+        assert_eq!(placing.incomplete, None);
+        let folder = real.stage.root.path().join("videos");
+        let about = run_tool(
+            "ffprobe",
+            "-v error -show_entries stream=codec_name:stream_tags=language -of csv=p=0 Show.mp4",
+            &folder,
+        );
+        assert!(about.contains("mov_text,eng"), "{about}");
+        let decoded = run_tool("ffmpeg", "-v error -xerror -i Show.mp4 -f null -", &folder);
+        assert_eq!(decoded, "");
+        fs::remove_file(folder.join("Show.mp4")).unwrap();
+        fs::remove_dir_all(real.stage.folder()).unwrap();
+    }
 }
 
 /// With pycryptodomex yt-dlp does it itself.

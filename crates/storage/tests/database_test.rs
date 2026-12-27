@@ -53,6 +53,7 @@ async fn a_new_database_has_every_table() {
         tables,
         [
             "continue_hidden",
+            "download_files",
             "downloads",
             "engine_health",
             "engine_packs",

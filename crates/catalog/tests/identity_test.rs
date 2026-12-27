@@ -57,9 +57,10 @@ impl Moves for Told {
         self.write(format!("{from:?} goes on as {} {title}", to.0));
     }
 
-    fn moved(&self, shows: &[AnilistId]) {
+    fn moved(&self, shows: &[AnilistId], replaced: Option<AnilistId>) {
         let shows: Vec<_> = shows.iter().map(|id| id.0).collect();
-        self.write(format!("changed {shows:?}"));
+        let replaced = replaced.map(|id| format!(", and {} had another address", id.0));
+        self.write(format!("changed {shows:?}{}", replaced.unwrap_or_default()));
     }
 
     fn readdressed(&self, show: AnilistId, by_user: bool) {
@@ -496,6 +497,39 @@ async fn a_result_without_an_id_replaces_the_address_that_its_show_had() {
     let lines = told.lines();
     let last = ["changed [9]", "9 has lost its address by the user"];
     assert_eq!(lines[lines.len() - 2..], last);
+}
+
+#[tokio::test]
+async fn an_entry_that_had_another_address_is_said_to_have_lost_it() {
+    for had_another in [true, false] {
+        let world = World::new().await;
+        anilist_has(&world, 12).await;
+        guess(&world).await;
+        let source_ref = SourceRef {
+            provider: "made-up".into(),
+            kind: SourceRefKind::Bridge {
+                token: "token".into(),
+            },
+        };
+        let old = SourceShow {
+            source_ref,
+            ..confirmed()
+        };
+        if had_another {
+            world.database.remember_shows(&[old], 10).await.unwrap();
+        }
+        let told = Told::new(&world);
+        let show = WantedShow::Anilist(WRONG);
+        rematch(&world, show, Rematch::Anilist(RIGHT), &told).await;
+
+        let expected = if had_another {
+            "changed [5, 9], and 9 had another address"
+        } else {
+            "changed [5, 9]"
+        };
+        let lines = told.lines();
+        assert!(lines.iter().any(|line| line == expected), "{lines:?}");
+    }
 }
 
 #[tokio::test]

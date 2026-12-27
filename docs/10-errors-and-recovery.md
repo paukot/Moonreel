@@ -90,21 +90,24 @@ the app itself stopped, such as a search replaced by a newer one.
 | `player.load_failed` | | The stream could not be loaded. | Retry; [Play with…] |
 | `player.stream_failed` | | The stream stopped. Your position is saved. | Retry; [Play with…] |
 | `player.file_missing` | | The downloaded file is gone. | [Stream instead]; marks the file missing |
+| `player.file_failed` | | The downloaded file could not be played to its end. It may be damaged. | [Play with…] |
 | `player.ipc_lost` | | Lost the connection to the player. Controls are unavailable for this episode. | None; session continues as launch-only |
 
 ### downloads
 
 | Code | Params | Message | Auto-retry | Action |
 |---|---|---|---|---|
-| `downloads.tool_missing` | `tool` | {tool} is needed for downloads. | no | [Install download tools] |
-| `downloads.disk_full` | `free`, `needed` | Not enough free space ({free} free, {needed} needed). Downloads are paused. | no | [Open settings], [Resume] |
+| `downloads.tool_missing` | `tool`; from `downloads_estimate` also `command` and `family`, where known | {tool} is needed for downloads. | no | [Install download tools] |
+| `downloads.disk_full` | `free`, `needed` (bytes; missing when a tool ran into it) | There is not enough free space. Downloads are paused. | no | [Open settings], [Resume] |
 | `downloads.file_exists` | `path` | A file with this name already exists. | no | [Add to library], [Replace] |
 | `downloads.duplicate` | | Already downloaded or in the queue. | no | None |
 | `downloads.permission_denied` | `path` | Moonreel cannot write to this folder. | no | [Choose another folder] |
+| `downloads.trash_unavailable` | | This file cannot be put in the trash. | | [Delete permanently] |
+| `downloads.file_missing` | | The downloaded file is gone. | | The row turns grey |
 | `downloads.proxy_unsupported` | | This download cannot use the proxy that is set. It needs an http:// proxy. | no | [Open settings] |
 | `downloads.tool_failed` | `tool`, `exit_code` | The download stopped unexpectedly. | yes | Retry |
 | `downloads.stalled` | | The download stopped making progress. | yes | Retry |
-| `downloads.output_invalid` | | The downloaded file looks broken. | once | Retry |
+| `downloads.output_invalid` | `found_s`, `expected_s` (only when the file is just too short) | This episode was not downloaded properly. | started over once | Retry; [Keep anyway] with the params |
 | `downloads.pause_restarts` | | This download starts over when resumed. | | Informational, shown on pause of an ffmpeg job |
 | `downloads.batch_too_large` | `count` | Confirmation needed for {count} episodes. | | Confirm dialog |
 

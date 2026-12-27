@@ -4,8 +4,8 @@
 //! their state. Whatever happens at the same time reaches it one after the other.
 
 use std::cmp::Reverse;
-use std::collections::HashSet;
-use std::path::PathBuf;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,23 +13,32 @@ use async_trait::async_trait;
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use moonreel_common::time::unix_now;
-use moonreel_storage::{DownloadRow, NewDownload};
+use moonreel_storage::settings::SubtitleHandling;
+use moonreel_storage::{
+    Conflict, DownloadFile, DownloadRow, FileSubtitles, NewDownload, NewFile, Placing,
+    SubtitleWarning,
+};
+use tokio::fs;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::{Id, JoinError, JoinSet};
 use tokio::time::{Instant, sleep_until};
 use tokio_util::sync::CancellationToken;
 
 use crate::DownloadError;
+use crate::disk::{Disk, Estimate, Space, estimate};
 use crate::job::{
     DownloadChanged, DownloadCommand, DownloadItem, DownloadJob, DownloadList, DownloadTarget,
     Enqueued, Event, JobState, QueueSummary, RefusedItem, Tool, describe, error_of, next,
     store_error,
 };
+use crate::naming::{self, ShowTitles, Subject};
 use crate::parts;
 use crate::progress::Progress;
 use crate::retry::{self, InARow};
-use crate::store::JobStore;
-use crate::worker::{News, Order, Outcome, Runner};
+use crate::store::{JobStore, QueueSettings};
+use crate::worker::{
+    FinishOrder, Lengths, News, Order, Outcome, Replaced, Runner, size_of, take_back,
+};
 
 /// The page hears of one job at most this often.
 const BETWEEN_EVENTS: Duration = Duration::from_millis(500);
@@ -38,32 +47,34 @@ const BETWEEN_EVENTS: Duration = Duration::from_millis(500);
 pub enum DownloadEvent {
     Changed(DownloadChanged),
     Queue(QueueSummary),
+    /// The files of this show are others now.
+    Library(AnilistId),
 }
 
 /// What the queue asks about a show.
 #[async_trait]
 pub trait ShowNames: Send + Sync {
-    /// In the language that is set. Empty when nothing is known.
-    async fn title(&self, show: AnilistId) -> String;
-    /// How long an episode usually is, in seconds.
-    async fn episode_length(&self, show: AnilistId) -> Option<f64>;
+    async fn titles(&self, show: AnilistId) -> ShowTitles;
+    /// As far as it is stored: nobody is asked.
+    async fn lengths(&self, show: AnilistId, episode: &EpisodeNumber) -> Lengths;
 }
 
 pub struct DownloadsParts {
     pub store: Arc<dyn JobStore>,
     pub runner: Arc<dyn Runner>,
     pub names: Arc<dyn ShowNames>,
+    pub disk: Arc<dyn Disk>,
     pub events: mpsc::UnboundedSender<DownloadEvent>,
 }
 
 type Answer<T> = oneshot::Sender<Result<T, DownloadError>>;
 
 enum Message {
-    Enqueue(Vec<(DownloadItem, String)>, Answer<Enqueued>),
+    Enqueue(Vec<(DownloadItem, ShowTitles)>, Answer<Enqueued>),
     List(Answer<DownloadList>),
     Command(DownloadTarget, DownloadCommand, Answer<DownloadList>),
     Reorder(Vec<i64>, Answer<DownloadList>),
-    Moved(Vec<AnilistId>),
+    Moved(Vec<AnilistId>, Option<AnilistId>),
     Readdressed(AnilistId, bool),
     SettingsChanged,
     Begin,
@@ -74,15 +85,22 @@ enum Message {
 pub struct Downloads {
     messages: mpsc::UnboundedSender<Message>,
     names: Arc<dyn ShowNames>,
+    store: Arc<dyn JobStore>,
+    disk: Arc<dyn Disk>,
 }
 
 impl Downloads {
     /// Reads the jobs of the last run. None of them starts before [`Self::begin`].
     pub fn new(parts: DownloadsParts) -> Self {
         let (messages, received) = mpsc::unbounded_channel();
-        let names = parts.names.clone();
+        let (names, store, disk) = (parts.names.clone(), parts.store.clone(), parts.disk.clone());
         tokio::spawn(Queue::new(parts).work(received));
-        Self { messages, names }
+        Self {
+            messages,
+            names,
+            store,
+            disk,
+        }
     }
 
     async fn ask<T>(&self, message: impl FnOnce(Answer<T>) -> Message) -> Result<T, DownloadError> {
@@ -99,18 +117,38 @@ impl Downloads {
     }
 
     pub async fn enqueue(&self, items: Vec<DownloadItem>) -> Result<Enqueued, DownloadError> {
-        let mut named: Vec<(DownloadItem, String)> = Vec::with_capacity(items.len());
+        let mut named: Vec<(DownloadItem, ShowTitles)> = Vec::with_capacity(items.len());
         for item in items {
             let known = named
                 .iter()
                 .find(|(known, _)| known.anilist_id == item.anilist_id);
-            let title = match known {
-                Some((_, title)) => title.clone(),
-                None => self.names.title(item.anilist_id).await,
+            let titles = match known {
+                Some((_, titles)) => titles.clone(),
+                None => self.names.titles(item.anilist_id).await,
             };
-            named.push((item, title));
+            named.push((item, titles));
         }
         self.ask(|answer| Message::Enqueue(named, answer)).await
+    }
+
+    /// About how much room these episodes take, and whether it is there.
+    pub async fn estimate(&self, items: &[DownloadItem]) -> Estimate {
+        let mut needed_bytes: u64 = 0;
+        for item in items {
+            let lengths = self.names.lengths(item.anilist_id, &item.episode).await;
+            let length = lengths.exact.or(lengths.usual);
+            needed_bytes = needed_bytes.saturating_add(estimate(item.quality, length));
+        }
+        let settings = self.store.settings();
+        let unfinished = self.disk.free(Path::new(&settings.temp_dir)).await;
+        let finished = self.disk.free(Path::new(&settings.folder)).await;
+        let free_bytes = unfinished.into_iter().chain(finished).min();
+        let with_floor = needed_bytes.saturating_add(settings.least_free);
+        Estimate {
+            needed_bytes,
+            free_bytes,
+            fits: free_bytes.is_none_or(|free| free >= with_floor),
+        }
     }
 
     pub async fn list(&self) -> Result<DownloadList, DownloadError> {
@@ -132,9 +170,10 @@ impl Downloads {
         self.ask(|answer| Message::Reorder(ids, answer)).await
     }
 
-    /// The stored jobs of these shows may belong to another show now.
-    pub fn moved(&self, shows: &[AnilistId]) {
-        self.tell(Message::Moved(shows.to_vec()));
+    /// The stored jobs of these shows may belong to another show now. The jobs that `replaced`
+    /// had before start over, because it has another address: not those that have come to it.
+    pub fn moved(&self, shows: &[AnilistId], replaced: Option<AnilistId>) {
+        self.tell(Message::Moved(shows.to_vec(), replaced));
     }
 
     /// What came from the address of this show was another show's. Its jobs start over, but for
@@ -164,6 +203,15 @@ struct Run {
     stop: CancellationToken,
     /// Whatever it brings is no good any more.
     is_void: bool,
+    /// It puts a file in its place, and takes no slot from those that download.
+    is_finish: bool,
+}
+
+/// What a run says to the queue.
+enum Said {
+    News(News),
+    /// The next step would touch the folder of the user.
+    MayPlace(Placing, oneshot::Sender<bool>),
 }
 
 struct Job {
@@ -205,6 +253,15 @@ impl Job {
 
     fn is_listed(&self) -> bool {
         self.row.state != JobState::Cancelled
+    }
+
+    /// Nothing is left to download.
+    fn is_fetched(&self) -> bool {
+        self.row.downloaded || self.row.conflict == Some(Conflict::Adopt)
+    }
+
+    fn is_open(&self) -> bool {
+        !matches!(self.row.state, JobState::Completed | JobState::Cancelled)
     }
 
     fn is_active(&self) -> bool {
@@ -272,9 +329,9 @@ struct Queue {
     in_a_row: InARow,
     told: Option<QueueSummary>,
     runs: JoinSet<Outcome>,
-    news: mpsc::UnboundedReceiver<(i64, News)>,
+    news: mpsc::UnboundedReceiver<(i64, Said)>,
     /// Cloned into every run.
-    teller: mpsc::UnboundedSender<(i64, News)>,
+    teller: mpsc::UnboundedSender<(i64, Said)>,
 }
 
 impl Queue {
@@ -315,7 +372,7 @@ impl Queue {
                     Some(message) => self.handle(message).await,
                     None => return self.close().await,
                 },
-                Some((id, news)) = self.news.recv() => self.hear(id, news).await,
+                Some((id, said)) = self.news.recv() => self.hear_said(id, said).await,
                 Some(ended) = self.runs.join_next_with_id() => self.ended(ended).await,
                 () = sleep_until(wake.unwrap_or_else(Instant::now)), if wake.is_some() => {}
             }
@@ -348,11 +405,14 @@ impl Queue {
                 };
                 let _ = answer.send(done.map(|()| self.list()));
             }
-            Message::Moved(shows) => self.moved(&shows).await,
+            Message::Moved(shows, replaced) => self.moved(&shows, replaced).await,
             Message::Readdressed(show, by_user) => self.readdressed(show, by_user).await,
             // The next look at the queue reads them.
             Message::SettingsChanged => {}
-            Message::Begin => self.has_begun = true,
+            Message::Begin => {
+                self.has_begun = true;
+                self.sweep();
+            }
             Message::Close(_) => {}
         }
     }
@@ -376,7 +436,8 @@ impl Queue {
         if let Err(error) = self.parts.store.requeue().await {
             tracing::error!(%error, "the downloads could not be put back into the queue");
         }
-        for id in self.ids(|job| !job.is_listed()) {
+        // The files of completed ones are in the library.
+        for id in self.ids(|job| !job.is_open()) {
             self.remove(id).await;
         }
         self.settle_duplicates().await;
@@ -499,37 +560,50 @@ impl Queue {
         while self.may_start() {
             let now = Instant::now();
             // One whose tool is still ending counts: it is not over yet.
-            let running = self.jobs.iter().filter(|job| job.run.is_some()).count();
+            let is_download = |job: &&Job| job.run.as_ref().is_some_and(|run| !run.is_finish);
+            let running = self.jobs.iter().filter(is_download).count();
             let has_slot = running < self.parts.store.settings().parallel;
             let next = self
                 .jobs
                 .iter()
-                .find(|job| job.is_due(now) && (has_slot || job.row.downloaded));
-            let Some(row) = next.map(|job| job.row.clone()) else {
-                return;
-            };
-            if row.downloaded {
-                self.start_finished(row).await;
+                .find(|job| job.is_due(now) && (has_slot || job.is_fetched()));
+            let Some(job) = next else { return };
+            let (id, is_fetched) = (job.row.id, job.is_fetched());
+            if is_fetched {
+                self.start_finish(id).await;
             } else {
-                self.start(row).await;
+                self.start(id).await;
             }
         }
     }
 
-    /// Goes on behind the download, if the video is still there.
-    async fn start_finished(&mut self, mut row: DownloadRow) {
-        let id = row.id;
-        if parts::has_video(&parts::folder_of(&row.temp_dir, id)).await {
-            row.state = next(row.state, Event::StartFinished).unwrap_or(row.state);
-        } else {
-            row.downloaded = false;
-            row.received_bytes = 0;
+    /// The known files. The queue pauses itself when they cannot be read, as for any other trouble
+    /// with what is stored.
+    async fn files(&mut self) -> Option<Vec<DownloadFile>> {
+        match self.parts.store.files().await {
+            Ok(files) => Some(files),
+            Err(error) => {
+                tracing::error!(%error, "the downloaded files could not be read");
+                self.pause_for(DownloadError::from(error).into()).await;
+                None
+            }
         }
-        self.keep_start(id, row).await;
     }
 
-    async fn start(&mut self, mut row: DownloadRow) {
-        let id = row.id;
+    async fn start(&mut self, id: i64) {
+        let Some(files) = self.files().await else {
+            return;
+        };
+        let Some(job) = self.job(id) else { return };
+        let mut row = job.row.clone();
+        let lengths = self.parts.names.lengths(row.anilist_id, &row.episode).await;
+        let length = lengths.exact.or(lengths.usual);
+        let replaces;
+        (row.target_path, replaces) = self.target_of(&row, &files).await;
+        if let Err(space) = self.has_room(&row, length).await {
+            let error = DownloadError::DiskFull(Some(space));
+            return self.pause_for(error.into()).await;
+        }
         let order = Order {
             id,
             created_at: row.created_at,
@@ -538,39 +612,250 @@ impl Queue {
             episode: row.episode.clone(),
             mode: row.mode,
             quality: row.quality,
-            expected: None,
+            subtitles: row.subtitles,
+            expected: length,
         };
         row.state = next(row.state, Event::Start).unwrap_or(row.state);
+        let target = PathBuf::from(&row.target_path);
+        // Said now, and not when an hour of downloading is done.
+        let is_taken = replaces.is_none()
+            && row.conflict.is_none()
+            && !naming::is_open(&row.target_path)
+            && fs::symlink_metadata(&target).await.is_ok();
         if let Some(job) = self.job(id) {
             job.forget_error(&mut row);
         }
         if !self.keep_start(id, row).await {
             return;
         }
+        if is_taken {
+            let path = target.to_string_lossy().into_owned();
+            return self.failed(id, DownloadError::FileExists { path }).await;
+        }
 
         let stop = CancellationToken::new();
-        let (runner, names) = (self.parts.runner.clone(), self.parts.names.clone());
+        let runner = self.parts.runner.clone();
         let (teller, stopped) = (self.teller.clone(), stop.clone());
-        let task = self.runs.spawn(async move {
-            let expected = names.episode_length(order.anilist_id).await;
-            let tell = move |news| {
-                // The queue outlives its runs, except in a panic.
-                let _ = teller.send((id, news));
-            };
-            runner
-                .run(Order { expected, ..order }, stopped, Box::new(tell))
-                .await
-        });
+        let tell = move |news| {
+            // The queue outlives its runs, except in a panic.
+            let _ = teller.send((id, Said::News(news)));
+        };
+        let task = self
+            .runs
+            .spawn(async move { runner.run(order, stopped, Box::new(tell)).await });
+        self.runs_now(id, task.id(), stop, false);
+    }
+
+    /// Goes on behind the download.
+    async fn start_finish(&mut self, id: i64) {
+        let Some(files) = self.files().await else {
+            // Also for one that has just been downloaded.
+            if let Some(row) = self.job(id).and_then(|job| job.after(Event::Requeue)) {
+                self.keep(id, row).await;
+            }
+            return;
+        };
+        let Some(job) = self.job(id) else { return };
+        let mut row = job.row.clone();
+        let (path, mut replaces) = self.target_of(&row, &files).await;
+        if row.placing.is_some() {
+            // Cut off while it was put in its place, which stays the same. The short file that it
+            // takes the place of may be there still.
+            replaces = replaces.filter(|_| path == row.target_path);
+        } else {
+            row.target_path = path;
+            if row.conflict.is_none() && replaces.is_none() && naming::is_open(&row.target_path) {
+                let named = naming::with_quality(&row.target_path, row.quality_actual.as_deref());
+                let taken = self.taken(&row, &files);
+                let owner = |key: &str| taken.get(key).copied();
+                row.target_path = naming::apart(&named, row.anilist_id, row.mode, owner);
+            }
+        }
+        row.state = next(row.state, Event::StartFinished).unwrap_or(row.state);
+        if let Some(job) = self.job(id) {
+            job.forget_error(&mut row);
+        }
+        if !self.keep_start(id, row.clone()).await {
+            // As above.
+            if let Some(job) = self.job(id)
+                && let Some(row) = job.after(Event::Requeue)
+            {
+                job.put(row);
+            }
+            return;
+        }
+        let lengths = self.parts.names.lengths(row.anilist_id, &row.episode).await;
+        let order = FinishOrder {
+            row,
+            lengths,
+            replaces,
+        };
+        let stop = CancellationToken::new();
+        let runner = self.parts.runner.clone();
+        let (teller, stopped) = (self.teller.clone(), stop.clone());
+        let gate = move |placing| {
+            let (answer, answered) = oneshot::channel();
+            // Without a queue the answer never comes, which means no.
+            let _ = teller.send((id, Said::MayPlace(placing, answer)));
+            answered
+        };
+        let task = self
+            .runs
+            .spawn(async move { runner.finish(order, stopped, Box::new(gate)).await });
+        self.runs_now(id, task.id(), stop, true);
+    }
+
+    fn runs_now(&mut self, id: i64, task: Id, stop: CancellationToken, is_finish: bool) {
         if let Some(job) = self.job(id) {
             job.run = Some(Run {
-                task: task.id(),
+                task,
                 stop,
                 is_void: false,
+                is_finish,
             });
         }
     }
 
+    /// Where the file of a job goes, as things are now. With what it takes the place of when the
+    /// user has kept a file of the episode that is too short.
+    async fn target_of(
+        &self,
+        row: &DownloadRow,
+        files: &[DownloadFile],
+    ) -> (String, Option<Replaced>) {
+        if row.conflict.is_some() {
+            // The user has decided about this very file.
+            return (row.target_path.clone(), None);
+        }
+        let own = files.iter().find(|known| is_of(known, row));
+        if let Some(own) = own.filter(|own| own.file.incomplete.is_some())
+            && is_there(own).await
+        {
+            let sidecar = own.file.sidecar.clone();
+            return (own.file.path.clone(), Some(Replaced { sidecar }));
+        }
+        let path = if row.target_path.is_empty() {
+            let titles = self.parts.names.titles(row.anilist_id).await;
+            let subject = Subject {
+                titles: &titles,
+                show: row.anilist_id,
+                episode: &row.episode,
+                mode: row.mode,
+            };
+            path_in(&self.parts.store.settings(), subject)
+        } else {
+            row.target_path.clone()
+        };
+        let taken = self.taken(row, files);
+        let owner = |key: &str| taken.get(key).copied();
+        (naming::apart(&path, row.anilist_id, row.mode, owner), None)
+    }
+
+    /// The names that the other jobs and the known files have.
+    fn taken(&self, row: &DownloadRow, files: &[DownloadFile]) -> HashMap<String, AnilistId> {
+        let jobs = self
+            .jobs
+            .iter()
+            .filter(|job| job.is_open() && job.row.id != row.id && !job.row.target_path.is_empty());
+        let jobs = jobs.map(|job| (naming::key(&job.row.target_path), job.row.anilist_id));
+        let files = files.iter().filter(|known| !is_of(known, row));
+        let files = files.map(|known| (naming::key(&known.file.path), known.file.anilist_id));
+        jobs.chain(files).collect()
+    }
+
+    /// Whether there is room for a job beside those that run, both where it is downloaded and where
+    /// it goes then.
+    async fn has_room(&self, row: &DownloadRow, length: Option<f64>) -> Result<(), Space> {
+        let floor = self.parts.store.settings().least_free;
+        let left = |row: &DownloadRow, length| {
+            let whole = row
+                .total_bytes
+                .unwrap_or_else(|| estimate(row.quality, length));
+            whole.saturating_sub(row.received_bytes)
+        };
+        let own = left(row, length);
+        let running = self.jobs.iter().filter(|job| job.run.is_some());
+        let others: u64 = running.map(|job| left(&job.row, None)).sum();
+        let target = Path::new(&row.target_path);
+        for (folder, needed) in [
+            (Path::new(&row.temp_dir), floor + own + others),
+            (target.parent().unwrap_or(target), floor + own),
+        ] {
+            if let Some(free) = self.parts.disk.free(folder).await
+                && free < needed
+            {
+                return Err(Space { free, needed });
+            }
+        }
+        Ok(())
+    }
+
+    /// Clears away the folders of jobs that no database knows any more.
+    fn sweep(&self) {
+        let known = self.ids(|_| true);
+        let mut folders: HashSet<String> = self
+            .jobs
+            .iter()
+            .map(|job| job.row.temp_dir.clone())
+            .collect();
+        folders.insert(self.parts.store.settings().temp_dir);
+        if !self.is_loaded {
+            // Then nobody knows which jobs there are.
+            return;
+        }
+        // Beside the queue, for a folder may be on a slow disk. Cut off by the end of the app it does
+        // the rest the next time.
+        tokio::spawn(async move {
+            for folder in folders {
+                parts::sweep(Path::new(&folder), &known).await;
+            }
+        });
+    }
+
     // What a run says
+
+    async fn hear_said(&mut self, id: i64, said: Said) {
+        match said {
+            Said::News(news) => self.hear(id, news).await,
+            Said::MayPlace(placing, answer) => {
+                let may = self.may_place(id, placing).await;
+                // A run that is gone does nothing any more.
+                let _ = answer.send(may);
+            }
+        }
+    }
+
+    /// The gate of the finish. What the user has said since then holds: a job that was paused,
+    /// cancelled or voided puts nothing into the folder.
+    async fn may_place(&mut self, id: i64, placing: Placing) -> bool {
+        let store = self.parts.store.clone();
+        let Some(job) = self.job(id) else {
+            return false;
+        };
+        let is_wanted = job
+            .run
+            .as_ref()
+            .is_some_and(|run| run.is_finish && !run.is_void && !run.stop.is_cancelled());
+        if !is_wanted || job.row.state != JobState::Finishing {
+            return false;
+        }
+        let mut row = job.row.clone();
+        row.placing = Some(placing);
+        match store.save(&row).await {
+            Ok(()) => {
+                job.row = row;
+                true
+            }
+            Err(error) => {
+                tracing::error!(%error, job = id, "a file cannot be stored, so it is not placed");
+                if let Some(row) = job.after(Event::Requeue) {
+                    job.put(row);
+                }
+                self.pause_for(DownloadError::from(error).into()).await;
+                false
+            }
+        }
+    }
 
     async fn hear(&mut self, id: i64, news: News) {
         let Some(job) = self.job(id) else { return };
@@ -590,6 +875,13 @@ impl Queue {
                 }
                 self.keep(id, row).await;
             }
+            News::Subtitles(warning) => {
+                if job.is_active() && job.row.subtitle_warning != warning {
+                    let mut row = job.row.clone();
+                    row.subtitle_warning = warning;
+                    self.keep(id, row).await;
+                }
+            }
             News::Progress(progress) if job.row.state == JobState::Downloading => {
                 job.row.received_bytes = progress.received;
                 job.row.total_bytes = progress.total;
@@ -602,6 +894,7 @@ impl Queue {
     }
 
     async fn ended(&mut self, ended: Result<(Id, Outcome), JoinError>) {
+        let was_cut_off = ended.is_err();
         let (task, outcome) = match ended {
             Ok(ended) => ended,
             Err(error) => {
@@ -611,21 +904,29 @@ impl Queue {
             }
         };
         // What it said last comes before its end.
-        while let Ok((id, news)) = self.news.try_recv() {
-            self.hear(id, news).await;
+        while let Ok((id, said)) = self.news.try_recv() {
+            self.hear_said(id, said).await;
         }
         let is_it = |job: &&mut Job| job.run.as_ref().is_some_and(|run| run.task == task);
         let Some(job) = self.jobs.iter_mut().find(is_it) else {
             return;
         };
-        let is_void = job.run.take().is_some_and(|run| run.is_void);
+        let Some(run) = job.run.take() else { return };
+        if !matches!(outcome, Outcome::Placed(_)) && !was_cut_off {
+            // It has taken back what it had begun.
+            job.row.placing = None;
+        }
         let (id, is_active) = (job.row.id, job.is_active());
         if !job.is_listed() {
             return self.remove(id).await;
         }
-        if is_void {
+        if run.is_void {
+            undo(&mut job.row).await;
             // It may have written the record anew before it stopped.
-            return disown(&job.row).await;
+            disown(&job.row).await;
+            let mut row = job.row.clone();
+            self.drop_video(&mut row).await;
+            return self.keep(id, row).await;
         }
         match outcome {
             Outcome::Downloaded { bytes } => {
@@ -638,10 +939,27 @@ impl Queue {
                 row.downloaded = true;
                 row.received_bytes = bytes;
                 row.total_bytes = Some(bytes);
+                let goes_on = row.state == JobState::Finishing;
+                self.keep(id, row).await;
+                if goes_on {
+                    self.start_finish(id).await;
+                }
+            }
+            Outcome::Placed(placing) => self.placed(id, placing).await,
+            Outcome::NothingThere => {
+                let mut row = job.after(Event::Requeue).unwrap_or_else(|| job.row.clone());
+                if row.conflict == Some(Conflict::Adopt) {
+                    row.conflict = None;
+                } else {
+                    self.drop_video(&mut row).await;
+                }
                 self.keep(id, row).await;
             }
             // Somebody has given the job another state, and that holds.
-            Outcome::Stopped | Outcome::Failed(_) if !is_active => {}
+            Outcome::Stopped | Outcome::Failed(_) if !is_active => {
+                let row = job.row.clone();
+                self.keep(id, row).await;
+            }
             Outcome::Stopped => {
                 self.failed(id, DownloadError::Internal("stopped by nobody"))
                     .await;
@@ -650,8 +968,63 @@ impl Queue {
         }
     }
 
+    /// The file is where it belongs. Also when the job was paused at the last moment: there is
+    /// nothing left to go on with.
+    async fn placed(&mut self, id: i64, placing: Placing) {
+        let store = self.parts.store.clone();
+        let Some(job) = self.job(id) else { return };
+        let adopted = job.row.conflict == Some(Conflict::Adopt);
+        let mut row = job.row.clone();
+        job.forget_error(&mut row);
+        row.state = next(row.state, Event::Placed).unwrap_or(row.state);
+        row.downloaded = true;
+        row.received_bytes = placing.size_bytes;
+        row.total_bytes = Some(placing.size_bytes);
+        row.placing = None;
+        row.conflict = None;
+        if adopted {
+            row.quality_actual = None;
+            row.subtitle_warning = None;
+        } else if placing.subtitles != FileSubtitles::None {
+            // They may be those of an earlier run, when the last one could not fetch them.
+            let is_beside = row.subtitles == SubtitleHandling::Embed
+                && placing.subtitles == FileSubtitles::Sidecar;
+            row.subtitle_warning = is_beside.then_some(SubtitleWarning::KeptBeside);
+        }
+        let file = NewFile {
+            anilist_id: row.anilist_id,
+            title: row.title.clone(),
+            episode: row.episode.clone(),
+            mode: row.mode,
+            path: row.target_path.clone(),
+            size_bytes: placing.size_bytes,
+            quality: row.quality_actual.clone(),
+            subtitles: placing.subtitles,
+            sidecar: placing.sidecar.clone(),
+            incomplete: placing.incomplete,
+        };
+        if let Err(error) = store.complete(&row, &file).await {
+            tracing::error!(%error, job = id, "a finished file could not be stored");
+            // The next finish sees that the file is there, and only this is done again.
+            let mut row = job.after(Event::Requeue).unwrap_or_else(|| job.row.clone());
+            // A file that was adopted is the user's own. Marked as placed, it could be taken back.
+            row.placing = (!adopted).then_some(placing);
+            job.put(row);
+            return self.pause_for(DownloadError::from(error).into()).await;
+        }
+        let show = row.anilist_id;
+        let folder = parts::folder_of(&row.temp_dir, id);
+        job.put(row);
+        // Last, so that until then a repeat finds what it needs.
+        if let Err(error) = parts::delete(&folder).await {
+            tracing::warn!(kind = ?error.kind(), job = id, "a job folder could not be deleted");
+        }
+        send(&self.parts, DownloadEvent::Library(show));
+    }
+
     async fn failed(&mut self, id: i64, error: DownloadError) {
-        let is_full = matches!(error, DownloadError::DiskFull);
+        let is_full = matches!(error, DownloadError::DiskFull(_));
+        let is_invalid = matches!(error, DownloadError::OutputInvalid(_));
         let error = CommandError::from(error);
         tracing::warn!(
             job = id,
@@ -662,8 +1035,12 @@ impl Queue {
         let retries = self.parts.store.settings().retries;
         let Some(job) = self.job(id) else { return };
         let attempts = job.row.attempts.saturating_add(1);
+        // The same file would be found again, so this one goes. Not one of the user's.
+        // This is no retry, so it happens once however many of them the user wants.
+        let is_afresh =
+            is_invalid && !job.row.was_invalid && job.row.conflict != Some(Conflict::Adopt);
         // A full disk is the fault of no job: it goes on when the queue does.
-        let is_again = is_full || (error.retryable && attempts <= retries);
+        let is_again = is_full || is_afresh || (error.retryable && attempts <= retries);
         let event = if is_again {
             Event::Requeue
         } else {
@@ -674,10 +1051,14 @@ impl Queue {
         };
         store_error(&mut row, Some(&error));
         job.error = Some(error.clone());
-        if !is_full {
+        if !is_full && !is_afresh {
             row.attempts = attempts;
         }
-        if is_again && !is_full {
+        if is_afresh {
+            row.was_invalid = true;
+            self.drop_video(&mut row).await;
+            disown(&row).await;
+        } else if is_again && !is_full {
             let wait = retry::wait(attempts);
             let seconds = i64::try_from(wait.as_secs()).unwrap_or(i64::MAX);
             row.not_before = Some(unix_now().saturating_add(seconds));
@@ -699,14 +1080,26 @@ impl Queue {
 
     async fn enqueue(
         &mut self,
-        items: Vec<(DownloadItem, String)>,
+        items: Vec<(DownloadItem, ShowTitles)>,
     ) -> Result<Enqueued, DownloadError> {
-        let listed = self.jobs.iter().filter(|job| job.is_listed());
-        let mut known: HashSet<Key> = listed.map(Job::key).collect();
-        let temp_dir = self.parts.store.settings().temp_dir;
+        let files = self.parts.store.files().await?;
+        let settings = self.parts.store.settings();
+        let open = self.jobs.iter().filter(|job| job.is_open());
+        let mut known: HashSet<Key> = open.map(Job::key).collect();
+        let mut taken: HashMap<String, AnilistId> = HashMap::new();
+        for job in self.jobs.iter().filter(|job| job.is_open()) {
+            taken.insert(naming::key(&job.row.target_path), job.row.anilist_id);
+        }
+        let of_files: HashMap<Key, &DownloadFile> =
+            files.iter().map(|known| (key_of(known), known)).collect();
+        let names_of_files: HashMap<String, &DownloadFile> = files
+            .iter()
+            .map(|known| (naming::key(&known.file.path), known))
+            .collect();
+
         let mut wanted = Vec::new();
         let mut refused = Vec::new();
-        for (item, title) in items {
+        for (item, titles) in items {
             let DownloadItem {
                 anilist_id,
                 episode,
@@ -714,7 +1107,12 @@ impl Queue {
                 quality,
                 subtitles,
             } = item;
-            if !known.insert((anilist_id, episode.clone(), mode)) {
+            let key = (anilist_id, episode.clone(), mode);
+            let is_there = match of_files.get(&key) {
+                Some(file) => is_whole(file).await,
+                None => false,
+            };
+            if is_there || !known.insert(key.clone()) {
                 refused.push(RefusedItem {
                     anilist_id,
                     episode,
@@ -723,14 +1121,30 @@ impl Queue {
                 });
                 continue;
             }
+            let subject = Subject {
+                titles: &titles,
+                show: anilist_id,
+                episode: &episode,
+                mode,
+            };
+            let owner = |name: &str| {
+                let of_file = names_of_files
+                    .get(name)
+                    .filter(|known| key_of(known) != key)
+                    .map(|known| known.file.anilist_id);
+                taken.get(name).copied().or(of_file)
+            };
+            let target_path = naming::apart(&path_in(&settings, subject), anilist_id, mode, owner);
+            taken.insert(naming::key(&target_path), anilist_id);
             wanted.push(NewDownload {
                 anilist_id,
-                title,
+                title: titles.title,
                 episode,
                 mode,
                 quality,
                 subtitles,
-                temp_dir: temp_dir.clone(),
+                temp_dir: settings.temp_dir.clone(),
+                target_path,
             });
         }
         let rows = if wanted.is_empty() {
@@ -754,7 +1168,11 @@ impl Queue {
             DownloadTarget::All => match command {
                 DownloadCommand::Pause => return self.pause_all().await,
                 DownloadCommand::Resume => return self.resume_all().await,
-                DownloadCommand::MoveToTop => return Ok(()),
+                DownloadCommand::MoveToTop
+                | DownloadCommand::AddToLibrary
+                | DownloadCommand::Replace
+                | DownloadCommand::UseSub
+                | DownloadCommand::Keep => return Ok(()),
                 DownloadCommand::Cancel => self.ids(|job| job.row.state != JobState::Completed),
                 DownloadCommand::Retry | DownloadCommand::ClearFinished => self.ids(Job::is_listed),
             },
@@ -780,7 +1198,11 @@ impl Queue {
             DownloadCommand::Pause => Event::Pause,
             DownloadCommand::Resume => Event::Resume,
             DownloadCommand::Cancel => Event::Cancel,
-            DownloadCommand::Retry => Event::Retry,
+            DownloadCommand::Retry
+            | DownloadCommand::AddToLibrary
+            | DownloadCommand::Replace
+            | DownloadCommand::UseSub
+            | DownloadCommand::Keep => Event::Retry,
             DownloadCommand::MoveToTop => {
                 let others = self.ids(|job| job.row.id != id);
                 let order: Vec<i64> = std::iter::once(id).chain(others).collect();
@@ -795,18 +1217,33 @@ impl Queue {
             }
         };
         let is_waiting = state == JobState::Queued && job.due.is_some();
+        let had = job.row.clone();
         let mut row = match job.after(event) {
             Some(row) => row,
             // It is in the queue already, but would wait.
-            None if event == Event::Retry && is_waiting => job.row.clone(),
+            None if command == DownloadCommand::Retry && is_waiting => job.row.clone(),
             None => return Ok(()),
         };
+        if event == Event::Retry && !self.answer(&mut row, command).await? {
+            return Ok(());
+        }
         store_error(&mut row, None);
         row.not_before = None;
         if matches!(event, Event::Resume | Event::Retry) {
             row.attempts = 0;
         }
         store.save(&row).await?;
+        let is_afresh = had.downloaded && !row.downloaded || had.mode != row.mode;
+        if row.temp_dir != had.temp_dir {
+            if let Err(error) = parts::delete(&parts::folder_of(&had.temp_dir, id)).await {
+                tracing::warn!(kind = ?error.kind(), job = id, "a job folder could not be deleted");
+            }
+        } else if is_afresh {
+            disown(&row).await;
+        }
+        let Some(job) = self.job(id) else {
+            return Ok(());
+        };
         job.forget_error(&mut row);
         job.put(row);
         if matches!(event, Event::Pause | Event::Cancel) {
@@ -816,6 +1253,102 @@ impl Queue {
             self.remove(id).await;
         }
         Ok(())
+    }
+
+    /// What the user has said about a failure, put into the row that is tried again. False when it
+    /// does not answer this failure.
+    async fn answer(
+        &self,
+        row: &mut DownloadRow,
+        command: DownloadCommand,
+    ) -> Result<bool, DownloadError> {
+        let code = row.error_code.clone().unwrap_or_default();
+        let is_taken = code == "downloads.file_exists";
+        let was_adopted = row.conflict == Some(Conflict::Adopt);
+        match command {
+            DownloadCommand::AddToLibrary if is_taken => row.conflict = Some(Conflict::Adopt),
+            DownloadCommand::Replace if is_taken || was_adopted => {
+                row.conflict = Some(Conflict::Replace);
+            }
+            DownloadCommand::Keep => {
+                let error = error_of(row).filter(|_| code == "downloads.output_invalid");
+                if !error.is_some_and(|error| error.params.contains_key("found_s")) {
+                    return Ok(false);
+                }
+                row.keeps_anyway = true;
+            }
+            DownloadCommand::UseSub if row.mode == Mode::Dub => {
+                self.use_sub(row).await?;
+            }
+            DownloadCommand::Retry => {
+                row.conflict = None;
+                row.keeps_anyway = false;
+                if code == "downloads.output_invalid" {
+                    row.was_invalid = false;
+                    if !was_adopted {
+                        forget_download(row);
+                        row.target_path = self.named(row).await?;
+                    }
+                }
+                if code == "downloads.permission_denied" {
+                    // The user may have chosen other folders since then.
+                    row.target_path = self.named(row).await?;
+                    if !row.downloaded {
+                        row.temp_dir = self.parts.store.settings().temp_dir;
+                    }
+                }
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    async fn use_sub(&self, row: &mut DownloadRow) -> Result<(), DownloadError> {
+        let key = (row.anilist_id, row.episode.clone(), Mode::Sub);
+        let files = self.parts.store.files().await?;
+        let is_there = match files.iter().find(|known| key_of(known) == key) {
+            Some(file) => is_whole(file).await,
+            None => false,
+        };
+        if is_there
+            || self
+                .jobs
+                .iter()
+                .any(|job| job.is_open() && job.key() == key)
+        {
+            return Err(DownloadError::Duplicate);
+        }
+        row.mode = Mode::Sub;
+        row.conflict = None;
+        row.keeps_anyway = false;
+        row.was_invalid = false;
+        forget_download(row);
+        row.target_path = self.named(row).await?;
+        Ok(())
+    }
+
+    /// The video of a job is no good. The next one can have another quality, so the name is open
+    /// again as well. Not before what lies under the old one was taken back.
+    async fn drop_video(&self, row: &mut DownloadRow) {
+        forget_download(row);
+        match self.named(row).await {
+            Ok(path) => row.target_path = path,
+            Err(error) => tracing::error!(%error, job = row.id, "a download keeps its old name"),
+        }
+    }
+
+    /// The name of a job as it would get it now. What the user has decided about a file holds for
+    /// that file, so with a decision the name stays.
+    async fn named(&self, row: &DownloadRow) -> Result<String, DownloadError> {
+        if row.conflict.is_some() {
+            return Ok(row.target_path.clone());
+        }
+        let files = self.parts.store.files().await?;
+        let unnamed = DownloadRow {
+            target_path: String::new(),
+            ..row.clone()
+        };
+        Ok(self.target_of(&unnamed, &files).await.0)
     }
 
     async fn pause_all(&mut self) -> Result<(), DownloadError> {
@@ -858,26 +1391,41 @@ impl Queue {
         Ok(())
     }
 
-    /// Takes a cancelled job away with its files. If the files stay, so does the row, and the
+    /// Takes a job away with what it has in its folder. If the files stay, so does the row, and the
     /// next start tries again.
     async fn remove(&mut self, id: i64) {
         let Some(at) = self.jobs.iter().position(|job| job.row.id == id) else {
             return;
         };
-        let row = self.jobs.remove(at).row;
+        let mut row = self.jobs.remove(at).row;
+        if row.state != JobState::Completed {
+            let was_placing = row.placing.is_some();
+            undo(&mut row).await;
+            // Before the video goes: without it a file that was to be replaced would pass for the
+            // new one if the app ended now.
+            if was_placing && let Err(error) = self.parts.store.save(&row).await {
+                tracing::error!(%error, job = id, "the files of a download stay");
+                return;
+            }
+        }
         let folder: PathBuf = parts::folder_of(&row.temp_dir, id);
         if let Err(error) = parts::delete(&folder).await {
             tracing::warn!(kind = ?error.kind(), job = id, "a job folder could not be deleted");
             return;
         }
         if let Err(error) = self.parts.store.delete(id).await {
-            tracing::error!(%error, job = id, "a cancelled download stays stored");
+            tracing::error!(%error, job = id, "a download that is over stays stored");
         }
     }
 
     // A show has another ID
 
-    async fn moved(&mut self, shows: &[AnilistId]) {
+    async fn moved(&mut self, shows: &[AnilistId], replaced: Option<AnilistId>) {
+        // Its own jobs are only known until the rows are read again, and they must not win over
+        // those that have come to it.
+        for id in self.ids(|job| Some(job.row.anilist_id) == replaced) {
+            self.start_over(id, true).await;
+        }
         let rows = match self.parts.store.read().await {
             Ok(rows) => rows,
             Err(error) => {
@@ -893,7 +1441,7 @@ impl Queue {
             if !is_named && job.row.anilist_id == stored.anilist_id {
                 continue;
             }
-            let title = self.parts.names.title(stored.anilist_id).await;
+            let title = self.parts.names.titles(stored.anilist_id).await.title;
             let Some(job) = self.job(stored.id) else {
                 continue;
             };
@@ -902,9 +1450,19 @@ impl Queue {
             if !title.is_empty() {
                 row.title = title;
             }
-            if row != job.row {
-                self.keep(stored.id, row).await;
+            if row == job.row {
+                continue;
             }
+            // A finish that is under way goes on with the name it was given.
+            let is_finishing = job.run.as_ref().is_some_and(|run| run.is_finish);
+            let keeps_name = is_finishing || row.placing.is_some();
+            if job.is_open() && !keeps_name {
+                match self.named(&row).await {
+                    Ok(path) => row.target_path = path,
+                    Err(error) => tracing::error!(%error, "a download keeps its old name"),
+                }
+            }
+            self.keep(stored.id, row).await;
         }
         self.settle_duplicates().await;
     }
@@ -944,34 +1502,60 @@ impl Queue {
             }
             DownloadRow { attempts: 0, ..row }
         };
+        let has_run = job.run.is_some();
+        let is_void = job.run.as_ref().is_some_and(|run| run.is_void);
         job.forget_error(&mut row);
-        row.downloaded = false;
-        row.received_bytes = 0;
-        row.total_bytes = None;
         row.tool = None;
         row.quality_actual = None;
+        row.subtitle_warning = None;
+        row.was_invalid = false;
+        row.keeps_anyway = false;
+        row.conflict = None;
+        if !has_run {
+            // Left by a run that was cut off. One that goes on now is undone at its end.
+            undo(&mut row).await;
+        }
+        if is_void {
+            // The rest at the end of the run.
+            forget_download(&mut row);
+        } else {
+            self.drop_video(&mut row).await;
+        }
         tracing::info!(job = id, "a download starts over from another address");
         disown(&row).await;
         self.keep(id, row).await;
     }
 
-    /// Two jobs for the same episode can come of a correction. The one that is further stays.
+    /// Two jobs for the same episode can come of a correction. The one that is further stays, and
+    /// none where the episode is there already.
     async fn settle_duplicates(&mut self) {
-        let mut by_worth: Vec<&Job> = self.jobs.iter().filter(|job| job.is_listed()).collect();
+        let mut known = HashSet::new();
+        match self.parts.store.files().await {
+            Ok(files) => {
+                for file in &files {
+                    let mut jobs = self.jobs.iter().filter(|job| job.is_open());
+                    // The others are not looked at: each look at a slow disk holds up the queue.
+                    let matters = jobs.clone().any(|job| is_of(file, &job.row));
+                    // What a job has just placed there itself, it only has to index.
+                    let is_own = jobs.any(|job| has_placed(&job.row, file));
+                    if matters && !is_own && is_whole(file).await {
+                        known.insert(key_of(file));
+                    }
+                }
+            }
+            Err(error) => tracing::error!(%error, "the downloaded files could not be read"),
+        }
+        let mut by_worth: Vec<&Job> = self.jobs.iter().filter(|job| job.is_open()).collect();
         by_worth.sort_by_key(|job| {
             Reverse((
-                job.row.state == JobState::Completed,
+                job.row.placing.is_some(),
                 job.row.downloaded,
                 job.row.received_bytes,
                 job.run.is_some(),
             ))
         });
-        let mut known = HashSet::new();
         let doubled = by_worth.into_iter().filter(|job| !known.insert(job.key()));
-        let ids: Vec<i64> = doubled
-            .filter(|job| job.row.state != JobState::Completed)
-            .map(|job| job.row.id)
-            .collect();
+        let ids: Vec<i64> = doubled.map(|job| job.row.id).collect();
         for id in ids {
             tracing::info!(job = id, "a download is there twice, so this one goes");
             if let Err(error) = self.command_one(id, DownloadCommand::Cancel).await {
@@ -985,11 +1569,64 @@ impl Queue {
     async fn close(&mut self) {
         self.is_closing = true;
         self.back_to_queue().await;
-        while let Some(ended) = self.runs.join_next_with_id().await {
-            self.ended(ended).await;
+        // A finish may be waiting for its answer.
+        while !self.runs.is_empty() {
+            tokio::select! {
+                Some((id, said)) = self.news.recv() => self.hear_said(id, said).await,
+                Some(ended) = self.runs.join_next_with_id() => self.ended(ended).await,
+            }
         }
         self.flush();
     }
+}
+
+fn key_of(known: &DownloadFile) -> Key {
+    let file = &known.file;
+    (file.anilist_id, file.episode.clone(), file.mode)
+}
+
+fn is_of(known: &DownloadFile, row: &DownloadRow) -> bool {
+    let file = &known.file;
+    (file.anilist_id, &file.episode, file.mode) == (row.anilist_id, &row.episode, row.mode)
+}
+
+/// Whether the file of a row in the index is the one that this very job was about to place.
+fn has_placed(row: &DownloadRow, known: &DownloadFile) -> bool {
+    row.placing.is_some()
+        && is_of(known, row)
+        && naming::key(&row.target_path) == naming::key(&known.file.path)
+}
+
+/// Whether the episode need not be downloaded. One that the user kept too short may be.
+async fn is_whole(known: &DownloadFile) -> bool {
+    known.file.incomplete.is_none() && is_there(known).await
+}
+
+/// Asks the disk. The mark that a file is missing is only as new as the last look at the library,
+/// and a drive may have come or gone since.
+async fn is_there(known: &DownloadFile) -> bool {
+    size_of(Path::new(&known.file.path)).await.is_some()
+}
+
+fn path_in(settings: &QueueSettings, subject: Subject<'_>) -> String {
+    let path = naming::path_of(&settings.template, subject);
+    let path = Path::new(&settings.folder).join(path);
+    path.to_string_lossy().into_owned()
+}
+
+fn forget_download(row: &mut DownloadRow) {
+    row.downloaded = false;
+    row.received_bytes = 0;
+    row.total_bytes = None;
+}
+
+/// Takes away what a job has put into the folder of the user. A file that was adopted is the
+/// user's own.
+async fn undo(row: &mut DownloadRow) {
+    if row.conflict != Some(Conflict::Adopt) {
+        take_back(row).await;
+    }
+    row.placing = None;
 }
 
 async fn disown(row: &DownloadRow) {

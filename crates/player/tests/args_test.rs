@@ -4,12 +4,14 @@
 use std::path::Path;
 
 use moonreel_common::ids::StreamLink;
+use moonreel_player::LocalFile;
 use moonreel_player::args::{
     MpvOptions, custom_command_line, mpv_command_line, mpv_options, mpv_play_command_line,
     syncplay_command_line, vlc_command_line,
 };
 use moonreel_player::port::Media;
 use moonreel_tools::process::Arg;
+use moonreel_tools::version::Version;
 use serde_json::{Value, json};
 
 fn link() -> StreamLink {
@@ -164,7 +166,8 @@ fn the_users_arguments_cannot_take_away_the_control() {
     ]
     .map(String::from);
 
-    let line = mpv_command_line(&users, Path::new("/run/a b.sock"));
+    let version = Some(Version(0, 42, 0));
+    let line = mpv_command_line(&users, version, Path::new("/run/a b.sock"));
 
     let user = |text: &str| Arg::User(text.into());
     assert_eq!(
@@ -179,10 +182,28 @@ fn the_users_arguments_cannot_take_away_the_control() {
             Arg::plain("--idle=yes"),
             Arg::plain("--force-window=immediate"),
             Arg::plain("--keep-open=no"),
+            Arg::plain("--script-opts-append=autoload-disabled=yes"),
+            Arg::plain("--autocreate-playlist=no"),
             Arg::plain("--no-terminal"),
             Arg::plain("--input-ipc-server=/run/a b.sock"),
         ]
     );
+}
+
+#[test]
+fn an_mpv_is_not_given_an_option_it_does_not_know() {
+    let cases = [
+        (None, false),
+        (Some(Version(0, 38, 0)), false),
+        (Some(Version(0, 39, 0)), true),
+    ];
+    let autocreate = String::from("--autocreate-playlist=no");
+    for (version, expected) in cases {
+        let line = words(&mpv_command_line(&[], version, Path::new("/run/a.sock")));
+        assert_eq!(line.contains(&autocreate), expected, "{version:?}");
+        let line = words(&mpv_play_command_line(&[], version, &media(&link())));
+        assert_eq!(line.contains(&autocreate), expected, "{version:?}");
+    }
 }
 
 // Command lines. A stream's values are text from elsewhere: none may become a second argument,
@@ -367,12 +388,13 @@ fn mpv_without_a_socket_gets_the_file_on_its_command_line() {
     };
     let users = ["--mute=yes".to_string(), "file.mkv".to_string()];
 
-    let words = words(&mpv_play_command_line(&users, &media));
+    let words = words(&mpv_play_command_line(&users, None, &media));
 
     let expected = [
         "--mute=yes",
         "--force-window=immediate",
         "--keep-open=no",
+        "--script-opts-append=autoload-disabled=yes",
         "--no-terminal",
         "--referrer=https://example.invalid/r %,:'\"",
         "--http-header-fields-append=Origin: https://example.invalid",
@@ -393,4 +415,44 @@ fn mpv_without_a_socket_gets_the_file_on_its_command_line() {
         URL,
     ];
     assert_eq!(words, expected);
+}
+
+#[test]
+fn a_downloaded_file_brings_only_its_own_subtitles() {
+    const PATH: &str = "/videos/It's 100% #1, a: ü.mp4";
+    const SUBTITLES: &str = "/videos/It's 100% #1, a: ü.en.vtt";
+    let file = LocalFile {
+        path: PATH.into(),
+        sidecar: Some(SUBTITLES.into()),
+        ..LocalFile::default()
+    };
+    let media = Media::of_file("Big Show Episode 1".into(), &file);
+
+    let options = mpv_options(&media);
+    assert_eq!(value(&options, "sub-files"), Some(json!([SUBTITLES])));
+    for name in ["referrer", "http-header-fields", "audio-files"] {
+        assert_eq!(value(&options, name), None, "{name}");
+    }
+    assert_eq!(options.load, [("sub-auto", "no")]);
+    let alone = words(&mpv_play_command_line(&[], None, &media));
+    assert!(alone.contains(&"--sub-auto=no".into()));
+    assert!(alone.ends_with(&["--".into(), PATH.into()]));
+
+    let subtitles = format!("--sub-file={SUBTITLES}");
+    let title = "Big Show Episode 1";
+    let vlc = words(&vlc_command_line(&media));
+    let own = [
+        &format!("--meta-title={title}"),
+        "--no-sub-autodetect-file",
+        &subtitles,
+        PATH,
+    ];
+    assert!(vlc.ends_with(&own.map(String::from)), "{vlc:?}");
+    let syncplay = words(&syncplay_command_line(&media));
+    let forced = format!("--force-media-title={title}");
+    assert_eq!(syncplay, [PATH, "--", "--sub-auto=no", &subtitles, &forced]);
+
+    let template = ["play", "{url}", "{subtitle}", "{referer}"].map(String::from);
+    let (_, custom) = custom_command_line(&template, &media).unwrap();
+    assert_eq!(words(&custom), [PATH, SUBTITLES]);
 }

@@ -29,6 +29,8 @@ const LOCK: &str = "lock";
 const LEFTOVER_ENDS: Duration = Duration::from_secs(5);
 const LOOK_AGAIN: Duration = Duration::from_millis(100);
 
+const FORGOTTEN: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+
 /// What the parts belong to. No address: it could not be used again, and has no place on disk.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Origin {
@@ -94,6 +96,52 @@ pub(crate) async fn disown(folder: &Path) -> io::Result<()> {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
     }
+}
+
+/// Deletes the job folders that nobody knows and nobody has touched for so long. The folder they
+/// are in may be shared with another Moonreel, so a name alone says nothing: the lock has to be
+/// free, and the record one that can be read.
+pub(crate) async fn sweep(temp_dir: &Path, known: &[i64]) {
+    let Ok(mut entries) = fs::read_dir(temp_dir).await else {
+        return;
+    };
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let name = entry.file_name();
+        let id = name
+            .to_str()
+            .and_then(|name| name.strip_prefix("moonreel-"));
+        let Some(id) = id.and_then(|id| id.parse::<i64>().ok()) else {
+            continue;
+        };
+        let folder = entry.path();
+        if known.contains(&id) || !is_forgotten(&folder).await {
+            continue;
+        }
+        match delete(&folder).await {
+            Ok(()) => tracing::info!(job = id, "a forgotten job folder is deleted"),
+            Err(error) => {
+                tracing::warn!(kind = ?error.kind(), job = id, "a forgotten job folder stays");
+            }
+        }
+    }
+}
+
+async fn is_forgotten(folder: &Path) -> bool {
+    let record = folder.join(RECORD);
+    let Ok(text) = fs::read(&record).await else {
+        return false;
+    };
+    let changed = fs::metadata(&record)
+        .await
+        .and_then(|found| found.modified());
+    let is_old = changed.is_ok_and(|at| at.elapsed().is_ok_and(|age| age > FORGOTTEN));
+    if !is_old || serde_json::from_slice::<Record>(&text).is_err() {
+        return false;
+    }
+    let Ok(lock) = fs::File::open(folder.join(LOCK)).await else {
+        return false;
+    };
+    lock.into_std().await.try_lock().is_ok()
 }
 
 pub(crate) async fn has_video(folder: &Path) -> bool {

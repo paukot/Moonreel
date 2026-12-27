@@ -8,7 +8,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use moonreel_common::time::unix_now;
 use moonreel_storage::settings::SettingsStore;
-use moonreel_storage::{Database, DownloadRow, NewDownload, StorageError};
+use moonreel_storage::settings::template::Template;
+use moonreel_storage::{Database, DownloadFile, DownloadRow, NewDownload, NewFile, StorageError};
 
 /// The folder for unfinished downloads, inside the one for the finished ones.
 const TEMP_DIR: &str = ".moonreel-tmp";
@@ -20,9 +21,14 @@ pub struct QueueSettings {
     pub paused: bool,
     /// Where new jobs get their folder.
     pub temp_dir: String,
+    /// Where the finished files go.
+    pub folder: String,
+    pub template: Template,
+    /// Bytes that no download may take.
+    pub least_free: u64,
 }
 
-/// The one table and the one setting that the queue writes.
+/// The tables and the one setting that the queue writes.
 #[async_trait]
 pub trait JobStore: Send + Sync {
     fn settings(&self) -> QueueSettings;
@@ -32,6 +38,10 @@ pub trait JobStore: Send + Sync {
     async fn read(&self) -> Result<Vec<DownloadRow>, StorageError>;
     async fn add(&self, jobs: &[NewDownload]) -> Result<Vec<DownloadRow>, StorageError>;
     async fn save(&self, row: &DownloadRow) -> Result<(), StorageError>;
+    /// Stores a job that is completed, and its file with it.
+    async fn complete(&self, row: &DownloadRow, file: &NewFile) -> Result<(), StorageError>;
+    /// Every downloaded file that is known.
+    async fn files(&self) -> Result<Vec<DownloadFile>, StorageError>;
     async fn put_in_order(&self, ids: &[i64]) -> Result<(), StorageError>;
     async fn delete(&self, id: i64) -> Result<(), StorageError>;
 }
@@ -57,6 +67,10 @@ impl JobStore for StoredJobs {
             retries: settings.downloads_retries.into(),
             paused: self.settings.internal().queue_paused,
             temp_dir,
+            folder: settings.downloads_folder.clone(),
+            template: Template::parse(&settings.downloads_template).unwrap_or_default(),
+            // As disks are sold and sizes are shown.
+            least_free: u64::from(settings.downloads_min_free_space) * 1_000_000_000,
         }
     }
 
@@ -80,6 +94,14 @@ impl JobStore for StoredJobs {
 
     async fn save(&self, row: &DownloadRow) -> Result<(), StorageError> {
         self.database.save_download(row, unix_now()).await
+    }
+
+    async fn complete(&self, row: &DownloadRow, file: &NewFile) -> Result<(), StorageError> {
+        self.database.complete_download(row, file, unix_now()).await
+    }
+
+    async fn files(&self) -> Result<Vec<DownloadFile>, StorageError> {
+        self.database.download_files(None).await
     }
 
     async fn put_in_order(&self, ids: &[i64]) -> Result<(), StorageError> {

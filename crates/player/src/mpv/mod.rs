@@ -23,6 +23,7 @@ use moonreel_storage::SegmentKind;
 use moonreel_storage::settings::{Backend, SettingsStore};
 use moonreel_tools::discovery::{Discovery, FLATPAK_MPV, Tool, ToolState};
 use moonreel_tools::process::{Arg, Processes, Program, Running};
+use moonreel_tools::version::Version;
 use serde_json::{Map, Value, json};
 use tokio::sync::Mutex;
 use tokio::time::{Instant, interval, sleep, timeout};
@@ -121,6 +122,7 @@ pub struct Mpv {
 struct Launch {
     /// mpv, or the `flatpak` that runs it.
     program: PathBuf,
+    version: Option<Version>,
     flatpak: bool,
     extra_args: Vec<String>,
 }
@@ -248,7 +250,7 @@ impl Mpv {
         // Left by an earlier Moonreel that had the same process number.
         let _ = tokio::fs::remove_file(&socket.0).await;
 
-        let mut args = mpv_command_line(extra_args, &socket.0);
+        let mut args = mpv_command_line(extra_args, launch.version, &socket.0);
         if launch.flatpak {
             // The sandbox sees the folder of the socket only when it is told to.
             let mut shared = OsString::from("--filesystem=");
@@ -287,7 +289,8 @@ impl Mpv {
         media: &Media,
     ) -> Result<PortEvents, PortError> {
         let mut args = vec![Arg::plain("run"), Arg::plain(FLATPAK_MPV)];
-        args.extend(mpv_play_command_line(&launch.extra_args, media));
+        let own = mpv_play_command_line(&launch.extra_args, launch.version, media);
+        args.extend(own);
         let program = self.program(launch, args);
         launch_only::launch(&self.parts.processes, program, SETTLES, &self.launched).await
     }
@@ -575,13 +578,14 @@ impl PlayerPort for Mpv {
         // The one before makes way.
         launch_only::close(&self.launched).await;
         let (state, flatpak) = self.find().await;
-        let program = match state {
-            ToolState::Found(found) => found.path,
+        let found = match state {
+            ToolState::Found(found) => found,
             ToolState::TooOld { .. } => return Err(PortError("mpv is too old".into())),
             ToolState::Missing => return Err(PortError("mpv is not installed".into())),
         };
         let launch = Launch {
-            program,
+            program: found.path,
+            version: found.version,
             flatpak,
             extra_args: settings.extra_args.clone(),
         };

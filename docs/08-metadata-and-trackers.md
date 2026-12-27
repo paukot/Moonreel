@@ -261,7 +261,8 @@ The in-memory episode list moves with it.
 **Re-match ("Wrong show?")** on the show page offers two fixes: pick a different AniList
 entry (search by title), or pick a different source result (engine search). Either sets
 `manual = 1` on the source ref, which stops automatic changes to it. Another AniList entry
-takes along what a correction would (step 5). Another source result leaves the show and what is
+takes along what a correction would (step 5). If that entry had another address, this one replaces it,
+and only the downloads the entry had before start over. Another source result leaves the show and what is
 recorded about it as they are, and changes only its address; its downloads that are not completed
 start over ([06](06-downloads.md#the-queue)). For a show under a local ID
 "Match to AniList" gives it the chosen ID. If the show with that ID had another address, this

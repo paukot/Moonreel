@@ -24,6 +24,13 @@ pub fn resume_at(position: f64, duration: Option<f64>, threshold: u8) -> Option<
         .then_some(position)
 }
 
+/// Where to start in an episode of this length: from the beginning when there is nothing left to
+/// show. A position can be from another version of the episode that is longer.
+pub fn start_within(start: f64, length: Option<f64>) -> f64 {
+    let is_within = known(length).is_none_or(|length| start < length);
+    if is_within { start } else { 0.0 }
+}
+
 pub fn reaches_threshold(position: f64, duration: Option<f64>, threshold: u8) -> bool {
     known(duration).is_some_and(|duration| position >= duration * f64::from(threshold) / 100.0)
 }
@@ -63,6 +70,19 @@ pub fn previous<'a>(
     episode: &EpisodeNumber,
 ) -> Option<&'a EpisodeNumber> {
     list.get(place(list, episode)?.checked_sub(1)?)
+}
+
+/// The episodes around `episode` that surely follow each other, of those that are there: between
+/// two of them no whole number is left out. `there` is in order.
+pub fn run_around(there: &[EpisodeNumber], episode: &EpisodeNumber) -> Vec<EpisodeNumber> {
+    let follows = |one: &EpisodeNumber, next: &EpisodeNumber| {
+        one.sort_value().floor() + 1.0 >= next.sort_value()
+    };
+    there
+        .chunk_by(follows)
+        .find(|run| run.contains(episode))
+        .map(<[_]>::to_vec)
+        .unwrap_or_default()
 }
 
 fn place(list: &[EpisodeNumber], episode: &EpisodeNumber) -> Option<usize> {

@@ -279,3 +279,20 @@ async fn nobody_is_asked_without_a_reason() {
     ask(SHOW.0, "3").await;
     assert!(asked(&world).await.is_empty());
 }
+
+#[tokio::test]
+async fn the_length_of_an_episode_is_known_from_its_skip_times() {
+    let world = world().await;
+    let length = async |number| world.catalog.known_length(SHOW, &episode(number)).await;
+    assert_eq!(length("3").await, None);
+    let answer = found(&[
+        segment("op", 60.5, 1420.0),
+        segment("ed", 1300.0, 1418.0),
+        segment("recap", 0.0, 0.0),
+    ]);
+    answers(&world, "0", answer).await;
+    segments(&world, None).await;
+    assert_eq!(length("3").await, Some(1418.0));
+    assert_eq!(length("4").await, None);
+    assert_eq!(asked(&world).await, ["0"]);
+}

@@ -18,7 +18,7 @@ mod types;
 
 pub use error::PlayerError;
 pub use extras::ShowExtras;
-pub use progress::{Progress, SessionStore, Sitting};
+pub use progress::{LocalFile, Progress, SessionStore, Sitting};
 pub use session::{Player, PlayerParts};
 pub use types::{
     BackendInfo, Capabilities, EpisodeRange, NextOffer, PlaybackRequest, PlayerCommand,
