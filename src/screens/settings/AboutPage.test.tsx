@@ -139,6 +139,23 @@ it('ends the question when the installation fails before its download', async ()
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
 
+it('offers the version again when the user looks after a failure', async () => {
+  const user = await open({}, ['update-failed']);
+
+  await user.click(updates().getByRole('button', { name: 'Check now' }));
+
+  await updates().findByText('Moonreel 0.2.0 is available.');
+});
+
+it('knows nothing of another channel before that has answered', async () => {
+  const user = await open({}, ['update']);
+  await user.click(updates().getByRole('combobox', { name: 'Versions to look for' }));
+  await user.click(await screen.findByRole('option', { name: 'Releases' }));
+
+  await updates().findByText('Not checked yet');
+  expect(updates().queryByText('Moonreel 0.2.0 is available.')).toBeNull();
+});
+
 it.each([
   ['system', 'Update it the way you installed it.'],
   ['portable', 'Download the new version and replace the files in this folder.'],

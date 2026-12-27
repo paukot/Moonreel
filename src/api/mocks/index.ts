@@ -149,6 +149,7 @@ export function installMocks(
       return null;
     },
     settings_set: ({ key, value }) => {
+      if (key === 'updates.channel' && value !== settings['updates.channel']) updates.channelChanged();
       settings = { ...settings, [String(key)]: value };
       return null;
     },

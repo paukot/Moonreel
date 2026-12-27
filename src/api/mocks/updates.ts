@@ -49,12 +49,24 @@ export function updatesMock({ known, check, busy }: AppUpdateScene) {
   };
   return {
     update: () => update,
+    /** What was known is of the other channel. */
+    channelChanged: () => {
+      const isAtRest = update.state.kind === 'idle';
+      if (update.state.kind !== 'off') {
+        tell({ checked_at: undefined, answered: false, offer: isAtRest ? undefined : update.offer });
+      }
+    },
     commands: {
       updates_check_app: () => {
         if (check) return check();
         return update.state.kind === 'off'
           ? update
-          : tell({ checked_at: Math.floor(Date.now() / 1000), answered: true });
+          : tell({
+              checked_at: Math.floor(Date.now() / 1000),
+              answered: true,
+              // Why an installation failed goes with the answer.
+              state: update.state.kind === 'failed' ? { kind: 'idle' } : update.state,
+            });
       },
       updates_install_app: ({ confirmed }: Record<string, unknown>) => {
         const question = asks(confirmed);
