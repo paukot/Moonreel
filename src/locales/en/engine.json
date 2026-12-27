@@ -21,7 +21,7 @@
       "limited_no_bridge": "This engine finds shows less accurately than usual.",
       "limited_mismatch": "The parts of this engine do not fit together, so it finds shows less accurately than usual. An update can solve this.",
       "limited_forced": "Moonreel was started in limited mode.",
-      "unused": "The engine has not asked the source for anything yet.",
+      "unused": "This version has not asked the source for anything yet.",
       "working": "Moonreel finds shows, episodes and streams with it."
     },
     "last_ok": "Last used {{when}}",
