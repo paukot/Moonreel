@@ -17,7 +17,8 @@ impl Version {
     }
 
     fn from_word(word: &str) -> Option<Self> {
-        let word = word.strip_prefix('v').unwrap_or(word);
+        // mpv writes "v0.42.0", and ffmpeg as built from its source "n9.1".
+        let word = word.strip_prefix(['v', 'n']).unwrap_or(word);
         let end = word
             .find(|c: char| !c.is_ascii_digit() && c != '.')
             .unwrap_or(word.len());

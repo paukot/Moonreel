@@ -5,9 +5,10 @@
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use moonreel_tools::process::{Arg, Output, Process, ProcessError, Processes, Program};
+use moonreel_tools::process::{Arg, Ended, Output, Process, ProcessError, Processes, Program};
 use tempfile::TempDir;
 use tokio_util::sync::CancellationToken;
 
@@ -362,4 +363,191 @@ async fn the_end_of_a_detached_program_is_told() {
     processes.shutdown().await;
     let late = processes.detach(program).await;
     assert!(matches!(late, Err(ProcessError::Cancelled)), "{late:?}");
+}
+
+// Followed programs.
+
+type Seen = Arc<Mutex<Vec<String>>>;
+
+fn program_of(process: Process) -> Program {
+    Program {
+        program: process.program,
+        args: process.args,
+        env: process.env,
+        folder: process.folder,
+    }
+}
+
+async fn follow(
+    processes: &Processes,
+    process: Process,
+    stop: &CancellationToken,
+) -> (Result<Ended, ProcessError>, Vec<String>) {
+    let seen = Seen::default();
+    let into = seen.clone();
+    let on_line = move |line: &str| into.lock().unwrap().push(line.to_owned());
+    let ended = processes
+        .follow(program_of(process), None, on_line, stop)
+        .await;
+    let seen = seen.lock().unwrap().clone();
+    (ended, seen)
+}
+
+#[tokio::test]
+async fn a_followed_program_gives_its_lines_and_its_code() {
+    let folder = TempDir::new().unwrap();
+    let script = r"printf 'one\rtwo\n\n\377three\n'; echo four >&2; printf last; exit 3";
+
+    let (ended, mut seen) = follow(
+        &Processes::default(),
+        shell(&folder, script),
+        &CancellationToken::new(),
+    )
+    .await;
+
+    let code = Some(3);
+    assert_eq!(
+        ended.unwrap(),
+        Ended {
+            code,
+            stopped: false
+        }
+    );
+    // The two streams have no order between them.
+    seen.sort();
+    assert_eq!(seen, ["four", "last", "one", "two", "\u{fffd}three"]);
+}
+
+#[tokio::test]
+async fn a_line_without_an_end_is_cut_off() {
+    let folder = TempDir::new().unwrap();
+    let script = "head -c 3000000 /dev/zero | tr '\\0' x; echo; echo after";
+
+    let (_, seen) = follow(
+        &Processes::default(),
+        shell(&folder, script),
+        &CancellationToken::new(),
+    )
+    .await;
+
+    assert_eq!(seen.len(), 2);
+    assert_eq!((seen[0].len(), seen[1].as_str()), (4096, "after"));
+}
+
+/// Stops the program once it has printed a line, and tells what it was then.
+async fn stopped(folder: &TempDir, script: &str) -> Ended {
+    let stop = CancellationToken::new();
+    let on_line = {
+        let stop = stop.clone();
+        move |_: &str| stop.cancel()
+    };
+    let program = program_of(shell(folder, script));
+    let ended = Processes::default()
+        .follow(program, None, on_line, &stop)
+        .await;
+    ended.unwrap()
+}
+
+#[tokio::test]
+async fn a_followed_program_is_asked_to_end_first() {
+    let folder = TempDir::new().unwrap();
+
+    let ended = stopped(&folder, "trap 'exit 7' INT; echo up; sleep 1000 & wait").await;
+
+    let code = Some(7);
+    assert_eq!(
+        ended,
+        Ended {
+            code,
+            stopped: true
+        }
+    );
+}
+
+#[tokio::test]
+async fn a_program_that_does_not_hear_an_interrupt_is_asked_once_more() {
+    let folder = TempDir::new().unwrap();
+    let script = "trap '' INT; trap 'exit 8' TERM; echo up; sleep 1000 & wait";
+    assert_eq!(stopped(&folder, script).await.code, Some(8));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_program_that_will_not_end_is_killed_with_its_helpers() {
+    let folder = TempDir::new().unwrap();
+    drop(endless(&folder));
+    let script = "trap '' INT TERM; exec 3>alive; sh -c 'while :; do sleep 1000; done' &
+                  echo started >&3; echo up; wait; wait";
+    let (alive, ended) = tokio::join!(started(&folder), stopped(&folder, script));
+
+    assert_eq!((ended.code, ended.stopped), (None, true));
+    // The check below waits for something real.
+    tokio::time::resume();
+    all_dead(alive).await;
+}
+
+#[tokio::test]
+async fn helpers_die_with_a_followed_program_that_was_there_first() {
+    let folder = TempDir::new().unwrap();
+    drop(endless(&folder));
+    // The helper has no part of the output, so nothing shows that it is there.
+    let script = "exec 3>alive; (trap '' INT TERM; while :; do sleep 1000; done) >/dev/null 2>&1 &
+                  echo started >&3; exit 4";
+    let stop = CancellationToken::new();
+    let processes = Processes::default();
+    let (alive, (ended, _)) = tokio::join!(
+        started(&folder),
+        follow(&processes, shell(&folder, script), &stop)
+    );
+
+    assert_eq!(ended.unwrap().code, Some(4));
+    all_dead(alive).await;
+}
+
+#[tokio::test]
+async fn a_shutdown_kills_a_followed_program_and_no_other_is_started() {
+    let folder = TempDir::new().unwrap();
+    let process = endless(&folder);
+    let processes = Processes::default();
+    let stop = CancellationToken::new();
+
+    let (alive, (ended, _)) = tokio::join!(
+        async {
+            let alive = started(&folder).await;
+            processes.shutdown().await;
+            alive
+        },
+        follow(&processes, process.clone(), &stop)
+    );
+
+    assert!(ended.unwrap().stopped);
+    all_dead(alive).await;
+    let (again, _) = follow(&processes, process, &stop).await;
+    assert!(matches!(again, Err(ProcessError::Cancelled)), "{again:?}");
+}
+
+#[tokio::test]
+async fn a_lock_on_the_input_lasts_as_long_as_the_program() {
+    let folder = TempDir::new().unwrap();
+    let process = endless(&folder);
+    let path = folder.path().join("lock");
+    let lock = File::create(&path).unwrap();
+    lock.try_lock().unwrap();
+    let processes = Processes::default();
+    let other = File::open(&path).unwrap();
+
+    let stop = CancellationToken::new();
+    let following = processes.follow(program_of(process), Some(lock), |_| {}, &stop);
+    let (alive, ended) = tokio::join!(
+        async {
+            let alive = started(&folder).await;
+            assert!(other.try_lock().is_err(), "the program is still there");
+            stop.cancel();
+            alive
+        },
+        following
+    );
+
+    assert!(ended.unwrap().stopped);
+    all_dead(alive).await;
+    other.try_lock().unwrap();
 }

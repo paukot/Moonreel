@@ -282,3 +282,31 @@ async fn a_program_is_a_whole_path_to_one_or_a_name_on_the_search_path() {
         assert!(!discovery.is_program(refused), "{refused}");
     }
 }
+
+#[tokio::test]
+async fn the_download_tools_are_asked_in_their_own_way() {
+    let root = TempDir::new().unwrap();
+    let bin = root.path().join("bin");
+    program(&bin, "yt-dlp", "echo 2026.12.12");
+    program(
+        &bin,
+        "ffmpeg",
+        "[ \"$1\" = -version ] && echo ffmpeg version n9.1 Copyright",
+    );
+    let found = discovery(&root, &["bin"], &[]);
+    for (tool, version) in [
+        (Tool::YtDlp, Version(2026, 12, 12)),
+        (Tool::Ffmpeg, Version(9, 1, 0)),
+    ] {
+        let state = found.find(tool).await;
+        let ToolState::Found(found) = state else {
+            panic!("{state:?}")
+        };
+        assert_eq!(found.version, Some(version));
+    }
+
+    let old = TempDir::new().unwrap();
+    program(&old.path().join("bin"), "yt-dlp", "echo 2023.03.04");
+    let state = discovery(&old, &["bin"], &[]).find(Tool::YtDlp).await;
+    assert!(matches!(state, ToolState::TooOld { .. }), "{state:?}");
+}

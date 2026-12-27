@@ -31,6 +31,8 @@ pub enum Tool {
     FlatpakMpv,
     Vlc,
     Syncplay,
+    YtDlp,
+    Ffmpeg,
 }
 
 impl Tool {
@@ -52,6 +54,8 @@ impl Tool {
             Self::FlatpakMpv => &["flatpak"],
             Self::Vlc => &["vlc"],
             Self::Syncplay => &["syncplay"],
+            Self::YtDlp => &["yt-dlp"],
+            Self::Ffmpeg => &["ffmpeg"],
         }
     }
 
@@ -60,6 +64,7 @@ impl Tool {
         match self {
             // Asks the mpv in the sandbox, which fails when it is not installed.
             Self::FlatpakMpv => &["run", FLATPAK_MPV, "--version"],
+            Self::Ffmpeg => &["-version"],
             _ => &["--version"],
         }
     }
@@ -80,6 +85,15 @@ impl Tool {
             Self::Mpv | Self::FlatpakMpv => Some(Check {
                 minimum: Some(Version(0, 35, 0)),
                 name: Some("mpv"),
+            }),
+            // Its answer is the version and nothing else.
+            Self::YtDlp => Some(Check {
+                minimum: Some(Version(2024, 1, 1)),
+                name: None,
+            }),
+            Self::Ffmpeg => Some(Check {
+                minimum: Some(Version(5, 0, 0)),
+                name: Some("ffmpeg"),
             }),
         }
     }
