@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Moonreel as the release's .deb has it (docs/11-platforms-and-packaging.md, Linux packages).
+# Whoever publishes it adds the maintainer line and the checksum of the release's file.
+
+pkgname=moonreel-bin
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='A desktop client for ani-cli (the release build)'
+arch=('x86_64')
+url='https://github.com/paukot/Moonreel'
+license=('GPL-3.0-or-later')
+depends=('webkit2gtk-4.1' 'gtk3' 'mpv' 'curl')
+optdepends=('yt-dlp: downloads'
+  'ffmpeg: downloads'
+  'syncplay: watching with others'
+  'vlc: VLC as the player')
+provides=("moonreel=$pkgver")
+conflicts=('moonreel')
+# The release's program as it is, and no empty package of symbols beside it.
+options=('!strip' '!debug')
+source=("$url/releases/download/v$pkgver/Moonreel_${pkgver}_amd64.deb")
+sha256sums=('SKIP')
+
+package() {
+  bsdtar -xf "$srcdir"/data.tar.* -C "$pkgdir"
+  # Debian's place for it, moved to Arch's.
+  install -Dm644 "$pkgdir/usr/share/doc/moonreel/copyright" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  rm -r "$pkgdir/usr/share/doc"
+}

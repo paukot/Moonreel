@@ -53,6 +53,27 @@
       "icons/icon.png",
       "icons/icon.ico",
       "icons/icon.icns"
-    ]
+    ],
+    "publisher": "Moonreel",
+    "homepage": "https://github.com/paukot/Moonreel",
+    "category": "Video",
+    "shortDescription": "A desktop client for ani-cli",
+    "longDescription": "Search, watch, keep a watchlist and download, without a terminal.",
+    "linux": {
+      "deb": {
+        "depends": ["curl", "libc6 (>= 2.36)"],
+        "recommends": ["mpv", "yt-dlp", "ffmpeg", "xdg-utils"],
+        "files": {
+          "/usr/share/doc/moonreel/copyright": "../LICENSE"
+        }
+      },
+      "rpm": {
+        "depends": ["curl", "libc.so.6(GLIBC_2.36)(64bit)"],
+        "recommends": ["mpv", "yt-dlp", "ffmpeg", "xdg-utils"],
+        "files": {
+          "/usr/share/licenses/moonreel/LICENSE": "../LICENSE"
+        }
+      }
+    }
   }
 }

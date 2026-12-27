@@ -11,7 +11,7 @@ and must be checked when the manifest is first written; they are marked **check*
 
 | Platform | Tier | Shipped as | WebView | In-window player phase |
 |---|---|---|---|---|
-| Linux x86-64 (glibc 2.35+) | 1 | AppImage, `.deb`, `.rpm`, AUR | WebKitGTK 4.1 (bundled in the AppImage, system for packages) | 6b |
+| Linux x86-64 (glibc 2.36+) | 1 | AppImage, `.deb`, `.rpm`, AUR | WebKitGTK 4.1 (bundled in the AppImage, system for packages) | 6b |
 | Windows 10 21H2+ and 11, x64 | 1 | NSIS installer, portable zip | WebView2 (bootstrapper embedded in the installer) | 6a |
 | macOS 12+, Apple Silicon and Intel | 1 | Universal `.dmg` | WKWebView | 6c |
 | Steam Deck (SteamOS 3) | 1, as a named target of the Linux build | AppImage | bundled | 6b |
@@ -176,23 +176,45 @@ Flatpak is asked for (`players.mpv_flatpak`) and not there.
 
 ## Packages
 
-### Linux
+### Linux packages
 
 | Package | Built by | Updated by | Notes |
 |---|---|---|---|
-| AppImage | CI, on the oldest supported Ubuntu LTS runner (glibc baseline) | The in-app updater | Self-contained for playback: carries WebKitGTK, libmpv and an `mpv` executable with their libraries. Downloads still need yt-dlp and ffmpeg (managed). |
-| `.deb` | CI | The user (`apt`); the app only announces new versions | Depends: `libwebkit2gtk-4.1-0`, `libgtk-3-0`, `libmpv2`, `curl`. Recommends: `mpv`, `yt-dlp`, `ffmpeg`. |
-| `.rpm` | CI | The user | Requires: `webkit2gtk4.1`, `gtk3`, `mpv-libs`, `curl`. Recommends: `mpv`, `yt-dlp`, `ffmpeg`. |
-| AUR `moonreel` | PKGBUILD building from the release tag | AUR helper | depends: `webkit2gtk-4.1 gtk3 mpv curl`; optdepends: `yt-dlp`, `ffmpeg`, `syncplay`, `vlc`; makedepends: `rust nodejs npm` |
-| AUR `moonreel-bin` | PKGBUILD repackaging the release `.deb` | AUR helper | Same run-time dependencies |
+| AppImage | `packaging/build-linux.sh`, in the build image | The in-app updater | Self-contained for playback: carries WebKitGTK and an `mpv` executable with their libraries, and libmpv from the in-window player phase on. Downloads still need yt-dlp and ffmpeg (managed). |
+| `.deb` | The same | The user (`apt`); the app only announces new versions | Depends: `libwebkit2gtk-4.1-0`, `libgtk-3-0`, `curl`, `libc6 (>= 2.36)`, and `libmpv2` from the in-window player phase on. Recommends: `mpv`, `yt-dlp`, `ffmpeg`, `xdg-utils`. |
+| `.rpm` | The same | The user | Requires the libraries of WebKitGTK 4.1 and GTK 3 by their sonames, `curl` and glibc 2.36 (`mpv-libs` with the in-window player). Recommends the same as the `.deb`. |
+| AUR `moonreel` | `packaging/aur/moonreel`, from the release tag | AUR helper | depends: `webkit2gtk-4.1 gtk3 mpv curl`; optdepends: `yt-dlp`, `ffmpeg`, `syncplay`, `vlc`; makedepends: `cargo nodejs npm` |
+| AUR `moonreel-bin` | `packaging/aur/moonreel-bin`, from the release `.deb` | AUR helper | Same run-time dependencies |
+
+**Building them.** `packaging/build-linux.sh <work folder> [<commit>]` clones the commit, builds
+the image of `packaging/Containerfile` with Podman, without root, and leaves the AppImage, the
+`.deb`, the `.rpm`, `SHA256SUMS` and `THIRD-PARTY-SOURCES.md` in `<work folder>/out`, after the
+checks of `packaging/{appimage,deb,rpm}/verify.sh`. The AUR packages are built on an Arch
+system and checked by `packaging/aur/verify.sh`. The upstream script is a `source` entry of the
+AUR package, at the commit and checksum of `engine/manifest/bundled.json`
+(`scripts/packaging.test.mjs` holds the two together).
+
+**Build image.** Debian 12, so glibc 2.36 is the oldest a package runs on. Ubuntu 22.04 has mpv
+0.34.1, below the minimum. Debian 12 has 0.35.1 and its FFmpeg gets security fixes, while the
+fixes of Ubuntu 24.04 for FFmpeg and mpv were seen only under Ubuntu Pro. The price (read on
+2026-12-27): Debian 12's WebKitGTK has had no security support since April 2026 (DSA-6232-1),
+and the AppImage carries it. Its WebView shows only the app's own pages under a strict CSP;
+pictures from AniList are the outside input it decodes. Look at the choice again before 1.0.
+The other packages use the system's WebKitGTK.
+
+**What the AppImage leaves to the system**, beside what the AppImage tooling always leaves (the
+C library, OpenGL, EGL, DRM, ALSA, fontconfig and X11 among them): `libva` and `libvdpau`,
+which look for the video drivers where the distribution that built them has them. The system
+also needs `sh`, `sed`, `grep` and `curl`, and FUSE to mount the image (without it,
+`APPIMAGE_EXTRACT_AND_RUN=1`).
 
 On Linux the tray icon ([G16](17-decisions.md)) speaks the StatusNotifierItem protocol itself
-(Tauri's `linux-ksni`), so the app loads no appindicator library. The Tauri bundler still
-names the appindicator library as a dependency of the packages it makes whenever the tray
-feature is on, and stops a build that lacks its development package. So it stays in the
-dependencies of each package (**check** the package name per distribution) and in the build
-packages (`libayatana-appindicator3-dev`). A desktop without a tray, such as GNOME without
-an extension, shows no icon.
+(Tauri's `linux-ksni`), so no package depends on an appindicator library. The Tauri bundler
+would add one, and stop a build that lacks its development package, if it saw the tray
+feature. It reads Tauri's features in `Cargo.toml`, and reads none from a dependency that is
+inherited from the workspace, as this one is (read at CLI 2.13.1; the built packages name
+none). A `tauri` dependency written out in `src-tauri/Cargo.toml` would bring it back. A
+desktop without a tray, such as GNOME without an extension, shows no icon.
 
 - Bundling `mpv` and its libraries into the AppImage is done at build time from the build
   image's packages with the AppImage tooling Tauri uses; the size cost (tens of MB) is
@@ -267,7 +289,7 @@ builds cleanly on FreeBSD is spike S14.
 | | |
 |---|---|
 | Toolchain | Rust (pinned in `rust-toolchain.toml`), Node 26 (pinned in `.nvmrc`), npm. Versions: [19](19-stack.md#toolchain) |
-| Linux build packages | Debian family: `libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libayatana-appindicator3-dev librsvg2-dev libudev-dev pkg-config`, plus `libmpv-dev`. `libssl-dev` from Tauri's usual list is left out: no crate links OpenSSL ([19](19-stack.md#dependencies-and-the-supply-chain)) |
+| Linux build packages | Debian family: `libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev librsvg2-dev libudev-dev pkg-config`, plus `libmpv-dev` once the in-window player links it. `libssl-dev` from Tauri's usual list is left out: no crate links OpenSSL ([19](19-stack.md#dependencies-and-the-supply-chain)) |
 | Windows build needs | MSVC build tools, WebView2 (present on CI runners), the libmpv development files fetched by a build script by checksum |
 | macOS build needs | Xcode command-line tools, both Rust targets, libmpv for both architectures |
 | C code for TLS | `aws-lc-sys` compiles AWS-LC ([19](19-stack.md#rust)); see the next table |
@@ -308,7 +330,7 @@ feature of its own: every build takes what `engine/bundled/` holds
 ([G12](17-decisions.md)).
 
 CI (public GitHub Actions) builds every package on tags and runs the checks in
-[15](15-testing.md#ci). The app updater's signing key is a CI secret; the engine
+[15](15-testing.md#ci); the Linux ones are built as [above](#linux-packages). The app updater's signing key is a CI secret; the engine
 manifest key never touches CI ([12](12-updates.md#keys)).
 
 ## Install kinds

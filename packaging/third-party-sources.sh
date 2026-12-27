@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Writes THIRD-PARTY-SOURCES.md for an AppImage: every program and library in it that was not
+# built here, with where its source is (docs/13-legal-and-distribution.md, Licence). Runs in the
+# build image, whose package database knows where each file came from.
+#
+#   packaging/third-party-sources.sh <unpacked AppImage> <output file>
+set -euo pipefail
+
+root=${1:?usage: third-party-sources.sh <unpacked AppImage> <output file>}
+out=${2:?usage: third-party-sources.sh <unpacked AppImage> <output file>}
+
+fail() {
+  echo "third-party-sources: $*" >&2
+  exit 1
+}
+
+# The package that owns the file of the system that `linuxdeploy` or the bundler copied. It
+# flattens folders and takes the name a library is linked by, which may be a link.
+owners_of() { # <path below the AppImage>
+  local rel=$1 name=${1##*/} candidate real found
+  for candidate in "/$rel" "/usr/lib/x86_64-linux-gnu/${rel#usr/lib/}" "/usr/lib/x86_64-linux-gnu/$name" \
+    "/lib/x86_64-linux-gnu/$name" "/usr/bin/$name"; do
+    [ -e "$candidate" ] || continue
+    real=$(readlink -f "$candidate")
+    # The database may name the folder as it was before /usr was merged.
+    found=$(dpkg -S "$real" 2>/dev/null || dpkg -S "${real#/usr}" 2>/dev/null) || continue
+    break
+  done
+  [ -n "${found:-}" ] || found=$(dpkg -S "*/$name" 2>/dev/null) || return 0
+  sed -n 's|: /.*||p' <<<"$found" | tr -d ' ' | tr ',' '\n' | cut -d: -f1 | sort -u
+}
+
+declare -A packages
+while IFS= read -r -d '' file; do
+  [ "$(head -c4 "$file" | tail -c3)" = ELF ] || continue
+  # Moonreel itself, and AppImageKit's starter, which is listed by hand below.
+  rel=${file#"$root"/}
+  case $rel in usr/bin/moonreel | AppRun | AppRun.wrapped) continue ;; esac
+  owners=$(owners_of "$rel")
+  [ -n "$owners" ] || fail "no package of the build image owns $rel"
+  for owner in $owners; do
+    packages[$owner]=1
+  done
+done < <(find "$root" -type f -print0)
+
+rows=$(
+  for package in "${!packages[@]}"; do
+    dpkg-query -W -f='${source:Package} ${source:Version} ${Package}\n' "$package"
+  done | sort | awk '
+    { key = $1 " " $2; binaries[key] = binaries[key] (binaries[key] ? " " : "") $3 }
+    END { for (key in binaries) print key "|" binaries[key] }
+  ' | sort | while IFS='|' read -r source binaries; do
+    name=${source% *}
+    version=${source#* }
+    printf '| %s | %s | %s | https://snapshot.debian.org/package/%s/%s/ |\n' \
+      "$name" "$version" "$binaries" "$name" "${version//:/%3A}"
+  done
+)
+
+cat >"$out" <<END
+# Sources of what the Moonreel AppImage carries
+
+Moonreel itself is under GPL-3.0-or-later; its source is the tagged commit of the release.
+What the program is compiled from is listed, with its licences, inside the app under Settings,
+About.
+
+## From Debian 12
+
+The libraries and programs below are Debian's builds. \`linuxdeploy\` strips them and sets where
+they look for each other; their code is unchanged. Each link has the source of that version.
+Their licence texts are in the AppImage under \`usr/share/doc/<package>/copyright\`.
+
+| Source package | Version | Packages in the AppImage | Source |
+|---|---|---|---|
+$rows
+
+## Not from Debian
+
+| Part | Source |
+|---|---|
+| \`AppRun.wrapped\` (AppImageKit, MIT) | https://github.com/AppImage/AppImageKit |
+| \`AppRun\`, the script that starts it (linuxdeploy, MIT) | https://github.com/linuxdeploy/linuxdeploy |
+| AppImage runtime, release 20251108 (MIT; holds libfuse, squashfuse, zlib and zstd) | https://github.com/AppImage/type2-runtime/tree/20251108 |
+| \`apprun-hooks/linuxdeploy-plugin-gtk.sh\` (MIT) | https://github.com/tauri-apps/tauri/tree/tauri-cli-v2.13.1/crates/tauri-bundler/src/bundle/linux/appimage |
+| ani-cli (GPL-3.0-or-later), unchanged | https://github.com/pystardust/ani-cli |
+END

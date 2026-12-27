@@ -117,6 +117,12 @@ obtainable (a link to the pinned tag or source package, mirrored in the release 
 origin might disappear). The build scripts record this in a `THIRD-PARTY-SOURCES.md`
 attached to each release.
 
+For the AppImage, `packaging/third-party-sources.sh` writes it from the package database of
+the build image: every bundled Debian package with its version and its source on
+`snapshot.debian.org`, which keeps every version, and by hand the few parts that are not
+Debian's. Nothing is mirrored. The licence texts of the Debian packages are inside the
+image, under `usr/share/doc/<package>/copyright`.
+
 ### Licence exceptions
 
 A licence outside the list of [19](19-stack.md#dependencies-and-the-supply-chain) is
@@ -288,3 +294,5 @@ Summarised with the measures in
 6. Is there any exposure from the download feature that the streaming feature does not
    have?
 7. Is a trademark search for "Moonreel" worth doing before release?
+8. Are links to `snapshot.debian.org` enough as the corresponding source of the GPL and
+   LGPL binaries inside the AppImage, or does the release have to carry the sources?
