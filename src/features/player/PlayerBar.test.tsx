@@ -56,7 +56,6 @@ it('is there while a session is', async () => {
   expect(screen.queryByRole('region', { name: 'Now playing' })).toBeNull();
 
   await tell();
-  // Its words are loaded when it is first drawn.
   await screen.findByRole('region', { name: 'Now playing' });
   expect(bar().textContent).toContain('00:42');
   await expectAccessible();
