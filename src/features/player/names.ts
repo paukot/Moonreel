@@ -10,9 +10,7 @@ const PLAYERS = {
   vlc: 'common:backend.vlc',
   syncplay: 'common:backend.syncplay',
   custom: 'common:backend.custom',
-  // A sitting of an import that did not say what played it.
-  unknown: 'common:backend.unknown',
-} as const satisfies Record<Backend | 'unknown', string>;
+} as const satisfies Record<Backend, string>;
 
 /** `custom` is the user's own name for the custom command. */
 export function playerName(backend: Backend, custom?: string): string {

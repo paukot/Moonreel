@@ -70,8 +70,7 @@
     "mpv": "mpv",
     "vlc": "VLC",
     "syncplay": "Syncplay",
-    "custom": "Custom player",
-    "unknown": "Unknown player"
+    "custom": "Custom player"
   },
   "open_tools": "Open Tools",
   "diagnostics": {
