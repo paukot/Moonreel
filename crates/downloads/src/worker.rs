@@ -3,6 +3,9 @@
 //! One run of one job: its links, its tool, and the finished video in the job folder. It knows
 //! nothing of the queue, and when it returns nothing of it is left running.
 
+mod finish;
+mod probe;
+
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -12,7 +15,8 @@ use std::time::{Duration, SystemTime};
 use async_trait::async_trait;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref, StreamLink, WantedShow};
 use moonreel_engine::{Engine, EngineError, link_choice};
-use moonreel_storage::settings::SettingsStore;
+use moonreel_storage::settings::{SettingsStore, SubtitleHandling};
+use moonreel_storage::{Placing, SubtitleWarning};
 use moonreel_tools::discovery::{self, Discovery};
 use moonreel_tools::process::{Arg, Process, ProcessError, Processes, Program};
 use tokio::fs;
@@ -27,9 +31,18 @@ use crate::job::Tool;
 use crate::parts::{Cut, Origin, Parts, VIDEO, folder_of};
 use crate::progress::{FfmpegBlocks, Meter, Progress, Reading, fragments_named, parse_ytdlp};
 use crate::store::JobStore;
+use crate::subtitles::{self, Subtitles};
+use crate::trash::Trash;
+
+pub use finish::{FinishOrder, Gate, Replaced};
+pub(crate) use finish::{size_of, take_back};
+pub use probe::Lengths;
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 const PROBE_OUTPUT: usize = 256 * 1024;
+/// What curl itself is told. The other limit is for a curl that does not listen.
+const SUBTITLES_SECONDS: &str = "20";
+const SUBTITLES_TIMEOUT: Duration = Duration::from_secs(25);
 
 /// What a run is given.
 #[derive(Debug, Clone, PartialEq)]
@@ -42,6 +55,7 @@ pub struct Order {
     pub episode: EpisodeNumber,
     pub mode: Mode,
     pub quality: QualityPref,
+    pub subtitles: SubtitleHandling,
     /// How long an episode of the show usually is, in seconds.
     pub expected: Option<f64>,
 }
@@ -53,6 +67,8 @@ pub enum News {
     Answered,
     /// Now it downloads. None when an earlier run has done that, and only the container is left.
     Started(Option<Chosen>),
+    /// The subtitles have been looked for.
+    Subtitles(Option<SubtitleWarning>),
     Progress(Progress),
 }
 
@@ -72,6 +88,10 @@ pub enum Outcome {
     Downloaded {
         bytes: u64,
     },
+    /// The file is in its place.
+    Placed(Placing),
+    /// What was to be put there is gone.
+    NothingThere,
     /// It was asked to. What can be gone on with is still there.
     Stopped,
     Failed(DownloadError),
@@ -82,6 +102,9 @@ pub enum Outcome {
 pub trait Runner: Send + Sync {
     /// Returns soon after `stop` fires, and leaves nothing running.
     async fn run(&self, order: Order, stop: CancellationToken, tell: Tell) -> Outcome;
+
+    /// Puts what a run has downloaded in its place, on the same terms.
+    async fn finish(&self, order: FinishOrder, stop: CancellationToken, gate: Gate) -> Outcome;
 }
 
 pub struct WorkerParts {
@@ -92,6 +115,7 @@ pub struct WorkerParts {
     pub env: ToolEnv,
     /// Only read, to see which show a job is of.
     pub jobs: Arc<dyn JobStore>,
+    pub trash: Arc<dyn Trash>,
 }
 
 pub struct Worker {
@@ -117,6 +141,8 @@ struct Run<'a> {
     parts: Parts,
     ffmpeg: PathBuf,
     expected: Option<f64>,
+    /// Written into the folder whenever that was made empty.
+    subtitles: Option<Subtitles>,
     stop: &'a CancellationToken,
     tell: Arc<Tell>,
 }
@@ -137,6 +163,14 @@ impl Run<'_> {
 
     fn unfinished(&self) -> PathBuf {
         self.parts.folder().join(ffmpeg::UNFINISHED)
+    }
+
+    async fn put_subtitles(&self) -> Result<(), End> {
+        match &self.subtitles {
+            Some(found) => found.write(self.parts.folder()).await,
+            None => Ok(()),
+        }
+        .map_err(|error| self.broken(&error))
     }
 
     /// Gives what ffmpeg has written the name of the video.
@@ -166,7 +200,7 @@ impl Run<'_> {
         });
         End::Failed(match cause {
             _ if watched.stalled => DownloadError::Stalled,
-            Some(Cause::DiskFull) => DownloadError::DiskFull,
+            Some(Cause::DiskFull) => DownloadError::DiskFull(None),
             Some(Cause::PermissionDenied) => DownloadError::PermissionDenied {
                 path: self.parts.folder().to_string_lossy().into_owned(),
             },
@@ -186,6 +220,14 @@ impl Runner for Worker {
     async fn run(&self, order: Order, stop: CancellationToken, tell: Tell) -> Outcome {
         match self.work(order, &stop, Arc::new(tell)).await {
             Ok(bytes) => Outcome::Downloaded { bytes },
+            Err(End::Stopped) => Outcome::Stopped,
+            Err(End::Failed(error)) => Outcome::Failed(error),
+        }
+    }
+
+    async fn finish(&self, order: FinishOrder, stop: CancellationToken, gate: Gate) -> Outcome {
+        match self.place(&order, &stop, gate).await {
+            Ok(outcome) => outcome,
             Err(End::Stopped) => Outcome::Stopped,
             Err(End::Failed(error)) => Outcome::Failed(error),
         }
@@ -215,10 +257,11 @@ impl Worker {
         let parts = Parts::open(folder.clone(), order.created_at)
             .await
             .map_err(|error| DownloadError::of_file(&error, &folder))?;
-        let run = Run {
+        let mut run = Run {
             parts,
             ffmpeg,
             expected: order.expected,
+            subtitles: None,
             stop,
             tell,
         };
@@ -226,7 +269,7 @@ impl Worker {
         // Stopped between the last fragment and the end of the run before.
         if run.parts.has_video().await {
             (run.tell)(News::Started(None));
-            return self.finish(&run).await;
+            return self.give_container(&run).await;
         }
 
         let link = tokio::select! {
@@ -234,6 +277,10 @@ impl Worker {
             () = stop.cancelled() => return Err(End::Stopped),
         };
         (run.tell)(News::Answered);
+        // Now, while the address is good. The finish then needs neither the engine nor a network.
+        let (subtitles, warning) = self.subtitles(&run, &order, &link).await?;
+        run.subtitles = subtitles;
+        (run.tell)(News::Subtitles(warning));
         let ytdlp = match link.audio_url {
             Some(_) => None,
             None => self.find(discovery::Tool::YtDlp).await,
@@ -241,10 +288,10 @@ impl Worker {
         if let Some(ytdlp) = ytdlp
             && self.with_ytdlp(&run, &ytdlp, &link).await? == Fetched::Whole
         {
-            return self.finish(&run).await;
+            return self.give_container(&run).await;
         }
         self.with_ffmpeg(&run, &link).await?;
-        self.finish(&run).await
+        self.give_container(&run).await
     }
 
     /// Makes the folder ready for `tool` and says that it downloads now. True when there are parts
@@ -252,6 +299,7 @@ impl Worker {
     async fn begin(&self, run: &Run<'_>, link: &StreamLink, tool: Tool) -> Result<bool, End> {
         let prepared = run.parts.prepare(Origin::of(link, tool)).await;
         let resumes = prepared.map_err(|error| run.broken(&error))?;
+        run.put_subtitles().await?;
         (run.tell)(News::Started(Some(Chosen {
             tool,
             quality: link.quality.clone(),
@@ -357,7 +405,86 @@ impl Worker {
     async fn start_over(&self, run: &Run<'_>, link: &StreamLink) -> Result<(), End> {
         let origin = Origin::of(link, Tool::YtDlp);
         let cleared = run.parts.start_over(origin).await;
-        cleared.map_err(|error| run.broken(&error))
+        cleared.map_err(|error| run.broken(&error))?;
+        run.put_subtitles().await
+    }
+
+    /// The subtitles of the link, fetched with the curl of the engine, which the source knows. That
+    /// it does not work out costs the episode nothing.
+    async fn subtitles(
+        &self,
+        run: &Run<'_>,
+        order: &Order,
+        link: &StreamLink,
+    ) -> Result<(Option<Subtitles>, Option<SubtitleWarning>), End> {
+        let Some(address) = &link.subtitle_url else {
+            return Ok((None, None));
+        };
+        if order.subtitles == SubtitleHandling::None {
+            return Ok((None, None));
+        }
+        let failed = (None, Some(SubtitleWarning::FetchFailed));
+        let status = self.parts.engine.status();
+        let Some(curl) = status.curl else {
+            return Ok(failed);
+        };
+        let largest = subtitles::LARGEST.to_string();
+        // Neither a file of the user's nor another protocol, whatever the source says.
+        let mut args: Vec<Arg> = [
+            "-q",
+            "--globoff",
+            "-sS",
+            "-L",
+            "--fail",
+            "--max-time",
+            SUBTITLES_SECONDS,
+            "--max-filesize",
+            &largest,
+            "--proto",
+            "=http,https",
+            "--proto-redir",
+            "=http,https",
+        ]
+        .map(Arg::plain)
+        .into();
+        if let Some(agent) = status.user_agent {
+            args.extend([Arg::plain("-A"), Arg::plain(agent)]);
+        }
+        if let Some(referer) = &link.referer {
+            args.extend([Arg::plain("-e"), Arg::Stream(referer.clone())]);
+        }
+        if let Some(origin) = &link.origin {
+            let header = format!("Origin: {origin}");
+            args.extend([Arg::plain("-H"), Arg::Stream(header)]);
+        }
+        args.extend([Arg::plain("--url"), Arg::Stream(address.clone())]);
+        let process = Process {
+            program: curl,
+            args,
+            env: self.parts.env.for_ytdlp(&self.proxy()),
+            folder: self.parts.env.scratch.clone(),
+            timeout: SUBTITLES_TIMEOUT,
+            output_limit: subtitles::LARGEST,
+        };
+        let fetched = self.parts.processes.run(process, run.stop).await;
+        if run.stop.is_cancelled() {
+            return Err(End::Stopped);
+        }
+        let read = match fetched {
+            Ok(output) if output.code == Some(0) => Subtitles::read(&output.stdout),
+            Ok(output) => {
+                tracing::warn!(code = output.code, "subtitles could not be fetched");
+                None
+            }
+            Err(error) => {
+                tracing::warn!(%error, "subtitles could not be fetched");
+                None
+            }
+        };
+        Ok(match read {
+            Some(found) => (Some(found), None),
+            None => failed,
+        })
     }
 
     /// Gives besides the end what yt-dlp has said. Ends early when the stream is not cut as `had`
@@ -439,7 +566,7 @@ impl Worker {
     }
 
     /// The video is there. What is left is to give it the container its name promises.
-    async fn finish(&self, run: &Run<'_>) -> Result<u64, End> {
+    async fn give_container(&self, run: &Run<'_>) -> Result<u64, End> {
         let video = run.parts.folder().join(VIDEO);
         let start = start_of(&video).await.map_err(|error| run.broken(&error))?;
         if ffmpeg::is_transport_stream(&start) {
@@ -453,6 +580,17 @@ impl Worker {
 
     /// Runs an ffmpeg that writes the unfinished file, which becomes the video.
     async fn run_ffmpeg(
+        &self,
+        run: &Run<'_>,
+        program: Program,
+        report: impl Fn(Progress) + Send + 'static,
+    ) -> Result<(), End> {
+        self.write_with_ffmpeg(run, program, report).await?;
+        run.finish_file().await
+    }
+
+    /// Runs an ffmpeg that writes the unfinished file. What it leaves when it fails is deleted.
+    async fn write_with_ffmpeg(
         &self,
         run: &Run<'_>,
         program: Program,
@@ -475,7 +613,7 @@ impl Worker {
             }
         };
         let watched = match self.watch(run, Tool::Ffmpeg, program, on_line).await {
-            Ok(watched) if watched.is_success() => return run.finish_file().await,
+            Ok(watched) if watched.is_success() => return Ok(()),
             Ok(watched) => run.failure(Tool::Ffmpeg, &watched),
             Err(end) => end,
         };

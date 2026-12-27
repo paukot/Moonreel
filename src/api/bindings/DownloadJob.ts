@@ -7,6 +7,7 @@ import type { EpisodeNumber } from "./EpisodeNumber";
 import type { Mode } from "./Mode";
 import type { QualityPref } from "./QualityPref";
 import type { SubtitleHandling } from "./SubtitleHandling";
+import type { SubtitleWarning } from "./SubtitleWarning";
 
 export type DownloadJob = { id: number, episode: EpisodeNumber, mode: Mode, quality: QualityPref, subtitles: SubtitleHandling, 
 /**
@@ -28,7 +29,7 @@ progress: number | null, received_bytes: number,
 /**
  * Often an estimate.
  */
-total_bytes: number | null, fragments_done: number | null, fragments_total: number | null, speed_bps: number | null, eta_seconds: number | null, quality_actual: string | null, 
+total_bytes: number | null, fragments_done: number | null, fragments_total: number | null, speed_bps: number | null, eta_seconds: number | null, quality_actual: string | null, subtitle_warning: SubtitleWarning | null, 
 /**
  * How often it has failed since the user last asked for it.
  */

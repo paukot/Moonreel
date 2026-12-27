@@ -3,6 +3,7 @@
 mod appearance;
 mod catalog;
 mod commands;
+mod desktop;
 mod dialog;
 mod downloads;
 mod engine;

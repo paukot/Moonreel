@@ -7,7 +7,8 @@ use std::sync::Arc;
 
 use moonreel_downloads::drivers::env::ToolEnv;
 use moonreel_downloads::{
-    DownloadEvent, Downloads, DownloadsParts, ShowNames, StoredJobs, Worker, WorkerParts,
+    DownloadEvent, Downloads, DownloadsParts, ShowNames, StoredJobs, SystemDisk, Worker,
+    WorkerParts,
 };
 use moonreel_engine::service::EngineService;
 use moonreel_storage::Database;
@@ -17,8 +18,9 @@ use moonreel_tools::process::Processes;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc;
 
+use crate::desktop::DesktopTrash;
 use crate::engine::inherited;
-use crate::events::{DOWNLOADS_CHANGED_EVENT, DOWNLOADS_QUEUE_EVENT};
+use crate::events::{DOWNLOADS_CHANGED_EVENT, DOWNLOADS_QUEUE_EVENT, library_changed};
 
 pub type Events = mpsc::UnboundedReceiver<DownloadEvent>;
 
@@ -62,12 +64,14 @@ pub fn start(modules: Modules, places: Places) -> (Downloads, Events) {
             home: places.home,
             scratch: places.scratch,
         },
+        trash: Arc::new(DesktopTrash),
     }));
     let (events, told) = mpsc::unbounded_channel();
     let downloads = Downloads::new(DownloadsParts {
         store,
         runner,
         names,
+        disk: Arc::new(SystemDisk),
         events,
     });
     (downloads, told)
@@ -78,11 +82,16 @@ pub fn forward_events(app: &AppHandle, mut told: Events) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         while let Some(event) = told.recv().await {
-            // An event that cannot be sent has no page to reach.
-            let _ = match event {
+            let sent = match event {
                 DownloadEvent::Changed(changed) => app.emit(DOWNLOADS_CHANGED_EVENT, changed),
                 DownloadEvent::Queue(summary) => app.emit(DOWNLOADS_QUEUE_EVENT, summary),
+                DownloadEvent::Library(show) => {
+                    library_changed(&app, Some(show));
+                    Ok(())
+                }
             };
+            // An event that cannot be sent has no page to reach.
+            drop(sent);
         }
     });
 }

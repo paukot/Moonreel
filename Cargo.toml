@@ -10,6 +10,9 @@ publish = false
 
 [workspace.dependencies]
 async-trait = "0.1"
+# Without its features it only asks for the free space. The locks are those of the standard library.
+fs4 = { version = "1.1", default-features = false }
+gio = "0.22"
 hex = "0.4"
 insta = "1.49"
 jiff = { version = "1.1", default-features = false, features = [

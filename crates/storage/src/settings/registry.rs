@@ -260,6 +260,7 @@ settings! {
             "updates.last_app_check" last_app_check: Option<i64> = None, Host;
             "catalog.home_cache" home_cache: Value = Value::Null, Host;
             "downloads.queue_paused" queue_paused: bool = false, Host;
+            "downloads.last_rescan" last_rescan: Option<i64> = None, Host;
         }
     }
 }

@@ -6,6 +6,7 @@
 mod anicli_history;
 mod continue_watching;
 mod database;
+mod download_files;
 mod downloads;
 mod error;
 mod export;
@@ -26,7 +27,10 @@ mod sources;
 pub use anicli_history::{AnicliHistory, AnicliImport, SkipReason, SkippedLine, history_file};
 pub use continue_watching::{Airing, ContinueEpisode, ContinueShow, UpNext};
 pub use database::Database;
-pub use downloads::{DownloadRow, DownloadState, DownloadTool, NewDownload};
+pub use download_files::{DownloadFile, FileSubtitles, Incomplete, NewFile};
+pub use downloads::{
+    Conflict, DownloadRow, DownloadState, DownloadTool, NewDownload, Placing, SubtitleWarning,
+};
 pub use error::StorageError;
 pub use export::{FileEntry, FileHidden, FileProgress, FileShow, FileSitting, LibraryFile};
 pub use identity::Word;

@@ -5,18 +5,28 @@ use std::path::Path;
 
 use moonreel_common::error::CommandError;
 use moonreel_engine::EngineError;
-use moonreel_storage::{DownloadTool, StorageError};
+use moonreel_storage::{DownloadTool, Incomplete, StorageError};
 use moonreel_tools::process::ProcessError;
 
+use crate::disk::Space;
 use crate::retry;
 
-/// The codes of docs/10-errors-and-recovery.md, downloads, as far as this build causes them.
+/// The codes of docs/10-errors-and-recovery.md, downloads.
 #[derive(Debug, thiserror::Error)]
 pub enum DownloadError {
     #[error("{} is missing", tool_name(*.0))]
     ToolMissing(DownloadTool),
     #[error("no space left")]
-    DiskFull,
+    DiskFull(Option<Space>),
+    #[error("another file has the name")]
+    FileExists { path: String },
+    /// With the lengths when the video is only too short.
+    #[error("the video is not what was wanted")]
+    OutputInvalid(Option<Incomplete>),
+    #[error("the file is gone")]
+    FileMissing,
+    #[error("there is no trash for the file")]
+    TrashUnavailable,
     #[error("already in the queue")]
     Duplicate,
     #[error("the folder cannot be written to")]
@@ -51,7 +61,7 @@ impl DownloadError {
     /// What went wrong with a file in `folder`.
     pub(crate) fn of_file(error: &io::Error, folder: &Path) -> Self {
         match error.kind() {
-            io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => Self::DiskFull,
+            io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => Self::DiskFull(None),
             // Whatever else keeps a folder from being used is the same to the user.
             kind => {
                 tracing::warn!(?kind, "a job folder cannot be used");
@@ -77,7 +87,11 @@ impl DownloadError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::ToolMissing(_) => "downloads.tool_missing",
-            Self::DiskFull => "downloads.disk_full",
+            Self::DiskFull(_) => "downloads.disk_full",
+            Self::FileExists { .. } => "downloads.file_exists",
+            Self::OutputInvalid(_) => "downloads.output_invalid",
+            Self::FileMissing => "downloads.file_missing",
+            Self::TrashUnavailable => "downloads.trash_unavailable",
             Self::Duplicate => "downloads.duplicate",
             Self::PermissionDenied { .. } => "downloads.permission_denied",
             Self::ToolFailed { .. } => "downloads.tool_failed",
@@ -103,7 +117,14 @@ impl From<DownloadError> for CommandError {
                 let error = Self::new(known.code()).with_detail(known.to_string());
                 match known {
                     DownloadError::ToolMissing(tool) => error.with_param("tool", tool_name(*tool)),
-                    DownloadError::PermissionDenied { path } => error.with_param("path", path),
+                    DownloadError::PermissionDenied { path }
+                    | DownloadError::FileExists { path } => error.with_param("path", path),
+                    DownloadError::DiskFull(Some(space)) => error
+                        .with_number("free", space.free as f64)
+                        .with_number("needed", space.needed as f64),
+                    DownloadError::OutputInvalid(Some(lengths)) => error
+                        .with_number("found_s", lengths.found_s)
+                        .with_number("expected_s", lengths.expected_s),
                     DownloadError::ToolFailed {
                         tool, exit_code, ..
                     } => {

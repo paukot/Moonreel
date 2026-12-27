@@ -10,7 +10,7 @@ use moonreel_catalog::{Catalog, Moves, Source};
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, LocalId, Mode, SourceShow, WantedShow};
 use moonreel_common::toast::{Toast, ToastLevel};
-use moonreel_downloads::{Downloads, ShowNames};
+use moonreel_downloads::{Downloads, Lengths, ShowNames, ShowTitles};
 use moonreel_engine::service::EngineService;
 use moonreel_engine::{Engine, Shows};
 use moonreel_player::{Player, ShowExtras};
@@ -115,16 +115,34 @@ impl ShowExtras for Identity {
 
 #[async_trait::async_trait]
 impl ShowNames for Identity {
-    async fn title(&self, show: AnilistId) -> String {
+    async fn titles(&self, show: AnilistId) -> ShowTitles {
         let title = self.catalog.stored_title(show).await;
-        title.unwrap_or_else(|error| {
+        let title = title.unwrap_or_else(|error| {
             tracing::warn!(%error, "a download has no title");
             String::new()
-        })
+        });
+        let known = self.catalog.show(show).await.ok();
+        let Some(info) = known.and_then(|known| known.info) else {
+            return ShowTitles {
+                title,
+                ..ShowTitles::default()
+            };
+        };
+        let year = info.data.season_year.and_then(|year| year.try_into().ok());
+        let start = info.data.start_date.as_deref();
+        ShowTitles {
+            title,
+            romaji: info.data.title_romaji,
+            english: info.data.title_english,
+            year: year.or_else(|| start?.get(..4)?.parse().ok()),
+        }
     }
 
-    async fn episode_length(&self, show: AnilistId) -> Option<f64> {
-        episode_length(&self.catalog, show).await
+    async fn lengths(&self, show: AnilistId, episode: &EpisodeNumber) -> Lengths {
+        Lengths {
+            exact: self.catalog.known_length(show, episode).await,
+            usual: episode_length(&self.catalog, show).await,
+        }
     }
 }
 

@@ -49,7 +49,7 @@
     "tool_missing": { "title": "Tool needed", "body": "{{tool}} is needed for downloads." },
     "disk_full": {
       "title": "Not enough space",
-      "body": "Not enough free space ({{free}} free, {{needed}} needed). Downloads are paused."
+      "body": "There is not enough free space. Downloads are paused."
     },
     "file_exists": { "title": "File already there", "body": "A file with this name already exists." },
     "duplicate": { "title": "Already there", "body": "Already downloaded or in the queue." },
@@ -60,7 +60,7 @@
     },
     "tool_failed": { "title": "Download stopped", "body": "The download stopped unexpectedly." },
     "stalled": { "title": "Download stalled", "body": "The download stopped making progress." },
-    "output_invalid": { "title": "File looks broken", "body": "The downloaded file looks broken." },
+    "output_invalid": { "title": "Episode not whole", "body": "This episode was not downloaded properly." },
     "pause_restarts": { "title": "Pausing starts over", "body": "This download starts over when resumed." },
     "batch_too_large": {
       "title": "Large download",

@@ -368,3 +368,31 @@ async fn downloads_are_added_beside_the_rows_of_the_version_before() {
         assert_eq!(db.number(sql).await, count, "{sql}");
     }
 }
+
+#[tokio::test]
+async fn a_job_from_before_files_were_kept_is_read_with_the_new_columns_empty() {
+    let mut db = Fixture::new().await;
+    db.run(&MIGRATIONS[..7]).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO downloads (anilist_id, title, episode, episode_sort, mode, quality_pref,
+                                subtitles, state, downloaded, temp_dir, order_index, created_at,
+                                updated_at)
+           VALUES (7, 'T', '1', 1, 'sub', 'best', 'embed', 'finishing', 1, '/t', 1, 80, 80);",
+    )
+    .execute(&mut db.connection)
+    .await
+    .unwrap();
+
+    db.run(&MIGRATIONS[..8]).await.unwrap();
+
+    assert_eq!(db.backups(), ["test.db.bak-7"]);
+    let rows: Vec<crate::DownloadRow> = sqlx::query_as("SELECT * FROM downloads")
+        .fetch_all(&mut db.connection)
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert!(rows[0].downloaded && rows[0].target_path.is_empty());
+    assert!(rows[0].placing.is_none() && rows[0].conflict.is_none());
+    assert!(!rows[0].was_invalid && !rows[0].keeps_anyway);
+    assert_eq!(db.number("SELECT count(*) FROM download_files").await, 0);
+}

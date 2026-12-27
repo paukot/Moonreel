@@ -162,8 +162,9 @@ the rest of the app sends it commands and watches its snapshots. Depends on: `en
 ### downloads (`crates/downloads`)
 
 The queue, its workers, the yt-dlp and ffmpeg drivers, naming and the offline file index.
-One task owns the queue. What it asks about a show, its title and the usual length of an
-episode, comes through the trait `ShowNames`, which the host wires to `catalog`. Depends on:
+One task owns the queue. What it asks about a show, its titles and how long an episode is,
+comes through the trait `ShowNames`, which the host wires to `catalog`. The trash is the trait
+`Trash`, since it belongs to the desktop. Depends on:
 `engine`, `storage`, `tools`. Detail: [06-downloads.md](06-downloads.md).
 
 ### trackers (`crates/trackers`)

@@ -124,7 +124,7 @@ including the subtitle preference and the fallback flag.
 ## Downloads
 
 - **Fake tools:** one helper binary (`crates/downloads/src/bin/fake-download-tool.rs`, built only
-  with the feature `fake-tools`) that runs under the names `yt-dlp` and `ffmpeg`, parses the
+  with the feature `fake-tools`) that runs under the names `yt-dlp`, `ffmpeg`, `ffprobe` and `curl`, parses the
   arguments Moonreel sends, prints progress lines and leaves the files the real ones leave. The
   last part of the address is the scenario, since a tool gets no variables from a test. For
   yt-dlp: `ok`, `half` (stays there, with a child of its own), `silent`, `forbidden`, `full`,
@@ -133,7 +133,8 @@ including the subtitle preference and the fallback flag.
 - **Real tools**, by hand, against a server on this computer and a generated video:
   `cargo nextest run -p moonreel-downloads --all-features --run-ignored only`. It stops and
   resumes both tools and checks that the result is whole, also with an encrypted stream, a
-  segment that is missing and a stream that has become shorter.
+  segment that is missing and a stream that has become shorter. It also puts each kind of
+  subtitles into a file and looks for them with ffprobe.
 - **State machine:** every transition in [06](06-downloads.md#states), restart recovery
   from each persisted state, parallel limit, reorder, queue-wide pause, duplicate
   refusal, automatic retries and the codes that must not retry, the three-in-a-row rule.

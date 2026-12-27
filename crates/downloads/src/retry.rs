@@ -23,14 +23,18 @@ const ANSWERS: [&str; 4] = [
 ];
 
 /// Nothing changes by itself about these either.
-const NEEDS_THE_USER: [&str; 11] = [
+const NEEDS_THE_USER: [&str; 14] = [
     "app.internal",
     "downloads.disk_full",
     "downloads.duplicate",
     "downloads.file_exists",
+    "downloads.file_missing",
+    // The queue has started it over once by itself.
+    "downloads.output_invalid",
     "downloads.permission_denied",
     "downloads.proxy_unsupported",
     "downloads.tool_missing",
+    "downloads.trash_unavailable",
     "engine.dependency_missing",
     "engine.no_pack",
     "engine.pack_invalid",

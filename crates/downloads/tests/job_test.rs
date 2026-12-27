@@ -29,6 +29,7 @@ fn every_event_in_every_state_does_what_the_table_says() {
             vec![
                 (Start, Resolving),
                 (StartFinished, Finishing),
+                (Placed, Completed),
                 (StartOver, Queued),
                 (Pause, Paused),
                 (Cancel, Cancelled),
@@ -70,7 +71,12 @@ fn every_event_in_every_state_does_what_the_table_says() {
         ),
         (
             Paused,
-            vec![(StartOver, Paused), (Resume, Queued), (Cancel, Cancelled)],
+            vec![
+                (Placed, Completed),
+                (StartOver, Paused),
+                (Resume, Queued),
+                (Cancel, Cancelled),
+            ],
         ),
         (
             Failed,

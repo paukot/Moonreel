@@ -6,7 +6,6 @@
   "show.episode.number": "{{number}} can have a decimal point, such as 12.5.",
   "notices.toast.catalog.matched.body": "{{title}} is the title of the show, which is never translated.",
   "errors.engine.no_sources.body": "{{mode}} is \"sub\" or \"dub\".",
-  "errors.downloads.disk_full.body": "{{free}} and {{needed}} are sizes that already carry their unit.",
   "show.play": "Main button of a show page. {{number}} can have a decimal point, such as 12.5.",
   "show.available": "Beside the episode list: how many episodes the source has.",
   "show.last_updated": "On a show page when newer data could not be fetched. {{when}} is a phrase such as \"3 days ago\".",

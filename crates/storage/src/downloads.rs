@@ -7,9 +7,10 @@
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref};
 use serde::{Deserialize, Serialize};
 use sqlx::sqlite::SqliteRow;
-use sqlx::{FromRow, Row};
+use sqlx::{FromRow, Row, SqliteConnection};
 use ts_rs::TS;
 
+use crate::download_files::{FileSubtitles, Incomplete, NewFile, put_file};
 use crate::settings::SubtitleHandling;
 use crate::sources::{mode_name, mode_named};
 use crate::{Database, StorageError};
@@ -40,6 +41,36 @@ pub enum DownloadTool {
     Ffmpeg,
 }
 
+/// Why the subtitles of a download are not as they were asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS, sqlx::Type)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(rename_all = "snake_case")]
+pub enum SubtitleWarning {
+    FetchFailed,
+    /// They could not be put into the video, so they lie beside it.
+    KeptBeside,
+}
+
+/// What the user wants done about a file that has the name of a download already.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+#[sqlx(rename_all = "snake_case")]
+pub enum Conflict {
+    /// It becomes the downloaded file.
+    Adopt,
+    Replace,
+}
+
+/// The file a job is about to put in its place, stored before it does. After a crash it says
+/// whether the file in the target folder is this one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Placing {
+    pub size_bytes: u64,
+    pub subtitles: FileSubtitles,
+    pub sidecar: Option<String>,
+    pub incomplete: Option<Incomplete>,
+}
+
 /// What a job is made of. The rest of its row starts empty.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewDownload {
@@ -50,9 +81,10 @@ pub struct NewDownload {
     pub quality: QualityPref,
     pub subtitles: SubtitleHandling,
     pub temp_dir: String,
+    pub target_path: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DownloadRow {
     pub id: i64,
     pub anilist_id: AnilistId,
@@ -76,6 +108,15 @@ pub struct DownloadRow {
     /// The video in the job folder is whole.
     pub downloaded: bool,
     pub temp_dir: String,
+    /// Empty for a job of a version that did not name files yet.
+    pub target_path: String,
+    pub placing: Option<Placing>,
+    pub subtitle_warning: Option<SubtitleWarning>,
+    /// The check of the finished file has failed before.
+    pub was_invalid: bool,
+    /// The user wants the file although it is too short.
+    pub keeps_anyway: bool,
+    pub conflict: Option<Conflict>,
     pub created_at: i64,
 }
 
@@ -107,16 +148,25 @@ impl FromRow<'_, SqliteRow> for DownloadRow {
             not_before: row.try_get("not_before")?,
             downloaded: row.try_get("downloaded")?,
             temp_dir: row.try_get("temp_dir")?,
+            target_path: row.try_get("target_path")?,
+            placing: match row.try_get::<Option<String>, _>("placing")? {
+                Some(json) => Some(serde_json::from_str(&json).map_err(|_| unknown("placing"))?),
+                None => None,
+            },
+            subtitle_warning: row.try_get("subtitle_warning")?,
+            was_invalid: row.try_get("was_invalid")?,
+            keeps_anyway: row.try_get("keeps_anyway")?,
+            conflict: row.try_get("conflict")?,
             created_at: row.try_get("created_at")?,
         })
     }
 }
 
-fn bytes(stored: i64) -> u64 {
+pub(crate) fn bytes(stored: i64) -> u64 {
     u64::try_from(stored).unwrap_or_default()
 }
 
-fn stored(bytes: u64) -> i64 {
+pub(crate) fn stored(bytes: u64) -> i64 {
     i64::try_from(bytes).unwrap_or(i64::MAX)
 }
 
@@ -163,9 +213,9 @@ impl Database {
             let row = sqlx::query_as(
                 "INSERT INTO downloads
                    (anilist_id, title, episode, episode_sort, mode, quality_pref, subtitles, state,
-                    temp_dir, order_index, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'queued', ?8,
-                         (SELECT coalesce(max(order_index), 0) + 1 FROM downloads), ?9, ?9)
+                    temp_dir, target_path, order_index, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'queued', ?8, ?9,
+                         (SELECT coalesce(max(order_index), 0) + 1 FROM downloads), ?10, ?10)
                  RETURNING *",
             )
             .bind(job.anilist_id.0)
@@ -176,6 +226,7 @@ impl Database {
             .bind(String::from(job.quality))
             .bind(subtitles_name(job.subtitles))
             .bind(&job.temp_dir)
+            .bind(&job.target_path)
             .bind(now)
             .fetch_one(&mut *transaction)
             .await?;
@@ -188,27 +239,27 @@ impl Database {
     /// Writes what changes of a job while it is worked on. Which show it is of stays: that
     /// changes with everything else of the show ([`Database::move_show`]).
     pub async fn save_download(&self, row: &DownloadRow, now: i64) -> Result<(), StorageError> {
-        sqlx::query(
-            "UPDATE downloads SET title = ?, state = ?, tool = ?, received_bytes = ?,
-               total_bytes = ?, quality_actual = ?, attempts = ?, error_code = ?,
-               error_params = ?, not_before = ?, downloaded = ?, updated_at = ?
-             WHERE id = ?",
-        )
-        .bind(&row.title)
-        .bind(row.state)
-        .bind(row.tool)
-        .bind(stored(row.received_bytes))
-        .bind(row.total_bytes.map(stored))
-        .bind(&row.quality_actual)
-        .bind(row.attempts)
-        .bind(&row.error_code)
-        .bind(&row.error_params)
-        .bind(row.not_before)
-        .bind(row.downloaded)
-        .bind(now)
-        .bind(row.id)
-        .execute(self.writer()?)
-        .await?;
+        save(&mut *self.writer()?.acquire().await?, row, now).await
+    }
+
+    /// Stores a job whose file is in its place, and the file with it: both or neither.
+    pub async fn complete_download(
+        &self,
+        row: &DownloadRow,
+        file: &NewFile,
+        now: i64,
+    ) -> Result<(), StorageError> {
+        let mut transaction = self.writer()?.begin().await?;
+        // A correction that the queue has not heard of yet may have moved the job.
+        let show: Option<u32> = sqlx::query_scalar("SELECT anilist_id FROM downloads WHERE id = ?")
+            .bind(row.id)
+            .fetch_optional(&mut *transaction)
+            .await?;
+        let mut file = file.clone();
+        file.anilist_id = show.map_or(file.anilist_id, AnilistId);
+        put_file(&mut transaction, &file, now).await?;
+        save(&mut transaction, row, now).await?;
+        transaction.commit().await?;
         Ok(())
     }
 
@@ -244,4 +295,45 @@ impl Database {
         .await?;
         Ok(())
     }
+}
+
+async fn save(
+    connection: &mut SqliteConnection,
+    row: &DownloadRow,
+    now: i64,
+) -> Result<(), StorageError> {
+    // A value of numbers, names and texts always becomes JSON.
+    let placing = row.placing.as_ref().map(serde_json::to_string);
+    sqlx::query(
+        "UPDATE downloads SET title = ?, mode = ?, state = ?, tool = ?, received_bytes = ?,
+           total_bytes = ?, quality_actual = ?, attempts = ?, error_code = ?,
+           error_params = ?, not_before = ?, downloaded = ?, temp_dir = ?, target_path = ?,
+           placing = ?, subtitle_warning = ?, was_invalid = ?, keeps_anyway = ?, conflict = ?,
+           updated_at = ?
+         WHERE id = ?",
+    )
+    .bind(&row.title)
+    .bind(mode_name(Some(row.mode)))
+    .bind(row.state)
+    .bind(row.tool)
+    .bind(stored(row.received_bytes))
+    .bind(row.total_bytes.map(stored))
+    .bind(&row.quality_actual)
+    .bind(row.attempts)
+    .bind(&row.error_code)
+    .bind(&row.error_params)
+    .bind(row.not_before)
+    .bind(row.downloaded)
+    .bind(&row.temp_dir)
+    .bind(&row.target_path)
+    .bind(placing.and_then(Result::ok))
+    .bind(row.subtitle_warning)
+    .bind(row.was_invalid)
+    .bind(row.keeps_anyway)
+    .bind(row.conflict)
+    .bind(now)
+    .bind(row.id)
+    .execute(connection)
+    .await?;
+    Ok(())
 }

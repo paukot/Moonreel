@@ -161,6 +161,16 @@ fn whole_number(episode: &EpisodeNumber) -> Option<u32> {
 }
 
 impl Catalog {
+    /// How long an episode runs, in seconds, from what AniSkip once said about it. It is not
+    /// asked. Of several cuts the shortest counts.
+    pub async fn known_length(&self, show: AnilistId, episode: &EpisodeNumber) -> Option<f64> {
+        let known = or_default(self.database.show(show).await)?;
+        let stored = self.database.skip_times(known.data.mal_id?, episode).await;
+        let (segments, _) = or_default(stored)?;
+        let lengths = segments.iter().map(|segment| segment.episode_length);
+        lengths.filter(|length| *length > 0.0).reduce(f64::min)
+    }
+
     /// What can be skipped in an episode. Empty while `playback.skip_times` is off, when nobody
     /// knows, and when AniSkip cannot be asked. Called once more with the `duration` of the
     /// file, in seconds, it looks for times of that cut where those it has are of another.

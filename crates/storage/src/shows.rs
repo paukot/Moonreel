@@ -246,7 +246,8 @@ impl Database {
                AND anilist_id NOT IN (SELECT anilist_id FROM library_entries)
                AND anilist_id NOT IN (SELECT anilist_id FROM watch_progress)
                AND anilist_id NOT IN (SELECT anilist_id FROM history_events)
-               AND anilist_id NOT IN (SELECT anilist_id FROM downloads)",
+               AND anilist_id NOT IN (SELECT anilist_id FROM downloads)
+               AND anilist_id NOT IN (SELECT anilist_id FROM download_files)",
         )
         .bind(cutoff)
         .execute(self.writer()?)
@@ -262,7 +263,8 @@ impl Database {
                (SELECT anilist_id FROM library_entries
                 UNION SELECT anilist_id FROM watch_progress
                 UNION SELECT anilist_id FROM history_events
-                UNION SELECT anilist_id FROM downloads)
+                UNION SELECT anilist_id FROM downloads
+                UNION SELECT anilist_id FROM download_files)
              WHERE anilist_id NOT IN (SELECT anilist_id FROM shows WHERE fetched_at > 0)
              ORDER BY anilist_id",
         )

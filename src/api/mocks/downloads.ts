@@ -31,6 +31,7 @@ export const downloadFixture = (id: number, change: Partial<DownloadJob> = {}): 
   speed_bps: null,
   eta_seconds: null,
   quality_actual: null,
+  subtitle_warning: null,
   attempts: 0,
   error: null,
   retry_at: null,
@@ -89,11 +90,16 @@ function after(job: DownloadJob, command: DownloadCommand): DownloadJob | null {
     case 'resume':
       return is('paused') ? { ...job, state: 'queued' } : job;
     case 'retry':
+    case 'keep':
+    case 'replace':
+    case 'use_sub':
       return is('failed') ? { ...job, state: 'queued', attempts: 0, error: null } : job;
     case 'cancel':
       return is('completed') ? job : null;
     case 'clear_finished':
       return is('completed') ? null : job;
+    case 'add_to_library':
+      return is('failed') ? { ...job, state: 'completed', error: null } : job;
     case 'move_to_top':
       return job;
   }

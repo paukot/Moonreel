@@ -26,7 +26,9 @@ pub async fn launch(
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut launcher, 0);
         let args: Vec<_> = launcher.get_args().collect();
-        tracing::info!(program = ?launcher.get_program(), ?args, "starting a program");
+        tracing::info!(program = ?launcher.get_program(), "starting a program");
+        // They may hold a title.
+        tracing::debug!(?args, "what it is given");
 
         let mut child = match tokio::process::Command::from(launcher).spawn() {
             Ok(child) => child,

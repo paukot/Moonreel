@@ -97,14 +97,14 @@ the app itself stopped, such as a search replaced by a newer one.
 | Code | Params | Message | Auto-retry | Action |
 |---|---|---|---|---|
 | `downloads.tool_missing` | `tool` | {tool} is needed for downloads. | no | [Install download tools] |
-| `downloads.disk_full` | `free`, `needed` | Not enough free space ({free} free, {needed} needed). Downloads are paused. | no | [Open settings], [Resume] |
+| `downloads.disk_full` | `free`, `needed` (bytes; missing when a tool ran into it) | There is not enough free space. Downloads are paused. | no | [Open settings], [Resume] |
 | `downloads.file_exists` | `path` | A file with this name already exists. | no | [Add to library], [Replace] |
 | `downloads.duplicate` | | Already downloaded or in the queue. | no | None |
 | `downloads.permission_denied` | `path` | Moonreel cannot write to this folder. | no | [Choose another folder] |
 | `downloads.proxy_unsupported` | | This download cannot use the proxy that is set. It needs an http:// proxy. | no | [Open settings] |
 | `downloads.tool_failed` | `tool`, `exit_code` | The download stopped unexpectedly. | yes | Retry |
 | `downloads.stalled` | | The download stopped making progress. | yes | Retry |
-| `downloads.output_invalid` | | The downloaded file looks broken. | once | Retry |
+| `downloads.output_invalid` | `found_s`, `expected_s` (only when the file is just too short) | This episode was not downloaded properly. | started over once | Retry; [Keep anyway] with the params |
 | `downloads.pause_restarts` | | This download starts over when resumed. | | Informational, shown on pause of an ffmpeg job |
 | `downloads.batch_too_large` | `count` | Confirmation needed for {count} episodes. | | Confirm dialog |
 
