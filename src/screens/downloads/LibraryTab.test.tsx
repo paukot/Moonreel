@@ -7,6 +7,7 @@ import { installMocks, type Answers } from '../../api/mocks';
 import { catalogFixture } from '../../api/mocks/catalog';
 import { downloadedFileFixture, downloadsMock } from '../../api/mocks/downloads';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
+import { settingsFixture } from '../../api/mocks/settings';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 
@@ -215,16 +216,44 @@ it('deletes all files of a show that are there', async () => {
   await waitFor(() => expect(remove).toHaveBeenCalledTimes(2));
 });
 
-it('plays the first episode that is not watched', async () => {
+it.each(['sub', 'dub'] as const)(
+  'plays the first episode that is not watched, as %s where it is there twice',
+  async (usual) => {
+    const files = [
+      downloadedFileFixture(1),
+      downloadedFileFixture(2),
+      downloadedFileFixture(3, { episode: '2', mode: 'dub' }),
+      downloadedFileFixture(4, { episode: '3' }),
+    ];
+    const play = vi.fn(() => 1);
+    open(undefined, {
+      ...downloadsMock([], { files }),
+      catalog_show: watchedOf(['1']),
+      settings_get_all: () => ({ ...settingsFixture, 'playback.mode': usual, 'playback.resume': 'never' }),
+      player_play: play,
+    });
+    await list();
+
+    await press(`More actions for ${LANTERN}`);
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Play next unwatched' }));
+
+    await waitFor(() => expect(play).toHaveBeenCalled());
+    expect(play.mock.calls).toEqual([
+      [{ request: expect.objectContaining({ show: { anilist: 1 }, episode: '2', mode: usual, start: 'beginning' }) }],
+    ]);
+  },
+);
+
+it('says so when every downloaded episode is watched', async () => {
   const play = vi.fn(() => 1);
-  open(undefined, { player_play: play });
+  open(undefined, { ...downloadsMock(), catalog_show: watchedOf(['1', '2', '3']), player_play: play });
   await list();
 
-  await press(`More actions for ${SECOND}`);
+  await press(`More actions for ${LANTERN}`);
   await userEvent.click(await screen.findByRole('menuitem', { name: 'Play next unwatched' }));
 
-  // Whatever is asked first about where to start, it is that episode's.
-  await waitFor(() => expect(play.mock.calls.length + screen.queryAllByRole('dialog').length).toBeGreaterThan(0));
+  await screen.findAllByText('Every downloaded episode is watched.');
+  expect(play).not.toHaveBeenCalled();
 });
 
 it('forgets a missing file without asking, and without touching any file', async () => {
@@ -277,6 +306,7 @@ it('says what went wrong with a delete and keeps the row', async () => {
   await press('Move to trash');
 
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete this episode?' })).toBeNull());
+  await screen.findAllByText("Could not read or write Moonreel's data. 1 file stayed.");
   expect(await items()).toHaveLength(7);
 });
 
