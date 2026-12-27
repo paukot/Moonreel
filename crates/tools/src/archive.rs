@@ -4,6 +4,7 @@
 //! Archive handling). The ready-made "unpack all" of the archive crates is never called: which
 //! entry may be written, and where, is decided here alone. Everything here blocks.
 
+use std::collections::HashSet;
 use std::fmt::Display;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufReader, ErrorKind, Read, Write};
@@ -66,7 +67,7 @@ pub fn unpack(
         shape,
         folder,
         cancel,
-        entries: 0,
+        seen: HashSet::new(),
         written: 0,
         links: Vec::new(),
     };
@@ -75,7 +76,7 @@ pub fn unpack(
             let [program] = shape.programs else {
                 return Err(refused("a single file is one program"));
             };
-            if let Some(name) = writer.accept(program.as_bytes())? {
+            if let Some(name) = writer.accept(program.as_bytes(), true)? {
                 writer.file(&name, true, &mut BufReader::new(file))?;
             }
         }
@@ -104,14 +105,12 @@ fn unzip(file: File, writer: &mut Writer) -> Result<(), UnpackError> {
         let mut entry = archive.by_index(index).map_err(refused)?;
         let kind = entry.unix_mode().unwrap_or_default() & KIND;
         let raw = entry.name_raw().to_owned();
-        let Some(name) = writer.accept(&raw)? else {
+        let is_usual = matches!(kind, 0 | REGULAR | FOLDER);
+        let Some(name) = writer.accept(&raw, is_usual)? else {
             continue;
         };
         if raw.ends_with(b"/") || kind == FOLDER {
             continue;
-        }
-        if kind != 0 && kind != REGULAR {
-            return Err(refused(format!("{name} is not a file")));
         }
         let executable = entry.unix_mode().is_some_and(is_executable);
         writer.file(&name, executable, &mut entry)?;
@@ -127,21 +126,20 @@ fn untar(reader: impl Read, writer: &mut Writer) -> Result<(), UnpackError> {
     for entry in archive.entries().map_err(refused)? {
         let mut entry = entry.map_err(refused)?;
         let raw = entry.path_bytes().into_owned();
-        let Some(name) = writer.accept(&raw)? else {
+        let kind = entry.header().entry_type();
+        let is_usual = kind.is_dir() || kind.is_symlink() || kind.is_file();
+        let Some(name) = writer.accept(&raw, is_usual)? else {
             continue;
         };
-        let kind = entry.header().entry_type();
         if kind.is_dir() {
             continue;
         }
         if kind.is_symlink() {
             let target = entry.link_name_bytes().unwrap_or_default().into_owned();
             writer.note_link(&name, &target)?;
-        } else if kind.is_file() {
+        } else {
             let executable = is_executable(entry.header().mode().map_err(refused)?);
             writer.file(&name, executable, &mut entry)?;
-        } else {
-            return Err(refused(format!("{name} is not a file")));
         }
     }
     Ok(())
@@ -175,7 +173,8 @@ struct Writer<'a> {
     shape: &'a Shape<'a>,
     folder: &'a Path,
     cancel: &'a CancellationToken,
-    entries: usize,
+    /// The names of every entry, also of those that nobody wants.
+    seen: HashSet<String>,
     written: u64,
     /// The name and what it points at, both in the same folder.
     links: Vec<(PathBuf, String)>,
@@ -183,14 +182,13 @@ struct Writer<'a> {
 
 impl Writer<'_> {
     /// The name of an entry that is to be written, without a `/` at its end. One that nobody
-    /// wants has to be harmless too: an archive with a bad name in it is not what was pinned
-    /// with care.
-    fn accept(&mut self, raw: &[u8]) -> Result<Option<String>, UnpackError> {
+    /// wants has to be harmless too: an archive with anything odd in it is not what was pinned
+    /// with care. `is_usual`: it is of a kind that can be written.
+    fn accept(&mut self, raw: &[u8], is_usual: bool) -> Result<Option<String>, UnpackError> {
         if self.cancel.is_cancelled() {
             return Err(UnpackError::Cancelled);
         }
-        self.entries += 1;
-        if self.entries > MOST_ENTRIES {
+        if self.seen.len() >= MOST_ENTRIES {
             return Err(refused(format!("more than {MOST_ENTRIES} entries")));
         }
         let shown = String::from_utf8_lossy(raw);
@@ -199,6 +197,12 @@ impl Writer<'_> {
             .trim_end_matches('/');
         if !is_inner_path(name) || name.len() > LONGEST_NAME || name.split('/').count() > DEEPEST {
             return Err(refused(format!("{shown:?} is no name for a file")));
+        }
+        if !is_usual {
+            return Err(refused(format!("{name} is not a file")));
+        }
+        if !self.seen.insert(name.to_owned()) {
+            return Err(refused(format!("{name} is there twice")));
         }
         let wanted = |keep: &[String]| keep.iter().any(|start| name.starts_with(start));
         Ok(self.shape.keep.is_none_or(wanted).then(|| name.to_owned()))

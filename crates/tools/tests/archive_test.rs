@@ -269,8 +269,15 @@ fn a_name_cannot_come_twice() {
         ..NONE
     };
     let same = [file("tool", "one"), file("tool", "two")];
-    assert!(unpacked(&gz(&same), shape).refusal().contains("twice"));
-    // A file cannot be a folder as well.
+    let folder = [file("tool", "one"), Entry::Folder("tool/")];
+    let keep = ["other".to_owned()];
+    for keep in [None, Some(keep.as_slice())] {
+        for entries in [&same, &folder] {
+            let refusal = unpacked(&gz(entries), Shape { keep, ..shape }).refusal();
+            assert!(refusal.contains("twice"), "{keep:?}: {refusal}");
+        }
+    }
+    // A file cannot hold another one.
     let both = [file("tool", "one"), file("tool/part", "two")];
     assert!(unpacked(&gz(&both), shape).refusal().contains("twice"));
 }
@@ -282,18 +289,22 @@ fn what_is_neither_a_file_nor_a_folder_is_refused() {
         archive: Archive::TarGz,
         ..NONE
     };
-    for kind in [
-        EntryType::Link,
-        EntryType::Char,
-        EntryType::Block,
-        EntryType::Fifo,
-    ] {
-        let refusal = unpacked(&gz(&[Entry::Other("odd", kind)]), shape).refusal();
-        assert!(refusal.contains("not a file"), "{kind:?}: {refusal}");
+    let keep = ["tool".to_owned()];
+    for keep in [None, Some(keep.as_slice())] {
+        for kind in [
+            EntryType::Link,
+            EntryType::Char,
+            EntryType::Block,
+            EntryType::Fifo,
+        ] {
+            let bytes = gz(&[Entry::Other("odd", kind)]);
+            let refusal = unpacked(&bytes, Shape { keep, ..shape }).refusal();
+            assert!(refusal.contains("not a file"), "{kind:?}: {refusal}");
+        }
+        let linked = [file("tool", "x"), Entry::Link("link", "tool")];
+        let refusal = unpacked(&zip(&linked), Shape { keep, ..NONE }).refusal();
+        assert!(refusal.contains("not a file"), "{refusal}");
     }
-    let linked = [file("tool", "x"), Entry::Link("link", "tool")];
-    let refusal = unpacked(&zip(&linked), NONE).refusal();
-    assert!(refusal.contains("not a file"), "{refusal}");
 }
 
 #[cfg(unix)]
