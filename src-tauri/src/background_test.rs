@@ -196,6 +196,24 @@ fn a_hidden_app_stays_until_its_notification_is_over() {
     assert_eq!(background.step(Input::NoticeOver(1)), [Step::Exit]);
 }
 
+/// A job paused by hand earlier keeps the end of the others from nobody.
+#[test]
+fn a_hidden_app_says_that_the_others_are_done_before_it_ends() {
+    let one_paused = |active| {
+        heard(QueueSummary {
+            active,
+            paused_jobs: 1,
+            ..QueueSummary::default()
+        })
+    };
+    let mut background = with(true, false);
+    close(&mut background, Continue, true);
+    assert_eq!(background.step(one_paused(1)), []);
+    assert_eq!(background.step(ended()), []);
+    assert_eq!(background.step(one_paused(0)), [finished(1)]);
+    assert_eq!(background.step(Input::NoticeOver(1)), [Step::Exit]);
+}
+
 #[test]
 fn a_window_that_the_notification_brought_back_stays() {
     let mut background = with(true, false);

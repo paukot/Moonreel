@@ -509,17 +509,18 @@ does, however it ends. Windows and macOS follow with those systems.
 A batch is what happens since there was last nothing left to do: jobs added meanwhile count
 to it. The tray says how many of it are done, out of how many, and how far the whole is. A
 batch is known only for one run of the app: after a restart its counts are those of what was
-left. A job that was paused by hand is still to be done: a batch it was part of does not end, and
-goes on when the job does. One that was paused before a batch began does not hold that batch.
+left. What stops a batch decides what becomes of it. When a job paused by hand stops it, nothing
+is said and the batch waits for that job; when the last running job ends, the batch is over with
+what it has, and a job that is still paused is not part of the next one.
 
 With `notifications.download_finished` on (the default), one notification says when the
 downloads go no further by themselves:
 
 | When nothing continues because | Notification |
 |---|---|
-| nothing is left to do, and at least one job got its file or failed | "Downloads finished", with how many were downloaded and, if any, how many failed |
+| nothing is left to run, and at least one job got its file or failed | "Downloads finished", with how many were downloaded and, if any, how many failed |
 | the queue paused itself: the disk is full, several downloads failed one after another, or the database could not be used | "Downloads stopped", with the reason |
-| the user paused it, the queue or a job of the batch, or took away what was left without any of the batch being over | none |
+| the user paused the queue or the last job that was going on, or took away what was left without any of the batch being over | none |
 
 While the window is hidden, Moonreel then stays until the notification is closed, and at most
 a minute; the tray icon stays with it. A click brings the window back on Downloads, and the

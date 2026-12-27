@@ -59,6 +59,8 @@ pub struct Batch {
     under_way: BTreeMap<i64, f64>,
     /// How many jobs had been paused by hand before this batch began: those are not part of it.
     paused_before: Option<u32>,
+    /// A job has ended since the last summary that went on.
+    has_ended: bool,
 }
 
 impl Batch {
@@ -93,14 +95,19 @@ impl Batch {
                     .unwrap_or(u32::MAX)
                     .min(queue.paused_jobs);
                 self.paused_before = Some(before);
-                // One of this batch is paused by hand, and so still to be done.
-                let is_set_aside = queue.paused_jobs > before;
-                notice = self.notice(queue, is_set_aside);
-                if queue.active == 0 && queue.waiting == 0 && !is_set_aside {
+                // What stops the queue decides: a job of this batch that was paused by hand,
+                // where no other has ended since it last went on, is still to be done.
+                let waits_for_the_user = queue.paused_jobs > before && !self.has_ended;
+                notice = self.notice(queue, waits_for_the_user);
+                if queue.continues() {
+                    self.has_ended = false;
+                }
+                if queue.active == 0 && queue.waiting == 0 && !waits_for_the_user {
                     *self = Self::default();
                 }
             }
             DownloadEvent::Ended { id, failed } => {
+                self.has_ended = true;
                 self.under_way.remove(id);
                 if *failed {
                     self.failed.insert(*id);
@@ -113,7 +120,7 @@ impl Batch {
         notice
     }
 
-    fn notice(&mut self, queue: &QueueSummary, is_set_aside: bool) -> Option<Notice> {
+    fn notice(&mut self, queue: &QueueSummary, waits_for_the_user: bool) -> Option<Notice> {
         let went_on = std::mem::replace(&mut self.continues, queue.continues());
         if !went_on || self.continues {
             return None;
@@ -123,7 +130,7 @@ impl Batch {
             let error = queue.paused_by.as_ref()?;
             return Some(Notice::Stopped(StopReason::of(&error.code)));
         }
-        if is_set_aside {
+        if waits_for_the_user {
             return None;
         }
         let (done, failed) = (self.done, self.failures());

@@ -219,6 +219,7 @@ fn a_job_that_was_paused_by_hand_is_still_to_be_done() {
             vec![
                 now(set_aside(1, 1, 0)),
                 ended(1, false),
+                now(set_aside(1, 0, 0)),
                 now(set_aside(0, 0, 1)),
                 now(set_aside(1, 0, 0)),
                 ended(2, false),
@@ -227,19 +228,19 @@ fn a_job_that_was_paused_by_hand_is_still_to_be_done() {
             vec![done(2, 0)],
         ),
         (
-            "paused while another still ran",
+            "paused while another still ran, which ends",
             vec![
                 now(set_aside(2, 0, 0)),
                 now(set_aside(1, 0, 1)),
                 ended(1, false),
                 now(set_aside(0, 0, 1)),
             ],
-            vec![],
+            vec![done(1, 0)],
         ),
         (
-            "one that was paused before the batch began does not hold it back",
+            "what is added after that notice is a batch of its own",
             vec![
-                now(set_aside(0, 0, 1)),
+                now(set_aside(2, 0, 0)),
                 now(set_aside(1, 0, 1)),
                 ended(1, false),
                 now(set_aside(0, 0, 1)),
@@ -250,12 +251,59 @@ fn a_job_that_was_paused_by_hand_is_still_to_be_done() {
             vec![done(1, 0), done(1, 0)],
         ),
         (
-            "the old one goes on, and another is paused in its place",
+            "a failure among the others",
             vec![
+                now(set_aside(2, 0, 0)),
+                now(set_aside(1, 0, 1)),
+                ended(1, true),
                 now(set_aside(0, 0, 1)),
-                now(set_aside(0, 2, 0)),
+            ],
+            vec![done(0, 1)],
+        ),
+        (
+            "the paused job that stopped the batch is taken away, and the count starts again",
+            vec![
+                now(set_aside(1, 1, 0)),
+                ended(1, false),
+                now(set_aside(1, 0, 0)),
+                now(set_aside(0, 0, 1)),
+                now(set_aside(0, 0, 0)),
+                now(set_aside(1, 0, 0)),
+                ended(3, false),
+                now(set_aside(0, 0, 0)),
+            ],
+            vec![done(1, 0)],
+        ),
+        (
+            "the paused job is taken away after the notice",
+            vec![
+                now(set_aside(2, 0, 0)),
                 now(set_aside(1, 0, 1)),
                 ended(1, false),
+                now(set_aside(0, 0, 1)),
+                now(set_aside(0, 0, 0)),
+            ],
+            vec![done(1, 0)],
+        ),
+        (
+            "one that was paused before the batch began does not hold it back",
+            vec![
+                now(set_aside(0, 0, 1)),
+                now(set_aside(2, 0, 1)),
+                ended(1, false),
+                now(set_aside(1, 0, 1)),
+                // Taken away: the last thing left was not paused.
+                now(set_aside(0, 0, 1)),
+            ],
+            vec![done(1, 0)],
+        ),
+        (
+            "the old one goes on, and the last is paused in its place",
+            vec![
+                now(set_aside(0, 0, 1)),
+                now(set_aside(2, 0, 0)),
+                ended(1, false),
+                now(set_aside(1, 0, 0)),
                 now(set_aside(0, 0, 1)),
             ],
             vec![],
