@@ -4,6 +4,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../../api/mocks';
+import { catalogFixture } from '../../api/mocks/catalog';
 import { downloadedFileFixture, downloadsMock } from '../../api/mocks/downloads';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
 import { openApp } from '../../test/app';
@@ -28,6 +29,12 @@ function watched<Name extends keyof ReturnType<typeof downloadsMock>>(name: Name
   openApp('/downloads/library');
   return spy;
 }
+
+/** A show of which these episodes are watched. */
+const watchedOf = (episodes: string[]) => () => ({
+  ...catalogFixture({ anilist: 1 }),
+  episodes: episodes.map((episode) => ({ episode, position: 0, duration: null, watched: true, resume_at: null })),
+});
 
 const list = () => screen.findByRole('list', { name: 'Downloaded episodes' });
 const items = async () => within(await list()).getAllByRole('listitem');
@@ -283,7 +290,7 @@ it('says that nothing is downloaded', async () => {
 it('does not call an episode watched whose file is only missing', async () => {
   const files = [downloadedFileFixture(1, { missing: true })];
   const play = vi.fn(() => 1);
-  open(undefined, { ...downloadsMock([], { files }), player_play: play });
+  open(undefined, { ...downloadsMock([], { files }), catalog_show: watchedOf([]), player_play: play });
   await list();
 
   await press(`More actions for ${LANTERN}`);
