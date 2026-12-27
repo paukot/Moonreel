@@ -37,12 +37,21 @@ export function readAgain(client: QueryClient, keys: readonly string[]): Promise
 export const usePageSettings = () => useSettings().data as Settings;
 
 /**
+ * What a failed write is said with. `refusal` is the row's own words for a value the host does
+ * not take, which say nothing of a disk that is full.
+ */
+export function reason(error: unknown, refusal?: string): string {
+  const failure = toIpcError(error);
+  return (failure.code === 'app.setting_invalid' && refusal) || errorText(failure).body;
+}
+
+/**
  * For the options of a write, which are heard also once its row is gone, as after a change of
  * page: a toast says why, where the row no longer can. The host can also answer between the press
  * that leaves a field and the click that takes the page away, so what a row has shown counts as
  * read only once a key or a pointer was pressed with it on screen.
  */
-export function useToastOnceGone(): (error: unknown) => void {
+export function useToastOnceGone(refusal?: string): (error: unknown) => void {
   const gone = useRef(false);
   const unread = useRef<(toast: boolean) => void>(undefined);
   useEffect(() => {
@@ -54,8 +63,8 @@ export function useToastOnceGone(): (error: unknown) => void {
   }, []);
   return (error) => {
     const tell = () => {
-      const { title, body } = errorText(toIpcError(error));
-      showToast({ level: 'danger', title, message: body });
+      const { title } = errorText(toIpcError(error));
+      showToast({ level: 'danger', title, message: reason(error, refusal) });
     };
     if (gone.current) return tell();
     unread.current?.(false);
@@ -75,7 +84,7 @@ export function useToastOnceGone(): (error: unknown) => void {
 /** `refusal` says why the host does not take a value, where its own words say too little. */
 export function useSetting<K extends keyof Settings>(key: K, refusal?: string) {
   const client = useQueryClient();
-  const tellOnceGone = useToastOnceGone();
+  const tellOnceGone = useToastOnceGone(refusal);
   const stored = usePageSettings()[key];
   const write = useMutation({
     mutationKey: ['settings_set', key],
@@ -86,12 +95,10 @@ export function useSetting<K extends keyof Settings>(key: K, refusal?: string) {
     // the old value is not shown in between.
     onSettled: () => readAgain(client, [key]),
   });
-  const failure = write.isError ? toIpcError(write.error) : undefined;
   return {
     value: write.isPending ? write.variables : stored,
     write: write.mutate,
-    // The words of a refusal say nothing of a disk that is full.
-    error: failure && ((failure.code === 'app.setting_invalid' && refusal) || errorText(failure).body),
+    error: write.isError ? reason(write.error, refusal) : undefined,
     forget: write.reset,
   };
 }

@@ -6,12 +6,10 @@ import { useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Backend } from '../../api/bindings/Backend';
 import { commands } from '../../api/commands';
-import { toIpcError } from '../../api/ipc';
-import { errorText } from '../../app/errorText';
 import { useBackends } from '../../app/queries';
 import { SettingRow } from '../../components/SettingRow';
 import { Button } from '../../components/ui/Button';
-import { readAgain, usePageSettings, useSetting, useToastOnceGone } from './useSetting';
+import { readAgain, reason, usePageSettings, useSetting, useToastOnceGone } from './useSetting';
 
 export function PathRow({
   setting,
@@ -29,7 +27,8 @@ export function PathRow({
   const { value, write, error: clearError, forget } = useSetting(setting);
   const chooseButton = useRef<HTMLButtonElement>(null);
   const chooseId = useId();
-  const tellOnceGone = useToastOnceGone();
+  const refused = t('players.path.refused');
+  const tellOnceGone = useToastOnceGone(refused);
   // Not one of the writes that wait for each other: the dialog is open for as long as the user
   // likes, and nothing else would be written meanwhile.
   const choose = useMutation({
@@ -42,11 +41,7 @@ export function PathRow({
   const inSandbox = backend === 'mpv' && flatpak;
   const gone = value !== '' && !inSandbox && !backends.isFetching && info !== undefined && info.path !== value;
 
-  let error = clearError;
-  if (choose.error) {
-    const failure = toIpcError(choose.error);
-    error = failure.code === 'app.setting_invalid' ? t('players.path.refused') : errorText(failure).body;
-  }
+  const error = choose.error ? reason(choose.error, refused) : clearError;
   let help = value ? t('players.path.chosen', { path: value }) : t('players.path.help');
   if (gone) help = t('players.path.gone', { path: value });
 

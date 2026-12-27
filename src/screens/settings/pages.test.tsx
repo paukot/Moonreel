@@ -168,6 +168,40 @@ it.each([
   await waitFor(() => expect(toasted().split(words)).toHaveLength(2));
 });
 
+it.each([
+  ['a refused value', refuse, 'The first field has to name a program that can be run.'],
+  ['a write that fails', full, "Could not read or write Moonreel's data."],
+])('says in the toast what the row would, of %s', async (_, answer, words) => {
+  const { user } = await open('players', { 'players.custom_command': ['vlc'] }, { settings_set: answer });
+
+  await user.type(screen.getByRole('textbox', { name: 'Program' }), 'x');
+  await user.click(screen.getByRole('link', { name: 'Playback' }));
+
+  await DRAWN.playback();
+  await waitFor(() => expect(toasted().split(words)).toHaveLength(2));
+});
+
+it('says in the toast why a chosen program was refused', async () => {
+  let answer = () => {};
+  const { user } = await open(
+    'players',
+    {},
+    {
+      settings_choose_path: () =>
+        new Promise((_, reject) => {
+          answer = () => reject({ code: 'app.setting_invalid', retryable: false });
+        }),
+    },
+  );
+  await user.click(screen.getByRole('button', { name: 'Choose… mpv program' }));
+  await user.click(screen.getByRole('link', { name: 'Playback' }));
+  await DRAWN.playback();
+
+  await act(async () => answer());
+
+  await waitFor(() => expect(toasted()).toContain('That file is not a player Moonreel can use.'));
+});
+
 it('tells of a refusal beside the row only, while the row is there', async () => {
   const { user } = await open('players', {}, { settings_set: refuse });
 
