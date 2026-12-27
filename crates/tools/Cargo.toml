@@ -5,17 +5,32 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# Installs the tools itself (docs/11-platforms-and-packaging.md, Cargo features).
+managed = ["dep:flate2", "dep:liblzma", "dep:tar", "dep:zip"]
+
 [dependencies]
+flate2 = { workspace = true, optional = true }
+liblzma = { workspace = true, optional = true }
+moonreel-common = { path = "../common" }
+moonreel-updates = { path = "../updates" }
 process-wrap.workspace = true
+tar = { workspace = true, optional = true }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "process", "rt", "sync", "time"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 which.workspace = true
+zip = { workspace = true, optional = true }
 
 [dev-dependencies]
+serde_json.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
+
+[[example]]
+name = "unpacked_size"
+required-features = ["managed"]
 
 [lints]
 workspace = true

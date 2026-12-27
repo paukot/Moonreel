@@ -126,7 +126,11 @@ Moonreel never runs a tool's own self-updater (`yt-dlp -U` is never called).
 
 Archive handling: `.zip`, `.tar.gz` and `.tar.xz` are unpacked in-process with the crates
 in [19](19-stack.md#rust); `.7z` needs one more crate, which 19 adds when a pinned tool
-ships as 7z. Entries with absolute paths or `..` are rejected. The Git for Windows
+ships as 7z. Moonreel writes each entry itself.
+Absolute names, `..`, a name that comes twice and anything other than a file or a folder
+make it refuse the whole archive, also when the entry would not be kept. A link is made only
+from a tar, to a file in the same folder. What is written may not be larger than the list
+says. The Git for Windows
 portable build is a self-extracting 7-Zip archive; Moonreel unpacks it as an archive and
 does not run it (if the library cannot read it, the fallback is to run the extractor
 with its documented silent flags; spike S3 decides).
@@ -248,6 +252,7 @@ builds cleanly on FreeBSD is spike S14.
 | Windows build needs | MSVC build tools, WebView2 (present on CI runners), the libmpv development files fetched by a build script by checksum |
 | macOS build needs | Xcode command-line tools, both Rust targets, libmpv for both architectures |
 | C code for TLS | `aws-lc-sys` compiles AWS-LC ([19](19-stack.md#rust)); see the next table |
+| C code for archives | `liblzma-sys` compiles liblzma with the same C compiler |
 | Commands | `npm ci`, `npm run engine:fetch` (downloads the engine pack of the build; without it the app has no engine), `npm run tauri dev`, `npm run tauri build`. Cargo runs with `--locked` |
 
 What `aws-lc-sys` needs, read from the documentation and the build script of 0.48.0. Only

@@ -126,7 +126,13 @@ pin changes is in [docs/12](../../docs/12-updates.md#updating-tool-pins).
    node engine/manifest/build.mjs --pin-tool <tool> <os> <arch> <the downloaded file>
    ```
 
-5. Fill in `unpacked_size`, the bytes of all files that `keep` lets through.
+5. Write the number that this prints into `unpacked_size`. It unpacks the file with the code of
+   the app and starts nothing:
+
+   ```bash
+   cargo run -p moonreel-tools --features managed --example unpacked_size -- <tool> <os> <arch> <the downloaded file>
+   ```
+
 6. Go on [from step 5 above](#a-new-pack).
 
 ## Withdrawing a pack

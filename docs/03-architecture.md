@@ -188,7 +188,7 @@ Owns discovery, version checks and the managed-install folders; the downloading 
 goes through `updates`' verified download. It also holds the one owner of every program
 Moonreel starts, `Processes`: `engine` runs one to its end with a time and an output limit,
 `player` starts one that stays, `downloads` follows one line by line until it ends or is
-stopped, and the host ends them all when the app ends. Depends on: `updates`, `storage`. Detail: [11-platforms-and-packaging.md](11-platforms-and-packaging.md#tools).
+stopped, and the host ends them all when the app ends. Depends on: `updates`. Detail: [11-platforms-and-packaging.md](11-platforms-and-packaging.md#tools).
 
 ### updates (`crates/updates`)
 
