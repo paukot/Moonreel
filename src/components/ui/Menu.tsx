@@ -3,13 +3,23 @@ import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { Check } from 'lucide-react';
 import { useId, type ReactElement, type ReactNode } from 'react';
 import { menuBox } from './menuBox';
+import { useMenuOpen, type Subject } from './useMenuOpen';
 
 const item =
   'flex min-h-9 cursor-default items-center gap-2 rounded-md px-3 py-1.5 text-body text-text wrap-anywhere select-none controller:min-h-12 data-highlighted:bg-selected data-disabled:text-text-disabled';
 
-export function Menu({ trigger, children }: { trigger: ReactElement; children: ReactNode }) {
+export function Menu({
+  trigger,
+  subject,
+  children,
+}: {
+  trigger: ReactElement;
+  /** What the menu acts on, where that can change while it is open. */
+  subject?: Subject;
+  children: ReactNode;
+}) {
   return (
-    <BaseMenu.Root>
+    <BaseMenu.Root {...useMenuOpen(subject)}>
       <BaseMenu.Trigger render={trigger} />
       <BaseMenu.Portal>
         <BaseMenu.Positioner sideOffset={4} align="start">
