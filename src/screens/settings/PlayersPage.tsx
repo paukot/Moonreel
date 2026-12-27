@@ -19,7 +19,7 @@ function Found() {
       <h3 id="players-found" className="text-heading">
         {t('players.found')}
       </h3>
-      {backends.isPending && <Skeleton className="h-24 w-full" />}
+      {backends.isPending && <Skeleton className="h-24 w-full rounded-lg" />}
       {backends.isError && (
         <LoadError error={backends.error} busy={backends.isFetching} onAction={() => void backends.refetch()} />
       )}

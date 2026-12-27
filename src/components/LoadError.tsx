@@ -33,7 +33,7 @@ export function LoadError({
   const { title, body, code } = errorText(failure);
 
   return (
-    <div role="alert" className="flex flex-col items-start gap-2 rounded-md bg-surface-2 p-4 wrap-anywhere">
+    <div role="alert" className="flex flex-col items-start gap-2 rounded-lg bg-surface-2 p-4 wrap-anywhere">
       <p className="flex items-center gap-2 text-title">
         <CircleAlert className="text-danger" />
         {title}

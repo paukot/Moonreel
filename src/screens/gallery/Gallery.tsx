@@ -29,6 +29,7 @@ import { RadioGroup } from '../../components/ui/RadioGroup';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { Slider } from '../../components/ui/Slider';
 import { SearchField } from '../../components/ui/SearchField';
+import { Segmented } from '../../components/ui/Segmented';
 import { Select } from '../../components/ui/Select';
 import { Switch } from '../../components/ui/Switch';
 import { SettingRow } from '../../components/SettingRow';
@@ -536,6 +537,27 @@ export function Gallery() {
         >
           <p>{data.sentence}</p>
         </Tabs>
+        <Tabs
+          label={data.title}
+          variant="segment"
+          tabs={[
+            { value: 'one', label: data.short },
+            { value: 'two', label: data.label },
+          ]}
+          value={tab}
+          onChange={setTab}
+        >
+          <p>{data.sentence}</p>
+        </Tabs>
+        <Segmented
+          label={data.short}
+          options={[
+            { value: '1080p', label: data.short },
+            { value: '720p', label: data.badge },
+          ]}
+          value={quality as '1080p' | '720p'}
+          onChange={setQuality}
+        />
       </Section>
 
       <Section name="List row">

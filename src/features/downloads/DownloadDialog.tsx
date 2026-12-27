@@ -23,6 +23,7 @@ import { Button } from '../../components/ui/Button';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
 import { Input } from '../../components/ui/Input';
 import { RadioGroup } from '../../components/ui/RadioGroup';
+import { Segmented } from '../../components/ui/Segmented';
 import { Select } from '../../components/ui/Select';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { showToast } from '../../components/ui/toasts';
@@ -254,7 +255,7 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
   const unknown = (number: string | undefined) =>
     number?.trim() ? t('show:jump_none', { number: number.trim() }) : undefined;
   const versions = (
-    <RadioGroup
+    <Segmented
       label={t('show:version')}
       options={[
         { value: 'sub', label: t('show:sub') },

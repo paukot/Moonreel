@@ -32,6 +32,7 @@ colors:
   on-danger: "#2B0B0B"
   focus: "#E9D8A6"
   scrim: "#05070CB8"
+  wash: "#0C1018E6"
   video: "#000000"
   on-video: "#FFFFFF"
   light:
@@ -164,7 +165,7 @@ components:
     backgroundColor: "{colors.accent}"
     textColor: "{colors.on-accent}"
     typography: "{typography.label}"
-    rounded: "{rounded.md}"
+    rounded: "{rounded.full}"
     padding: 0 16px
     height: 36px
   button-primary-hover:
@@ -177,7 +178,7 @@ components:
     backgroundColor: "{colors.surface-3}"
     textColor: "{colors.text}"
     typography: "{typography.label}"
-    rounded: "{rounded.md}"
+    rounded: "{rounded.full}"
     padding: 0 16px
     height: 36px
   button-secondary-hover:
@@ -187,7 +188,7 @@ components:
     backgroundColor: transparent
     textColor: "{colors.text-secondary}"
     typography: "{typography.label}"
-    rounded: "{rounded.md}"
+    rounded: "{rounded.full}"
     padding: 0 12px
     height: 36px
   button-ghost-hover:
@@ -197,7 +198,7 @@ components:
     backgroundColor: "{colors.danger}"
     textColor: "{colors.on-danger}"
     typography: "{typography.label}"
-    rounded: "{rounded.md}"
+    rounded: "{rounded.full}"
     padding: 0 16px
     height: 36px
   button-large:
@@ -207,15 +208,25 @@ components:
   icon-button:
     backgroundColor: transparent
     textColor: "{colors.text-secondary}"
-    rounded: "{rounded.md}"
+    rounded: "{rounded.full}"
     size: 36px
   input:
     backgroundColor: "{colors.surface-1}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
-    rounded: "{rounded.md}"
-    padding: 0 12px
+    rounded: "{rounded.full}"
+    padding: 0 16px
     height: 36px
+  segmented:
+    backgroundColor: "{colors.surface-1}"
+    textColor: "{colors.text-secondary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    height: 36px
+  segmented-current:
+    backgroundColor: "{colors.accent-subtle}"
+    textColor: "{colors.accent}"
+    rounded: "{rounded.full}"
   chip:
     backgroundColor: "{colors.surface-3}"
     textColor: "{colors.text-secondary}"
@@ -248,14 +259,14 @@ components:
   dialog:
     backgroundColor: "{colors.surface-4}"
     textColor: "{colors.text}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.xl}"
     padding: 24px
     width: 480px
   menu:
     backgroundColor: "{colors.surface-4}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
-    rounded: "{rounded.md}"
+    rounded: "{rounded.lg}"
     padding: 4px
   slider:
     backgroundColor: "{colors.track}"
@@ -263,7 +274,7 @@ components:
     backgroundColor: "{colors.surface-4}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
-    rounded: "{rounded.md}"
+    rounded: "{rounded.lg}"
     padding: 12px 16px
   banner:
     backgroundColor: "{colors.surface-2}"
@@ -271,14 +282,20 @@ components:
     typography: "{typography.body}"
     padding: 8px 16px
     height: 40px
-  nav-rail-item:
+  top-bar:
+    backgroundColor: "{colors.surface-1}"
+    textColor: "{colors.text-secondary}"
+    rounded: "{rounded.full}"
+    padding: 6px
+    height: 48px
+  top-bar-item:
     backgroundColor: transparent
-    textColor: "{colors.text-muted}"
-    typography: "{typography.caption}"
-    rounded: "{rounded.md}"
-    height: 56px
-    width: 64px
-  nav-rail-item-current:
+    textColor: "{colors.text-secondary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    padding: 0 12px
+    height: 36px
+  top-bar-item-current:
     backgroundColor: "{colors.accent-subtle}"
     textColor: "{colors.accent}"
   tooltip:
@@ -329,7 +346,7 @@ no copied layouts.
 | Token | Role |
 |---|---|
 | `canvas` | The window background behind everything |
-| `surface-1` | Fixed chrome: rail, top bar, input wells |
+| `surface-1` | Fixed chrome: the top bar, input wells |
 | `surface-2` | Resting cards and panels |
 | `surface-3` | Hover on rows and cards; secondary buttons |
 | `surface-4` | Raised layers: menus, dialogs, toasts, tooltips |
@@ -349,16 +366,18 @@ no copied layouts.
 | `success`, `warning`, `danger` | Status only, always with an icon and words |
 | `on-danger` | Text on a danger fill |
 | `focus` | The focus ring |
-| `scrim` | Dims the page behind a dialog; the gradient behind text on images |
+| `scrim` | Dims the page behind a dialog. Never under text: in the light theme it leaves white text at 2.5:1 over a white picture |
+| `wash` | The canvas at 90 % over artwork that has text on it. Dark in both themes, so the artwork reads the same in both |
 | `video` | Letterbox bars and the player backdrop; the disc behind a control that lies on art or video, at 40 % |
-| `on-video` | Icons on that disc, at 90 %. White in both themes, because what lies under it is never themed |
+| `on-video` | Icons on that disc, at 90 %, and text on the wash. White in both themes, because what lies under it is never themed |
 
 ### Measured contrast
 
 Ratios computed with the WCAG formula and rounded to one decimal. Only the pairs in these
 tables may be used for text or for the parts of a control a person must see.
 `npm run design:contrast` recomputes every one. "over" names what lies under a
-see-through token.
+see-through token; it has to be an opaque one. `on` the `wash` `over` `on-video` means
+over a white picture, the brightest there can be, so those ratios hold over any picture.
 
 | Pair (dark) | Ratio | Passes |
 |---|---|---|
@@ -372,6 +391,9 @@ see-through token.
 | `info` / `success` / `warning` / `danger` on `surface-2` | 8.3 / 10.1 / 10.3 / 7.6 | AA or better |
 | `info` / `success` / `warning` / `danger` on `surface-4` | 7.0 / 8.4 / 8.6 / 6.4 | AA or better |
 | `on-danger` on `danger` | 8.0 | AAA |
+| `on-video` on `wash` over `on-video` | 14.9 | AAA |
+| `text` / `accent` on `wash` over `on-video` | 12.3 / 10.5 | AAA |
+| `text-secondary` / `text-muted` on `wash` over `on-video` | 6.9 / 5.1 | AA |
 | `control-border` on `canvas` / `surface-1` / `surface-2` | 3.5 / 3.3 / 3.2 | 3:1 for control boundaries |
 | `track` on `canvas` / `surface-2` / `surface-4` | 4.2 / 3.8 / 3.1 | 3:1 for the parts of a control |
 | `border` and `border-strong` on any surface | under 3 | Decorative only; never the sole boundary of a control |
@@ -388,6 +410,7 @@ see-through token.
 | `info` / `success` / `warning` / `danger` on `surface-2` | 5.8 / 5.4 / 5.9 / 6.5 | AA |
 | `info` / `success` / `warning` / `danger` on `surface-4` | 5.8 / 5.4 / 5.9 / 6.5 | AA |
 | `on-danger` on `danger` | 6.5 | AA |
+| `on-video` on `wash` over `on-video` | 14.9 | AAA |
 | `control-border` on `canvas` / `surface-1` / `surface-2` | 3.4 / 3.2 / 3.6 | 3:1 for control boundaries |
 | `track` on `canvas` / `surface-2` / `surface-4` | 3.0 / 3.3 / 3.3 | 3:1 for the parts of a control |
 | `border` and `border-strong` on any surface | under 3 | Decorative only; never the sole boundary of a control |
@@ -402,8 +425,13 @@ is not allowed.
 
 - One primary (gold) button per view. A second important action is `button-secondary`.
 - Status colours never appear without an icon and text.
-- Text over an image sits on a `scrim` gradient (bottom third of banners, bottom of
-  poster cards when a label overlaps).
+- Text over artwork stands on the `wash` at its full strength, and is `on-video` in both
+  themes. The dark theme's `text`, `text-secondary`, `text-muted` and `accent` pass on the
+  wash as well; the light theme's text colours do not. A fade into `canvas` may begin below
+  the text, never under it. The picture is part of the page: it scrolls with it, and never
+  moves by itself.
+- On the wash, the focus ring and any progress fill are `on-video`, in both themes: the
+  light theme's `focus` and `accent` stay under 3:1 there.
 - Cover-art colour (AniList's `color` field) may tint a poster's loading placeholder and
   nothing else.
 
@@ -443,8 +471,12 @@ Rules:
 
 - **Grid unit:** 4 px. Use the `spacing` tokens only.
 - **Window:** minimum 960×600, designed at 1280×800.
-- **Shell:** rail 72 px wide; top bar 56 px tall; content padding 24 px (32 px at widths
-  over 1600 px); now-playing bar 64 px; hint bar 40 px.
+- **Shell:** two solid rounded bars, 48 px tall, float at the top over the content: the
+  mark and the pages in one; search, downloads and Settings in the other. The content
+  scrolls under them. It has their height as its top padding and as its
+  `scroll-padding-top`, with room for a focus ring, so that no focused control lies under
+  them. Content padding 24 px (32 px at widths over 1600 px); now-playing bar 64 px; hint
+  bar 40 px. Until the bars are built, the app has a rail of 72 px and a top bar of 56 px.
 - **Poster cards:** 2:3 images. Width 148 px (184 px in controller mode), 16 px gaps.
   Grids fill the row with as many whole cards as fit and distribute the remainder as
   extra gap, never stretched cards.
@@ -469,27 +501,41 @@ Depth is shown by lighter surfaces, not by heavy shadows.
 | 3 | `surface-4` | `0 8px 24px rgba(0, 0, 0, 0.45)` | Menus, toasts, tooltips, the mini player |
 | 4 | `surface-4` over `scrim` | `0 16px 48px rgba(0, 0, 0, 0.55)` | Dialogs |
 
+The top bar is the one floating layer on `surface-1`; it has the shadow of level 3.
+
 In the light theme the shadows are `0 8px 24px rgba(21, 26, 36, 0.12)` and
 `0 16px 48px rgba(21, 26, 36, 0.18)`, and raised layers also get a `border` hairline.
 The front matter holds both sets as `shadows`.
 
 No blur effects (`backdrop-filter`) anywhere. They are expensive on a Steam Deck and
 break the transparent player region
-([docs/05-player.md](docs/05-player.md#player-ui)).
+([docs/05-player.md](docs/05-player.md#player-ui)). A small picture scaled up under the
+wash looks soft and is not blur.
 
 ## Shapes
 
-- `rounded.md` (10 px) is the default for buttons, inputs, cards, posters and menus.
-- `rounded.sm` (6 px) for small things inside other things: rows, tooltips, thumbnails
-  in lists.
-- `rounded.lg` (14 px) for dialogs and the mini player.
-- `rounded.full` for chips, switches, sliders' thumbs and avatar images.
-- Icons: Lucide, 20 px in controls and 24 px in the rail, 1.75 px stroke, never filled.
+- `rounded.full` (a pill) for every control of one line: buttons, icon buttons, fields,
+  select triggers, chips and navigation items; also for switches, sliders' thumbs and
+  avatar images.
+- `rounded.xl` (20 px) for dialogs and the mini player.
+- The track of a switch with a few choices is as high as any control, outline included,
+  and its corner is half of that height (18 px, 24 px in controller mode, growing with the
+  text). So it is a pill on one line and stays whole when the choices wrap.
+- `rounded.lg` (14 px) for cards, menus, popovers, toasts and fields of several lines.
+- `rounded.md` (10 px) for posters, and for the items of a menu, whose corners then run
+  alongside the menu's.
+- `rounded.sm` (6 px) for small things inside other things: rows of a list, tooltips,
+  thumbnails in lists.
+- A skeleton has the corners of what it stands for.
+- Icons: Lucide, 20 px, the top bar included, 1.75 px stroke, never filled.
   An icon alone always has an accessible name and a tooltip.
-- **Focus ring:** 2 px solid `focus`, offset 2 px from the element, following its radius.
-  In controller mode: 3 px, and the focused card scales to 1.04.
-- The moon motif (a crescent) appears only in the app icon, the empty states and the
-  first-run screen. It is not a pattern or a background.
+- **Focus ring:** 2 px solid `focus` (`on-video` on the wash), offset 2 px from the element,
+  following its radius. In controller mode: 3 px, and the focused card scales to 1.04.
+- The mark is the drawing of the app icon, a cat on a crescent moon. It appears only in
+  the app icon, the empty states and the first-run screen, and at the left end of the top
+  bar if it is clear at that size; else the plain crescent stands there. It is not a
+  pattern or a background. Until they are redrawn, the empty states and the first-run
+  screen show the plain crescent.
 
 ## Motion & Micro-interaction
 
@@ -521,6 +567,8 @@ break the transparent player region
 - Sentence case. No exclamation marks. No jokes in errors.
 - Buttons are verbs: "Play", "Download 21", "Keep mine". Never "OK" where a verb fits.
 - Numbers are specific: "12 min left", "3 already downloaded".
+- Facts about one thing stand apart by spacing. No dot, bar or other character between
+  them.
 - "Sub" and "Dub" are accepted terms and stay as they are.
 - Never promise what Moonreel does not control: not "always available", not "free".
 - Empty states say what goes there and offer one way to fill it.
@@ -536,11 +584,12 @@ keyboard and controller, the states listed, and a controller size.
 |---|---|---|---|
 | Button | primary, secondary, ghost, danger; md (36 px), large (48 px) | rest, hover, pressed, focus, disabled, loading | Loading keeps the width and swaps the label for a spinner. An icon may lead the label. |
 | Icon button | ghost, on-video | as Button | On-video uses white at 90 % on a 40 % black disc |
-| Input, search field | one line, several lines | rest, hover, focus, invalid, disabled | 1 px `control-border`; focus adds the ring; invalid adds `danger` border, icon and message below. A `text-muted` hint may stand below. The search field lists what was searched before under it, as a menu does; Enter with nothing highlighted searches what was typed |
-| Select, menu | | open, item hover, item current, item disabled | Menus are `surface-4`, 4 px padding, items 36 px tall. An item may have a `text-secondary` line below that says why it is disabled; it stays readable and the item can still be reached by keyboard and controller |
+| Input, search field | one line, several lines | rest, hover, focus, invalid, disabled | A pill; a field of several lines has `rounded.lg`. 1 px `control-border`; focus adds the ring; invalid adds `danger` border, icon and message below. A `text-muted` hint may stand below. The search field lists what was searched before under it, as a menu does; Enter with nothing highlighted searches what was typed |
+| Select, menu | | open, item hover, item current, item disabled | Menus are `surface-4`, `rounded.lg`, 4 px padding, items 36 px tall with `rounded.md`. An item may have a `text-secondary` line below that says why it is disabled; it stays readable and the item can still be reached by keyboard and controller |
 | Switch, checkbox, radio | | off, on, focus, disabled | On = `accent` fill with `on-accent` mark |
 | Slider | plain, seek bar | rest, hover, dragging, focus | 4 px track in `track`, so that its length is seen at any value. Seek bar: the track grows to 6 px on hover; played `accent`, buffered `text-muted`, segments `info` and 2 px taller than the track above and below, so that more than their hue tells them from what was played |
-| Tabs | underline (in-page), pill (status filters) | rest, hover, current, focus | Current underline is `accent`, 2 px |
+| Tabs | underline (in-page), pill (status filters), segmented (two or three views of one page, a day filter) | rest, hover, current, focus | Current underline is `accent`, 2 px. Segmented tabs look like the segmented switch |
+| Segmented switch | | rest, hover, current, focus | A few short choices side by side in one pill, outlined in `control-border`, the current one on `accent-subtle` inside a 1 px `accent` ring, so that not only colour tells it. Radios, for a choice that sets something, such as Sub and Dub; where the choices change what is shown below, they are tabs |
 | Chip, badge | neutral, selected, status | | Status badges: icon plus word |
 | Poster card | default, large; with progress bar; with corner badge | rest, hover, focus, loading, missing art | Hover raises to `surface-3` and shows a play affordance; missing art shows the title on `surface-3` |
 | Episode row | | rest, hover, focus, watched (number in `text-muted`, in `text-secondary` on a ticked row; tick icon), in progress (thin bar under the row), in the download queue (clock), downloading (spinner), downloaded, possibly incomplete (badge), selected (a tick box leads the row) | Whole row is the hit target; its menu button stands beside it |
@@ -552,12 +601,12 @@ keyboard and controller, the states listed, and a controller size.
 | Tooltip | | | 500 ms delay for pointer; shown immediately on keyboard focus |
 | Popover | | open | Controls that do not fit beside their trigger. `surface-4`, level 3 elevation, opens above; Escape closes and returns focus |
 | Progress bar, spinner, skeleton | | | On a picture the track of a progress bar is solid `surface-2`, so that the fill is seen whatever lies under it. Skeletons use `surface-3` on `surface-2` |
-| Nav rail item | | rest, hover, current, focus | Icon over a caption label; at least 56 px tall, 64 px wide so that the longest label fits |
+| Top bar item | | rest, hover, current, focus | Icon and label side by side in a pill; the current page on `accent-subtle`. With little room the bar gives way in this order: the icons of the items, the words of the untested-engine mark, the width of the search field, and last the labels, whose items then show their icon with a tooltip |
 | Now-playing bar, mini player | | | Level 3 elevation |
-| Player controls | | visible, hidden | White on a bottom `scrim` gradient; the only place text sits directly on video |
+| Player controls | | visible, hidden | White on a bottom `wash` that fades out above them; the only place text sits on video |
 | Hint bar | | | Button glyph plus verb, `caption` style, on `surface-1` |
 | On-screen keyboard key | letter, wide, action | rest, focus, pressed | 48 px square minimum |
-| Empty state | | | Crescent mark, one sentence, one action |
+| Empty state | | | The mark, one sentence, one action |
 
 ## Do's and Don'ts
 
@@ -577,10 +626,12 @@ keyboard and controller, the states listed, and a controller size.
 - Don't put two gold buttons on one view.
 - Don't draw glows or patterns on chrome. A slight gradient is allowed on a surface:
   two neighbouring surface tokens of the same hue, no accent colour, no more than one
-  step apart, and never behind body text without the contrast pair still passing. Strong,
-  multi-colour or animated gradients stay out.
+  step apart, and never behind body text without the contrast pair still passing. Besides
+  these there are four: artwork fading into `canvas`, the wash ending above the player
+  controls, the cut edge of a row of cards, and the shimmer of a skeleton. Strong,
+  multi-colour and other animated gradients stay out.
 - Don't use blur.
-- Don't put text on an image without the scrim.
+- Don't put text on an image without the wash.
 - Don't rely on hover: everything a hover reveals must also be reachable by focus and by
   a menu.
 - Don't use colour alone to show a state.

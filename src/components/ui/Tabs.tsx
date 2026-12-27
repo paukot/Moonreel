@@ -2,6 +2,7 @@
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import type { ReactNode } from 'react';
 import { cn } from './cn';
+import { segment } from './segment';
 
 const variants = {
   underline: {
@@ -12,6 +13,14 @@ const variants = {
   pill: {
     list: 'gap-2',
     tab: 'rounded-full bg-surface-2 px-4 text-text-secondary hover:bg-surface-3 hover:text-text data-active:bg-selected data-active:text-text',
+  },
+  /** A switch between a few views of one page. */
+  segment: {
+    list: segment.track,
+    tab: cn(
+      segment.choice,
+      'data-active:bg-accent-subtle data-active:text-accent data-active:inset-ring data-active:inset-ring-accent',
+    ),
   },
 };
 

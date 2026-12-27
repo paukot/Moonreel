@@ -74,7 +74,7 @@ export function ThirdParty() {
   const [open, setOpen] = useState(false);
 
   if (error) return <LoadError error={error} busy={isFetching} onAction={() => void refetch()} />;
-  if (!data) return <Skeleton className="h-11 w-64" />;
+  if (!data) return <Skeleton className="h-9 w-64 rounded-full controller:h-12" />;
   if (data.packages.length === 0) return <p className="text-text-muted">{t('about.third_party.none')}</p>;
   return (
     <div className="flex flex-col items-start gap-2">

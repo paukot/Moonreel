@@ -42,7 +42,7 @@ other code in `notices.json` as `notices.toast.<code>`.
 | Keys describe the place and purpose, not the English words | `show.header.continue_episode`, not `continue_ep_n` |
 | Variables use i18next interpolation | `"Continue Ep {{episode}}"` |
 | Plurals use i18next plural suffixes, never string building | `downloads.count_one`, `downloads.count_other` (and the forms each language needs) |
-| No sentence is assembled from fragments | One key for "{{count}} episodes · about {{size}}", not three |
+| No sentence is assembled from fragments | One key for "{{count}} episodes need about {{size}}", not three |
 | No text in images or icons | |
 | Units, dates, times and numbers are formatted with `Intl` in the active locale | `Intl.RelativeTimeFormat` for "in 2 days" |
 | Each key that is not obvious has a translator note in `en/_notes.json` | `"player.skip.intro": "Button over the video, max ~14 characters"` |

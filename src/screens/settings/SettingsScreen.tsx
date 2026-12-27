@@ -64,7 +64,7 @@ export function SettingsScreen() {
                   state={{ heading: 'settings-page' }}
                   className={({ isActive }) =>
                     cn(
-                      'flex min-h-9 items-center rounded-md px-3 py-1.5 text-label wrap-anywhere controller:min-h-12',
+                      'flex min-h-9 items-center rounded-full px-3 py-1.5 text-label wrap-anywhere controller:min-h-12',
                       isActive
                         ? 'bg-accent-subtle text-accent'
                         : 'text-text-secondary hover:bg-surface-3 hover:text-text',
@@ -91,7 +91,7 @@ export function SettingsScreen() {
           ) : settings.isError ? (
             <LoadError error={settings.error} busy={settings.isFetching} onAction={() => void settings.refetch()} />
           ) : (
-            <Skeleton className="h-64 w-full" />
+            <Skeleton className="h-64 w-full rounded-lg" />
           )}
         </section>
       </div>

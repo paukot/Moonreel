@@ -57,8 +57,8 @@ export function ToolsStep({ focus, onBack, onNext }: { focus?: string; onBack: (
           <LoadError error={tools.error} busy={tools.isChecking} onAction={() => void tools.checkAgain()} />
         ) : (
           <Waiting on="computer">
-            <Skeleton className="h-28 w-full" />
-            <Skeleton className="h-28 w-full" />
+            <Skeleton className="h-28 w-full rounded-lg" />
+            <Skeleton className="h-28 w-full rounded-lg" />
           </Waiting>
         )}
       </StepFrame>

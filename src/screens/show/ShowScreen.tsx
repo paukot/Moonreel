@@ -34,7 +34,7 @@ import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { IconButton } from '../../components/ui/IconButton';
 import { Menu, MenuItem } from '../../components/ui/Menu';
-import { RadioGroup } from '../../components/ui/RadioGroup';
+import { Segmented } from '../../components/ui/Segmented';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { showToast } from '../../components/ui/toasts';
 import { Waiting } from '../../components/Waiting';
@@ -243,7 +243,7 @@ function Show({ show }: { show: WantedShow }) {
   ) : !episodes.data ? (
     <Waiting>
       {Array.from({ length: 5 }, (_, at) => (
-        <Skeleton key={at} className="h-11 w-full" />
+        <Skeleton key={at} className="h-11 w-full rounded-sm" />
       ))}
     </Waiting>
   ) : null;
@@ -256,7 +256,7 @@ function Show({ show }: { show: WantedShow }) {
       {(catalog.isPending && !unread) || unnamed ? (
         <Waiting on="anilist">
           <Header title={<Skeleton className="h-10 w-64" />}>
-            <Skeleton className="h-12 w-40" />
+            <Skeleton className="h-12 w-40 rounded-full" />
           </Header>
         </Waiting>
       ) : (
@@ -358,7 +358,7 @@ function Show({ show }: { show: WantedShow }) {
         ref={list}
         show={id}
         version={
-          <RadioGroup
+          <Segmented
             label={t('version')}
             hideLabel
             options={[

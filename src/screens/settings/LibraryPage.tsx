@@ -17,7 +17,7 @@ import { SliderRow, SwitchRow } from './rows';
 
 function Row({ title, body, children }: { title: string; body: string; children: ReactNode }) {
   return (
-    <li className="flex flex-wrap items-center gap-4 rounded-md bg-surface-2 p-4 light:border light:border-border">
+    <li className="flex flex-wrap items-center gap-4 rounded-lg bg-surface-2 p-4 light:border light:border-border">
       <div className="min-w-60 flex-1 wrap-anywhere">
         <h4 className="text-body-lg">{title}</h4>
         <p className="text-text-secondary">{body}</p>

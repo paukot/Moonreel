@@ -33,7 +33,7 @@ Three directions were compared side by side:
 
 | Direction | Character | Outcome |
 |---|---|---|
-| **Moonlit** | Blue-black night surfaces, pale moon-gold accent, 10 px corners, Manrope | Chosen ([D13](17-decisions.md)) |
+| **Moonlit** | Blue-black night surfaces, pale moon-gold accent, soft corners, Manrope | Chosen ([D13](17-decisions.md)) |
 | Ink | Near-black with vermilion, sharp corners, condensed headings | Rejected: closest to existing streaming services |
 | Projector | Warm charcoal and amber, serif headings | Rejected |
 

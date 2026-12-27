@@ -43,7 +43,15 @@ const ASKED: [(i32, Duration); 2] = [
 #[cfg(unix)]
 const SIGINT: i32 = 2;
 #[cfg(unix)]
+const SIGKILL: i32 = 9;
+#[cfg(unix)]
 const SIGTERM: i32 = 15;
+
+/// How often a group that still has members is sent the kill, and the wait in between.
+#[cfg(unix)]
+const TRIES: u32 = 100;
+#[cfg(unix)]
+const BETWEEN_TRIES: Duration = Duration::from_millis(10);
 
 /// A longer line of a followed program is cut off here.
 const LONGEST_LINE: usize = 4096;
@@ -288,8 +296,8 @@ impl Detached {
 }
 
 /// Reaps a detached program when it ends, so that no zombie is left, and ends it on request.
-/// It is signalled only while it is not reaped, so that no other process can have taken its
-/// number.
+/// It is signalled only while it is not reaped, or its group still has members, so that no other
+/// process can have taken its number.
 async fn watch(
     mut child: Box<dyn ChildWrapper>,
     close: CancellationToken,
@@ -318,10 +326,7 @@ async fn ask_to_end(child: &mut dyn ChildWrapper) -> io::Result<ExitStatus> {
             tokio::time::sleep(CLOSE_GRACE).await;
         }
     }
-    if let Err(error) = child.start_kill() {
-        tracing::debug!(%error, "stopping a program failed");
-    }
-    child.wait().await
+    kill_group(child).await
 }
 
 async fn own(
@@ -407,9 +412,8 @@ async fn own_followed(
         };
         if let Some(status) = status {
             if !status.success() {
-                // A program that broke down leaves its helpers behind. A group that still has
-                // members keeps its number, so this cannot meet another one.
-                kill_group(child.as_mut());
+                // A program that broke down leaves its helpers behind.
+                kill(child).await;
             }
             return Ok(Ended {
                 code: status.code(),
@@ -437,19 +441,39 @@ async fn own_followed(
             break;
         }
     }
-    kill_group(child.as_mut());
-    let status = child.wait().await.map_err(ProcessError::Io)?;
+    let status = kill_group(child.as_mut()).await.map_err(ProcessError::Io)?;
     Ok(Ended {
         code: status.code(),
         stopped: true,
     })
 }
 
-fn kill_group(child: &mut dyn ChildWrapper) {
+/// Kills a program with all of its group, and reaps it.
+async fn kill_group(child: &mut dyn ChildWrapper) -> io::Result<ExitStatus> {
     if let Err(error) = child.start_kill() {
         // Usually nothing of it is left.
         tracing::debug!(%error, "stopping a program failed");
     }
+    // Reaped before the next sends: until then it is itself a member of the group.
+    let status = child.wait().await;
+    // A group that still has members keeps its number, so none of these can meet another one.
+    // An empty group frees its number, and the send that finds it so is the last.
+    #[cfg(unix)]
+    until_none_is_left(move || child.signal(SIGKILL).is_ok()).await;
+    status
+}
+
+/// Sends for as long as a member is there to take it, up to [`TRIES`] times. macOS signals the
+/// members that a group had when it looked, and passes over a child that is still being made.
+#[cfg(unix)]
+async fn until_none_is_left(mut send: impl FnMut() -> bool) {
+    for _ in 0..TRIES {
+        if !send() {
+            return;
+        }
+        tokio::time::sleep(BETWEEN_TRIES).await;
+    }
+    tracing::debug!("a group still has members");
 }
 
 /// Cuts a program's output into lines, those of its two streams apart.
@@ -600,9 +624,8 @@ async fn spawn(
 }
 
 async fn kill(mut child: Box<dyn ChildWrapper>) {
-    if let Err(error) = Box::into_pin(child.kill()).await {
-        // Usually it ended by itself in the meantime.
-        tracing::debug!(%error, "stopping a program failed");
+    if let Err(error) = kill_group(child.as_mut()).await {
+        tracing::debug!(%error, "following a program failed");
     }
 }
 
@@ -668,3 +691,7 @@ async fn read_some<R: AsyncRead + Unpin>(
     }
     Ok(())
 }
+
+#[cfg(all(test, unix))]
+#[path = "process_test.rs"]
+mod process_test;

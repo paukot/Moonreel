@@ -37,7 +37,7 @@ export function Related({ relations, language }: { relations: Relation[]; langua
             <li key={related.anilist_id}>
               <Link
                 to={showPath({ anilist: related.anilist_id })}
-                className="flex min-h-12 max-w-80 flex-col rounded-md bg-surface-2 px-3 py-2 wrap-anywhere text-text hover:bg-surface-3"
+                className="flex min-h-12 max-w-80 flex-col rounded-lg bg-surface-2 px-3 py-2 wrap-anywhere text-text hover:bg-surface-3"
               >
                 <span lang={titleLang(title)} className="text-label">
                   {title}

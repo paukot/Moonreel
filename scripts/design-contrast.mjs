@@ -72,7 +72,10 @@ function checkRow(pair, stated, level, colors) {
     const label = `${fg} on ${bg}${base ? ` over ${base}` : ''}`;
     if (front.alpha < 1) return [`${label}: the text colour is see-through`];
     if (back.alpha < 1 && !base) return [`${label}: ${bg} is see-through, so the row needs "over"`];
-    measured.push({ label, ratio: contrast(front.rgb, base ? blend(back, channels(colors[base]).rgb) : back.rgb) });
+    const under = base ? channels(colors[base]) : null;
+    // What lies under a see-through base is not known, so nothing can be measured on it.
+    if (under && under.alpha < 1) return [`${label}: ${base} is see-through itself, so it cannot lie under`];
+    measured.push({ label, ratio: contrast(front.rgb, under ? blend(back, under.rgb) : back.rgb) });
   }
 
   const below = /^under (\d+(?:\.\d+)?)$/.exec(stated);

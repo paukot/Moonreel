@@ -55,12 +55,12 @@ export function SearchField({
           autoComplete="off"
           onFocus={() => wish(true)}
           onClick={() => wish(true)}
-          className="h-9 w-full rounded-md border border-control-border bg-surface-1 ps-10 pe-3 text-body text-text placeholder:text-text-muted hover:border-text-muted controller:h-12"
+          className="h-9 w-full rounded-full border border-control-border bg-surface-1 ps-10 pe-4 text-body text-text placeholder:text-text-muted hover:border-text-muted controller:h-12"
         />
       </span>
       <Autocomplete.Portal>
         <Autocomplete.Positioner sideOffset={4} align="start">
-          <Autocomplete.Popup className="max-h-(--available-height) w-(--anchor-width) overflow-y-auto rounded-md bg-surface-4 p-1 shadow-raised light:border light:border-border">
+          <Autocomplete.Popup className="max-h-(--available-height) w-(--anchor-width) overflow-y-auto rounded-lg bg-surface-4 p-1 shadow-raised light:border light:border-border">
             <p aria-hidden="true" className="px-3 py-1 text-caption text-text-muted">
               {suggestionsLabel}
             </p>
@@ -70,7 +70,7 @@ export function SearchField({
                   key={suggestion}
                   value={suggestion}
                   onClick={() => onPick(suggestion)}
-                  className="flex min-h-9 cursor-default items-center gap-2 rounded-sm px-3 py-1.5 text-body wrap-anywhere text-text select-none data-highlighted:bg-selected controller:min-h-12"
+                  className="flex min-h-9 cursor-default items-center gap-2 rounded-md px-3 py-1.5 text-body wrap-anywhere text-text select-none data-highlighted:bg-selected controller:min-h-12"
                 >
                   <History className="shrink-0 text-text-muted" />
                   <span className="min-w-0">{suggestion}</span>

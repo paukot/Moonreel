@@ -68,7 +68,7 @@ function ToolsMissing() {
   if (!missing) return null;
 
   return (
-    <div className="flex flex-col items-start gap-2 rounded-md bg-surface-2 p-4 wrap-anywhere">
+    <div className="flex flex-col items-start gap-2 rounded-lg bg-surface-2 p-4 wrap-anywhere">
       <p>{errorText(missing).body}</p>
       <OpenTools error={missing} />
     </div>
@@ -121,7 +121,7 @@ export function QueueTab() {
       <Waiting on="computer">
         <div className="flex flex-col gap-2">
           {Array.from({ length: 5 }, (_, at) => (
-            <Skeleton key={at} className="h-16 w-full" />
+            <Skeleton key={at} className="h-16 w-full rounded-lg" />
           ))}
         </div>
       </Waiting>

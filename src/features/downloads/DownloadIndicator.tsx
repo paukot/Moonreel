@@ -43,7 +43,7 @@ export function DownloadIndicator() {
         // At the screen it is open already: going there again would add to the history.
         replace={pathname.startsWith('/downloads/')}
         aria-label={name}
-        className="flex h-9 shrink-0 items-center gap-2 rounded-md px-3 text-label text-text-secondary hover:bg-surface-3 hover:text-text controller:h-12"
+        className="flex h-9 shrink-0 items-center gap-2 rounded-full px-3 text-label text-text-secondary hover:bg-surface-3 hover:text-text controller:h-12"
       >
         <Icon className="size-5" />
         {count(now.jobs)}

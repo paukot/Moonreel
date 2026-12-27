@@ -29,8 +29,8 @@ data wiring to `frontend-screen`, strings to `i18n-strings`.
 ## Brand
 
 Moonreel is a free desktop anime client used in the evening, often from a sofa with a
-controller. The interface is a dim room: blue-black surfaces, one pale gold accent, soft
-corners, cover art as the only strong colour. It must never resemble a licensed
+controller. The interface is a dim room: blue-black surfaces, one pale gold accent,
+pill-shaped controls, soft corners, cover art as the only strong colour. It must never resemble a licensed
 streaming service ([Overview](../../../DESIGN.md#overview)).
 
 ## Style foundations
@@ -38,7 +38,7 @@ streaming service ([Overview](../../../DESIGN.md#overview)).
 | Topic | Rule | Source |
 |---|---|---|
 | Tokens only | Colours, type styles, radii, shadows, easings and durations come from the Tailwind theme generated from `DESIGN.md` (`src/styles/theme.generated.css`, never edited by hand). Spacing is Tailwind's default 4 px step, which equals the `spacing` tokens; no spacing variables are generated. Never write a raw hex value, pixel size or millisecond count in a component. | [18](../../../docs/18-design-workflow.md#the-generated-theme), [Do's and Don'ts](../../../DESIGN.md#dos-and-donts) |
-| Primitives first | Primitives live in `src/components/ui/`. Use the components of the `DESIGN.md` table: Button; Icon button; Input, search field; Select, menu; Switch, checkbox, radio; Slider; Tabs; Chip, badge; Poster card; Episode row; List row; Rail; Dialog; Toast; Banner; Tooltip; Progress bar, spinner, skeleton; Nav rail item; Now-playing bar, mini player; Player controls; Hint bar; On-screen keyboard key; Empty state. Build a new one only when that table lists it or you have added it there | [Components](../../../DESIGN.md#components) |
+| Primitives first | Primitives live in `src/components/ui/`. Use the components of the `DESIGN.md` table: Button; Icon button; Input, search field; Select, menu; Switch, checkbox, radio; Segmented switch; Slider; Tabs; Chip, badge; Poster card; Episode row; List row; Rail; Dialog; Toast; Banner; Tooltip; Progress bar, spinner, skeleton; Top bar item; Now-playing bar, mini player; Player controls; Hint bar; On-screen keyboard key; Empty state. Build a new one only when that table lists it or you have added it there | [Components](../../../DESIGN.md#components) |
 | Composed | Composed components (PosterCard, EpisodeRow) live in `src/components/`, not in `ui/`. `DESIGN.md` lists those two in its table of primitives: the documents disagree, so take the path from docs/03 and the variants and states from the table | [03](../../../docs/03-architecture.md#repository-layout) |
 | Base UI | Dialogs, menus, popovers, selects, comboboxes, tooltips and similar parts are built on Base UI (`@base-ui/react`). Wrap each part once in `src/components/ui/` and import Base UI nowhere else. Import per component (`@base-ui/react/dialog`) | D16, [19](../../../docs/19-stack.md#frontend) |
 | Styling a part | Base UI ships no styles. Style every part with tokens through `className` and its `data-*` state attributes (`data-highlighted`, `data-starting-style`, `data-ending-style`), so enter and exit motion stays plain CSS transitions | [19](../../../docs/19-stack.md#frontend) |
@@ -49,7 +49,7 @@ streaming service ([Overview](../../../DESIGN.md#overview)).
 | Motion | Use the duration and easing tokens (`duration-(--duration-base)`). Animate `opacity` and `transform` only | [Motion](../../../DESIGN.md#motion--micro-interaction), [18](../../../docs/18-design-workflow.md#the-generated-theme) |
 | Both themes | Use semantic tokens (`bg-surface-2`, `text-text-muted`), which switch with the theme. Never read the theme in JavaScript | [18](../../../docs/18-design-workflow.md#the-generated-theme) |
 | Three inputs | Every interactive element works with a pointer, a keyboard and a controller: it is registered with the navigation manager in `src/nav/`, has a visible focus ring, and has the controller size. Until `src/nav/` and controller mode exist, check pointer, keyboard and focus ring, and still build the controller size | [Components](../../../DESIGN.md#components), [14](../../../docs/14-i18n-and-accessibility.md#spatial-navigation) |
-| Colour | One primary action (gold) per view. No blur, only slight gradients between neighbouring surface tokens, no pure black surfaces, no red accent | [Do's and Don'ts](../../../DESIGN.md#dos-and-donts) |
+| Colour | One primary action (gold) per view. No blur, no pure black surfaces, no red accent. Only slight gradients between neighbouring surface tokens, artwork fading into `canvas`, the wash ending above the player controls, the cut edge of a row of cards and the skeleton shimmer. Text over artwork stands on the `wash` | [Do's and Don'ts](../../../DESIGN.md#dos-and-donts) |
 | Class order | The formatter fixes it (Prettier with the Tailwind class-order plugin). Never sort classes by hand | G45 |
 
 ## Accessibility
@@ -101,7 +101,7 @@ Keys, plurals and files belong to `i18n-strings`.
 
 | When | Pinned skill | What it does, and its caveat |
 |---|---|---|
-| Building or cleaning up a screen | `deslop-ui` | Keeps text and decoration down. It bans every gradient, but `DESIGN.md` allows the scrim and slight surface gradients. It prefers logos to brand names and bans `a · b` separators; the documents win on both |
+| Building or cleaning up a screen | `deslop-ui` | Keeps text and decoration down. It bans every gradient, but `DESIGN.md` allows artwork to fade into the page and slight surface gradients. It prefers logos to brand names; the documents win on both |
 | A component or screen works | `break-ui` | Hunts for what breaks: long text, empty and very large data, narrow windows, keyboard-only use. Its data switch lives in the gallery and the mock fixtures, never in a release build |
 | Motion was added or changed | `review-animations` | Ask for it by name; it does not load by itself. It suggests blur to hide a crossfade; `DESIGN.md` forbids blur and wins |
 | A component grows variants or slots | `vercel-composition-patterns` | Compound components instead of boolean props. Some of its examples use React Native components; only the patterns apply |

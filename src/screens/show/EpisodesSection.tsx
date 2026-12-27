@@ -267,7 +267,7 @@ function Question({ text, onAccept, onDismiss }: { text: string; onAccept: () =>
     <div
       ref={box}
       role="status"
-      className="sticky bottom-4 flex flex-wrap items-center gap-2 rounded-md bg-surface-4 p-3 shadow-raised light:border light:border-border"
+      className="sticky bottom-4 flex flex-wrap items-center gap-2 rounded-lg bg-surface-4 p-3 shadow-raised light:border light:border-border"
     >
       <p className="me-auto">{text}</p>
       <Button onClick={() => answer(onAccept)}>{t('offer.accept')}</Button>

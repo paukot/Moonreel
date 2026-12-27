@@ -34,7 +34,7 @@ export function SettingRow({
   return (
     <li
       className={cn(
-        'flex gap-x-4 gap-y-2 rounded-md bg-surface-2 p-4 light:border light:border-border',
+        'flex gap-x-4 gap-y-2 rounded-lg bg-surface-2 p-4 light:border light:border-border',
         stacked ? 'flex-col' : 'flex-wrap items-center',
       )}
     >

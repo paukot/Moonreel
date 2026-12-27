@@ -60,8 +60,8 @@ export function EnginePage() {
   }
   return (
     <Waiting on="computer">
-      <Skeleton className="h-48 w-full" />
-      <Skeleton className="h-32 w-full" />
+      <Skeleton className="h-48 w-full rounded-lg" />
+      <Skeleton className="h-32 w-full rounded-lg" />
     </Waiting>
   );
 }
@@ -81,7 +81,7 @@ function Section({ title, help, children }: { title: string; help?: string; chil
 
 function Card({ children }: { children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-4 rounded-md bg-surface-2 p-4 wrap-anywhere light:border light:border-border">
+    <div className="flex flex-col gap-4 rounded-lg bg-surface-2 p-4 wrap-anywhere light:border light:border-border">
       {children}
     </div>
   );
@@ -405,13 +405,13 @@ function Versions({ packs }: { packs: EnginePacks }) {
         ref={list}
         tabIndex={-1}
         aria-label={t('packs.heading')}
-        className="flex flex-col gap-2 rounded-md"
+        className="flex flex-col gap-2 rounded-lg"
         {...holding}
       >
         {packs.packs.map((pack) => (
           <li
             key={pack.id}
-            className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md bg-surface-2 p-4 light:border light:border-border"
+            className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-surface-2 p-4 light:border light:border-border"
           >
             <div className="min-w-60 flex-1 wrap-anywhere">
               <p className="flex flex-wrap items-center gap-2">

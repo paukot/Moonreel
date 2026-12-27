@@ -8,7 +8,7 @@ import { Tooltip } from './Tooltip';
 const variants = {
   ghost: 'text-text-secondary hover:bg-surface-3 hover:text-text data-disabled:text-text-disabled',
   /** A disc that can lie on video or art. */
-  'on-video': 'rounded-full bg-video/40 text-on-video/90 hover:bg-video/60',
+  'on-video': 'bg-video/40 text-on-video/90 hover:bg-video/60',
 };
 
 export type IconButtonProps = Omit<ComponentProps<typeof BaseButton>, 'className' | 'children'> & {
@@ -38,7 +38,7 @@ export function IconButton({
         focusableWhenDisabled={loading}
         aria-busy={loading || undefined}
         className={cn(
-          'inline-flex size-9 shrink-0 items-center justify-center rounded-md controller:size-12',
+          'inline-flex size-9 shrink-0 items-center justify-center rounded-full controller:size-12',
           'data-disabled:pointer-events-none',
           variants[variant],
           className,

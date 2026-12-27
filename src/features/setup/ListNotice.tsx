@@ -33,7 +33,7 @@ export function ListNotice(props: { status: SetupStatus; hasPlayer: boolean; bus
   }
   if (list.state !== 'unavailable') return null;
   return (
-    <div role="alert" className="flex flex-col items-start gap-2 rounded-md bg-surface-2 p-4 wrap-anywhere">
+    <div role="alert" className="flex flex-col items-start gap-2 rounded-lg bg-surface-2 p-4 wrap-anywhere">
       {/* The one list serves the engine and the tools, and the host's words speak of the engine. */}
       <p>
         {list.error.code === 'updates.manifest_unreachable' ? t('tools.list.unreachable') : errorText(list.error).body}
