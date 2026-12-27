@@ -62,11 +62,11 @@ export function Slider(props: SliderProps) {
       className={cn('min-w-0', className)}
     >
       <BaseSlider.Control className="group flex h-9 w-full items-center px-1.5 controller:h-12">
-        <BaseSlider.Track className="relative h-1 w-full rounded-full bg-surface-3 group-hover:h-1.5">
+        <BaseSlider.Track className="relative h-1 w-full rounded-full bg-track group-hover:h-1.5">
           {buffered !== undefined && max > 0 && (
             <span
               aria-hidden="true"
-              className="absolute inset-y-0 start-0 rounded-full bg-text-muted/50"
+              className="absolute inset-y-0 start-0 rounded-full bg-text-muted"
               style={{ width: share(buffered) }}
             />
           )}

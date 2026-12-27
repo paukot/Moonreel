@@ -15,6 +15,7 @@ colors:
   border: "#263247"
   border-strong: "#3A4A66"
   control-border: "#5B6B88"
+  track: "#657695"
   text: "#E6EAF2"
   text-secondary: "#A7B1C4"
   text-muted: "#8B98AE"
@@ -43,6 +44,7 @@ colors:
     border: "#D5DAE3"
     border-strong: "#B8C0CE"
     control-border: "#7C8799"
+    track: "#848FA1"
     text: "#151A24"
     text-secondary: "#4A5568"
     text-muted: "#5E6A7E"
@@ -255,6 +257,8 @@ components:
     typography: "{typography.body}"
     rounded: "{rounded.md}"
     padding: 4px
+  slider:
+    backgroundColor: "{colors.track}"
   toast:
     backgroundColor: "{colors.surface-4}"
     textColor: "{colors.text}"
@@ -333,6 +337,7 @@ no copied layouts.
 | `border` | Hairlines between regions. Decorative only |
 | `border-strong` | Dividers that need to read as dividers. Still decorative |
 | `control-border` | The outline of inputs, checkboxes, switches: the boundary a person needs to see to use the control |
+| `track` | The unfilled part of a slider: how far it goes, seen on every surface a slider stands on |
 | `text` | Titles and body |
 | `text-secondary` | Facts lines, descriptions |
 | `text-muted` | Captions, timestamps, placeholders |
@@ -368,6 +373,7 @@ see-through token.
 | `info` / `success` / `warning` / `danger` on `surface-4` | 7.0 / 8.4 / 8.6 / 6.4 | AA or better |
 | `on-danger` on `danger` | 8.0 | AAA |
 | `control-border` on `canvas` / `surface-1` / `surface-2` | 3.5 / 3.3 / 3.2 | 3:1 for control boundaries |
+| `track` on `canvas` / `surface-2` / `surface-4` | 4.2 / 3.8 / 3.1 | 3:1 for the parts of a control |
 | `border` and `border-strong` on any surface | under 3 | Decorative only; never the sole boundary of a control |
 
 | Pair (light) | Ratio | Passes |
@@ -383,6 +389,7 @@ see-through token.
 | `info` / `success` / `warning` / `danger` on `surface-4` | 5.8 / 5.4 / 5.9 / 6.5 | AA |
 | `on-danger` on `danger` | 6.5 | AA |
 | `control-border` on `canvas` / `surface-1` / `surface-2` | 3.4 / 3.2 / 3.6 | 3:1 for control boundaries |
+| `track` on `canvas` / `surface-2` / `surface-4` | 3.0 / 3.3 / 3.3 | 3:1 for the parts of a control |
 | `border` and `border-strong` on any surface | under 3 | Decorative only; never the sole boundary of a control |
 
 `text-disabled` is exempt from contrast rules, so it may only ever label something that
@@ -532,7 +539,7 @@ keyboard and controller, the states listed, and a controller size.
 | Input, search field | one line, several lines | rest, hover, focus, invalid, disabled | 1 px `control-border`; focus adds the ring; invalid adds `danger` border, icon and message below. A `text-muted` hint may stand below. The search field lists what was searched before under it, as a menu does; Enter with nothing highlighted searches what was typed |
 | Select, menu | | open, item hover, item current, item disabled | Menus are `surface-4`, 4 px padding, items 36 px tall. An item may have a `text-secondary` line below that says why it is disabled; it stays readable and the item can still be reached by keyboard and controller |
 | Switch, checkbox, radio | | off, on, focus, disabled | On = `accent` fill with `on-accent` mark |
-| Slider | plain, seek bar | rest, hover, dragging, focus | Seek bar: 4 px track that grows to 6 px on hover; played `accent`, buffered `text-muted` at 50 %, segments `info` and 2 px taller than the track above and below, so that more than their hue tells them from what was played |
+| Slider | plain, seek bar | rest, hover, dragging, focus | 4 px track in `track`, so that its length is seen at any value. Seek bar: the track grows to 6 px on hover; played `accent`, buffered `text-muted`, segments `info` and 2 px taller than the track above and below, so that more than their hue tells them from what was played |
 | Tabs | underline (in-page), pill (status filters) | rest, hover, current, focus | Current underline is `accent`, 2 px |
 | Chip, badge | neutral, selected, status | | Status badges: icon plus word |
 | Poster card | default, large; with progress bar; with corner badge | rest, hover, focus, loading, missing art | Hover raises to `surface-3` and shows a play affordance; missing art shows the title on `surface-3` |
