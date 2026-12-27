@@ -7,7 +7,7 @@ an app release ([D11](17-decisions.md)).
 |---|---|---|---|---|
 | The app | Moonreel itself | Weeks to months | Tauri updater signature | On a click |
 | Engine packs | An ani-cli version plus its bridge | Whenever upstream changes; several times in some months | Signed manifest | Automatically (setting) |
-| Managed tools | yt-dlp, ffmpeg, mpv, the Windows shell runtime, curl-impersonate | Rarely | Checksums inside the signed manifest | On a click |
+| Managed tools | yt-dlp, ffmpeg, curl-impersonate | Rarely | Checksums inside the signed manifest | On a click |
 
 Plus one unsigned path the user must choose: [the escape hatch](#the-escape-hatch).
 
@@ -27,10 +27,7 @@ Only an installation uses Tauri's updater plugin.
   "changes": { "version": "1.2.0", "date": "2027-03-01", "intro": [], "sections": [{ "kind": "new", "points": ["…"] }] },
   "pub_date": "2027-03-01T12:00:00Z",
   "platforms": {
-    "linux-x86_64":   { "signature": "<.sig contents>", "url": "https://github.com/paukot/Moonreel/releases/download/v1.2.0/Moonreel_1.2.0_amd64.AppImage" },
-    "windows-x86_64": { "signature": "…", "url": "…/Moonreel_1.2.0_x64-setup.exe" },
-    "darwin-aarch64": { "signature": "…", "url": "…/Moonreel.app.tar.gz" },
-    "darwin-x86_64":  { "signature": "…", "url": "…/Moonreel.app.tar.gz" }
+    "linux-x86_64":   { "signature": "<.sig contents>", "url": "https://github.com/paukot/Moonreel/releases/download/v1.2.0/Moonreel_1.2.0_amd64.AppImage" }
   }
 }
 ```
@@ -114,8 +111,7 @@ looks for no new version: it asks nobody, shows no banner, and About says so. Wi
    unless that has to wait (3 above). A Quit during step 4 lets the file be written and is not
    followed by a start: the user wants the app gone.
 
-Until step 4 it can be cancelled. The Windows installer and the macOS app get their own way with
-their packages; until then they announce.
+Until step 4 it can be cancelled.
 
 **Release notes** shown in the app come from the `changes` field, which is the version's entry in
 the changelog as `scripts/changelog.mjs` reads it, in English. Translated notes are out of scope
@@ -191,10 +187,10 @@ newest, so that one place that stands still cannot hide a newer list from somebo
   ],
   "tools": {
     "yt-dlp": [
-      { "version": "2026.12.12", "os": "windows", "arch": "x86_64",
-        "urls": ["https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe"],
-        "sha256": "<hex>", "size": 18000000, "archive": "none",
-        "bin": [{ "name": "yt-dlp", "path": "yt-dlp.exe" }] }
+      { "version": "2026.12.12", "os": "linux", "arch": "x86_64",
+        "urls": ["https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_linux.zip"],
+        "sha256": "<hex>", "size": 18000000, "archive": "zip", "unpacked_size": 40000000,
+        "bin": [{ "name": "yt-dlp", "path": "yt-dlp_linux" }] }
     ],
     "ffmpeg": [
       { "version": "9.1-20261130", "os": "linux", "arch": "x86_64",
@@ -229,7 +225,7 @@ newest, so that one place that stands still cannot hide a newer list from somebo
 | `packs[].ani_cli.urls` | Upstream's own repository at a fixed commit ([G12](17-decisions.md)). The checksum pins the bytes. |
 | `packs[].bridge` | The first address is this repository at a commit, the others are mirrors. Absent for a pack that should run in fallback mode only. |
 | `packs[].mode_scope` | `links` or `all`: whether sub/dub changes search results and episode lists for this provider ([04](04-engine-ani-cli.md#the-engine-pack)). Copied into `pack.json`. |
-| `tools` | See [11](11-platforms-and-packaging.md#managed-installs). One entry for each tool, `os` and `arch`, named as Rust names them (`linux`, `windows`, `macos`; `x86_64`, `aarch64`). `archive` is `none`, `zip`, `tar.gz` or `tar.xz`. `7z` is kept for later: the app leaves such an entry out, and the builder refuses it. `version` is also a folder name. |
+| `tools` | See [11](11-platforms-and-packaging.md#managed-installs). One entry for each tool, `os` and `arch`, named as Rust names them. The builder takes `linux` and `x86_64` only; the app passes over an entry for anything else. `archive` is `none`, `zip`, `tar.gz` or `tar.xz`. `7z` is kept for later: the app leaves such an entry out, and the builder refuses it. `version` is also a folder name. |
 | `tools[].bin` | The programs in it: the name each is known by and its path. Paths are relative, with `/` and without `..`. |
 | `tools[].keep` | Beginnings of paths in the archive. Only what begins with one of them is written. Absent: everything. |
 | `tools[].unpacked_size` | Exactly the bytes that are written: the limit while unpacking, and what has to be free on the disk. Needed for every archive. |
@@ -569,7 +565,9 @@ release gets a new version.
    `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Neither is a secret of the repository, where every
    workflow could read it.
 3. A ruleset by which only the maintainer creates, moves or deletes tags `v*`: the workflow that runs is
-   the one in the tagged commit.
+   the one in the tagged commit. A ruleset of `main` that requires checks names the jobs of
+   `.github/workflows/ci.yml`: `lint`, `generated`, `supply-chain`, `rust` and `frontend`. Until 2026-12-27
+   `rust` ran once per system, as `rust (ubuntu-24.04)` and so on: those names never report again.
 4. The branch `release-channels` with any one file. The job makes `beta.json` in it.
 5. The two manifest keys ([the builder's README](../engine/manifest/README.md)).
 
