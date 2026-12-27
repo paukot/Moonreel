@@ -38,6 +38,7 @@ const COMMANDS: &[&str] = &[
     "player_play",
     "player_state",
     "progress_set",
+    "settings_choose_path",
     "settings_get_all",
     "settings_reset",
     "settings_set",

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import type { Page } from '../bindings/Page';
 import type { Settings } from '../bindings/Settings';
 
 /** Every setting at its default (docs/09-settings.md). */
@@ -84,3 +85,19 @@ export const settingsFixture: Settings = {
   'storage.image_cache_mb': 500,
   'advanced.log_level': 'info',
 };
+
+/** The page of the settings screen that a key is on, as the host has it (docs/09). */
+function pageOf(key: keyof Settings): string {
+  const [prefix] = key.split('.');
+  if (key.startsWith('playback.embedded_')) return 'players';
+  if (prefix === 'ui' || prefix === 'search') return 'general';
+  return prefix ?? '';
+}
+
+/** As `settings_reset`: one page, or all of them, without what only the host changes. */
+export function resetPage(settings: Settings, page?: Page): Settings {
+  const keys = (Object.keys(settings) as (keyof Settings)[]).filter(
+    (key) => (!page || pageOf(key) === page) && key !== 'playback.embedded_disabled_reason',
+  );
+  return { ...settings, ...Object.fromEntries(keys.map((key) => [key, settingsFixture[key]])) };
+}

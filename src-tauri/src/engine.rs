@@ -195,4 +195,4 @@ pub fn forward_events(app: &AppHandle, engine: &EngineService) {
 
 #[cfg(test)]
 #[path = "engine_test.rs"]
-mod engine_test;
+pub(crate) mod engine_test;

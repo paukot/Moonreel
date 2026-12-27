@@ -27,6 +27,7 @@ import {
 import { engineStatusFixture, searchFixture } from './engine';
 import { anicliFixture, libraryEntry } from './library';
 import type { PlayerScene } from './player';
+import { backendsFixture } from './player';
 import { settingsFixture } from './settings';
 
 interface Scenario {
@@ -346,6 +347,18 @@ export const scenarios = {
   countdown: { player: { nearEnd: true } },
   'stream-error': { player: { fails: error('player.stream_failed', undefined, true) } },
   'no-player': {
+    answers: {
+      player_list_backends: () =>
+        backendsFixture.map((one) => ({
+          ...one,
+          available: false,
+          path: null,
+          version: null,
+          reason: 'not_installed',
+          control: false,
+          used: false,
+        })),
+    },
     player: {
       fails: error('player.no_backend', {
         reason: 'not_installed',

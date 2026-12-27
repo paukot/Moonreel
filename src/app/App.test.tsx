@@ -209,6 +209,7 @@ it('gives the host its texts once the language is known', async () => {
     'host.dialog.import': 'Import library',
     'host.dialog.library_file': 'Moonreel library',
     'host.dialog.all_files': 'All files',
+    'host.dialog.program': 'Choose the player program',
     'host.media.episode': expect.stringContaining('{{episode}}') as string,
     'host.mpv.skip_intro': expect.stringContaining('{{key}}') as string,
     'host.mpv.skip_outro': expect.stringContaining('{{key}}') as string,

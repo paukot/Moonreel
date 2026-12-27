@@ -341,7 +341,7 @@ types.
 | `app_quit()` | End the app, and with it a session that would outlive the window | 02 |
 | `app_reset(scope)` | Clear caches, reset settings or delete all data | 07 |
 | `settings_get_all()` / `settings_set(key, value)` / `settings_reset(page?)` | Read, write and reset settings | 09 |
-| `settings_choose_path(key)` | Opens the OS folder or file dialog in Rust for a path setting (download folder, temp folder, player paths) and stores the result; returns the new value or `null` if cancelled | 09 |
+| `settings_choose_path(key)` | Opens the OS folder or file dialog in Rust for a path setting (download folder, temp folder, player paths) and stores the result; returns the new value or `null` if cancelled. A program that does not answer as that player is `app.setting_invalid` | 09 |
 | `setup_status()` / `setup_install(tool)` / `setup_choose_path(tool)` / `setup_remove(tool)` | First-run and tools page. `setup_choose_path` opens the OS file dialog in Rust, checks the chosen program and stores it | 11 |
 | `engine_status()` | `EngineStatus`: pack, mode, mode scope, runtime paths, user agent; empty without a pack. Also part of `app_bootstrap` | 04 |
 | `engine_search(query, opts)` | Search the source. A result without an AniList ID carries a `local_id` | 04 |

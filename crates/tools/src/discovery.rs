@@ -155,7 +155,9 @@ impl Discovery {
     pub async fn find(&self, tool: Tool) -> ToolState {
         // Held during the check, so that two callers do not run it twice.
         let mut state = self.state.lock().await;
-        if let Some(known) = state.known.get(&tool) {
+        // A program that was found and has since gone is looked for again.
+        let still_there = |known: &&ToolState| known.path().is_none_or(|path| path.is_file());
+        if let Some(known) = state.known.get(&tool).filter(still_there) {
             return known.clone();
         }
         let folder = tokio::fs::create_dir_all(&self.folder).await;
@@ -178,6 +180,31 @@ impl Discovery {
         }
     }
 
+    /// Whether the file at `path` can be `tool`: checked as discovery checks a path of the
+    /// settings, and nothing else is looked at.
+    pub async fn accepts(&self, tool: Tool, path: &std::path::Path) -> bool {
+        // A tool without a version check is not run here, so it has to be runnable at least.
+        if tool.check().is_none() && which::which(path).is_err() {
+            return false;
+        }
+        if let Err(error) = tokio::fs::create_dir_all(&self.folder).await {
+            tracing::warn!(%error, "the folder for version checks is missing");
+        }
+        matches!(
+            self.check(tool, path.to_owned(), Origin::User).await,
+            Some(ToolState::Found(_))
+        )
+    }
+
+    /// Whether `program` can be run as it is written: a file that can be executed, or the name
+    /// of one on the search path.
+    pub fn is_program(&self, program: &str) -> bool {
+        let path = std::path::Path::new(program);
+        // A relative path would be read from another folder by whatever starts it.
+        let is_whole = path.is_absolute() || path.components().count() == 1;
+        is_whole && which::which_in(path, Some(&self.search_path), &self.folder).is_ok()
+    }
+
     /// Forgets one answer, for a tool that may have been installed or replaced since.
     pub async fn forget(&self, tool: Tool) {
         self.state.lock().await.known.remove(&tool);
@@ -194,33 +221,41 @@ impl Discovery {
         let mut too_old = None;
         let user = user_path.map(|path| (path.clone(), Origin::User));
         for (path, origin) in user.into_iter().chain(self.on_path(tool)) {
-            let Some(check) = tool.check() else {
-                if origin == Origin::System || path.is_file() {
-                    return ToolState::Found(Found {
-                        path,
-                        origin,
-                        version: None,
-                    });
+            match self.check(tool, path, origin).await {
+                Some(found @ ToolState::Found(_)) => return found,
+                Some(old) => {
+                    too_old.get_or_insert(old);
                 }
-                continue;
-            };
-            let Some(version) = self.version_of(tool, &path).await else {
-                continue;
-            };
-            let found = Found {
-                path,
-                origin,
-                version,
-            };
-            match (check.minimum, version) {
-                (Some(minimum), Some(version)) if version < minimum => {
-                    too_old.get_or_insert(ToolState::TooOld { found, minimum });
-                }
-                // A development build may name a commit instead of a number.
-                _ => return ToolState::Found(found),
+                None => {}
             }
         }
         too_old.unwrap_or(ToolState::Missing)
+    }
+
+    /// What the file at `path` is. None when it does not work.
+    async fn check(&self, tool: Tool, path: PathBuf, origin: Origin) -> Option<ToolState> {
+        let Some(check) = tool.check() else {
+            let is_there = origin == Origin::System || path.is_file();
+            let found = Found {
+                path,
+                origin,
+                version: None,
+            };
+            return is_there.then_some(ToolState::Found(found));
+        };
+        let version = self.version_of(tool, &path).await?;
+        let found = Found {
+            path,
+            origin,
+            version,
+        };
+        Some(match (check.minimum, version) {
+            (Some(minimum), Some(version)) if version < minimum => {
+                ToolState::TooOld { found, minimum }
+            }
+            // A development build may name a commit instead of a number.
+            _ => ToolState::Found(found),
+        })
     }
 
     fn on_path(&self, tool: Tool) -> impl Iterator<Item = (PathBuf, Origin)> {

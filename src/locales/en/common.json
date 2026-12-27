@@ -19,7 +19,8 @@
       "export": "Export library",
       "import": "Import library",
       "library_file": "Moonreel library",
-      "all_files": "All files"
+      "all_files": "All files",
+      "program": "Choose the player program"
     }
   },
   "retry": "Retry",

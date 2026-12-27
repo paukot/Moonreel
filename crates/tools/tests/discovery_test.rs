@@ -213,3 +213,41 @@ async fn syncplay_is_found_without_being_run_and_vlc_is_asked() {
     };
     assert_eq!(found.version, Some(Version(3, 0, 24)));
 }
+
+#[tokio::test]
+async fn a_chosen_file_is_accepted_only_where_it_works_as_that_program() {
+    let root = TempDir::new().unwrap();
+    let own = root.path().join("own");
+    let mpv = program(&own, "mpv", "echo mpv 0.38.0");
+    let old = program(&own, "old-mpv", "echo mpv 0.30.0");
+    let broken = program(&own, "broken", "exit 1");
+    let syncplay = program(&own, "syncplay", "exit 1");
+    let text = own.join("notes.txt");
+    fs::write(&text, "no program").unwrap();
+    // A working mpv on the search path does not speak for the chosen file.
+    program(&root.path().join("bin"), "mpv", "echo mpv 0.40.0");
+    let discovery = discovery(&root, &["bin"], &[]);
+
+    assert!(discovery.accepts(Tool::Mpv, &mpv).await);
+    for refused in [&old, &broken, &text, &own, &own.join("gone")] {
+        assert!(!discovery.accepts(Tool::Mpv, refused).await, "{refused:?}");
+    }
+    assert!(discovery.accepts(Tool::Syncplay, &syncplay).await);
+    assert!(!discovery.accepts(Tool::Syncplay, &text).await);
+    assert!(!discovery.accepts(Tool::Syncplay, &own).await);
+}
+
+#[tokio::test]
+async fn a_program_is_a_whole_path_to_one_or_a_name_on_the_search_path() {
+    let root = TempDir::new().unwrap();
+    let player = program(&root.path().join("bin"), "player", "exit 0");
+    let text = root.path().join("bin/notes");
+    fs::write(&text, "no program").unwrap();
+    let discovery = discovery(&root, &["bin"], &[]);
+
+    assert!(discovery.is_program("player"));
+    assert!(discovery.is_program(player.to_str().unwrap()));
+    for refused in ["notes", "bin/player", "./player", "nothing", ""] {
+        assert!(!discovery.is_program(refused), "{refused}");
+    }
+}

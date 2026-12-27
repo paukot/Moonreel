@@ -246,6 +246,215 @@ async fn good_values_at_the_limits_are_taken() {
     }
 }
 
+/// What a key takes, and what it refuses.
+type Cases = (Vec<Value>, Vec<Value>);
+
+/// Every key the settings screen writes so far: what it takes, and what it refuses.
+#[tokio::test]
+async fn each_key_of_the_screen_takes_its_values_and_refuses_others() {
+    let fixture = Fixture::new().await;
+    let choice = |texts: &[&str]| texts.iter().map(|text| json!(text)).collect::<Vec<_>>();
+    let switch = || {
+        (
+            vec![json!(true), json!(false)],
+            vec![json!(1), json!("on"), json!(null)],
+        )
+    };
+    let key_name = || {
+        (
+            choice(&[
+                "TAB",
+                "n",
+                "N",
+                "+",
+                "Ctrl++",
+                "Shift+n",
+                "ctrl+alt+PGDWN",
+                "esc",
+                "F12",
+                "KP_ENTER",
+                "MBTN_RIGHT",
+                "XF86_NEXT",
+            ]),
+            choice(&[
+                "", "a quit", "TABB", "Ctrl+", "Hyper+n", "ab", "F25", "UNMAPPED",
+            ]),
+        )
+    };
+    let mut table: Vec<(&str, Cases)> = vec![
+        (
+            "ui.language",
+            (
+                choice(&["system", "en", "pt-BR"]),
+                vec![json!("en_US"), json!(""), json!(1)],
+            ),
+        ),
+        (
+            "ui.theme",
+            (
+                choice(&["dark", "light", "system"]),
+                vec![json!("blue"), json!(null)],
+            ),
+        ),
+        (
+            "ui.title_language",
+            (
+                choice(&["english", "romaji", "native"]),
+                choice(&["kanji", ""]),
+            ),
+        ),
+        (
+            "ui.text_scale",
+            (
+                vec![json!(90), json!(100), json!(150)],
+                vec![json!(80), json!(95), json!(160), json!(-10), json!("100")],
+            ),
+        ),
+        (
+            "ui.reduce_motion",
+            (choice(&["system", "on", "off"]), choice(&["auto"])),
+        ),
+        (
+            "ui.start_screen",
+            (
+                choice(&["home", "watchlist", "downloads"]),
+                choice(&["search"]),
+            ),
+        ),
+        ("search.exact", switch()),
+        ("search.remember", switch()),
+        (
+            "playback.default_backend",
+            (
+                choice(&["embedded", "mpv", "iina", "vlc", "syncplay", "custom"]),
+                choice(&["mplayer"]),
+            ),
+        ),
+        ("playback.mode", (choice(&["sub", "dub"]), choice(&["raw"]))),
+        (
+            "playback.quality",
+            (
+                choice(&["best", "worst", "1080", "720", "480", "360"]),
+                vec![json!("144"), json!(1080)],
+            ),
+        ),
+        (
+            "playback.resume",
+            (choice(&["ask", "always", "never"]), choice(&["sometimes"])),
+        ),
+        (
+            "playback.watched_threshold",
+            (
+                vec![json!(50), json!(95)],
+                vec![json!(49), json!(96), json!(85.5), json!("85")],
+            ),
+        ),
+        ("playback.auto_next", switch()),
+        (
+            "playback.auto_next_seconds",
+            (vec![json!(0), json!(30)], vec![json!(31), json!(-1)]),
+        ),
+        ("playback.auto_skip_intro", switch()),
+        ("playback.auto_skip_outro", switch()),
+        ("playback.auto_skip_recap", switch()),
+        ("playback.skip_times", switch()),
+        ("playback.subtitles", switch()),
+        (
+            "playback.subtitle_scale",
+            (
+                vec![json!(0.5), json!(1.25), json!(2)],
+                vec![json!(0.4), json!(2.1), json!("1")],
+            ),
+        ),
+        (
+            "playback.volume",
+            (
+                vec![json!(0), json!(100)],
+                vec![json!(101), json!(-1), json!(50.5)],
+            ),
+        ),
+        (
+            "playback.speed",
+            (
+                vec![json!(0.5), json!(1.25), json!(2)],
+                vec![json!(0.4), json!(2.5)],
+            ),
+        ),
+        ("playback.remember_speed", switch()),
+        ("players.mpv_flatpak", switch()),
+        (
+            "players.mpv_extra_args",
+            (
+                vec![
+                    json!([]),
+                    json!(["--fs"]),
+                    json!(["-fs", "--volume=50", "--title=a b"]),
+                ],
+                vec![
+                    json!("--fs"),
+                    json!(["video.mkv"]),
+                    json!(["--"]),
+                    json!(["--{"]),
+                    json!(["-"]),
+                    json!(["--fs", "50"]),
+                    json!(["--a\0b"]),
+                    json!([1]),
+                ],
+            ),
+        ),
+        (
+            "players.custom_name",
+            (choice(&["Custom", "My player"]), choice(&["", "   "])),
+        ),
+        (
+            "players.custom_command",
+            (
+                vec![
+                    json!([]),
+                    json!(["player"]),
+                    json!(["player", "--", "{url}", ""]),
+                ],
+                vec![
+                    json!("player"),
+                    json!([""]),
+                    json!(["", "{url}"]),
+                    json!(["a\0b"]),
+                ],
+            ),
+        ),
+        ("library.auto_add", switch()),
+        ("library.auto_complete", switch()),
+        ("library.anicli_writeback", switch()),
+        (
+            "library.continue_days",
+            (
+                vec![json!(30), json!(365)],
+                vec![json!(29), json!(366), json!(-30)],
+            ),
+        ),
+    ];
+    for key in [
+        "players.mpv_key_skip",
+        "players.mpv_key_next",
+        "players.mpv_key_cancel_next",
+    ] {
+        table.push((key, key_name()));
+    }
+
+    for (key, (taken, refused)) in table {
+        for value in refused {
+            let before = fixture.store.current();
+            let set = fixture.store.set_from_page(key, &value).await;
+            assert!(set.is_err(), "{key} takes {value}");
+            assert_eq!(fixture.store.current(), before, "{key} = {value}");
+        }
+        for value in taken {
+            let set = fixture.store.set_from_page(key, &value).await;
+            assert!(set.is_ok(), "{key} = {value}: {set:?}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_refusal_never_repeats_the_value() {
     let fixture = Fixture::new().await;
@@ -307,6 +516,7 @@ async fn a_reset_reaches_its_page_only_and_never_internal_or_unknown_rows() {
     for (key, value) in [
         ("ui.theme", json!("light")),
         ("playback.volume", json!(30)),
+        ("playback.embedded_disabled_reason", json!("crashed")),
         ("engine.manifest_sequence", json!(7)),
     ] {
         store.set(key, &value).await.unwrap();
@@ -320,14 +530,32 @@ async fn a_reset_reaches_its_page_only_and_never_internal_or_unknown_rows() {
     assert_eq!(store.current().volume, 30);
     assert_eq!(
         stored(fixture.rows().await),
-        ["engine.manifest_sequence", "future.key", "playback.volume"]
+        [
+            "engine.manifest_sequence",
+            "future.key",
+            "playback.embedded_disabled_reason",
+            "playback.volume"
+        ]
+    );
+
+    // The page it is on can be reset; what only the host writes stays.
+    store.reset(Some(Page::Players)).await.unwrap();
+    assert_eq!(
+        store.current().embedded_disabled_reason.as_deref(),
+        Some("crashed")
     );
 
     store.reset(None).await.unwrap();
-    assert_eq!(*store.current(), Settings::defaults(&defaults()));
+    let mut expected = Settings::defaults(&defaults());
+    expected.embedded_disabled_reason = Some("crashed".into());
+    assert_eq!(*store.current(), expected);
     assert_eq!(store.internal().manifest_sequence, 7);
     assert_eq!(
         stored(fixture.rows().await),
-        ["engine.manifest_sequence", "future.key"]
+        [
+            "engine.manifest_sequence",
+            "future.key",
+            "playback.embedded_disabled_reason"
+        ]
     );
 }

@@ -140,6 +140,12 @@ Notes for the builder:
   intended: the first `text-` is the utility, the rest is the token.
 - The root element carries `data-theme`, `data-input` and `data-motion`. Components never
   read the theme in JavaScript.
+- The first paint already has the stored look. Before it creates the window, the host sets
+  its background to the canvas of the theme and adds an initialisation script that puts
+  theme, motion and text size on the root element. The page holds no inline script, which
+  its content security policy would refuse; the host's script is run by the web view and was
+  seen to run before the page's own in a built app on Linux. Under `system` the script and
+  the page follow the system; the window's background behind them is the dark canvas.
 - Tailwind scans `src/` alone for class names, so that the documents add none to the build.
 - Component tokens (`components.*` in the front matter) are not exported as utilities.
   They are the specification that `src/components/ui/` is checked against in review.

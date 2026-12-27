@@ -4,16 +4,18 @@
 import { emit } from '@tauri-apps/api/event';
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import type { Bootstrap } from '../bindings/Bootstrap';
+import type { Page } from '../bindings/Page';
 import type { ResultGuess } from '../bindings/ResultGuess';
+import type { Settings } from '../bindings/Settings';
 import type { SourceShow } from '../bindings/SourceShow';
 import type { WantedShow } from '../bindings/WantedShow';
 import type { CommandName } from '../commands.generated';
 import { matchFixture, metadataFixture } from './catalog';
 import { engineStatusFixture, episodesFixture, searchFixture, selfTestFixture } from './engine';
 import { libraryMock } from './library';
-import { playerMock, type PlayerScene } from './player';
+import { backendsFixture, playerMock, type PlayerScene } from './player';
 import poster from './poster.svg';
-import { settingsFixture } from './settings';
+import { resetPage, settingsFixture } from './settings';
 
 /** The commands of the window that src/api/window.ts uses. */
 type WindowCommand = `plugin:window|${'show' | 'is_fullscreen' | 'set_fullscreen'}`;
@@ -59,10 +61,20 @@ export function installMocks(
     engine_status: () => engineStatusFixture,
     ...libraryMock(() => settings),
     ...playerMock(player),
+    // A program that was chosen is what is found.
+    player_list_backends: () =>
+      backendsFixture.map((one) => {
+        const chosen = settings[`players.${one.backend}_path` as keyof Settings];
+        return typeof chosen === 'string' && chosen ? { ...one, path: chosen, available: true } : one;
+      }),
     settings_get_all: () => settings,
-    // Which keys a page holds is known to the host only, so this resets all of them.
-    settings_reset: () => {
-      settings = settingsFixture;
+    settings_choose_path: ({ key }) => {
+      const chosen = `/opt/players/${String(key).replace(/^players\.|_path$/g, '')}`;
+      settings = { ...settings, [String(key)]: chosen };
+      return chosen;
+    },
+    settings_reset: ({ page }) => {
+      settings = resetPage(settings, page as Page | undefined);
       return null;
     },
     settings_set: ({ key, value }) => {

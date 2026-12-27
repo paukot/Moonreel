@@ -115,8 +115,8 @@ impl SettingsStore {
         Ok(())
     }
 
-    /// Puts one page, or every page, back to the defaults. Internal keys and rows of other
-    /// versions stay.
+    /// Puts one page, or every page, back to the defaults. Internal keys, what only the host
+    /// changes and rows of other versions stay.
     pub async fn reset(&self, page: Option<Page>) -> Result<(), StorageError> {
         let _changing = self.changing.lock().await;
         let mut values = self.values();
@@ -125,7 +125,7 @@ impl SettingsStore {
 
         let mut transaction = self.database.writer()?.begin().await?;
         for info in Settings::KEYS {
-            if page.is_some() && info.page != page {
+            if info.access == Access::Host || page.is_some() && info.page != page {
                 continue;
             }
             sqlx::query("DELETE FROM settings WHERE key = ?")
