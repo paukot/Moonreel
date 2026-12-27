@@ -457,11 +457,29 @@ it('asks whether an episode was watched where the player does not say', async ()
   expect(bar().textContent).toContain('Mark Episode 2 as watched?');
   // Stop had the focus. A second press of the same key must not answer.
   expect(document.activeElement?.textContent).toBe('Mark Episode 2 as watched?');
+  // Read from where the focus is, so not said a second time.
+  expect(within(bar()).getByRole('status').textContent).toBe('');
   await expectAccessible();
   await user.click(press('Yes'));
   await user.click(press('No'));
 
   expect(sent()).toEqual([{ answer_watched: true }, { answer_watched: false }]);
+});
+
+it('says the question where the focus does not go to it', async () => {
+  await open();
+  const launched = { backend: 'vlc', capabilities: { ...playingFixture.capabilities, control: false } } as const;
+  await tell(launched);
+  const region = await screen.findByRole('region', { name: 'Now playing' });
+  const said = within(region).getByRole('status');
+  expect(said.textContent).toBe('');
+
+  // The player was closed by itself, with the focus elsewhere.
+  await tell({ ...launched, state: 'ended', asks_if_watched: true });
+
+  expect(said.isConnected).toBe(true);
+  expect(said.textContent).toBe('Mark Episode 2 as watched?');
+  await expectAccessible();
 });
 
 it('says which range is being played', async () => {

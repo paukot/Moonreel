@@ -2,7 +2,7 @@
 // The whole interface of an external player (docs/02, External playback). It draws a session
 // and says what was asked for; whoever owns the session does it.
 import { CircleAlert, Ellipsis, Pause, Play, SkipBack, SkipForward, Square, Volume2, VolumeX, X } from 'lucide-react';
-import { useRef, type KeyboardEvent, type MouseEvent } from 'react';
+import { useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Backend } from '../api/bindings/Backend';
@@ -79,6 +79,17 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
   const section = useRef<HTMLElement>(null);
   // Controls come and go with the session. The focus one of them takes along stays in the bar.
   const holding = useFocusAfter(() => section.current?.querySelector<HTMLElement>('[data-takes-focus]'));
+  const said = useRef<HTMLParagraphElement>(null);
+  // A player that cannot be controlled, while it plays and while it is asked about.
+  const mayAsk = snapshot.asks_if_watched || (snapshot.state === 'playing' && !snapshot.capabilities.control);
+  const question = snapshot.asks_if_watched ? t('bar.mark_watched', { episode: snapshot.episode }) : '';
+  // After the hook above, which may take the focus to the question: then it is read from there,
+  // and is not said here too.
+  useLayoutEffect(() => {
+    if (!said.current) return;
+    const read = section.current?.querySelector('[data-takes-focus]') === document.activeElement;
+    said.current.textContent = read ? '' : question;
+  }, [question]);
 
   return (
     <section
@@ -130,6 +141,8 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
           <Stop {...props} />
         </>
       )}
+      {/* There before the question comes, or it would not be said. */}
+      {mayAsk && <p ref={said} role="status" className="sr-only" />}
     </section>
   );
 }
@@ -173,7 +186,7 @@ function Question(props: NowPlayingBarProps) {
   return (
     <>
       <Title {...props} />
-      <p role="status" className="min-w-0 flex-1 text-end">
+      <p className="min-w-0 flex-1 text-end">
         {/* Takes the focus of Stop, which was there before. Not Yes or No: a second press of the
             same key would answer a question that was not read. */}
         <span data-takes-focus="" tabIndex={-1} className="rounded-sm">
