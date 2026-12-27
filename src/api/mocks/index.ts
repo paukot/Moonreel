@@ -40,6 +40,15 @@ export function installMocks(
   let settings = settingsFixture;
   let fullscreen = false;
   const engine = engineMock(engineScene, () => settings);
+  const setup = setupMock(
+    setupScene,
+    () => settings,
+    (key, value) => {
+      settings = { ...settings, [key]: value };
+    },
+    // Also that of a scenario.
+    () => (all.downloads_list({}) as DownloadList).queue,
+  );
   const host = {
     app_bootstrap: (): Bootstrap => ({
       version: '0.0.0-mock',
@@ -47,6 +56,7 @@ export function installMocks(
       engine: engine.status(),
       banner: engine.banner(),
       messages: engineScene.messages ?? [],
+      setup: setup.record(),
     }),
     app_log: ({ level, message }) => {
       console.info(`app_log ${String(level)}: ${String(message)}`);
@@ -75,15 +85,7 @@ export function installMocks(
     ...downloadsMock(),
     ...libraryMock(() => settings),
     ...playerMock(player),
-    ...setupMock(
-      setupScene,
-      () => settings,
-      (key, value) => {
-        settings = { ...settings, [key]: value };
-      },
-      // Also that of a scenario.
-      () => (all.downloads_list({}) as DownloadList).queue,
-    ),
+    ...setup.commands,
     // A program that was chosen is what is found.
     player_list_backends: () =>
       backendsFixture.map((one) => {

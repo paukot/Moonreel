@@ -71,6 +71,7 @@ mod e2e {
 
     use crate::commands::app::bootstrap;
     use crate::commands::engine::{accept_untested, check_updates, fetch_untested, packs, search};
+    use crate::commands::setup;
     use crate::engine::engine_test::{Host, fake_pack, fake_pack_of, scripts};
     use crate::overrides::Overrides;
     use crate::updates::begin;
@@ -150,6 +151,17 @@ mod e2e {
 
         block_on(store.set_from_page("engine.auto_update", &json!(true))).unwrap();
         block_on(state.apply_settings());
+        block_on(setup::accept_notice(&state)).unwrap();
+        assert!(
+            requests.try_recv().is_err(),
+            "nothing is downloaded before the setup is finished"
+        );
+        assert!(
+            state.engine_status().last_use.is_none(),
+            "the source is not asked"
+        );
+
+        block_on(setup::finish(&state, false)).unwrap();
         let file = block_on(requests.recv()).unwrap();
         assert_eq!(file, format!("/{NEW}/ani-cli"));
 
@@ -209,6 +221,7 @@ mod e2e {
             manifest_key: Some(keys.line(SignedBy::Current)),
             ..host.overrides(Some(broken))
         });
+        block_on(setup::finish(&state, false)).unwrap();
         let mut changes = told.unwrap().updates;
         let first = state.engine_status().pack;
         let find = |query: &str| {
@@ -304,6 +317,7 @@ mod e2e {
             manifest_key: Some(keys.line(SignedBy::Current)),
             ..host.overrides(Some(works))
         });
+        block_on(setup::finish(&state, false)).unwrap();
         let first = state.engine_status().pack;
         block_on(check_updates(&state)).unwrap();
         let known = block_on(packs(&state)).unwrap().packs;

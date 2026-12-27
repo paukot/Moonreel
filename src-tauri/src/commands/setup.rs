@@ -3,15 +3,67 @@
 use std::path::Path;
 
 use moonreel_common::error::CommandError;
+use moonreel_common::time::unix_now;
 use moonreel_tools::managed::ManagedTool;
 use moonreel_tools::setup::{SetupError, SetupStatus, SetupTool};
+use serde::Serialize;
 use serde_json::json;
 use tauri::{State, WebviewWindow};
+use ts_rs::TS;
 
 use crate::commands::settings::store_program;
 use crate::dialog;
 use crate::error::guarded;
 use crate::state::AppState;
+
+/// What the first run has recorded.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct SetupRecord {
+    /// The first-run setup is over.
+    pub completed: bool,
+    pub notice_accepted: bool,
+    /// The history of ani-cli has been offered once.
+    pub anicli_import_offered: bool,
+}
+
+/// Data that cannot be read has nothing recorded, and `storage_error` says why.
+pub(crate) fn record(state: &AppState) -> SetupRecord {
+    let Ok(store) = state.settings_store() else {
+        return SetupRecord::default();
+    };
+    let kept = store.internal();
+    SetupRecord {
+        completed: kept.setup_completed,
+        notice_accepted: kept.notice_accepted_at.is_some(),
+        anicli_import_offered: kept.anicli_import_offered,
+    }
+}
+
+/// Keeps when the notice was accepted first.
+pub(crate) async fn accept_notice(state: &AppState) -> Result<SetupRecord, CommandError> {
+    let store = state.settings_store()?;
+    if store.internal().notice_accepted_at.is_none() {
+        let key = "setup.notice_accepted_at";
+        store.set(key, &json!(unix_now())).await?;
+    }
+    Ok(record(state))
+}
+
+pub(crate) async fn finish(
+    state: &AppState,
+    anicli_offered: bool,
+) -> Result<SetupRecord, CommandError> {
+    let store = state.settings_store()?;
+    if anicli_offered {
+        let key = "setup.anicli_import_offered";
+        store.set(key, &json!(true)).await?;
+    }
+    store.set("setup.completed", &json!(true)).await?;
+    // Packs of the engine may install by themselves from now on.
+    state.apply_settings().await;
+    Ok(record(state))
+}
 
 /// The setting with the path that was chosen for a tool.
 fn key_of(tool: SetupTool) -> Result<&'static str, SetupError> {
@@ -48,6 +100,21 @@ pub(crate) async fn clear_path(state: &AppState, tool: SetupTool) -> Result<(), 
 pub(crate) async fn remove(state: &AppState, tool: ManagedTool) -> Result<(), CommandError> {
     let queue = state.downloads()?.list().await?.queue;
     Ok(state.setup()?.remove(tool, queue.continues()).await?)
+}
+
+/// The notice about where the streams come from was accepted.
+#[tauri::command]
+pub async fn setup_accept_notice(state: State<'_, AppState>) -> Result<SetupRecord, CommandError> {
+    guarded(accept_notice(&state)).await
+}
+
+/// Ends the first-run setup. `anicli_offered`: the history of ani-cli was on a step of it.
+#[tauri::command]
+pub async fn setup_finish(
+    state: State<'_, AppState>,
+    anicli_offered: bool,
+) -> Result<SetupRecord, CommandError> {
+    guarded(finish(&state, anicli_offered)).await
 }
 
 /// Contacts nobody. `refresh`: looks for the programs again instead of telling what is known.

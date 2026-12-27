@@ -346,7 +346,10 @@ mod e2e {
             let numbers: Vec<_> = list.iter().map(|number| number.0.as_str()).collect();
             assert_eq!(numbers, ["1", "2", "3"]);
         }
+        let used = state.engine().unwrap().source_used();
         let report = serde_json::to_value(block_on(self_test(&state)).unwrap()).unwrap();
+        // It counts as the user's own use of the source.
+        assert!(used.has_changed().unwrap());
         assert_eq!(report["mode"], "bridge");
         let steps = report["steps"].as_array().unwrap();
         assert_eq!(steps.len(), 3);

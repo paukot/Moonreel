@@ -25,7 +25,12 @@ afterEach(async () => {
   delete document.documentElement.dataset.motion;
 });
 
-const bootstrap = (more: object = {}) => ({ version: '1.0.0', settings: settingsFixture, ...more });
+const bootstrap = (more: object = {}) => ({
+  version: '1.0.0',
+  settings: settingsFixture,
+  setup: { completed: true, notice_accepted: true, anicli_import_offered: true },
+  ...more,
+});
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
 const search = () => screen.getByRole('combobox', { name: 'Search' });
 

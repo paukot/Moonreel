@@ -4,6 +4,7 @@ import type { EngineStatus } from "./EngineStatus";
 import type { HealthBanner } from "./HealthBanner";
 import type { ProjectMessage } from "./ProjectMessage";
 import type { Settings } from "./Settings";
+import type { SetupRecord } from "./SetupRecord";
 
 /**
  * What the shell needs before it can draw anything.
@@ -20,7 +21,7 @@ banner: HealthBanner | null,
 /**
  * What the project has to say to this version of the app.
  */
-messages: Array<ProjectMessage>, 
+messages: Array<ProjectMessage>, setup: SetupRecord, 
 /**
  * Set when the data cannot be read, or can be read but not changed.
  */

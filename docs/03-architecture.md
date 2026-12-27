@@ -347,7 +347,7 @@ types.
 
 | Command | Purpose | Detail |
 |---|---|---|
-| `app_bootstrap()` | Everything the shell needs at start: settings, engine status, the health banner, the project's messages, setup state, tracker accounts, version | 02 |
+| `app_bootstrap()` | Everything the shell needs at start: settings, engine status, the health banner, the project's messages, what the first run has recorded, tracker accounts, version | 02 |
 | `app_close_answer(choice)` | What the user says to the question that closing the window raised: `keep`, `pause` or `cancel` | 02 |
 | `app_open_external(url)` | Open a page of AniList or MyAnimeList in the browser: `https` on those two hosts, and nothing else | 13 |
 | `app_export_diagnostics(options)` | Write a diagnostics bundle, return its path | 10 |
@@ -359,6 +359,7 @@ types.
 | `app_reset(scope)` | Clear caches, reset settings or delete all data | 07 |
 | `settings_get_all()` / `settings_set(key, value)` / `settings_reset(page?)` | Read, write and reset settings | 09 |
 | `settings_choose_path(key)` | Opens the OS folder or file dialog in Rust for a path setting (download folder, temp folder, player paths) and stores the result; returns the new value or `null` if cancelled. A program that does not answer as that player is `app.setting_invalid` | 09 |
+| `setup_accept_notice()` / `setup_finish(anicli_offered)` | The notice of the first run was accepted; the first run is over, and whether the history of ani-cli was offered in it. Both answer the `SetupRecord` of `app_bootstrap`. Only these write the `setup.*` keys | 02, 09 |
 | `setup_status(refresh?)` | First-run and tools page. How Moonreel was installed, whether the signed list is there, the package command, and each tool: the copy in use, the file chosen by hand, Moonreel's own copy, what could be downloaded or why nothing can, the installation that runs and how the last one failed. Contacts nobody. `refresh` looks for the programs again | 11 |
 | `setup_load_list()` | Gets the signed list, and nothing else. Never contacts the source | 11, 12 |
 | `setup_install(tool)` / `setup_cancel(tool)` | Begins an installation, or ends it. Both answer at once: the end is told by `moonreel://setup/progress` and `setup_status` | 11 |
@@ -367,7 +368,7 @@ types.
 | `engine_status()` | `EngineStatus`: pack, its ani-cli version and origin, mode and why it is limited, how its last use ended, mode scope, runtime paths, user agent; without a pack only the reason. Also part of `app_bootstrap` | 04 |
 | `engine_search(query, opts)` | Search the source. A result without an AniList ID carries a `local_id` | 04 |
 | `engine_episodes(show, mode, refresh?, by_user?)` | Episode list of a show named by `{ anilist }` or `{ local }`. `refresh` skips the kept list. `by_user`: the user opened or refreshed the list, so a new engine pack may be tested behind it ([12](12-updates.md#the-test-of-a-new-pack)) | 04 |
-| `engine_self_test()` | Run the health check: the pack that was tested, and each step with its duration and, if it failed, its `CommandError` | 04 |
+| `engine_self_test()` | Run the health check, which counts as the user's own use of the source: the pack that was tested, and each step with its duration and, if it failed, its `CommandError` | 04 |
 | `engine_packs()` | `EnginePacks`: the installed packs and those that can be installed, with their state, test, pin and use; which are being tested now; the last check and its error; the newest pack, unless it is in use; the newer app a newer pack needs | 12 |
 | `engine_check_updates()` / `engine_install_pack(id)` / `engine_use_pack(id \| null)` / `engine_remove_pack(id)` | Pack management. `engine_install_pack` takes the newest pack only, and takes a pin on another one away; `engine_use_pack` installs any listed one, pins it and uses it, and `null` unpins. Each answers `EnginePacks` | 12 |
 | `engine_fetch_untested()` / `engine_accept_untested(sha256)` / `engine_discard_untested()` | The escape hatch: fetch and check; then install, test and, if it passes, activate; or drop it, which also ends a fetch. Fetching answers what it is: unchecked with version, checksum and size, or a pack that is installed or listed already. Accepting answers the verdict and the step that stopped it, and tests a script again that was accepted before | 12 |

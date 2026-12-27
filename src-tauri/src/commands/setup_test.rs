@@ -14,7 +14,7 @@ use moonreel_tools::setup::{SetupTool, ToolOrigin, ToolPlace, ToolStatus};
 use serde_json::json;
 use tauri::async_runtime::block_on;
 
-use super::{clear_path, remove, use_path};
+use super::{SetupRecord, accept_notice, clear_path, finish, record, remove, use_path};
 use crate::engine::engine_test::Host;
 use crate::state::AppState;
 
@@ -275,4 +275,27 @@ fn a_tool_comes_from_the_server_of_the_test_and_is_used_until_it_is_removed() {
     let left = std::fs::read_dir(host.path("data/tools/yt-dlp")).unwrap();
     assert_eq!(left.count(), 0);
     block_on(state.close());
+}
+
+#[test]
+fn the_first_run_is_recorded_and_no_reset_forgets_it() {
+    let host = Host::new();
+    let state = host.start_with_services();
+    assert_eq!(record(&state), SetupRecord::default());
+
+    let accepted = block_on(accept_notice(&state)).unwrap();
+    assert!(accepted.notice_accepted && !accepted.completed);
+    let store = state.settings_store().unwrap();
+    let when = store.internal().notice_accepted_at;
+    block_on(accept_notice(&state)).unwrap();
+    assert_eq!(store.internal().notice_accepted_at, when);
+
+    let done = block_on(finish(&state, true)).unwrap();
+    assert!(done.completed && done.anicli_import_offered);
+
+    block_on(store.reset(None)).unwrap();
+    assert_eq!(record(&state), done);
+    // The page's own way of writing settings reaches none of it.
+    let refused = block_on(store.set_from_page("setup.completed", &json!(false)));
+    assert!(refused.is_err());
 }
