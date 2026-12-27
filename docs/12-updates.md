@@ -434,7 +434,7 @@ harm: it runs with the rights of the user, as `ani-cli` in a terminal does.
   script).
 - A signed pack replaces it automatically, even if `engine.auto_update` is off, when it has the
   same script or was released after the packs that were listed when the user accepted the
-  untested one. The untested pack is deleted, and a toast says so.
+  untested one, by [Use this version] or later by [Test again]. The untested pack is deleted, and a toast says so.
 - [Remove untested engine] on the engine page goes back to the best checked pack that is
   installed. It needs no connection: the pack that was active before is kept for this.
 - A script that the list withdraws is left at once, like a withdrawn pack.

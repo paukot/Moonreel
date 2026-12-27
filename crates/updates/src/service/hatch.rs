@@ -7,8 +7,8 @@ use moonreel_common::pack::{PackInfo, PackOrigin};
 use sha2::{Digest, Sha256};
 
 use super::{
-    Asked, CancellationToken, Duration, EntryState, Run, Tested, Updates, UpdatesError, UserAct,
-    Verdict, fetch_bounded, lock, or_default, row, unix_now,
+    Asked, CancellationToken, Duration, EntryState, PackRow, Run, Tested, Updates, UpdatesError,
+    UserAct, Verdict, fetch_bounded, lock, or_default, row, unix_now,
 };
 use crate::manifest::UNTESTED;
 use crate::script::{is_below, version_of};
@@ -192,14 +192,19 @@ impl Updates {
             origin: PackOrigin::Untested,
             installed_at: jiff::Timestamp::now().to_string(),
         };
+        self.packs.write(&info, held.script).await?;
+        // The row is the acceptance, so it comes last.
+        self.write_acceptance(&row(&info)).await?;
+        tracing::info!(pack = %id, "the user took an untested script");
+        Ok(id)
+    }
+
+    /// The user takes it now, past every pack that is listed now.
+    async fn write_acceptance(&self, pack: &PackRow) -> Result<(), UpdatesError> {
         let world = self.world(&Asked::Click, Run::default()).await;
         // Whatever can be used later is newer than nothing.
         let newest = world.candidate().map_or(0, |entry| entry.released_at);
-        self.packs.write(&info, held.script).await?;
-        // The row is the acceptance, so it comes last.
-        self.database.accept_pack(&row(&info), newest).await?;
-        tracing::info!(pack = %id, "the user took an untested script");
-        Ok(id)
+        Ok(self.database.accept_pack(pack, newest).await?)
     }
 
     async fn accepted_before(&self, sha256: &str) -> Result<String, UpdatesError> {
@@ -211,6 +216,8 @@ impl Updates {
             })
             .ok_or(UpdatesError::UntestedExpired)?;
         if self.packs.has(&row.pack.id, sha256).await {
+            // Chosen again, so what was released since the first time does not undo it.
+            self.write_acceptance(&row.pack).await?;
             return Ok(row.pack.id);
         }
         self.delete(&row.pack.id).await?;

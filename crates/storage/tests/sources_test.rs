@@ -279,6 +279,30 @@ async fn one_pack_is_active() {
 }
 
 #[tokio::test]
+async fn an_untested_pack_is_accepted_with_its_time_or_not_at_all() {
+    let fixture = Fixture::new().await;
+    let db = &fixture.database;
+    let new = pack("new", "untested");
+    let time = async || {
+        let packs = db.packs().await.unwrap();
+        packs.first().map(|stored| stored.accepted_after)
+    };
+    fixture
+        .run(
+            "CREATE TRIGGER stop BEFORE UPDATE OF accepted_after ON engine_packs
+             BEGIN SELECT RAISE(ABORT, 'full'); END",
+        )
+        .await;
+    db.accept_pack(&new, 100).await.unwrap_err();
+    assert_eq!(time().await, None);
+
+    fixture.run("DROP TRIGGER stop").await;
+    db.accept_pack(&new, 100).await.unwrap();
+    db.accept_pack(&new, 200).await.unwrap();
+    assert_eq!(time().await, Some(Some(200)));
+}
+
+#[tokio::test]
 async fn the_order_of_activation_holds_when_the_clock_does_not() {
     let fixture = Fixture::new().await;
     let db = &fixture.database;

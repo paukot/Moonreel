@@ -138,6 +138,27 @@ async fn a_script_that_does_not_pass_changes_nothing_and_can_be_tested_again() {
 }
 
 #[tokio::test]
+async fn one_that_is_tested_again_is_chosen_past_what_was_released_in_between() {
+    let world = World::new().await;
+    let script = world.found("4.99.0").await;
+    world.will(Verdict::Failed);
+    world.accept(&script).await.unwrap();
+    let between = world.entry(NEW, "2026-12-01T00:00:00Z");
+    world.publish_list(1, std::slice::from_ref(&between));
+    world.updates.check(Asked::Click).await.unwrap();
+    assert_eq!(world.active(), NEW);
+
+    world.accept(&script).await.unwrap();
+    world.updates.check(Asked::SourceInUse).await.unwrap();
+    assert_eq!(world.active(), id(&script));
+
+    let later = world.entry(NEWER, "2026-12-02T00:00:00Z");
+    world.publish_list(2, &[between, later]);
+    world.updates.check(Asked::Timer).await.unwrap();
+    assert_eq!(world.active(), NEWER);
+}
+
+#[tokio::test]
 async fn only_one_of_them_is_kept() {
     let world = World::new().await;
     world.taken("4.98.0").await;
