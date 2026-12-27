@@ -106,7 +106,7 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
         <>
           <Spinner />
           <Title {...props} />
-          <p role="status" className="min-w-0 flex-1 text-text-secondary">
+          <p role="status" className="min-w-0 grow basis-48 text-text-secondary">
             {/* Takes the focus from a control of the episode that is being left. Not the button
                 beside it: a second press of the same key would end the session. */}
             <span data-takes-focus="" tabIndex={-1} className="rounded-sm">
@@ -120,7 +120,7 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
       ) : snapshot.state === 'ended' && offer ? (
         <>
           <Title {...props} />
-          <p className="min-w-0 flex-1 text-end">{t('bar.next_in', { ...offer })}</p>
+          <p className="min-w-0 grow basis-48 text-end">{t('bar.next_in', { ...offer })}</p>
           {/* Not the gold one: the screen above has its own. */}
           <Button data-takes-focus="" {...ownPress(() => props.onCommand('next'))}>
             {t('bar.play_now')}
@@ -134,7 +134,7 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
       ) : (
         <>
           <Title {...props} />
-          <p className="min-w-0 flex-1 text-text-secondary">
+          <p className="min-w-0 grow basis-48 text-text-secondary">
             {/* A lost connection says why there are no controls. */}
             {snapshot.error ? errorText(snapshot.error).body : t('bar.playing_in', { player: props.playerName })}
           </p>
@@ -186,7 +186,7 @@ function Question(props: NowPlayingBarProps) {
   return (
     <>
       <Title {...props} />
-      <p className="min-w-0 flex-1 text-end">
+      <p className="min-w-0 grow basis-48 text-end">
         {/* Takes the focus of Stop, which was there before. Not Yes or No: a second press of the
             same key would answer a question that was not read. */}
         <span data-takes-focus="" tabIndex={-1} className="rounded-sm">
@@ -388,7 +388,7 @@ function Failed(props: NowPlayingBarProps) {
     <>
       <CircleAlert className="text-danger" />
       <Title {...props} />
-      <div role="alert" className="min-w-0 flex-1 wrap-anywhere">
+      <div role="alert" className="min-w-0 grow basis-64 wrap-anywhere">
         <p>{body}</p>
         {code && <p className="text-caption text-text-muted">{code}</p>}
         {snapshot.error.code === 'player.no_backend' &&
@@ -401,21 +401,23 @@ function Failed(props: NowPlayingBarProps) {
             advice && <p className="text-caption text-text-secondary">{advice}</p>
           ))}
       </div>
-      {onOtherMode && (
-        <Button onClick={onOtherMode.play}>{t(onOtherMode.mode === 'sub' ? 'bar.play_sub' : 'bar.play_dub')}</Button>
-      )}
-      {onSearchAgain && <Button onClick={onSearchAgain}>{t('bar.search_again')}</Button>}
-      {onRetry && <Button onClick={onRetry}>{t('common:retry')}</Button>}
-      {playWith && playWith.length > 0 && (
-        <Menu trigger={<Button>{t('play_with')}</Button>}>
-          {playWith.map(({ backend, name, play }) => (
-            <MenuItem key={backend} onClick={play}>
-              {name}
-            </MenuItem>
-          ))}
-        </Menu>
-      )}
-      <IconButton label={t('a11y:dismiss')} icon={<X />} onClick={() => onCommand('stop')} />
+      <div className="ms-auto flex flex-wrap items-center gap-3">
+        {onOtherMode && (
+          <Button onClick={onOtherMode.play}>{t(onOtherMode.mode === 'sub' ? 'bar.play_sub' : 'bar.play_dub')}</Button>
+        )}
+        {onSearchAgain && <Button onClick={onSearchAgain}>{t('bar.search_again')}</Button>}
+        {onRetry && <Button onClick={onRetry}>{t('common:retry')}</Button>}
+        {playWith && playWith.length > 0 && (
+          <Menu trigger={<Button>{t('play_with')}</Button>}>
+            {playWith.map(({ backend, name, play }) => (
+              <MenuItem key={backend} onClick={play}>
+                {name}
+              </MenuItem>
+            ))}
+          </Menu>
+        )}
+        <IconButton label={t('a11y:dismiss')} icon={<X />} onClick={() => onCommand('stop')} />
+      </div>
     </>
   );
 }
