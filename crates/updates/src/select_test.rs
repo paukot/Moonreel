@@ -353,6 +353,25 @@ fn the_table() {
             update(),
         ),
         (
+            "failed before, on a click, and the current one does not work",
+            World {
+                works: false,
+                asked: Asked::Click,
+                ..with_new(FAILED)
+            },
+            test(),
+        ),
+        (
+            "failed again, and the current one does not work",
+            World {
+                works: false,
+                asked: Asked::Click,
+                tested: true,
+                ..with_new(FAILED)
+            },
+            update(),
+        ),
+        (
             "failed before, on a click",
             World {
                 asked: Asked::Click,

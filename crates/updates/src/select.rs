@@ -235,8 +235,8 @@ impl World {
         let behind_the_user = self.asked == Asked::SourceInUse;
         match copy.test {
             Some(Verdict::Passed) => Step::Update(id),
-            Some(Verdict::Failed) if !self.works => Step::Update(id),
             Some(Verdict::Failed) if may_test && !behind_the_user => Step::Test(id),
+            Some(Verdict::Failed) if !self.works => Step::Update(id),
             Some(Verdict::Failed) => Step::Rest,
             _ if may_test && (!behind_the_user || copy.test_is_due) => Step::Test(id),
             // Nothing is lost, and nobody is asked.
