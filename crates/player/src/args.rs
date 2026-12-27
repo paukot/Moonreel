@@ -89,6 +89,8 @@ pub fn mpv_options(media: &Media) -> MpvOptions {
         ],
         load: if force_hls {
             vec![("demuxer-lavf-format", "hls")]
+        } else if media.is_file {
+            vec![("sub-auto", "no")]
         } else {
             Vec::new()
         },
@@ -148,6 +150,13 @@ pub fn vlc_command_line(media: &Media) -> Vec<Arg> {
     if media.start > 0.0 {
         args.push(format!("--start-time={}", media.start));
     }
+    if media.is_file {
+        args.push("--no-sub-autodetect-file".into());
+        // Not as an input slave: a path may hold a `#`.
+        args.extend(present(&media.subtitle_url).map(|path| format!("--sub-file={path}")));
+        args.push(media.url.clone());
+        return args.into_iter().map(Arg::plain).collect();
+    }
     args.push(media.url.clone());
     // VLC splits the value at `#`, and a server is never sent what follows one in an address.
     let slaves: Vec<_> = [&media.subtitle_url, &media.audio_url]
@@ -169,6 +178,9 @@ pub fn syncplay_command_line(media: &Media) -> Vec<Arg> {
     args.extend(origin.map(|origin| format!("--http-header-fields=Origin: {origin}")));
     if media.hls && media.subtitle_url.is_none() {
         args.push("--demuxer-lavf-format=hls".into());
+    }
+    if media.is_file {
+        args.push("--sub-auto=no".into());
     }
     args.extend(present(&media.audio_url).map(|url| format!("--audio-file={url}")));
     args.extend(present(&media.subtitle_url).map(|url| format!("--sub-file={url}")));

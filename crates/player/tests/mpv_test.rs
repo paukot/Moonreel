@@ -19,12 +19,13 @@ use moonreel_player::mpv::{Mpv, MpvParts, MpvSettings};
 use moonreel_player::port::{Media, PlayerPort, PortCommand, PortError, PortEvent, PortEvents};
 use moonreel_player::rules::is_the_end;
 use moonreel_player::segments::{BySort, SkipSegment};
-use moonreel_player::{NextOffer, Unavailable};
+use moonreel_player::{LocalFile, NextOffer, Unavailable};
 use moonreel_storage::SegmentKind;
 use moonreel_tools::discovery::{Discovery, Tool};
 use moonreel_tools::process::Processes;
+use serde_json::Value;
 use tempfile::TempDir;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 
 struct Setup {
@@ -143,6 +144,7 @@ fn media(what: &str) -> Media {
         show: "Big Show".into(),
         episode: "2".into(),
         url: format!("https://example.invalid/{what}"),
+        is_file: false,
         referer: Some("https://referer.invalid/".into()),
         origin: None,
         hls: true,
@@ -798,6 +800,60 @@ async fn a_real_mpv_takes_another_quality_whatever_the_user_has_set() {
         assert_eq!(sockets.len(), 1);
         assert!(sockets[0].to_str().unwrap().ends_with("-0.sock"));
         setup.mpv.quit().await;
+    }
+}
+
+/// Run by hand, like the one above.
+#[tokio::test]
+#[ignore = "needs mpv and ffmpeg"]
+async fn a_real_mpv_plays_a_downloaded_file_with_its_own_subtitles_only() {
+    let search_path = std::env::var_os("PATH").unwrap();
+    let setup = Setup::finding(HashMap::new(), search_path, "");
+    let extra_args = ["--no-config", "--vo=null", "--ao=null", "--sub-auto=fuzzy"];
+    setup.settings.lock().unwrap().extra_args = extra_args.map(String::from).to_vec();
+    let place = |name: &str| setup.folder.path().join(format!("It's 100% #a, {name}"));
+    let text = |path: PathBuf| path.to_str().unwrap().to_owned();
+    make_clip(&place("Episode 1.mp4"));
+    for number in ["1", "10"] {
+        let subtitles = "WEBVTT\n\n00:00.000 --> 00:30.000\nhere\n";
+        fs::write(place(&format!("Episode {number}.en.vtt")), subtitles).unwrap();
+    }
+    let sidecar = text(place("Episode 1.en.vtt"));
+    let mut file = LocalFile {
+        path: text(place("Episode 1.mp4")),
+        sidecar: Some(sidecar.clone()),
+        ..LocalFile::default()
+    };
+    let plays = |event: &PortEvent| matches!(event, PortEvent::Position(at) if *at > 0.0);
+    for expected in [vec![sidecar], vec![]] {
+        let media = Media::of_file("Show Episode 1".into(), &file);
+        let mut events = setup.mpv.load(media).await.unwrap();
+        Followed::default().until(&mut events, plays).await;
+        assert_eq!(subtitle_files(&setup).await, expected);
+        // Kept as the only file, although others lie beside it.
+        file.sidecar = None;
+    }
+    setup.mpv.quit().await;
+    setup.processes.shutdown().await;
+}
+
+/// The subtitle files that mpv has loaded, by its own word.
+async fn subtitle_files(setup: &Setup) -> Vec<String> {
+    let mut sockets = fs::read_dir(setup.folder.path().join("sockets")).unwrap();
+    let socket = sockets.next().unwrap().unwrap().path();
+    let stream = tokio::net::UnixStream::connect(socket).await.unwrap();
+    let (answers, mut asks) = stream.into_split();
+    let ask = "{\"command\":[\"get_property\",\"track-list\"],\"request_id\":77}\n";
+    asks.write_all(ask.as_bytes()).await.unwrap();
+    let mut lines = BufReader::new(answers).lines();
+    loop {
+        let line = lines.next_line().await.unwrap().unwrap();
+        let answer: Value = serde_json::from_str(&line).unwrap();
+        if answer["request_id"] == 77 {
+            let tracks = answer["data"].as_array().unwrap().iter();
+            let names = tracks.filter_map(|track| track["external-filename"].as_str());
+            return names.map(String::from).collect();
+        }
     }
 }
 

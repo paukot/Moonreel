@@ -20,9 +20,9 @@ use moonreel_engine::{
 use moonreel_player::media_controls::{MediaKey, MediaKeys, MediaPort, NowPlaying};
 use moonreel_player::port::{Media, PlayerPort, PortCommand, PortError, PortEvent, PortEvents};
 use moonreel_player::{
-    BackendInfo, Capabilities, PlaybackRequest, Player, PlayerCommand, PlayerEvent, PlayerParts,
-    PlayerSnapshot, PlayerState, SessionStore, ShowExtras, Sitting, StartAt, Unavailable,
-    backend_name,
+    BackendInfo, Capabilities, LocalFile, PlaybackRequest, Player, PlayerCommand, PlayerError,
+    PlayerEvent, PlayerParts, PlayerSnapshot, PlayerState, SessionStore, ShowExtras, Sitting,
+    StartAt, Unavailable, backend_name,
 };
 use moonreel_storage::settings::{Backend, Settings, SettingsDefaults};
 use moonreel_storage::{EpisodeProgress, Position, SegmentKind, StoredSegment};
@@ -65,6 +65,8 @@ pub struct EngineState {
     /// Each resolve, as "7 episode mode" or "local 3 …".
     pub resolves: Vec<String>,
     pub lists: usize,
+    /// Nothing is reached: every question is an error.
+    pub is_offline: bool,
     /// Answers in place of the usual one, in order.
     pub failures: VecDeque<EngineError>,
     pub names_the_show: Option<AnilistId>,
@@ -93,6 +95,10 @@ impl Drop for Running<'_> {
 #[async_trait]
 impl Engine for FakeEngine {
     async fn source_ref(&self, show: WantedShow, _: Mode) -> Result<SourceRef, EngineError> {
+        if self.0.lock().unwrap().is_offline {
+            let detail = "for the test".into();
+            return Err(EngineError::Network { detail });
+        }
         let token = match show {
             WantedShow::Anilist(id) => id.0.to_string(),
             WantedShow::Local(id) => format!("local {}", id.0),
@@ -281,6 +287,10 @@ pub struct FakeStore {
     pub settings: Mutex<Settings>,
     /// By episode, or by show and episode as in "7 ep 1".
     pub progress: Mutex<HashMap<String, EpisodeProgress>>,
+    /// The downloaded episodes, as "1 Sub". One without a file is found to be gone.
+    pub files: Mutex<HashMap<String, Option<LocalFile>>>,
+    /// The episodes that are known of a downloaded one.
+    pub known: Mutex<Vec<EpisodeNumber>>,
     /// The next mark cannot be stored.
     pub refuses_a_mark: Mutex<bool>,
     /// What was written, in order.
@@ -305,6 +315,25 @@ impl SessionStore for FakeStore {
         of_this_show.or_else(|| progress.get(&episode.0)).cloned()
     }
 
+    async fn local_file(
+        &self,
+        _: AnilistId,
+        episode: &EpisodeNumber,
+        mode: Mode,
+    ) -> Result<Option<LocalFile>, PlayerError> {
+        let key = format!("{} {mode:?}", episode.0);
+        let mut files = self.files.lock().unwrap();
+        if files.get(&key) == Some(&None) {
+            files.remove(&key);
+            return Err(PlayerError::FileMissing);
+        }
+        Ok(files.get(&key).cloned().flatten())
+    }
+
+    async fn known_episodes(&self, _: AnilistId, _: &EpisodeNumber, _: Mode) -> Vec<EpisodeNumber> {
+        self.known.lock().unwrap().clone()
+    }
+
     async fn save_position(&self, id: AnilistId, episode: &EpisodeNumber, at: Position) -> bool {
         self.write(format!("{} ep {} at {}", id.0, episode.0, at.seconds));
         true
@@ -326,8 +355,13 @@ impl SessionStore for FakeStore {
     }
 
     async fn end_sitting(&self, sitting: Sitting) -> bool {
+        let source = if sitting.was_local {
+            " from a file"
+        } else {
+            ""
+        };
         self.write(format!(
-            "{} ep {} sat {} s in {}",
+            "{} ep {} sat {} s in {}{source}",
             sitting.anilist_id.0,
             sitting.episode.0,
             sitting.seconds_watched.round(),
@@ -444,6 +478,7 @@ impl Stage {
         let engine = Arc::new(FakeEngine(Mutex::new(EngineState {
             resolves: Vec::new(),
             lists: 0,
+            is_offline: false,
             failures: VecDeque::new(),
             names_the_show: None,
             hangs: watch::Sender::new(false),
@@ -469,6 +504,8 @@ impl Stage {
         let store = Arc::new(FakeStore {
             settings: Mutex::new(Settings::defaults(&defaults)),
             progress: Mutex::default(),
+            files: Mutex::default(),
+            known: Mutex::default(),
             refuses_a_mark: Mutex::default(),
             written: Mutex::default(),
         });

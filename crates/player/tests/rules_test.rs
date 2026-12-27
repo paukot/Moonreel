@@ -5,7 +5,7 @@ use std::time::Duration;
 use moonreel_common::ids::EpisodeNumber;
 use moonreel_player::rules::{
     backends_to_try, is_the_end, next, next_means_watched, previous, ran_long_enough,
-    reaches_threshold, resume_at,
+    reaches_threshold, resume_at, run_around,
 };
 use moonreel_storage::settings::Backend;
 
@@ -121,5 +121,25 @@ fn a_launched_player_has_to_run_for_seven_tenths_of_the_episode() {
             counts,
             "{seconds} of {length:?}"
         );
+    }
+}
+
+#[test]
+fn downloaded_episodes_follow_each_other_only_without_a_gap() {
+    let list = |text: &str| -> Vec<_> {
+        let numbers = text.split_whitespace();
+        numbers.map(|one| EpisodeNumber(one.into())).collect()
+    };
+    for (there, episode, run) in [
+        ("1 2 3", "2", "1 2 3"),
+        ("1 2 2.5 3", "2", "1 2 2.5 3"),
+        ("2 2.5 4", "2", "2 2.5"),
+        ("1 3 4 6", "4", "3 4"),
+        ("0 1 5", "5", "5"),
+        ("12 SP", "12", "12"),
+        ("1 2", "7", ""),
+    ] {
+        let episode = EpisodeNumber(episode.into());
+        assert_eq!(run_around(&list(there), &episode), list(run), "{there}");
     }
 }

@@ -65,6 +65,19 @@ pub fn previous<'a>(
     list.get(place(list, episode)?.checked_sub(1)?)
 }
 
+/// The episodes around `episode` that surely follow each other, of those that are there: between
+/// two of them no whole number is left out. `there` is in order.
+pub fn run_around(there: &[EpisodeNumber], episode: &EpisodeNumber) -> Vec<EpisodeNumber> {
+    let follows = |one: &EpisodeNumber, next: &EpisodeNumber| {
+        one.sort_value().floor() + 1.0 >= next.sort_value()
+    };
+    there
+        .chunk_by(follows)
+        .find(|run| run.contains(episode))
+        .map(<[_]>::to_vec)
+        .unwrap_or_default()
+}
+
 fn place(list: &[EpisodeNumber], episode: &EpisodeNumber) -> Option<usize> {
     list.iter().position(|one| one == episode)
 }

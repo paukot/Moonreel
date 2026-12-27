@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use moonreel_common::ids::StreamLink;
+use moonreel_player::LocalFile;
 use moonreel_player::args::{
     MpvOptions, custom_command_line, mpv_command_line, mpv_options, mpv_play_command_line,
     syncplay_command_line, vlc_command_line,
@@ -393,4 +394,44 @@ fn mpv_without_a_socket_gets_the_file_on_its_command_line() {
         URL,
     ];
     assert_eq!(words, expected);
+}
+
+#[test]
+fn a_downloaded_file_brings_only_its_own_subtitles() {
+    const PATH: &str = "/videos/It's 100% #1, a: ü.mp4";
+    const SUBTITLES: &str = "/videos/It's 100% #1, a: ü.en.vtt";
+    let file = LocalFile {
+        path: PATH.into(),
+        sidecar: Some(SUBTITLES.into()),
+        ..LocalFile::default()
+    };
+    let media = Media::of_file("Big Show Episode 1".into(), &file);
+
+    let options = mpv_options(&media);
+    assert_eq!(value(&options, "sub-files"), Some(json!([SUBTITLES])));
+    for name in ["referrer", "http-header-fields", "audio-files"] {
+        assert_eq!(value(&options, name), None, "{name}");
+    }
+    assert_eq!(options.load, [("sub-auto", "no")]);
+    let alone = words(&mpv_play_command_line(&[], &media));
+    assert!(alone.contains(&"--sub-auto=no".into()));
+    assert!(alone.ends_with(&["--".into(), PATH.into()]));
+
+    let subtitles = format!("--sub-file={SUBTITLES}");
+    let title = "Big Show Episode 1";
+    let vlc = words(&vlc_command_line(&media));
+    let own = [
+        &format!("--meta-title={title}"),
+        "--no-sub-autodetect-file",
+        &subtitles,
+        PATH,
+    ];
+    assert!(vlc.ends_with(&own.map(String::from)), "{vlc:?}");
+    let syncplay = words(&syncplay_command_line(&media));
+    let forced = format!("--force-media-title={title}");
+    assert_eq!(syncplay, [PATH, "--", "--sub-auto=no", &subtitles, &forced]);
+
+    let template = ["play", "{url}", "{subtitle}", "{referer}"].map(String::from);
+    let (_, custom) = custom_command_line(&template, &media).unwrap();
+    assert_eq!(words(&custom), [PATH, SUBTITLES]);
 }

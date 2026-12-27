@@ -13,7 +13,7 @@ import { sendPlayer, start } from './play';
 import { usePlayerStore, type Wish } from './store';
 
 /** Errors after which another player may do better. */
-const OTHER_PLAYER = new Set(['player.no_backend', 'player.load_failed', 'player.stream_failed']);
+const OTHER_PLAYER = new Set(['player.no_backend', 'player.load_failed', 'player.stream_failed', 'player.file_failed']);
 
 /** Errors after which playing the same again would only fail again. */
 const NO_RETRY = new Set([

@@ -35,6 +35,8 @@ fn every_variant_is_a_row_of_the_catalogue() {
         },
         PlayerError::LoadFailed { detail: detail() },
         PlayerError::StreamFailed { detail: detail() },
+        PlayerError::FileMissing,
+        PlayerError::FileFailed { detail: detail() },
         PlayerError::IpcLost,
     ];
     for error in all.map(CommandError::from) {

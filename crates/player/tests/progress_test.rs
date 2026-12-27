@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![allow(clippy::unwrap_used)]
 
+use std::fs;
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, SourceRef, SourceRefKind, SourceShow};
-use moonreel_player::{Progress, SessionStore, Sitting};
-use moonreel_storage::settings::{Backend, SettingsDefaults, SettingsStore};
+use moonreel_common::ids::{
+    AnilistId, EpisodeNumber, Mode, QualityPref, SourceRef, SourceRefKind, SourceShow,
+};
+use moonreel_player::{PlayerError, Progress, SessionStore, Sitting};
+use moonreel_storage::settings::{Backend, SettingsDefaults, SettingsStore, SubtitleHandling};
 use moonreel_storage::{
-    AnicliHistory, Database, HistoryScope, LibraryPatch, LibraryStatus, Position,
+    AnicliHistory, Database, FileSubtitles, HistoryScope, LibraryPatch, LibraryStatus, NewDownload,
+    NewFile, Position,
 };
 use serde_json::json;
 use tempfile::TempDir;
@@ -51,6 +56,7 @@ async fn what_a_session_writes_is_there_after_a_restart() {
         backend: Backend::Mpv,
         // Not the version of the position, which a later sitting may have changed.
         mode: Mode::Dub,
+        was_local: true,
     };
     assert!(store.save_position(SHOW, &episode, position).await);
     let mark = || store.mark_watched(SHOW, &episode, Mode::Sub, false);
@@ -68,6 +74,8 @@ async fn what_a_session_writes_is_there_after_a_restart() {
     assert_eq!((settings.volume, settings.speed), (35, 1.5));
     let history = store.database.history_page(None, 10).await.unwrap();
     assert_eq!(history[0].mode, Some(Mode::Dub));
+    let exported = store.database.export_library(1).await.unwrap();
+    assert!(exported.history[0].was_local);
 }
 
 #[tokio::test]
@@ -182,4 +190,112 @@ async fn a_mark_of_a_session_reaches_the_history_of_ani_cli() {
 
     let history = std::fs::read_to_string(folder.path().join("ani-hsts")).unwrap();
     assert_eq!(history, "3\tal:7\tPaper Harbour\n");
+}
+
+fn number(text: &str) -> EpisodeNumber {
+    EpisodeNumber(text.into())
+}
+
+/// Puts an episode into the index, with a video and subtitles beside it. Gives the video.
+async fn download(folder: &TempDir, store: &Progress, episode: &str, mode: Mode) -> PathBuf {
+    let stem = format!("{episode} {mode:?}");
+    let video = folder.path().join(format!("{stem}.mp4"));
+    let sidecar = format!("{stem}.en.vtt");
+    fs::write(&video, "0123456789").unwrap();
+    fs::write(folder.path().join(&sidecar), "WEBVTT").unwrap();
+    let job = NewDownload {
+        anilist_id: SHOW,
+        title: "Show".into(),
+        episode: number(episode),
+        mode,
+        quality: QualityPref::Best,
+        subtitles: SubtitleHandling::Sidecar,
+        temp_dir: String::new(),
+        target_path: String::new(),
+    };
+    let database = &store.database;
+    let row = database.add_downloads(&[job], 1).await.unwrap().remove(0);
+    let file = NewFile {
+        anilist_id: SHOW,
+        title: "Show".into(),
+        episode: number(episode),
+        mode,
+        path: video.to_string_lossy().into(),
+        size_bytes: 10,
+        quality: Some("1080p".into()),
+        subtitles: FileSubtitles::Sidecar,
+        sidecar: Some(sidecar),
+        incomplete: None,
+    };
+    database.complete_download(&row, &file, 1).await.unwrap();
+    video
+}
+
+#[tokio::test]
+async fn a_downloaded_file_is_looked_for_on_the_disk() {
+    let folder = TempDir::new().unwrap();
+    let store = open(&folder).await;
+    let video = download(&folder, &store, "1", Mode::Sub).await;
+    let sidecar = folder.path().join("1 Sub.en.vtt");
+    let one = number("1");
+    let look = async |mode| store.local_file(SHOW, &one, mode).await;
+
+    assert_eq!(look(Mode::Dub).await, Ok(None));
+    let found = look(Mode::Sub).await.unwrap().unwrap();
+    assert_eq!(found.path, video.to_string_lossy());
+    let expected = sidecar.to_string_lossy();
+    assert_eq!(found.sidecar.as_deref(), Some(&*expected));
+    assert_eq!(
+        (found.quality.as_str(), found.has_subtitles),
+        ("1080p", true)
+    );
+
+    // Gone: an error once, and then an episode that is not downloaded.
+    let away = folder.path().join("away");
+    fs::rename(&video, &away).unwrap();
+    fs::remove_file(&sidecar).unwrap();
+    assert_eq!(look(Mode::Sub).await, Err(PlayerError::FileMissing));
+    assert_eq!(look(Mode::Sub).await, Ok(None));
+
+    // Back, without its subtitles.
+    fs::rename(&away, &video).unwrap();
+    let found = look(Mode::Sub).await.unwrap().unwrap();
+    assert!(found.is_back && !found.has_subtitles);
+    assert_eq!(found.sidecar, None);
+    assert!(!look(Mode::Sub).await.unwrap().unwrap().is_back);
+}
+
+#[tokio::test]
+async fn the_episodes_around_a_file_are_known_without_the_source() {
+    let folder = TempDir::new().unwrap();
+    let store = open(&folder).await;
+    for episode in ["1", "2", "2.5", "3", "5"] {
+        download(&folder, &store, episode, Mode::Sub).await;
+    }
+    download(&folder, &store, "4", Mode::Dub).await;
+    let two = number("2");
+    let known = async || {
+        let known = store.known_episodes(SHOW, &two, Mode::Sub).await;
+        known.into_iter().map(|one| one.0).collect::<Vec<_>>()
+    };
+    assert_eq!(known().await, ["1", "2", "2.5", "3"]);
+
+    // The source's own list says more, however old it is.
+    let database = &store.database;
+    let address = SourceRef {
+        provider: "made-up".into(),
+        kind: SourceRefKind::Bridge { token: "a".into() },
+    };
+    let show = SourceShow {
+        source_ref: address.clone(),
+        title: "Show".into(),
+        anilist_id: Some(SHOW),
+        local_id: None,
+        mal_id: None,
+    };
+    database.remember_shows(&[show], 1).await.unwrap();
+    let list = ["1", "2", "3", "4"].map(number);
+    let put = database.put_source_episodes(SHOW, &address, Some(Mode::Sub), &list, 0);
+    assert!(put.await.unwrap());
+    assert_eq!(known().await, ["1", "2", "3", "4"]);
 }

@@ -118,7 +118,8 @@ state does nothing.
 ```
 player_play(request)
   │
-  ├─ 1. If the episode is downloaded and the file exists → source = local file. Skip to 4.
+  ├─ 1. If the episode is downloaded in this version and the file exists → source = local file.
+  │     The engine is asked for nothing. Skip to 4 (step 3 runs beside it all the same)
   ├─ 2. state = Resolving
   │     engine.source_ref(show, mode), then engine.resolve(source_ref, episode, mode)
   │     choose a link by the quality rule in 04
@@ -158,8 +159,28 @@ recorded before it, so an episode that never loads does not touch a saved positi
 sitting is one row in `history_events`, whose `seconds_watched` leaves out pauses and buffering.
 
 The episode list for Next, Previous and auto-next is asked for once the first episode plays, so
-that it does not hold up the picture. At the end of a file the session waits for it if it has
+that it does not hold up the picture. At the end of a stream the session waits for it if it has
 not arrived.
+
+### Downloaded episodes
+
+- Whether an episode is downloaded is looked up for each one, when it starts. So a range, Next and
+  auto-next go through files and streams as they come.
+- The version is never switched unasked. When the dub is wanted, only the sub is downloaded and the
+  source cannot be reached, the session ends with the engine's error, also at Next, auto-next
+  and in a range. The page can offer the downloaded version, which is a new play with that `mode`.
+- A file that is gone is marked as missing, and the session ends with `player.file_missing`. From
+  then on the episode counts as not downloaded: the same play again streams it. A marked file that is
+  back loses its mark and plays.
+- Next and Previous need no connection. Until the engine has given its list, the last one stored for
+  the show counts, however old; without one that has the episode, the downloaded episodes around this
+  one between which no whole number is missing (after 2 comes 2.5 or 3, never 5). The end of a
+  file never waits for the engine's list.
+- `is_local_file` is true, `qualities` is empty, `quality` is that of the download, and
+  `buffered_until` is null. `SetQuality` is only remembered for the next stream.
+- A file that does not load, or ends before [its end](#when-a-stream-dies-mid-play), is not tried
+  again: it would be the same file. The session ends with `player.file_failed`, and the position is
+  kept.
 
 ### Resume, watched and next: the rules
 
@@ -264,8 +285,10 @@ error. ani-cli's arguments behave the same way. In 5.2.4 it always is one: the s
 the audio URL only from an HLS master playlist
 ([S1](appendix-b-open-spikes.md#s1-bridge-loading)).
 
-For local files: the file path, `force-media-title`, `start`, and `sub-files` when a
-sidecar `.vtt` exists.
+For downloaded files: the file path in the place of the URL, `sub-files` when there is a subtitle
+file beside it, and `sub-auto` = `no`, as an option of `loadfile`. None of the options for a server is
+set. Without `sub-auto=no`, mpv 0.42 with `fuzzy`, which the user's own configuration may
+set, loaded the subtitles of episode 10 for episode 1.
 
 ## External mpv and IINA (`mpv`, `iina`)
 
@@ -405,7 +428,7 @@ libmpv options for every platform: `vo=libmpv` (or `gpu`/`gpu-next` where a wind
 is used), `hwdec=auto-safe`, `config=no` unless `playback.embedded_load_mpv_conf` is on
 ([G19](17-decisions.md)), `osc=no`, `input-default-bindings=no`,
 `input-vo-keyboard=no`, `cursor-autohide=no`, `keep-open=yes`, `idle=yes`,
-`ytdl=no`, `sub-auto=fuzzy` for local files, `audio-client-name=Moonreel`.
+`ytdl=no`, `sub-auto=no` for local files, `audio-client-name=Moonreel`.
 
 ### Per platform
 
@@ -496,7 +519,13 @@ argument (never through a shell): `{url}`, `{referer}`, `{origin}`, `{audio}`,
 its placeholder stands in and no more, whatever it holds: nothing is split, quoted or filled
 in a second time. An argument that consists only of an empty placeholder is dropped. There is
 no placeholder for the start position, so the page does not ask where to resume before a play
-with this player.
+with this player. For a downloaded episode `{url}` is the path of the file, `{subtitle}` that of
+the subtitle file beside it, and `{referer}`, `{origin}` and `{audio}` are empty.
+
+**Downloaded files.** VLC gets `--no-sub-autodetect-file` and the subtitle file as
+`--sub-file=<path>`: it splits an `:input-slave` at `#`, and by itself it loaded the subtitles of
+episode 10 for episode 1, even before the file it was given (measured with VLC 3). Syncplay passes
+`--sub-auto=no` and `--sub-file=<path>` on to its player; that is not tried.
 
 Launch-only players are started detached, outside the process group Moonreel kills on
 exit, so quitting Moonreel leaves them running. Stop, and a play that starts while one runs,
@@ -585,6 +614,7 @@ macOS are unproven.
 | `player.load_failed` | mpv reported an error loading the URL | Tries one re-resolve, then shows Retry and "Play with…" |
 | `player.stream_failed` | Network error mid-play, twice | Position is kept; Retry and "Play with…" |
 | `player.file_missing` | Downloaded file was moved or deleted | Offers to stream instead and marks the file missing |
+| `player.file_failed` | Downloaded file does not load, or ends before its end | Position is kept; "Play with…" |
 | `player.ipc_lost` | Control socket closed while mpv still runs | Session continues as launch-only; controls grey out |
 
 Retry, and the offer of the other version, send the `start` of the snapshot: the one that was

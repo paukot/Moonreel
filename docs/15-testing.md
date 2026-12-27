@@ -108,6 +108,9 @@ including the subtitle preference and the fallback flag.
   replies, and can misbehave (never create the socket, close mid-session, send malformed
   JSON, reply out of order). Covers property observation, the load sequence, list-valued
   options sent as arrays, key-binding messages, and degradation to launch-only.
+- **Downloaded episodes** in a session: they play with an engine that reaches nothing, from one to
+  the next; a missing, returned and broken file; the version is never switched. What is on the disk is
+  looked up in a temporary folder.
 - **Argument builders** for mpv, IINA, VLC, Syncplay and the custom command, as tables
   from `StreamLink` to argument vectors, including URLs with spaces, quotes, `%`, `:` and
   `,`; dropped empty placeholders; no shell involved.
@@ -118,7 +121,8 @@ including the subtitle preference and the fallback flag.
   transparency, resize and fullscreen are manual (release checklist), per OS.
 - **Real mpv** (optional job, where mpv is installed on the runner): start external mpv
   with `--vo=null --ao=null`, play the generated clip over the real socket, then a stream that
-  breaks off halfway. Until there is such a job, by hand:
+  breaks off halfway, then a downloaded file whose folder also holds the subtitles of another
+  episode. Until there is such a job, by hand:
   `cargo nextest run -p moonreel-player --all-features --run-ignored only`.
 
 ## Downloads

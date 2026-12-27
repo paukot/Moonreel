@@ -39,6 +39,10 @@
     "load_failed": { "title": "Could not load", "body": "The stream could not be loaded." },
     "stream_failed": { "title": "Stream stopped", "body": "The stream stopped. Your position is saved." },
     "file_missing": { "title": "File gone", "body": "The downloaded file is gone." },
+    "file_failed": {
+      "title": "File does not play",
+      "body": "The downloaded file could not be played to its end. It may be damaged."
+    },
     "ipc_lost": {
       "title": "Player connection lost",
       "body": "Lost the connection to the player. Controls are unavailable for this episode."
