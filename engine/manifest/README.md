@@ -42,7 +42,7 @@ every list. The **spare** key stays unused until the current one is lost or stol
 `-E` asks for Ed25519. The app reads no other kind, and the build fails on one.
 
 Until both files are there, they say `PLACEHOLDER`, and a build trusts no list and asks for
-none. A build with `MOONREEL_PUBLISH=1`, which every release build sets, refuses to go on
+none. A build with `MOONREEL_PUBLISH=1`, which a release build has to set, refuses to go on
 without them.
 
 ## A new pack

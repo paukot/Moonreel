@@ -184,8 +184,9 @@ function packProblems(entry, now) {
   if (entry.ani_cli.urls.some((url) => url !== `${UPSTREAM}${entry.ani_cli_commit}/ani-cli`)) {
     problems.push(`${at}.ani_cli.urls: not upstream's repository at the pinned commit`);
   }
-  if (entry.bridge?.urls.some((url) => !bridgeAt(url))) {
-    problems.push(`${at}.bridge.urls: not a bridge of this repository at a commit`);
+  // The others are mirrors.
+  if (entry.bridge && !bridgeAt(entry.bridge.urls[0])) {
+    problems.push(`${at}.bridge.urls: the first is not a bridge of this repository at a commit`);
   }
   return problems;
 }
@@ -226,7 +227,7 @@ function bundledProblems(packs, bundled) {
     ...Object.keys(said)
       .filter(differs)
       .map((key) => `packs[${entry.id}].${key}: differs from bundled.json`),
-    ...(entry.bridge?.urls.some((url) => bridgeAt(url)?.file !== file)
+    ...(entry.bridge && bridgeAt(entry.bridge.urls[0])?.file !== file
       ? [`packs[${entry.id}].bridge.urls: another file than in bundled.json`]
       : []),
   ];
@@ -237,17 +238,15 @@ const sorted = (value) =>
 function repositoryProblems(packs, root) {
   return packs
     .filter(({ bridge }) => bridge)
-    .flatMap(({ id, bridge }) =>
-      bridge.urls.flatMap((url) => {
-        const { file } = bridgeAt(url);
-        const local = path.join(root, file);
-        if (!fs.existsSync(local)) return [`packs[${id}].bridge: ${file} is not in the repository`];
-        const { sha256, size } = pinOf(fs.readFileSync(local));
-        return sha256 === bridge.sha256 && size === bridge.size
-          ? []
-          : [`packs[${id}].bridge: ${file} has ${size} bytes and the SHA-256 ${sha256}`];
-      }),
-    );
+    .flatMap(({ id, bridge }) => {
+      const { file } = bridgeAt(bridge.urls[0]);
+      const local = path.join(root, file);
+      if (!fs.existsSync(local)) return [`packs[${id}].bridge: ${file} is not in the repository`];
+      const { sha256, size } = pinOf(fs.readFileSync(local));
+      return sha256 === bridge.sha256 && size === bridge.size
+        ? []
+        : [`packs[${id}].bridge: ${file} has ${size} bytes and the SHA-256 ${sha256}`];
+    });
 }
 
 /** What is wrong with the source of the list. Empty: nothing that can be seen offline. */

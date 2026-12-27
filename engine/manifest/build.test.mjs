@@ -129,7 +129,12 @@ describe('--check', () => {
   it('takes a list with everything in it', () => {
     const everything = source({
       packs: [
-        pack({ state: 'superseded', max_app_version: null, notes: 'Made up.' }),
+        pack({
+          state: 'superseded',
+          max_app_version: null,
+          notes: 'Made up.',
+          bridge: { ...pack().bridge, urls: [bridgeAt(COMMIT), 'https://mirror.example.com/bridge'] },
+        }),
         newer({ max_app_version: '0.9.9' }),
         newer({ id: '1.2-made-up-1', ani_cli_version: '1.2', min_app_version: '0.10.0', bridge: undefined }),
       ],
@@ -164,7 +169,7 @@ describe('--check', () => {
     [
       'a bridge from another repository',
       { packs: [pack({ bridge: { ...pack().bridge, urls: [bridgeAt(COMMIT).replace('paukot', 'other')] } })] },
-      'not a bridge of this repository',
+      'the first is not a bridge of this repository',
     ],
     [
       'another bridge than the repository has',

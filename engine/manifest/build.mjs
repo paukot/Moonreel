@@ -109,17 +109,15 @@ const showCommitted = (root) => (commit, file) =>
 function committedProblems(packs, show) {
   return packs
     .filter(({ bridge }) => bridge)
-    .flatMap(({ id, bridge }) =>
-      bridge.urls.flatMap((url) => {
-        const { commit, file } = bridgeAt(url);
-        try {
-          if (pinOf(show(commit, file)).sha256 === bridge.sha256) return [];
-          return [`packs[${id}].bridge: ${file} is another file at ${commit}`];
-        } catch {
-          return [`packs[${id}].bridge: ${file} cannot be read at ${commit}`];
-        }
-      }),
-    );
+    .flatMap(({ id, bridge }) => {
+      const { commit, file } = bridgeAt(bridge.urls[0]);
+      try {
+        if (pinOf(show(commit, file)).sha256 === bridge.sha256) return [];
+        return [`packs[${id}].bridge: ${file} is another file at ${commit}`];
+      } catch {
+        return [`packs[${id}].bridge: ${file} cannot be read at ${commit}`];
+      }
+    });
 }
 
 /** Writes `out/manifest.json`, one step after the previous list. */
