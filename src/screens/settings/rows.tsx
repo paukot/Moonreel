@@ -107,13 +107,9 @@ export function TextRow({
 }) {
   const { value, write, error, forget } = useSetting(setting, refusal);
   const stored = value as string;
-  const { draft, type, commit, drop } = useDraft<string>((typed) => {
+  const { draft, type, finish, leave } = useDraft<string>((typed) => {
     if (typed !== stored) write(typed as Settings[typeof setting]);
   });
-  const written = () => {
-    commit();
-    drop();
-  };
   return (
     <SettingRow label={label} help={help} error={error}>
       {(tied) => (
@@ -128,9 +124,9 @@ export function TextRow({
             forget();
             type(next);
           }}
-          onBlur={written}
+          onBlur={leave}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.nativeEvent.isComposing) written();
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) finish();
           }}
           autoComplete="off"
           spellCheck={false}

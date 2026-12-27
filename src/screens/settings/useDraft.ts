@@ -20,6 +20,16 @@ export function useDraft<T>(write: (value: T) => void) {
   // Leaving the page does not blur the field first.
   const commitRef = useRef(commit);
   useEffect(() => () => commitRef.current(), []);
+  /** Shows the stored value again. */
+  const drop = () => {
+    unwritten.current = undefined;
+    setDraft(undefined);
+  };
+  /** Writes what is typed, and shows what is stored from then on. */
+  const finish = () => {
+    commit();
+    drop();
+  };
   return {
     draft,
     type: (value: T) => {
@@ -27,10 +37,14 @@ export function useDraft<T>(write: (value: T) => void) {
       setDraft(value);
     },
     commit,
-    /** Shows the stored value again. */
-    drop: () => {
-      unwritten.current = undefined;
-      setDraft(undefined);
+    drop,
+    finish,
+    /**
+     * For `onBlur`: the field was left. Another window taking the focus blurs it too, and it
+     * stays the active element then: what is typed there is not done.
+     */
+    leave: ({ target }: { target: EventTarget }) => {
+      if (document.activeElement !== target) finish();
     },
   };
 }

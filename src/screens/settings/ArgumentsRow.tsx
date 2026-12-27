@@ -32,9 +32,10 @@ export function ArgumentsRow({
   written: (fields: string[]) => string[];
 }) {
   const { value, write, error, forget } = useSetting(setting, refusal);
-  const { draft, type, commit, drop } = useDraft<string[]>((fields) => {
+  const { draft, type, commit, drop, leave } = useDraft<string[]>((fields) => {
     const entries = written(fields);
-    if (JSON.stringify(entries) !== JSON.stringify(value)) write(entries);
+    // A refused list goes back to what is stored, also where the focus stays in the group.
+    if (JSON.stringify(entries) !== JSON.stringify(value)) write(entries, { onError: () => drop() });
   });
   const fields = draft ?? value;
   const box = useRef<HTMLDivElement>(null);
@@ -57,9 +58,7 @@ export function ArgumentsRow({
           aria-describedby={tied['aria-describedby']}
           className="flex flex-col items-start gap-2"
           onBlur={(event) => {
-            if (event.currentTarget.contains(event.relatedTarget)) return;
-            commit();
-            drop();
+            if (!event.currentTarget.contains(event.relatedTarget)) leave(event);
           }}
         >
           {fields.map((entry, index) => (

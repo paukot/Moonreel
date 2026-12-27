@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 // The host's own list, so that the page and the host cannot drift apart.
@@ -250,6 +250,44 @@ it('goes back to the stored command when the host refuses one', async () => {
 
   expect((await screen.findByRole('alert')).textContent).toBe('The first field has to name a program that can be run.');
   expect(program().value).toBe('vlc');
+});
+
+it('keeps what is typed while another window has the focus', async () => {
+  const { written, user } = await open('players');
+  // The browser blurs the field then, and keeps it as the active element.
+  const away = () => fireEvent.focusOut(document.activeElement as Element);
+
+  await user.click(screen.getByRole('button', { name: 'Add argument' }));
+  away();
+  const added = screen.getByRole('textbox', { name: 'Argument 1' });
+  expect(document.activeElement).toBe(added);
+
+  await user.type(screen.getByRole('textbox', { name: 'Name of your own player' }), ' half');
+  away();
+
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Name of your own player' }).value).toBe('Custom half');
+  expect(written).toEqual([]);
+});
+
+it.each([
+  ['Enter', (user: ReturnType<typeof userEvent.setup>) => user.keyboard('x{Enter}')],
+  [
+    'the removal of a field',
+    (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Remove field 1' })),
+  ],
+])('goes back to the stored command after %s, with the focus still in the list', async (_, change) => {
+  const stored = ['catt', 'cast', '{url}'];
+  const { user } = await open('players', { 'players.custom_command': stored }, { settings_set: refuse });
+  const values = () =>
+    within(screen.getByRole('group', { name: 'Your own command' }))
+      .getAllByRole<HTMLInputElement>('textbox')
+      .map((field) => field.value);
+
+  await user.click(screen.getByRole('textbox', { name: 'Program' }));
+  await change(user);
+
+  await screen.findByRole('alert');
+  await waitFor(() => expect(values()).toEqual(stored));
 });
 
 it('takes a program from the dialog of the host, and says when it is refused or gone', async () => {
