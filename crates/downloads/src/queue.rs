@@ -346,9 +346,6 @@ struct Queue {
     paused_by: Option<CommandError>,
     in_a_row: InARow,
     told: Option<QueueSummary>,
-    /// What a command was answered since the last event. The page has that as well, so it can
-    /// be out of date where no event was.
-    answered: Option<QueueSummary>,
     runs: JoinSet<Outcome>,
     news: mpsc::UnboundedReceiver<(i64, Said)>,
     /// Cloned into every run.
@@ -369,7 +366,6 @@ impl Queue {
             paused_by: None,
             in_a_row: InARow::default(),
             told: None,
-            answered: None,
             runs: JoinSet::new(),
             news,
             teller,
@@ -383,6 +379,9 @@ impl Queue {
             Err(error) => tracing::error!(%error, "the downloads could not be read"),
         }
         loop {
+            // What has changed is said before anything starts: a queue that then pauses itself
+            // has been heard to go on, and its stop is news.
+            self.flush();
             self.start_due().await;
             let wake = [self.flush(), self.next_due()].into_iter().flatten().min();
             tokio::select! {
@@ -420,7 +419,6 @@ impl Queue {
                     Err(error) => Err(error),
                 };
                 let list = done.map(|()| self.list());
-                self.answered = list.as_ref().ok().map(|list| list.queue.clone());
                 let _ = answer.send(list);
             }
             Message::Reorder(ids, answer) => {
@@ -532,8 +530,7 @@ impl Queue {
             );
         }
         let summary = self.summary();
-        let outdated = self.answered.take().is_some_and(|said| said != summary);
-        if outdated || self.told.as_ref() != Some(&summary) {
+        if self.told.as_ref() != Some(&summary) {
             self.told = Some(summary.clone());
             send(&self.parts, DownloadEvent::Queue(summary));
         }

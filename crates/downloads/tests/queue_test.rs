@@ -17,10 +17,10 @@ use moonreel_common::time::unix_now;
 use moonreel_downloads::job::{JobState, Tool};
 use moonreel_downloads::progress::Progress;
 use moonreel_downloads::{
-    Chosen, Disk, DownloadCommand, DownloadError, DownloadEvent, DownloadItem, DownloadJob,
+    Batch, Chosen, Disk, DownloadCommand, DownloadError, DownloadEvent, DownloadItem, DownloadJob,
     DownloadList, DownloadTarget, Downloads, DownloadsParts, FinishOrder, Gate, JobStore, Lengths,
-    News, Order, Outcome, QueueSettings, QueueSummary, Replaced, Runner, ShowNames, ShowTitles,
-    Tell,
+    News, Notice, Order, Outcome, QueueSettings, QueueSummary, Replaced, Runner, ShowNames,
+    ShowTitles, StopReason, Tell,
 };
 use moonreel_engine::EngineError;
 use moonreel_storage::settings::SubtitleHandling;
@@ -743,6 +743,42 @@ async fn a_queue_that_pauses_again_at_once_says_so() {
     let told = summary(&events).expect("the page hears of the pause");
     assert!(told.paused);
     assert_eq!(told.paused_by.as_ref().unwrap().code, "downloads.disk_full");
+}
+
+/// What hears the queue learns of a stop only from a queue that went on before it.
+#[tokio::test(start_paused = true)]
+async fn a_queue_that_stops_before_anything_starts_has_gone_on_first() {
+    let mut stage = Stage::with(Vec::new());
+    let mut batch = Batch::default();
+    let mut heard = |stage: &mut Stage| {
+        let events = changes(stage);
+        let notices: Vec<_> = events
+            .iter()
+            .filter_map(|event| batch.hear(event))
+            .collect();
+        let paused: Vec<_> = events
+            .iter()
+            .filter_map(|event| match event {
+                DownloadEvent::Queue(queue) => Some(queue.paused),
+                _ => None,
+            })
+            .collect();
+        (notices, paused)
+    };
+    // Nothing is free above the floor.
+    stage.room.0.store(2_000_000_000, Ordering::Relaxed);
+    let stopped = vec![Notice::Stopped(StopReason::DiskFull)];
+    stage.settle().await;
+    heard(&mut stage);
+
+    stage.downloads.enqueue(vec![item(7, 1)]).await.unwrap();
+    stage.settle().await;
+    assert_eq!(heard(&mut stage), (stopped.clone(), vec![false, true]));
+
+    // From the tray too, where nothing else says that the answer had the queue going on.
+    stage.all(DownloadCommand::Resume).await;
+    stage.settle().await;
+    assert_eq!(heard(&mut stage), (stopped, vec![false, true]));
 }
 
 #[tokio::test(start_paused = true)]
