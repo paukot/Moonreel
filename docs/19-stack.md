@@ -229,7 +229,7 @@ Each is run once, after the last edit, for the areas the change touched.
   [13](13-legal-and-distribution.md#third-party-components)).
 - **What the Linux packages are made with.** The build image pins its base by digest, and
   Node and rustup by checksum (`packaging/Containerfile`); its system packages are those of
-  Debian 12 on the day. Tauri's bundler downloads `AppRun`, `linuxdeploy`, the AppImage
+  Debian 12 at most a day before the build (`--cache-ttl`). Tauri's bundler downloads `AppRun`, `linuxdeploy`, the AppImage
   plugin of `linuxdeploy` and the AppImage runtime without checking them, the plugin from a
   release that moves. `packaging/appimage/fetch-tools.sh` puts them there first, by
   checksum, and refuses any other file afterwards. Its list belongs to the locked version of

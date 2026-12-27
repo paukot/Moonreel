@@ -37,7 +37,9 @@ cp -R "$repo/engine/bundled/." "$work/src/engine/bundled/"
 
 image=localhost/moonreel-build:bookworm
 rust=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$work/src/rust-toolchain.toml")
-podman build --quiet --tag "$image" --build-arg "RUST_VERSION=$rust" \
+# No layer older than a day is taken again, so that the packages carry what Debian has fixed
+# since the last build.
+podman build --quiet --cache-ttl=24h --tag "$image" --build-arg "RUST_VERSION=$rust" \
   --file "$work/src/packaging/Containerfile" "$work/src/packaging"
 podman run --rm \
   --volume "$work/src:/work/src" \
