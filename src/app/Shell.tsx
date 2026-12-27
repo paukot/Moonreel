@@ -57,7 +57,6 @@ export function Shell() {
         <PlayerBar />
         <ResumeQuestion />
       </Suspense>
-      {/* Its own, so that its words coming in do not take the bar away. */}
       <Suspense>
         <DownloadDialog />
       </Suspense>

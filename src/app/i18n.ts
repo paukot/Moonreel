@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Translations (docs/14-i18n-and-accessibility.md). One namespace per file of src/locales/,
-// loaded when first asked for; those of the shell before anything is drawn.
+// all of them loaded before anything is drawn.
 import i18next, { type BackendModule, type ResourceKey } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import type a11y from '../locales/en/a11y.json';
@@ -53,6 +53,11 @@ const files: Files = {
   ...import.meta.glob<Messages>(['../locales/*/*.json', '!../locales/en/_notes.json', '!../locales/en-XA/*.json']),
   ...pseudo,
 };
+// All of them, from the start: a part that waits for its words after its screen is drawn takes
+// the whole screen away for a moment, and the focus with it.
+const NAMESPACES = Object.keys(files)
+  .filter((file) => file.startsWith('../locales/en/'))
+  .map((file) => file.slice('../locales/en/'.length, -'.json'.length));
 
 // A development build always offers the pseudo-locale. Until its files are written, it is
 // English, key by key.
@@ -89,8 +94,7 @@ export async function startI18n(language: string): Promise<void> {
     .init({
       lng: language,
       fallbackLng: 'en',
-      // Those of the shell, so that nothing has to wait for them.
-      ns: ['common', 'errors', 'notices', 'nav', 'a11y'],
+      ns: NAMESPACES,
       defaultNS: 'common',
       // React escapes what it draws.
       interpolation: { escapeValue: false },

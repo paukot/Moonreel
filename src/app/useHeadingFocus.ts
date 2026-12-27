@@ -26,7 +26,7 @@ export function useHeadingFocus(): void {
       return heading !== null;
     };
     if (focus()) return;
-    // A screen whose words are still loading has no heading yet.
+    // A screen that still waits for what names it has no heading yet.
     const observer = new MutationObserver(() => {
       if (focus()) observer.disconnect();
     });

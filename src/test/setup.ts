@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { cleanup } from '@testing-library/react';
-import i18next from 'i18next';
 import { afterEach, vi } from 'vitest';
 import { useConnectionStore } from '../app/connection';
 import { startI18n } from '../app/i18n';
@@ -13,10 +12,6 @@ import { useShowStore } from '../features/show/store';
 // The tests of scripts/ run without a page, and have nothing to translate.
 if (typeof document !== 'undefined') {
   await startI18n('en');
-  // All of the texts, not only those of the shell. A screen whose texts are still to come is held
-  // back by React for about 300 ms, which the first test of a file would have to wait out.
-  const files = Object.keys(import.meta.glob(['../locales/en/*.json', '!../locales/en/_notes.json']));
-  await i18next.loadNamespaces(files.map((file) => file.replace(/^.*\/|\.json$/g, '')));
 }
 
 // jsdom has no media queries. Nothing matches, as on a system left at its defaults.
