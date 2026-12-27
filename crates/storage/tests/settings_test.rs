@@ -612,19 +612,14 @@ async fn debug_ends_by_itself_after_a_day() {
     const DAY: i64 = 24 * 60 * 60;
 
     // Time that has passed, a clock set back a little, and one set back far.
-    for (now, ends) in [
-        (since, false),
-        (since + DAY - 1, false),
-        (since - 60, false),
-        (since + DAY, true),
-    ] {
+    // How long after the stamp, which every set to `debug` writes anew.
+    for (after, ends) in [(0, false), (DAY - 1, false), (-60, false), (DAY, true)] {
         store
             .set_from_page("advanced.log_level", &json!("debug"))
             .await
             .unwrap();
-        let since = store.internal().debug_since.unwrap();
-        let now = since + (now - since);
-        assert_eq!(store.end_debug_if_due(now).await.unwrap(), ends, "{now}");
+        let now = store.internal().debug_since.unwrap() + after;
+        assert_eq!(store.end_debug_if_due(now).await.unwrap(), ends, "{after}");
     }
     assert_eq!(store.current().log_level, LogLevel::Info);
     assert!(!store.end_debug_if_due(since + 2 * DAY).await.unwrap());
