@@ -4,8 +4,7 @@ A desktop client for [ani-cli](https://github.com/pystardust/ani-cli): search, w
 a watchlist and download, without a terminal.
 
 > **Early.** There are no releases yet, so there is nothing to download: you build it
-> yourself. It has been built and run on Linux only, and its automatic tests use a made-up
-> source.
+> yourself. It runs on Linux on x86-64 only, and its automatic tests use a made-up source.
 
 ## What it does
 
@@ -21,7 +20,8 @@ Not there yet: a player inside the window, and sync with tracking services.
 
 ## What you need
 
-- Linux. The packages need glibc 2.36 or newer, which is that of Debian 12.
+- Linux on x86-64, which is a computer with a 64-bit Intel or AMD processor. Other systems and
+  processors are not supported. The packages need glibc 2.36 or newer, which is that of Debian 12.
 - curl.
 - With the AppImage: FUSE to start it. It brings WebKitGTK and mpv with it; that mpv also
   needs the system's libraries for JACK, PipeWire, libusb, GMP, VA-API and VDPAU.

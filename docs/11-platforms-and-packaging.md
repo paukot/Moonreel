@@ -2,9 +2,7 @@
 
 Decisions: platforms [D4](17-decisions.md), distribution [D3](17-decisions.md), managed tools [G11](17-decisions.md).
 
-Tauri packaging facts below were read from Tauri 2's documentation on 2026-12-25. Facts
-about third-party download pages (which builds exist, their file names) are from memory
-and must be checked when the manifest is first written; they are marked **check**.
+Tauri packaging facts below were read from Tauri 2's documentation on 2026-12-25.
 
 ## Support matrix
 

@@ -15,9 +15,8 @@ costs nothing.
 
 ani-cli works well for people at home in a terminal. About a dozen GUI front ends exist
 (see [appendix A](appendix-a-ani-cli-reference.md#prior-art)); all are small hobby
-projects, and almost all run on one operating system only. None combines the three things
-that make a client worth using daily: it installs without hand setup, it keeps working
-when ani-cli's source changes, and it runs on every desktop OS.
+projects. None combines the two things that make a client worth using daily: it installs
+without hand setup, and it keeps working when ani-cli's source changes.
 
 ## Goals
 
