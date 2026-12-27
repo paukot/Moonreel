@@ -205,6 +205,7 @@ Each is run once, after the last edit, for the areas the change touched.
 | Types that cross IPC, or a command | `npm run gen:types`, `npm run gen:commands` |
 | `src/`, scripts, frontend configuration | `npm run lint`, `npm run typecheck`, `npm test`, `npm run format:check` |
 | `engine/` shell files | `sh -n`, ShellCheck, the shell-fixture tests ([15](15-testing.md)) |
+| `engine/manifest/` | `npm run engine:manifest -- --check`, `npm test`, the tests of `crates/updates` |
 | `src/locales/` | `npm run i18n:check` |
 | `DESIGN.md` | `npm run design:lint`, `npm run design:check`, `npm run design:contrast` ([18](18-design-workflow.md)) |
 | `skills/` or `skills-lock.json` | `npm run skills:check` |

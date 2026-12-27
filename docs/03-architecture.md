@@ -80,7 +80,7 @@ moonreel/
   engine/
     bridges/<provider>-<n>/moonreel-bridge.sh   bridge files, one folder per bridge
     shims/                      menu stand-in used by fallback mode
-    manifest/                   tooling that builds and signs the manifest
+    manifest/                   builds and checks the manifest, its public keys; signing is by hand
     fixtures/                   fake ani-cli scripts and captured outputs for tests
 ```
 
@@ -194,7 +194,7 @@ stopped, and the host ends them all when the app ends. Depends on: `updates`, `s
 
 Fetches the engine manifest and verifies its signature; offers one verified download
 (URL, expected SHA-256, size limit) that packs and managed tools both use; installs packs
-and chooses the active one by the rules in [12](12-updates.md#checking-and-installing).
+and chooses the active one by the rules in [12](12-updates.md#choosing-a-pack).
 It switches packs and tests a new one through a small trait the host wires to `engine`, so the
 two crates do not depend on each other; what both know of a pack is in `common`. Depends on:
 `storage`. The app's own updater is
@@ -486,8 +486,8 @@ images from `src/api/mocks/`.
   string. The only shell Moonreel starts is `sh <bridge> <args…>` in bridge mode or
   `sh <ani-cli> <args…>` in fallback mode, with fixed script paths inside Moonreel's data
   folder.
-- **Engine code** is only executed if its SHA-256 matches a signed manifest entry, or the
-  user explicitly fetched it as untested ([12](12-updates.md)).
+- **Engine code** is only executed if its SHA-256 matches a signed manifest entry or the list
+  compiled into this build, or the user explicitly fetched it as untested ([12](12-updates.md)).
 - **Secrets:** tracker tokens in the OS keychain ([07](07-data-and-storage.md#secrets));
   never in the database, logs, diagnostics bundle or events.
 - **Deep links** (`moonreel://`) accept exactly the OAuth callback paths in

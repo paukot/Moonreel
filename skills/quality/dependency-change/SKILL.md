@@ -111,7 +111,7 @@ Code that uses the dependency follows `rust-host-work` or `frontend-screen`.
 | Rule | Source |
 |---|---|
 | yt-dlp, ffmpeg, mpv, the Windows shell runtime and curl-impersonate are not in `package.json` or `Cargo.toml`. Each is an entry under `tools` in the signed engine manifest, whose format and tooling belong to `engine-pack-change` | [12](../../../docs/12-updates.md#the-manifest) |
-| An entry (per tool, OS and architecture) pins version, URLs, SHA-256, size, archive type and the executable's path. URLs point at the tool's own release page; nothing is re-hosted | [11](../../../docs/11-platforms-and-packaging.md#managed-installs), G11, G27 |
+| An entry (per tool, OS and architecture) pins version, URLs, SHA-256, size, archive type, what is kept of the archive, its unpacked size and the path of each program. URLs point at the tool's own release page; nothing is re-hosted | [11](../../../docs/11-platforms-and-packaging.md#managed-installs), G11, G27 |
 | Change a pin when a release matters (a security fix, a yt-dlp change needed for HLS). Otherwise pins are reviewed every three months | [12](../../../docs/12-updates.md#updating-tool-pins) |
 | You prepare the entry. The maintainer signs and pushes: the manifest key is never in CI | [12, Keys](../../../docs/12-updates.md#keys), AGENTS.md |
 | A newer pin shows as "Update available" on the Tools page: a click, never automatic. System copies are never touched | [12](../../../docs/12-updates.md#managed-tools) |

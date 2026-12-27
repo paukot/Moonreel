@@ -194,11 +194,20 @@ HTTP is mocked with a local mock server in tests.
 
 ## Updates
 
-With test keys generated in the test: valid manifest accepted; bad signature, lower
-`sequence`, unknown schema, oversized file each refused and the stored manifest kept;
-spare key accepted; pack install table (new passes or fails against current working or
-not); revocation; pinning; checksum mismatch; escape-hatch sanity checks; untested pack
-replaced by a signed one.
+With test keys generated in the test:
+
+- **The list:** a valid one is accepted; a bad signature, a lower `sequence`, an unknown schema and an
+  oversized file are each refused and the stored list is kept; the spare key is accepted and
+  retires the current one; an entry that cannot be read is left out alone.
+- **Choosing a pack:** the [table](12-updates.md#choosing-a-pack) row by row, then every combination of the states
+  of two packs, the pin, the setting and who asks, with rules that hold everywhere: nothing
+  revoked is ever used, the timer never tests, and it always comes to rest.
+- **The timer never reaches the source:** a paused clock, seven days, and an engine that counts.
+- **Downloads:** cut, too long, dripping, another checksum, the next address after a bad one.
+- **The builder** (`engine/manifest/build.test.mjs`, Vitest): each rule with a list that breaks it, and
+  signatures by a made-up pair. A Rust test reads `manifest.source.json` as the app would, and
+  `engine/fixtures/manifest/names.json` holds the names that both sides have to judge alike.
+- Escape-hatch sanity checks; an untested pack replaced by a signed one.
 
 ## Frontend
 
@@ -274,8 +283,8 @@ manual checks and the same flows are covered at the Rust integration level in `s
 A test reads the hosts from the rows of
 [13](13-legal-and-distribution.md#network-endpoints) that say "Moonreel", compares them with
 the list in `crates/common`, and asserts that Moonreel's HTTP client refuses any other host, also as the target of a redirect. Hosts
-that come from the signed manifest or the mirror setting are not in that list and are added
-with the phase that needs them. The client is the only
+that come from the signed manifest are not in that list: a client made for one download allows them
+besides, and only that one. The client is the only
 way Rust code makes requests (a clippy lint bans direct use of the HTTP library outside
 `crates/common`). Requests made by ani-cli, players and download tools are outside this
 check by nature; they go where the script and the stream point.
@@ -300,7 +309,7 @@ Public GitHub Actions, on every push to `dev` or `main` and on pull requests:
 
 | Job | Runs on | Contains |
 |---|---|---|
-| `lint` | Linux | fmt, clippy, lint, typecheck, format check, i18n check, DESIGN.md lint, `design:check` and `design:contrast`, skills check, ShellCheck |
+| `lint` | Linux | fmt, clippy, lint, typecheck, format check, i18n check, DESIGN.md lint, `design:check` and `design:contrast`, skills check, ShellCheck, `engine/manifest/build.mjs --check` |
 | `generated` | Linux | `npm run gen:types` and `npm run gen:commands`, then fail if a committed file differs ([19](19-stack.md#typed-ipc)) |
 | `supply-chain` | Linux | `cargo deny check`, `npm run licenses:check`, `npm audit --omit=dev` ([19](19-stack.md#dependencies-and-the-supply-chain)) |
 | `rust` | Linux, Windows, macOS | `cargo nextest run --workspace --all-features --locked` including the shell-fixture runs; `cargo nextest run -p moonreel-desktop --locked` without features |

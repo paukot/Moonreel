@@ -101,16 +101,20 @@ fills the field, and the text of the GitHub release, with the version's entry in
 
 ### The manifest
 
-One JSON file plus a detached minisign signature, served as static files.
+One static file, `engine-manifest.signed`: the signature as minisign writes it, an empty line, then
+the JSON. They are one file because a cache on the way keeps two files apart for minutes, and a
+new list with an old signature looks like an attack ([G60](17-decisions.md)).
 
-Locations, tried in order until one verifies (the list is compiled into the app):
+Locations (compiled into the app):
 
-1. `https://raw.githubusercontent.com/paukot/Moonreel/engine/manifest.json` (branch
-   `engine` of the main repository) and `manifest.json.minisig` beside it.
+1. `https://raw.githubusercontent.com/paukot/Moonreel/engine/engine-manifest.signed` (branch
+   `engine` of the main repository).
 2. A mirror on a second host (optional; see the takedown plan in
    [13](13-legal-and-distribution.md#if-the-repository-is-taken-down)).
 
-Because the file is signed, a mirror does not need to be trusted.
+Because the file is signed, a mirror does not need to be trusted. The regular check stops at the
+first place that gives a valid list. A check that the user asks for asks every place and takes the
+newest, so that one place that stands still cannot hide a newer list from somebody who looks.
 
 ```json
 {
@@ -145,14 +149,24 @@ Because the file is signed, a mirror does not need to be trusted.
     "yt-dlp": [
       { "version": "2026.11.30", "os": "windows", "arch": "x86_64",
         "urls": ["https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.30/yt-dlp.exe"],
-        "sha256": "<hex>", "size": 18000000, "archive": "none", "bin": "yt-dlp.exe" }
+        "sha256": "<hex>", "size": 18000000, "archive": "none",
+        "bin": [{ "name": "yt-dlp", "path": "yt-dlp.exe" }] }
+    ],
+    "ffmpeg": [
+      { "version": "9.1-20261130", "os": "linux", "arch": "x86_64",
+        "urls": ["https://github.com/<project>/releases/download/<tag>/<file>.tar.xz"],
+        "sha256": "<hex>", "size": 54834744, "archive": "tar.xz",
+        "keep": ["<top>/bin/ffmpeg", "<top>/bin/ffprobe", "<top>/lib/lib", "<top>/LICENSE.txt"],
+        "unpacked_size": 206937363,
+        "bin": [{ "name": "ffmpeg", "path": "<top>/bin/ffmpeg" },
+                { "name": "ffprobe", "path": "<top>/bin/ffprobe" }] }
     ]
   },
   "upstream": {
     "untested_url": "https://raw.githubusercontent.com/pystardust/ani-cli/master/ani-cli"
   },
   "messages": [
-    { "id": "2026-12-source-outage", "level": "warn",
+    { "id": "2026-12-source-outage", "level": "warning",
       "min_app_version": null, "max_app_version": null,
       "text": { "en": "The source site is having problems. Nothing needs to be done." },
       "until": "2026-12-28T00:00:00Z" }
@@ -163,52 +177,130 @@ Because the file is signed, a mirror does not need to be trusted.
 | Field | Rule |
 |---|---|
 | `schema` | The app ignores a manifest with a schema number it does not know (and keeps the last good one). |
-| `sequence` | Must be greater than or equal to the last accepted value (`engine.manifest_sequence`). A lower value is refused (`updates.manifest_rollback`). |
-| `packs[].state` | `current`, `superseded` (kept installable for pinning), `revoked` (must not run; an installed copy is disabled). |
+| `sequence` | Goes up by one with each list. A lower one than the stored list has is refused (`updates.manifest_rollback`), the same one changes nothing. At most 2^53 − 1. For the spare key see [Verification](#verification). |
+| `packs[].id` and every other name that becomes a folder | `[a-z0-9][a-z0-9._-]{0,63}` without `..`, a dot at the end or the name of a Windows device. An ID with `untested-` is refused. |
+| `packs[].released_at` | Decides which of two packs is newer. Versions are not compared. |
+| `packs[].state` | `current`, `superseded` (kept installable for pinning), `revoked` (must not run; an installed copy is disabled). `revoked` counts even when the rest of the entry cannot be read. |
 | `packs[].min_app_version`, `max_app_version` | A pack outside the running app's range is not installed; if it is the newest, the app says an app update is needed. |
 | `packs[].ani_cli.urls` | Upstream's own repository at a fixed commit ([G12](17-decisions.md)). The checksum pins the bytes. |
-| `packs[].bridge` | Absent for a pack that should run in fallback mode only. |
+| `packs[].bridge` | The first address is this repository at a commit, the others are mirrors. Absent for a pack that should run in fallback mode only. |
 | `packs[].mode_scope` | `links` or `all`: whether sub/dub changes search results and episode lists for this provider ([04](04-engine-ani-cli.md#the-engine-pack)). Copied into `pack.json`. |
-| `tools` | See [11](11-platforms-and-packaging.md#managed-installs). `archive` is `none`, `zip`, `tar.gz`, `tar.xz` or `7z`. |
+| `tools` | See [11](11-platforms-and-packaging.md#managed-installs). One entry for each tool, `os` and `arch`, named as Rust names them (`linux`, `windows`, `macos`; `x86_64`, `aarch64`). `archive` is `none`, `zip`, `tar.gz`, `tar.xz` or `7z`. `version` is also a folder name. |
+| `tools[].bin` | The programs in it: the name each is known by and its path. Paths are relative, with `/` and without `..`. |
+| `tools[].keep` | Beginnings of paths in the archive. Only what begins with one of them is written. Absent: everything. |
+| `tools[].unpacked_size` | Exactly the bytes that are written: the limit while unpacking, and what has to be free on the disk. Needed for every archive. |
 | `upstream.untested_url` | Where the escape hatch fetches from. The same URL is compiled into the app and used when no manifest can be read. Only `https://raw.githubusercontent.com/pystardust/ani-cli/` URLs are accepted. |
-| `messages` | Short notices from the project, shown as a banner. Text only, no markup, no links other than to the project's own pages. Used for "the source is down, do nothing" so users stop reinstalling. |
+| `messages` | Short notices from the project, shown as a banner. Text only, no markup, no links. `level` is `info` or `warning`. At most 300 characters, and English is always there. Used for "the source is down, do nothing" so users stop reinstalling. |
 
-Unknown fields are ignored, so fields can be added without a schema bump.
+Unknown fields are ignored, so fields can be added without a schema bump. An entry that this app
+cannot read, such as one with an archive type it does not know, is left out with a log line, and
+the rest of the list counts.
+
+The list is made and checked by `engine/manifest/build.mjs` from `engine/manifest/manifest.source.json`
+([how](../engine/manifest/README.md)). It refuses what the app would only leave out.
 
 ### Verification
 
-- Signature scheme: minisign (Ed25519), verified in Rust with a pure-Rust verifier.
-- The app carries **two** public keys: the current one and a spare. A manifest is valid if
-  either verifies it. Rotation: start signing with the spare, ship an app release that
-  adds a new spare and drops the old key.
-- Order of checks: download both files (size limit 1 MB) → verify signature over the
-  exact bytes → parse → check `schema` and `sequence` → accept and store as
-  `<data>/engine/manifest.json`.
-- A manifest that fails any check is discarded; the stored one stays in use.
-- Every file fetched because of the manifest is checked against its SHA-256 before use.
+- Signature scheme: minisign with Ed25519 over a BLAKE2b hash, verified in Rust with a pure-Rust
+  verifier. The tool now makes keys of another kind unless it is told `-E`, and signatures of
+  an old kind when it is told `-l`. The app takes neither.
+- The app carries **two** public keys: the current one and a spare. Either may sign.
+- **The spare key retires the current one** ([G62](17-decisions.md)). It signs only once the current key is lost or
+  stolen. An app takes the first list by the spare key whatever `sequence` the current key has
+  used, since a thief could have used up the numbers. From then on that installation takes no
+  list by the current key any more.
+- Order of checks: download (at most 1 MB) → signature over the exact bytes → parse → `schema` and
+  `sequence` → accept and store as one row of the database, as it was signed
+  ([07](07-data-and-storage.md)). It is verified again at every start.
+- A list that fails any check is discarded; the stored one stays in use.
+- A fresh installation has no stored list. `engine/manifest/min-sequence` is compiled in, and a list with
+  a lower number is refused from the beginning.
+- Every file fetched because of the manifest is checked against its size and SHA-256 while it is
+  written, and packs again after they are moved into place and before each use.
+- **A build without keys** trusts no list and asks for none: no request leaves it. This is so while
+  `engine/manifest/keys/` holds placeholders. With `MOONREEL_PUBLISH=1`, which a release build has to
+  set, such a build fails, and so does every build with only one of the two keys ([G63](17-decisions.md)).
+
+**What this does not protect against**
+
+- Whoever holds every location can go on serving the same genuine list. The app cannot tell this
+  from a project that has nothing new. The list has no expiry date, since it is signed by hand
+  and would run out whenever the maintainer is away.
+- A program that runs as the same user can change the database, the environment or the shell.
+  The checksums before each use catch damage and careless edits, not that.
+- The maintainer signing something bad.
+- A computer that is offline goes on using a withdrawn pack until its next check.
 
 ### Checking and installing
 
-1. Check at start (after the window is up) and every `engine.manifest_interval_h` hours.
-   Also on "Check now" and when the health banner's button is pressed.
-2. Pick the candidate: the newest pack by `released_at` whose state is `current` and
-   whose app-version range includes this app.
-3. If it is not installed and `engine.auto_update` is on (or the user pressed the
-   button): download script and bridge to a temporary folder, verify both checksums,
-   write the pack folder and `pack.json` ([04](04-engine-ani-cli.md#the-engine-pack)).
-4. Run the self-test on the new pack.
+| Trigger | Fetches the list | May install | May ask the source |
+|---|---|---|---|
+| Start, once the window is up | yes | yes | **no** |
+| Every `engine.manifest_interval_h` hours | yes | yes | **no** |
+| The source has answered a search, an episode list or a resolve of the user | no | no | one test |
+| The health banner comes up | no | no | no, but the choice between the packs is made again |
+| "Check now", the banner's button, "Install", or a pin taken away | yes, every location | yes | one test |
 
-   | New pack | Current pack | Result |
-   |---|---|---|
-   | Passes | any | New pack becomes active. Toast "Engine updated". Source refs for a different provider are dropped. |
-   | Fails | Working | Keep the current one active; keep the new one installed; test it again at the next check |
-   | Fails | Not working | Activate the new one anyway (it is the latest signed word); keep the health banner |
+The timer never reaches the source ([G40](17-decisions.md), [G61](17-decisions.md)): a test needs a value that only the user's own act
+makes. Offline, a check on the timer is quiet; one the user asked for reports
+`updates.manifest_unreachable`.
 
-5. Keep the active pack and the previous one; remove older packs unless pinned.
-6. A pack marked `revoked` is disabled at once; if it was active, the newest non-revoked
-   installed pack takes over.
-7. `engine.pinned_pack` stops steps 2–5 from switching the active pack. Revocation still
-   applies. The engine page shows that a pin is in force.
+Installing a pack: download script and bridge to a temporary folder, trying the addresses in
+order, verify both checksums, write `pack.json` ([04](04-engine-ani-cli.md#the-engine-pack)), move the folder into place and check it
+again there. One pack is installed and one is tested in each run.
+
+With `engine.auto_update` off, a new pack is only offered, and the user installs it.
+
+### Choosing a pack
+
+The candidate is the newest pack by `released_at` whose state is `current` and whose app-version
+range includes this app. The state counts, not the date alone: when a newer pack is set back to
+`superseded`, the older `current` one is the candidate.
+
+One rule decides after every step; the first row that fits counts.
+
+| Situation | What happens |
+|---|---|
+| The pinned pack is revoked, out of range or no longer listed | The pin is removed, the user is told, and the rows below decide |
+| The pinned pack may run | It is used. Nothing else is installed or tested |
+| The pinned pack is missing or damaged | Another one runs meanwhile. It is installed again, also with automatic updates off; without any list the pin waits for one |
+| The active pack is revoked, damaged, unlisted or out of range | The best installed pack takes over at once, without a test and also with automatic updates off: one that did not fail its test, then `current`, then the newest |
+| Nothing that may run is installed | The candidate is installed and used without a test. With automatic updates off it is offered. Without one, the engine reports `engine.pack_revoked` or `engine.no_pack` |
+| The active pack is the candidate | Nothing |
+| The candidate is not installed | It is installed, or offered with automatic updates off |
+| It passed its test | It becomes active. Toast "Engine updated" |
+| It failed, and the active pack works | The active pack stays. The test is repeated only on a click |
+| It failed or was not tested, and the active pack does not work | It becomes active, since nothing is lost. The health banner stays. Behind a click it is tested first |
+| It was not tested, and the active pack works | It waits for [its test](#the-test-of-a-new-pack) |
+
+- The bundled pack takes part with the `released_at` of `bundled.json`, also without a list. An entry with its
+  ID and other checksums is ignored, but `revoked` counts.
+- A newer `current` pack that needs a newer app is reported (`updates.pack_needs_newer_app`), and the
+  newest one that fits is still the candidate.
+- Revoking a pack also blocks its script in an untested pack, unless a pack of the list that is not
+  revoked uses the same one: then it was the bridge that was bad.
+- When a pack of another provider becomes active because of its test or because the old one does not
+  work, the stored source addresses of other providers are dropped, except where one holds
+  the only title of a show. When a pack only stands in for an unusable one they stay, so
+  that a brief fault does not cost the user their "Wrong show?" choices.
+- After a change, signed packs are deleted that are not active, pinned, the candidate, the one before or
+  the one that would take over.
+- "Use" on the engine page pins a pack and makes it active without a test: it is the user's word.
+  The active, the pinned and the bundled pack and the candidate cannot be removed.
+
+### The test of a new pack
+
+The self-test of [04](04-engine-ani-cli.md#health) with the new pack, while the active one stays in use. It asks the
+source, so it runs only behind something the user did: a click, or the next time the source
+has answered them.
+
+- It waits behind the user's own calls, under the same limits, and uses no cache and no stored address.
+- Its steps are kept under the new pack's own ID and do not count for the health banner.
+- A bridge that does not fit the script is tried once more in fallback mode.
+- **Passed**: every step gave something. **Failed**: a step shows that the pack is at fault. **Unclear**: anything
+  that says nothing about the pack, such as no network. An unclear test is repeated on a
+  click, or behind the user's next use of the source after an hour.
+
 
 ### The bundled pack
 
@@ -231,9 +323,9 @@ The installed copy has to be the one of the running build. Before it is used at 
    their checksums left with those builds, so nothing can vouch for them any more. Packs of
    other origins stay.
 
-`bundled.json` is one pack in the shape of a [manifest](#the-manifest) entry, without the
-fields that only a choice between packs needs (`max_app_version`, `released_at`, `state`,
-`notes`). Its bridge comes from the repository, so `bridge` has a `path` from the root
+`bundled.json` is one pack in the shape of a [manifest](#the-manifest) entry, without
+`max_app_version`, `state` and `notes`. The list has the same pack with the same values, which
+`node engine/manifest/build.mjs --check` compares. Its bridge comes from the repository, so `bridge` has a `path` from the root
 instead of `urls`:
 
 ```json
@@ -246,6 +338,7 @@ instead of `urls`:
   "ani_cli": { "urls": ["<as in the manifest>"], "sha256": "<hex>", "size": 34145 },
   "bridge": { "protocol": 1, "path": "engine/bridges/miruro-1/moonreel-bridge.sh",
               "sha256": "<hex>", "size": 3965 },
+  "released_at": "2026-12-26T00:00:00Z",
   "min_app_version": "0.1.0",
   "selftest_title": "one piece"
 }
@@ -297,9 +390,9 @@ than the active pack.
 - A persistent "Untested engine" chip in the top bar links to the engine page.
 - The engine runs in fallback mode only (no bridge is ever paired with an unreviewed
   script).
-- At every manifest check, a signed pack whose `ani_cli_version` is equal or newer
-  replaces it automatically, even if `engine.auto_update` is off, and the untested pack
-  is deleted. A toast says so.
+- A signed pack replaces it automatically, even if `engine.auto_update` is off, when it has the
+  same script or was released after the packs that were listed when the user accepted the
+  untested one. The untested pack is deleted, and a toast says so.
 - [Remove untested engine] on the engine page goes back to the newest signed pack.
 
 This path is the only way Moonreel ever executes code that is not covered by a signature
@@ -320,8 +413,12 @@ Covered in [11](11-platforms-and-packaging.md#managed-installs). Update rules:
 | Key | Signs | Lives | If lost | If leaked |
 |---|---|---|---|---|
 | Updater key (Tauri) | App update artifacts | Private half and its password as secrets of a protected CI environment that only the release job uses (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`), plus an offline backup | Existing installs can no longer update in-app; users must download by hand once | Attacker still needs to serve a file from the release URL; rotate by releasing a build with a new public key through the old one |
-| Engine manifest key | `manifest.json` | **Only** on the maintainer's machine and an offline backup; never in CI | Switch to the spare key (already in every app) | Sign a manifest with the spare that raises `sequence`; ship an app release that removes the leaked key |
-| Spare manifest key | Nothing until needed | Offline only | Generate a new spare in the next app release | As above |
+| Engine manifest key | `engine-manifest.signed` | **Only** offline with the maintainer, and in a backup; never in CI | Sign with the spare key, which is in every app | Sign a list with the spare key, which ends the leaked one wherever that list arrives; ship an app release in which the spare key is the current one, beside a new spare |
+| Spare manifest key | Nothing until needed | Offline only, apart from the other | Put a new spare into the next app release | The same, soon: a list signed with it would end the current key |
+
+The spare key becomes the *current* one after it was used, and is not replaced by a new pair: there is one
+published file with one signature, and this way versions from before and after the change can
+both check it. The commands are in [the builder's README](../engine/manifest/README.md).
 
 Why the manifest key stays off CI: a manifest decides which shell script runs on every
 user's machine. Signing it is a deliberate act after the maintainer's own live check
@@ -333,12 +430,13 @@ user's machine. Signing it is a deliberate act after the maintainer's own live c
 
 1. Version bump and [changelog](#changelog) on `dev`, then merge into `main` (`git merge --no-ff dev`), so
    that `main` has one commit for each version.
-2. Tag. CI builds every package, the updater artifacts and `latest.json`, and creates a
+2. Write the `sequence` of the published engine manifest into `engine/manifest/min-sequence`, before the merge.
+3. Tag. CI builds, with `MOONREEL_PUBLISH=1`, every package, the updater artifacts and `latest.json`, and creates a
    **draft** release with SHA-256 sums.
-3. Run the release checklist ([15](15-testing.md#release-checklist)) on the draft's
+4. Run the release checklist ([15](15-testing.md#release-checklist)) on the draft's
    files.
-4. Publish the release (stable) or mark it pre-release; the job rewrites `beta.json`.
-5. Update the AUR packages.
+5. Publish the release (stable) or mark it pre-release; the job rewrites `beta.json`.
+6. Update the AUR packages.
 
 Nothing is published by a push alone.
 
@@ -352,17 +450,21 @@ Nothing is published by a push alone.
 3. Record new fixtures and run the engine tests
    ([15](15-testing.md#engine-fixtures)).
 4. Run the live self-test by hand ([G13](17-decisions.md)).
-5. Add the pack to the manifest source, mark the previous one `superseded`, raise
-   `sequence`, run `engine/manifest` tooling to compute checksums and write the JSON.
-6. Sign with the manifest key. Push the two files to the `engine` branch and the mirror.
-7. Watch the issue tracker for a day.
+5. Push the bridge: the list names its commit.
+6. Add the pack to `engine/manifest/manifest.source.json`, mark the previous one `superseded`, and take
+   the checksums from the script that was read, never from a new download. Build the list
+   with `engine/manifest/build.mjs` and read what changed.
+7. Sign with the manifest key, join the signature and the list, and push the one file to the `engine`
+   branch and the mirror. Each command is in [the README](../engine/manifest/README.md).
+8. Watch the issue tracker for a day.
 
 There is no promise about how fast this happens. The escape hatch exists for the gap.
 
 ### Revoking a pack
 
-Set its `state` to `revoked`, raise `sequence`, sign, push. Use when a pack is found to
-misbehave. Apps disable it at their next check.
+Set its `state` to `revoked` and publish as above from step 6. Use when a pack is found to misbehave.
+Apps disable it at their next check. The entry stays in the list for good: without it an app only
+stops using the pack, and neither tells the user why nor blocks its script.
 
 ### Updating tool pins
 
