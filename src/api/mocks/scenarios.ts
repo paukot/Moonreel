@@ -25,7 +25,7 @@ import {
   showInfoFixture,
   unmatchedFixture,
 } from './catalog';
-import { downloadFixture, downloadsFixture, downloadsMock } from './downloads';
+import { downloadedFileFixture, downloadFixture, downloadsFixture, downloadsMock } from './downloads';
 import { engineStatusFixture, searchFixture } from './engine';
 import { anicliFixture, libraryEntry } from './library';
 import type { PlayerScene } from './player';
@@ -233,8 +233,31 @@ const crowdedJobs = () =>
     }),
   );
 
+const crowdedFiles = () =>
+  TITLES.flatMap((title, at) =>
+    [1, 2].map((of) =>
+      downloadedFileFixture(at * 2 + of, {
+        anilist_id: at + 1,
+        title,
+        episode: of === 1 ? '1089.5' : '100000',
+        size_bytes: 987_654_321_000,
+        ...(of === 2 && { incomplete: { found_s: 359_999, expected_s: 360_000 } }),
+      }),
+    ),
+  );
+
+/** A drive whose files the trash cannot take, as on the systems that have none yet. */
+function noTrash(): Answers {
+  const host = downloadsMock();
+  return {
+    ...host,
+    downloads_delete_file: (args) =>
+      args.permanently ? host.downloads_delete_file(args) : Promise.reject(error('downloads.trash_unavailable')),
+  };
+}
+
 const worst: Answers = {
-  ...downloadsMock(crowdedJobs()),
+  ...downloadsMock(crowdedJobs(), { files: crowdedFiles() }),
   ...longHome,
   ...longLists,
   catalog_search_metadata: () => TITLES.map((title, at) => titled(at + 1, title)),
@@ -463,6 +486,14 @@ export const scenarios = {
     answers: downloadsMock([failed(1, 'downloads.tool_missing', { tool: 'ffmpeg' })], { missing: missingTool }),
   },
   'downloads-live': { answers: downloadsMock(downloadsFixture, { live: true }) },
+  'library-no-trash': { answers: noTrash() },
+  'library-delete-fails': {
+    answers: {
+      downloads_delete_file: fails(error('storage.io', undefined, true)),
+      downloads_reveal_file: fails(error('downloads.file_missing')),
+    },
+  },
+  'library-rescan-slow': { answers: { downloads_rescan: never } },
   quality: {
     answers: { settings_get_all: () => ({ ...settingsFixture, 'playback.quality': '1080' }) },
     player: { qualityFallback: true },

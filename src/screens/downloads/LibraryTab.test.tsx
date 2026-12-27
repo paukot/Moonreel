@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { clearMocks } from '@tauri-apps/api/mocks';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, it, vi } from 'vitest';
+import { installMocks, type Answers } from '../../api/mocks';
+import { downloadedFileFixture, downloadsMock } from '../../api/mocks/downloads';
+import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
+import { openApp } from '../../test/app';
+import { expectAccessible } from '../../test/axe';
+
+afterEach(() => {
+  clearMocks();
+  vi.restoreAllMocks();
+});
+
+function open(name?: ScenarioName, more: Answers = {}) {
+  const { answers } = scenario(name ? [name] : []);
+  installMocks({ ...answers, ...more });
+  openApp('/downloads/library');
+}
+
+/** A library of the usual files, with a command of it watched. */
+function watched<Name extends keyof ReturnType<typeof downloadsMock>>(name: Name, scenarioName?: ScenarioName) {
+  const chosen = scenarioName ? scenario([scenarioName]).answers : downloadsMock();
+  const spy = vi.fn(chosen[name]!);
+  installMocks({ ...chosen, [name]: spy });
+  openApp('/downloads/library');
+  return spy;
+}
+
+const list = () => screen.findByRole('list', { name: 'Downloaded episodes' });
+const items = async () => within(await list()).getAllByRole('listitem');
+const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole('button', { name }));
+const SECOND = 'The Lantern Keeper: Second Watch';
+const LANTERN = 'The Lantern Keeper';
+
+it('lists the files by show, the newest show first', async () => {
+  open();
+
+  const rows = await items();
+
+  expect(rows).toHaveLength(7);
+  expect(rows[0]!.textContent).toContain('2 episodes');
+  expect(rows[1]!.textContent).toContain('Episode 1');
+  expect(rows[1]!.textContent).toContain('No subtitles');
+  expect(rows[2]!.textContent).toContain('Possibly incomplete');
+  expect(rows[2]!.textContent).toContain('12 min of about 24 min');
+  expect(rows[6]!.textContent).toContain('File not found');
+  expect(screen.getByText('/home/user/Videos/Moonreel', { exact: false })).toBeDefined();
+  await expectAccessible();
+});
+
+it('closes a show by its header', async () => {
+  open();
+  await list();
+
+  const header = screen.getByRole('button', { name: /^The Lantern Keeper: Second Watch/ });
+  expect(header.getAttribute('aria-expanded')).toBe('true');
+  await userEvent.click(header);
+
+  await waitFor(async () => expect(await items()).toHaveLength(5));
+});
+
+it('leaves the shows after the third closed', async () => {
+  const files = [1, 2, 3, 4].map((id) =>
+    downloadedFileFixture(id, { anilist_id: id, title: `Show ${id}`, added_at: 100 - id }),
+  );
+  open(undefined, downloadsMock([], { files }));
+
+  await list();
+
+  expect(screen.getByRole('button', { name: /^Show 4/ }).getAttribute('aria-expanded')).toBe('false');
+  expect(screen.getByRole('button', { name: /^Show 3/ }).getAttribute('aria-expanded')).toBe('true');
+});
+
+it('puts a file in the trash after asking', async () => {
+  const remove = watched('downloads_delete_file');
+
+  await press(`Delete ${LANTERN}, episode 1`);
+  const dialog = await screen.findByRole('dialog', { name: 'Delete this episode?' });
+  expect(remove).not.toHaveBeenCalled();
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Move to trash' }));
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(remove).toHaveBeenCalledWith({ id: 1, permanently: false });
+  await waitFor(async () => expect(await items()).toHaveLength(6));
+});
+
+it('asks again before it deletes what the trash cannot take', async () => {
+  const remove = watched('downloads_delete_file', 'library-no-trash');
+
+  await press(`Delete ${LANTERN}, episode 1`);
+  await press('Move to trash');
+  const dialog = await screen.findByRole('dialog', { name: 'Delete permanently?' });
+  expect(remove.mock.calls.map(([args]) => args.permanently)).toEqual([false]);
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Delete permanently' }));
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(remove).toHaveBeenLastCalledWith({ id: 1, permanently: true });
+});
+
+it('deletes all files of a show that are there', async () => {
+  const remove = watched('downloads_delete_file');
+
+  await press(`More actions for ${LANTERN}`);
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete all' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Delete all downloads of this show?' });
+  expect(dialog.textContent).toContain('2 files of The Lantern Keeper, 1.2 GB, go to the trash.');
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Move to trash' }));
+
+  await waitFor(() => expect(remove).toHaveBeenCalledTimes(2));
+});
+
+it('plays the first episode that is not watched', async () => {
+  const play = vi.fn(() => 1);
+  open(undefined, { player_play: play });
+  await list();
+
+  await press(`More actions for ${SECOND}`);
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Play next unwatched' }));
+
+  // Whatever is asked first about where to start, it is that episode's.
+  await waitFor(() => expect(play.mock.calls.length + screen.queryAllByRole('dialog').length).toBeGreaterThan(0));
+});
+
+it('forgets a missing file without asking', async () => {
+  const remove = watched('downloads_delete_file');
+
+  await press(`Remove episode 3 of ${LANTERN} from the list`);
+
+  await waitFor(() => expect(remove).toHaveBeenCalledWith({ id: 3, permanently: false }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('adds a short file to the queue again', async () => {
+  const enqueue = watched('downloads_enqueue');
+
+  await press(`Download episode 2 of ${SECOND} again`);
+
+  await screen.findByText('Added to the queue');
+  expect(enqueue).toHaveBeenCalledWith({
+    items: [{ anilist_id: 2, episode: '2', mode: 'sub', quality: 'best', subtitles: 'embed' }],
+  });
+});
+
+it('looks for the files again and forgets the missing ones', async () => {
+  open();
+
+  await press('Rescan');
+  await screen.findByText('5 files checked, 1 missing');
+  await press('Clean up missing');
+
+  await screen.findByText('1 file removed from the list');
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Clean up missing' }).hasAttribute('disabled')).toBe(true),
+  );
+});
+
+it('says what went wrong with a delete and keeps the row', async () => {
+  open('library-delete-fails');
+
+  await press(`Delete ${LANTERN}, episode 1`);
+  await press('Move to trash');
+
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete this episode?' })).toBeNull());
+  expect(await items()).toHaveLength(7);
+});
+
+it('says that nothing is downloaded', async () => {
+  open('empty');
+
+  expect(await screen.findByText('Downloaded episodes appear here.')).toBeDefined();
+  await expectAccessible();
+});

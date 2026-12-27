@@ -474,7 +474,10 @@ Two tabs.
   Dandadan                                           3 episodes · 1.1 GB    [ ⋯ ]
 ```
 
-- Grouped by show, collapsed by default beyond the first three shows.
+- Grouped by show, the one with the newest file first, collapsed by default beyond the first
+  three shows.
+- A file that was kept although it is too short is marked "Possibly incomplete", with its
+  length and [Download again].
 - Per file: play (offline), reveal in file manager, delete (with confirmation). Per show:
   Play next unwatched, Delete all, Open show.
 - Missing files are greyed with "File not found" and [Remove from list].

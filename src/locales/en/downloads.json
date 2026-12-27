@@ -67,5 +67,48 @@
   "replace_dialog": {
     "title": "Replace the file?",
     "body": "The file with this name goes to the trash. Where there is no trash, it is overwritten for good."
+  },
+  "library": {
+    "label": "Downloaded episodes",
+    "episodes_one": "{{count}} episode",
+    "episodes_other": "{{count}} episodes",
+    "menu": "More actions for {{title}}",
+    "play_next": "Play next unwatched",
+    "delete_all": "Delete all",
+    "all_watched": "Every downloaded episode is watched.",
+    "subtitles": {
+      "embedded": "Subtitles in the video",
+      "sidecar": "Subtitles beside the video",
+      "none": "No subtitles"
+    },
+    "missing": "File not found",
+    "forget": "Remove from list",
+    "forget_named": "Remove episode {{episode}} of {{title}} from the list",
+    "length": "{{found}} of about {{expected}}",
+    "again": "Download again",
+    "again_named": "Download episode {{episode}} of {{title}} again",
+    "queued": "Added to the queue",
+    "reveal": "Show {{title}}, episode {{episode}}, in the folder",
+    "delete": "Delete {{title}}, episode {{episode}}",
+    "total": "Total {{size}}",
+    "change_folder": "Change…",
+    "rescan": "Rescan",
+    "rescanned_one": "{{count}} file checked, {{missing}} missing",
+    "rescanned_other": "{{count}} files checked, {{missing}} missing",
+    "clean_up": "Clean up missing",
+    "cleaned_one": "{{count}} file removed from the list",
+    "cleaned_other": "{{count}} files removed from the list"
+  },
+  "delete": {
+    "one_title": "Delete this episode?",
+    "one_body": "{{title}}, episode {{episode}}, {{size}}. The file goes to the trash.",
+    "all_title": "Delete all downloads of this show?",
+    "all_body_one": "{{count}} file of {{title}}, {{size}}, goes to the trash.",
+    "all_body_other": "{{count}} files of {{title}}, {{size}}, go to the trash.",
+    "trash": "Move to trash",
+    "forever_title": "Delete permanently?",
+    "forever_body_one": "The trash cannot take this file of {{title}}, {{size}}. Deleted now, it is gone for good.",
+    "forever_body_other": "The trash cannot take {{count}} files of {{title}}, {{size}}. Deleted now, they are gone for good.",
+    "forever": "Delete permanently"
   }
 }

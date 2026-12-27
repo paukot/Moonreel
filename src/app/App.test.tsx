@@ -113,6 +113,8 @@ const DATA = new Set([
   ...continueFixture().map((card) => card.show.title),
   // What the mock's lists and history are of.
   ...[31, 32, 33, 34].map((id) => homeShowFixture(id).title),
+  // Where the downloads of the mock are.
+  settingsFixture['downloads.folder'],
   ...[listingsFixture().season, listingsFixture().trending].flatMap((list) =>
     list.shows.map((show) => show.title_english!),
   ),
