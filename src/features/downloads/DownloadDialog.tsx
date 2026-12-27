@@ -369,6 +369,7 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
       open={open}
       onOpenChange={(next) => !next && close()}
       title={t('dialog.title', { title: asked.title })}
+      clampTitle
       busy={add.isPending}
       returnFocus={() => asked.returnFocus?.() ?? document.querySelector<HTMLElement>('h1')}
       actions={

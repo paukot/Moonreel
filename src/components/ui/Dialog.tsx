@@ -12,6 +12,11 @@ export interface DialogProps {
   /** The button that opens it. Focus returns there. */
   trigger?: ReactElement;
   title: string;
+  /**
+   * Cuts the title at two lines. For one that ends in a name, which may be long enough to leave
+   * no room for what the dialog holds: the name is still read out whole.
+   */
+  clampTitle?: boolean;
   children: ReactNode;
   /** Buttons, the primary one last. */
   actions: ReactNode;
@@ -29,7 +34,7 @@ export interface DialogProps {
 
 export function Dialog(props: DialogProps) {
   const { open, onOpenChange, trigger, title, children, actions, busy } = props;
-  const { staysOnOutsideClick, focusPrimary, returnFocus, long } = props;
+  const { staysOnOutsideClick, focusPrimary, returnFocus, long, clampTitle } = props;
   const buttons = useRef<HTMLDivElement>(null);
   const [scrolls, setScrolls] = useState(false);
   // WebKit does not focus a box because it scrolls, so the keyboard could not scroll the text.
@@ -70,7 +75,9 @@ export function Dialog(props: DialogProps) {
             long ? 'w-160' : 'w-120',
           )}
         >
-          <BaseDialog.Title className="text-title">{title}</BaseDialog.Title>
+          <BaseDialog.Title className={cn('text-title', clampTitle && 'line-clamp-2 shrink-0')}>
+            {title}
+          </BaseDialog.Title>
           {long ? (
             <div {...body}>{children}</div>
           ) : (
