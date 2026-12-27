@@ -84,6 +84,13 @@ fn a_file_is_chosen_only_if_it_does_all_the_tool_is_for() {
     program(host.path("own/ffprobe"), "ffprobe version 8.0");
     choose(&state, SetupTool::Ffmpeg, &ffmpeg).unwrap();
     refused(SetupTool::Ffmpeg, &yt_dlp);
+    let old = program(host.path("old/ffmpeg"), "ffmpeg version 4.4.2");
+    program(host.path("old/ffprobe"), "ffprobe version 4.4.2");
+    let error = choose(&state, SetupTool::Ffmpeg, &old).unwrap_err();
+    let error = serde_json::to_value(error).unwrap();
+    assert_eq!(error["code"], "setup.version_too_old");
+    let params = json!({ "tool": "ffmpeg", "found": "4.4.2", "needed": "5.0.0" });
+    assert_eq!(error["params"], params);
     assert_eq!(status(&state, SetupTool::Ffmpeg).place, ToolPlace::Found);
 
     refused(SetupTool::Curl, &program(host.path("own/curl"), "curl 8.0"));

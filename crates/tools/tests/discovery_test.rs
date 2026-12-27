@@ -310,6 +310,23 @@ async fn the_download_tools_are_asked_in_their_own_way() {
     program(&old.path().join("bin"), "yt-dlp", "echo 2023.03.04");
     let state = discovery(&old, &["bin"], &[]).find(Tool::YtDlp).await;
     assert!(matches!(state, ToolState::TooOld { .. }), "{state:?}");
+
+    let other = TempDir::new().unwrap();
+    for answer in [
+        "less 668 (PCRE2 regular expressions)",
+        "",
+        "2026",
+        "2026.12.12 or so",
+    ] {
+        let wrong = program(
+            &other.path().join("bin"),
+            "yt-dlp",
+            &format!("echo '{answer}'"),
+        );
+        let discovery = discovery(&other, &["bin"], &[]);
+        assert!(!discovery.accepts(Tool::YtDlp, &wrong).await, "{answer:?}");
+        assert_eq!(discovery.find(Tool::YtDlp).await, ToolState::Missing);
+    }
 }
 
 /// A copy as Moonreel installs it.

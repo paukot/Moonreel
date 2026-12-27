@@ -4,6 +4,7 @@ use moonreel_common::error::CommandError;
 
 use super::SetupTool;
 use crate::managed::ManagedTool;
+use crate::version::Version;
 
 /// In bytes.
 #[derive(Debug, Clone, Copy)]
@@ -38,6 +39,8 @@ pub enum SetupError {
     NotWorking(ManagedTool, &'static str),
     #[error("the chosen file does not work as {0:?}")]
     PathInvalid(SetupTool),
+    #[error("the chosen {0:?} is {1:?} and has to be {2} at least")]
+    TooOld(SetupTool, Option<Version>, Version),
     #[error("downloads need it")]
     InUse(ManagedTool),
     #[error("not removed: {1}")]
@@ -81,6 +84,13 @@ impl From<SetupError> for CommandError {
             SetupError::PathInvalid(tool) => {
                 Self::new("setup.path_invalid").with_param("tool", tool.name())
             }
+            SetupError::TooOld(tool, found, needed) => Self::new("setup.version_too_old")
+                .with_param("tool", tool.name())
+                .with_param(
+                    "found",
+                    found.map(|found| found.to_string()).unwrap_or_default(),
+                )
+                .with_param("needed", needed.to_string()),
             SetupError::InUse(tool) => new("setup.in_use", *tool),
             SetupError::RemoveFailed(tool, _) => new("setup.remove_failed", *tool).retryable(),
             SetupError::Cancelled(tool) => new("setup.cancelled", *tool),

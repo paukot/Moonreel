@@ -6,7 +6,7 @@ use std::env::{consts::EXE_SUFFIX, join_paths};
 use std::path::Path;
 
 use super::{Setup, SetupError, SetupTool};
-use crate::discovery::Tool;
+use crate::discovery::{Tool, ToolState};
 
 impl SetupTool {
     /// The programs of the system are always those of its `PATH`.
@@ -19,16 +19,25 @@ impl Setup {
     /// Fails unless the file at `path` works as `tool`, and as everything `tool` is used for.
     pub async fn check_chosen(&self, tool: SetupTool, path: &Path) -> Result<(), SetupError> {
         let discovery = &self.parts.discovery;
-        let is_usable = tool.can_be_chosen()
-            && match tool {
-                SetupTool::CurlImpersonate => is_found_by_the_script(path),
-                SetupTool::Ffmpeg => {
-                    let beside = path.with_file_name(format!("ffprobe{EXE_SUFFIX}"));
-                    discovery.accepts(Tool::Ffprobe, &beside).await
-                }
-                _ => true,
-            };
-        if is_usable && discovery.accepts(tool.tool(), path).await {
+        if !tool.can_be_chosen() {
+            return Err(SetupError::PathInvalid(tool));
+        }
+        match discovery.judge(tool.tool(), path).await {
+            ToolState::Found(_) => {}
+            ToolState::TooOld { found, minimum } => {
+                return Err(SetupError::TooOld(tool, found.version, minimum));
+            }
+            ToolState::Missing => return Err(SetupError::PathInvalid(tool)),
+        }
+        let is_usable = match tool {
+            SetupTool::CurlImpersonate => is_found_by_the_script(path),
+            SetupTool::Ffmpeg => {
+                let beside = path.with_file_name(format!("ffprobe{EXE_SUFFIX}"));
+                discovery.accepts(Tool::Ffprobe, &beside).await
+            }
+            _ => true,
+        };
+        if is_usable {
             Ok(())
         } else {
             Err(SetupError::PathInvalid(tool))

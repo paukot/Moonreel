@@ -86,28 +86,27 @@ impl Tool {
             Self::Sh | Self::Sed | Self::Grep | Self::Syncplay => None,
             Self::Curl | Self::CurlImpersonate => Some(Check {
                 minimum: None,
-                name: None,
+                answer: Answer::Any,
             }),
             Self::Vlc => Some(Check {
                 minimum: None,
-                name: Some("vlc"),
+                answer: Answer::Named("vlc"),
             }),
             Self::Mpv | Self::FlatpakMpv => Some(Check {
                 minimum: Some(Version(0, 35, 0)),
-                name: Some("mpv"),
+                answer: Answer::Named("mpv"),
             }),
-            // Its answer is the version and nothing else.
             Self::YtDlp => Some(Check {
                 minimum: Some(Version(2024, 1, 1)),
-                name: None,
+                answer: Answer::Version,
             }),
             Self::Ffmpeg => Some(Check {
                 minimum: Some(Version(5, 0, 0)),
-                name: Some("ffmpeg"),
+                answer: Answer::Named("ffmpeg"),
             }),
             Self::Ffprobe => Some(Check {
                 minimum: Some(Version(5, 0, 0)),
-                name: Some("ffprobe"),
+                answer: Answer::Named("ffprobe"),
             }),
         }
     }
@@ -115,17 +114,34 @@ impl Tool {
 
 struct Check {
     minimum: Option<Version>,
-    /// What the first line of the answer starts with, in any case. A player is chosen by hand,
-    /// and many other programs answer with a number too.
-    name: Option<&'static str>,
+    answer: Answer,
 }
 
-impl Check {
-    fn is_named(&self, output: &str) -> bool {
-        self.name.is_none_or(|name| {
-            let start = output.as_bytes().get(..name.len());
-            start.is_some_and(|start| start.eq_ignore_ascii_case(name.as_bytes()))
-        })
+/// What a program says that is the wanted one. A file is chosen by hand, and many other
+/// programs answer with a number too.
+enum Answer {
+    Any,
+    /// The first line starts with it, in any case.
+    Named(&'static str),
+    /// The first line is a version and nothing else.
+    Version,
+}
+
+impl Answer {
+    fn is_given(&self, output: &str) -> bool {
+        match self {
+            Self::Any => true,
+            Self::Named(name) => {
+                let start = output.as_bytes().get(..name.len());
+                start.is_some_and(|start| start.eq_ignore_ascii_case(name.as_bytes()))
+            }
+            Self::Version => {
+                let line = output.lines().next().unwrap_or_default().trim();
+                line.starts_with(|first: char| first.is_ascii_digit())
+                    && !line.contains(char::is_whitespace)
+                    && Version::find(line).is_some()
+            }
+        }
     }
 }
 
@@ -272,20 +288,23 @@ impl Discovery {
         self.state.lock().await.user_paths.get(&tool).cloned()
     }
 
-    /// Whether the file at `path` can be `tool`: checked as discovery checks a path of the
-    /// settings, and nothing else is looked at.
+    /// Whether the file at `path` can be `tool`.
     pub async fn accepts(&self, tool: Tool, path: &std::path::Path) -> bool {
+        matches!(self.judge(tool, path).await, ToolState::Found(_))
+    }
+
+    /// What the file at `path` is as `tool`: checked as discovery checks a path of the settings,
+    /// and nothing else is looked at.
+    pub async fn judge(&self, tool: Tool, path: &std::path::Path) -> ToolState {
         // A tool without a version check is not run here, so it has to be runnable at least.
         if tool.check().is_none() && which::which(path).is_err() {
-            return false;
+            return ToolState::Missing;
         }
         if let Err(error) = tokio::fs::create_dir_all(&self.folder).await {
             tracing::warn!(%error, "the folder for version checks is missing");
         }
-        matches!(
-            self.check(tool, path.to_owned(), Origin::User).await,
-            Some(ToolState::Found(_))
-        )
+        let state = self.check(tool, path.to_owned(), Origin::User).await;
+        state.unwrap_or(ToolState::Missing)
     }
 
     /// Whether `program` can be run as it is written: a file that can be executed, or the name
@@ -396,7 +415,10 @@ impl Discovery {
         match self.processes.run(process, &CancellationToken::new()).await {
             Ok(output) if output.code == Some(0) => {
                 let answer = String::from_utf8_lossy(&output.stdout);
-                if !tool.check().is_some_and(|check| check.is_named(&answer)) {
+                if !tool
+                    .check()
+                    .is_some_and(|check| check.answer.is_given(&answer))
+                {
                     tracing::warn!(path = %path.display(), "the program is another one");
                     return None;
                 }

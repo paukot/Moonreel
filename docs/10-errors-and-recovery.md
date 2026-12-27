@@ -151,7 +151,7 @@ the app itself stopped, such as a search replaced by a newer one.
 | `setup.remove_failed` | `tool` | {tool} is no longer used, but some of its files could not be deleted. Moonreel tries again at the next start. | None |
 | `setup.path_invalid` | `tool` | That file is not a working {tool}. | Choose again |
 | `setup.unsupported_platform` | `tool` | Moonreel cannot install {tool} on this system. Install it with your package manager. | Shows the command |
-| `setup.version_too_old` | `tool`, `found`, `needed` | {tool} {found} is too old; {needed} or newer is needed. | [Install a newer copy for Moonreel] |
+| `setup.version_too_old` | `tool`, `found`, `needed` | {tool} {found} is too old; {needed} or newer is needed. | Given for a chosen file: choose again; [Install a newer copy for Moonreel] |
 
 ### updates
 
