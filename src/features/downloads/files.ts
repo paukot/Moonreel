@@ -7,6 +7,9 @@ export interface ShowFiles {
   title: string;
   /** By episode, the sub before the dub. */
   files: DownloadedFile[];
+  /** A sub and a dub of one episode are one. */
+  episodes: number;
+  /** Of the files that are there. */
   size_bytes: number;
 }
 
@@ -23,7 +26,8 @@ export function byShow(files: readonly DownloadedFile[]): ShowFiles[] {
   return [...shows].map(([anilist_id, own]) => ({
     anilist_id,
     title: own[0]!.title,
-    size_bytes: own.reduce((sum, file) => sum + file.size_bytes, 0),
+    episodes: new Set(own.map((file) => file.episode)).size,
+    size_bytes: own.reduce((sum, file) => sum + (file.missing ? 0 : file.size_bytes), 0),
     files: own.sort(byEpisode),
   }));
 }

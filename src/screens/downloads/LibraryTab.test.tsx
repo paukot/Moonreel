@@ -52,6 +52,21 @@ it('lists the files by show, the newest show first', async () => {
   await expectAccessible();
 });
 
+it('sizes a show by the files that are there, and counts an episode once', async () => {
+  const files = [
+    downloadedFileFixture(1),
+    downloadedFileFixture(2, { episode: '1', mode: 'dub' }),
+    downloadedFileFixture(3, { missing: true }),
+  ];
+  open(undefined, downloadsMock([], { files }));
+  await list();
+
+  const header = screen.getByRole('button', { name: /^The Lantern Keeper/ });
+
+  expect(header.textContent).toContain('2 episodes');
+  expect(header.textContent).toContain('1.2 GB');
+});
+
 it('closes a show by its header', async () => {
   open();
   await list();

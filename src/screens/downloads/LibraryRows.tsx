@@ -56,7 +56,7 @@ export function ShowHeader({
             {title}
           </span>
           <span className="flex gap-4 text-caption text-text-muted">
-            <span>{t('library.episodes', { count: show.files.length })}</span>
+            <span>{t('library.episodes', { count: show.episodes })}</span>
             <span>{byteSize(show.size_bytes)}</span>
           </span>
         </button>
