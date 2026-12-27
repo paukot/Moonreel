@@ -203,7 +203,7 @@ export function WatchlistScreen() {
         ) : (
           <div className="flex flex-col gap-2">
             {Array.from({ length: 8 }, (_, at) => (
-              <Skeleton key={at} className="h-11 w-full" />
+              <Skeleton key={at} className="h-11 w-full rounded-sm" />
             ))}
           </div>
         )}

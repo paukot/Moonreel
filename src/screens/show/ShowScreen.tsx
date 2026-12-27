@@ -243,7 +243,7 @@ function Show({ show }: { show: WantedShow }) {
   ) : !episodes.data ? (
     <Waiting>
       {Array.from({ length: 5 }, (_, at) => (
-        <Skeleton key={at} className="h-11 w-full" />
+        <Skeleton key={at} className="h-11 w-full rounded-sm" />
       ))}
     </Waiting>
   ) : null;
