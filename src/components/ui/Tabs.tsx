@@ -9,11 +9,6 @@ const variants = {
     list: 'gap-x-1 border-b border-border',
     tab: '-mb-px border-b-2 border-transparent px-3 text-text-secondary hover:text-text data-active:border-accent data-active:text-text',
   },
-  /** For filtering by a status. */
-  pill: {
-    list: 'gap-2',
-    tab: 'rounded-full bg-surface-2 px-4 text-text-secondary hover:bg-surface-3 hover:text-text data-active:bg-selected data-active:text-text',
-  },
   /** A switch between a few views of one page. */
   segment: {
     list: segment.track,

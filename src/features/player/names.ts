@@ -4,7 +4,7 @@ import i18next from 'i18next';
 import type { Backend } from '../../api/bindings/Backend';
 
 // Named in full, so that the check of the translation files finds them.
-export const PLAYERS = {
+const PLAYERS = {
   embedded: 'common:backend.embedded',
   mpv: 'common:backend.mpv',
   vlc: 'common:backend.vlc',

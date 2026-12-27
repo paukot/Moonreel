@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The files that are there, by show (docs/02, Downloads).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DownloadedFile } from '../../api/bindings/DownloadedFile';
 import { commands } from '../../api/commands';
@@ -51,6 +51,10 @@ export function LibraryTab() {
   const [asked, setAsked] = useState<Deletion>();
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState(1);
+  // "Clean up missing" goes with the last missing file, and its neighbour has the focus then.
+  // Before the next one, which would give it to the heading.
+  const rescanButton = useRef<HTMLButtonElement>(null);
+  const cleaning = useFocusAfter(() => rescanButton.current);
   // The list goes with its last file, and with it whatever had the focus there.
   const holding = useFocusAfter(heading);
   const ask = (deletion: Deletion) => {
@@ -201,12 +205,16 @@ export function LibraryTab() {
         <span>{t('library.total', { size: byteSize(total) })}</span>
         <span className="min-w-0 flex-1 wrap-anywhere text-text-secondary">{settings?.['downloads.folder']}</span>
         <Button onClick={changeFolder}>{t('library.change_folder')}</Button>
-        <Button loading={rescan.isPending} onClick={() => rescan.mutate()}>
+        <Button ref={rescanButton} loading={rescan.isPending} onClick={() => rescan.mutate()}>
           {t('library.rescan')}
         </Button>
-        <Button disabled={!gone} focusableWhenDisabled loading={clean.isPending} onClick={() => clean.mutate()}>
-          {t('library.clean_up')}
-        </Button>
+        {gone && (
+          <span className="contents" {...cleaning}>
+            <Button loading={clean.isPending} onClick={() => clean.mutate()}>
+              {t('library.clean_up')}
+            </Button>
+          </span>
+        )}
       </footer>
       <DeleteDialog
         asked={asked}

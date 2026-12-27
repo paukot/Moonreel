@@ -53,7 +53,7 @@ it('shows the five lists with their sizes, and the shows being watched', async (
   ]);
   const shown = await items();
   expect(shown.map((item) => item.textContent)).toEqual([
-    expect.stringContaining('7 / 28 · new episode'),
+    expect.stringContaining('7 / 28 New episode'),
     expect.stringContaining('3 / ?'),
     expect.stringContaining('11 / 12'),
   ]);

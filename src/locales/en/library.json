@@ -20,7 +20,7 @@
   "clear_filter": "Clear filter",
   "progress": "{{watched, number}} / {{total, number}}",
   "progress_unknown": "{{watched, number}} / ?",
-  "with_new": "{{progress}} · new episode",
+  "new_episode": "New episode",
   "columns": {
     "title": "Title",
     "score": "Score",

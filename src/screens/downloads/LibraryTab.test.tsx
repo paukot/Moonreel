@@ -293,10 +293,9 @@ it('looks for the files again and forgets the missing ones', async () => {
   await press('Clean up missing');
 
   await screen.findByText('1 file removed from the list');
-  // Nothing is left for it to do, and it still holds the focus it was pressed with.
-  const clean = screen.getByRole('button', { name: 'Clean up missing' });
-  await waitFor(() => expect(clean.getAttribute('aria-disabled')).toBe('true'));
-  expect(clean.hasAttribute('disabled')).toBe(false);
+  // Nothing is left for it to do: it goes, and Rescan beside it has the focus.
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Clean up missing' })).toBeNull());
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Rescan' }));
 });
 
 it('says what went wrong with a delete and keeps the row', async () => {

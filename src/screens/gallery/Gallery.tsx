@@ -536,19 +536,6 @@ export function Gallery() {
           <p>{data.sentence}</p>
         </Tabs>
         <Tabs
-          label={data.label}
-          variant="pill"
-          tabs={[
-            { value: 'one', label: data.short },
-            { value: 'two', label: data.label },
-            { value: 'three', label: data.badge },
-          ]}
-          value={tab}
-          onChange={setTab}
-        >
-          <p>{data.sentence}</p>
-        </Tabs>
-        <Tabs
           label={data.title}
           variant="segment"
           tabs={[

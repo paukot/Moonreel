@@ -277,8 +277,8 @@ leads to Home.
 - What is switched on the screen is part of its address, so Back from a show finds the
   list as it was left. A new search starts from the settings again.
 - States: skeleton grid while searching (with "Asking the source…" after 8 s); results;
-  "No results for …" with the suggestions "check spelling", "try the Japanese title",
-  "turn off Exact match"; engine error with the mapped message and Retry.
+  "No results for …" with one sentence of suggestions (check the spelling, try the Japanese
+  title, and, with it on, turn off Exact match); engine error with the mapped message and Retry.
 - A result without an AniList match shows a placeholder poster and the source's title; a
   tentative match shows a small "Check match" mark ([Wrong show?](#wrong-show)).
 - Limited mode (engine in fallback mode) shows the one-line notice from
@@ -488,16 +488,17 @@ player failed, "Play with…" offers the other available players.
 ## Watchlist
 
 ```
-  Watchlist     [Watching 12] [Planning 31] [Completed 140] [Paused 3] [Dropped 5]
+  Watchlist
+  [ Watching 12 | Planning 31 | Completed 140 | Paused 3 | Dropped 5 ]
 
-  Sort [ Last watched ▾ ]    View [ Grid | List ]              [ Filter by title ]
+  [ Sort: Last watched ▾ ]    [ Grid | List ]                  [ Filter by title ]
 
   ┌────────┐ ┌────────┐ ┌────────┐
   │ poster │ │ poster │ │ poster │
   │▓▓▓▓▓░░░│ │▓▓░░░░░░│ │▓▓▓▓▓▓▓▓│
   └────────┘ └────────┘ └────────┘
   Frieren        Dandadan       Orb
-  7 / 28         3 / 12         15 / 25 · new episode
+  7 / 28         3 / 12         15 / 25  New episode
 ```
 
 - Tabs are the five statuses with counts (F-LIB-1). LB/RB or `Ctrl+Tab` and
@@ -509,8 +510,9 @@ player failed, "Play with…" offers the other available players.
 - The filter keeps the shows of the open tab whose title, in any of its languages,
   contains what was typed, without regard to case or accents. A filter that matches
   nothing says so and offers "Clear filter".
-- Under a card: episodes watched of the total (`?` while unknown), and "new episode" when
-  one came out since the last one was finished. A card opens the show page.
+- Under a card: episodes watched of the total (`?` while unknown), and "New episode" when
+  one came out since the last one was finished. A card opens the show page. The switch between
+  grid and list is named "View" for a screen reader only.
 - Card menu: Play next episode, Open show, Change status, Score and dates…, Remove. "Play
   next episode" is offered only when the source was already seen to have it
   ([07](07-data-and-storage.md#rules-the-schema-cannot-express)).
@@ -535,11 +537,11 @@ Two tabs.
 ```
   Downloads   [Queue 5] [Library]                 [ Pause all ]  [ Clear finished ]
 
-  ≡ Frieren · Episode 8       1080p · sub     ▓▓▓▓▓▓░░░░  61 %   4.2 MB/s   2 min   ⏸ ✕
-  ≡ Frieren · Episode 9       1080p · sub     Finding the episode…                 ⏸ ✕
-  ≡ Frieren · Episode 10      Best · sub      Waiting                              ⏸ ✕
-  ≡ Dandadan · Episode 4      720p · dub      Paused                               ▶ ✕
-  ! Orb · Episode 16          Best · sub      No dub available     [ Retry ] [ Use sub ] ✕
+  ≡ Frieren   Episode 8       1080p  sub      ▓▓▓▓▓▓░░░░  61 %   4.2 MB/s   2 min   ⏸ ✕
+  ≡ Frieren   Episode 9       1080p  sub      Finding the episode…                 ⏸ ✕
+  ≡ Frieren   Episode 10      Best  sub       Waiting                              ⏸ ✕
+  ≡ Dandadan  Episode 4       720p  dub       Paused                               ▶ ✕
+  ! Orb       Episode 16      Best  sub       No dub available     [ Retry ] [ Use sub ] ✕
 ```
 
 - Row states follow [06](06-downloads.md#states): Waiting, Finding the episode,
@@ -549,7 +551,7 @@ Two tabs.
 - `≡` drags to reorder; row menu has Move to top, Move up and Move down, so that nothing needs a
   drag. Keyboard: `Alt+Up`/`Alt+Down`. The drag uses pointer events, not the web view's drag and
   drop, which the host takes for files dropped on the window.
-- Queue-wide: Pause all / Resume all, Clear finished. A queue paused for disk space shows
+- Queue-wide: Pause all / Resume all, and Clear finished while something has finished. A queue paused for disk space shows
   a banner row with the free space, [Open settings] and [Resume].
 - Cancel asks first only when something has been downloaded that would be lost. [Replace]
   always asks, and says that the file is overwritten for good where there is no trash.
@@ -560,10 +562,10 @@ Two tabs.
 **Library** (`/downloads/library`, F-DL-7)
 
 ```
-  Frieren: Beyond Journey's End                      8 episodes · 4.6 GB    [ ⋯ ]
-     1  1080p · sub · subtitles embedded   580 MB                    ▶  📁  🗑
+  Frieren: Beyond Journey's End                      8 episodes   4.6 GB    [ ⋯ ]
+     1  1080p  sub  subtitles embedded     580 MB                    ▶  📁  🗑
      2  …
-  Dandadan                                           3 episodes · 1.1 GB    [ ⋯ ]
+  Dandadan                                           3 episodes   1.1 GB    [ ⋯ ]
 ```
 
 - Grouped by show, the one with the newest file first, collapsed by default beyond the first
@@ -573,8 +575,8 @@ Two tabs.
 - Per file: play (offline), reveal in file manager, delete (with confirmation). Per show:
   Play next unwatched, Delete all, Open show.
 - Missing files are greyed with "File not found" and [Remove from list].
-- Footer: total size, the download folder path with [Change…], [Rescan] and
-  [Clean up missing].
+- Footer: total size, the download folder path with [Change…], [Rescan] and, while a file is
+  missing, [Clean up missing].
 
 ### Download dialog
 
@@ -612,15 +614,15 @@ Two tabs.
   History                                         [ Clear… ]
 
   Today
-    21:40   Frieren · Episode 7          24 min     in-window        ▶
-    20:10   Dandadan · Episode 3         12 min     mpv              ▶
+    21:40   Frieren   Episode 7                              24 min   ▶
+    20:10   Dandadan  Episode 3                              12 min   ▶
   Yesterday
     …
 ```
 
 - Grouped by day in the computer's time zone, newest first, infinite scroll (F-LIB-3).
-  One row per sitting (`history_events`): time, show and episode, how long it ran, and the
-  player, or "Unknown player" for an imported sitting that names none.
+  One row per sitting (`history_events`): time, show and episode, and how long it ran. The
+  player is not named.
 - Row action: play again (resumes, in the version of that sitting; one stored before the
   version was kept uses that of the episode's resume position, else the preferred one); row
   menu: Open show, Remove from history. Removing a row keeps what was watched of the episode.

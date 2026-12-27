@@ -66,7 +66,7 @@ it('lists the sittings under their days, the newest first', async () => {
 
   await list();
   expect(headings()).toEqual(['Today', 'Yesterday', 'Wednesday, December 31, 2025']);
-  expect((await row(0)).textContent).toBe('9:40 AMLamp and LedgerEpisode 324 minIn-window');
+  expect((await row(0)).textContent).toBe('9:40 AMLamp and LedgerEpisode 324 min');
   await expectAccessible();
 });
 

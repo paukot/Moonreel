@@ -65,7 +65,7 @@ it('starts with exact match on when the setting says so, and hints at it when no
   open();
 
   expect(await screen.findByText('No results for “lantern”.')).toBeTruthy();
-  expect(screen.getByText('Turn off Exact match.')).toBeTruthy();
+  expect(screen.getByText('Check the spelling, try the Japanese title, or turn off Exact match.')).toBeTruthy();
 });
 
 it('says that there is nothing, with ways to get further', async () => {
@@ -74,8 +74,8 @@ it('says that there is nothing, with ways to get further', async () => {
   open();
 
   expect(await screen.findByText('No results for “lantern”.')).toBeTruthy();
-  expect(screen.getByText('Check the spelling.')).toBeTruthy();
-  expect(screen.queryByText('Turn off Exact match.')).toBeNull();
+  expect(screen.getByText('Check the spelling or try the Japanese title.')).toBeTruthy();
+  expect(screen.queryByText(/turn off Exact match/i)).toBeNull();
   await expectAccessible();
 });
 
