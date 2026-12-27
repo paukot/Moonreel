@@ -256,12 +256,14 @@ function Entry({ tool, variant }: { tool: ToolStatus; variant: Variant }) {
   useEffect(() => {
     if (isFound) reset();
   }, [isFound, reset]);
+  // Moonreel's copy lies unused beside the one in use: a newer one of it would lie there too.
+  const isOutdated = tool.update && tool.origin === 'managed';
   // One that is moot, once the tool is there, is not told any more.
-  const failed = installing || (isFound && !tool.update) ? null : tool.failed;
+  const failed = installing || (isFound && !isOutdated) ? null : tool.failed;
   const error = act.error ? toIpcError(act.error) : failed;
   // Only an installation is tried again. A file is chosen again, and a removal is left to the host.
   const isRetry = failed !== null || (act.isError && act.variables === 'install');
-  const canUpdate = variant === 'page' && isFound && tool.update && download;
+  const canUpdate = variant === 'page' && isFound && isOutdated && download;
   const isAsked = (action: Action) => act.isPending && act.variables === action;
   // Named by what it does and which program it does it for.
   const button = (action: Action, label: string, primary?: boolean) => (

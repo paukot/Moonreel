@@ -321,3 +321,13 @@ it('gives the switch and the command where a Flatpak of mpv is asked for and non
   expect(screen.queryByText('flatpak install flathub io.mpv.Mpv')).toBeNull();
   expect(within(row('Video player')).getByRole('switch', { name: 'Use the Flatpak of mpv' })).toBeTruthy();
 });
+
+it('offers no update of its own copy where the one of the system is used', async () => {
+  await open([], {}, { own: { yt_dlp: '2026.1.1' } });
+
+  const downloads = within(row('Download tools'));
+  expect(downloads.getByText("Moonreel's copy, version 2026.1.1, is not used.")).toBeTruthy();
+  expect(downloads.queryByText('Update available')).toBeNull();
+  none(/^Update to/);
+  expect(button('Remove yt-dlp')).toBeTruthy();
+});
