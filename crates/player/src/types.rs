@@ -201,7 +201,6 @@ pub enum Unavailable {
     NotInstalled,
     /// `path` and `version` name the copy that was found.
     TooOld,
-    NotSupportedOnOs,
 }
 
 /// The countdown to the next episode has started.
@@ -228,7 +227,6 @@ pub fn backend_name(backend: Backend) -> &'static str {
     match backend {
         Backend::Embedded => "embedded",
         Backend::Mpv => "mpv",
-        Backend::Iina => "iina",
         Backend::Vlc => "vlc",
         Backend::Syncplay => "syncplay",
         Backend::Custom => "custom",

@@ -156,10 +156,8 @@ fn text(value: &Value) -> String {
 pub fn vlc_command_line(media: &Media) -> Vec<Arg> {
     let mut args = Vec::new();
     // A VLC of its own: one that hands the file to another ends at once, and then nothing says
-    // how long it was watched. VLC on macOS does not have the option.
-    if cfg!(not(target_os = "macos")) {
-        args.push("--no-one-instance".into());
-    }
+    // how long it was watched.
+    args.push("--no-one-instance".into());
     args.push("--play-and-exit".into());
     args.extend(present(&media.referer).map(|url| format!("--http-referrer={url}")));
     args.push(format!("--meta-title={}", media.title));

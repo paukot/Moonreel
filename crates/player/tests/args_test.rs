@@ -241,14 +241,7 @@ fn of_show(link: &StreamLink) -> Media {
     }
 }
 
-/// VLC on macOS does not know the option.
-fn own_instance() -> Vec<&'static str> {
-    if cfg!(target_os = "macos") {
-        vec!["--play-and-exit"]
-    } else {
-        vec!["--no-one-instance", "--play-and-exit"]
-    }
-}
+const OWN_INSTANCE: [&str; 2] = ["--no-one-instance", "--play-and-exit"];
 
 #[test]
 fn vlc_is_told_the_stream_the_referrer_and_the_other_files() {
@@ -287,7 +280,7 @@ fn vlc_is_told_the_stream_the_referrer_and_the_other_files() {
         ),
     ];
     for (media, expected) in cases {
-        let expected: Vec<_> = own_instance().into_iter().chain(expected).collect();
+        let expected: Vec<_> = OWN_INSTANCE.into_iter().chain(expected).collect();
         assert_eq!(words(&vlc_command_line(&media)), expected);
     }
 }

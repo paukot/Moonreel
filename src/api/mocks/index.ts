@@ -133,7 +133,7 @@ export function installMocks(
         const own = { backend: 'custom', path: program, version: null, reason: null } as const;
         listed.push({ ...own, available: true, control: false, used: false });
       }
-      const order = [settings['playback.default_backend'], 'embedded', 'mpv', 'iina', 'vlc'];
+      const order = [settings['playback.default_backend'], 'embedded', 'mpv', 'vlc'];
       const used = order.map((id) => listed.find((one) => one.backend === id && one.available)).find(Boolean);
       return listed.map((one) => ({ ...one, used: one === used }));
     },

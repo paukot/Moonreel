@@ -2065,7 +2065,6 @@ async fn start_first(
             Some(Unavailable::NotInstalled) if wants_flatpak => "flatpak_missing",
             Some(Unavailable::NotInstalled) => "not_installed",
             Some(Unavailable::TooOld) => "too_old",
-            Some(Unavailable::NotSupportedOnOs) => "not_supported",
             None => "not_started",
         };
         error = error.with_param("reason", reason);

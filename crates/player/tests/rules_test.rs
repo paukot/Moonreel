@@ -89,11 +89,11 @@ fn the_list_says_what_comes_next() {
 
 #[test]
 fn the_wanted_back_end_comes_first_and_the_others_in_a_fixed_order() {
-    use Backend::{Custom, Embedded, Iina, Mpv, Vlc};
+    use Backend::{Custom, Embedded, Mpv, Vlc};
     let order = |wanted| backends_to_try(wanted).collect::<Vec<_>>();
-    assert_eq!(order(Mpv), [Mpv, Embedded, Iina, Vlc]);
-    assert_eq!(order(Embedded), [Embedded, Mpv, Iina, Vlc]);
-    assert_eq!(order(Custom), [Custom, Embedded, Mpv, Iina, Vlc]);
+    assert_eq!(order(Mpv), [Mpv, Embedded, Vlc]);
+    assert_eq!(order(Embedded), [Embedded, Mpv, Vlc]);
+    assert_eq!(order(Custom), [Custom, Embedded, Mpv, Vlc]);
 }
 
 #[test]

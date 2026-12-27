@@ -16,7 +16,7 @@ const MISSING_AT_THE_END: f64 = 10.0;
 const RAN_FOR_WATCHED: f64 = 0.7;
 /// The length of an episode of which nothing says anything, in seconds.
 const USUAL_LENGTH: f64 = 24.0 * 60.0;
-const FALLBACK_ORDER: [Backend; 4] = [Backend::Embedded, Backend::Mpv, Backend::Iina, Backend::Vlc];
+const FALLBACK_ORDER: [Backend; 3] = [Backend::Embedded, Backend::Mpv, Backend::Vlc];
 
 /// Where to go on. None is the beginning. `threshold` is the setting, in percent.
 pub fn resume_at(position: f64, duration: Option<f64>, threshold: u8) -> Option<f64> {

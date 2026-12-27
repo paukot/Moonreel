@@ -42,7 +42,6 @@ export const settingsFixture: Settings = {
   'players.mpv_path': '',
   'players.mpv_flatpak': false,
   'players.mpv_extra_args': [],
-  'players.iina_path': '',
   'players.vlc_path': '',
   'players.syncplay_path': '',
   'players.custom_name': 'Custom',

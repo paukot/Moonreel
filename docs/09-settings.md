@@ -46,7 +46,7 @@ Rules for all settings:
 | `ui.title_language` | `english`, `romaji`, `native` | `english` | Which show title is displayed. Falls back English → romaji → native. Also used for download file names. |
 | `ui.text_scale` | 90–150 (percent, steps of 10) | 100 | Scales the root font size. |
 | `ui.controller_mode` | `auto`, `on`, `off` | `auto` | [02](02-screens-and-flows.md#controller-mode) |
-| `ui.controller_remote` | `auto`, `on`, `off` | `auto` | Let the controller drive an external mpv or IINA session while Moonreel's window is not in front ([14](14-i18n-and-accessibility.md#input-modes)). `auto` means on only in Steam's Gaming Mode. |
+| `ui.controller_remote` | `auto`, `on`, `off` | `auto` | Let the controller drive an external mpv session while Moonreel's window is not in front ([14](14-i18n-and-accessibility.md#input-modes)). `auto` means on only in Steam's Gaming Mode. |
 | `ui.gamepad_glyphs` | `auto`, `xbox`, `playstation`, `nintendo`, `steamdeck` | `auto` | Hint-bar button pictures. |
 | `ui.reduce_motion` | `system`, `on`, `off` | `system` | [14](14-i18n-and-accessibility.md#accessibility) |
 | `ui.start_screen` | `home`, `watchlist`, `downloads` | `home` | Read once, when the app starts. `downloads` opens the queue. |
@@ -57,7 +57,7 @@ Rules for all settings:
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `playback.default_backend` | `embedded`, `mpv`, `iina`, `vlc`, `syncplay`, `custom` | Per platform, see [05](05-player.md#which-back-end-a-play-uses) | Only available back ends can be chosen. A stored one that has gone is kept, and the row says which is used instead. |
+| `playback.default_backend` | `embedded`, `mpv`, `vlc`, `syncplay`, `custom` | `mpv` | `embedded` becomes the default with the in-window player ([05](05-player.md#which-back-end-a-play-uses)). Only available back ends can be chosen. A stored one that has gone is kept, and the row says which is used instead. |
 | `playback.mode` | `sub`, `dub` | `sub` | Default version for play, search and downloads. |
 | `playback.quality` | `best`, `worst`, `1080`, `720`, `480`, `360` | `best` | |
 | `playback.resume` | `ask`, `always`, `never` | `ask` | |
@@ -87,7 +87,6 @@ Rules for all settings:
 | `players.mpv_path` | path or empty | empty | Empty means auto-detected. |
 | `players.mpv_flatpak` | bool | false | Use `flatpak run io.mpv.Mpv` (Linux), also where another mpv is found. Without it, the Flatpak is used only where no other mpv is found, and the AppImage's own mpv only where the Flatpak is not there either; the setting is never written for the user. |
 | `players.mpv_extra_args` | list of strings | `[]` | Added to the external mpv command line, one argument per entry. What Moonreel itself needs wins over them. An entry that is not an option is refused, and a stored one is left out ([05](05-player.md#starting)). |
-| `players.iina_path` | path or empty | empty | macOS. |
 | `players.vlc_path` | path or empty | empty | |
 | `players.syncplay_path` | path or empty | empty | |
 | `players.custom_name` | string | `Custom` | Label in "Play with…". |
