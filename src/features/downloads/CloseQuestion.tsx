@@ -92,7 +92,10 @@ export function CloseQuestion() {
       }
     >
       {left !== undefined && <p>{t('close.body', { count: left })}</p>}
-      <p className="mt-2 text-text-secondary">{t(asked.withPlayer ? 'close.player_hint' : keeping)}</p>
+      {/* The words change under an open question, and only a live region says so. */}
+      <p role="status" className="mt-2 text-text-secondary">
+        {t(asked.withPlayer ? 'close.player_hint' : keeping)}
+      </p>
       <div className="mt-3">
         <Checkbox
           label={t('close.remember')}

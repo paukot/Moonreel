@@ -106,6 +106,8 @@ it('words the question by whether a player is still there, and keeps the tick', 
 
   await act(() => emit('moonreel://app/close-requested', { kind: 'reword', with_player: false }));
 
+  // Said, too: nothing else tells a screen reader that the words have changed.
+  expect(within(await dialog()).getByRole('status').textContent).toContain('goes on in the system tray');
   await press(user, 'Pause and quit');
   await waitFor(() =>
     expect(calls).toEqual([
