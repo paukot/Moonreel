@@ -37,7 +37,7 @@ export type Advice =
 const DAY_S = 24 * 60 * 60;
 
 /** For an engine whose banner is due. `now` is in seconds. */
-export function advice(packs: EnginePacks, now: number): Advice {
+export function advice(packs: EnginePacks, now = Date.now() / 1000): Advice {
   const active = packs.packs.find((pack) => pack.active);
   if (active?.origin === 'untested') return { kind: 'leave_untested', pack: active.id };
   const newer = newerPack(packs);

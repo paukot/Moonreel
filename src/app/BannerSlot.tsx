@@ -81,7 +81,7 @@ function useHealth(due: boolean) {
   const packs = useQuery({ ...enginePacksQuery, enabled: due });
   const putAway = useBannerStore((store) => store.health);
   if (!due || !packs.data) return undefined;
-  const now = advice(packs.data, Date.now() / 1000);
+  const now = advice(packs.data);
   // One that was put away comes back when there is an update at last.
   return putAway && (!hasUpdate(now.kind) || hasUpdate(putAway)) ? undefined : now;
 }
