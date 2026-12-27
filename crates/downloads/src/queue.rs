@@ -1526,9 +1526,12 @@ impl Queue {
         match self.parts.store.files().await {
             Ok(files) => {
                 for file in &files {
+                    let mut jobs = self.jobs.iter().filter(|job| job.is_open());
+                    // The others are not looked at: each look at a slow disk holds up the queue.
+                    let matters = jobs.clone().any(|job| is_of(file, &job.row));
                     // What a job has just placed there itself, it only has to index.
-                    let is_own = self.jobs.iter().any(|job| has_placed(&job.row, file));
-                    if !is_own && is_whole(file).await {
+                    let is_own = jobs.any(|job| has_placed(&job.row, file));
+                    if matters && !is_own && is_whole(file).await {
                         known.insert(key_of(file));
                     }
                 }
