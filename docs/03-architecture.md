@@ -360,7 +360,7 @@ types.
 | `settings_get_all()` / `settings_set(key, value)` / `settings_reset(page?)` | Read, write and reset settings | 09 |
 | `settings_choose_path(key)` | Opens the OS folder or file dialog in Rust for a path setting (download folder, temp folder, player paths) and stores the result; returns the new value or `null` if cancelled. A program that does not answer as that player is `app.setting_invalid` | 09 |
 | `setup_status()` / `setup_install(tool)` / `setup_choose_path(tool)` / `setup_remove(tool)` | First-run and tools page. `setup_choose_path` opens the OS file dialog in Rust, checks the chosen program and stores it | 11 |
-| `engine_status()` | `EngineStatus`: pack, mode, mode scope, runtime paths, user agent; empty without a pack. Also part of `app_bootstrap` | 04 |
+| `engine_status()` | `EngineStatus`: pack, its ani-cli version and origin, mode and why it is limited, how its last use ended, mode scope, runtime paths, user agent; without a pack only the reason. Also part of `app_bootstrap` | 04 |
 | `engine_search(query, opts)` | Search the source. A result without an AniList ID carries a `local_id` | 04 |
 | `engine_episodes(show, mode, refresh?, by_user?)` | Episode list of a show named by `{ anilist }` or `{ local }`. `refresh` skips the kept list. `by_user`: the user opened or refreshed the list, so a new engine pack may be tested behind it ([12](12-updates.md#the-test-of-a-new-pack)) | 04 |
 | `engine_self_test()` | Run the health check: each step with its duration and, if it failed, its `CommandError` | 04 |
@@ -406,7 +406,7 @@ types.
 
 | Event | Payload | Emitted when |
 |---|---|---|
-| `moonreel://engine/status` | `EngineStatus` | Pack or mode changes |
+| `moonreel://engine/status` | `EngineStatus` | Pack or mode changes, and after each operation |
 | `moonreel://engine/health-banner` | `{ level, code }`, or `null` once it is no longer due | The "source may have changed" heuristic trips or clears |
 | `moonreel://player/state` | `PlayerSnapshot` | Any state change; position at most once a second |
 | `moonreel://player/skip-offer` | `{ kind, start, end }` | Playback enters a skippable segment |

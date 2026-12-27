@@ -350,11 +350,15 @@ impl AppState {
         }
     }
 
-    /// Empty without an engine.
+    /// Without an engine it says no more than why.
     pub fn engine_status(&self) -> EngineStatus {
-        self.engine()
-            .map(|engine| engine.status())
-            .unwrap_or_default()
+        match self.engine() {
+            Ok(engine) => engine.status(),
+            Err(problem) => EngineStatus {
+                problem: Some(problem),
+                ..EngineStatus::default()
+            },
+        }
     }
 
     pub fn version(&self) -> &str {

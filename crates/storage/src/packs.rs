@@ -302,6 +302,18 @@ impl Database {
         Ok(())
     }
 
+    /// The newest row of a pack.
+    pub async fn last_health(&self, pack: &str) -> Result<Option<HealthRow>, StorageError> {
+        Ok(
+            sqlx::query_as(
+                "SELECT * FROM engine_health WHERE pack_id = ? ORDER BY id DESC LIMIT 1",
+            )
+            .bind(pack)
+            .fetch_optional(self.reader())
+            .await?,
+        )
+    }
+
     /// Newest first.
     pub async fn health(&self, limit: u32) -> Result<Vec<HealthRow>, StorageError> {
         Ok(

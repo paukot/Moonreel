@@ -4,9 +4,10 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use moonreel_common::error::CommandError;
 pub use moonreel_common::ids::WantedShow;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, SourceRef, SourceShow, StreamLink};
-use moonreel_common::pack::{ModeScope, Verdict};
+use moonreel_common::pack::{ModeScope, PackOrigin, Verdict};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -123,17 +124,46 @@ impl Operation {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, TS)]
 #[ts(export)]
 pub struct EngineStatus {
     /// None without a pack.
     pub pack: Option<String>,
+    pub ani_cli_version: Option<String>,
+    pub origin: Option<PackOrigin>,
     pub mode: Option<EngineMode>,
+    /// Why it runs in fallback mode. None in bridge mode.
+    pub limited_by: Option<LimitedBy>,
+    /// Why there is no pack.
+    pub problem: Option<CommandError>,
+    /// None when the pack has never asked the source.
+    pub last_use: Option<LastUse>,
     pub mode_scope: ModeScope,
     pub shell: Option<PathBuf>,
     pub curl: Option<PathBuf>,
     /// The one the script passes to curl.
     pub user_agent: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum LimitedBy {
+    /// The pack has none, as every untested one.
+    NoBridge,
+    /// The bridge does not fit the script.
+    Mismatch,
+    /// This run was told so (docs/15-testing.md, End-to-end).
+    Forced,
+}
+
+/// How the last operation of a pack ended.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct LastUse {
+    pub at: i64,
+    /// The error code. None when it worked.
+    pub code: Option<String>,
 }
 
 /// The result of [`Engine::self_test`]: the steps that ran, in order. A failed step is the

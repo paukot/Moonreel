@@ -26,7 +26,7 @@ use moonreel_downloads::{
     ShowNames, ShowTitles, StoredJobs, Tell, Trash, TrashError, Worker, WorkerParts,
 };
 use moonreel_engine::{
-    Engine, EngineError, EngineHealth, EngineStatus, ModeScope, Resolved, SearchOpts, StartedBy,
+    Engine, EngineError, EngineHealth, EngineStatus, Resolved, SearchOpts, StartedBy,
 };
 use moonreel_storage::settings::{SettingsDefaults, SettingsStore, SubtitleHandling};
 use moonreel_storage::{
@@ -172,12 +172,9 @@ impl Engine for FakeEngine {
 
     fn status(&self) -> EngineStatus {
         EngineStatus {
-            pack: None,
-            mode: None,
-            mode_scope: ModeScope::default(),
-            shell: None,
             curl: self.curl.lock().unwrap().clone(),
             user_agent: Some("Agent/1.0".into()),
+            ..EngineStatus::default()
         }
     }
 }

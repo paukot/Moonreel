@@ -27,7 +27,7 @@ const LONGEST_MESSAGE: usize = 8 * 1024;
 pub struct Bootstrap {
     version: String,
     settings: Settings,
-    /// Without a pack, or before the data can be used, everything in it is empty.
+    /// Without a pack it says only why.
     engine: EngineStatus,
     /// What the project has to say to this version of the app.
     messages: Vec<Message>,

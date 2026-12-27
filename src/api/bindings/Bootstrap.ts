@@ -9,7 +9,7 @@ import type { Settings } from "./Settings";
  */
 export type Bootstrap = { version: string, settings: Settings, 
 /**
- * Without a pack, or before the data can be used, everything in it is empty.
+ * Without a pack it says only why.
  */
 engine: EngineStatus, 
 /**

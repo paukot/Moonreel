@@ -8,7 +8,12 @@ import type { SourceShow } from '../bindings/SourceShow';
 /** An engine with a made-up pack that runs in bridge mode. */
 export const engineStatusFixture: EngineStatus = {
   pack: '0.0.0-fixture-1',
+  ani_cli_version: '0.0.0',
+  origin: 'bundled',
   mode: 'bridge',
+  limited_by: null,
+  problem: null,
+  last_use: { at: 1_766_780_000, code: null },
   mode_scope: 'links',
   shell: '/usr/bin/sh',
   curl: '/usr/bin/curl',

@@ -35,8 +35,8 @@ use crate::select::{self, Active, Sources};
 use crate::source_ref::{self, Lookups, Other};
 use crate::started_by::StartedBy;
 use crate::types::{
-    Engine, EngineHealth, EngineMode, EngineStatus, HealthStep, Operation, Resolved, SearchOpts,
-    Shows, StepOutcome, WantedShow,
+    Engine, EngineHealth, EngineMode, EngineStatus, HealthStep, LastUse, LimitedBy, Operation,
+    Resolved, SearchOpts, Shows, StepOutcome, WantedShow,
 };
 
 mod trial;
@@ -111,6 +111,15 @@ impl Active {
 
     fn provider(&self) -> &str {
         &self.pack.info.provider
+    }
+
+    fn limited_by(&self) -> Option<LimitedBy> {
+        match self.mode {
+            EngineMode::Bridge => None,
+            EngineMode::Fallback if self.pack.bridge().is_none() => Some(LimitedBy::NoBridge),
+            EngineMode::Fallback if self.forced => Some(LimitedBy::Forced),
+            EngineMode::Fallback => Some(LimitedBy::Mismatch),
+        }
     }
 }
 
@@ -261,10 +270,25 @@ impl EngineService {
             Some(path) => Some(path.clone()),
             None => discovery.find(Tool::Curl).await.path().cloned(),
         };
-        let active = self.active().ok();
+        let active = self.active();
+        let problem = active.as_ref().err().cloned().map(Into::into);
+        let active = active.ok();
+        let info = active.as_ref().map(|active| &active.pack.info);
+        let last_use = match info {
+            Some(info) => or_default(self.parts.database.last_health(&info.id).await),
+            None => None,
+        };
         let status = EngineStatus {
-            pack: active.as_ref().map(|active| active.pack.info.id.clone()),
+            pack: info.map(|info| info.id.clone()),
+            ani_cli_version: info.map(|info| info.ani_cli_version.clone()),
+            origin: info.map(|info| info.origin),
             mode: active.as_ref().map(|active| active.mode),
+            limited_by: active.as_ref().and_then(|active| active.limited_by()),
+            problem,
+            last_use: last_use.map(|row| LastUse {
+                at: row.at,
+                code: (row.outcome != "ok").then_some(row.outcome),
+            }),
             mode_scope: active
                 .as_ref()
                 .map_or(ModeScope::default(), |active| active.mode_scope),
@@ -373,6 +397,20 @@ impl EngineService {
                 repeats,
             })
             .await;
+        if result.as_ref().err() != Some(&EngineError::Cancelled) {
+            let last_use = LastUse {
+                at: unix_now(),
+                code: result.as_ref().err().map(|error| error.code().into()),
+            };
+            self.status.send_if_modified(|status| {
+                // Another pack may have taken over meanwhile.
+                let is_of_it = status.pack.as_ref() == Some(&active.pack.info.id);
+                if is_of_it {
+                    status.last_use = Some(last_use);
+                }
+                is_of_it
+            });
+        }
         result
     }
 

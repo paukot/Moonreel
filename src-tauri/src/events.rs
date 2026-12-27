@@ -14,7 +14,7 @@ use crate::engine::forward;
 /// Carries a `Toast`. `npm run gen:commands` hands the name to the page.
 pub const TOAST_EVENT: &str = "moonreel://notify/toast";
 
-/// Carries an `EngineStatus`, whenever the pack or its mode changes.
+/// Carries an `EngineStatus`, whenever the pack or its mode changes, and after each operation.
 pub const ENGINE_STATUS_EVENT: &str = "moonreel://engine/status";
 
 /// Carries a [`HealthBanner`], and null when the banner is no longer due.
