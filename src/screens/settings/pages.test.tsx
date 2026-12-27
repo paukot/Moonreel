@@ -270,6 +270,20 @@ it('takes a program from the dialog of the host, and says when it is refused or 
   expect((await screen.findByRole('alert')).textContent).toBe('That file is not a player Moonreel can use.');
 });
 
+it('writes the other settings while the dialog for a program is open', async () => {
+  const { written, user } = await open(
+    'players',
+    { 'players.mpv_path': '/usr/bin/mpv' },
+    { settings_choose_path: () => new Promise(() => {}) },
+  );
+  await user.click(screen.getByRole('button', { name: 'Choose… mpv program' }));
+
+  await user.type(screen.getByRole('textbox', { name: 'Name of your own player' }), ' too{Enter}');
+
+  await waitFor(() => expect(written).toEqual([['players.custom_name', 'Custom too']]));
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Use the one found' }).disabled).toBe(true);
+});
+
 it('goes back to the found program and keeps the focus on the row', async () => {
   const { written, user } = await open('players', { 'players.mpv_path': '/usr/bin/mpv' });
 

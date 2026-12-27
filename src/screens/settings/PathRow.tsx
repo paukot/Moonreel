@@ -11,7 +11,7 @@ import { errorText } from '../../app/errorText';
 import { useBackends } from '../../app/queries';
 import { SettingRow } from '../../components/SettingRow';
 import { Button } from '../../components/ui/Button';
-import { readAgain, usePageSettings, useSetting, useToastOnceGone, WRITES } from './useSetting';
+import { readAgain, usePageSettings, useSetting, useToastOnceGone } from './useSetting';
 
 export function PathRow({
   setting,
@@ -30,9 +30,10 @@ export function PathRow({
   const chooseButton = useRef<HTMLButtonElement>(null);
   const chooseId = useId();
   const tellOnceGone = useToastOnceGone();
+  // Not one of the writes that wait for each other: the dialog is open for as long as the user
+  // likes, and nothing else would be written meanwhile.
   const choose = useMutation({
     mutationFn: () => commands.settings_choose_path(setting),
-    scope: WRITES,
     onError: tellOnceGone,
     onSettled: () => readAgain(client, [setting]),
   });
@@ -72,6 +73,8 @@ export function PathRow({
             <Button
               variant="ghost"
               aria-describedby={tied['aria-labelledby']}
+              // What the dialog that is open answers with would not be heard after it.
+              disabled={choose.isPending}
               onClick={() => {
                 choose.reset();
                 write('');
