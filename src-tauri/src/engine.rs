@@ -19,6 +19,7 @@ use moonreel_storage::Database;
 use moonreel_storage::settings::Settings;
 use moonreel_tools::discovery::{Discovery, Tool};
 use moonreel_tools::process::Processes;
+use moonreel_tools::users_env::users_env;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::watch;
 
@@ -55,7 +56,7 @@ pub async fn start(
 ) -> Result<(Arc<EngineService>, Arc<Discovery>), EngineError> {
     let paths = places.paths;
     let env = EngineEnv {
-        inherited: inherited(),
+        inherited: inherited(std::env::vars_os()),
         home: places.home,
         scratch: paths.scratch(),
         proxy: settings.proxy.clone(),
@@ -65,10 +66,11 @@ pub async fn start(
     let checks = check_env(&env).map_err(|error| EngineError::Internal {
         detail: error.to_string(),
     })?;
-    let search_path = overrides.search_path.clone();
+    let search_path = overrides.search_path.as_ref();
+    let search_path = search_path.or_else(|| env.users_path()).cloned();
     let discovery = Arc::new(Discovery::new(
         processes.clone(),
-        search_path.unwrap_or_else(|| std::env::var_os("PATH").unwrap_or_default()),
+        search_path.unwrap_or_default(),
         checks,
         paths.scratch(),
         user_paths(settings),
@@ -91,9 +93,13 @@ pub async fn start(
     Ok((Arc::new(engine), discovery))
 }
 
-/// The variables Moonreel was started with.
-pub fn inherited() -> BTreeMap<String, OsString> {
-    std::env::vars_os()
+/// The variables Moonreel was started with, without those of the image it may run from: a program
+/// in the image is none of the system's.
+pub fn inherited(
+    vars: impl IntoIterator<Item = (OsString, OsString)>,
+) -> BTreeMap<String, OsString> {
+    users_env(vars)
+        .into_iter()
         .filter_map(|(name, value)| Some((name.into_string().ok()?, value)))
         .collect()
 }

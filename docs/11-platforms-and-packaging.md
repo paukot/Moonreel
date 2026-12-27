@@ -54,6 +54,10 @@ keeps up to date is the one used. `libmpv` for the in-window player is not disco
 this way: it is always the library the app was linked against or carries (the row in the
 table above).
 
+Inside an AppImage `PATH` begins with folders of the image. Every entry below `$APPDIR` is
+taken out before the search, or a program of the image would count as one of the system. The
+engine and the download tools get the same `PATH`.
+
 Known places:
 
 | Tool | Extra places checked |

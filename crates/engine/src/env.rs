@@ -45,7 +45,7 @@ pub struct Capture<'a> {
 impl EngineEnv {
     /// Windows usually calls it `Path`. The proxy variables are left alone: elsewhere
     /// `http_proxy` and `HTTP_PROXY` are two variables, and curl ignores the second.
-    fn users_path(&self) -> Option<&OsString> {
+    pub fn users_path(&self) -> Option<&OsString> {
         self.inherited.get("PATH").or_else(|| {
             self.inherited
                 .iter()
