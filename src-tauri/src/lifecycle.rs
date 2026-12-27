@@ -118,7 +118,9 @@ fn take(app: &AppHandle, state: &AppState, step: Step) {
             if let Some(window) = window {
                 let _ = window.hide();
             }
-            quit(app);
+            // Not a quit: the end of the player also comes here when the app is starting again.
+            state.end().begin();
+            app.exit(0);
         }
     }
 }

@@ -33,6 +33,12 @@ fn the_app_starts_again_only_when_nobody_wants_it_gone() {
     end.quit();
     assert!(!end.starts_again(), "a quit counts more");
 
+    // The app's own end, such as that of the player behind a closed window, is not a quit.
+    let end = End::default();
+    assert!(end.restart());
+    end.begin();
+    assert!(end.starts_again());
+
     let end = End::default();
     end.quit();
     assert!(!end.restart());

@@ -579,7 +579,7 @@ impl End {
     }
 
     /// The end has come, whoever wanted it. Too late for a restart from here on.
-    fn begin(&self) {
+    pub fn begin(&self) {
         self.go_from_no_to(Ending::ForGood);
     }
 
