@@ -41,7 +41,9 @@ rust=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$work/src/rust-toolchain.toml")
 # since the last build.
 podman build --quiet --cache-ttl=24h --tag "$image" --build-arg "RUST_VERSION=$rust" \
   --file "$work/src/packaging/Containerfile" "$work/src/packaging"
-podman run --rm \
+# Without labels: on a system with SELinux the container could not read its mounted folders, and
+# labelling them anew would change the host's.
+podman run --rm --security-opt label=disable \
   --volume "$work/src:/work/src" \
   --volume "$work/out:/work/out" \
   --volume "$work/target:/work/target" \
