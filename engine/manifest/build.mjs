@@ -20,6 +20,8 @@ const FOLDER = 'engine/manifest';
 /** Ignored by Git. */
 const OUT = `${FOLDER}/out`;
 const SOURCE = `${FOLDER}/manifest.source.json`;
+/** Kept with its signature: `--join` has to know which key made it. */
+const PREVIOUS = 'previous.signed';
 /** What a signature adds is far less. */
 const ROOM_FOR_SIGNATURE = 4096;
 const SCRIPT_TIMEOUT_MS = 30_000;
@@ -100,6 +102,7 @@ const keys = (root) =>
     name,
     key: readKey(fs.readFileSync(path.join(root, FOLDER, 'keys', `${name}.pub`), 'utf8')),
   }));
+/** `current`, `spare`, or null for a signature by neither. */
 const signer = (root, signature, json) =>
   keys(root).find(({ key }) => key && isSignedBy(key, signature, json))?.name ?? null;
 
@@ -126,11 +129,12 @@ export function build(root, options) {
   if (Boolean(file) === Boolean(first)) throw new Error('--build needs either --previous <file> or --first');
   const source = check(root, options);
 
+  const signed = file ? fs.readFileSync(file) : null;
   let previous = null;
-  let isTrusted = true;
-  if (file) {
-    const { signature, json } = split(fs.readFileSync(file));
-    isTrusted = signer(root, signature, json) !== null;
+  let previousBy = null;
+  if (signed) {
+    const { signature, json } = split(signed);
+    previousBy = signer(root, signature, json);
     previous = JSON.parse(json);
   }
   refuse([
@@ -155,8 +159,18 @@ export function build(root, options) {
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out);
   fs.writeFileSync(path.join(out, 'manifest.json'), json);
-  if (previous) fs.writeFileSync(path.join(out, 'previous.json'), `${JSON.stringify(previous, null, 2)}\n`);
-  return { sequence, isTrusted };
+  if (signed) {
+    fs.writeFileSync(path.join(out, 'previous.json'), `${JSON.stringify(previous, null, 2)}\n`);
+    fs.writeFileSync(path.join(out, PREVIOUS), signed);
+  }
+  return { sequence, previousBy };
+}
+
+function isCurrentKeyRetired(root) {
+  const file = path.join(root, OUT, PREVIOUS);
+  if (!fs.existsSync(file)) return false;
+  const { signature, json } = split(fs.readFileSync(file));
+  return signer(root, signature, json) === 'spare';
 }
 
 /** Puts the signature and the list into the one file that is published. */
@@ -167,6 +181,9 @@ export function joinSigned(root, { spare = false } = {}) {
   const by = signer(root, signature, json);
   if (!by) throw new Error(`the signature is by none of the keys in ${FOLDER}/keys, for another file, or made with -l`);
   // An app that has seen one list by the spare key never takes the current key again.
+  if (by === 'current' && isCurrentKeyRetired(root)) {
+    throw new Error('signed with the current key, which the previous list has retired: sign with the spare one');
+  }
   if ((by === 'spare') !== spare) {
     throw new Error(
       spare
@@ -210,16 +227,21 @@ async function main(root) {
     const { ani_cli: script } = pin(root, values.pin, positionals[0]);
     console.log(`${values.pin}: ${script.size} bytes, SHA-256 ${script.sha256}\nNow: npx prettier --write ${SOURCE}`);
   } else if (values.build) {
-    const { sequence, isTrusted } = build(root, { ...values, withoutCurrent });
-    if (!isTrusted)
-      console.warn('The previous list is signed by none of the keys here. Make sure that it is the real one.');
+    const { sequence, previousBy } = build(root, { ...values, withoutCurrent });
     if (values.previous) {
+      if (!previousBy)
+        console.warn('The previous list is signed by none of the keys here. Make sure that it is the real one.');
       console.log(`Read every difference:\n  git diff --no-index ${OUT}/previous.json ${OUT}/manifest.json`);
     }
+    const isSpare = previousBy === 'spare';
+    const [name, secret] = isSpare
+      ? ['spare', '<other-offline>/moonreel-manifest-spare.key']
+      : ['current', '<offline>/moonreel-manifest.key'];
+    if (isSpare) console.log('The previous list is signed with the spare key, which has retired the current one.');
     console.log(
-      `Sign, with the current key on its own medium:\n  minisign -S -s <offline>/moonreel-manifest.key ` +
+      `Sign, with the ${name} key on its own medium:\n  minisign -S -s ${secret} ` +
         `-x ${OUT}/manifest.json.minisig -t "moonreel engine manifest, sequence ${sequence}" -m ${OUT}/manifest.json\n` +
-        `Then:\n  node ${FOLDER}/build.mjs --join`,
+        `Then:\n  node ${FOLDER}/build.mjs --join${isSpare ? ' --spare' : ''}`,
     );
   } else {
     const { by, sequence } = joinSigned(root, values);

@@ -81,7 +81,9 @@ without them.
    ```
 
 7. Read every difference with the command it prints. This is the last look before the signature.
-8. Sign with the **current** key. `--build` prints the command with the right number:
+8. Sign with the **current** key. `--build` prints the command with the right number. If the previous
+   list is signed with the spare key, it names that one, and `--join` takes no other
+   ([why](#when-a-key-is-lost-or-stolen)):
 
    ```bash
    minisign -S -s <offline>/moonreel-manifest.key -x engine/manifest/out/manifest.json.minisig -t "moonreel engine manifest, sequence <n>" -m engine/manifest/out/manifest.json
@@ -118,7 +120,8 @@ for good:
 
 1. Build a list as above, sign it with the **spare** key, then `--join --spare`, and publish it. An
    app takes it whatever `sequence` the current key has used, and from then on never takes a
-   list by the old current key. This cannot be undone.
+   list by the old current key. This cannot be undone. Until the next step is released, sign every
+   further list with the spare key too.
 2. Make a new pair [as above](#once-the-keys), under a name that is not taken. Copy `spare.pub` over
    `current.pub`, then the new public key over `spare.pub`, and release an app version with them.
 3. Go on signing with the key that was the spare. Old versions know it as their spare key and

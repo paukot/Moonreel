@@ -262,7 +262,7 @@ describe('--build and --join', () => {
     expect(built({ first: true })).toMatchObject({ sequence: 1 });
     const previous = publish();
     write(source({ packs: [pack({ state: 'superseded' }), newer()] }));
-    expect(built({ previous })).toEqual({ sequence: 2, isTrusted: true });
+    expect(built({ previous })).toEqual({ sequence: 2, previousBy: 'current' });
 
     const list = JSON.parse(split(fs.readFileSync(publish())).json);
     expect(list).toMatchObject({ schema: 1, sequence: 2, generated_at: '2027-01-10T00:00:00Z' });
@@ -282,7 +282,7 @@ describe('--build and --join', () => {
     built({ first: true });
     const previous = publish();
     fs.writeFileSync(at('keys/current.pub'), throwawayKey().pub);
-    expect(built({ previous }).isTrusted).toBe(false);
+    expect(built({ previous }).previousBy).toBeNull();
   });
 
   it.each([
@@ -324,6 +324,23 @@ describe('--build and --join', () => {
     expect(() => publish('spare')).toThrow('retires the current one');
     expect(() => publish('current', { spare: true })).toThrow('not with the spare one');
     expect(() => publish('spare', { spare: true })).not.toThrow();
+  });
+
+  it('refuses the current key once the previous list is signed with the spare one', () => {
+    built({ first: true });
+    const previous = publish('spare', { spare: true });
+    expect(built({ previous })).toEqual({ sequence: 2, previousBy: 'spare' });
+    expect(() => publish('current')).toThrow('which the previous list has retired');
+    expect(() => publish('spare', { spare: true })).not.toThrow();
+  });
+
+  it('takes the former spare key as the current one after the change of keys', () => {
+    built({ first: true });
+    const previous = publish('spare', { spare: true });
+    keys = { current: keys.spare, spare: throwawayKey() };
+    for (const [name, { pub }] of Object.entries(keys)) fs.writeFileSync(at(`keys/${name}.pub`), pub);
+    expect(built({ previous })).toEqual({ sequence: 2, previousBy: 'current' });
+    expect(() => publish()).not.toThrow();
   });
 
   it.each([
