@@ -5,7 +5,8 @@
     "title": "Reset this page?",
     "players": "The players go back to their defaults. Your extra mpv arguments, your own command and the programs you chose are lost.",
     "confirm": "Reset",
-    "downloads": "The download settings go back to their defaults, the folders and the file names among them. No file is moved or deleted."
+    "downloads": "The download settings go back to their defaults, the folders, the file names and the programs you chose among them. No file is moved or deleted.",
+    "engine": "The engine settings go back to their defaults, and the curl-impersonate program you chose is no longer used. No file is deleted."
   },
   "general": {
     "title": "General",

@@ -26,6 +26,10 @@ function useLoses(page: Page): boolean {
   );
 }
 
+/** What is lost, on the pages that ask. */
+const LOST = { players: 'reset.players', downloads: 'reset.downloads', engine: 'reset.engine' } as const;
+const asks = (page: Page): page is keyof typeof LOST => page in LOST;
+
 export function ResetPage({ page, onReset }: { page: Page; onReset: () => void }) {
   const { t } = useTranslation(['settings', 'common', 'errors']);
   const client = useQueryClient();
@@ -75,7 +79,7 @@ export function ResetPage({ page, onReset }: { page: Page; onReset: () => void }
           </>
         }
       >
-        <p>{t(page === 'downloads' ? 'reset.downloads' : 'reset.players')}</p>
+        {asks(page) && <p>{t(LOST[page])}</p>}
       </Dialog>
     </>
   );
