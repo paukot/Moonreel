@@ -768,7 +768,10 @@ it('plays a range of the list from its first episode', async () => {
   expect(from).toHaveProperty('value', '2');
   expect(to).toHaveProperty('value', episodesFixture.at(-1));
 
+  // Nothing is wrong with a field that is still empty, though nothing can be played yet.
   await user.clear(to);
+  expect(within(dialog).queryByRole('alert')).toBeNull();
+  expect(within(dialog).getByRole('button', { name: 'Play' })).toHaveProperty('disabled', true);
   await user.type(to, '1');
   expect(dialog.textContent).toContain('Choose episode 2 or a later one.');
   expect(within(dialog).getByRole('button', { name: 'Play' })).toHaveProperty('disabled', true);

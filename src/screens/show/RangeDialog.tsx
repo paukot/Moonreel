@@ -32,7 +32,8 @@ export function RangeDialog({
   const [to, setTo] = useState(episodes.at(-1) ?? first);
   const start = episodes.indexOf(from.trim());
   const end = episodes.indexOf(to.trim());
-  const unknown = (number: string) => t('show:jump_none', { number: number.trim() });
+  // Nothing is said of a field that is empty: it is still being filled in.
+  const unknown = (number: string) => (number.trim() ? t('show:jump_none', { number: number.trim() }) : undefined);
   const backwards = start >= 0 && end >= 0 && end < start;
   const queue = start >= 0 && end >= start ? episodes.slice(start, end + 1) : [];
 
