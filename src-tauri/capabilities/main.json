@@ -6,10 +6,11 @@
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",
-    "core:window:allow-show",
     "core:window:allow-is-fullscreen",
     "core:window:allow-set-fullscreen",
     "allow-app-bootstrap",
+    "allow-app-close-answer",
+    "allow-app-show-window",
     "allow-app-log",
     "allow-app-open-external",
     "allow-app-quit",

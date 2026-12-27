@@ -151,6 +151,9 @@ including the subtitle preference and the fallback flag.
 - **Finish step:** subtitle embed, fall back to sidecar, verification failure keeps the
   file, repeatable after a simulated crash, and that a playback session finds what was put away.
 - **Disk-space check** against a fake free-space provider.
+- **Closing the window:** the cases are a table over the host's state machine, which knows
+  nothing of the window. What the host asks of the desktop over D-Bus runs against fake
+  services on a bus of the test's own, which needs `dbus-daemon`, never on the user's.
 
 ## Storage
 
@@ -357,6 +360,8 @@ Record the result in the release issue.
 - [ ] One episode; a range of five; pause, resume, cancel, retry, reorder
 - [ ] Embedded subtitles show in an outside player; sidecar option writes the file
 - [ ] Close the window with downloads running: each `downloads.on_close` choice
+- [ ] A batch ends with one notification, and a click on it opens Downloads; a suspend is
+      refused while downloading and allowed afterwards
 - [ ] Offline (network off): downloaded episode plays; the rest of the app degrades as
       documented
 

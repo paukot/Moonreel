@@ -4,6 +4,8 @@
 /// `allow-<command>`. Without it, any window may call any registered command.
 const COMMANDS: &[&str] = &[
     "app_bootstrap",
+    "app_close_answer",
+    "app_show_window",
     "app_log",
     "app_open_external",
     "app_quit",

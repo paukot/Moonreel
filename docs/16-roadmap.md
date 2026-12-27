@@ -140,6 +140,33 @@ Open, each needing a person:
 restart in the middle, and plays offline. A full disk pauses the queue without losing
 anything.
 
+**Where P3 stands (2026-12-27): built, and the exit holds in tests against made-up tools; a
+batch from the real source is open.** Proven:
+
+- The batch: 24 episodes, two at a time, with the queue closed and opened again in the
+  middle, each file in its place and nothing left over
+  (`a_season_is_downloaded_two_at_a_time_across_a_restart` in `crates/downloads`, with a
+  made-up resolve and fake download tools). What was running when the app was killed goes
+  back into the queue: the tests of `crates/storage`.
+- A full disk pauses the queue, blames no job and goes on after Resume, and a downloaded
+  episode plays without the engine: the tests of `crates/downloads` and `crates/player`.
+- The tray, closing with downloads running, the notification and the refusal to suspend:
+  the tests of `src-tauri`, and a built app on Linux, off screen, with a private message
+  bus, a made-up engine pack and stand-ins for the tray, the notification service and the
+  login service.
+- The review gate of [18](18-design-workflow.md#review-gates) for the Downloads screens, in
+  `npm run dev:mock`: the queue, the library, the download dialog, the close question and
+  both settings pages, in the dark theme, several of them also in the light theme at 150 %
+  text. The download error texts were read for tone.
+
+Open, each needing a person:
+
+- A batch of 24 episodes from the real source with the real download tools, the app
+  restarted in the middle, and the episodes then played with the network off.
+- A real desktop: the tray icon under KDE Plasma and GNOME, the notification and the click
+  on it, a suspend that is refused, the file manager, the folder dialogs, and delete with
+  and without a trash.
+
 ## P4. Engine packs, updater, setup and Linux packaging (M) → Alpha
 
 - `updates`: manifest fetch and verification, pack install and selection, revocation,

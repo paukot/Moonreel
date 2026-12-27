@@ -3,6 +3,7 @@
 // in the screen tests (docs/19, Running the interface without the host).
 import { emit } from '@tauri-apps/api/event';
 import type { CatalogShow } from '../bindings/CatalogShow';
+import type { CloseRequest } from '../bindings/CloseRequest';
 import type { CommandError } from '../bindings/CommandError';
 import type { DownloadItem } from '../bindings/DownloadItem';
 import type { DownloadJob } from '../bindings/DownloadJob';
@@ -52,6 +53,14 @@ const status = (change: Partial<EngineStatus>): Answers => {
 
 const fails = (answer: CommandError) => () => Promise.reject(answer);
 const never = () => new Promise(() => {});
+
+/** The window is asked to close, a moment after the page is up. */
+const closes = (request: CloseRequest): Answers => ({
+  app_set_host_strings: () => {
+    setTimeout(() => void emit('moonreel://app/close-requested', request), 500);
+    return null;
+  },
+});
 
 /** What tends to break a layout: titles have no limit, and a source writes them as it likes. */
 const TITLES = [
@@ -546,6 +555,9 @@ export const scenarios = {
       },
     },
   },
+  'close-question': { answers: closes({ kind: 'ask', with_player: false, has_tray: true }) },
+  'close-question-player': { answers: closes({ kind: 'ask', with_player: true, has_tray: true }) },
+  'close-no-tray': { answers: closes({ kind: 'no_tray' }) },
   quality: {
     answers: { settings_get_all: () => ({ ...settingsFixture, 'playback.quality': '1080' }) },
     player: { qualityFallback: true },

@@ -18,7 +18,7 @@ it('shows a notice for five seconds, one with an action for ten, an error until 
     showToast({ level: 'warning', message: 'Playing 720p', action: { label: 'Change', onClick } });
     showToast({ level: 'danger', title: 'Not saved', message: 'The disk is full.' });
   });
-  expect(screen.getByRole('region', { name: 'Notifications' })).toBeDefined();
+  expect(screen.getByRole('region', { name: 'Messages' })).toBeDefined();
   fireEvent.click(screen.getByRole('button', { name: 'Change' }));
   expect(onClick).toHaveBeenCalledOnce();
 

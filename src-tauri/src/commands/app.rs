@@ -11,8 +11,10 @@ use serde_json::json;
 use tauri::{AppHandle, State};
 use ts_rs::TS;
 
+use crate::background::CloseChoice;
 use crate::desktop::open_with_the_system;
 use crate::error::guarded;
+use crate::lifecycle;
 use crate::state::AppState;
 
 /// A page stuck in a loop must not fill the disk with one message.
@@ -75,6 +77,26 @@ pub async fn app_set_host_strings(
     guarded(async {
         let store = state.settings_store()?;
         Ok(store.set("ui.host_strings", &json!(map)).await?)
+    })
+    .await
+}
+
+/// What the user has said to the question that closing the window raised.
+#[tauri::command]
+pub async fn app_close_answer(app: AppHandle, choice: CloseChoice) -> Result<(), CommandError> {
+    guarded(async {
+        lifecycle::answer(&app, choice).await;
+        Ok(())
+    })
+    .await
+}
+
+/// The page has drawn itself, and the window it starts in can be seen.
+#[tauri::command]
+pub async fn app_show_window(app: AppHandle) -> Result<(), CommandError> {
+    guarded(async {
+        lifecycle::page_is_drawn(&app);
+        Ok(())
     })
     .await
 }

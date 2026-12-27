@@ -184,7 +184,7 @@ the app itself stopped, such as a search replaced by a newer one.
 |---|---|
 | A Rust task panics | Caught at the task boundary; the command fails with `app.internal`; logged with a backtrace. The app keeps running. |
 | The host process crashes | On next start: jobs in active states return to Queued; the last saved position (at most 5 s old) is used; if the crash happened during in-window player start, `playback.embedded_disabled_reason` is set. |
-| The WebView's content process crashes | The host reloads the page; state is rebuilt from `app_bootstrap()`, `player_state()` and `downloads_list()`. A running playback session survives because it lives in Rust. |
+| The WebView's content process crashes | Linux: the host loads the page again, and state is rebuilt from `app_bootstrap()`, `player_state()` and `downloads_list()`. A running playback session and the downloads survive because they live in Rust, and a closed window stays closed. A second death within 30 s is only logged, so that nothing loops. Windows and macOS are not watched yet. |
 | An engine, download or player subprocess crashes | Treated as that operation's failure, with the exit status in `detail`. |
 
 No crash reports are sent anywhere. The user can export diagnostics and attach them to an

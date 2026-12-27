@@ -22,12 +22,12 @@ it.each([
 });
 
 it('gives the host its texts, falling back to English key by key', async () => {
-  i18next.addResourceBundle('en', 'common', { host: { tray: { quit: 'Quit', open: 'Open {{name}}' } } }, true);
-  i18next.addResourceBundle('pl', 'common', { host: { tray: { quit: 'Zakończ' } } }, true);
+  i18next.addResourceBundle('en', 'common', { host: { sample: { quit: 'Quit', open: 'Open {{name}}' } } }, true);
+  i18next.addResourceBundle('pl', 'common', { host: { sample: { quit: 'Zakończ' } } }, true);
 
   await i18next.changeLanguage('pl');
 
-  expect(hostStrings()).toMatchObject({ 'host.tray.quit': 'Zakończ', 'host.tray.open': 'Open {{name}}' });
+  expect(hostStrings()).toMatchObject({ 'host.sample.quit': 'Zakończ', 'host.sample.open': 'Open {{name}}' });
   expect(document.documentElement.lang).toBe('pl');
   i18next.removeResourceBundle('pl', 'common');
 });

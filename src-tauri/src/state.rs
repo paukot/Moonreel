@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use moonreel_catalog::Catalog;
@@ -16,16 +16,18 @@ use moonreel_storage::settings::{Settings, SettingsDefaults, SettingsStore};
 use moonreel_storage::{AnicliHistory, Database, StorageError};
 use moonreel_tools::discovery::Discovery;
 use moonreel_tools::process::Processes;
+use tokio::sync::watch;
 use tokio::time::timeout;
 
+use crate::background::Background;
 use crate::catalog::Listings;
 use crate::downloads;
 use crate::engine::{self, Places};
 use crate::identity::{Changes, Identity};
-use crate::lifecycle::Background;
 use crate::logging::Logging;
 use crate::overrides::Overrides;
 use crate::player;
+use crate::tray::Tray;
 
 /// A database or a player that hangs must not keep the app, and the programs it started, alive.
 const LONGEST_STEP_OF_THE_END: Duration = Duration::from_secs(10);
@@ -43,7 +45,10 @@ pub struct AppState {
     listings: Option<Listings>,
     /// None without a database, and before `start_history`.
     history: Option<Arc<AnicliHistory>>,
-    pub background: Background,
+    background: Mutex<Background>,
+    pub tray: Tray,
+    /// Whether the computer is to be held awake.
+    awake: watch::Sender<bool>,
 }
 
 /// What needs the database.
@@ -102,7 +107,9 @@ impl AppState {
             services: Err(EngineError::NoPack.into()),
             listings: None,
             history: None,
-            background: Background::default(),
+            background: Mutex::default(),
+            tray: Tray::default(),
+            awake: watch::Sender::new(false),
         };
         state.apply_settings().await;
         state
@@ -220,6 +227,26 @@ impl AppState {
         Ok((services, told))
     }
 
+    /// What a closed window does. Not to be held across a call to anything else.
+    pub fn background(&self) -> MutexGuard<'_, Background> {
+        // A panic while it was held leaves nothing half done that would matter.
+        self.background
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn awake(&self) -> watch::Receiver<bool> {
+        self.awake.subscribe()
+    }
+
+    /// After a change to the downloads or to the settings.
+    pub fn update_awake(&self) {
+        let wanted = self.settings().downloads_prevent_sleep && self.background().keeps_awake();
+        self.awake
+            .send_if_modified(|held| std::mem::replace(held, wanted) != wanted);
+    }
+
     fn running(&self) -> Result<&Services, CommandError> {
         self.services.as_ref().map_err(Clone::clone)
     }
@@ -331,6 +358,7 @@ impl AppState {
             services.discovery.set_user_paths(paths).await;
             services.downloads.settings_changed();
         }
+        self.update_awake();
     }
 
     /// The shutdown order of docs/03-architecture.md.

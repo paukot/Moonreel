@@ -19,7 +19,7 @@ import poster from './poster.svg';
 import { resetPage, settingsFixture } from './settings';
 
 /** The commands of the window that src/api/window.ts uses. */
-type WindowCommand = `plugin:window|${'show' | 'is_fullscreen' | 'set_fullscreen'}`;
+type WindowCommand = `plugin:window|${'is_fullscreen' | 'set_fullscreen'}`;
 
 export type Answers = Record<string, (args: Record<string, unknown>) => unknown>;
 
@@ -41,6 +41,8 @@ export function installMocks(
       console.info(`app_log ${String(level)}: ${String(message)}`);
       return null;
     },
+    app_close_answer: () => null,
+    app_show_window: () => null,
     // A browser tab is closed by its user.
     app_quit: () => null,
     app_set_host_strings: () => null,
@@ -86,7 +88,6 @@ export function installMocks(
       return null;
     },
     // A browser has no window of its own to show, or to make fill the screen.
-    'plugin:window|show': () => null,
     'plugin:window|is_fullscreen': () => fullscreen,
     'plugin:window|set_fullscreen': ({ value }) => {
       fullscreen = value === true;

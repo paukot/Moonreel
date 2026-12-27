@@ -255,7 +255,7 @@ wrong for this stack, or only repeats live documentation. How one is added is in
 | G13 | No scheduled job on public CI runs the engine against the source site; the live check is run by hand | Avoids drawing attention to the repository and loading the site from shared infrastructure | 15 |
 | G14 | Build order: external mpv and Linux first; then catalog and library; downloads; engine packs and Linux packaging; Windows and macOS; in-window player per OS; trackers; controller UI; 1.0 | Every phase ends in something usable, and the riskiest piece is never on the critical path | 16 |
 | G15 | New-episode notifications (while the app is open) and Discord presence exist but are off by default | Both broadcast or poll; opt-in only | 09 |
-| G16 | A tray icon exists only while downloads continue with the window closed | No permanent background process | 06 |
+| G16 | A tray icon exists only while Moonreel goes on without its window for its downloads: while they continue, while they are paused from the tray, and for the short wait on the notification about them | No permanent background process | 06 |
 | G17 | Secrets (tracker tokens) go in the OS keychain, with a permission-restricted file as fallback | Steam Deck's Gaming Mode may have no keychain service | 07 |
 | G18 | Launch-only players (VLC, Syncplay, custom) mark an episode watched from elapsed time, and ask when unsure | They report nothing back | 05 |
 | G19 | In-window player ignores the user's `mpv.conf` unless a setting turns it on | A user config can break embedding | 05 |

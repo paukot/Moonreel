@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { Bootstrap } from '../bindings/Bootstrap';
+import type { CloseChoice } from '../bindings/CloseChoice';
 import type { LogLevel } from '../bindings/LogLevel';
 import type { CommandName } from '../commands.generated';
 import { invoke } from '../ipc';
@@ -7,6 +8,10 @@ import { invoke } from '../ipc';
 export const appCommands = {
   app_bootstrap: () => invoke<Bootstrap>('app_bootstrap'),
   app_log: (level: LogLevel, message: string) => invoke<null>('app_log', { level, message }),
+  /** What the user says to the question that closing the window raised. */
+  app_close_answer: (choice: CloseChoice) => invoke<null>('app_close_answer', { choice }),
+  /** The window starts hidden, and the page has drawn itself. The host keeps a closed one closed. */
+  app_show_window: () => invoke<null>('app_show_window'),
   /** Ends the app and what plays in it. The answer may never come. */
   app_quit: () => invoke<null>('app_quit'),
   app_set_host_strings: (map: Record<string, string>) => invoke<null>('app_set_host_strings', { map }),

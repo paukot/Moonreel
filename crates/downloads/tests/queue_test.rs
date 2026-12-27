@@ -17,10 +17,10 @@ use moonreel_common::time::unix_now;
 use moonreel_downloads::job::{JobState, Tool};
 use moonreel_downloads::progress::Progress;
 use moonreel_downloads::{
-    Chosen, Disk, DownloadCommand, DownloadError, DownloadEvent, DownloadItem, DownloadJob,
+    Batch, Chosen, Disk, DownloadCommand, DownloadError, DownloadEvent, DownloadItem, DownloadJob,
     DownloadList, DownloadTarget, Downloads, DownloadsParts, FinishOrder, Gate, JobStore, Lengths,
-    News, Order, Outcome, QueueSettings, QueueSummary, Replaced, Runner, ShowNames, ShowTitles,
-    Tell,
+    News, Notice, Order, Outcome, QueueSettings, QueueSummary, Replaced, Runner, ShowNames,
+    ShowTitles, StopReason, Tell,
 };
 use moonreel_engine::EngineError;
 use moonreel_storage::settings::SubtitleHandling;
@@ -745,6 +745,42 @@ async fn a_queue_that_pauses_again_at_once_says_so() {
     assert_eq!(told.paused_by.as_ref().unwrap().code, "downloads.disk_full");
 }
 
+/// What hears the queue learns of a stop only from a queue that went on before it.
+#[tokio::test(start_paused = true)]
+async fn a_queue_that_stops_before_anything_starts_has_gone_on_first() {
+    let mut stage = Stage::with(Vec::new());
+    let mut batch = Batch::default();
+    let mut heard = |stage: &mut Stage| {
+        let events = changes(stage);
+        let notices: Vec<_> = events
+            .iter()
+            .filter_map(|event| batch.hear(event))
+            .collect();
+        let paused: Vec<_> = events
+            .iter()
+            .filter_map(|event| match event {
+                DownloadEvent::Queue(queue) => Some(queue.paused),
+                _ => None,
+            })
+            .collect();
+        (notices, paused)
+    };
+    // Nothing is free above the floor.
+    stage.room.0.store(2_000_000_000, Ordering::Relaxed);
+    let stopped = vec![Notice::Stopped(StopReason::DiskFull)];
+    stage.settle().await;
+    heard(&mut stage);
+
+    stage.downloads.enqueue(vec![item(7, 1)]).await.unwrap();
+    stage.settle().await;
+    assert_eq!(heard(&mut stage), (stopped.clone(), vec![false, true]));
+
+    // From the tray too, where nothing else says that the answer had the queue going on.
+    stage.all(DownloadCommand::Resume).await;
+    stage.settle().await;
+    assert_eq!(heard(&mut stage), (stopped, vec![false, true]));
+}
+
 #[tokio::test(start_paused = true)]
 async fn three_jobs_that_the_engine_fails_for_stop_the_queue() {
     let mut stage = Stage::with_episodes(5).await;
@@ -1253,7 +1289,7 @@ fn changes(stage: &mut Stage) -> Vec<DownloadEvent> {
 fn summary(events: &[DownloadEvent]) -> Option<&QueueSummary> {
     events.iter().rev().find_map(|event| match event {
         DownloadEvent::Queue(summary) => Some(summary),
-        DownloadEvent::Changed(_) | DownloadEvent::Library(_) => None,
+        DownloadEvent::Changed(_) | DownloadEvent::Library(_) | DownloadEvent::Ended { .. } => None,
     })
 }
 
@@ -2148,4 +2184,89 @@ async fn a_retry_goes_to_the_folder_that_was_chosen_since() {
     stage.command(1, DownloadCommand::Retry).await;
     let ending = stage.next_finish().await;
     assert_eq!(ending.target(), other.join("Show 7/Show 7 Episode 1.mp4"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_held_queue_starts_nothing_and_is_not_paused() {
+    let mut stage = Stage::with_episodes(3).await;
+    let first = stage.next_run().await;
+    let second = stage.next_run().await;
+    stage.downloads.hold();
+    first.stop.cancelled().await;
+    second.stop.cancelled().await;
+    first.end(Outcome::Stopped);
+    second.end(Outcome::Stopped);
+    stage.assert_no_run().await;
+    let queue = stage.list().await.queue;
+    assert_eq!((queue.paused, queue.active, queue.waiting), (false, 0, 3));
+    assert!(!stage.store.settings.lock().unwrap().paused);
+    // Going on after a pause does not lift it.
+    stage.all(DownloadCommand::Resume).await;
+    stage.assert_no_run().await;
+
+    stage.downloads.release();
+    stage.next_run().await;
+    stage.next_run().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_held_finish_is_done_again_without_a_download() {
+    let mut stage = Stage::with_episodes(1).await;
+    stage.holds.store(true, Ordering::Relaxed);
+    let ending = stage.finishing().await;
+    stage.downloads.hold();
+    ending.stop.cancelled().await;
+    ending.end(Outcome::Stopped);
+    stage.assert_no_run().await;
+    assert_eq!(stage.state(1).await, JobState::Queued);
+
+    stage.downloads.release();
+    stage.next_finish().await;
+    stage.assert_no_run().await;
+}
+
+/// The host decides from it what a closed window does, also when no job can start yet.
+#[tokio::test(start_paused = true)]
+async fn the_queue_of_the_last_run_is_heard_of_when_it_begins() {
+    let row = DownloadRow {
+        not_before: Some(i64::MAX),
+        ..stored_row(1, JobState::Queued)
+    };
+    let mut stage = Stage::with(vec![row]);
+    stage.settle().await;
+    let events = changes(&mut stage);
+    assert_eq!(summary(&events).map(|queue| queue.waiting), Some(1));
+}
+
+/// The counts of a batch rest on it.
+#[tokio::test(start_paused = true)]
+async fn a_job_that_is_over_is_said_once_before_the_queue_counts_it() {
+    let mut stage = Stage::with_episodes(2).await;
+    let first = stage.next_run().await;
+    let second = stage.next_run().await;
+    changes(&mut stage);
+    stage.put_video(1);
+    first.end(DONE);
+    let ending = stage.next_finish().await;
+    let placing = ending.put().await;
+    ending.end(Outcome::Placed(placing));
+    stage.settle().await;
+    second.end(Outcome::Failed(DownloadError::PermissionDenied {
+        path: String::new(),
+    }));
+    stage.settle().await;
+
+    let events = changes(&mut stage);
+    let ended: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            DownloadEvent::Ended { id, failed } => Some((*id, *failed)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ended, [(1, false), (2, true)], "{events:?}");
+    let at = |wanted: fn(&DownloadEvent) -> bool| events.iter().rposition(wanted);
+    let last_ended = at(|event| matches!(event, DownloadEvent::Ended { .. }));
+    let last_queue = at(|event| matches!(event, DownloadEvent::Queue(_)));
+    assert!(last_ended < last_queue, "{events:?}");
 }

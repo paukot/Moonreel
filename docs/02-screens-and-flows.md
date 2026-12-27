@@ -560,7 +560,7 @@ setting that needs a restart says so beside it.
 | General | Language, theme, title language, text size, reduced motion, controller mode, start screen, exact match, remember searches |
 | Playback | Default player, sub or dub, quality, resume, watched threshold, auto-next, skipping, subtitles |
 | Players | Detected players with paths and versions, extra mpv flags, custom command editor, in-window player options |
-| Downloads | Folder, folder for unfinished files, naming template with live example, quality, subtitles, parallel jobs, connections per job, speed limit, free-space floor, retries, close behaviour |
+| Downloads | Folder, folder for unfinished files, naming template with live example, quality, subtitles, parallel jobs, connections per job, speed limit, free-space floor, retries, close behaviour, keeping the computer awake |
 | Library | Auto-add, ani-cli history import and write-back, export, import |
 | Trackers | One card per tracker: connect or account, last sync, pending count, Sync now, Sign out; open conflicts |
 | Notifications | Download finished, new episodes, Discord presence |
@@ -717,8 +717,23 @@ Navigation rules and the full mapping: [14](14-i18n-and-accessibility.md#spatial
 
 - **Single instance.** A second launch focuses the first window and passes its arguments
   (deep links).
-- **Close** with downloads running follows `downloads.on_close`
-  ([06](06-downloads.md#closing-the-window-with-downloads-running)).
+- **Close with downloads to go**, that is while a job runs, or waits (for a retry too) in a
+  queue that is not paused, follows `downloads.on_close`
+  ([06](06-downloads.md#closing-the-window-with-downloads-running)). A controlled player is
+  mpv or IINA under Moonreel's control.
+
+  | `downloads.on_close` | No controlled player | With a controlled player |
+  |---|---|---|
+  | `ask` | A question: keep downloading, pause and quit, or cancel. "Do not ask again" stores the answer. It says where Moonreel goes on: in the tray, or in a minimised window where there is none | The same, with "Pause downloads": the player stays |
+  | `continue` | The window hides and Moonreel goes on in the system tray. Where there is none, the window is minimised, and a toast says why | The window hides |
+  | `pause` | Moonreel quits, and the jobs are queued for the next start | The window hides, and the downloads wait until it is there again |
+
+  A second close while the question is on the screen counts as `pause`, so a page that
+  cannot answer never keeps the window; an app that stays takes the question off the page.
+  An open question follows the player: once its session is over, the words are those of the
+  column without one.
+  Without a window Moonreel stays only while a controlled player or downloads need it, and up
+  to a minute longer for a click on the notification that says the downloads are over.
 - **Close while an external player is running:**
 
   | Player | Closing the window | Quit (`Ctrl+Q`, tray Quit) |
@@ -729,9 +744,14 @@ Navigation rules and the full mapping: [14](14-i18n-and-accessibility.md#spatial
 - **Window state** (size, position, maximised) is restored. A window restored off-screen
   is moved onto the primary display.
 - **Deep links:** only `moonreel://auth/<tracker>` is handled.
-- **Tray icon:** only while downloads continue with the window hidden.
-- **OS notifications:** download batch finished; new episode (if enabled). Clicking one
-  focuses the window on the related screen.
+- **Tray icon:** only with the window hidden, and only while downloads continue, wait paused
+  from the tray, or are over and their notification is still waited for
+  ([06](06-downloads.md#closing-the-window-with-downloads-running)).
+- **OS notifications:** download batch finished or stopped
+  ([06](06-downloads.md#batches)); new episode (if enabled). Clicking one shows the window on
+  the related screen, as long as Moonreel runs. So do the tray icon and its "Open Moonreel",
+  on Downloads. Wayland may mark a window that was minimised or covered instead of raising it;
+  on Windows a click counts only while the toast is on screen.
 
 ## Flows
 

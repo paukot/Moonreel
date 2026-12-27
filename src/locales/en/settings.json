@@ -231,6 +231,10 @@
       "hidden_other": "{{count, number}} shows removed from Continue watching"
     }
   },
+  "notifications": {
+    "title": "Notifications",
+    "download_finished": "Tell me when downloads finish"
+  },
   "privacy": {
     "title": "Privacy",
     "intro": "No account, no telemetry and no crash reports. Moonreel goes online only as this table says, and each address sees your IP address.",
@@ -347,6 +351,16 @@
       "help": "No download starts that would leave less than this free.",
       "refused": "Enter a whole number from 0 to 100."
     },
-    "retries": "Retries after a failure"
+    "retries": "Retries after a failure",
+    "close": {
+      "label": "When the window is closed during downloads",
+      "ask": "Ask",
+      "continue": "Keep downloading",
+      "pause": "Pause and quit"
+    },
+    "awake": {
+      "label": "Keep the computer awake while downloading",
+      "help": "Suspend is refused while episodes download. The screen can still turn off and lock."
+    }
   }
 }

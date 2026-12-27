@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The host's events, typed (docs/03-architecture.md, Events). Nothing else listens to them.
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import type { CloseRequest } from './bindings/CloseRequest';
 import type { ConnectionState } from './bindings/ConnectionState';
+import type { Destination } from './bindings/Destination';
 import type { DownloadChanged } from './bindings/DownloadChanged';
 import type { EngineStatus } from './bindings/EngineStatus';
 import type { HealthBanner } from './bindings/HealthBanner';
@@ -14,7 +16,9 @@ import type { Toast } from './bindings/Toast';
 import type { EventName } from './events.generated';
 
 interface Payloads {
+  'moonreel://app/close-requested': CloseRequest;
   'moonreel://app/connection': ConnectionState;
+  'moonreel://app/navigate': Destination;
   'moonreel://downloads/changed': DownloadChanged;
   'moonreel://downloads/queue': QueueSummary;
   'moonreel://engine/health-banner': HealthBanner | null;

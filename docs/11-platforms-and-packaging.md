@@ -159,9 +159,13 @@ system that runs from an image: OSTree ones such as Fedora Silverblue and Bazzit
 | AUR `moonreel` | PKGBUILD building from the release tag | AUR helper | depends: `webkit2gtk-4.1 gtk3 mpv curl`; optdepends: `yt-dlp`, `ffmpeg`, `syncplay`, `vlc`; makedepends: `rust nodejs npm` |
 | AUR `moonreel-bin` | PKGBUILD repackaging the release `.deb` | AUR helper | Same run-time dependencies |
 
-The tray icon ([G16](17-decisions.md)) also needs the distribution's appindicator library
-at run time. Add it to each package's dependencies (**check** the package name per
-distribution; the build package is `libayatana-appindicator3-dev`).
+On Linux the tray icon ([G16](17-decisions.md)) speaks the StatusNotifierItem protocol itself
+(Tauri's `linux-ksni`), so the app loads no appindicator library. The Tauri bundler still
+names the appindicator library as a dependency of the packages it makes whenever the tray
+feature is on, and stops a build that lacks its development package. So it stays in the
+dependencies of each package (**check** the package name per distribution) and in the build
+packages (`libayatana-appindicator3-dev`). A desktop without a tray, such as GNOME without
+an extension, shows no icon.
 
 - Bundling `mpv` and its libraries into the AppImage is done at build time from the build
   image's packages with the AppImage tooling Tauri uses; the size cost (tens of MB) is

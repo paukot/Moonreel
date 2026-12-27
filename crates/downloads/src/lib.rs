@@ -3,6 +3,7 @@
 //! The download jobs: their queue, its workers and the drivers of yt-dlp and ffmpeg
 //! (docs/06-downloads.md).
 
+mod batch;
 mod disk;
 pub mod drivers;
 mod error;
@@ -18,6 +19,7 @@ mod subtitles;
 mod trash;
 mod worker;
 
+pub use batch::{Batch, BatchProgress, Notice, StopReason};
 pub use disk::{Disk, Estimate, Space, SystemDisk};
 pub use error::DownloadError;
 pub use files::{DownloadedFile, Files, Rescan, template_example};

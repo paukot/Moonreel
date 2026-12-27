@@ -15,6 +15,26 @@
     "media": {
       "episode": "Episode {{episode}}"
     },
+    "tray": {
+      "open": "Open Moonreel",
+      "progress": "Downloaded {{done}} of {{total}} · {{percent}} %",
+      "paused": "Downloads paused",
+      "pause_all": "Pause all",
+      "resume_all": "Resume all",
+      "quit": "Quit"
+    },
+    "sleep": {
+      "reason": "Downloading episodes"
+    },
+    "notify": {
+      "done_title": "Downloads finished",
+      "done_body": "Downloaded: {{done}}",
+      "failed_body": "Downloaded: {{done}} · Failed: {{failed}}",
+      "stopped_title": "Downloads stopped",
+      "stopped_disk_full": "The disk is full.",
+      "stopped_errors": "Several downloads failed one after another.",
+      "stopped_other": "Moonreel could not go on with the downloads."
+    },
     "dialog": {
       "export": "Export library",
       "import": "Import library",

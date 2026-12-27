@@ -49,6 +49,11 @@ pub enum DownloadEvent {
     Queue(QueueSummary),
     /// The files of this show are others now.
     Library(AnilistId),
+    /// This job has its file, or has failed for good. It comes before the summary that counts it.
+    Ended {
+        id: i64,
+        failed: bool,
+    },
 }
 
 /// What the queue asks about a show.
@@ -78,6 +83,7 @@ enum Message {
     Readdressed(AnilistId, bool),
     SettingsChanged,
     Begin,
+    Hold(bool),
     Close(Answer<()>),
 }
 
@@ -189,6 +195,16 @@ impl Downloads {
     /// From now on jobs start.
     pub fn begin(&self) {
         self.tell(Message::Begin);
+    }
+
+    /// Stops what runs and starts nothing until [`Self::release`]. This is not a pause: the queue
+    /// does not count as paused, and the next start of the app knows nothing of it.
+    pub fn hold(&self) {
+        self.tell(Message::Hold(true));
+    }
+
+    pub fn release(&self) {
+        self.tell(Message::Hold(false));
     }
 
     /// Returns when no tool is left. What ran goes on at the next start.
@@ -325,12 +341,11 @@ struct Queue {
     has_begun: bool,
     is_closing: bool,
     is_paused: bool,
+    /// See [`Downloads::hold`].
+    is_held: bool,
     paused_by: Option<CommandError>,
     in_a_row: InARow,
     told: Option<QueueSummary>,
-    /// What a command was answered since the last event. The page has that as well, so it can
-    /// be out of date where no event was.
-    answered: Option<QueueSummary>,
     runs: JoinSet<Outcome>,
     news: mpsc::UnboundedReceiver<(i64, Said)>,
     /// Cloned into every run.
@@ -347,10 +362,10 @@ impl Queue {
             is_loaded: false,
             has_begun: false,
             is_closing: false,
+            is_held: false,
             paused_by: None,
             in_a_row: InARow::default(),
             told: None,
-            answered: None,
             runs: JoinSet::new(),
             news,
             teller,
@@ -364,6 +379,9 @@ impl Queue {
             Err(error) => tracing::error!(%error, "the downloads could not be read"),
         }
         loop {
+            // What has changed is said before anything starts: a queue that then pauses itself
+            // has been heard to go on, and its stop is news.
+            self.flush();
             self.start_due().await;
             let wake = [self.flush(), self.next_due()].into_iter().flatten().min();
             tokio::select! {
@@ -401,7 +419,6 @@ impl Queue {
                     Err(error) => Err(error),
                 };
                 let list = done.map(|()| self.list());
-                self.answered = list.as_ref().ok().map(|list| list.queue.clone());
                 let _ = answer.send(list);
             }
             Message::Reorder(ids, answer) => {
@@ -417,7 +434,15 @@ impl Queue {
             Message::SettingsChanged => {}
             Message::Begin => {
                 self.has_begun = true;
+                // The host has heard nothing of the jobs that were read.
+                self.told = None;
                 self.sweep();
+            }
+            Message::Hold(held) => {
+                self.is_held = held;
+                if held {
+                    self.back_to_queue().await;
+                }
             }
             Message::Close(_) => {}
         }
@@ -505,8 +530,7 @@ impl Queue {
             );
         }
         let summary = self.summary();
-        let outdated = self.answered.take().is_some_and(|said| said != summary);
-        if outdated || self.told.as_ref() != Some(&summary) {
+        if self.told.as_ref() != Some(&summary) {
             self.told = Some(summary.clone());
             send(&self.parts, DownloadEvent::Queue(summary));
         }
@@ -550,7 +574,7 @@ impl Queue {
     }
 
     fn may_start(&self) -> bool {
-        self.has_begun && !self.is_closing && !self.is_paused
+        self.has_begun && !self.is_closing && !self.is_paused && !self.is_held
     }
 
     fn next_due(&self) -> Option<Instant> {
@@ -1027,6 +1051,7 @@ impl Queue {
             tracing::warn!(kind = ?error.kind(), job = id, "a job folder could not be deleted");
         }
         send(&self.parts, DownloadEvent::Library(show));
+        send(&self.parts, DownloadEvent::Ended { id, failed: false });
     }
 
     async fn failed(&mut self, id: i64, error: DownloadError) {
@@ -1072,6 +1097,9 @@ impl Queue {
             job.due = Some(Instant::now() + wait);
         }
         self.keep(id, row).await;
+        if event == Event::GiveUp {
+            send(&self.parts, DownloadEvent::Ended { id, failed: true });
+        }
 
         let stops = self.in_a_row.failed(id, &error.code);
         if is_full || stops {

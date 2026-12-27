@@ -80,7 +80,7 @@ Workspace dependencies. Crate versions are written as `major.minor`.
 
 | Crate | Version | Used by | Status | Note |
 |---|---|---|---|---|
-| `tauri`, `tauri-build` | 2.13, 2.8 | host | Fixed | Features `tray-icon`, `image-png`, added with the tray; the scaffold needs neither |
+| `tauri`, `tauri-build` | 2.13, 2.8 | host | Fixed | Features `tray-icon` and `linux-ksni` in the host, **checked**: the tray speaks StatusNotifierItem over D-Bus itself on Linux. `image-png` is not needed, as the tray takes the window's icon |
 | `tokio` | 1.55 | all | Fixed | |
 | `tokio-util`, `futures` | 0.7, 0.3 | tools, engine, player, downloads | Fixed | Cancellation tokens, tasks that end when their handle is dropped, line framing for subprocess output |
 | `serde`, `serde_json` | 1.0 | all | Fixed | |
@@ -98,11 +98,12 @@ Workspace dependencies. Crate versions are written as `major.minor`.
 | `zip`, `tar`, `flate2`, `liblzma` | 9.10, 0.4, 1.1, 0.4 | tools | Default | Unpacking managed tools. `zip` with `default-features = false` and only the deflate feature the pinned archives need: its default set pulls in bzip2, whose licence is not on the allowed list. `liblzma` replaces `xz2` (no release since 2022). 7z is needed as well if spike S3 keeps the Git for Windows portable build, which is a self-extracting 7-Zip archive ([11](11-platforms-and-packaging.md)), or if the pinned mpv build for Windows is one: then add `sevenz-rust2` 0.30 in P5 |
 | `libmpv2` | 7.0 | player | Fixed | Feature `render` for the in-window back end. The crate links libmpv at build time and bundles nothing: every build machine needs the libmpv link library, and a missing library at run time is prevented by packaging, not by the start-up check. LGPL-2.1, compatible with GPL-3.0-or-later. The only crate that needs `unsafe` at its edge |
 | `souvlaki` | 0.9 | player | Fixed | OS media keys and now-playing data. `default-features = false`, feature `use_zbus`, the D-Bus library the single-instance plugin already brings |
-| `zbus` | 5.19 | player, on Linux | Default, **checked** | Asking for the session bus before `souvlaki` is started. `default-features = false`, features `async-io` and `blocking-api`. Its `tokio` feature must stay off for the whole build: `souvlaki` runs zbus on a thread of its own with no Tokio runtime |
+| `zbus` | 5.19 | player and host, on Linux | Default, **checked** | Asking for the session bus before `souvlaki` is started, and in the host whether something shows tray icons, and logind or the portal to keep the computer awake. `default-features = false`, features `async-io` and `blocking-api`. Its `tokio` feature must stay off for the whole build: `souvlaki` runs zbus on a thread of its own with no Tokio runtime |
 | `open` | 5.4 | host | Default, **checked** | Opening a web page, later a folder, in the OS. Feature `shellexecute-on-windows`. `tauri-plugin-opener` was turned down: it starts the launchers with the app's own environment, and on Linux a program of the user's gets theirs ([03](03-architecture.md#process-and-threading-model)) |
 | `gilrs` | 0.11 | host | Fixed | Gamepads ([14](14-i18n-and-accessibility.md)) |
 | `discord-rich-presence` | 1.2 | host | Default | Behind the off-by-default setting |
 | `fs4` | 1.1 | downloads | Default, **checked** | Free space of a volume (`available_space`), which the standard library does not tell. `default-features = false` |
+| `webkit2gtk` | 3.1, feature `v2_20` | host, on Linux | Default, **checked** | Hearing that the process that draws the page has died, through the webview Tauri hands over (`with_webview`). The crate is linked through Tauri already, and no `unsafe` is needed |
 | `gio` | 0.22 | host, on Linux | Default, **checked** | The trash (`File::trash`) and asking the file manager over D-Bus to show a file. The library is linked and the crate built through Tauri already. The crate `trash` was turned down: its repository is archived and calls itself unmaintained. macOS and Windows have no trash in Moonreel yet: there the user is asked to delete for good |
 | `strsim`, `unicode-normalization` | 0.11, 0.1 | catalog; the second also downloads | Fixed, **checked** | Title matching ([08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist)). `strsim` only says how alike two words are (`normalized_damerau_levenshtein`). It has no token-set ratio: the score of a whole title is Moonreel's own. `unicode-normalization` gives the Unicode forms, also for file names |
 | `windows` | 0.62 | player (Windows) | Fixed | The same version Tauri uses, because window handles are shared with it. It is not the newest line, and `process-wrap` brings a newer copy of its own, so `deny.toml` allows that one duplicate |
@@ -120,7 +121,7 @@ Tauri plugins (crates only):
 | `tauri-plugin-deep-link` | 2.6 | The `moonreel://` scheme for tracker sign-in. `register_all()` on every start on Linux and Windows covers AppImage and portable builds; it rewrites the entry only when the executable path changed, and on Linux it needs `xdg-mime` (a failure is logged and the paste fallback applies). It is not called on macOS, where it returns an error and the bundle's `Info.plist` is used (**checked**) |
 | `tauri-plugin-updater` | 2.14 | App updates ([12](12-updates.md#the-app)). `default-features = false` and no features (read from the source of 2.14.1; not compiled yet). The default `rustls-tls` brings ring back; without it the plugin shares the `reqwest` above and so its TLS. The default `system-proxy` would also switch system proxies on for Moonreel's own client, and the default `zip` only serves compressed bundles in the Tauri 1 format. The restart afterwards is Tauri core's (`AppHandle::request_restart()`); the process plugin is not used, because it only exposes commands to the page |
 | `tauri-plugin-dialog` | 2.9 | Folder and file pickers, opened from Rust with the callback calls (`save_file`, `pick_file`), not the `blocking_` ones, which would hold a runtime thread. Default feature `gtk3`. It brings `rfd` and the `tauri-plugin-fs` crate, which is not registered (**checked**) |
-| `tauri-plugin-notification` | 2.8 | Download finished, new episode |
+| `tauri-plugin-notification` | 2.8 | Download finished or stopped, new episode. Shown and heard from Rust only. `on_action` reports a click on Linux too, and `on_close`, Linux only, the end of one. It brings `notify-rust` 4.19, and with it a second `zbus` (6): `cargo-deny` warns about a duplicate and does not fail (**checked**) |
 | `tauri-plugin-window-state` | 2.5 | Remember window size and position |
 
 Development and test crates: `wiremock` 0.6 (fake HTTP servers), `insta` 1.49 (snapshots
@@ -311,6 +312,9 @@ Read in Tauri 2.13's source on 2026-12-26, then compiled: the asynchronous URI s
 protocol. Read in current documentation on the same day, then compiled: `jiff` 1.1's
 features and `ZonedDateTime::now`. Read in current documentation on the same day, then
 compiled: the file dialog builder of `tauri-plugin-dialog` 2.9.
+
+Read in the source of `tauri-plugin-notification` 2.8.1 on 2026-12-27, then compiled: showing,
+`on_action` and `on_close`, and of `webkit2gtk` 3.1: `connect_web_process_terminated`.
 
 Read on 2026-12-26, then compiled and tested: `ts-rs` 12 (documentation and source), the TLS
 features of `reqwest` 0.13 and `rustls` 0.23 (documentation and source), Tauri's

@@ -101,6 +101,19 @@
     "cleaned_one": "{{count, number}} file removed from the list",
     "cleaned_other": "{{count, number}} files removed from the list"
   },
+  "close": {
+    "title": "Downloads are still running",
+    "body_one": "{{count, number}} download is not finished.",
+    "body_other": "{{count, number}} downloads are not finished.",
+    "hint": "To keep downloading, Moonreel goes on in the system tray.",
+    "hint_no_tray": "To keep downloading, Moonreel stays open and minimised.",
+    "player_hint": "The player stays open either way. Paused downloads go on when you open Moonreel again.",
+    "keep": "Keep downloading",
+    "pause": "Pause and quit",
+    "pause_player": "Pause downloads",
+    "remember": "Do not ask again",
+    "no_tray": "There is no system tray here, so Moonreel stays open while it downloads."
+  },
   "delete": {
     "one_title": "Delete this episode?",
     "one_body": "{{title}}, episode {{episode}}, {{version}}, {{size}}. The file goes to the trash.",

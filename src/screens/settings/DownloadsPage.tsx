@@ -8,7 +8,7 @@ import { SettingRow } from '../../components/SettingRow';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { QUALITY_HEIGHTS, qualityName } from '../../features/downloads/words';
-import { NumberRow, SelectRow } from './rows';
+import { NumberRow, SelectRow, SwitchRow } from './rows';
 import { useDraft } from './useDraft';
 import { readAgain, reason, useSetting, useToastOnceGone } from './useSetting';
 
@@ -169,6 +169,20 @@ export function DownloadsPage() {
         refusal={t('downloads.free.refused')}
       />
       <SelectRow setting="downloads.retries" label={t('downloads.retries')} options={counted(0, 10)} />
+      <SelectRow
+        setting="downloads.on_close"
+        label={t('downloads.close.label')}
+        options={[
+          { value: 'ask', label: t('downloads.close.ask') },
+          { value: 'continue', label: t('downloads.close.continue') },
+          { value: 'pause', label: t('downloads.close.pause') },
+        ]}
+      />
+      <SwitchRow
+        setting="downloads.prevent_sleep"
+        label={t('downloads.awake.label')}
+        help={t('downloads.awake.help')}
+      />
     </ul>
   );
 }

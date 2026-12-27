@@ -479,16 +479,54 @@ A batch larger than 50 episodes asks for confirmation and states the estimated s
 
 ## Closing the window with downloads running
 
-Setting `downloads.on_close`: `ask` (default), `continue`, `pause`.
+Setting `downloads.on_close`: `ask` (default), `continue`, `pause`. It is asked for only
+while downloads continue: a job runs, or waits, for a retry too, in a queue that is not paused.
+The table of the cases is in [02](02-screens-and-flows.md#window-and-os-behaviour).
 
 - `continue`: the window hides, a tray icon appears with progress, "Open Moonreel",
-  "Pause all" and "Quit". When the queue empties the app quits if the window is still
-  hidden ([G16](17-decisions.md)).
+  "Pause all" and "Quit". "Pause all" turns into "Resume all", and the icon and the app stay.
+  When nothing continues for any other reason, because the queue is empty, only failed jobs
+  are left or it has paused itself, the app says so ([Batches](#batches)) and then quits if the
+  window is still hidden ([G16](17-decisions.md)). A tray is there only if something on the desktop shows icons: the
+  desktop is asked when the window is closed, and without one the window is only minimised.
 - `pause`: jobs go to `Queued` and the app quits; they continue on next launch, once the window
-  is there.
+  is there. Where a controlled player keeps the app, the queue is held instead: what runs goes
+  back into the queue and nothing starts, until the window is there again. This is not a stored
+  pause.
 
-The computer is kept from sleeping while a job is active (`downloads.prevent_sleep`,
-default on), using the same OS mechanisms as the player.
+## Keeping the computer awake
+
+While downloads continue (as above, retry waits included) and `downloads.prevent_sleep` is on
+(the default), the computer is kept from suspending. On Linux a logind `sleep` lock of mode
+`block` does it: it refuses every suspend request, one made by hand too. The screen still turns
+off and locks, and closing a laptop's lid still suspends. Where there is no logind, the desktop
+portal is asked to hold off suspend. Where neither is there, the computer may sleep; that never
+fails a download. No lock is held while the queue is paused or held. The lock goes when the app
+does, however it ends. Windows and macOS follow with those systems.
+
+## Batches
+
+A batch is what happens since there was last nothing left to do: jobs added meanwhile count
+to it. The tray says how many of it are done, out of how many, and how far the whole is; a job
+paused by hand is left out of both until it goes on. A batch is known only for one run of the
+app: after a restart its counts are those of what was left.
+
+What stops a batch decides what becomes of it. When a job paused by hand stops it, nothing
+is said and the batch waits for that job; when the last running job ends, the batch is over with
+what it has, and a job that is still paused is not part of the next one.
+
+With `notifications.download_finished` on (the default), one notification says when the
+downloads go no further by themselves:
+
+| When nothing continues because | Notification |
+|---|---|
+| nothing is left to run, and at least one job got its file or failed | "Downloads finished", with how many were downloaded and, if any, how many failed |
+| the queue paused itself: the disk is full, several downloads failed one after another, or the database could not be used | "Downloads stopped", with the reason |
+| the user paused the queue or the last job that was going on, or took away what was left without any of the batch being over | none |
+
+While the window is hidden, Moonreel then stays until the notification is closed, and at most
+a minute; the tray icon stays with it. A click brings the window back on Downloads, and the
+app stays. Where nothing shows notifications, or they are off, it quits at once.
 
 ## Errors
 

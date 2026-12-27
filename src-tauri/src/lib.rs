@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod appearance;
+mod background;
 mod catalog;
 mod commands;
 mod desktop;
@@ -12,11 +13,19 @@ mod error;
 pub mod events;
 mod identity;
 mod image_protocol;
+#[cfg(target_os = "linux")]
+mod inhibit;
 mod lifecycle;
 mod logging;
+mod notification;
 mod overrides;
 mod player;
 mod state;
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+mod test_bus;
+mod tray;
+mod web_process;
 
 use std::time::Duration;
 
@@ -50,13 +59,16 @@ pub fn run() -> tauri::Result<()> {
         )
         // For the dialogs Rust opens. The page gets no permission of it (G44).
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .register_asynchronous_uri_scheme_protocol(image_protocol::SCHEME, image_protocol::handle)
         .invoke_handler(tauri::generate_handler![
             commands::app::app_bootstrap,
+            commands::app::app_close_answer,
             commands::app::app_log,
             commands::app::app_open_external,
             commands::app::app_quit,
             commands::app::app_set_host_strings,
+            commands::app::app_show_window,
             commands::catalog::catalog_home,
             commands::catalog::catalog_identify,
             commands::catalog::catalog_match_results,
@@ -127,7 +139,7 @@ pub fn run() -> tauri::Result<()> {
 fn show_if_the_page_does_not(window: Window) {
     std::thread::spawn(move || {
         std::thread::sleep(SHOW_ANYWAY_AFTER);
-        let was_closed = window.state::<AppState>().background.is_on();
+        let was_closed = window.state::<AppState>().background().is_hidden();
         if !was_closed && matches!(window.is_visible(), Ok(false)) {
             tracing::warn!("the page did not show the window");
             // Fails only if the window is already gone.
@@ -182,6 +194,10 @@ fn start(app: &mut App) -> tauri::Result<()> {
     state.start_history(history);
     let told = tauri::async_runtime::block_on(state.start_services(places, &overrides));
     app.manage(state);
+    lifecycle::end_on_signal(app.handle());
+    app.handle().on_menu_event(tray::on_menu_event);
+    lifecycle::stay_awake(app.handle());
+    notification::on_click(app.handle());
     report_the_connection(app.handle());
     tidy_the_catalog(app.handle().clone());
     let state = app.state::<AppState>();
@@ -191,7 +207,7 @@ fn start(app: &mut App) -> tauri::Result<()> {
         player::forward_events(app.handle(), player, told.player);
         identity::forward_events(app.handle(), told.changes);
         downloads::forward_events(app.handle(), told.downloads);
-        lifecycle::end_with_the_session(app.handle(), player);
+        lifecycle::follow_the_player(app.handle(), player);
     }
 
     // `create` is false in the configuration, because Tauri makes such windows before this
@@ -201,6 +217,8 @@ fn start(app: &mut App) -> tauri::Result<()> {
     for window in &windows {
         let window = WebviewWindowBuilder::from_config(app.handle(), window)?;
         let window = appearance::prepare(window, &settings).build()?;
+        #[cfg(target_os = "linux")]
+        web_process::watch(&window)?;
         // Fails only on a window that is gone already.
         if let Err(error) = appearance::follow_the_system(&window, &settings) {
             tracing::warn!(%error, "the window kept its background");

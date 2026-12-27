@@ -2,11 +2,11 @@
 
 use moonreel_common::ids::{EpisodeNumber, Mode, QualityPref};
 use moonreel_player::{Capabilities, PlayerSnapshot, PlayerState, StartAt};
-use moonreel_storage::settings::Backend;
-use tauri::async_runtime::block_on;
+use moonreel_storage::settings::{Backend, CloseAction};
 use tokio::sync::watch;
 
-use super::Background;
+use super::{close_window, goes_on};
+use crate::background::{Background, Input, Step};
 
 /// Of a player with a window of its own.
 fn session(state: PlayerState) -> Option<PlayerSnapshot> {
@@ -49,48 +49,46 @@ fn session(state: PlayerState) -> Option<PlayerSnapshot> {
     })
 }
 
+/// The session is looked at as the window closes, not before the tray was asked: an end up to
+/// then is seen there, and a later one by the watch of the session.
 #[test]
-fn a_window_without_a_session_really_closes() {
-    for over in [None, session(PlayerState::Idle)] {
-        let (_changes, snapshots) = watch::channel(over);
-        let background = Background::default();
-        assert!(!background.enter(&snapshots));
-        assert!(!background.is_on());
+fn an_end_of_the_session_is_seen_by_one_of_the_two() {
+    let playing = || watch::channel(session(PlayerState::Playing));
+    let close = |background: &mut Background, snapshots| {
+        close_window(background, snapshots, CloseAction::Ask, true)
+    };
+
+    // It ends while the tray is asked.
+    let (changes, snapshots) = playing();
+    changes.send_replace(session(PlayerState::Idle));
+    assert_eq!(close(&mut Background::default(), &snapshots), [Step::Exit]);
+
+    // It ends once the window is gone. The next episode is not the end.
+    let (changes, snapshots) = playing();
+    let mut background = Background::default();
+    assert_eq!(close(&mut background, &snapshots), [Step::Hide]);
+    for (state, expected) in [
+        (PlayerState::Loading, Vec::new()),
+        (PlayerState::Idle, vec![Step::Exit]),
+    ] {
+        changes.send_replace(session(state));
+        let news = Input::Player(goes_on(&snapshots.borrow()));
+        assert_eq!(background.step(news), expected);
     }
 }
 
-#[test]
-fn the_app_ends_with_the_session_that_outlived_its_window() {
-    let (changes, snapshots) = watch::channel(session(PlayerState::Playing));
-    let background = Background::default();
-    assert!(background.enter(&snapshots));
-
-    block_on(async {
-        let playing = async {
-            // The next episode is not the end.
-            for state in [PlayerState::Ended, PlayerState::Loading, PlayerState::Idle] {
-                changes.send_replace(session(state));
-                tokio::task::yield_now().await;
-            }
-        };
-        tokio::join!(background.until_over(snapshots), playing);
-    });
-}
-
-#[test]
-fn a_window_that_is_there_again_keeps_the_app() {
-    let (changes, snapshots) = watch::channel(session(PlayerState::Playing));
-    let background = Background::default();
-    background.enter(&snapshots);
-    background.leave();
-
-    block_on(async {
-        let mut until_over = Box::pin(background.until_over(snapshots));
-        changes.send_replace(session(PlayerState::Idle));
-        tokio::select! {
-            biased;
-            () = &mut until_over => panic!("the window is still there"),
-            () = tokio::task::yield_now() => {}
-        }
-    });
+/// Each test of the runner has its own process, and after the first registration a signal only
+/// tells: none of these ends it.
+#[cfg(unix)]
+#[tokio::test]
+async fn the_signals_that_ask_the_app_to_end_are_heard() {
+    for (flag, name) in [("-TERM", "SIGTERM"), ("-HUP", "SIGHUP"), ("-INT", "SIGINT")] {
+        let heard = super::end_signal().unwrap();
+        let sent = std::process::Command::new("kill")
+            .args([flag, &std::process::id().to_string()])
+            .status()
+            .unwrap();
+        assert!(sent.success());
+        assert_eq!(heard.await, name);
+    }
 }

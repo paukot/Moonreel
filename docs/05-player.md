@@ -494,7 +494,7 @@ an opaque intermediate surface on some platforms).
 
 | Need | How |
 |---|---|
-| Keep the screen awake while playing | Linux: `org.freedesktop.ScreenSaver.Inhibit` over D-Bus, falling back to the portal; Windows: `SetThreadExecutionState`; macOS: an IOKit power assertion. Released on pause after 2 minutes and on stop. |
+| Keep the screen awake while playing | Linux: `org.freedesktop.ScreenSaver.Inhibit` over D-Bus, falling back to the portal; Windows: `SetThreadExecutionState`; macOS: an IOKit power assertion. Released on pause after 2 minutes and on stop. Downloads hold off suspend only ([06](06-downloads.md#keeping-the-computer-awake)). |
 | Keyboard shortcuts | Handled in the WebView ([14](14-i18n-and-accessibility.md#keyboard-shortcuts)); libmpv's own bindings are off. |
 | Subtitle styling | libmpv options `sub-scale`, `sub-color`, `sub-border-size` from settings. |
 | Screenshots | Not in 1.0. |

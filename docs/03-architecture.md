@@ -288,7 +288,8 @@ and stored as text.
   to tray mode), and persist the playback position and stop the in-window player or tell a
   controlled external player to quit → flush storage → kill remaining subprocess groups.
   Each step has at most 10 seconds. From the last one on no program can be started, so
-  nothing outlives the app. A crash or a kill of Moonreel skips all of it.
+  nothing outlives the app. SIGTERM, SIGHUP and SIGINT run all of it. A crash, SIGKILL or the
+  loss of the display server skips all of it.
   Launch-only players (VLC, Syncplay, custom command) are started detached and are not
   killed by it; Stop and a new play close them ([05](05-player.md#launch-only-back-ends-vlc-syncplay-custom)). Closing the window is not always a shutdown: with a controlled external player
   running the process stays alive without a window until the session ends
@@ -344,10 +345,12 @@ types.
 | Command | Purpose | Detail |
 |---|---|---|
 | `app_bootstrap()` | Everything the shell needs at start: settings, engine status, setup state, tracker accounts, version | 02 |
+| `app_close_answer(choice)` | What the user says to the question that closing the window raised: `keep`, `pause` or `cancel` | 02 |
 | `app_open_external(url)` | Open a page of AniList or MyAnimeList in the browser: `https` on those two hosts, and nothing else | 13 |
 | `app_export_diagnostics(options)` | Write a diagnostics bundle, return its path | 10 |
 | `app_log(level, message)` | Forward a frontend error to the log file | 10 |
 | `app_open_logs_folder()` | Open the logs folder in the OS file manager | 10 |
+| `app_show_window()` | The page has drawn itself: the window it started in is shown. A closed window stays closed when its page is loaded again | 03 |
 | `app_set_host_strings(map)` | Hand the host the translated strings it needs for the tray, notifications and mpv hints | 14 |
 | `app_quit()` | End the app, and with it a session that would outlive the window | 02 |
 | `app_reset(scope)` | Clear caches, reset settings or delete all data | 07 |
@@ -407,6 +410,8 @@ types.
 | `moonreel://downloads/changed` | `{ id, patch }` | Job state or progress (throttled to 2 per second per job; the last state always comes). `patch` holds everything of a job that can change |
 | `moonreel://downloads/queue` | `QueueSummary` | Counts, order or the pause of the queue change, and why it paused itself. An ID in `order` that the page does not know is a new job |
 | `moonreel://library/changed` | `{ anilist_id }`, null when many shows changed at once | Entry or progress changed (local, imported or from a tracker), or a downloaded file was added or deleted, is gone, is back or has another size |
+| `moonreel://app/navigate` | `"downloads"` | A click in the tray or on a notification asks for that screen |
+| `moonreel://app/close-requested` | `{ kind: "ask", with_player, has_tray }`, `{ kind: "reword", with_player }`, `{ kind: "withdrawn" }` or `{ kind: "no_tray" }` | The window was asked to close while downloads continue: the question, new words for it when a player comes or goes, that it was decided without an answer, or that there is no tray to go to |
 | `moonreel://app/connection` | `{ service, online }`, with `service` `source` or `anilist` | A request to that service got there, or did not. An answer from a cache says nothing |
 | `moonreel://trackers/status` | `{ tracker, state, pending, last_error? }` | Sync starts, ends, fails |
 | `moonreel://trackers/conflict` | `Conflict` | A conflict needs the user |

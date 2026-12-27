@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What holds for the whole app, whatever the screen.
+import { Suspense } from 'react';
 import { Outlet } from 'react-router';
 import { Toaster } from '../components/ui/Toast';
+import { CloseQuestion } from '../features/downloads/CloseQuestion';
 import { DownloadAnnouncer } from '../features/downloads/DownloadAnnouncer';
 import { useDownloadsMirror } from '../features/downloads/useDownloadsMirror';
 import { useSessionMirror } from '../features/player/useSessionMirror';
@@ -9,6 +11,7 @@ import { useHostConnection } from './connection';
 import { useSettings } from './queries';
 import { useAppearance } from './useAppearance';
 import { useHeadingFocus } from './useHeadingFocus';
+import { useHostNavigation } from './useHostNavigation';
 import { useHostToasts } from './useHostToasts';
 import { useLanguage } from './useLanguage';
 import { useShortcuts } from './useShortcuts';
@@ -24,6 +27,7 @@ export function Root() {
   useShowWindow(!settings.isPending);
   useHostConnection();
   useHostToasts();
+  useHostNavigation();
   useSessionMirror();
   useDownloadsMirror();
   useShortcuts();
@@ -32,6 +36,10 @@ export function Root() {
   return (
     <>
       <Outlet />
+      {/* On every screen: the window can be closed from any of them. */}
+      <Suspense>
+        <CloseQuestion />
+      </Suspense>
       <Toaster />
       <DownloadAnnouncer />
     </>

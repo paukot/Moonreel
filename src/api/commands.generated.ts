@@ -2,10 +2,12 @@
 
 export const COMMAND_NAMES = [
   'app_bootstrap',
+  'app_close_answer',
   'app_log',
   'app_open_external',
   'app_quit',
   'app_set_host_strings',
+  'app_show_window',
   'catalog_check_connection',
   'catalog_home',
   'catalog_identify',
