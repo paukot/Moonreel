@@ -262,7 +262,8 @@ The in-memory episode list moves with it.
 entry (search by title), or pick a different source result (engine search). Either sets
 `manual = 1` on the source ref, which stops automatic changes to it. Another AniList entry
 takes along what a correction would (step 5). Another source result leaves the show and what is
-recorded about it as they are, and changes only its address. For a show under a local ID
+recorded about it as they are, and changes only its address; its downloads that are not completed
+start over ([06](06-downloads.md#the-queue)). For a show under a local ID
 "Match to AniList" gives it the chosen ID; another source result is simply another show there.
 Another AniList entry needs an address to keep the choice with. When the show has none, as after a
 correction that came first, the answer is `engine.result_shifted`, and the page asks for a new

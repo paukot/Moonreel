@@ -15,6 +15,7 @@ fn every_event_in_every_state_does_what_the_table_says() {
         LinksFound,
         Downloaded,
         Placed,
+        StartOver,
         Requeue,
         GiveUp,
         Pause,
@@ -28,6 +29,7 @@ fn every_event_in_every_state_does_what_the_table_says() {
             vec![
                 (Start, Resolving),
                 (StartFinished, Finishing),
+                (StartOver, Queued),
                 (Pause, Paused),
                 (Cancel, Cancelled),
             ],
@@ -36,6 +38,7 @@ fn every_event_in_every_state_does_what_the_table_says() {
             Resolving,
             vec![
                 (LinksFound, Downloading),
+                (StartOver, Queued),
                 (Requeue, Queued),
                 (GiveUp, Failed),
                 (Pause, Paused),
@@ -47,6 +50,7 @@ fn every_event_in_every_state_does_what_the_table_says() {
             vec![
                 (LinksFound, Downloading),
                 (Downloaded, Finishing),
+                (StartOver, Queued),
                 (Requeue, Queued),
                 (GiveUp, Failed),
                 (Pause, Paused),
@@ -57,14 +61,21 @@ fn every_event_in_every_state_does_what_the_table_says() {
             Finishing,
             vec![
                 (Placed, Completed),
+                (StartOver, Queued),
                 (Requeue, Queued),
                 (GiveUp, Failed),
                 (Pause, Paused),
                 (Cancel, Cancelled),
             ],
         ),
-        (Paused, vec![(Resume, Queued), (Cancel, Cancelled)]),
-        (Failed, vec![(Retry, Queued), (Cancel, Cancelled)]),
+        (
+            Paused,
+            vec![(StartOver, Paused), (Resume, Queued), (Cancel, Cancelled)],
+        ),
+        (
+            Failed,
+            vec![(StartOver, Queued), (Retry, Queued), (Cancel, Cancelled)],
+        ),
         (Completed, vec![]),
         (Cancelled, vec![]),
     ];

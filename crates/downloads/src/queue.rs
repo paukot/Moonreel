@@ -64,6 +64,7 @@ enum Message {
     Command(DownloadTarget, DownloadCommand, Answer<DownloadList>),
     Reorder(Vec<i64>, Answer<DownloadList>),
     Moved(Vec<AnilistId>),
+    Readdressed(AnilistId, bool),
     SettingsChanged,
     Begin,
     Close(Answer<()>),
@@ -136,6 +137,12 @@ impl Downloads {
         self.tell(Message::Moved(shows.to_vec()));
     }
 
+    /// What came from the address of this show was another show's. Its jobs start over, but for
+    /// the completed ones, whose files are the user's.
+    pub fn readdressed(&self, show: AnilistId, by_user: bool) {
+        self.tell(Message::Readdressed(show, by_user));
+    }
+
     pub fn settings_changed(&self) {
         self.tell(Message::SettingsChanged);
     }
@@ -155,6 +162,8 @@ impl Downloads {
 struct Run {
     task: Id,
     stop: CancellationToken,
+    /// Whatever it brings is no good any more.
+    is_void: bool,
 }
 
 struct Job {
@@ -324,6 +333,7 @@ impl Queue {
                 let _ = answer.send(done.map(|()| self.list()));
             }
             Message::Moved(shows) => self.moved(&shows).await,
+            Message::Readdressed(show, by_user) => self.readdressed(show, by_user).await,
             // The next look at the queue reads them.
             Message::SettingsChanged => {}
             Message::Begin => self.has_begun = true,
@@ -499,6 +509,7 @@ impl Queue {
             job.run = Some(Run {
                 task: task.id(),
                 stop,
+                is_void: false,
             });
         }
     }
@@ -551,10 +562,14 @@ impl Queue {
         let Some(job) = self.jobs.iter_mut().find(is_it) else {
             return;
         };
-        job.run = None;
+        let is_void = job.run.take().is_some_and(|run| run.is_void);
         let (id, is_active) = (job.row.id, job.is_active());
         if !job.is_listed() {
             return self.remove(id).await;
+        }
+        if is_void {
+            // It may have written the record anew before it stopped.
+            return disown(&job.row).await;
         }
         match outcome {
             Outcome::Downloaded { bytes } => {
@@ -843,6 +858,48 @@ impl Queue {
         self.settle_duplicates().await;
     }
 
+    async fn readdressed(&mut self, show: AnilistId, by_user: bool) {
+        // The rows say which jobs went along to another show.
+        let rows = match self.parts.store.read().await {
+            Ok(rows) => rows,
+            Err(error) => {
+                tracing::error!(%error, "the downloads could not be read again");
+                return;
+            }
+        };
+        for row in rows.iter().filter(|row| row.anilist_id == show) {
+            self.start_over(row.id, by_user).await;
+        }
+    }
+
+    async fn start_over(&mut self, id: i64, by_user: bool) {
+        let Some(job) = self.job(id) else { return };
+        // What a resolve reveals, a run that resolves sees for itself. Started again for it, a job
+        // could go on for ever.
+        let goes_on = job.row.state == JobState::Resolving && !by_user;
+        let mut row = if goes_on {
+            job.row.clone()
+        } else {
+            let Some(row) = job.after(Event::StartOver) else {
+                return;
+            };
+            if let Some(run) = &mut job.run {
+                run.is_void = true;
+                run.stop.cancel();
+            }
+            DownloadRow { attempts: 0, ..row }
+        };
+        job.forget_error(&mut row);
+        row.downloaded = false;
+        row.received_bytes = 0;
+        row.total_bytes = None;
+        row.tool = None;
+        row.quality_actual = None;
+        tracing::info!(job = id, "a download starts over from another address");
+        disown(&row).await;
+        self.keep(id, row).await;
+    }
+
     /// Two jobs for the same episode can come of a correction. The one that is further stays.
     async fn settle_duplicates(&mut self) {
         let mut by_worth: Vec<&Job> = self.jobs.iter().filter(|job| job.is_listed()).collect();
@@ -877,6 +934,13 @@ impl Queue {
             self.ended(ended).await;
         }
         self.flush();
+    }
+}
+
+async fn disown(row: &DownloadRow) {
+    let folder = parts::folder_of(&row.temp_dir, row.id);
+    if let Err(error) = parts::disown(&folder).await {
+        tracing::error!(kind = ?error.kind(), job = row.id, "parts of another show stay");
     }
 }
 

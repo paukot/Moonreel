@@ -87,6 +87,15 @@ pub(crate) async fn delete(folder: &Path) -> io::Result<()> {
     }
 }
 
+/// Says that what is in the folder is of no use. The next run then begins by deleting it, also
+/// when a tool still writes there now or the app ends before.
+pub(crate) async fn disown(folder: &Path) -> io::Result<()> {
+    match fs::remove_file(folder.join(RECORD)).await {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
 pub(crate) async fn has_video(folder: &Path) -> bool {
     fs::metadata(folder.join(VIDEO))
         .await

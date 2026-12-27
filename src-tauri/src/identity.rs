@@ -160,6 +160,13 @@ impl Moves for Identity {
         }
     }
 
+    fn readdressed(&self, show: AnilistId, by_user: bool) {
+        let running = self.running.get();
+        if let Some(downloads) = running.and_then(|running| running.downloads.upgrade()) {
+            downloads.readdressed(show, by_user);
+        }
+    }
+
     fn corrected(&self, title: String) {
         let code = "catalog.matched";
         self.tell(Change::Toast(Toast {

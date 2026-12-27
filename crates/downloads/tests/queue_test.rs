@@ -828,6 +828,99 @@ async fn a_corrected_show_takes_its_jobs_along() {
     assert_eq!(again.order.anilist_id, AnilistId(8));
 }
 
+/// What a run leaves behind, with the note of what it belongs to.
+fn put_parts(stage: &Stage, id: i64) {
+    stage.put_video(id);
+    let folder = stage.folder.path().join(format!("moonreel-{id}"));
+    fs::write(folder.join("parts.json"), "{}").unwrap();
+}
+
+fn has_parts(stage: &Stage, id: i64) -> bool {
+    let folder = stage.folder.path().join(format!("moonreel-{id}"));
+    folder.join("parts.json").exists()
+}
+
+#[tokio::test(start_paused = true)]
+async fn jobs_start_over_when_the_user_gives_their_show_another_address() {
+    let whole = |id, state| DownloadRow {
+        downloaded: true,
+        received_bytes: 1000,
+        total_bytes: Some(1000),
+        tool: Some(Tool::YtDlp),
+        ..stored_row(id, state)
+    };
+    let failed = DownloadRow {
+        attempts: 4,
+        error_code: Some("downloads.tool_failed".into()),
+        ..stored_row(4, JobState::Failed)
+    };
+    let other_show = DownloadRow {
+        anilist_id: AnilistId(8),
+        ..whole(6, JobState::Paused)
+    };
+    let mut stage = Stage::with(vec![
+        stored_row(1, JobState::Queued),
+        stored_row(2, JobState::Queued),
+        whole(3, JobState::Paused),
+        failed,
+        whole(5, JobState::Completed),
+        other_show,
+    ]);
+    let downloading = stage.next_run().await;
+    let resolving = stage.next_run().await;
+    downloading.start(Tool::YtDlp);
+    downloading.progress(400);
+    stage.settle().await;
+    (1..=6).for_each(|id| put_parts(&stage, id));
+
+    stage.downloads.readdressed(AnilistId(7), true);
+
+    let list = stage.list().await;
+    let states: Vec<_> = list.jobs.iter().map(|job| job.status.state).collect();
+    use JobState::*;
+    assert_eq!(states, [Queued, Queued, Paused, Queued, Completed, Paused]);
+    for id in 1..=6 {
+        let is_kept = id >= 5;
+        assert_eq!(has_parts(&stage, id), is_kept, "{id}");
+        let row = stage.stored(id).unwrap();
+        assert_eq!(row.downloaded, is_kept, "{id}");
+        assert_eq!(row.received_bytes, if is_kept { 1000 } else { 0 }, "{id}");
+        assert!(row.error_code.is_none() && row.attempts == 0, "{id}");
+    }
+
+    // One of them had just done its work, on the wrong video. The other had begun to write.
+    assert!(downloading.stop.is_cancelled() && resolving.stop.is_cancelled());
+    put_parts(&stage, 1);
+    downloading.end(DONE);
+    let again = stage.next_run().await;
+    assert_eq!(again.order.id, 1);
+    assert!(!has_parts(&stage, 1));
+    assert!(!stage.stored(1).unwrap().downloaded);
+    resolving.end(Outcome::Stopped);
+    assert_eq!(stage.next_run().await.order.id, 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_run_that_finds_out_about_a_wrong_address_goes_on() {
+    let mut stage = Stage::with_episodes(2).await;
+    let resolving = stage.next_run().await;
+    let downloading = stage.next_run().await;
+    downloading.start(Tool::YtDlp);
+    stage.settle().await;
+    put_parts(&stage, 1);
+
+    stage.downloads.readdressed(AnilistId(7), false);
+    stage.settle().await;
+
+    assert!(!resolving.stop.is_cancelled());
+    assert!(downloading.stop.is_cancelled());
+    assert!(!has_parts(&stage, 1));
+    resolving.start(Tool::YtDlp);
+    resolving.end(DONE);
+    stage.settle().await;
+    assert!(stage.stored(1).unwrap().downloaded);
+}
+
 fn changes(stage: &mut Stage) -> Vec<DownloadEvent> {
     std::iter::from_fn(|| stage.events.try_recv().ok()).collect()
 }

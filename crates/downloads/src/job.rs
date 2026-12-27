@@ -26,6 +26,8 @@ pub enum Event {
     Downloaded,
     /// The file is in its place.
     Placed,
+    /// What there is of it is no good. One that is paused stays so.
+    StartOver,
     /// Back to the queue: to be tried again, or because the queue or the app stops.
     Requeue,
     GiveUp,
@@ -51,7 +53,9 @@ pub fn next(state: JobState, event: Event) -> Option<JobState> {
         (_, Event::GiveUp) if is_active => Some(Failed),
         (_, Event::Pause) if is_active || state == Queued => Some(Paused),
         (Paused, Event::Resume) | (Failed, Event::Retry) => Some(Queued),
-        (Completed | Cancelled, Event::Cancel) => None,
+        (Completed | Cancelled, Event::Cancel | Event::StartOver) => None,
+        (Paused, Event::StartOver) => Some(Paused),
+        (_, Event::StartOver) => Some(Queued),
         (_, Event::Cancel) => Some(Cancelled),
         _ => None,
     }
