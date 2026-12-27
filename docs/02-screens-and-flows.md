@@ -103,18 +103,27 @@ Continue is disabled until the box is ticked, and records the acceptance
 (`setup_accept_notice`). "What does this mean?" opens the text in
 [13](13-legal-and-distribution.md#in-app-notices).
 
-**2. Tools.** Runs `setup_status()` and lists what Moonreel needs on this OS, one card for
-each row.
+**2. Tools.** Runs `setup_status()` and lists what Moonreel needs on this OS in one card, with a
+row for each kind of tool. A row that is ready says what it found; only a row that is not ready
+is marked.
 
 ```
    What Moonreel needs
 
-   [ Shell                    Ready     sh, sed, grep, curl found      ]
-   [ Video player             Ready     mpv found                      ]
-   [ Download tools           Missing                                  ]
-   [   yt-dlp   Not found     [ Install (42 MB) ] [ Choose a file… ]   ]
-   [   ffmpeg   Not found     [ Install (55 MB) ] [ Choose a file… ]   ]
-   [ Site protection help     Optional  [ Install (11 MB) ]            ]
+   ┌──────────────────────────────────────────────────────────────────┐
+   │ Shell                                                            │
+   │   sh, sed, grep, curl found                                      │
+   ├──────────────────────────────────────────────────────────────────┤
+   │ Video player                                                     │
+   │   mpv found                                                      │
+   ├──────────────────────────────────────────────────────────────────┤
+   │ Download tools                                          Missing  │
+   │   yt-dlp   Not found     [ Install (42 MB) ] [ Choose a file… ]  │
+   │   ffmpeg   Not found     [ Install (55 MB) ] [ Choose a file… ]  │
+   ├──────────────────────────────────────────────────────────────────┤
+   │ Site protection help                                    Optional │
+   │   curl-impersonate   Not found          [ Install (11 MB) ]      │
+   └──────────────────────────────────────────────────────────────────┘
 
    Next, Moonreel checks that it works: it asks the source for one show.
 
@@ -386,7 +395,7 @@ The in-window player (`/watch`). External back ends have no screen of their own;
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────────┐
-│ ←  Frieren: Beyond Journey's End · Episode 7                    Play with… ▾  │
+│ ←  Frieren: Beyond Journey's End   Episode 7                    Play with… ▾  │
 │                                                                               │
 │                                                                               │
 │                              (video)                                          │
@@ -456,10 +465,10 @@ When an episode plays in an external player there is no player screen. The now-p
 bar at the bottom of the shell is the whole interface, and it has four states:
 
 ```
- starting  │ ◌ Frieren · Episode 7     Finding the episode…                    [ Cancel ]
- playing   │ ▶ Frieren · Episode 7   ────●──────────   ⏮ ⏯ ⏭  12:04 / 23:40   ⋯   ⤢   ■
- launched  │ ▶ Frieren · Episode 7     Playing in VLC                          [ Stop ]
- error     │ ! Frieren · Episode 7     The stream could not be loaded.  [ Retry ] [ Play with… ] [×]
+ starting  │ ◌ Frieren   Episode 7     Finding the episode…                    [ Cancel ]
+ playing   │ ▶ Frieren   Episode 7   ────●──────────   ⏮ ⏯ ⏭  12:04 / 23:40   ⋯   ⤢   ■
+ launched  │ ▶ Frieren   Episode 7     Playing in VLC                          [ Stop ]
+ error     │ ! Frieren   Episode 7     The stream could not be loaded.  [ Retry ] [ Play with… ] [×]
 ```
 
 | State | When | Controls |
@@ -690,7 +699,9 @@ beside it, or once above its group. "Reset this page" is on the pages with setti
 
   Updates
      Install engine updates automatically                              [x]
-     Last checked 3 hours ago · Up to date              [ Check now ]
+     Last checked 3 hours ago
+     Up to date
+     [ Check now ]
 
   Newest ani-cli
      Gets the newest version straight from its authors, before anyone has
@@ -750,7 +761,7 @@ itself, and not on this page.
 **First sync dialog**
 
 ```
-  Connect AniList · signed in as moonwatcher
+  Connect AniList                signed in as moonwatcher
 
      In Moonreel only            4 shows     → will be added to AniList
      On AniList only           212 shows     → will be added to Moonreel
@@ -767,7 +778,7 @@ itself, and not on this page.
 **Conflict dialog** (from the banner, the sync popover or Settings → Trackers)
 
 ```
-  Frieren: Beyond Journey's End · AniList
+  Frieren: Beyond Journey's End          AniList
 
                      Moonreel              AniList
      Status          Watching              Completed
