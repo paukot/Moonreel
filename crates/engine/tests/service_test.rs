@@ -12,14 +12,15 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, SourceRef, SourceRefKind, SourceShow};
+use moonreel_common::pack::PackOrigin;
 use moonreel_engine::bundled::PackFolders;
 use moonreel_engine::env::EngineEnv;
 use moonreel_engine::pack::{Bundled, BundledBridge, BundledScript, ListedPack, PackList};
 use moonreel_engine::runner::Runner;
 use moonreel_engine::service::{EngineParts, EngineService};
 use moonreel_engine::{
-    Engine, EngineError, EngineHealth, EngineMode, HealthStep, ModeScope, Operation, SearchOpts,
-    Shows, StartedBy, StepOutcome, Verdict, WantedShow,
+    Engine, EngineError, EngineHealth, EngineMode, HealthStep, LimitedBy, ModeScope, Operation,
+    SearchOpts, Shows, StartedBy, StepOutcome, Verdict, WantedShow,
 };
 use moonreel_storage::{Database, Guess, GuessOutcome, LibraryRules, PackRow, StoredSource, Word};
 use moonreel_tools::discovery::{Discovery, Tool};
@@ -404,6 +405,10 @@ impl Fixture {
     }
 
     async fn start_with(&self, listed: PackList) -> EngineService {
+        self.start_as(listed, false).await
+    }
+
+    async fn start_as(&self, listed: PackList, force_fallback: bool) -> EngineService {
         // A shell that is never run: the fake source answers instead.
         let sh = self.path("sh");
         fs::write(&sh, "").unwrap();
@@ -428,6 +433,7 @@ impl Fixture {
             bundled: self.bundled.clone(),
             listed,
             shows: self.shows.clone(),
+            force_fallback,
         })
         .await
     }
@@ -975,6 +981,7 @@ async fn a_bridge_that_does_not_fit_switches_the_pack_once_and_for_good() {
     assert!(status.has_changed().unwrap());
     let status = engine.status();
     assert_eq!(status.mode, Some(EngineMode::Fallback));
+    assert_eq!(status.limited_by, Some(LimitedBy::Mismatch));
     assert_eq!(fixture.health().await, ["search fallback ok"]);
 
     // Remembered over a restart, without another try.
@@ -991,6 +998,54 @@ async fn a_bridge_that_does_not_fit_switches_the_pack_once_and_for_good() {
     fixture.site().bridge_fits = true;
     let engine = fixture.start().await;
     assert_eq!(engine.status().mode, Some(EngineMode::Bridge));
+}
+
+#[tokio::test]
+async fn fallback_mode_can_be_forced_for_one_run() {
+    let fixture = Fixture::new().await;
+    fixture.source.started();
+
+    let engine = fixture.start_as(PackList::default(), true).await;
+    assert_eq!(engine.status().mode, Some(EngineMode::Fallback));
+    engine.search("show", SUB).await.unwrap();
+    assert_eq!(fixture.source.started(), ["fallback show"]);
+    assert_eq!(engine.status().limited_by, Some(LimitedBy::Forced));
+
+    let engine = fixture.start().await;
+    assert_eq!(engine.status().mode, Some(EngineMode::Bridge));
+}
+
+#[tokio::test]
+async fn the_status_says_where_the_pack_is_from_and_how_its_last_use_ended() {
+    let fixture = Fixture::new().await;
+    let list = fixture.install_listed(None).await;
+    let engine = fixture.start_with(list.clone()).await;
+    let status = engine.status();
+    assert_eq!(status.origin, Some(PackOrigin::Bundled));
+    assert_eq!((status.limited_by, status.last_use), (None, None));
+
+    engine.search("show", SUB).await.unwrap();
+    let last = || engine.status().last_use.unwrap();
+    assert_eq!(last().code, None);
+    fixture.site().broken = Some("Request failed: HTTP 404 from https://example.invalid/a");
+    engine.search("another", SUB).await.unwrap_err();
+    assert_eq!(last().code.as_deref(), Some("engine.http_status"));
+
+    // A new start still knows it, and another pack has a last use of its own.
+    let engine = fixture.start_with(list).await;
+    let last = engine.status().last_use.unwrap();
+    assert_eq!(last.code.as_deref(), Some("engine.http_status"));
+    engine.use_pack(Some(NEWER), false).await;
+    let status = engine.status();
+    assert_eq!(status.ani_cli_version.as_deref(), Some("2"));
+    assert_eq!(status.origin, Some(PackOrigin::Signed));
+    assert_eq!(status.limited_by, Some(LimitedBy::NoBridge));
+    assert_eq!(status.last_use, None);
+
+    engine.use_pack(None, false).await;
+    let status = engine.status();
+    assert_eq!(status.pack, None);
+    assert_eq!(status.problem.unwrap().code, "engine.pack_revoked");
 }
 
 #[tokio::test]
@@ -1697,7 +1752,7 @@ async fn failures_are_logged_and_raise_the_banner() {
     let engine = fixture.start().await;
     let mut banner = engine.banner();
     let shows = engine.search("show", SUB).await.unwrap();
-    fixture.site().broken = Some("Request failed: HTTP 503 from https://example.invalid/a");
+    fixture.site().broken = Some("Request failed: HTTP 404 from https://example.invalid/a");
 
     for show in [0, 1, 1] {
         assert!(!banner.has_changed().unwrap());
@@ -1721,7 +1776,7 @@ async fn a_pack_that_has_just_passed_takes_the_banner_down() {
     let engine = fixture.start_with(list).await;
     let banner = engine.banner();
     let shows = engine.search("show", SUB).await.unwrap();
-    fixture.site().broken = Some("Request failed: HTTP 503 from https://example.invalid/a");
+    fixture.site().broken = Some("Request failed: HTTP 404 from https://example.invalid/a");
     for show in [0, 1, 1] {
         let address = &shows[show].source_ref;
         engine.episodes(None, address, Mode::Sub).await.unwrap_err();
@@ -1836,7 +1891,7 @@ async fn a_changed_proxy_setting_reaches_the_next_run() {
 // What a search again leaves behind
 
 const SECOND: WantedShow = WantedShow::Anilist(AnilistId(2));
-const UNAVAILABLE: &str = "Request failed: HTTP 503 from https://example.invalid/a";
+const REFUSED: &str = "Request failed: HTTP 404 from https://example.invalid/a";
 
 /// An engine in fallback mode that has an address there for each show it knew in bridge mode.
 async fn with_known_shows(fixture: &Fixture) -> EngineService {
@@ -2081,7 +2136,7 @@ async fn one_failed_play_is_one_failure_of_one_show() {
     {
         let mut site = fixture.site();
         site.shows.insert(0, (9, "New Show"));
-        site.broken_search = Some(UNAVAILABLE);
+        site.broken_search = Some(REFUSED);
     }
     let banner = engine.banner();
     let play = async |show: usize| {

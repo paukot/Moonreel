@@ -27,6 +27,10 @@ pub(crate) struct Packs(pub PathBuf);
 impl Packs {
     /// Removes what an installation left that was cut off.
     pub async fn clear_staging(&self) -> io::Result<()> {
+        self.clear(|name| name.starts_with(STAGING_PREFIX)).await
+    }
+
+    async fn clear(&self, is_over: impl Fn(&str) -> bool + Send + 'static) -> io::Result<()> {
         let folder = self.0.clone();
         blocking(move || {
             let entries = match std::fs::read_dir(folder) {
@@ -36,8 +40,7 @@ impl Packs {
             for entry in entries {
                 let entry = entry?;
                 let name = entry.file_name();
-                if name.to_string_lossy().starts_with(STAGING_PREFIX) && entry.file_type()?.is_dir()
-                {
+                if is_over(&name.to_string_lossy()) && entry.file_type()?.is_dir() {
                     std::fs::remove_dir_all(entry.path())?;
                 }
             }
@@ -83,33 +86,63 @@ impl Packs {
 
         let info = describe(entry);
         let (written, target) = (info.clone(), self.0.join(&entry.id));
-        blocking(move || {
-            let text = serde_json::to_vec_pretty(&written)?;
-            std::fs::write(staged.path().join(DESCRIPTION), text)?;
-            let check = |folder: &Path| written.check_files(folder).map_err(io::Error::other);
-            // Between the download and here, and once more under the name it will run by.
-            check(staged.path())?;
-            replace(staged, &target)?;
-            check(&target)
-        })
-        .await
-        .map_err(failed)?;
+        blocking(move || put_in_place(staged, &written, &target))
+            .await
+            .map_err(failed)?;
         Ok(info)
     }
 
     /// Whether the files of an installed pack are the listed ones.
     pub async fn is_intact(&self, entry: &PackEntry) -> bool {
-        let folder = self.0.join(&entry.id);
-        let expected = describe(entry);
+        let bridge = entry.bridge.as_ref();
+        let bridge = bridge.map(|bridge| bridge.file.sha256.clone());
+        self.is(&entry.id, &entry.script.sha256, bridge).await
+    }
+
+    async fn is(&self, id: &str, script: &str, bridge: Option<String>) -> bool {
+        let folder = self.0.join(id);
+        let (id, script) = (id.to_owned(), script.to_owned());
         let check = blocking(move || {
             let text = std::fs::read(folder.join(DESCRIPTION))?;
             let info: PackInfo = serde_json::from_slice(&text)?;
-            let is_the_same = info.id == expected.id
-                && info.ani_cli_sha256 == expected.ani_cli_sha256
-                && info.bridge_sha256 == expected.bridge_sha256;
+            let is_the_same =
+                info.id == id && info.ani_cli_sha256 == script && info.bridge_sha256 == bridge;
             Ok(is_the_same && info.check_files(&folder).is_ok())
         });
         check.await.unwrap_or(false)
+    }
+
+    /// Writes a pack that is only a script.
+    pub async fn write(&self, info: &PackInfo, script: Vec<u8>) -> Result<(), UpdatesError> {
+        let (packs, info, id) = (self.0.clone(), info.clone(), info.id.clone());
+        blocking(move || {
+            std::fs::create_dir_all(&packs)?;
+            let staged = tempfile::Builder::new()
+                .prefix(STAGING_PREFIX)
+                .tempdir_in(&packs)?;
+            std::fs::write(staged.path().join(SCRIPT), script)?;
+            put_in_place(staged, &info, &packs.join(&info.id))
+        })
+        .await
+        .map_err(|error| UpdatesError::PackInstallFailed {
+            pack: id,
+            detail: error.to_string(),
+        })
+    }
+
+    /// Whether there is a pack of only this script.
+    pub async fn has(&self, id: &str, sha256: &str) -> bool {
+        self.is(id, sha256, None).await
+    }
+
+    /// Removes the folders with a name that begins like this and that `known` does not have.
+    pub async fn clear_unknown(
+        &self,
+        beginning: &'static str,
+        known: Vec<String>,
+    ) -> io::Result<()> {
+        self.clear(move |name| name.starts_with(beginning) && !known.iter().any(|id| id == name))
+            .await
     }
 
     /// The ID can come from a database that something else has changed.
@@ -157,6 +190,17 @@ fn describe(entry: &PackEntry) -> PackInfo {
         origin: PackOrigin::Signed,
         installed_at: Timestamp::now().to_string(),
     }
+}
+
+/// Writes `pack.json` beside the files and moves the folder to its place.
+fn put_in_place(staged: TempDir, info: &PackInfo, target: &Path) -> io::Result<()> {
+    let text = serde_json::to_vec_pretty(info)?;
+    std::fs::write(staged.path().join(DESCRIPTION), text)?;
+    let check = |folder: &Path| info.check_files(folder).map_err(io::Error::other);
+    // Between the download and here, and once more under the name it will run by.
+    check(staged.path())?;
+    replace(staged, target)?;
+    check(target)
 }
 
 fn replace(staged: TempDir, target: &Path) -> io::Result<()> {

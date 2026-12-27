@@ -720,15 +720,19 @@ in any other operation, and the test goes on there.
 
 **"Source may have changed" banner.** Shown when, within 10 minutes, at least three
 operations on at least two different shows failed with `engine.parse_failed`,
-`engine.no_valid_sources`, `engine.http_status` or `engine.upstream_failed`, and no
-operation succeeded in between. An operation that failed only because its own search for the
+`engine.no_valid_sources`, `engine.http_status` or `engine.upstream_failed`, and nothing that
+succeeded in between speaks against them. HTTP 5xx, 408 and 429 do not count: a source that is down
+or has had enough says nothing about the engine, and the banner would let a pack that failed its
+test replace one that works ([12](12-updates.md#the-test-of-a-new-pack)). A success clears the failures of its own step and of the
+steps before it (search, episodes, links): when only the links are broken, each search for the next show
+still works, and must not hide it. An operation that failed only because its own search for the
 show failed is not counted next to that search. The banner offers "Check for engine update" and, if none
 is available, "Try newest ani-cli (untested)" ([12](12-updates.md#the-escape-hatch)). It
-clears on the next success; a show without episodes is an answer and counts as one. The
+goes when no counted failure is left; a show without episodes is an answer and counts as a success. The
 failures are counted in memory, so a new start begins without a banner. The host tells the
 page with `moonreel://engine/health-banner`: level `warning` and code
-`engine.source_changed`, then `null`. No screen shows the banner yet, and the code has no
-string until one does.
+`engine.source_changed`, then `null`. It is part of `app_bootstrap` too, so that a
+page that is loaded again shows the same.
 
 ## What changes when upstream changes
 

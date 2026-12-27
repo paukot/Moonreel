@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! What an `e2e` build takes from the environment (docs/15-testing.md, End-to-end). Read
+//! What a build for testing takes from the environment (docs/15-testing.md, End-to-end). Read
 //! here and nowhere else.
 
 use std::ffi::OsString;
@@ -21,6 +21,13 @@ pub struct Overrides {
     /// Where programs are looked for in the place of `PATH`, so that a test run finds no
     /// player of the machine.
     pub search_path: Option<OsString>,
+    /// Every pack runs in fallback mode. Also in a debug build.
+    pub force_fallback: bool,
+}
+
+#[cfg(any(debug_assertions, feature = "e2e"))]
+fn force_fallback(var: impl Fn(&str) -> Option<OsString>) -> bool {
+    var("MOONREEL_FORCE_FALLBACK").is_some_and(|value| value == "1")
 }
 
 #[cfg(feature = "e2e")]
@@ -45,11 +52,21 @@ pub fn read(var: impl Fn(&str) -> Option<OsString>) -> Overrides {
             .and_then(|value| value.into_string().ok())
             .filter(|value| !value.is_empty()),
         search_path: var("MOONREEL_E2E_SEARCH_PATH").filter(|value| !value.is_empty()),
+        force_fallback: force_fallback(&var),
     }
 }
 
-/// A build without the feature has no overrides, whatever the environment says.
-#[cfg(not(feature = "e2e"))]
+/// A debug build can only be told to run in fallback mode.
+#[cfg(all(debug_assertions, not(feature = "e2e")))]
+pub fn read(var: impl Fn(&str) -> Option<OsString>) -> Overrides {
+    Overrides {
+        force_fallback: force_fallback(var),
+        ..Overrides::default()
+    }
+}
+
+/// Any other build has no overrides, whatever the environment says.
+#[cfg(not(any(debug_assertions, feature = "e2e")))]
 pub fn read(_var: impl Fn(&str) -> Option<OsString>) -> Overrides {
     Overrides::default()
 }

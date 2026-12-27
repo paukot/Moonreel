@@ -23,6 +23,9 @@ use tokio::sync::watch;
 use wiremock::matchers::any;
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
+#[path = "service/hatch_test.rs"]
+mod hatch_test;
+
 const BUNDLED: &str = "1.0.0-made-up-1";
 const NEW: &str = "2.0.0-made-up-1";
 const NEWER: &str = "3.0.0-made-up-1";
@@ -36,6 +39,8 @@ struct FakeEngine {
     refuses: Mutex<HashSet<String>>,
     verdicts: Mutex<VecDeque<Verdict>>,
     tested: watch::Sender<Vec<String>>,
+    /// While true, a test does not end.
+    holds: watch::Sender<bool>,
     passed: Mutex<Vec<bool>>,
     used: watch::Sender<()>,
     banner: watch::Sender<bool>,
@@ -71,6 +76,8 @@ impl Engine for FakeEngine {
     async fn test(&self, id: &str, _by: UserAct) -> Tested {
         let verdict = self.verdicts.lock().unwrap().pop_front();
         self.tested.send_modify(|tested| tested.push(id.into()));
+        let mut holds = self.holds.subscribe();
+        holds.wait_for(|holds| !holds).await.unwrap();
         let verdict = verdict.unwrap_or(Verdict::Passed);
         Tested {
             verdict,
@@ -156,6 +163,7 @@ impl World {
             refuses: Mutex::default(),
             verdicts: Mutex::default(),
             tested: watch::Sender::default(),
+            holds: watch::Sender::default(),
             passed: Mutex::default(),
             used: watch::Sender::default(),
             banner: watch::Sender::default(),
@@ -316,6 +324,7 @@ fn parts(
             .map(|place| format!("{}/{place}", server.uri()))
             .into(),
         lowest_sequence: 1,
+        upstream: Some(format!("{}/pystardust/ani-cli/", server.uri())),
         http: Some(HttpClient::for_tests(&server.address().to_string()).unwrap()),
     }
 }
@@ -538,6 +547,21 @@ async fn an_offer_is_repeated_when_the_engine_has_stopped() {
 }
 
 #[tokio::test]
+async fn a_damaged_bundled_pack_is_not_offered() {
+    let mut world = World::new().await;
+    world.set("engine.auto_update", json!(false)).await;
+    world.publish_list(1, &[]);
+    world.engine.refuses.lock().unwrap().insert(BUNDLED.into());
+    *world.engine.active.lock().unwrap() = None;
+
+    world.updates.check(Asked::Click).await.unwrap();
+
+    assert_eq!(world.engine.active(), None);
+    assert_eq!(world.updates.packs().await.unwrap().available, None);
+    assert!(world.told().is_empty());
+}
+
+#[tokio::test]
 async fn a_pack_that_comes_back_was_not_replaced() {
     let mut world = World::new().await;
     world.publish_list(1, &[json!({ "id": BUNDLED, "state": "revoked" })]);
@@ -703,6 +727,35 @@ async fn a_pin_holds_until_its_pack_is_withdrawn() {
 }
 
 #[tokio::test]
+async fn installing_the_newest_pack_takes_the_pin_away_once_it_is_there() {
+    let world = World::new().await;
+    world.set("engine.auto_update", json!(false)).await;
+    let entry = world.entry(NEW, "2026-12-01T00:00:00Z");
+    world.publish_list(1, &[entry]);
+    world.updates.use_pack(Some(BUNDLED)).await.unwrap();
+    let pin = || world.settings.current().engine_pinned_pack.clone();
+
+    let script = world.withhold(NEW);
+    let refused = world.updates.install(NEW).await;
+    assert!(matches!(
+        refused,
+        Err(UpdatesError::PackInstallFailed { .. })
+    ));
+    assert_eq!(
+        (world.active(), pin()),
+        (BUNDLED.into(), Some(BUNDLED.into()))
+    );
+
+    world.publish(&format!("/{NEW}/ani-cli"), script);
+    world.updates.install(NEW).await.unwrap();
+    assert_eq!((world.active(), pin()), (NEW.into(), None));
+    let packs = world.updates.packs().await.unwrap().packs;
+    let new = packs.iter().find(|pack| pack.id == NEW).unwrap();
+    assert!(new.activated_at.is_some());
+    assert_eq!(world.tests(), [NEW]);
+}
+
+#[tokio::test]
 async fn taking_the_pin_away_goes_back_to_the_newest() {
     let world = World::new().await;
     let entry = world.entry(NEW, "2026-12-01T00:00:00Z");
@@ -713,6 +766,22 @@ async fn taking_the_pin_away_goes_back_to_the_newest() {
 
     world.updates.use_pack(None).await.unwrap();
     assert_eq!((world.active().as_str(), world.tests().len()), (NEW, 1));
+}
+
+/// The health banner goes only when something has just shown that the source works.
+#[tokio::test]
+async fn only_a_test_of_now_speaks_for_a_pack() {
+    let world = World::new().await;
+    let entry = world.entry(NEW, "2026-12-01T00:00:00Z");
+    world.publish_list(1, &[entry]);
+    world.updates.check(Asked::Click).await.unwrap();
+    assert_eq!(world.engine.passed.lock().unwrap().last(), Some(&true));
+    world.updates.use_pack(Some(BUNDLED)).await.unwrap();
+    world.engine.banner.send_replace(true);
+
+    world.updates.use_pack(None).await.unwrap();
+    assert_eq!((world.active().as_str(), world.tests().len()), (NEW, 1));
+    assert_eq!(world.engine.passed.lock().unwrap().last(), Some(&false));
 }
 
 #[tokio::test]
@@ -884,6 +953,10 @@ async fn a_build_without_keys_asks_for_no_list() {
     world.restart(Keys::new("", "")).await;
     assert!(world.updates.check(Asked::Click).await.is_err());
     assert_eq!(world.requests("/first").await, 0);
+    // Nor does it say that a check has failed.
+    let status = world.updates.packs().await.unwrap();
+    assert_eq!((status.can_check, status.check_error), (false, None));
+    assert_eq!(status.checked_at, None);
 }
 
 #[tokio::test]

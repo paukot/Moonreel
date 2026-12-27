@@ -7,7 +7,7 @@ import { ClearDialog } from '../history/ClearDialog';
 import { SettingRow } from '../../components/SettingRow';
 
 /** Where the user's browser is sent. */
-const BROWSER = ['anilist.co', 'myanimelist.net'];
+const BROWSER = ['anilist.co', 'github.com', 'myanimelist.net'];
 
 interface Row {
   /** Said where the address is not one that is known here. */

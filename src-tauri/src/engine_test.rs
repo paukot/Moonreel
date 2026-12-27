@@ -50,7 +50,7 @@ pub(crate) fn fake_pack(root: &Path, edit: impl FnOnce(&mut Value)) -> PathBuf {
 }
 
 /// The same with another script of `engine/fixtures/fake-ani-cli/`.
-fn fake_pack_of(script: &str, root: &Path, edit: impl FnOnce(&mut Value)) -> PathBuf {
+pub(crate) fn fake_pack_of(script: &str, root: &Path, edit: impl FnOnce(&mut Value)) -> PathBuf {
     let folder = root.join(ID);
     fs::create_dir_all(&folder).unwrap();
     let (script, bridge) = scripts(script);

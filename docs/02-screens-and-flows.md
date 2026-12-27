@@ -61,7 +61,7 @@ from.
 |---|---|---|
 | Rail | Home, Search, Watchlist, Downloads, History; Settings at the bottom | 72 px wide with icons and labels under them. The current item has the accent mark. |
 | Top bar | Search field; sync indicator (only when a tracker is connected); downloads indicator (only while a job is unfinished) with the number that wait or run, and another icon when they are paused or need attention; the "Untested engine" chip while an untested script is active ([Engine page](#engine-page)); nothing else | Search field: Enter goes to `/search?q=`; focus shows recent searches. Sync indicator opens the sync status popover. Downloads indicator opens `/downloads/queue`. |
-| Banner slot | At most one banner, by priority: data written by a newer version → engine health → project notice ([12](12-updates.md#the-manifest)) → app update available → tracker needs sign-in → offline | Each has one primary action, at most one secondary text link and, unless it blocks use, a dismiss button. Dismissed banners return when the condition next changes. |
+| Banner slot | At most one banner, by priority: data that cannot be used, such as that of a newer version → a warning of the project ([12](12-updates.md#the-manifest)) → engine health → other notices of the project → app update available → tracker needs sign-in → offline | Each has one primary action, at most one secondary text link and, unless it blocks use, a dismiss button. Dismissed banners return when the condition next changes. |
 | Now-playing bar | Shown while a session exists on an **external** back end | See [External playback](#external-playback). |
 | Mini player | Shown instead of the now-playing bar for the **in-window** back end when the user leaves `/watch` while playing | 320×180 tile, bottom right, above content. Play/pause, close, expand. |
 | Toasts | Bottom centre, above the now-playing bar; at most three stacked | 5 s; 10 s when the toast carries an action; errors stay until dismissed. Each may carry one action. |
@@ -590,30 +590,63 @@ beside it. "Reset this page" is on the pages with settings. The Library page's a
 ```
   Engine
 
-  Status        ● Working            last checked 2 minutes ago        [ Test now ]
-  ani-cli       5.2.4 (signed pack 5.2.4-miruro-1)
-  Mode          Full
-  Runtime       /bin/sh · curl 8.11 · curl-impersonate not installed
+  Status
+     ● Working
+     Moonreel finds shows, episodes and streams with it.
+     Last used 2 minutes ago
+     ani-cli   5.2.4
+     Package   5.2.4-miruro-1
+     Mode      Full
+     Uses      /bin/sh · /usr/bin/curl
+     [ Test now ]
 
-  Updates       [x] Install signed engine updates automatically
-                Last checked today 18:02 · up to date            [ Check now ]
+  Updates
+     Install engine updates automatically                              [x]
+     Last checked 3 hours ago · Up to date              [ Check now ]
 
-  Installed     ● 5.2.4-miruro-1    signed     active
-                ○ 5.2.3-hianime-2   signed     [ Use ]  [ Remove ]
+  Newest ani-cli
+     Gets the newest version straight from its authors, before anyone has
+     checked it for Moonreel. It is tested first.
+     [ Try newest ani-cli (untested) ]
 
-  Having trouble?
-     [ Try newest ani-cli (untested) ]   Downloads the newest script straight from
-                                         its authors, before it has been checked.
+  Versions
+     5.2.4-miruro-1    ✓ In use     Checked for Moonreel · Test passed
+     5.2.3-hianime-2                Checked for Moonreel       [ Use ]  [ Remove ]
 ```
 
-- Status values: Working, Limited (fallback mode, with the reason), Not working (last
-  error), Untested engine in use.
+- Status, the first that is true: Not working (no engine, with [Repair]), Untested engine in
+  use, Not working (the health banner is due, [04](04-engine-ani-cli.md#health)), Limited (fallback
+  mode, with the reason), Not used yet, Working. Under it is how the last use of the source ended.
 - "Test now" runs the self-test and expands a three-row result with durations.
-- "Use" pins a pack (`engine.pinned_pack`) and shows "Pinned: automatic updates will not
-  switch away" with [Unpin].
-- The untested button opens the warning dialog in
-  [12](12-updates.md#the-escape-hatch). While an untested pack is active, a persistent
-  "Untested engine" chip sits in the top bar and links here.
+- Updates offers the newest checked version only, with one button that fits: Install, Test and
+  use, or Test again. A test that got no answer is called unclear and not failed. An older
+  version is under Versions and has [Use], not Install.
+- "Use" pins a pack (`engine.pinned_pack`) and shows that automatic updates will not switch away
+  from it, with [Unpin]. "Reset this page" leaves the pin.
+- A build without manifest keys ([G63](17-decisions.md)) says that it gets no checked updates, and
+  has neither the switch nor "Check now". A pin and [Unpin] are there as in any other build.
+- The untested button is always there. It opens the dialog in
+  [12](12-updates.md#the-escape-hatch), whose safe button has the focus at each step. A click outside does not close it, and the
+  second click of a double one does nothing. The test goes on when the dialog is closed, and a toast tells how it ended. How the last try went stays on the
+  page. While an untested pack is active, a persistent "Untested engine" chip sits in the top
+  bar and links here.
+
+The health banner has one button, for the first of these that is true:
+
+| State | Button |
+|---|---|
+| An untested engine is in use | Use the checked engine |
+| A newer checked version is known, and a version is pinned | Unpin and update: one press does both, also with automatic updates off |
+| A newer checked version is known | Update engine |
+| The newest one needs a newer Moonreel | Open engine page |
+| The last check failed | Check again |
+| No check within the last hour | Check for engine update |
+| The newest ani-cli was tried and failed, less than a day ago and since the engine in use was taken into use | Open engine page |
+| None of these | Try newest ani-cli (untested) |
+
+One that was dismissed comes back when an update is found, also while a version is pinned, or when the engine has worked and
+breaks again. The toast "Engine update available" comes only where Moonreel does not install by
+itself, and not on this page.
 
 ## Tracker sign-in, first sync and conflicts
 
@@ -773,7 +806,8 @@ Download 21 → the queue trickles through → later, offline: Downloads → Lib
 **D. The source broke.** Plays fail on several shows → the engine banner appears →
 "Check for engine update" → a signed pack is found, installed, self-tested → banner
 clears with the toast "Engine updated". If no signed pack exists: the banner offers the
-untested path with its warning.
+newest ani-cli with its warning. If the project says that the source is down for everyone, that
+banner takes the place of this one.
 
 **E. Connect AniList.** Settings → Trackers → Connect → browser → back in the app → first
 sync dialog → Merge → the watchlist fills in, posters load in the background.

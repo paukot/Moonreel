@@ -2,11 +2,12 @@
 
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{EpisodeNumber, Mode, SourceShow};
+use moonreel_common::pack::Verdict;
 use moonreel_engine::{
     Engine, EngineHealth, EngineMode, EngineStatus, Operation, SearchOpts, StartedBy, StepOutcome,
     WantedShow,
 };
-use moonreel_updates::{Asked, EnginePacks};
+use moonreel_updates::{Asked, EnginePacks, Fetched, Tested};
 use serde::Serialize;
 use tauri::State;
 use ts_rs::TS;
@@ -18,6 +19,8 @@ use crate::state::AppState;
 #[derive(Debug, Serialize, TS)]
 #[ts(export)]
 pub struct SelfTest {
+    /// The pack that was tested. Another one may be in use by now.
+    pack: Option<String>,
     /// Null without a pack.
     mode: Option<EngineMode>,
     steps: Vec<SelfTestStep>,
@@ -34,8 +37,8 @@ pub struct SelfTestStep {
     error: Option<CommandError>,
 }
 
-impl From<EngineHealth> for SelfTest {
-    fn from(health: EngineHealth) -> Self {
+impl SelfTest {
+    fn new(pack: Option<String>, health: EngineHealth) -> Self {
         let step = |step: moonreel_engine::HealthStep| SelfTestStep {
             operation: step.operation,
             duration_ms: u64::try_from(step.took.as_millis()).unwrap_or(u64::MAX),
@@ -45,6 +48,7 @@ impl From<EngineHealth> for SelfTest {
             },
         };
         Self {
+            pack,
             mode: health.mode,
             steps: health.steps.into_iter().map(step).collect(),
         }
@@ -78,7 +82,64 @@ pub async fn episodes(
 }
 
 pub async fn self_test(state: &AppState) -> Result<SelfTest, CommandError> {
-    Ok(state.engine()?.self_test().await.into())
+    let engine = state.engine()?;
+    let updates = state.updates()?;
+    let pack = engine.active_pack();
+    let _testing = pack.as_deref().map(|pack| updates.begin_test(pack));
+    let health = engine.self_test().await;
+    if let Some(pack) = &pack {
+        updates.keep_test(pack, health.verdict()).await?;
+    }
+    Ok(SelfTest::new(pack, health))
+}
+
+/// What `engine_accept_untested` answers. The pack is in use only if it passed.
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct UntestedResult {
+    pub verdict: Verdict,
+    /// Null when every step passed.
+    pub stopped: Option<UntestedStop>,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct UntestedStop {
+    operation: String,
+    error: CommandError,
+}
+
+impl From<Tested> for UntestedResult {
+    fn from(tested: Tested) -> Self {
+        Self {
+            verdict: tested.verdict,
+            stopped: tested.stopped.map(|stopped| UntestedStop {
+                operation: stopped.step,
+                error: stopped.error,
+            }),
+        }
+    }
+}
+
+pub async fn fetch_untested(state: &AppState) -> Result<Fetched, CommandError> {
+    Ok(state.updates()?.fetch_untested().await?)
+}
+
+pub async fn accept_untested(
+    state: &AppState,
+    sha256: &str,
+) -> Result<UntestedResult, CommandError> {
+    Ok(state.updates()?.accept_untested(sha256).await?.into())
+}
+
+/// Puts the pack of the app back when none runs, and tells why if that does not help.
+pub async fn repair(state: &AppState) -> Result<EngineStatus, CommandError> {
+    state.updates()?.choose_again().await?;
+    let status = state.engine_status();
+    match status.problem {
+        Some(problem) => Err(problem),
+        None => Ok(status),
+    }
 }
 
 pub async fn packs(state: &AppState) -> Result<EnginePacks, CommandError> {
@@ -177,4 +238,36 @@ pub async fn engine_remove_pack(
     id: String,
 ) -> Result<EnginePacks, CommandError> {
     guarded(remove_pack(&state, &id)).await
+}
+
+/// Fetches the newest ani-cli and only looks at it. Only ever on the user's click.
+#[tauri::command]
+pub async fn engine_fetch_untested(state: State<'_, AppState>) -> Result<Fetched, CommandError> {
+    guarded(fetch_untested(&state)).await
+}
+
+/// Runs an unchecked script and tests it at the source: only ever after the user has agreed to
+/// the script with this checksum.
+#[tauri::command]
+pub async fn engine_accept_untested(
+    state: State<'_, AppState>,
+    sha256: String,
+) -> Result<UntestedResult, CommandError> {
+    guarded(accept_untested(&state, &sha256)).await
+}
+
+/// Also ends a fetch that is still going on.
+#[tauri::command]
+pub async fn engine_discard_untested(state: State<'_, AppState>) -> Result<(), CommandError> {
+    guarded(async {
+        state.updates()?.discard_untested();
+        Ok(())
+    })
+    .await
+}
+
+/// Contacts nobody.
+#[tauri::command]
+pub async fn engine_repair(state: State<'_, AppState>) -> Result<EngineStatus, CommandError> {
+    guarded(repair(&state)).await
 }

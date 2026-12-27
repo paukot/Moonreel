@@ -43,6 +43,10 @@ shows() {
             printf 'Request failed: HTTP 404 from https://example.invalid/a\n' >&2
             printf '35\tThe Noisy Film\n'
             ;;
+        unavailable*)
+            printf 'Request failed: HTTP 503 from https://example.invalid/a\n' >&2
+            exit 1
+            ;;
         nothing) die "No results found!" ;;
         blocked) die "Blocked by cloudflare. Try installing curl-impersonate" ;;
         *) printf '41\t%s\n42\tAnother Show\n' "$query" ;;

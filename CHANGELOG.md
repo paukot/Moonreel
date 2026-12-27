@@ -85,5 +85,12 @@ needs mpv. VLC works too, with fewer controls.
   project, and tries a new one right after your own next search or play before it relies on it.
   A version that turns out bad is withdrawn. None has been published yet, so for now the engine
   is the one that comes with Moonreel.
+- Settings has a page for the engine: which version runs, whether it works, and which others are
+  there. A version can be tested, put back or pinned.
+- When playing stops working because the source has changed, a banner says so and offers what
+  helps. It does not appear while the source is only down.
+- "Try newest ani-cli" gets the newest version straight from the ani-cli project at any time.
+  Moonreel says that nobody has checked it, tests it and uses it only when the test passes. It
+  runs in limited mode, until a newer checked version takes its place.
 - Ctrl+1 opens Home, Ctrl+2 Search, Ctrl+3 the Watchlist, Ctrl+4 Downloads and Ctrl+5 History.
   Ctrl+Tab goes through the lists of the Watchlist, and F11 switches full screen.

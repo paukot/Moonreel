@@ -7,15 +7,12 @@ import { create } from 'zustand';
 import { commands } from '../../api/commands';
 import { useHeldError } from '../../components/useHeldError';
 import { useCatalogRefresh } from '../catalog/useCatalogRefresh';
+import { LOOK_AGAIN_MS } from '../time';
 
 const homeLocalQuery = queryOptions({
   queryKey: ['catalog_home', 'local'],
   queryFn: () => commands.catalog_home('local'),
 });
-
-// How long one timer waits at most: a browser timer cannot be set for weeks ahead, and does
-// not count the time the computer slept.
-const LOOK_AGAIN_MS = 60_000;
 
 /**
  * What is on this computer. It is read again when an airing that a card waits for is reached,

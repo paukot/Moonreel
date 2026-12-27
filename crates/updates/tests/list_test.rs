@@ -320,24 +320,6 @@ fn a_message_is_shown_while_it_counts() {
     assert_eq!(ids("2.0.0", 100), ["always", "newer-app"]);
 }
 
-#[test]
-fn the_unchecked_script_comes_from_upstream_only() {
-    let upstream = "https://raw.githubusercontent.com/pystardust/ani-cli/";
-    let read = |url: String| {
-        let mut full = list(1, &[]);
-        full["upstream"] = json!({ "untested_url": url });
-        read(&full).unwrap().manifest.untested_url
-    };
-    assert!(read(format!("{upstream}master/ani-cli")).is_some());
-    for bad in [
-        "https://example.com/ani-cli".to_owned(),
-        format!("{upstream}../../someone/else/ani-cli"),
-        format!("{upstream}%2e%2e/%2e%2e/someone/else/ani-cli"),
-    ] {
-        assert_eq!(read(bad.clone()), None, "{bad}");
-    }
-}
-
 /// The list that the project publishes, as its builder (`engine/manifest/build.mjs`) writes it.
 #[test]
 fn every_entry_of_the_projects_own_list_can_be_read() {
@@ -364,5 +346,4 @@ fn every_entry_of_the_projects_own_list_can_be_read() {
             );
         }
     }
-    assert!(manifest.untested_url.is_some());
 }

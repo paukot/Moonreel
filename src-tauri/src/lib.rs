@@ -90,11 +90,15 @@ pub fn run() -> tauri::Result<()> {
             commands::downloads::downloads_rescan,
             commands::downloads::downloads_reveal_file,
             commands::downloads::downloads_template_example,
+            commands::engine::engine_accept_untested,
             commands::engine::engine_check_updates,
+            commands::engine::engine_discard_untested,
             commands::engine::engine_episodes,
+            commands::engine::engine_fetch_untested,
             commands::engine::engine_install_pack,
             commands::engine::engine_packs,
             commands::engine::engine_remove_pack,
+            commands::engine::engine_repair,
             commands::engine::engine_search,
             commands::engine::engine_self_test,
             commands::engine::engine_status,
@@ -217,6 +221,9 @@ fn start(app: &mut App) -> tauri::Result<()> {
         identity::forward_events(app.handle(), told.changes);
         downloads::forward_events(app.handle(), told.downloads);
         updates::forward_events(app.handle(), told.updates, state.page_listens());
+        if let Ok(updates) = state.updates() {
+            updates::forward_packs(app.handle(), updates);
+        }
         lifecycle::follow_the_player(app.handle(), player);
     }
 

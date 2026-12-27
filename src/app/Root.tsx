@@ -6,6 +6,7 @@ import { Toaster } from '../components/ui/Toast';
 import { CloseQuestion } from '../features/downloads/CloseQuestion';
 import { DownloadAnnouncer } from '../features/downloads/DownloadAnnouncer';
 import { useDownloadsMirror } from '../features/downloads/useDownloadsMirror';
+import { useEngineMirror } from '../features/engine/useEngineMirror';
 import { useSessionMirror } from '../features/player/useSessionMirror';
 import { useHostConnection } from './connection';
 import { useSettings } from './queries';
@@ -24,9 +25,10 @@ export function Root() {
   useAppearance(settings.data?.['ui.theme'], settings.data?.['ui.reduce_motion'], settings.data?.['ui.text_scale']);
   useStartScreen(settings.data?.['ui.start_screen']);
   const hearsToasts = useHostToasts();
+  const hearsEngine = useEngineMirror();
   // After the appearance, so that the first frame seen has it. And with this the host starts to
   // hand on what it has to tell.
-  useShowWindow(!settings.isPending && hearsToasts);
+  useShowWindow(!settings.isPending && hearsToasts && hearsEngine);
   useHostConnection();
   useHostNavigation();
   useSessionMirror();

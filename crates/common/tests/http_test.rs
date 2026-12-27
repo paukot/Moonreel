@@ -157,6 +157,7 @@ fn the_browser_gets_pages_of_the_listed_sites_only() {
     let page = "https://anilist.co/anime/154587";
     assert_eq!(browser_link(page).as_deref(), Some(page));
     assert!(browser_link("https://myanimelist.net/anime/1").is_some());
+    assert!(browser_link("https://github.com/pystardust/ani-cli/commits/master").is_some());
 
     for refused in [
         "",
@@ -167,6 +168,9 @@ fn the_browser_gets_pages_of_the_listed_sites_only() {
         "https://evil.example.invalid/?https://anilist.co",
         "https://anilist.co@example.invalid/",
         "https://user:pass@anilist.co/",
+        "https://github.com/somebody/ani-cli/",
+        "https://github.com/pystardust/ani-cli-copy/",
+        "https://github.com/pystardust/ani-cli/../../somebody/ani-cli/",
         "file:///etc/passwd",
         "javascript:alert(1)",
     ] {

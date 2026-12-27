@@ -353,6 +353,25 @@ fn the_table() {
             update(),
         ),
         (
+            "failed before, on a click, and the current one does not work",
+            World {
+                works: false,
+                asked: Asked::Click,
+                ..with_new(FAILED)
+            },
+            test(),
+        ),
+        (
+            "failed again, and the current one does not work",
+            World {
+                works: false,
+                asked: Asked::Click,
+                tested: true,
+                ..with_new(FAILED)
+            },
+            update(),
+        ),
+        (
             "failed before, on a click",
             World {
                 asked: Asked::Click,
@@ -457,6 +476,52 @@ fn an_untested_pack_gives_way() {
     let withdrawn = untested("x", 6, true);
     assert_eq!(withdrawn.next(), Step::Activate(NEW.into()));
     assert_eq!(withdrawn.withdrawn(), Some(&"untested-1".to_owned()));
+}
+
+#[test]
+fn the_newest_pack_waits_for_the_user_unless_it_is_in_use() {
+    let waiting = |world: World| world.waiting().map(|entry| entry.id.clone());
+    let new = Some(NEW.to_string());
+    assert_eq!(waiting(world()), new);
+    assert_eq!(waiting(with_new(FAILED)), new);
+    let pinned = World {
+        pin: Some(OLD.into()),
+        ..with_new(None)
+    };
+    assert_eq!(waiting(pinned), new);
+    let in_use = World {
+        active: Some(NEW.into()),
+        ..with_new(PASSED)
+    };
+    assert_eq!(waiting(in_use), None);
+    // The state counts and not the date: the list went back to the older one.
+    let taken_back = World {
+        listed: listed(Current, Superseded),
+        active: Some(NEW.into()),
+        ..with_new(PASSED)
+    };
+    assert_eq!(waiting(taken_back), Some(OLD.into()));
+
+    // The engine has refused the pack that comes with the app. Only a repair helps then.
+    let without_engine = |new| World {
+        listed: listed(Current, new),
+        active: None,
+        ..world()
+    };
+    assert_eq!(waiting(without_engine(Superseded)), None);
+    assert_eq!(waiting(without_engine(Current)), new);
+
+    let untested = |accepted_after| World {
+        active: Some("untested".into()),
+        untested: Some(Untested {
+            script: "another script".into(),
+            accepted_after: Some(accepted_after),
+            is_revoked: false,
+        }),
+        ..world()
+    };
+    assert_eq!(waiting(untested(5)), new);
+    assert_eq!(waiting(untested(6)), None);
 }
 
 #[test]

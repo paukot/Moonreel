@@ -2,6 +2,7 @@
 import { Suspense, useRef } from 'react';
 import { Outlet } from 'react-router';
 import { DownloadDialog } from '../features/downloads/DownloadDialog';
+import { UntestedDialog } from '../features/engine/UntestedDialog';
 import { PlayerBar, ResumeQuestion } from '../features/player/PlayerBar';
 import { BannerSlot } from './BannerSlot';
 import { Rail } from './Rail';
@@ -33,6 +34,9 @@ export function Shell() {
         {/* Its own, so that its words coming in do not take the bar away. */}
         <Suspense>
           <DownloadDialog />
+        </Suspense>
+        <Suspense>
+          <UntestedDialog />
         </Suspense>
       </div>
     </div>

@@ -231,16 +231,16 @@ Moonreel contacts nobody. Nothing else is ever contacted
 
 | Host | Contacted by | When | Learns |
 |---|---|---|---|
-| The source site and its video hosts (set by ani-cli; they change when upstream changes) | The engine (curl, run by ani-cli), the player, the download tools | Search, episode list, play, download | Search text, what is watched or downloaded |
+| The source site and its video hosts (set by ani-cli; they change when upstream changes) | The engine (curl, run by ani-cli), the player, the download tools | Search, episode list, play, download. Also a test of an engine version: on a click ("Test now", "Check now", an installation, the newest ani-cli), and behind the user's own use of the source when a new version waits for its test ([12](12-updates.md#the-test-of-a-new-pack)). The timer starts none | Search text, what is watched or downloaded. A test asks for one fixed title, whatever the user watches |
 | `graphql.anilist.co` | Moonreel | Home, show pages, matching, library shows with no details yet (at the start and after an import), tracker sync, Retry of the offline banner | Titles and IDs looked up; with sign-in, list changes |
 | `s4.anilist.co` (AniList's image host) | Moonreel | Posters and banners, cached afterwards | Which images |
 | `api.aniskip.com` | Moonreel | At the start of a play, unless `playback.skip_times` is off | MAL ID, episode number and the length of the file |
 | `myanimelist.net`, `api.myanimelist.net` | Moonreel | Only when connected | List changes |
 | `kitsu.app` | Moonreel | Only when connected | List changes |
-| `github.com`, `raw.githubusercontent.com`, `codeload.github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` (the last three are where GitHub redirects downloads) | Moonreel | App update check, engine manifest, pack files, tool downloads | That a copy of Moonreel checked for updates |
+| `github.com`, `raw.githubusercontent.com`, `codeload.github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` (the last three are where GitHub redirects downloads) | Moonreel | App update check, engine manifest, pack files, tool downloads, and the newest ani-cli when the user looks for it ([12](12-updates.md#the-escape-hatch)) | That a copy of Moonreel checked for updates |
 | Other download hosts (from the signed manifest) | Moonreel | When the user installs a tool, and when a file of an engine pack cannot be had from GitHub. Packs are installed without a click unless automatic engine updates are off. Even then, a pinned pack is downloaded again when its files are missing or damaged, and a signed pack that replaces an untested one is downloaded | That a file was downloaded |
 | The mirror host, once one is compiled in | Moonreel | When the primary manifest location fails, and on every click that asks all locations: "Check now", the banner's button, "Install", and a pin taken away | Same as GitHub |
-| The user's browser → `anilist.co`, `myanimelist.net` | The browser | Tracker sign-in, and when the user opens a show's page there | Whatever the user enters there, and which show was opened |
+| The user's browser → `anilist.co`, `github.com`, `myanimelist.net` | The browser | Tracker sign-in, when the user opens a show's page there, and when they look at the changes of ani-cli on GitHub. There only pages of ani-cli's own repository are opened | Whatever the user enters there, and which page was opened |
 | Discord (local socket, no network from Moonreel) | Moonreel | Only when Discord presence is on | Title and episode being watched |
 
 GitHub sends release files from `release-assets.githubusercontent.com` and source archives from

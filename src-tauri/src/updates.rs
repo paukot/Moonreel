@@ -22,7 +22,8 @@ use tauri::{AppHandle, Emitter};
 use tokio::sync::watch;
 use ts_rs::TS;
 
-use crate::events::{MESSAGES_EVENT, TOAST_EVENT, UPDATE_AVAILABLE_EVENT};
+use crate::engine::forward;
+use crate::events::{ENGINE_PACKS_EVENT, MESSAGES_EVENT, TOAST_EVENT, UPDATE_AVAILABLE_EVENT};
 use crate::overrides::Overrides;
 
 /// The engine updates, and whom this run may ask and believe.
@@ -59,6 +60,7 @@ impl PackUpdates {
             keys: origin.keys(),
             places: origin.places(),
             lowest_sequence: origin.lowest_sequence(),
+            upstream: origin.upstream(),
             http: origin.client(version, &proxy),
         })
         .await;
@@ -139,6 +141,14 @@ impl Origin {
         moonreel_updates::lowest_sequence()
     }
 
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "a build for testing may have none"
+    )]
+    fn upstream(&self) -> Option<String> {
+        Some(moonreel_updates::UPSTREAM.into())
+    }
+
     fn client(&self, version: &str, proxy: &str) -> Option<HttpClient> {
         HttpClient::new(version, proxy)
             .inspect_err(|error| tracing::warn!(%error, "the engine updates cannot connect"))
@@ -172,6 +182,11 @@ impl Origin {
 
     fn lowest_sequence(&self) -> u64 {
         0
+    }
+
+    fn upstream(&self) -> Option<String> {
+        let (address, _) = self.0.as_ref()?;
+        Some(format!("http://{address}/pystardust/ani-cli/"))
     }
 
     fn client(&self, _version: &str, _proxy: &str) -> Option<HttpClient> {
@@ -218,6 +233,15 @@ pub fn forward_events(app: &AppHandle, changes: Changes, page_listens: watch::Re
         })
         .await;
     });
+}
+
+/// Tells the page to read the packs again. It reads them itself when it is loaded.
+pub fn forward_packs(app: &AppHandle, updates: &Updates) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(forward(updates.packs_changed(), move |()| {
+        // An event that cannot be sent has no page to reach.
+        let _ = app.emit(ENGINE_PACKS_EVENT, ());
+    }));
 }
 
 /// Keeps what is told while no page listens: the first check can be over before the page is

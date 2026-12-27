@@ -21,12 +21,14 @@ use tokio_util::sync::CancellationToken;
 
 use crate::error::UpdatesError;
 use crate::fetch::{FetchError, fetch_bounded};
-use crate::manifest::{EntryState, Message, PackEntry};
+use crate::manifest::{EntryState, Message, PackEntry, UNTESTED};
 use crate::packs::Packs;
 use crate::select::{Asked, Bundled, Installed, Listed, Step, Untested, World};
 use crate::status::{EnginePack, EnginePacks, NeedsApp, PackOffer, PackState};
 use crate::verify::{Keys, SignedList};
 use crate::version::AppVersion;
+
+mod hatch;
 
 /// Where the list is, tried in this order. It is signed, so a place needs no trust.
 pub const PLACES: [&str; 1] =
@@ -110,7 +112,7 @@ pub type Changes = mpsc::UnboundedReceiver<Change>;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ListState {
     pub list: Option<Arc<SignedList>>,
-    /// None until the first attempt of this run has ended.
+    /// None until the first attempt of this run has ended, and always in a build without keys.
     pub last: Option<Result<(), CommandError>>,
     /// When an attempt last got a list, also one with nothing new.
     got_at: Option<Instant>,
@@ -129,7 +131,29 @@ pub struct UpdatesParts {
     pub places: Vec<String>,
     /// Usually [`lowest_sequence`].
     pub lowest_sequence: u64,
+    /// Where an unchecked script may come from, usually [`UPSTREAM`]. Without it there is none.
+    ///
+    /// [`UPSTREAM`]: crate::UPSTREAM
+    pub upstream: Option<String>,
     pub http: Option<HttpClient>,
+}
+
+/// A test that runs until this is dropped, also when its caller has gone.
+#[must_use]
+pub struct Testing<'a> {
+    updates: &'a Updates,
+    pack: String,
+}
+
+impl Drop for Testing<'_> {
+    fn drop(&mut self) {
+        let mut testing = lock(&self.updates.testing);
+        if let Some(place) = testing.iter().position(|pack| *pack == self.pack) {
+            testing.swap_remove(place);
+        }
+        drop(testing);
+        self.updates.packs_changed.send_replace(());
+    }
 }
 
 pub struct Updates {
@@ -151,6 +175,11 @@ pub struct Updates {
     /// The active pack that the list has taken back and that nothing has replaced yet. That can
     /// take a click or another check.
     withdrawn: Mutex<Option<String>>,
+    upstream: Option<String>,
+    hatch: Mutex<hatch::Hatch>,
+    /// The packs whose test runs now.
+    testing: Mutex<Vec<String>>,
+    packs_changed: watch::Sender<()>,
     settings_changed: Notify,
     changes: mpsc::UnboundedSender<Change>,
 }
@@ -162,6 +191,13 @@ impl Updates {
         let packs = Packs(parts.packs);
         if let Err(error) = packs.clear_staging().await {
             tracing::warn!(%error, "an unfinished pack could not be removed");
+        }
+        // Without a row nobody accepted it, or its removal was cut off.
+        if let Ok(rows) = parts.database.packs().await {
+            let known = rows.into_iter().map(|row| row.pack.id).collect();
+            if let Err(error) = packs.clear_unknown(UNTESTED, known).await {
+                tracing::warn!(%error, "an untested pack could not be removed");
+            }
         }
         let stored = parts.database.engine_manifest().await;
         let list = or_default(stored).and_then(|row| {
@@ -192,6 +228,10 @@ impl Updates {
             }),
             offered: Mutex::default(),
             withdrawn: Mutex::default(),
+            upstream: parts.upstream,
+            hatch: Mutex::default(),
+            testing: Mutex::default(),
+            packs_changed: watch::Sender::new(()),
             settings_changed: Notify::new(),
             changes,
         };
@@ -213,6 +253,11 @@ impl Updates {
     /// The list now, and every attempt to get a newer one.
     pub fn list(&self) -> watch::Receiver<ListState> {
         self.list.subscribe()
+    }
+
+    /// Changes whenever [`Updates::packs`] may say something else.
+    pub fn packs_changed(&self) -> watch::Receiver<()> {
+        self.packs_changed.subscribe()
     }
 
     /// The messages of the project that count now.
@@ -299,7 +344,8 @@ impl Updates {
     }
 
     /// Installs the newest pack, tests it and switches to it if that is the better one. An older
-    /// one would be deleted again at once: [`Updates::use_pack`] installs and keeps it.
+    /// one would be deleted again at once: [`Updates::use_pack`] installs and keeps it. A pin on
+    /// another pack goes, for this is the user's later word, but only once this pack is there.
     pub async fn install(&self, id: &str) -> Result<(), UpdatesError> {
         let refreshed = self.refresh(true).await;
         let _changing = self.changing.lock().await;
@@ -310,7 +356,7 @@ impl Updates {
             _ => match self.check_newest(id, &asked).await {
                 Ok(()) => {
                     run.tried_install = true;
-                    self.put_in_place(id).await
+                    self.install_over_the_pin(id).await
                 }
                 Err(error) => Err(error),
             },
@@ -318,6 +364,15 @@ impl Updates {
         // The list may have withdrawn the active pack, whatever became of this one.
         let settled = self.settle(&asked, run).await;
         installed.and(settled)
+    }
+
+    async fn install_over_the_pin(&self, id: &str) -> Result<(), UpdatesError> {
+        self.put_in_place(id).await?;
+        let pin = self.settings.current().engine_pinned_pack.clone();
+        if pin.is_some_and(|pin| pin != id) {
+            self.set_pin(None).await?;
+        }
+        Ok(())
     }
 
     async fn check_newest(&self, id: &str, asked: &Asked) -> Result<(), UpdatesError> {
@@ -355,7 +410,8 @@ impl Updates {
         })
     }
 
-    /// Deletes an installed pack, but none that is needed or would come straight back.
+    /// Deletes an installed pack, but none that is needed or would come straight back. An untested
+    /// one can always go; the best checked one takes its place.
     pub async fn remove(&self, id: &str) -> Result<(), UpdatesError> {
         let _changing = self.changing.lock().await;
         let rows = self.database.packs().await?;
@@ -366,7 +422,20 @@ impl Updates {
         if !is_removable(&world, id) {
             return Err(UpdatesError::PackInUse(id.into()));
         }
-        self.delete(id).await
+        if self.active().as_deref() == Some(id) {
+            // An untested one. Whatever takes its place is already here: nobody is asked.
+            let leaving = Run {
+                leaves_untested: true,
+                ..Run::default()
+            };
+            self.settle(&Asked::Banner, leaving).await?;
+            if self.active().as_deref() == Some(id) {
+                return Err(UpdatesError::PackInUse(id.into()));
+            }
+        }
+        self.delete(id).await?;
+        self.packs_changed.send_replace(());
+        Ok(())
     }
 
     /// What the page shows.
@@ -389,6 +458,7 @@ impl Updates {
                 pinned: world.pin.as_ref() == Some(&row.pack.id),
                 test: row.test_result.as_deref().and_then(Verdict::named),
                 tested_at: row.tested_at,
+                activated_at: row.activated_at,
                 removable: is_removable(&world, &row.pack.id),
             })
             .collect();
@@ -406,6 +476,7 @@ impl Updates {
                     pinned: world.pin.as_ref() == Some(&entry.id),
                     test: None,
                     tested_at: None,
+                    activated_at: None,
                     removable: false,
                 });
             }
@@ -424,16 +495,16 @@ impl Updates {
         packs.sort_by(|a, b| (b.released_at, &b.id).cmp(&(a.released_at, &a.id)));
 
         Ok(EnginePacks {
+            works: world.works,
+            testing: lock(&self.testing).clone(),
+            can_check: !self.keys.is_empty(),
             packs,
             checked_at: self.settings.internal().last_manifest_check,
             checked_recently: matches!(state.last, Some(Ok(())))
                 && state.got_at.is_some_and(|at| at.elapsed() < RECENT),
             check_error: state.last.and_then(Result::err),
             list_date: manifest.map(|manifest| manifest.generated_at),
-            available: match world.next() {
-                Step::Offer(id) => Some(self.offer_of(&id)),
-                _ => None,
-            },
+            available: world.waiting().map(|entry| self.offer_of(&entry.id)),
             needs_app: self.needs_app(&world),
         })
     }
@@ -470,6 +541,12 @@ impl Updates {
     /// `every_place`: the first place can be held back by whoever controls it, so a click asks
     /// the others too and takes the newest list there is.
     async fn refresh(&self, every_place: bool) -> Result<(), UpdatesError> {
+        if self.keys.is_empty() {
+            // Nobody was asked, so there is no attempt to record: this is how such a build is.
+            return Err(UpdatesError::ManifestUnreachable(
+                "this build trusts none".into(),
+            ));
+        }
         let found = self.look_around(every_place).await;
         let _changing = self.changing.lock().await;
         let result = match found {
@@ -489,6 +566,7 @@ impl Updates {
             }
             state.last = Some(last);
         });
+        self.packs_changed.send_replace(());
         result
     }
 
@@ -498,9 +576,6 @@ impl Updates {
         every_place: bool,
     ) -> Result<Option<(SignedList, Vec<u8>)>, UpdatesError> {
         let unreachable = |why: &str| UpdatesError::ManifestUnreachable(why.into());
-        if self.keys.is_empty() {
-            return Err(unreachable("this build trusts none"));
-        }
         let http = self
             .connection
             .client()
@@ -612,7 +687,8 @@ impl Updates {
                 }
                 Step::Unpin(id) => {
                     self.set_pin(None).await?;
-                    self.toast("updates.pin_removed", ToastLevel::Info, &id);
+                    self.toast("updates.pin_removed", ToastLevel::Info, &id)
+                        .await;
                 }
                 Step::Activate(id) => {
                     engine.use_pack(Some(&id), false).await;
@@ -623,17 +699,21 @@ impl Updates {
                         let withdrawn = world.withdrawn().cloned().or(stopped);
                         // A later list can have given it back.
                         if let Some(withdrawn) = withdrawn.filter(|withdrawn| *withdrawn != id) {
-                            self.toast("updates.pack_withdrawn", ToastLevel::Warning, &withdrawn);
+                            self.toast("updates.pack_withdrawn", ToastLevel::Warning, &withdrawn)
+                                .await;
                         }
                     }
                 }
                 Step::Update(id) => {
                     let test = world.installed.iter().find(|pack| pack.id == id);
-                    let passed = test.and_then(|pack| pack.test) == Some(Verdict::Passed);
+                    // An older result chose it, but does not show that the source works now.
+                    let passed =
+                        run.tested && test.and_then(|pack| pack.test) == Some(Verdict::Passed);
                     engine.use_pack(Some(&id), passed).await;
                     if engine.active().as_ref() == Some(&id) {
                         self.forget_other_providers(&id).await;
-                        self.toast("updates.engine_updated", ToastLevel::Success, &id);
+                        self.toast("updates.engine_updated", ToastLevel::Success, &id)
+                            .await;
                     } else {
                         run.refused.insert(id);
                     }
@@ -658,6 +738,7 @@ impl Updates {
                     // First of all: a result that cannot be kept would be asked for again behind
                     // each use of the source.
                     let begun = Verdict::Unclear.name();
+                    let _testing = self.begin_test(&id);
                     self.database.set_pack_test(&id, begun, unix_now()).await?;
                     let tested = engine.test(&id, act).await;
                     let (verdict, stopped) = (tested.verdict, tested.stopped);
@@ -672,7 +753,37 @@ impl Updates {
             tracing::info!(pack = %id, "removing an engine pack that is not needed any more");
             quietly(self.delete(&id).await);
         }
+        self.clear_untested().await;
+        self.packs_changed.send_replace(());
         result
+    }
+
+    /// Chooses among the installed packs again, and repairs the one of this build. Asks nobody.
+    pub async fn choose_again(&self) -> Result<(), UpdatesError> {
+        let _changing = self.changing.lock().await;
+        self.settle(&Asked::Banner, Run::default()).await
+    }
+
+    /// To be held while a test of this pack runs, so that every page can say so.
+    pub fn begin_test(&self, id: &str) -> Testing<'_> {
+        lock(&self.testing).push(id.into());
+        self.packs_changed.send_replace(());
+        Testing {
+            updates: self,
+            pack: id.into(),
+        }
+    }
+
+    /// Keeps how a test of the active pack ended that the user asked for. An unclear one says
+    /// nothing and does not take the place of one that did.
+    pub async fn keep_test(&self, id: &str, verdict: Verdict) -> Result<(), UpdatesError> {
+        if verdict != Verdict::Unclear {
+            self.database
+                .set_pack_test(id, verdict.name(), unix_now())
+                .await?;
+            self.packs_changed.send_replace(());
+        }
+        Ok(())
     }
 
     async fn world(&self, asked: &Asked, run: Run) -> World {
@@ -711,6 +822,7 @@ impl Updates {
             installed,
             untested: active_row
                 .filter(|row| row.pack.origin == PackOrigin::Untested.name())
+                .filter(|_| !run.leaves_untested)
                 .map(|row| Untested {
                     script: row.pack.ani_cli_sha256.clone(),
                     accepted_after: row.accepted_after,
@@ -838,6 +950,10 @@ impl Updates {
     /// The row first: without it the folder counts for nothing.
     async fn delete(&self, id: &str) -> Result<(), UpdatesError> {
         self.database.delete_pack(id).await?;
+        if id.starts_with(UNTESTED) {
+            // Its provider is its own, so nothing else can use them.
+            or_default(self.database.delete_sources_at(id).await);
+        }
         self.packs
             .remove(id)
             .await
@@ -885,14 +1001,15 @@ impl Updates {
             .unwrap_or_else(|| id.split('-').next().unwrap_or(id).into())
     }
 
-    fn toast(&self, code: &str, level: ToastLevel, pack: &str) {
+    async fn toast(&self, code: &str, level: ToastLevel, pack: &str) {
+        // The list does not know an untested pack.
+        let version = match or_default(self.database.pack(pack).await) {
+            Some(row) => row.ani_cli_version,
+            None => self.ani_cli_version(pack),
+        };
         self.tell(Change::Toast(Toast {
             code: code.into(),
-            params: [(
-                "version".to_owned(),
-                ErrorParam::Text(self.ani_cli_version(pack)),
-            )]
-            .into(),
+            params: [("version".to_owned(), ErrorParam::Text(version))].into(),
             level,
         }));
     }
@@ -906,6 +1023,8 @@ impl Updates {
 /// What has happened since [`Updates::settle`] began.
 #[derive(Debug, Clone, Default)]
 struct Run {
+    /// The untested pack in use does not count any more.
+    leaves_untested: bool,
     tested: bool,
     tried_install: bool,
     refused: std::collections::HashSet<String>,
@@ -917,7 +1036,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn is_removable(world: &World, id: &str) -> bool {
     id != world.bundled.id
-        && world.active.as_deref() != Some(id)
+        && (world.active.as_deref() != Some(id) || world.untested.is_some())
         && world.pin.as_deref() != Some(id)
         && world.candidate().is_none_or(|entry| entry.id != id)
 }

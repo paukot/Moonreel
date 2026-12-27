@@ -82,6 +82,16 @@ pub(crate) struct Untested {
     pub is_revoked: bool,
 }
 
+impl Untested {
+    /// A checked pack counts as newer with the same script too: it brings a bridge.
+    fn is_older_than(&self, new: &Listed) -> bool {
+        new.script == self.script
+            || self
+                .accepted_after
+                .is_some_and(|time| new.released_at > time)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct World {
     /// None without a readable list.
@@ -163,6 +173,19 @@ impl World {
             .max_by_key(|entry| (entry.released_at, &entry.id))
     }
 
+    /// The newest pack, when it is there for the user to take: also while a pin holds it back, its
+    /// test did not pass or automatic updates bring it anyway.
+    pub fn waiting(&self) -> Option<&Listed> {
+        let new = self.candidate()?;
+        let is_active = self.active.as_ref() == Some(&new.id);
+        let is_there = self.active.is_some() || self.can_install(new);
+        let is_better = match &self.untested {
+            Some(untested) if !untested.is_revoked => untested.is_older_than(new),
+            _ => true,
+        };
+        (!is_active && is_there && is_better).then_some(new)
+    }
+
     /// Signed packs that can go. The one before stays for a way back, and so does whatever
     /// would take over now.
     pub fn obsolete(&self) -> Vec<String> {
@@ -212,8 +235,8 @@ impl World {
         let behind_the_user = self.asked == Asked::SourceInUse;
         match copy.test {
             Some(Verdict::Passed) => Step::Update(id),
-            Some(Verdict::Failed) if !self.works => Step::Update(id),
             Some(Verdict::Failed) if may_test && !behind_the_user => Step::Test(id),
+            Some(Verdict::Failed) if !self.works => Step::Update(id),
             Some(Verdict::Failed) => Step::Rest,
             _ if may_test && (!behind_the_user || copy.test_is_due) => Step::Test(id),
             // Nothing is lost, and nobody is asked.
@@ -225,13 +248,7 @@ impl World {
     /// A signed pack that came out after the user took an unchecked script replaces it, and so
     /// does one with the same script, also with automatic updates off.
     fn follow_untested(&self, untested: &Untested) -> Step {
-        let is_better = |new: &&Listed| {
-            new.script == untested.script
-                || untested
-                    .accepted_after
-                    .is_some_and(|time| new.released_at > time)
-        };
-        match self.candidate().filter(is_better) {
+        match self.candidate().filter(|new| untested.is_older_than(new)) {
             None => Step::Rest,
             Some(new) if self.is_usable(&new.id) => Step::Update(new.id.clone()),
             Some(new) => self.install(&new.id),
@@ -246,7 +263,7 @@ impl World {
         if self.active.is_some() {
             return Step::Stop;
         }
-        match self.candidate() {
+        match self.candidate().filter(|new| self.can_install(new)) {
             Some(new) if !self.wants(&new.id) => Step::Offer(new.id.clone()),
             Some(new) => self.install(&new.id),
             None => Step::Rest,
@@ -267,6 +284,12 @@ impl World {
                 )
             })
             .map(|entry| &entry.id)
+    }
+
+    /// The pack that comes with the app is put back by a repair and by nothing else. Without a pack
+    /// in use the engine has refused it.
+    fn can_install(&self, new: &Listed) -> bool {
+        new.id != self.bundled.id
     }
 
     fn install(&self, id: &str) -> Step {

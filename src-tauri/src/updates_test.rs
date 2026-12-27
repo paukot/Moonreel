@@ -56,18 +56,22 @@ async fn what_is_told_before_the_page_listens_is_kept_for_it() {
 /// Only an `e2e` build trusts a key made in a test.
 #[cfg(feature = "e2e")]
 mod e2e {
-    use moonreel_common::pack::PackOrigin;
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+
+    use moonreel_common::pack::{PackOrigin, Verdict};
+    use moonreel_engine::LimitedBy;
     use moonreel_updates::testing::{ThrowawayKeys, list, pack};
-    use moonreel_updates::{Change, SignedBy};
-    use serde_json::json;
+    use moonreel_updates::{Asked, Change, Fetched, SignedBy};
+    use serde_json::{Value, json};
     use tauri::async_runtime::block_on;
     use tokio::sync::mpsc;
     use wiremock::matchers::any;
     use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
     use crate::commands::app::bootstrap;
-    use crate::commands::engine::{packs, search};
-    use crate::engine::engine_test::{Host, fake_pack, scripts};
+    use crate::commands::engine::{accept_untested, check_updates, fetch_untested, packs, search};
+    use crate::engine::engine_test::{Host, fake_pack, fake_pack_of, scripts};
     use crate::overrides::Overrides;
     use crate::updates::begin;
 
@@ -161,6 +165,163 @@ mod e2e {
         block_on(state.close());
     }
 
+    /// What the server has at each path now.
+    #[derive(Clone, Default)]
+    struct Shelf(Arc<Mutex<HashMap<String, Vec<u8>>>>);
+
+    impl Shelf {
+        fn put(&self, place: &str, bytes: impl Into<Vec<u8>>) {
+            self.0.lock().unwrap().insert(place.into(), bytes.into());
+        }
+    }
+
+    impl Respond for Shelf {
+        fn respond(&self, request: &Request) -> ResponseTemplate {
+            match self.0.lock().unwrap().get(request.url.path()) {
+                Some(bytes) => ResponseTemplate::new(200).set_body_bytes(bytes.clone()),
+                None => ResponseTemplate::new(404),
+            }
+        }
+    }
+
+    /// The day the source changes, from the first failure to the signed pack that ends it: with
+    /// real processes, made-up scripts and a server on this machine.
+    #[cfg(unix)]
+    #[test]
+    fn an_engine_that_broke_is_replaced_by_the_newest_script_and_then_by_a_checked_pack() {
+        let host = Host::new();
+        let keys = ThrowawayKeys::default();
+        let server = block_on(MockServer::start());
+        let shelf = Shelf::default();
+        block_on(
+            Mock::given(any())
+                .respond_with(shelf.clone())
+                .mount(&server),
+        );
+        let publish = |sequence, packs: &[Value]| {
+            let signed = keys.sign(SignedBy::Current, &list(sequence, packs));
+            shelf.put("/engine-manifest.signed", signed);
+        };
+        publish(1, &[]);
+        let broken = fake_pack_of("no-marker", &host.path("fake"), |_| {});
+        let (state, told) = host.start_telling(&Overrides {
+            manifest: Some(*server.address()),
+            manifest_key: Some(keys.line(SignedBy::Current)),
+            ..host.overrides(Some(broken))
+        });
+        let mut changes = told.unwrap().updates;
+        let first = state.engine_status().pack;
+        let find = |query: &str| {
+            let opts = serde_json::from_value(json!({ "mode": "sub", "exact": false })).unwrap();
+            block_on(search(&state, query, opts))
+        };
+        let banner = || serde_json::to_value(bootstrap(&state)).unwrap()["banner"].clone();
+
+        for query in ["one", "two", "one"] {
+            assert_eq!(banner(), Value::Null);
+            find(query).unwrap_err();
+        }
+        assert_eq!(banner()["code"], "engine.source_changed");
+        let looked = block_on(check_updates(&state)).unwrap();
+        assert!(looked.checked_recently && looked.available.is_none() && !looked.works);
+
+        // The server has none until now.
+        let error = block_on(fetch_untested(&state)).unwrap_err();
+        assert_eq!(error.code, "updates.untested_fetch_failed");
+        let (script, _) = scripts("fallback");
+        let script = script.replacen('\n', "\nversion_number=\"5.2.4\"\n", 1);
+        shelf.put("/pystardust/ani-cli/master/ani-cli", script);
+        let Fetched::Unchecked { sha256, .. } = block_on(fetch_untested(&state)).unwrap() else {
+            panic!("it is not known");
+        };
+        let error = block_on(accept_untested(&state, &"0".repeat(64))).unwrap_err();
+        assert_eq!(error.code, "updates.untested_expired");
+        assert_eq!(state.engine_status().pack, first);
+
+        let result = block_on(accept_untested(&state, &sha256)).unwrap();
+        assert_eq!(result.verdict, Verdict::Passed);
+        let status = state.engine_status();
+        assert_eq!(status.origin, Some(PackOrigin::Untested));
+        assert_eq!(status.limited_by, Some(LimitedBy::NoBridge));
+        assert_eq!(banner(), Value::Null);
+        find("one piece").unwrap();
+        let untested = status.pack.unwrap();
+
+        // Called the same version, and released later than what there was.
+        let (script, bridge) = scripts("e2e");
+        shelf.put(&format!("/{NEW}/ani-cli"), script.clone());
+        shelf.put(&format!("/{NEW}/moonreel-bridge.sh"), bridge.clone());
+        let (script, bridge) = (script.as_bytes(), bridge.as_bytes());
+        let mut checked = pack(NEW, &server.uri(), script, Some(bridge));
+        checked["released_at"] = "2027-01-01T00:00:00Z".into();
+        checked["ani_cli_version"] = "5.2.4".into();
+        publish(2, std::slice::from_ref(&checked));
+        let after = block_on(check_updates(&state)).unwrap().packs;
+        assert!(after.iter().all(|pack| pack.id != untested));
+        assert_eq!(state.engine_status().pack.as_deref(), Some(NEW));
+        find("one piece").unwrap();
+
+        checked["state"] = "revoked".into();
+        publish(3, &[checked]);
+        block_on(check_updates(&state)).unwrap();
+        assert_eq!(state.engine_status().pack, first);
+
+        let mut codes = Vec::new();
+        while let Ok(change) = changes.try_recv() {
+            if let Change::Toast(toast) = change {
+                codes.push(toast.code);
+            }
+        }
+        assert_eq!(codes, ["updates.engine_updated", "updates.pack_withdrawn"]);
+        block_on(state.close());
+    }
+
+    /// Three failures of two shows would call the engine broken, and then a pack that failed its
+    /// test takes over.
+    #[cfg(unix)]
+    #[test]
+    fn a_source_that_is_down_does_not_cost_the_engine_that_works() {
+        let host = Host::new();
+        let keys = ThrowawayKeys::default();
+        let server = block_on(MockServer::start());
+        let shelf = Shelf::default();
+        block_on(
+            Mock::given(any())
+                .respond_with(shelf.clone())
+                .mount(&server),
+        );
+        let (script, bridge) = scripts("no-marker");
+        shelf.put(&format!("/{NEW}/ani-cli"), script.clone());
+        shelf.put(&format!("/{NEW}/moonreel-bridge.sh"), bridge.clone());
+        let (script, bridge) = (script.as_bytes(), bridge.as_bytes());
+        let mut broken = pack(NEW, &server.uri(), script, Some(bridge));
+        broken["released_at"] = "2027-01-01T00:00:00Z".into();
+        let signed = keys.sign(SignedBy::Current, &list(1, &[broken]));
+        shelf.put("/engine-manifest.signed", signed);
+        let works = fake_pack_of("fallback", &host.path("fake"), |_| {});
+        let (state, _told) = host.start_telling(&Overrides {
+            manifest: Some(*server.address()),
+            manifest_key: Some(keys.line(SignedBy::Current)),
+            ..host.overrides(Some(works))
+        });
+        let first = state.engine_status().pack;
+        block_on(check_updates(&state)).unwrap();
+        let known = block_on(packs(&state)).unwrap().packs;
+        let new = known.iter().find(|pack| pack.id == NEW).unwrap();
+        assert_eq!((new.test, new.active), (Some(Verdict::Failed), false));
+
+        for query in ["unavailable", "unavailable too", "unavailable"] {
+            let opts = serde_json::from_value(json!({ "mode": "sub", "exact": false })).unwrap();
+            let error = block_on(search(&state, query, opts)).unwrap_err();
+            assert_eq!(error.code, "engine.http_status");
+        }
+        let answer = serde_json::to_value(bootstrap(&state)).unwrap();
+        assert_eq!(answer["banner"], Value::Null);
+        block_on(state.updates().unwrap().check(Asked::Banner)).unwrap();
+        assert_eq!(state.engine_status().pack, first);
+        block_on(state.close());
+    }
+
     #[test]
     fn a_test_build_asks_nobody_without_a_server_and_a_key_of_the_test() {
         let host = Host::new();
@@ -181,6 +342,8 @@ mod e2e {
                 error.to_string().contains("this build trusts none"),
                 "{error}"
             );
+            let error = block_on(fetch_untested(&state)).unwrap_err();
+            assert_eq!(error.code, "updates.untested_fetch_failed");
             block_on(state.close());
         }
     }

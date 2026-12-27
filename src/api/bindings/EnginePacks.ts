@@ -6,6 +6,19 @@ import type { PackOffer } from "./PackOffer";
 
 export type EnginePacks = { 
 /**
+ * False when the active pack does not work: the health banner is due, or its last test
+ * failed and it has given no stream since.
+ */
+works: boolean, 
+/**
+ * The packs whose test runs now. What `test` says of them is only a stand-in.
+ */
+testing: Array<string>, 
+/**
+ * False in a build that trusts no signed list, and so asks for none.
+ */
+can_check: boolean, 
+/**
  * Every installed pack, and the others that could be installed. Newest first.
  */
 packs: Array<EnginePack>, 
@@ -26,7 +39,8 @@ check_error: CommandError | null,
  */
 list_date: number | null, 
 /**
- * A pack that waits for the user, with automatic updates off.
+ * The newest pack, unless it is in use: also one that is pinned away, did not pass its test
+ * or comes by itself.
  */
 available: PackOffer | null, 
 /**

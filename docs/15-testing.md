@@ -208,6 +208,8 @@ With test keys generated in the test:
   signatures by a made-up pair. A Rust test reads `manifest.source.json` as the app would, and
   `engine/fixtures/manifest/names.json` holds the names that both sides have to judge alike.
 - Escape-hatch sanity checks; an untested pack replaced by a signed one.
+- **The engine page:** each state of the engine and of its updates, each step of the dialog and where
+  the focus is, and which banner is shown, against the mock that remembers what was done.
 
 ## Frontend
 
@@ -246,14 +248,15 @@ download tools, catalog and trackers pointed at a local mock server.
 | `MOONREEL_E2E_DATA_DIR` | Everything the app would otherwise keep in the user's folders: data, cache, logs, videos, and ani-cli's history (`ani-hsts`) |
 | `MOONREEL_E2E_PACK` | The folder of a made-up engine pack |
 | `MOONREEL_E2E_ANILIST` | `127.0.0.1:<port>` of a mock AniList, which is asked for AniSkip's paths as well, read only when `MOONREEL_E2E_DATA_DIR` is set too. Without both an `e2e` build asks neither |
-| `MOONREEL_E2E_MANIFEST` and `MOONREEL_E2E_MANIFEST_KEY` | `127.0.0.1:<port>` of a server with a signed list at `/engine-manifest.signed`, and the public key of the throwaway pair that signed it. Read only when `MOONREEL_E2E_DATA_DIR` is set too. Without all three an `e2e` build trusts no list and asks for none. It never uses the keys of a normal build |
+| `MOONREEL_E2E_MANIFEST` and `MOONREEL_E2E_MANIFEST_KEY` | `127.0.0.1:<port>` of a server with a signed list at `/engine-manifest.signed`, and the public key of the throwaway pair that signed it. Read only when `MOONREEL_E2E_DATA_DIR` is set too. Without all three an `e2e` build trusts no list and asks for none. It never uses the keys of a normal build. The newest ani-cli of [the escape hatch](12-updates.md#the-escape-hatch) comes from the same server, at `/pystardust/ani-cli/master/ani-cli`: an `e2e` build never fetches the real script |
 | `MOONREEL_E2E_SEARCH_PATH` | Where programs are looked for in the place of `PATH`. The host's own tests give a folder with what the engine runs and no player, so that none of the machine's is found or started |
+| `MOONREEL_FORCE_FALLBACK` | `1` runs every pack in fallback mode, for this run only: nothing of it is stored. Read in debug builds too, so that `npm run tauri dev` can try that mode while the bridge still fits |
 
 An `e2e` build never installs or runs the pack of the app. It runs the pack of
 `MOONREEL_E2E_PACK` only when both variables are set, the pack names the provider `e2e` and
 its files pass their checksums; otherwise every engine operation is `engine.no_pack`. The
 test that a build without the feature reads none of these variables is compiled without the
-feature, so CI and the checks of [19](19-stack.md#checks-before-a-change-is-done) run the
+feature (a debug build reads `MOONREEL_FORCE_FALLBACK` alone, a release build nothing), so CI and the checks of [19](19-stack.md#checks-before-a-change-is-done) run the
 host's tests once without `--all-features`.
 
 `node scripts/e2e-pack.mjs <scenario> [folder]` writes such a pack and prints how to start
@@ -378,7 +381,7 @@ Record the result in the release issue.
 
 **Engine and updates**
 
-- [ ] Self-test passes in bridge mode; forced fallback mode (developer switch) also plays
+- [ ] Self-test passes in bridge mode; forced fallback mode (`MOONREEL_FORCE_FALLBACK=1` in a debug build) also plays
 - [ ] A test manifest with a newer pack installs automatically
 - [ ] Escape hatch: dialog texts, fetch, sanity checks, activation, removal
 - [ ] App update from the previous version through the in-app updater (not on `system`

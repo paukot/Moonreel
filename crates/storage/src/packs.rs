@@ -3,7 +3,7 @@
 //! The tables `engine_packs`, `engine_manifest` and `engine_health`
 //! (docs/07-data-and-storage.md).
 
-use sqlx::FromRow;
+use sqlx::{FromRow, SqliteConnection};
 
 use crate::{Database, StorageError};
 
@@ -97,34 +97,22 @@ impl Database {
     /// with other files under the same ID nothing is known.
     pub async fn add_pack(&self, pack: &PackRow) -> Result<(), StorageError> {
         let mut transaction = self.writer()?.begin().await?;
-        sqlx::query(
-            "DELETE FROM engine_packs WHERE id = ?
-               AND (ani_cli_sha256 <> ? OR bridge_sha256 IS NOT ?)",
-        )
-        .bind(&pack.id)
-        .bind(&pack.ani_cli_sha256)
-        .bind(&pack.bridge_sha256)
-        .execute(&mut *transaction)
-        .await?;
-        sqlx::query(
-            "INSERT INTO engine_packs (id, ani_cli_version, ani_cli_sha256, provider,
-               bridge_protocol, bridge_sha256, origin, state, fallback_only, mode_scope,
-               installed_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 'installed', ?, ?, ?)
-             ON CONFLICT (id) DO UPDATE SET origin = excluded.origin",
-        )
-        .bind(&pack.id)
-        .bind(&pack.ani_cli_version)
-        .bind(&pack.ani_cli_sha256)
-        .bind(&pack.provider)
-        .bind(pack.bridge_protocol)
-        .bind(&pack.bridge_sha256)
-        .bind(&pack.origin)
-        .bind(pack.fallback_only)
-        .bind(&pack.mode_scope)
-        .bind(pack.installed_at)
-        .execute(&mut *transaction)
-        .await?;
+        insert_pack(&mut transaction, pack).await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    /// Writes the row that says that the user takes an untested script: with it the engine may run
+    /// it. `after` is the release time of the newest pack the user could have had instead.
+    pub async fn accept_pack(&self, pack: &PackRow, after: i64) -> Result<(), StorageError> {
+        // Together: without its time, no checked pack released later would replace it.
+        let mut transaction = self.writer()?.begin().await?;
+        insert_pack(&mut transaction, pack).await?;
+        sqlx::query("UPDATE engine_packs SET accepted_after = ? WHERE id = ?")
+            .bind(after)
+            .bind(&pack.id)
+            .execute(&mut *transaction)
+            .await?;
         transaction.commit().await?;
         Ok(())
     }
@@ -302,6 +290,18 @@ impl Database {
         Ok(())
     }
 
+    /// The newest row of a pack.
+    pub async fn last_health(&self, pack: &str) -> Result<Option<HealthRow>, StorageError> {
+        Ok(
+            sqlx::query_as(
+                "SELECT * FROM engine_health WHERE pack_id = ? ORDER BY id DESC LIMIT 1",
+            )
+            .bind(pack)
+            .fetch_optional(self.reader())
+            .await?,
+        )
+    }
+
     /// Newest first.
     pub async fn health(&self, limit: u32) -> Result<Vec<HealthRow>, StorageError> {
         Ok(
@@ -311,4 +311,39 @@ impl Database {
                 .await?,
         )
     }
+}
+
+async fn insert_pack(
+    connection: &mut SqliteConnection,
+    pack: &PackRow,
+) -> Result<(), StorageError> {
+    sqlx::query(
+        "DELETE FROM engine_packs WHERE id = ?
+               AND (ani_cli_sha256 <> ? OR bridge_sha256 IS NOT ?)",
+    )
+    .bind(&pack.id)
+    .bind(&pack.ani_cli_sha256)
+    .bind(&pack.bridge_sha256)
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query(
+        "INSERT INTO engine_packs (id, ani_cli_version, ani_cli_sha256, provider,
+               bridge_protocol, bridge_sha256, origin, state, fallback_only, mode_scope,
+               installed_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'installed', ?, ?, ?)
+             ON CONFLICT (id) DO UPDATE SET origin = excluded.origin",
+    )
+    .bind(&pack.id)
+    .bind(&pack.ani_cli_version)
+    .bind(&pack.ani_cli_sha256)
+    .bind(&pack.provider)
+    .bind(pack.bridge_protocol)
+    .bind(&pack.bridge_sha256)
+    .bind(&pack.origin)
+    .bind(pack.fallback_only)
+    .bind(&pack.mode_scope)
+    .bind(pack.installed_at)
+    .execute(&mut *connection)
+    .await?;
+    Ok(())
 }

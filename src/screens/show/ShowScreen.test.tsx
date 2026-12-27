@@ -155,8 +155,8 @@ it('asks for the dub when it is chosen', async () => {
 });
 
 it('says that there is no dub where the source lists none', async () => {
-  const { answers } = scenario(['modes']);
-  installMocks(answers);
+  const { answers, engine } = scenario(['modes']);
+  installMocks(answers, {}, true, engine);
   const user = userEvent.setup();
   openApp('/show/1');
   await rows();
@@ -346,17 +346,22 @@ it('repeats a refresh that failed, past the cache', async () => {
 
 it.each(['succeeds', 'fails'])('keeps a refresh to the version it was started for, when it %s', async (ending) => {
   let settle = () => {};
-  const { answers } = scenario(['modes']);
-  installMocks({
-    ...answers,
-    engine_episodes: ({ mode, refresh }) => {
-      if (!refresh) return mode === 'sub' ? ['1', '2'] : ['1'];
-      return new Promise((resolve, reject) => {
-        settle = () =>
-          ending === 'fails' ? reject({ code: 'engine.network', retryable: true }) : resolve(['1', '2', '3']);
-      });
+  const { answers, engine } = scenario(['modes']);
+  installMocks(
+    {
+      ...answers,
+      engine_episodes: ({ mode, refresh }) => {
+        if (!refresh) return mode === 'sub' ? ['1', '2'] : ['1'];
+        return new Promise((resolve, reject) => {
+          settle = () =>
+            ending === 'fails' ? reject({ code: 'engine.network', retryable: true }) : resolve(['1', '2', '3']);
+        });
+      },
     },
-  });
+    {},
+    true,
+    engine,
+  );
   const user = userEvent.setup();
   openApp('/show/1');
   await rows();
@@ -375,8 +380,13 @@ it.each(['succeeds', 'fails'])('keeps a refresh to the version it was started fo
 
 it.each(['/show/1', '/show/local/7'])('asks the source once for the list at %s', async (path) => {
   const asked = vi.fn(() => episodesFixture);
-  const { answers } = scenario(['modes']);
-  installMocks({ ...answers, engine_episodes: asked, settings_get_all: settings({ 'playback.mode': 'dub' }) });
+  const { answers, engine } = scenario(['modes']);
+  installMocks(
+    { ...answers, engine_episodes: asked, settings_get_all: settings({ 'playback.mode': 'dub' }) },
+    {},
+    true,
+    engine,
+  );
   openApp(path);
 
   await rows();

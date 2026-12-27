@@ -30,6 +30,6 @@ pub use error::EngineError;
 pub use moonreel_common::pack::{ModeScope, PackList, Verdict};
 pub use started_by::StartedBy;
 pub use types::{
-    Engine, EngineHealth, EngineMode, EngineStatus, HealthStep, Operation, Resolved, SearchOpts,
-    Shows, StepOutcome, WantedShow,
+    Engine, EngineHealth, EngineMode, EngineStatus, HealthStep, LastUse, LimitedBy, Operation,
+    Resolved, SearchOpts, Shows, StepOutcome, WantedShow,
 };

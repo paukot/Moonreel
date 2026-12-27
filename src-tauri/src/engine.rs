@@ -85,6 +85,7 @@ pub async fn start(
         bundled: packs.bundled,
         listed: packs.listed,
         shows,
+        force_fallback: overrides.force_fallback,
     })
     .await;
     Ok((Arc::new(engine), discovery))

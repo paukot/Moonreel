@@ -31,4 +31,6 @@ export const backendsQuery = queryOptions({
 export const useBackends = () => useQuery(backendsQuery);
 
 /** Kept current by `moonreel://engine/status`. */
-export const useEngineStatus = () => useQuery({ queryKey: ['engine_status'], queryFn: commands.engine_status });
+export const engineStatusQuery = queryOptions({ queryKey: ['engine_status'], queryFn: commands.engine_status });
+
+export const useEngineStatus = () => useQuery(engineStatusQuery);

@@ -35,5 +35,10 @@
   "common.check_match": "Mark on a show whose entry was guessed from its title.",
   "common.list_status.planning": "A list of shows meant to be watched later.",
   "home.airs": "{{when}} is a relative time, such as \"in 2 days\".",
-  "home.minutes_left_one": "Under a poster. {{count}} is what is left of the episode, in minutes."
+  "home.minutes_left_one": "Under a poster. {{count}} is what is left of the episode, in minutes.",
+  "engine.status.last_failed": "{{when}} is a phrase such as \"3 days ago\", {{reason}} the heading of an error message, such as \"No connection\".",
+  "engine.untested.stopped": "{{step}} is one of engine.steps, {{reason}} the heading of an error message.",
+  "engine.packs.use_name": "Read by screen readers. {{pack}} is the name of a package, such as 5.2.4-a-1. The same for the other names of packages.",
+  "engine.untested.explain": "The words in <strong> are bold. The name ani-cli and the command stay as they are.",
+  "notices.untested.chip": "In the top bar while an unchecked engine is in use. Keep it short."
 }

@@ -11,7 +11,7 @@ import { installMocks, type Answers } from '../api/mocks';
 import { recentSearchesFixture } from '../api/mocks/library';
 import { playingFixture } from '../api/mocks/player';
 import { catalogFixture, continueFixture, homeShowFixture, listingsFixture } from '../api/mocks/catalog';
-import { episodesFixture, searchFixture } from '../api/mocks/engine';
+import { enginePacksFixture, engineStatusFixture, episodesFixture, searchFixture } from '../api/mocks/engine';
 import { settingsFixture } from '../api/mocks/settings';
 import { backendsFixture } from '../api/mocks/player';
 import languages from '../locales/languages.json';
@@ -44,6 +44,7 @@ const SCREENS = [
   ['/settings/players', 'Settings'],
   ['/settings/downloads', 'Settings'],
   ['/settings/library', 'Settings'],
+  ['/settings/engine', 'Settings'],
   ['/settings/privacy', 'Settings'],
   ['/setup', 'Setup'],
   ['/watch', 'Player'],
@@ -114,6 +115,9 @@ const DATA = new Set([
   ...continueFixture().map((card) => card.show.title),
   // What the mock's lists and history are of.
   ...[31, 32, 33, 34].map((id) => homeShowFixture(id).title),
+  // The engine: its versions and the programs it uses.
+  ...enginePacksFixture.packs.flatMap((pack) => [pack.id, pack.ani_cli_version]),
+  `${engineStatusFixture.shell} · ${engineStatusFixture.curl}`,
   // Where the downloads of the mock are.
   settingsFixture['downloads.folder'],
   ...[listingsFixture().season, listingsFixture().trending].flatMap((list) =>
@@ -184,6 +188,7 @@ it.each(SCREENS)('draws every text at %s from the locale files', async (path) =>
   // The episodes arrive after the title.
   if (path.startsWith('/show')) await screen.findAllByText(/^\[É.*2\.5/);
   if (path !== '/setup' && path !== '/watch') await screen.findByRole('alert');
+  if (path === '/settings/engine') await screen.findByText(enginePacksFixture.packs[1].id);
   expect(untranslated()).toEqual([]);
 });
 
@@ -280,7 +285,12 @@ it('shows the window once, with the theme and motion of the settings in place', 
 });
 
 // The host keeps what it has to tell until then, and tells it once.
-it('shows the window only once it hears the toasts of the host', async () => {
+it.each([
+  'moonreel://notify/toast',
+  'moonreel://updates/available',
+  'moonreel://updates/messages',
+  'moonreel://engine/health-banner',
+])('shows the window only once it hears %s', async (event) => {
   const shown = vi.fn(() => null);
   installMocks({ app_show_window: shown, settings_get_all: () => ({ ...settingsFixture, 'ui.reduce_motion': 'on' }) });
   type Invoke = (command: string, args: { event?: string }, options: unknown) => Promise<unknown>;
@@ -289,7 +299,7 @@ it('shows the window only once it hears the toasts of the host', async () => {
   let listen = () => {};
   const held = new Promise<void>((resolve) => (listen = resolve));
   host.invoke = async (command, args, options) => {
-    if (command === 'plugin:event|listen' && args.event === 'moonreel://notify/toast') await held;
+    if (command === 'plugin:event|listen' && args.event === event) await held;
     return answer(command, args, options);
   };
   openApp();

@@ -2,14 +2,12 @@
 // The days the history is grouped by: those of the computer's time zone, so that a day is
 // as long as the clock makes it.
 import { useEffect, useState } from 'react';
+import { LOOK_AGAIN_MS } from '../../features/time';
 
 /** The same for two moments of one day. */
 export const dayOf = (moment: Date) => `${moment.getFullYear()}-${moment.getMonth()}-${moment.getDate()}`;
 
 export const dayBefore = (moment: Date) => new Date(moment.getFullYear(), moment.getMonth(), moment.getDate() - 1);
-
-// How long one timer waits at most: it does not count the time the computer slept.
-const LOOK_AGAIN_MS = 60_000;
 
 /** The current moment, told anew once the day is over. */
 export function useToday(): Date {
