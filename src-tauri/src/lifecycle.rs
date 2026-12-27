@@ -85,6 +85,12 @@ fn take(app: &AppHandle, state: &AppState, step: Step) {
             }
             let _ = app.emit(CLOSE_REQUESTED_EVENT, request);
         }
+        Step::Raise => {
+            if let Some(window) = window {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }
         Step::Hide => {
             tracing::info!("the window is closed, and Moonreel goes on");
             if let Some(window) = window {

@@ -58,6 +58,8 @@ pub enum Input {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step {
     Page(CloseRequest),
+    /// Brings the window up, out of the task bar too.
+    Raise,
     Hide,
     /// Stops the downloads without pausing them, until [`Step::Release`].
     Hold,
@@ -209,7 +211,7 @@ impl Background {
             CloseAction::Ask => {
                 self.asking = true;
                 let with_player = self.player;
-                vec![Step::Page(CloseRequest::Ask { with_player })]
+                vec![Step::Raise, Step::Page(CloseRequest::Ask { with_player })]
             }
             CloseAction::Continue if has_tray || self.player => {
                 self.hidden = true;
