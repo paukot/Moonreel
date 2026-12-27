@@ -114,6 +114,7 @@ it('says of an engine that was withdrawn what can help, until there is one', asy
   const user = await open(['engine-withdrawn']);
   await user.click(button('Repair'));
   await screen.findByText(/this version was withdrawn/);
+  expect(screen.queryByText('Up to date')).toBeNull();
 
   await act(() => emit('moonreel://engine/status', engineStatusFixture));
 

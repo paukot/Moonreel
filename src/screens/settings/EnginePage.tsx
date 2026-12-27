@@ -286,8 +286,15 @@ function Updates({ packs }: { packs: EnginePacks }) {
 
   const newer = newerPack(packs);
   const pinned = packs.packs.find((pack) => pack.pinned);
+  // Not of an engine that may not run.
   const isCurrent =
-    packs.can_check && !newer && !packs.needs_app && !pinned && !packs.check_error && packs.checked_at !== null;
+    packs.packs.some((pack) => pack.active) &&
+    packs.can_check &&
+    !newer &&
+    !packs.needs_app &&
+    !pinned &&
+    !packs.check_error &&
+    packs.checked_at !== null;
   const update = newer && !pinned && offerOf(newer);
 
   return (
