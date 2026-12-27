@@ -310,11 +310,14 @@ async fn a_session_outlives_the_window_with_a_player_of_its_own() {
     stage.player.play(request("1"));
     stage.settle().await;
     assert!(!stage.now().outlives_the_window());
+    assert!(stage.now().ends_with_the_app(), "it is being opened");
 
     stage.engine().hangs.send_replace(false);
     stage.settle().await;
+    assert_eq!(stage.state(), PlayerState::Loading);
+    assert!(stage.now().ends_with_the_app());
     stage.loaded().await;
-    assert!(stage.now().outlives_the_window());
+    assert!(stage.now().outlives_the_window() && stage.now().ends_with_the_app());
 
     // Between two episodes too.
     stage.engine().hangs.send_replace(true);
@@ -327,7 +330,7 @@ async fn a_session_outlives_the_window_with_a_player_of_its_own() {
     stage.event(PortEvent::ControlLost).await;
     assert!(stage.now().outlives_the_window());
     stage.command(PlayerCommand::Stop).await;
-    assert!(!stage.now().outlives_the_window());
+    assert!(!stage.now().outlives_the_window() && !stage.now().ends_with_the_app());
 }
 
 #[tokio::test(start_paused = true)]

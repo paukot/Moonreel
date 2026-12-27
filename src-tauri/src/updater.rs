@@ -8,6 +8,7 @@ use std::sync::Arc;
 use moonreel_common::error::CommandError;
 use moonreel_common::http::HttpClient;
 use moonreel_common::time::unix_now;
+use moonreel_player::PlayerSnapshot;
 use moonreel_storage::settings::SettingsStore;
 use moonreel_updates::{AppPlaces, AppUpdateState, AppUpdates, AppUpdatesParts, RunningImage};
 use tauri::{AppHandle, Emitter};
@@ -93,9 +94,13 @@ impl Busy {
                 Ok(downloads) => downloads.list().await?.queue.active,
                 Err(_) => 0,
             },
-            plays: state
-                .player()
-                .is_ok_and(|player| lifecycle::goes_on(&player.snapshots().borrow())),
+            plays: state.player().is_ok_and(|player| {
+                let session = player.snapshots();
+                let session = session.borrow();
+                session
+                    .as_ref()
+                    .is_some_and(PlayerSnapshot::ends_with_the_app)
+            }),
         })
     }
 

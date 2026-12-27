@@ -43,7 +43,7 @@ fn asks(stage: &Stage) -> bool {
 async fn nothing_is_offered_for_a_player_that_cannot_be_controlled() {
     let stage = launched().await;
     assert_eq!(stage.now().capabilities, Capabilities::default());
-    assert!(!stage.now().outlives_the_window());
+    assert!(!stage.now().outlives_the_window() && !stage.now().ends_with_the_app());
     assert_eq!(stage.shown(), None);
     assert_eq!(stage.asked(), NOTHING);
 
