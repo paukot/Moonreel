@@ -555,8 +555,8 @@ export const scenarios = {
       },
     },
   },
-  'close-question': { answers: closes({ kind: 'ask', with_player: false }) },
-  'close-question-player': { answers: closes({ kind: 'ask', with_player: true }) },
+  'close-question': { answers: closes({ kind: 'ask', with_player: false, has_tray: true }) },
+  'close-question-player': { answers: closes({ kind: 'ask', with_player: true, has_tray: true }) },
   'close-no-tray': { answers: closes({ kind: 'no_tray' }) },
   quality: {
     answers: { settings_get_all: () => ({ ...settingsFixture, 'playback.quality': '1080' }) },

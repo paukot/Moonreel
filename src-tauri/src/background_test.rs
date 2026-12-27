@@ -69,8 +69,12 @@ fn answer(background: &mut Background, choice: CloseChoice, has_tray: bool) -> V
 }
 
 /// The window is brought up first: a question on a minimised one is not seen.
-fn ask(with_player: bool) -> [Step; 2] {
-    [Step::Raise, Step::Page(CloseRequest::Ask { with_player })]
+fn ask(with_player: bool, has_tray: bool) -> [Step; 2] {
+    let question = CloseRequest::Ask {
+        with_player,
+        has_tray,
+    };
+    [Step::Raise, Step::Page(question)]
 }
 
 /// The close table of docs/02.
@@ -82,8 +86,8 @@ fn closing_the_window() {
         (false, false, Ask, true, &[Step::Exit][..]),
         (false, false, Continue, true, &[Step::Exit]),
         (false, true, Pause, true, &[Step::Hide]),
-        (true, false, Ask, true, &ask(false)),
-        (true, true, Ask, false, &ask(true)),
+        (true, false, Ask, true, &ask(false, true)),
+        (true, true, Ask, false, &ask(true, false)),
         (true, false, Continue, true, &[Step::Hide]),
         (true, false, Continue, false, std::slice::from_ref(&no_tray)),
         (true, true, Continue, true, &[Step::Hide]),
@@ -131,7 +135,7 @@ fn the_answers_to_the_question() {
     let mut background = with(true, false);
     close(&mut background, Ask, true);
     answer(&mut background, CloseChoice::Cancel, true);
-    assert_eq!(close(&mut background, Ask, true), ask(false));
+    assert_eq!(close(&mut background, Ask, true), ask(false, true));
     assert_eq!(answer(&mut with(true, false), CloseChoice::Pause, true), []);
 }
 
@@ -334,5 +338,5 @@ fn a_question_goes_with_the_page_that_showed_it() {
     let mut background = with(true, false);
     close(&mut background, Ask, true);
     assert_eq!(background.step(Input::PageGone), []);
-    assert_eq!(close(&mut background, Ask, true), ask(false));
+    assert_eq!(close(&mut background, Ask, true), ask(false, true));
 }

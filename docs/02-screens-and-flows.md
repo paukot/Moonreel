@@ -724,7 +724,7 @@ Navigation rules and the full mapping: [14](14-i18n-and-accessibility.md#spatial
 
   | `downloads.on_close` | No controlled player | With a controlled player |
   |---|---|---|
-  | `ask` | A question: keep downloading, pause and quit, or cancel. "Do not ask again" stores the answer | The same, with "Pause downloads": the player stays |
+  | `ask` | A question: keep downloading, pause and quit, or cancel. "Do not ask again" stores the answer. It says where Moonreel goes on: in the tray, or in a minimised window where there is none | The same, with "Pause downloads": the player stays |
   | `continue` | The window hides and Moonreel goes on in the system tray. Where there is none, the window is minimised, and a toast says why | The window hides |
   | `pause` | Moonreel quits, and the jobs are queued for the next start | The window hides, and the downloads wait until it is there again |
 

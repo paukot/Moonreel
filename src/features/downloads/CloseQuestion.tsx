@@ -18,6 +18,7 @@ import { downloadsQuery } from './queries';
 
 interface Asked {
   withPlayer: boolean;
+  hasTray: boolean;
   open: boolean;
   remember: boolean;
 }
@@ -34,8 +35,9 @@ export function CloseQuestion() {
     const listening = onHostEvent('moonreel://app/close-requested', (request) => {
       if (request.kind === 'no_tray') setNoTray((count) => count + 1);
       else if (request.kind === 'withdrawn') setAsked((before) => before && { ...before, open: false });
-      else if (request.kind === 'reword') setAsked((before) => before && { ...before, withPlayer: request.with_player });
-      else setAsked({ withPlayer: request.with_player, open: true, remember: false });
+      else if (request.kind === 'reword')
+        setAsked((before) => before && { ...before, withPlayer: request.with_player });
+      else setAsked({ withPlayer: request.with_player, hasTray: request.has_tray, open: true, remember: false });
     });
     listening.catch((error: unknown) =>
       commands.app_log('warn', `close requests not heard: ${String(error)}`).catch(() => undefined),
@@ -54,6 +56,7 @@ export function CloseQuestion() {
   if (asked?.open && !goesOn) setAsked({ ...asked, open: false });
 
   if (!asked) return null;
+  const keeping = asked.hasTray ? 'close.hint' : 'close.hint_no_tray';
 
   const answer = async (choice: CloseChoice) => {
     setAsked({ ...asked, open: false });
@@ -89,7 +92,7 @@ export function CloseQuestion() {
       }
     >
       {left !== undefined && <p>{t('close.body', { count: left })}</p>}
-      <p className="mt-2 text-text-secondary">{t(asked.withPlayer ? 'close.player_hint' : 'close.hint')}</p>
+      <p className="mt-2 text-text-secondary">{t(asked.withPlayer ? 'close.player_hint' : keeping)}</p>
       <div className="mt-3">
         <Checkbox
           label={t('close.remember')}

@@ -106,6 +106,7 @@
     "body_one": "{{count, number}} download is not finished.",
     "body_other": "{{count, number}} downloads are not finished.",
     "hint": "To keep downloading, Moonreel goes on in the system tray.",
+    "hint_no_tray": "To keep downloading, Moonreel stays open and minimised.",
     "player_hint": "The player stays open either way. Paused downloads go on when you open Moonreel again.",
     "keep": "Keep downloading",
     "pause": "Pause and quit",

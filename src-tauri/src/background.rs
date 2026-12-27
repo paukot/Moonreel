@@ -25,7 +25,7 @@ pub enum CloseChoice {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum CloseRequest {
     /// It asks what is to become of the downloads.
-    Ask { with_player: bool },
+    Ask { with_player: bool, has_tray: bool },
     /// The open question is about something else now. It asks nothing anew.
     Reword { with_player: bool },
     /// It has decided without an answer: the question is over.
@@ -225,7 +225,11 @@ impl Background {
             CloseAction::Ask => {
                 self.asking = true;
                 let with_player = self.player;
-                vec![Step::Raise, Step::Page(CloseRequest::Ask { with_player })]
+                let question = CloseRequest::Ask {
+                    with_player,
+                    has_tray,
+                };
+                vec![Step::Raise, Step::Page(question)]
             }
             CloseAction::Continue if has_tray || self.player => {
                 self.hidden = true;

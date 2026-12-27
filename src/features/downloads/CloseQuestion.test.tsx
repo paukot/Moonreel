@@ -15,7 +15,7 @@ afterEach(clearMocks);
 const NAME = 'Downloads are still running';
 
 /** The app with three downloads to go, asked to close. */
-async function closeWindow(request: CloseRequest = { kind: 'ask', with_player: false }) {
+async function closeWindow(request: CloseRequest = { kind: 'ask', with_player: false, has_tray: true }) {
   const host = downloadsMock([downloadFixture(1, { state: 'downloading' }), downloadFixture(2), downloadFixture(3)]);
   const calls: unknown[][] = [];
   const answer = vi.fn(({ choice }) => {
@@ -68,7 +68,7 @@ it('keeps the choice for the next time, before it answers', async () => {
 });
 
 it('says that a player stays, and takes Escape for Cancel without keeping anything', async () => {
-  const { user, calls } = await closeWindow({ kind: 'ask', with_player: true });
+  const { user, calls } = await closeWindow({ kind: 'ask', with_player: true, has_tray: true });
 
   const asked = await dialog();
   expect(within(asked).getByRole('button', { name: 'Pause downloads' })).toBeTruthy();
@@ -91,7 +91,7 @@ it('takes the question back when nothing is left to download', async () => {
 });
 
 it('takes the question back when the host has decided without an answer', async () => {
-  const { calls } = await closeWindow({ kind: 'ask', with_player: true });
+  const { calls } = await closeWindow({ kind: 'ask', with_player: true, has_tray: true });
   await dialog();
 
   await act(() => emit('moonreel://app/close-requested', { kind: 'withdrawn' }));
@@ -101,7 +101,7 @@ it('takes the question back when the host has decided without an answer', async 
 });
 
 it('words the question by whether a player is still there, and keeps the tick', async () => {
-  const { user, calls } = await closeWindow({ kind: 'ask', with_player: true });
+  const { user, calls } = await closeWindow({ kind: 'ask', with_player: true, has_tray: true });
   await user.click(within(await dialog()).getByRole('checkbox', { name: 'Do not ask again' }));
 
   await act(() => emit('moonreel://app/close-requested', { kind: 'reword', with_player: false }));
@@ -116,13 +116,21 @@ it('words the question by whether a player is still there, and keeps the tick', 
 });
 
 it('opens no question again for new words that come after the answer', async () => {
-  const { user } = await closeWindow({ kind: 'ask', with_player: true });
+  const { user } = await closeWindow({ kind: 'ask', with_player: true, has_tray: true });
   await press(user, 'Cancel');
   await gone();
 
   await act(() => emit('moonreel://app/close-requested', { kind: 'reword', with_player: false }));
 
   expect(screen.queryByRole('dialog', { name: NAME })).toBeNull();
+});
+
+it('promises no system tray where there is none', async () => {
+  await closeWindow({ kind: 'ask', with_player: false, has_tray: false });
+
+  const asked = await dialog();
+  expect(asked.textContent).toContain('Moonreel stays open and minimised');
+  expect(asked.textContent).not.toContain('system tray');
 });
 
 it('says why the window stays where there is no tray', async () => {
