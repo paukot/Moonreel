@@ -68,7 +68,7 @@ Development packages:
 | `@tauri-apps/cli` | `^2.13` | `tauri dev`, `tauri build` | Fixed | |
 | `@google/design.md` | `~0.5.0` | `design:lint` | Default | Alpha, so held to its minor version. It lints only; the theme export is the project's own script ([18](18-design-workflow.md#from-designmd-to-code)). Its package states no licence ([13](13-legal-and-distribution.md#licence-exceptions)) |
 | `yaml` | `^2.9` | Reads the front matter of `DESIGN.md` in the design scripts | Default | ISC, no dependencies |
-| `webdriverio` (with the `tauri-driver` crate, 2.2) | `^10.2` | End-to-end runs on a built app | Default | Only if spike S23 passes ([15](15-testing.md)). It needs Node 24.22.1 or newer |
+| `webdriverio` (with the `tauri-driver` crate, 2.2) | `^10.2` | End-to-end runs on a built app | Default | Only if spike S23 passes ([15](15-testing.md)). On Linux it may not be needed: `WebKitWebDriver`, the program behind `tauri-driver`, has driven the built app directly, with `fetch` as the client. It needs Node 24.22.1 or newer |
 
 Deliberately absent: a component workshop (Storybook, Ladle), because the gallery is a
 route in the app ([15](15-testing.md)); an animation library; a form library; a date

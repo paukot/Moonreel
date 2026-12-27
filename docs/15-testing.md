@@ -269,6 +269,15 @@ intro from 0:10 to 0:40 in every episode.
 `renamed-function` fails the bridge's self-test and can search in fallback mode. Any other
 folder of `engine/fixtures/fake-ani-cli/` gives a pack with that script.
 
+`node scripts/e2e-update.mjs <old program> <new program> <folder>` lets a built app update itself, on
+Linux and off the screen: its head has the two build commands. With a key pair, lists and a server of
+its own it checks that a file with another key, an old genuine version under a new number and a file
+at a foreign address are refused; that the new version takes the old one's place, starts once and goes on
+with a download; and that "Restore backup" starts the app again. The programs are plain ones with the
+mark of an AppImage, so the mount of a real one and its environment are only tried with packages.
+`scripts/e2e-driver.mjs`, which it uses, knows nothing of updates: it starts an app in a window system
+of its own without a network, and presses and reads through `WebKitWebDriver`.
+
 
 | Flow | Asserts |
 |---|---|
@@ -326,8 +335,8 @@ Public GitHub Actions, on every push to `dev` or `main` and on pull requests:
 A tag starts another workflow, which builds the packages, signs the AppImage for the updater and makes a
 draft release ([12](12-updates.md#releasing-the-app)). It cannot be tried without a tag.
 
-No job has network access to anything but package registries, GitHub and, for the build image, Debian
-and Docker Hub; none holds the manifest key.
+No job has network access to anything but package registries, GitHub and, for the build image, what
+`packaging/Containerfile` names; none holds the manifest key.
 
 ## Performance checks
 
