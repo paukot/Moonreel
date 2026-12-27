@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use moonreel_common::error::{CommandError, ErrorParam};
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref, StreamLink};
+use moonreel_common::redact::mark_show;
 use moonreel_common::time::unix_now;
 use moonreel_common::toast::{Toast, ToastLevel};
 use moonreel_engine::{Engine, EngineError, Resolved, StartedBy, WantedShow, link_choice};
@@ -848,7 +849,14 @@ impl Stage {
         self.finish(None).await;
         let settings = self.parts.store.settings();
         tracing::info!(session = id, "a playback session starts");
-        tracing::debug!(show = ?request.show, episode = %request.episode.0, "to play");
+        tracing::debug!(
+            show = %request
+                .show
+                .anilist_id()
+                .map_or_else(|| format!("{:?}", request.show), mark_show),
+            episode = %request.episode.0,
+            "to play"
+        );
         self.session = Some(Session::new(id, request, &settings));
         self.resolve(StartedBy::User);
     }

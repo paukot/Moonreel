@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber};
+use moonreel_common::redact::mark_show;
 use serde::Serialize;
 use sqlx::SqliteConnection;
 use tokio::sync::Mutex;
@@ -189,7 +190,7 @@ impl AnicliHistory {
         }
         let Some(title) = title.filter(|title| !title.is_empty()) else {
             tracing::warn!(
-                anilist_id = id.0,
+                anilist_id = %mark_show(id),
                 "no title to write into ani-cli's history"
             );
             return Ok(());

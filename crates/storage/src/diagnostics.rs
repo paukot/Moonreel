@@ -27,6 +27,7 @@ const TITLES: &str = "
     UNION SELECT json_extract(j.value, '$.anilist_id'), json_extract(j.value, '$.title_english')
         FROM shows s, json_each(s.relations) j
     UNION SELECT anilist_id, source_title FROM source_refs
+    UNION SELECT anilist_id, token FROM source_refs
     UNION SELECT NULL, source_title FROM unmatched_shows
     UNION SELECT anilist_id, title FROM downloads
     UNION SELECT anilist_id, title FROM download_files";

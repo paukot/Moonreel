@@ -2,7 +2,8 @@
 
 use std::path::Path;
 
-use moonreel_common::redact::{Redactor, mark_query, mark_title};
+use moonreel_common::ids::AnilistId;
+use moonreel_common::redact::{Redactor, mark_query, mark_show, mark_title};
 use moonreel_common::scrub::Scrub;
 
 fn scrub(titles_stay: bool) -> Scrub {
@@ -135,9 +136,9 @@ fn secrets_go_wherever_they_stand() {
 fn known_searches_and_titles_go() {
     let mut scrub = scrub(false);
     scrub.query("one piece");
-    scrub.title("Frieren: Beyond Journey's End", "[anilist:154587]");
-    scrub.title("86", "[anilist:116589]");
-    scrub.title("Say \"Hi\"", "<title>");
+    scrub.title("Frieren: Beyond Journey's End", Some(AnilistId(154_587)));
+    scrub.title("86", Some(AnilistId(116_589)));
+    scrub.title("Say \"Hi\"", None);
     table(
         &scrub,
         &[
@@ -148,12 +149,44 @@ fn known_searches_and_titles_go() {
             ("the money, someone pieced", "the money, someone pieced"),
             (
                 "no file for frieren: beyond journey's end - 01",
-                "no file for [anilist:154587] - 01",
+                "no file for <show 1> - 01",
             ),
             // Too short to take out of a sentence.
             ("exit 86", "exit 86"),
             ("title=\"Say \\\"Hi\\\"\"", "title=\"<title>\""),
         ],
+    );
+}
+
+#[test]
+fn a_show_is_a_number_of_the_export_and_never_its_id() {
+    let line = |id, title| {
+        format!(
+            "show={} title={}",
+            mark_show(AnilistId(id)),
+            mark_title(title)
+        )
+    };
+    let mut removed = scrub(false);
+    removed.title("Frieren", Some(AnilistId(154_587)));
+    removed.title("Mob Psycho 100", Some(AnilistId(21507)));
+
+    // The same show has the same number, however a line names it.
+    assert_eq!(
+        removed.text(&line(154_587, "frieren")),
+        "show=<show 1> title=<show 1>"
+    );
+    assert_eq!(
+        removed.text(&line(21507, "Nobody")),
+        "show=<show 2> title=<title>"
+    );
+    assert_eq!(
+        removed.text("Frieren and Mob Psycho 100"),
+        "<show 1> and <show 2>"
+    );
+    assert_eq!(
+        scrub(true).text(&line(154_587, "Frieren")),
+        "show=154587 title=Frieren"
     );
 }
 

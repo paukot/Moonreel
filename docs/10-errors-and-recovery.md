@@ -265,11 +265,12 @@ file is meant to be attached to a public report, so nothing in it may be private
 | `logs/` | The two newest log files, at most the last 2 MB of each |
 
 Each file is written from a struct with named fields, so a field added elsewhere does not
-reach it by itself. Without a usable database the bundle still has the summary and the
+reach it by itself. Without a usable database `settings.json` holds the defaults, which are in
+force then. The bundle still has the summary and the
 logs; what could not be read says `{"unavailable": "<code>"}`.
 
-Every log line loses, in this order: the queries and, with the box ticked, the titles that
-a line at `debug` marks; the server, user and password of a proxy from the settings or the
+Every log line loses, in this order: the queries and, with the box ticked, the titles and
+show IDs that a line marks; the server, user and password of a proxy from the settings or the
 environment, and what follows `Bearer`, `token=`, `sig=` and the like; the rest of every
 URL and the home folder; the name of every server but Moonreel's own and this machine;
 every path outside the system's program folders and Moonreel's own; every stored search
@@ -277,8 +278,10 @@ and, with the box ticked, every stored title and source ID of a show in the data
 
 Before saving, the dialog shows the file list and says: "This file contains no passwords
 or sign-in tokens. It may contain show titles from the log. Look through it before
-sharing." A checkbox "Remove show titles", ticked to begin with, replaces titles with
-their AniList IDs or with `<title>`.
+sharing." A checkbox "Remove show titles", ticked to begin with, replaces the titles and IDs
+of a show with `<show 1>`, `<show 2>` and so on, numbered anew in every export, so that one
+can still see which lines are about the same show and not which show it is. A title of no
+known show becomes `<title>`.
 
 ## Reporting a problem
 

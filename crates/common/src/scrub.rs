@@ -5,9 +5,11 @@
 //! through [`crate::redact`] already; this cuts what only its owner may see.
 
 use std::collections::{BTreeSet, HashMap};
+use std::sync::{Mutex, PoisonError};
 
 use crate::http::{ALLOWED_HOSTS, BROWSER_HOSTS};
-use crate::redact::{Redactor, take_out_marks};
+use crate::ids::AnilistId;
+use crate::redact::{Marked, Redactor, take_out_marks};
 
 /// What follows one of these is a secret, wherever it stands.
 const BEFORE_A_SECRET: [&str; 6] = [
@@ -62,11 +64,15 @@ pub struct Scrub {
     folders: Vec<String>,
     titles_stay: bool,
     known: Known,
+    /// The known titles of shows that have an ID, in small letters.
+    titles: HashMap<String, AnilistId>,
+    /// The shows in the order this export has met them, which numbers them.
+    shows: Mutex<Vec<AnilistId>>,
 }
 
 impl Scrub {
-    /// `redactor` shortens addresses and the home folder. With `titles_stay` a show title that a
-    /// line at `debug` holds is left in place.
+    /// `redactor` shortens addresses and the home folder. With `titles_stay` a show title and ID
+    /// that a line holds are left in place.
     pub fn new(redactor: Redactor, titles_stay: bool) -> Self {
         Self {
             redactor,
@@ -119,27 +125,42 @@ impl Scrub {
     /// A search, which never stays.
     pub fn query(&mut self, query: &str) {
         let query = query.trim();
-        self.known.add(query, "<query>", 2);
+        self.known.add(query, Instead::Query, 2);
         if query.contains(' ') {
             for space in ["+", "%20"] {
-                self.known.add(&query.replace(' ', space), "<query>", 2);
+                self.known
+                    .add(&query.replace(' ', space), Instead::Query, 2);
             }
         }
     }
 
-    /// A show title and what takes its place. Call it only when titles are to go.
-    pub fn title(&mut self, title: &str, instead: &str) {
+    /// A show title, of the show with this ID if it is known which. Call it only when titles
+    /// are to go.
+    pub fn title(&mut self, title: &str, show: Option<AnilistId>) {
         let title = title.trim();
-        // A shorter one would take ordinary words with it.
-        self.known.add(title, instead, 4);
+        let instead = show.map_or(Instead::Title, Instead::Show);
         let escaped = title.escape_debug().to_string();
-        if escaped != title {
-            self.known.add(&escaped, instead, 4);
+        for form in [title, &escaped] {
+            // A shorter one would take ordinary words with it.
+            self.known.add(form, instead, 4);
+            if let Some(show) = show {
+                self.titles.insert(form.to_lowercase(), show);
+            }
         }
     }
 
     pub fn text(&self, text: &str) -> String {
-        let mut text = take_out_marks(text, self.titles_stay);
+        let marked = |found: Marked| match found {
+            Marked::Title(title) => self
+                .titles
+                .get(&title.trim().to_lowercase())
+                .map_or_else(|| "<title>".into(), |show| self.number(*show)),
+            Marked::Show(id) => id
+                .parse()
+                .map_or_else(|_| "<show>".into(), |id| self.number(AnilistId(id))),
+        };
+        let marked = (!self.titles_stay).then_some(&marked as &dyn Fn(Marked) -> String);
+        let mut text = take_out_marks(text, marked);
         for secret in &self.secrets {
             if text.contains(secret) {
                 text = text.replace(secret, "<secret>");
@@ -151,7 +172,24 @@ impl Scrub {
         let text = self.redactor.redact(&text);
         let text = hide_hosts(&text);
         let text = self.hide_paths(&text);
-        self.known.replace(&text)
+        self.known.replace(&text, &|instead| match instead {
+            Instead::Query => "<query>".into(),
+            Instead::Title => "<title>".into(),
+            Instead::Show(show) => self.number(show),
+        })
+    }
+
+    /// The same for one show all through an export, and nothing that says which it is.
+    fn number(&self, show: AnilistId) -> String {
+        let mut shows = self.shows.lock().unwrap_or_else(PoisonError::into_inner);
+        let at = shows
+            .iter()
+            .position(|met| *met == show)
+            .unwrap_or_else(|| {
+                shows.push(show);
+                shows.len() - 1
+            });
+        format!("<show {}>", at + 1)
     }
 
     fn hide_paths(&self, text: &str) -> String {
@@ -365,6 +403,14 @@ fn is_address(name: &str) -> bool {
     name.parse::<std::net::Ipv4Addr>().is_ok()
 }
 
+/// What takes the place of words that are known to be private.
+#[derive(Debug, Clone, Copy)]
+enum Instead {
+    Query,
+    Title,
+    Show(AnilistId),
+}
+
 /// Words that are known to be private, found by their first word so that thousands of titles
 /// cost no more than one.
 #[derive(Debug, Default)]
@@ -377,11 +423,11 @@ struct Words {
     /// Where the first word starts in them.
     offset: usize,
     text: String,
-    instead: String,
+    instead: Instead,
 }
 
 impl Known {
-    fn add(&mut self, text: &str, instead: &str, shortest: usize) {
+    fn add(&mut self, text: &str, instead: Instead, shortest: usize) {
         if text.chars().count() < shortest {
             return;
         }
@@ -396,14 +442,14 @@ impl Known {
         entries.push(Words {
             offset,
             text: text.to_owned(),
-            instead: instead.to_owned(),
+            instead,
         });
         // The longest first: "Show 2" before "Show".
         entries.sort_by_key(|words| std::cmp::Reverse(words.text.len()));
     }
 
     /// A capital is not another word, as far as ASCII goes.
-    fn replace(&self, text: &str) -> String {
+    fn replace(&self, text: &str, with: &dyn Fn(Instead) -> String) -> String {
         if self.by_word.is_empty() {
             return text.to_owned();
         }
@@ -429,11 +475,11 @@ impl Known {
                 (begin >= copied
                     && there.eq_ignore_ascii_case(&words.text)
                     && stands_alone(text, begin, end))
-                .then_some((begin, end, &words.instead))
+                .then_some((begin, end, words.instead))
             });
             if let Some((begin, end, instead)) = found {
                 out.push_str(&text[copied..begin]);
-                out.push_str(instead);
+                out.push_str(&with(instead));
                 copied = end;
             }
         }

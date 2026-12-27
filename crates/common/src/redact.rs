@@ -2,13 +2,16 @@
 
 //! Removes from a log line what must never be written down (docs/10-errors-and-recovery.md,
 //! Logs): the rest of a URL after its first path segment, credentials in a URL, and the
-//! home folder. At `debug` a search and a show title are written, marked, so that a log that
-//! is passed on can lose them again.
+//! home folder. At `debug` a search and a show title are written, and the ID of a show also
+//! above it, marked, so that a log that is passed on can lose them again.
 
 use std::path::Path;
 
+use crate::ids::AnilistId;
+
 const QUERY_MARK: &str = "⟨query:";
 const TITLE_MARK: &str = "⟨title:";
+const SHOW_MARK: &str = "⟨show:";
 const MARK_END: char = '⟩';
 
 /// A search as a log line at `debug` holds it.
@@ -21,6 +24,11 @@ pub fn mark_title(value: &str) -> String {
     marked(TITLE_MARK, value)
 }
 
+/// The ID of a show as a log line holds it: it says which one as well as the title does.
+pub fn mark_show(id: AnilistId) -> String {
+    marked(SHOW_MARK, &id.0.to_string())
+}
+
 /// The value loses the characters of the marks, so that it cannot end its own.
 fn marked(mark: &str, value: &str) -> String {
     let value: String = value
@@ -30,27 +38,39 @@ fn marked(mark: &str, value: &str) -> String {
     format!("{mark}{value}{MARK_END}")
 }
 
-/// Takes the marks of a line at `debug` out: a search goes, and a title goes unless it is to
-/// stay. A mark that a cut line left open takes the rest of its line.
-pub fn take_out_marks(text: &str, titles_stay: bool) -> String {
+/// A marked value of a line that may stay, and what it is.
+#[derive(Debug, Clone, Copy)]
+pub enum Marked<'a> {
+    Title(&'a str),
+    /// The AniList ID of a show.
+    Show(&'a str),
+}
+
+/// Takes the marks of a line out. A search always goes. A title and a show stay as they are
+/// without `instead`, and become what it says with it. A mark that a cut line left open takes
+/// the rest of its line.
+pub fn take_out_marks(text: &str, instead: Option<&dyn Fn(Marked) -> String>) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(at) = rest.find('⟨') {
         let (before, mark) = rest.split_at(at);
         out.push_str(before);
-        let (kind, value, instead) = if let Some(value) = mark.strip_prefix(QUERY_MARK) {
-            (QUERY_MARK, value, "<query>")
-        } else if let Some(value) = mark.strip_prefix(TITLE_MARK) {
-            (TITLE_MARK, value, "<title>")
-        } else {
+        let kinds = [QUERY_MARK, TITLE_MARK, SHOW_MARK];
+        let Some(kind) = kinds.into_iter().find(|kind| mark.starts_with(kind)) else {
             out.push('⟨');
             rest = &mark['⟨'.len_utf8()..];
             continue;
         };
+        let value = &mark[kind.len()..];
         let end = value.find([MARK_END, '\n']);
         let value = &value[..end.unwrap_or(value.len())];
-        let stays = titles_stay && kind == TITLE_MARK;
-        out.push_str(if stays { value } else { instead });
+        let replaced = match (kind, instead) {
+            (QUERY_MARK, _) => "<query>".into(),
+            (_, None) => value.to_owned(),
+            (TITLE_MARK, Some(instead)) => instead(Marked::Title(value)),
+            (_, Some(instead)) => instead(Marked::Show(value)),
+        };
+        out.push_str(&replaced);
         rest = &mark[kind.len() + value.len()..];
         rest = rest.strip_prefix(MARK_END).unwrap_or(rest);
     }

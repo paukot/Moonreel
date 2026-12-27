@@ -239,12 +239,8 @@ async fn scrub(
     }
     if remove_titles {
         for (id, title) in &words.titles {
-            let instead = match id {
-                Some(id) => format!("[anilist:{}]", id.0),
-                None => "<title>".into(),
-            };
-            scrub.title(title, &instead);
-            scrub.title(&as_a_file_name(title), &instead);
+            scrub.title(title, *id);
+            scrub.title(&as_a_file_name(title), *id);
         }
     }
     (scrub, true)
