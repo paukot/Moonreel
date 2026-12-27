@@ -136,8 +136,12 @@
     },
     "in_use": { "title": "Downloads are running", "body": "Pause the downloads first, then remove {{tool}}." },
     "remove_failed": {
+      "title": "Not removed",
+      "body": "Moonreel's copy of {{tool}} could not be deleted and is still installed. Check that you may change the files in Moonreel's data folder."
+    },
+    "files_left": {
       "title": "Not removed completely",
-      "body": "{{tool}} is no longer used, but some of its files could not be deleted. Moonreel tries again at the next start."
+      "body": "Moonreel's copy of {{tool}} is no longer used, but some of its files could not be deleted. Moonreel tries again at the next start."
     },
     "path_invalid": { "title": "File does not work", "body": "That file is not a working {{tool}}." },
     "unsupported_platform": {

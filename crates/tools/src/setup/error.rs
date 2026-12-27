@@ -3,7 +3,7 @@
 use moonreel_common::error::CommandError;
 
 use super::SetupTool;
-use crate::managed::ManagedTool;
+use crate::managed::{ManagedTool, RemoveError};
 use crate::version::Version;
 
 /// In bytes.
@@ -44,10 +44,10 @@ pub enum SetupError {
     #[error("downloads need it")]
     InUse(ManagedTool),
     #[error("not removed: {1}")]
-    RemoveFailed(ManagedTool, String),
+    Remove(ManagedTool, RemoveError),
     #[error("cancelled")]
     Cancelled(ManagedTool),
-    #[error("the installation ended without a result")]
+    #[error("the work ended without a result")]
     Stopped(ManagedTool),
 }
 
@@ -92,7 +92,10 @@ impl From<SetupError> for CommandError {
                 )
                 .with_param("needed", needed.to_string()),
             SetupError::InUse(tool) => new("setup.in_use", *tool),
-            SetupError::RemoveFailed(tool, _) => new("setup.remove_failed", *tool).retryable(),
+            SetupError::Remove(tool, RemoveError::StillThere(_)) => {
+                new("setup.remove_failed", *tool).retryable()
+            }
+            SetupError::Remove(tool, RemoveError::FilesLeft(_)) => new("setup.files_left", *tool),
             SetupError::Cancelled(tool) => new("setup.cancelled", *tool),
             SetupError::Stopped(_) => Self::new("app.internal"),
         };

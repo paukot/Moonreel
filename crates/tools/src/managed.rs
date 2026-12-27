@@ -127,6 +127,16 @@ impl Staged {
     }
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum RemoveError {
+    /// The copy in use stays in use.
+    #[error("the copy is still there: {0}")]
+    StillThere(io::Error),
+    /// None is in use any more. What is left goes at the next start.
+    #[error("some files are left: {0}")]
+    FilesLeft(io::Error),
+}
+
 /// `<data>/tools`.
 #[derive(Debug, Clone)]
 pub struct Store(PathBuf);
@@ -191,17 +201,21 @@ impl Store {
         })
     }
 
-    /// Deletes every copy. After an error none is in use any more, and what is left goes at the
-    /// next start.
-    pub fn remove(&self, tool: ManagedTool) -> io::Result<()> {
+    /// Deletes every copy.
+    pub fn remove(&self, tool: ManagedTool) -> Result<(), RemoveError> {
         let copies = self.copies(tool);
-        for copy in &copies {
-            gone(fs::remove_file(copy.join(RECORD)))?;
+        let mut used: Vec<_> = copies.iter().cloned().filter_map(Installed::read).collect();
+        // The one in use last: if an older one cannot go, nothing changes.
+        used.sort_by_key(|copy| copy.record.installed_at);
+        for copy in used {
+            gone(fs::remove_file(copy.folder.join(RECORD))).map_err(RemoveError::StillThere)?;
         }
+        let mut result = Ok(());
         for copy in &copies {
-            gone(fs::remove_dir_all(copy))?;
+            let removed = gone(fs::remove_dir_all(copy));
+            result = result.and(removed.map_err(RemoveError::FilesLeft));
         }
-        Ok(())
+        result
     }
 
     /// At the start, when nothing runs yet: deletes what was not finished and every copy that is

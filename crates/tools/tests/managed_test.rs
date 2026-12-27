@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use moonreel_tools::discovery::Tool;
-use moonreel_tools::managed::{ManagedTool, Program, Record, Store};
+use moonreel_tools::managed::{ManagedTool, Program, Record, RemoveError, Store};
 use tempfile::TempDir;
 
 const TOOL: ManagedTool = ManagedTool::YtDlp;
@@ -126,6 +126,38 @@ fn removing_takes_every_copy_of_that_tool_only() {
     assert_eq!(version(&store), None);
     assert!(names(&folder.join("yt-dlp")).is_empty());
     assert!(other.is_dir());
+}
+
+/// The folder cannot be changed, as after a run of the app by the administrator. For the
+/// administrator every folder can be.
+#[cfg(unix)]
+#[test]
+fn a_copy_that_cannot_be_deleted_stays_in_use_or_is_let_go_and_says_which() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_data, folder, store) = store();
+    install(&store, "1.0", "one");
+    let lock = |path: &Path, mode| {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let copy = folder.join("yt-dlp/1.0");
+    lock(&copy, 0o555);
+    if fs::write(copy.join("probe"), "").is_ok() {
+        return;
+    }
+
+    let error = store.remove(TOOL).unwrap_err();
+    assert!(matches!(error, RemoveError::StillThere(_)), "{error}");
+    assert_eq!(version(&store).unwrap(), "1.0");
+
+    lock(&copy, 0o755);
+    lock(&copy.join("files"), 0o555);
+    let error = store.remove(TOOL).unwrap_err();
+    assert!(matches!(error, RemoveError::FilesLeft(_)), "{error}");
+    assert_eq!(version(&store), None);
+
+    lock(&copy.join("files"), 0o755);
+    store.clean_up();
+    assert!(names(&folder.join("yt-dlp")).is_empty());
 }
 
 #[test]

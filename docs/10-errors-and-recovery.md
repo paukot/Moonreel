@@ -148,7 +148,8 @@ the app itself stopped, such as a search replaced by a newer one.
 | `setup.list_unavailable` | | Could not get the list of tools that Moonreel can install. | Retry |
 | `setup.no_list` | `tool` | This version of Moonreel cannot install tools itself. Install {tool} on your system, or choose its file. | Shows the command; [Choose a file instead…]. Given by a build without manifest keys |
 | `setup.in_use` | `tool` | Pause the downloads first, then remove {tool}. | None |
-| `setup.remove_failed` | `tool` | {tool} is no longer used, but some of its files could not be deleted. Moonreel tries again at the next start. | None |
+| `setup.remove_failed` | `tool` | Moonreel's copy of {tool} could not be deleted and is still installed. Check that you may change the files in Moonreel's data folder. | Retry |
+| `setup.files_left` | `tool` | Moonreel's copy of {tool} is no longer used, but some of its files could not be deleted. Moonreel tries again at the next start. | None |
 | `setup.path_invalid` | `tool` | That file is not a working {tool}. | Choose again |
 | `setup.unsupported_platform` | `tool` | Moonreel cannot install {tool} on this system. Install it with your package manager. | Shows the command |
 | `setup.version_too_old` | `tool`, `found`, `needed` | {tool} {found} is too old; {needed} or newer is needed. | Given for a chosen file: choose again; [Install a newer copy for Moonreel] |

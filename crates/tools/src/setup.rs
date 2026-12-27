@@ -190,11 +190,12 @@ impl Setup {
         let store = self.parts.store.clone();
         let removed = tokio::task::spawn_blocking(move || store.remove(tool)).await;
         lock(&self.failed).remove(&tool);
-        // Also after an error: the copy is no longer used then.
+        // Also after an error, which may come after the copy was let go.
         self.look_again(tool).await;
-        removed
-            .unwrap_or_else(|error| Err(io::Error::other(error)))
-            .map_err(|error| SetupError::RemoveFailed(tool, error.to_string()))
+        match removed {
+            Ok(removed) => removed.map_err(|error| SetupError::Remove(tool, error)),
+            Err(_) => Err(SetupError::Stopped(tool)),
+        }
     }
 
     /// Ends every installation. For the end of the app.
