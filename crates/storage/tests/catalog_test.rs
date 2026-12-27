@@ -59,6 +59,26 @@ fn show(id: AnilistId) -> ShowData {
     }
 }
 
+#[tokio::test]
+async fn every_stored_title_and_search_is_known_to_the_diagnostics_export() {
+    let (_folder, database) = database().await;
+    database.put_show(&show(AnilistId(7)), 100).await.unwrap();
+    database.remember_search("tower of god", 100).await.unwrap();
+
+    let words = database.private_words().await.unwrap();
+
+    assert_eq!(words.searches, vec!["tower of god".to_owned()]);
+    for (id, title) in [
+        (7, "Tou no Hi"),
+        (7, "Lighthouse"),
+        (7, "The Lighthouse"),
+        (8, "Tou no Yoru"),
+    ] {
+        let found = (Some(AnilistId(id)), title.to_owned());
+        assert!(words.titles.contains(&found), "{title}");
+    }
+}
+
 /// What a list carries of the same show.
 fn listed(id: AnilistId) -> ShowData {
     ShowData {

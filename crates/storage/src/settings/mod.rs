@@ -3,6 +3,7 @@
 //! Every setting of docs/09-settings.md: its type, default, limits and who may change it,
 //! and the typed copy the host reads.
 
+mod diagnostics;
 mod mpv_keys;
 mod registry;
 mod store;

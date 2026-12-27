@@ -1,0 +1,453 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What text loses before it goes into the diagnostics bundle, which is meant to be attached to a
+//! public report (docs/10-errors-and-recovery.md, Diagnostics bundle). The log on disk has been
+//! through [`crate::redact`] already; this cuts what only its owner may see.
+
+use std::collections::{BTreeSet, HashMap};
+
+use crate::http::{ALLOWED_HOSTS, BROWSER_HOSTS};
+use crate::redact::{Redactor, take_out_marks};
+
+/// What follows one of these is a secret, wherever it stands.
+const BEFORE_A_SECRET: [&str; 6] = [
+    "Bearer ",
+    "token=",
+    "password=",
+    "sig=",
+    "signature=",
+    "secret=",
+];
+/// What a program writes before the name of a server it could not reach.
+const BEFORE_A_HOST: [&str; 4] = ["host: ", "resolve host ", "resolve ", "connect to "];
+/// Ends of names that are servers. Ends that files have (`sh`, `rs`, `so`, `md`) are not here.
+const SERVER_ENDS: [&str; 63] = [
+    "ai", "anime", "app", "at", "be", "biz", "buzz", "ca", "cam", "cc", "cfd", "ch", "click",
+    "cloud", "club", "cn", "co", "com", "cx", "de", "dev", "es", "eu", "fm", "fr", "fun", "gg",
+    "icu", "info", "io", "is", "it", "jp", "kr", "la", "li", "link", "live", "lol", "me", "moe",
+    "net", "nl", "nz", "one", "online", "org", "pl", "pro", "ru", "sbs", "site", "space", "st",
+    "su", "to", "top", "tv", "uk", "us", "vip", "ws", "xyz",
+];
+/// Names that end like a server and are Moonreel itself.
+const OWN_NAMES: [&str; 3] = ["moonreel.app", "dev.moonreel.app", "localhost"];
+/// Where programs and libraries of the system lie. A path below one says nothing about its owner.
+const SYSTEM_FOLDERS: [&str; 13] = [
+    "/usr/",
+    "/bin/",
+    "/sbin/",
+    "/opt/",
+    "/nix/",
+    "/snap/",
+    "/app/",
+    "/var/lib/flatpak/",
+    "/dev/null",
+    "/proc/",
+    "/sys/",
+    "/rustc/",
+    "/etc/os-release",
+];
+/// The same below the home folder: where programs are installed, never where anything is kept.
+const HOME_PROGRAM_FOLDERS: [&str; 4] = [
+    "~/.local/bin/",
+    "~/.cargo/",
+    "~/.rustup/",
+    "~/.nix-profile/",
+];
+
+/// The rules of one export, with what is known to be private.
+#[derive(Debug, Default)]
+pub struct Scrub {
+    redactor: Redactor,
+    secrets: Vec<String>,
+    folders: Vec<String>,
+    titles_stay: bool,
+    known: Known,
+}
+
+impl Scrub {
+    /// `redactor` shortens addresses and the home folder. With `titles_stay` a show title that a
+    /// line at `debug` holds is left in place.
+    pub fn new(redactor: Redactor, titles_stay: bool) -> Self {
+        Self {
+            redactor,
+            titles_stay,
+            ..Self::default()
+        }
+    }
+
+    /// A folder of Moonreel's own, as it is on disk. Paths below it stay.
+    pub fn keep_folder(&mut self, folder: &str) {
+        let folder = self.redactor.redact(folder);
+        let folder = folder.trim_end_matches(['/', '\\']);
+        if !folder.is_empty() && folder != "~" {
+            self.folders.push(format!("{folder}/"));
+        }
+    }
+
+    /// Text that must not occur at all.
+    pub fn secret(&mut self, secret: &str) {
+        if secret.chars().count() >= 3 {
+            self.secrets.push(secret.to_owned());
+            // The longest first, so that a whole address goes before its parts.
+            self.secrets
+                .sort_by_key(|secret| std::cmp::Reverse(secret.len()));
+        }
+    }
+
+    /// A proxy address: its user, its password and its server are secrets.
+    pub fn proxy(&mut self, address: &str) {
+        let without_scheme = address.split_once("://").map_or(address, |(_, rest)| rest);
+        let authority = without_scheme.split('/').next().unwrap_or_default();
+        let (user, host) = match authority.rsplit_once('@') {
+            Some((user, host)) => (Some(user), host),
+            None => (None, authority),
+        };
+        self.secret(address);
+        self.secret(authority);
+        if let Some(user) = user {
+            self.secret(user);
+            for part in user.split(':') {
+                self.secret(part);
+            }
+        }
+        let name = host.rsplit_once(':').map_or(host, |(name, _)| name);
+        if !is_this_machine(name) {
+            self.secret(name);
+        }
+    }
+
+    /// A search, which never stays.
+    pub fn query(&mut self, query: &str) {
+        let query = query.trim();
+        self.known.add(query, "<query>", 2);
+        if query.contains(' ') {
+            for space in ["+", "%20"] {
+                self.known.add(&query.replace(' ', space), "<query>", 2);
+            }
+        }
+    }
+
+    /// A show title and what takes its place. Call it only when titles are to go.
+    pub fn title(&mut self, title: &str, instead: &str) {
+        let title = title.trim();
+        // A shorter one would take ordinary words with it.
+        self.known.add(title, instead, 4);
+        let escaped = title.escape_debug().to_string();
+        if escaped != title {
+            self.known.add(&escaped, instead, 4);
+        }
+    }
+
+    pub fn text(&self, text: &str) -> String {
+        let mut text = take_out_marks(text, self.titles_stay);
+        for secret in &self.secrets {
+            if text.contains(secret) {
+                text = text.replace(secret, "<secret>");
+            }
+        }
+        for before in BEFORE_A_SECRET {
+            text = cut_after(&text, before);
+        }
+        let text = self.redactor.redact(&text);
+        let text = hide_hosts(&text);
+        let text = self.hide_paths(&text);
+        self.known.replace(&text)
+    }
+
+    fn hide_paths(&self, text: &str) -> String {
+        let mut out = String::with_capacity(text.len());
+        for line in text.split_inclusive('\n') {
+            // A frame of a backtrace names the source file of a build.
+            if line.trim_start().starts_with("at ") {
+                out.push_str(line);
+                continue;
+            }
+            let (line, end) = match line.strip_suffix('\n') {
+                Some(line) => (line, "\n"),
+                None => (line, ""),
+            };
+            self.hide_paths_in(line, &mut out);
+            out.push_str(end);
+        }
+        out
+    }
+
+    fn hide_paths_in(&self, line: &str, out: &mut String) {
+        let mut copied = 0;
+        let mut before = None;
+        for (at, c) in line.char_indices() {
+            let previous = before.replace(c);
+            if at < copied || !starts_a_path(&line[at..], previous) || self.stays(&line[at..]) {
+                continue;
+            }
+            let end = match previous {
+                Some(quote @ ('"' | '\'' | '`')) => closing(line, at, quote),
+                _ => line.len(),
+            };
+            out.push_str(&line[copied..at]);
+            out.push_str(if line[at..].starts_with('~') {
+                "~/<path>"
+            } else {
+                "<path>"
+            });
+            copied = end;
+        }
+        out.push_str(&line[copied..]);
+    }
+
+    fn stays(&self, path: &str) -> bool {
+        SYSTEM_FOLDERS
+            .iter()
+            .chain(&HOME_PROGRAM_FOLDERS)
+            .any(|folder| path.starts_with(folder))
+            || self.folders.iter().any(|folder| path.starts_with(folder))
+            || path.starts_with("C:\\Program Files")
+    }
+}
+
+fn starts_a_path(rest: &str, previous: Option<char>) -> bool {
+    let begins = previous.is_none_or(|c| {
+        c.is_whitespace()
+            || matches!(
+                c,
+                '=' | '"' | '\'' | '`' | '(' | '[' | '{' | ',' | ';' | ':'
+            )
+    });
+    if !begins {
+        return false;
+    }
+    let mut chars = rest.chars();
+    match (chars.next(), chars.next(), chars.next()) {
+        (Some('~'), Some('/' | '\\'), _) => true,
+        (Some('/'), Some(next), _) => !matches!(next, '/') && !next.is_whitespace(),
+        (Some(drive), Some(':'), Some('\\' | '/')) => drive.is_ascii_alphabetic(),
+        (Some('\\'), Some('\\'), Some(_)) => true,
+        _ => false,
+    }
+}
+
+/// Where the quote that opened before `from` closes again, or the end of the line. A quote that
+/// is escaped, or that a word goes on after, is part of the name.
+fn closing(line: &str, from: usize, quote: char) -> usize {
+    line[from..]
+        .match_indices(quote)
+        .map(|(at, _)| from + at)
+        .find(|&at| {
+            let escapes = line[..at].chars().rev().take_while(|c| *c == '\\').count();
+            let goes_on = line[at + quote.len_utf8()..]
+                .chars()
+                .next()
+                .is_some_and(char::is_alphanumeric);
+            escapes % 2 == 0 && !goes_on
+        })
+        .unwrap_or(line.len())
+}
+
+/// Replaces the word after each `before`.
+fn cut_after(text: &str, before: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(before) {
+        let start = at + before.len();
+        let length = rest[start..]
+            .find(|c: char| {
+                c.is_whitespace() || matches!(c, '"' | '\'' | '&' | '<' | '>' | ',' | ';')
+            })
+            .unwrap_or(rest.len() - start);
+        out.push_str(&rest[..start]);
+        if length > 0 {
+            out.push_str("<secret>");
+        }
+        rest = &rest[start + length..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn is_this_machine(host: &str) -> bool {
+    matches!(host, "localhost" | "::1" | "[::1]" | "0.0.0.0") || host.starts_with("127.")
+}
+
+/// Whether Moonreel may name this server: its own places, and this machine.
+fn is_kept(host: &str) -> bool {
+    let host = host.to_ascii_lowercase();
+    is_this_machine(&host)
+        || OWN_NAMES.contains(&host.as_str())
+        || ALLOWED_HOSTS.iter().chain(BROWSER_HOSTS).any(|kept| {
+            host.strip_suffix(kept)
+                .is_some_and(|before| before.is_empty() || before.ends_with('.'))
+        })
+}
+
+/// Takes the name of every server but Moonreel's own out of the text: the source and the
+/// servers its streams come from are nobody's business, and a public report must not name them.
+fn hide_hosts(text: &str) -> String {
+    let mut named = BTreeSet::new();
+    for (at, _) in text.match_indices("://") {
+        let rest = &text[at + 3..];
+        let end = rest
+            .find(|c: char| {
+                c.is_whitespace()
+                    || matches!(
+                        c,
+                        '/' | '?' | '#' | '"' | '\'' | ')' | ',' | '<' | '>' | '\\'
+                    )
+            })
+            .unwrap_or(rest.len());
+        let authority = &rest[..end];
+        let host = authority.rsplit('@').next().unwrap_or_default();
+        let host = match host.strip_prefix('[') {
+            Some(address) => address.split(']').next().unwrap_or_default(),
+            None => host.split(':').next().unwrap_or_default(),
+        };
+        let host = host.trim_end_matches(['.', '…']);
+        if !host.is_empty() && !is_kept(host) {
+            named.insert(host.to_ascii_lowercase());
+        }
+    }
+    for before in BEFORE_A_HOST {
+        for (at, _) in text.match_indices(before) {
+            let rest = &text[at + before.len()..];
+            let host: String = rest.chars().take_while(|c| is_of_a_name(*c)).collect();
+            let host = host.trim_matches(['.', '-']);
+            if host.contains('.') && !is_kept(host) {
+                named.insert(host.to_ascii_lowercase());
+            }
+        }
+    }
+
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    let mut start = None;
+    // One pass over every run of characters that a name can be made of.
+    for (at, c) in text.char_indices().chain([(text.len(), ' ')]) {
+        if is_of_a_name(c) {
+            start.get_or_insert(at);
+            continue;
+        }
+        let Some(from) = start.take() else {
+            continue;
+        };
+        let run = &text[from..at];
+        let name = run.trim_matches(['.', '-']);
+        let from = from + (run.len() - run.trim_start_matches(['.', '-']).len());
+        let end = from + name.len();
+        let lower = name.to_ascii_lowercase();
+        let after_an_address = text[..from].ends_with("://") || text[..from].ends_with('@');
+        let in_a_path = !after_an_address
+            && (text[..from].ends_with('/') && !text[..from].ends_with("//")
+                || text[..from].ends_with('\\'));
+        let joined = c == '_' || text[..from].ends_with('_');
+        let hidden = named.contains(&lower)
+            || !in_a_path && !joined && (is_server_name(&lower) || is_address(&lower));
+        if hidden && !is_kept(&lower) {
+            out.push_str(&text[copied..from]);
+            out.push_str("<host>");
+            copied = end;
+        }
+    }
+    out.push_str(&text[copied..]);
+    out
+}
+
+fn is_of_a_name(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '.' | '-')
+}
+
+fn is_server_name(name: &str) -> bool {
+    let Some((before, end)) = name.rsplit_once('.') else {
+        return false;
+    };
+    SERVER_ENDS.contains(&end) && before.split('.').all(|label| !label.is_empty())
+}
+
+fn is_address(name: &str) -> bool {
+    name.parse::<std::net::Ipv4Addr>().is_ok()
+}
+
+/// Words that are known to be private, found by their first word so that thousands of titles
+/// cost no more than one.
+#[derive(Debug, Default)]
+struct Known {
+    by_word: HashMap<String, Vec<Words>>,
+}
+
+#[derive(Debug)]
+struct Words {
+    /// Where the first word starts in them.
+    offset: usize,
+    text: String,
+    instead: String,
+}
+
+impl Known {
+    fn add(&mut self, text: &str, instead: &str, shortest: usize) {
+        if text.chars().count() < shortest {
+            return;
+        }
+        let Some(offset) = text.find(char::is_alphanumeric) else {
+            return;
+        };
+        let word: String = text[offset..]
+            .chars()
+            .take_while(|c| c.is_alphanumeric())
+            .collect();
+        let entries = self.by_word.entry(word.to_ascii_lowercase()).or_default();
+        entries.push(Words {
+            offset,
+            text: text.to_owned(),
+            instead: instead.to_owned(),
+        });
+        // The longest first: "Show 2" before "Show".
+        entries.sort_by_key(|words| std::cmp::Reverse(words.text.len()));
+    }
+
+    /// A capital is not another word, as far as ASCII goes.
+    fn replace(&self, text: &str) -> String {
+        if self.by_word.is_empty() {
+            return text.to_owned();
+        }
+        let mut out = String::with_capacity(text.len());
+        let mut copied = 0;
+        let mut start = None;
+        for (at, c) in text.char_indices().chain([(text.len(), ' ')]) {
+            if c.is_alphanumeric() {
+                start.get_or_insert(at);
+                continue;
+            }
+            let Some(from) = start.take() else {
+                continue;
+            };
+            let word = text[from..at].to_ascii_lowercase();
+            let Some(entries) = self.by_word.get(&word) else {
+                continue;
+            };
+            let found = entries.iter().find_map(|words| {
+                let begin = from.checked_sub(words.offset)?;
+                let end = begin + words.text.len();
+                let there = text.get(begin..end)?;
+                (begin >= copied
+                    && there.eq_ignore_ascii_case(&words.text)
+                    && stands_alone(text, begin, end))
+                .then_some((begin, end, &words.instead))
+            });
+            if let Some((begin, end, instead)) = found {
+                out.push_str(&text[copied..begin]);
+                out.push_str(instead);
+                copied = end;
+            }
+        }
+        out.push_str(&text[copied..]);
+        out
+    }
+}
+
+/// Whether the words from `begin` to `end` are not part of a longer word.
+fn stands_alone(text: &str, begin: usize, end: usize) -> bool {
+    let words = &text[begin..end];
+    let joined = |outside: Option<char>, inside: Option<char>| {
+        outside.is_some_and(char::is_alphanumeric) && inside.is_some_and(char::is_alphanumeric)
+    };
+    !joined(text[..begin].chars().next_back(), words.chars().next())
+        && !joined(text[end..].chars().next(), words.chars().next_back())
+}

@@ -6,6 +6,7 @@
 mod anicli_history;
 mod continue_watching;
 mod database;
+mod diagnostics;
 mod download_files;
 mod downloads;
 mod error;
@@ -27,6 +28,7 @@ mod sources;
 pub use anicli_history::{AnicliHistory, AnicliImport, SkipReason, SkippedLine, history_file};
 pub use continue_watching::{Airing, ContinueEpisode, ContinueShow, UpNext};
 pub use database::Database;
+pub use diagnostics::PrivateWords;
 pub use download_files::{DownloadFile, FileSubtitles, Incomplete, NewFile};
 pub use downloads::{
     Conflict, DownloadRow, DownloadState, DownloadTool, NewDownload, Placing, SubtitleWarning,
@@ -44,6 +46,7 @@ pub use packs::{HealthRow, ManifestRow, PackRow, StoredPack};
 pub use progress::{
     EpisodeProgress, HistoryCursor, HistoryEvent, HistoryRow, HistoryScope, Position,
 };
+pub use replace::write_replacing;
 pub use shows::{Picture, Relation, ShowData, StoredShow};
 pub use skip_times::{SegmentKind, StoredSegment};
 pub use sources::{Guess, GuessOutcome, StoredSource};

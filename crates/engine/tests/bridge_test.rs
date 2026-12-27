@@ -247,7 +247,12 @@ async fn a_known_episode_is_resolved_at_once() {
     assert_eq!(fixture.resolve("2", &mut numbers(&["1", "2"])).await, Ok(1));
 
     let args = &fixture.started()[0].args;
-    let links = ["links", "t", "2", "dub"].map(Arg::plain);
+    let links = [
+        Arg::plain("links"),
+        Arg::Title("t".into()),
+        Arg::plain("2"),
+        Arg::plain("dub"),
+    ];
     assert!(args.ends_with(&links), "{args:?}");
 }
 

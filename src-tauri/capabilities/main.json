@@ -13,6 +13,7 @@
     "allow-app-show-window",
     "allow-app-log",
     "allow-app-open-external",
+    "allow-app-export-diagnostics",
     "allow-app-quit",
     "allow-app-set-host-strings",
     "allow-catalog-home",

@@ -30,6 +30,34 @@ fn marked(mark: &str, value: &str) -> String {
     format!("{mark}{value}{MARK_END}")
 }
 
+/// Takes the marks of a line at `debug` out: a search goes, and a title goes unless it is to
+/// stay. A mark that a cut line left open takes the rest of its line.
+pub fn take_out_marks(text: &str, titles_stay: bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('⟨') {
+        let (before, mark) = rest.split_at(at);
+        out.push_str(before);
+        let (kind, value, instead) = if let Some(value) = mark.strip_prefix(QUERY_MARK) {
+            (QUERY_MARK, value, "<query>")
+        } else if let Some(value) = mark.strip_prefix(TITLE_MARK) {
+            (TITLE_MARK, value, "<title>")
+        } else {
+            out.push('⟨');
+            rest = &mark['⟨'.len_utf8()..];
+            continue;
+        };
+        let end = value.find([MARK_END, '\n']);
+        let value = &value[..end.unwrap_or(value.len())];
+        let stays = titles_stay && kind == TITLE_MARK;
+        out.push_str(if stays { value } else { instead });
+        rest = &mark[kind.len() + value.len()..];
+        rest = rest.strip_prefix(MARK_END).unwrap_or(rest);
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Replaces `words` where they stand on their own, as they are or as an address writes them.
 /// A single character is left alone: it names nothing.
 pub fn hide_words(text: &str, words: &str, with: &str) -> String {

@@ -243,6 +243,7 @@
   "app": {
     "generic": { "title": "Problem", "body": "Something went wrong inside Moonreel." },
     "setting_invalid": { "title": "Value not allowed", "body": "That value is not allowed." },
+    "export_failed": { "title": "Not saved", "body": "Could not write {{path}}. Choose another place." },
     "internal": { "title": "Problem", "body": "Something went wrong inside Moonreel." }
   }
 }

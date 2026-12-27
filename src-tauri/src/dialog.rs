@@ -2,7 +2,7 @@
 
 //! The file dialogs, which are opened here so that no path comes from the page (G41).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use moonreel_common::error::CommandError;
 use moonreel_tools::discovery::Tool;
@@ -21,6 +21,30 @@ pub async fn save_library(
     let (chosen, choice) = oneshot::channel();
     // Not the blocking kind, which would hold a thread of the runtime for as long as the
     // dialog is open.
+    dialog.save_file(move |path| {
+        let _ = chosen.send(path);
+    });
+    path(choice.await)
+}
+
+/// Where to write the diagnostics bundle. None when the user closes the dialog.
+pub async fn save_diagnostics(
+    window: &WebviewWindow,
+    name: &Path,
+) -> Result<Option<PathBuf>, CommandError> {
+    let mut dialog = window
+        .dialog()
+        .file()
+        .set_parent(window)
+        .add_filter(host_string(window, "host.dialog.zip_file"), &["zip"])
+        .set_file_name(name.to_string_lossy());
+    // Without a database no string is known, and an empty title would be worse than the
+    // system's own.
+    let title = host_string(window, "host.dialog.diagnostics");
+    if !title.is_empty() {
+        dialog = dialog.set_title(title);
+    }
+    let (chosen, choice) = oneshot::channel();
     dialog.save_file(move |path| {
         let _ = chosen.send(path);
     });

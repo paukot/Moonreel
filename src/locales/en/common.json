@@ -44,7 +44,9 @@
       "yt_dlp": "Choose the yt-dlp program",
       "ffmpeg": "Choose the ffmpeg program",
       "curl_impersonate": "Choose the curl-impersonate program",
-      "folder": "Choose a folder"
+      "folder": "Choose a folder",
+      "diagnostics": "Save diagnostics",
+      "zip_file": "Zip archive"
     }
   },
   "retry": "Retry",

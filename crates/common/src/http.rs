@@ -32,7 +32,7 @@ pub const ALLOWED_HOSTS: &[&str] = &[
 ];
 
 /// The sites Moonreel sends the user's browser to (docs/13, Network endpoints).
-const BROWSER_HOSTS: &[&str] = &["anilist.co", "github.com", "myanimelist.net"];
+pub(crate) const BROWSER_HOSTS: &[&str] = &["anilist.co", "github.com", "myanimelist.net"];
 
 /// Anybody can have a page on GitHub, so only what lies below these is opened there.
 const GITHUB_PAGES: &[&str] = &["/pystardust/ani-cli/"];

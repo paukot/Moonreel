@@ -65,6 +65,8 @@ export function installMocks(
       return null;
     },
     app_close_answer: () => null,
+    // There is no dialog here: as if a place had been chosen.
+    app_export_diagnostics: () => true,
     app_show_window: () => null,
     // A browser tab is closed by its user.
     app_quit: () => null,

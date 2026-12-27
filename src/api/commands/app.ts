@@ -15,6 +15,8 @@ export const appCommands = {
   /** Ends the app and what plays in it. The answer may never come. */
   app_quit: () => invoke<null>('app_quit'),
   app_set_host_strings: (map: Record<string, string>) => invoke<null>('app_set_host_strings', { map }),
+  /** Asks where, and writes the diagnostics bundle there. False when the dialog was closed. */
+  app_export_diagnostics: (removeTitles: boolean) => invoke<boolean>('app_export_diagnostics', { removeTitles }),
   /** Opens a page of AniList or MyAnimeList in the user's browser. */
   app_open_external: (url: string) => invoke<null>('app_open_external', { url }),
 } satisfies Partial<Record<CommandName, unknown>>;

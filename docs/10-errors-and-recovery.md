@@ -192,6 +192,7 @@ the app itself stopped, such as a search replaced by a newer one.
 | `library.anicli_unreadable` | `path` | Could not read ani-cli's history at {path}. | Retry |
 | `app.setting_invalid` | `key` | That value is not allowed. | Inline, next to the control |
 | `app.internal` | | Something went wrong inside Moonreel. | [Export diagnostics] |
+| `app.export_failed` | `path` | Could not write {path}. Choose another place. | Choose another place |
 
 ## Crashes
 
@@ -212,7 +213,8 @@ issue by hand.
 - Each line: UTC time, level, module, message, key-value fields.
 - Always logged at `info`: app start with version and OS; every engine operation with
   pack, mode, outcome code and duration; every subprocess start, with queries and titles
-  in its arguments replaced by `<query>` and `<title>`; back end selection;
+  in its arguments replaced by `<query>` and `<title>` (the source's ID of a show counts as
+  a title); back end selection;
   download state changes; sync runs with counts; update checks.
 - At `debug` a query or a title in a program's arguments is written in full, inside a mark
   (`⟨query:…⟩`, `⟨title:…⟩`) by which the diagnostics bundle finds it again. Where the
@@ -225,24 +227,36 @@ issue by hand.
 
 ## Diagnostics bundle
 
-`app_export_diagnostics()` writes `moonreel-diagnostics-<date>.zip` to a place the user
-picks. Contents:
+`app_export_diagnostics(removeTitles)` asks where, writes
+`moonreel-diagnostics-<date>.zip` there and answers `false` when the dialog was closed. The
+file is meant to be attached to a public report, so nothing in it may be private. Contents:
 
 | File | Content |
 |---|---|
-| `summary.txt` | App version, install kind, OS and version, WebView version, display server, GPU renderer string, locale |
-| `engine.json` | Packs, active pack, mode, runtime paths and versions, last 100 health rows |
-| `tools.json` | Each tool: found or not, path (home shortened), version, managed or system |
-| `players.json` | Each back end: available, reason, version |
-| `settings.json` | All settings except paths under the home folder (shortened) and `trackers.mal_client_id` (replaced by "set" or "empty") |
-| `downloads.json` | Job states and error codes; no titles |
-| `trackers.json` | Per tracker: connected or not, queue length, last error code; no user names |
-| `logs/` | Today's and the previous day's log file |
+| `summary.txt` | App version, build, install kind, OS, architecture, WebView version, display server, language setting and system locale, state and version of the data. The graphics card is not read yet |
+| `engine.json` | Status, packs, list date and last check error, banner, last 100 health rows without the hashed show key |
+| `tools.json` | Each tool as `setup_status` has it: found or not, version, path, origin |
+| `players.json` | Each back end: available, reason, version, path |
+| `settings.json` | Every setting. Switches and numbers as they are; text only where it is one of a fixed set. A proxy is its scheme and whether it has a sign-in, a program its file name, a folder "default", "under the home folder" or "elsewhere", arguments and a custom command their number, client IDs "set" or "empty" |
+| `downloads.json` | Queue, and per job state, tool, quality, sizes, attempts and error code; no show, no episode, no folder |
+| `trackers.json` | Empty until a tracker can be connected; then, per tracker: connected or not, queue length, last error code; no user names |
+| `logs/` | The two newest log files, at most the last 2 MB of each |
+
+Each file is written from a struct with named fields, so a field added elsewhere does not
+reach it by itself. Without a usable database the bundle still has the summary and the
+logs; what could not be read says `{"unavailable": "<code>"}`.
+
+Every log line loses, in this order: the queries and, with the box ticked, the titles that
+a line at `debug` marks; the server, user and password of a proxy from the settings or the
+environment, and what follows `Bearer`, `token=`, `sig=` and the like; the rest of every
+URL and the home folder; the name of every server but Moonreel's own and this machine;
+every path outside the system's program folders and Moonreel's own; every stored search
+and, with the box ticked, every stored title and source ID of a show in the database.
 
 Before saving, the dialog shows the file list and says: "This file contains no passwords
 or sign-in tokens. It may contain show titles from the log. Look through it before
-sharing." A checkbox "Remove show titles" replaces titles in the logs with their AniList
-IDs.
+sharing." A checkbox "Remove show titles", ticked to begin with, replaces titles with
+their AniList IDs or with `<title>`.
 
 ## Reporting a problem
 

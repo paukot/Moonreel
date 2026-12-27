@@ -674,6 +674,11 @@ export const scenarios = {
       library_import: fails(error('library.import_newer')),
     },
   },
+  'export-fails': {
+    answers: {
+      app_export_diagnostics: fails(error('app.export_failed', { path: '/media/user/stick/report.zip' })),
+    },
+  },
   'queue-paused': { answers: downloadsMock(downloadsFixture, { paused: true }) },
   'queue-disk-full': {
     answers: downloadsMock(downloadsFixture, {

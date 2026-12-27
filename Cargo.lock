@@ -2526,6 +2526,7 @@ dependencies = [
  "async-trait",
  "gio",
  "hex",
+ "jiff",
  "moonreel-catalog",
  "moonreel-common",
  "moonreel-downloads",
@@ -2553,6 +2554,7 @@ dependencies = [
  "webkit2gtk",
  "wiremock",
  "zbus 5.19.0",
+ "zip",
 ]
 
 [[package]]

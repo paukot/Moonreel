@@ -1,23 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use moonreel_common::error::CommandError;
 use moonreel_common::http::browser_link;
 use moonreel_engine::EngineStatus;
 use moonreel_storage::settings::{LogLevel, Settings};
+use moonreel_storage::write_replacing;
 use moonreel_updates::Message;
 use serde::Serialize;
 use serde_json::json;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, State, WebviewWindow};
 use ts_rs::TS;
 
 use crate::background::CloseChoice;
 use crate::commands::setup::{self, SetupRecord};
 use crate::desktop::open_with_the_system;
+use crate::diagnostics;
+use crate::dialog;
 use crate::engine::health_banner;
 use crate::error::guarded;
 use crate::events::HealthBanner;
+use crate::folders::Folders;
 use crate::lifecycle;
 use crate::state::AppState;
 
@@ -137,6 +142,44 @@ pub async fn app_open_external(url: String) -> Result<(), CommandError> {
             .map_err(|error| CommandError::internal(error.to_string()))
     })
     .await
+}
+
+/// Writes the diagnostics bundle where the user says. False when the dialog was closed.
+#[tauri::command]
+pub async fn app_export_diagnostics(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    folders: State<'_, Folders>,
+    remove_titles: bool,
+) -> Result<bool, CommandError> {
+    guarded(async {
+        let proposed = diagnostics::file_name();
+        let Some(file) = dialog::save_diagnostics(&window, &proposed).await? else {
+            return Ok(false);
+        };
+        let variable = |name: &str| std::env::var(name).ok();
+        let bundle = diagnostics::bundle(&state, &folders, remove_titles, &variable).await?;
+        write_bundle(file, bundle).await?;
+        Ok(true)
+    })
+    .await
+}
+
+async fn write_bundle(file: PathBuf, content: Vec<u8>) -> Result<(), CommandError> {
+    let path = file.display().to_string();
+    // A large file does not hold up the runtime.
+    let written =
+        tauri::async_runtime::spawn_blocking(move || write_replacing(&file, &content)).await;
+    let failed = |error: String| {
+        CommandError::new("app.export_failed")
+            .with_param("path", path)
+            .with_detail(error)
+    };
+    match written {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(error)) => Err(failed(error.to_string())),
+        Err(error) => Err(failed(error.to_string())),
+    }
 }
 
 #[cfg(test)]

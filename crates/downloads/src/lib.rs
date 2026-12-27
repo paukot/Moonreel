@@ -27,7 +27,7 @@ pub use job::{
     DownloadChanged, DownloadCommand, DownloadItem, DownloadJob, DownloadList, DownloadTarget,
     Enqueued, QueueSummary, RefusedItem,
 };
-pub use naming::ShowTitles;
+pub use naming::{ShowTitles, as_a_file_name};
 pub use queue::{DownloadEvent, Downloads, DownloadsParts, ShowNames};
 pub use store::{JobStore, QueueSettings, StoredJobs};
 pub use trash::{Trash, TrashError};

@@ -302,6 +302,8 @@ it('gives the host its texts once the language is known', async () => {
     'host.dialog.ffmpeg': 'Choose the ffmpeg program',
     'host.dialog.curl_impersonate': 'Choose the curl-impersonate program',
     'host.dialog.folder': 'Choose a folder',
+    'host.dialog.diagnostics': 'Save diagnostics',
+    'host.dialog.zip_file': 'Zip archive',
     'host.media.episode': expect.stringContaining('{{episode}}') as string,
     'host.mpv.skip_intro': expect.stringContaining('{{key}}') as string,
     'host.mpv.skip_outro': expect.stringContaining('{{key}}') as string,

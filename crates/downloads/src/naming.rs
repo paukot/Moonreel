@@ -256,6 +256,11 @@ fn clean(text: &str) -> String {
         .collect()
 }
 
+/// A title as it stands in a file name made from it, by which the diagnostics export finds it.
+pub fn as_a_file_name(title: &str) -> String {
+    tidy(&clean(title))
+}
+
 /// Marks that only change how the text around them is drawn, and can make an ending look like
 /// another one. The two joiners stay: emoji and some scripts are written with them.
 fn is_invisible(c: char) -> bool {

@@ -5,10 +5,12 @@ mod background;
 mod catalog;
 mod commands;
 mod desktop;
+mod diagnostics;
 mod dialog;
 mod downloads;
 mod engine;
 mod error;
+mod folders;
 // Public: its names are the contract with the page, whether or not anything raises them yet.
 pub mod events;
 mod identity;
@@ -41,6 +43,7 @@ use tauri_plugin_window_state::StateFlags;
 
 use crate::engine::Places;
 use crate::events::Service;
+use crate::folders::Folders;
 use crate::logging::Logging;
 use crate::overrides::Overrides;
 use crate::state::AppState;
@@ -69,6 +72,7 @@ pub fn run() -> tauri::Result<()> {
             commands::app::app_close_answer,
             commands::app::app_log,
             commands::app::app_open_external,
+            commands::app::app_export_diagnostics,
             commands::app::app_quit,
             commands::app::app_set_host_strings,
             commands::app::app_show_window,
@@ -218,6 +222,10 @@ fn start(app: &mut App) -> tauri::Result<()> {
     state.start_history(history);
     let told = tauri::async_runtime::block_on(state.start_services(places, &overrides));
     app.manage(state);
+    app.manage(Folders {
+        paths,
+        home: app.path().home_dir().ok(),
+    });
     lifecycle::end_on_signal(app.handle());
     app.handle().on_menu_event(tray::on_menu_event);
     lifecycle::stay_awake(app.handle());

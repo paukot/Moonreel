@@ -352,7 +352,7 @@ types.
 | `app_bootstrap()` | Everything the shell needs at start: settings, engine status, the health banner, the project's messages, what the first run has recorded, tracker accounts, version | 02 |
 | `app_close_answer(choice)` | What the user says to the question that closing the window raised: `keep`, `pause` or `cancel` | 02 |
 | `app_open_external(url)` | Open a page of AniList or MyAnimeList in the browser: `https` on those two hosts, and nothing else | 13 |
-| `app_export_diagnostics(options)` | Write a diagnostics bundle, return its path | 10 |
+| `app_export_diagnostics(removeTitles)` | Ask where and write the diagnostics bundle; `false` when the dialog was closed | 10 |
 | `app_log(level, message)` | Forward a frontend error to the log file | 10 |
 | `app_open_logs_folder()` | Open the logs folder in the OS file manager | 10 |
 | `app_show_window()` | The page has drawn itself and listens to `moonreel://notify/toast`: the window it started in is shown, and what the engine updates have told so far is handed on. If the page does not call it, both happen 5 s after it has loaded. A closed window stays closed when its page is loaded again | 03 |

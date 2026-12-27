@@ -8,6 +8,7 @@ const COMMANDS: &[&str] = &[
     "app_show_window",
     "app_log",
     "app_open_external",
+    "app_export_diagnostics",
     "app_quit",
     "app_set_host_strings",
     "catalog_home",

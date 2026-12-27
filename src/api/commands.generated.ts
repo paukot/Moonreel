@@ -3,6 +3,7 @@
 export const COMMAND_NAMES = [
   'app_bootstrap',
   'app_close_answer',
+  'app_export_diagnostics',
   'app_log',
   'app_open_external',
   'app_quit',

@@ -74,6 +74,12 @@ impl Database {
         self.writer().err()
     }
 
+    /// The number of the last migration the file has had.
+    pub async fn schema_version(&self) -> Result<u32, StorageError> {
+        let mut reader = self.reader().acquire().await?;
+        migrate::version(&mut reader).await
+    }
+
     /// Folds the write-ahead log into the file and closes it.
     pub async fn close(&self) {
         // The last connection to close does the folding, and a read-only one cannot.
