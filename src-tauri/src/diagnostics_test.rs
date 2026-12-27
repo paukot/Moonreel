@@ -95,8 +95,10 @@ fn plant(folders: &Folders) {
 
     // As the engine and the download tools start programs.
     let process = Process {
-        program: PathBuf::from("/bin/true"),
+        program: PathBuf::from("/bin/sh"),
         args: vec![
+            Arg::plain("-c"),
+            Arg::plain("true"),
             Arg::Query("hidden longing".into()),
             Arg::Title(TITLE.into()),
             Arg::Title("sourceshowid99".into()),
