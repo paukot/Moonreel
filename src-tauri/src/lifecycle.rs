@@ -1,51 +1,63 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! When the window goes and when the app ends (docs/02-screens-and-flows.md, Window and OS
-//! behaviour).
-
-use std::sync::atomic::{AtomicBool, Ordering};
+//! behaviour). The rules are [`Background`]'s; here they meet the window and the modules.
 
 use moonreel_player::{Player, PlayerSnapshot};
-use tauri::{AppHandle, Manager, Window, WindowEvent};
-use tokio::sync::watch;
+use tauri::{AppHandle, Emitter, Manager, Window, WindowEvent};
 
+use crate::background::{CloseChoice, CloseRequest, Input, Step};
+use crate::events::CLOSE_REQUESTED_EVENT;
 use crate::state::AppState;
 
-/// Whether the app goes on without its window, for the sake of a player.
-#[derive(Default)]
-pub struct Background(AtomicBool);
+/// Tells [`Background`](crate::background::Background) what has happened, and does what follows.
+pub fn hear(app: &AppHandle, input: Input) {
+    // The first start may still be at work.
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let steps = state.background().step(input);
+    for step in steps {
+        take(app, &state, step);
+    }
+}
 
-impl Background {
-    /// True when the closed window has to stay, hidden. Marked before the session is looked at:
-    /// one that ends in between is then seen here or by [`Self::until_over`].
-    pub fn enter(&self, session: &watch::Receiver<Option<PlayerSnapshot>>) -> bool {
-        self.0.store(true, Ordering::SeqCst);
-        let goes_on = goes_on(&session.borrow());
-        if !goes_on {
-            self.leave();
+/// Each call on the window fails only if it is gone already, and an event that cannot be sent
+/// has no page to reach.
+fn take(app: &AppHandle, state: &AppState, step: Step) {
+    let window = app.get_webview_window("main");
+    match step {
+        Step::Page(request) => {
+            if request == CloseRequest::NoTray
+                && let Some(window) = window
+            {
+                let _ = window.minimize();
+            }
+            let _ = app.emit(CLOSE_REQUESTED_EVENT, request);
         }
-        goes_on
-    }
-
-    /// The window is hidden because it was closed.
-    pub fn is_on(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
-    }
-
-    /// The window is there again.
-    pub fn leave(&self) {
-        self.0.store(false, Ordering::SeqCst);
-    }
-
-    /// Returns when a session ends while there is no window.
-    pub async fn until_over(&self, mut session: watch::Receiver<Option<PlayerSnapshot>>) {
-        while session.changed().await.is_ok() {
-            let goes_on = goes_on(&session.borrow_and_update());
-            if !goes_on && self.is_on() {
-                return;
+        Step::Hide => {
+            tracing::info!("the window is closed, and Moonreel goes on");
+            if let Some(window) = window {
+                let _ = window.hide();
             }
         }
-        // The player is gone, so the app is ending already.
-        std::future::pending().await
+        Step::Hold => {
+            if let Ok(downloads) = state.downloads() {
+                downloads.hold();
+            }
+        }
+        Step::Release => {
+            if let Ok(downloads) = state.downloads() {
+                downloads.release();
+            }
+        }
+        Step::Exit => {
+            tracing::info!("the window is closed, and nothing keeps Moonreel");
+            // Gone at once, however long the end takes.
+            if let Some(window) = window {
+                let _ = window.hide();
+            }
+            app.exit(0);
+        }
     }
 }
 
@@ -60,25 +72,44 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         return;
     };
     let state = window.state::<AppState>();
-    let Ok(player) = state.player() else {
+    // Without the modules there is nothing to go on with, and the window just closes.
+    let (Ok(player), Ok(_)) = (state.player(), state.downloads()) else {
         return;
     };
-    if state.background.enter(&player.snapshots()) {
-        api.prevent_close();
-        // Fails only if the window is already gone.
-        let _ = window.hide();
-        tracing::info!("the window is closed, and the player goes on");
-    }
+    api.prevent_close();
+    let app = window.app_handle();
+    // As it is now: the news of a change may not be in yet.
+    let player = goes_on(&player.snapshots().borrow());
+    hear(app, Input::Player(player));
+    let on_close = state.settings().downloads_on_close;
+    hear(
+        app,
+        Input::Close {
+            on_close,
+            has_tray: false,
+        },
+    );
 }
 
-/// Ends the app after a session that has outlived the window.
-pub fn end_with_the_session(app: &AppHandle, player: &Player) {
-    let (app, session) = (app.clone(), player.snapshots());
+/// What the user has answered to the question about running downloads.
+pub fn answer(app: &AppHandle, choice: CloseChoice) {
+    hear(
+        app,
+        Input::Answer {
+            choice,
+            has_tray: false,
+        },
+    );
+}
+
+/// A session that is over may leave nothing to keep the app.
+pub fn follow_the_player(app: &AppHandle, player: &Player) {
+    let (app, mut session) = (app.clone(), player.snapshots());
     tauri::async_runtime::spawn(async move {
-        let state = app.state::<AppState>();
-        state.background.until_over(session).await;
-        tracing::info!("the session is over and the window is closed");
-        app.exit(0);
+        while session.changed().await.is_ok() {
+            let goes_on = goes_on(&session.borrow_and_update());
+            hear(&app, Input::Player(goes_on));
+        }
     });
 }
 
@@ -123,10 +154,7 @@ pub fn end_on_signal(app: &AppHandle) {
 /// For a second start of the app.
 pub fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
-        // The first start may still be at work.
-        if let Some(state) = app.try_state::<AppState>() {
-            state.background.leave();
-        }
+        hear(app, Input::Shown);
         // Each fails only if the window is already gone.
         let _ = window.show();
         let _ = window.unminimize();

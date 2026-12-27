@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What holds for the whole app, whatever the screen.
+import { Suspense } from 'react';
 import { Outlet } from 'react-router';
 import { Toaster } from '../components/ui/Toast';
+import { CloseQuestion } from '../features/downloads/CloseQuestion';
 import { DownloadAnnouncer } from '../features/downloads/DownloadAnnouncer';
 import { useDownloadsMirror } from '../features/downloads/useDownloadsMirror';
 import { useSessionMirror } from '../features/player/useSessionMirror';
@@ -32,6 +34,10 @@ export function Root() {
   return (
     <>
       <Outlet />
+      {/* On every screen: the window can be closed from any of them. */}
+      <Suspense>
+        <CloseQuestion />
+      </Suspense>
       <Toaster />
       <DownloadAnnouncer />
     </>

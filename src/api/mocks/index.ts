@@ -41,6 +41,7 @@ export function installMocks(
       console.info(`app_log ${String(level)}: ${String(message)}`);
       return null;
     },
+    app_close_answer: () => null,
     // A browser tab is closed by its user.
     app_quit: () => null,
     app_set_host_strings: () => null,

@@ -32,6 +32,9 @@ pub const SKIP_OFFER_EVENT: &str = "moonreel://player/skip-offer";
 /// Carries a [`LibraryChanged`].
 pub const LIBRARY_CHANGED_EVENT: &str = "moonreel://library/changed";
 
+/// Carries a `CloseRequest`, when the window was asked to close and is still there.
+pub const CLOSE_REQUESTED_EVENT: &str = "moonreel://app/close-requested";
+
 /// Carries a `DownloadChanged`, at most twice a second for each job.
 pub const DOWNLOADS_CHANGED_EVENT: &str = "moonreel://downloads/changed";
 

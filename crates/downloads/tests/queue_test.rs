@@ -2188,3 +2188,16 @@ async fn a_held_finish_is_done_again_without_a_download() {
     stage.next_finish().await;
     stage.assert_no_run().await;
 }
+
+/// The host decides from it what a closed window does, also when no job can start yet.
+#[tokio::test(start_paused = true)]
+async fn the_queue_of_the_last_run_is_heard_of_when_it_begins() {
+    let row = DownloadRow {
+        not_before: Some(i64::MAX),
+        ..stored_row(1, JobState::Queued)
+    };
+    let mut stage = Stage::with(vec![row]);
+    stage.settle().await;
+    let events = changes(&mut stage);
+    assert_eq!(summary(&events).map(|queue| queue.waiting), Some(1));
+}

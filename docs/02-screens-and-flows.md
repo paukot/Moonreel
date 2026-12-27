@@ -717,8 +717,20 @@ Navigation rules and the full mapping: [14](14-i18n-and-accessibility.md#spatial
 
 - **Single instance.** A second launch focuses the first window and passes its arguments
   (deep links).
-- **Close** with downloads running follows `downloads.on_close`
-  ([06](06-downloads.md#closing-the-window-with-downloads-running)).
+- **Close with downloads to go**, that is while a job runs, or waits (for a retry too) in a
+  queue that is not paused, follows `downloads.on_close`
+  ([06](06-downloads.md#closing-the-window-with-downloads-running)). A controlled player is
+  mpv or IINA under Moonreel's control.
+
+  | `downloads.on_close` | No controlled player | With a controlled player |
+  |---|---|---|
+  | `ask` | A question: keep downloading, pause and quit, or cancel. "Do not ask again" stores the answer | The same, with "Pause downloads": the player stays |
+  | `continue` | The window hides and Moonreel goes on in the system tray. Where there is none, the window is minimised, and a toast says why | The window hides |
+  | `pause` | Moonreel quits, and the jobs are queued for the next start | The window hides, and the downloads wait until it is there again |
+
+  A second close while the question is on the screen counts as `pause`, so a page that
+  cannot answer never keeps the window. Without a window Moonreel stays only while a
+  controlled player or downloads need it.
 - **Close while an external player is running:**
 
   | Player | Closing the window | Quit (`Ctrl+Q`, tray Quit) |

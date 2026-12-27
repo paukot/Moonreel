@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod appearance;
+mod background;
 mod catalog;
 mod commands;
 mod desktop;
@@ -53,6 +54,7 @@ pub fn run() -> tauri::Result<()> {
         .register_asynchronous_uri_scheme_protocol(image_protocol::SCHEME, image_protocol::handle)
         .invoke_handler(tauri::generate_handler![
             commands::app::app_bootstrap,
+            commands::app::app_close_answer,
             commands::app::app_log,
             commands::app::app_open_external,
             commands::app::app_quit,
@@ -127,7 +129,7 @@ pub fn run() -> tauri::Result<()> {
 fn show_if_the_page_does_not(window: Window) {
     std::thread::spawn(move || {
         std::thread::sleep(SHOW_ANYWAY_AFTER);
-        let was_closed = window.state::<AppState>().background.is_on();
+        let was_closed = window.state::<AppState>().background().is_hidden();
         if !was_closed && matches!(window.is_visible(), Ok(false)) {
             tracing::warn!("the page did not show the window");
             // Fails only if the window is already gone.
@@ -192,7 +194,7 @@ fn start(app: &mut App) -> tauri::Result<()> {
         player::forward_events(app.handle(), player, told.player);
         identity::forward_events(app.handle(), told.changes);
         downloads::forward_events(app.handle(), told.downloads);
-        lifecycle::end_with_the_session(app.handle(), player);
+        lifecycle::follow_the_player(app.handle(), player);
     }
 
     // `create` is false in the configuration, because Tauri makes such windows before this

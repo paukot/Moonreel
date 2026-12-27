@@ -201,6 +201,12 @@ pub struct QueueSummary {
 }
 
 impl QueueSummary {
+    /// Whether there is something left to download without the user doing anything: a job runs,
+    /// or one waits, for a retry too, in a queue that is not paused.
+    pub fn continues(&self) -> bool {
+        self.active > 0 || (self.waiting > 0 && !self.paused)
+    }
+
     pub(crate) fn count(&mut self, id: i64, state: DownloadState) {
         self.order.push(id);
         *match state {

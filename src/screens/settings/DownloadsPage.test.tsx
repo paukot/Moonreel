@@ -78,3 +78,13 @@ it('asks before it resets the folders and names', async () => {
 
   await waitFor(() => expect(reset).toHaveBeenCalledWith({ page: 'downloads' }));
 });
+
+it('keeps what closing the window does during downloads', async () => {
+  const set = vi.fn(() => null);
+  const user = await open({ settings_set: set });
+
+  await user.click(screen.getByRole('combobox', { name: 'When the window is closed during downloads' }));
+  await user.click(await screen.findByRole('option', { name: 'Pause and quit' }));
+
+  await waitFor(() => expect(set).toHaveBeenCalledWith({ key: 'downloads.on_close', value: 'pause' }));
+});

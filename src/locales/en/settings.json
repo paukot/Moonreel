@@ -347,6 +347,12 @@
       "help": "No download starts that would leave less than this free.",
       "refused": "Enter a whole number from 0 to 100."
     },
-    "retries": "Retries after a failure"
+    "retries": "Retries after a failure",
+    "close": {
+      "label": "When the window is closed during downloads",
+      "ask": "Ask",
+      "continue": "Keep downloading",
+      "pause": "Pause and quit"
+    }
   }
 }

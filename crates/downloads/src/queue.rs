@@ -431,6 +431,8 @@ impl Queue {
             Message::SettingsChanged => {}
             Message::Begin => {
                 self.has_begun = true;
+                // The host has heard nothing of the jobs that were read.
+                self.told = None;
                 self.sweep();
             }
             Message::Hold(held) => {

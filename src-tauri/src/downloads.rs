@@ -22,9 +22,11 @@ use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc;
 use ts_rs::TS;
 
+use crate::background::Input;
 use crate::desktop::DesktopTrash;
 use crate::engine::inherited;
 use crate::events::{DOWNLOADS_CHANGED_EVENT, DOWNLOADS_QUEUE_EVENT, library_changed};
+use crate::lifecycle;
 
 pub type Events = mpsc::UnboundedReceiver<DownloadEvent>;
 
@@ -127,7 +129,10 @@ pub fn forward_events(app: &AppHandle, mut told: Events) {
         while let Some(event) = told.recv().await {
             let sent = match event {
                 DownloadEvent::Changed(changed) => app.emit(DOWNLOADS_CHANGED_EVENT, changed),
-                DownloadEvent::Queue(summary) => app.emit(DOWNLOADS_QUEUE_EVENT, summary),
+                DownloadEvent::Queue(summary) => {
+                    lifecycle::hear(&app, Input::Queue(summary.clone()));
+                    app.emit(DOWNLOADS_QUEUE_EVENT, summary)
+                }
                 DownloadEvent::Library(show) => {
                     library_changed(&app, Some(show));
                     Ok(())

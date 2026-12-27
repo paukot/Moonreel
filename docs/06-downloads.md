@@ -479,13 +479,18 @@ A batch larger than 50 episodes asks for confirmation and states the estimated s
 
 ## Closing the window with downloads running
 
-Setting `downloads.on_close`: `ask` (default), `continue`, `pause`.
+Setting `downloads.on_close`: `ask` (default), `continue`, `pause`. It is asked for only
+while downloads continue: a job runs, or waits, for a retry too, in a queue that is not paused.
+The table of the cases is in [02](02-screens-and-flows.md#window-and-os-behaviour).
 
 - `continue`: the window hides, a tray icon appears with progress, "Open Moonreel",
-  "Pause all" and "Quit". When the queue empties the app quits if the window is still
-  hidden ([G16](17-decisions.md)).
+  "Pause all" and "Quit". When nothing continues, because the queue is empty, only failed
+  jobs are left or it has paused itself, the app quits if the window is still hidden
+  ([G16](17-decisions.md)).
 - `pause`: jobs go to `Queued` and the app quits; they continue on next launch, once the window
-  is there.
+  is there. Where a controlled player keeps the app, the queue is held instead: what runs goes
+  back into the queue and nothing starts, until the window is there again. This is not a stored
+  pause.
 
 The computer is kept from sleeping while a job is active (`downloads.prevent_sleep`,
 default on), using the same OS mechanisms as the player.

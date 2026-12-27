@@ -10,6 +10,7 @@
     "core:window:allow-is-fullscreen",
     "core:window:allow-set-fullscreen",
     "allow-app-bootstrap",
+    "allow-app-close-answer",
     "allow-app-log",
     "allow-app-open-external",
     "allow-app-quit",

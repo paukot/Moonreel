@@ -169,6 +169,15 @@ export function DownloadsPage() {
         refusal={t('downloads.free.refused')}
       />
       <SelectRow setting="downloads.retries" label={t('downloads.retries')} options={counted(0, 10)} />
+      <SelectRow
+        setting="downloads.on_close"
+        label={t('downloads.close.label')}
+        options={[
+          { value: 'ask', label: t('downloads.close.ask') },
+          { value: 'continue', label: t('downloads.close.continue') },
+          { value: 'pause', label: t('downloads.close.pause') },
+        ]}
+      />
     </ul>
   );
 }
