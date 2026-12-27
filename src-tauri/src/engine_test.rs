@@ -570,18 +570,27 @@ mod e2e {
 }
 
 #[test]
-fn a_version_check_is_told_where_the_users_flatpak_apps_are() {
+fn a_version_check_gets_only_what_it_needs() {
     let env = EngineEnv {
         inherited: BTreeMap::from([
             ("XDG_DATA_HOME".into(), "/elsewhere".into()),
             ("OF_THE_USER".into(), "x".into()),
+            (
+                "https_proxy".into(),
+                "http://name:secret@example.invalid".into(),
+            ),
         ]),
+        proxy: "http://name:secret@example.invalid".into(),
         ..EngineEnv::default()
     };
 
     let checks = check_env(&env).unwrap();
 
     assert!(checks.contains(&("XDG_DATA_HOME".into(), "/elsewhere".into())));
-    let passed = |wanted: &str| checks.iter().any(|(name, _)| name == wanted);
-    assert!(!passed("FLATPAK_USER_DIR") && !passed("OF_THE_USER"));
+    let mut names: Vec<_> = checks
+        .iter()
+        .filter_map(|(name, _)| name.to_str())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["HOME", "PATH", "TEMP", "TMPDIR", "XDG_DATA_HOME"]);
 }

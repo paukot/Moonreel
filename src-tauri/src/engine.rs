@@ -107,11 +107,17 @@ pub fn inherited(
         .collect()
 }
 
-/// What a program is asked its version with: what an engine program gets, and what says where
-/// the user's Flatpak apps are, without which `flatpak` does not find one that was moved.
+/// What a program is asked its version with (docs/11, Discovery). It may be any program, so it
+/// gets no more than it needs: yt-dlp unpacks itself into the temporary folder, and `flatpak`
+/// does not find apps that were moved without the last two.
 fn check_env(env: &EngineEnv) -> Result<Vec<(OsString, OsString)>, JoinPathsError> {
     let mut checks = env.build(None)?;
-    for name in ["FLATPAK_USER_DIR", "XDG_DATA_HOME"] {
+    checks.retain(|(name, _)| {
+        ["PATH", "HOME", "TMPDIR", "TEMP"]
+            .iter()
+            .any(|kept| name == kept)
+    });
+    for name in ["SystemRoot", "FLATPAK_USER_DIR", "XDG_DATA_HOME"] {
         if let Some(value) = env.inherited.get(name) {
             checks.push((name.into(), value.clone()));
         }

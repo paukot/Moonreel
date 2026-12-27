@@ -83,8 +83,9 @@ Version checks: run `<tool> --version` (ffmpeg: `-version`; 5-second limit) and 
 VLC that line has to start with their name, in any case: a program chosen by hand may be
 another one that answers with a number. yt-dlp answers with its version and nothing else, so
 anything else is another program. The
-environment holds only `PATH` and `HOME`, and `SystemRoot` on Windows. A copy that fails to
-run is passed over. One that runs but names no version number, such as a development build
+environment holds only `PATH`, `HOME`, `TMPDIR` and `TEMP` (a yt-dlp in one file unpacks itself
+there at every start), the two variables of Flatpak above, and `SystemRoot` on Windows: no
+proxy, as nothing is asked of the network. A copy that fails to run is passed over. One that runs but names no version number, such as a development build
 of mpv, is accepted with an unknown version, except as yt-dlp. `sh`, `sed` and `grep` are not asked: dash has
 no `--version`, and nothing depends on their version. When only copies below the minimum
 exist, the first of them is reported as too old.
