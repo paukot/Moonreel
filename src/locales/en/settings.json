@@ -471,6 +471,24 @@
     "source": "Source for this version",
     "source_code": "Source code",
     "whats_new": "What's new",
+    "updates": {
+      "title": "Updates",
+      "current": "Moonreel is up to date.",
+      "checked": "Last checked {{when}}",
+      "never": "Not checked yet",
+      "check": "Check now",
+      "skipped": "You skipped this version.",
+      "system": "Update it the way you installed it.",
+      "portable": "Download the new version and replace the files in this folder.",
+      "auto": "Check for new versions automatically",
+      "channel": {
+        "label": "Versions to look for",
+        "stable": "Releases",
+        "beta": "Also test versions"
+      },
+      "off": "This build does not check for new versions of Moonreel.",
+      "releases": "Open releases"
+    },
     "third_party": {
       "title": "Third-party licences",
       "show_one": "{{count}} component",

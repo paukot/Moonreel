@@ -4,15 +4,17 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import changelog from 'virtual:changelog';
+import { commands } from '../../api/commands';
 import { installMocks, type Answers } from '../../api/mocks';
+import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
 import { licencesFixture, settingsFixture } from '../../api/mocks/settings';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 
 afterEach(clearMocks);
 
-async function open(answers: Answers = {}) {
-  installMocks(answers);
+async function open(answers: Answers = {}, update: ScenarioName[] = []) {
+  installMocks(answers, undefined, undefined, undefined, undefined, undefined, scenario(update).update);
   openApp('/settings/about');
   await screen.findByRole('heading', { level: 2, name: 'Moonreel' });
   return userEvent.setup();
@@ -39,6 +41,99 @@ it('shows what changed when asked', async () => {
 
   const dialog = within(await screen.findByRole('dialog', { name: "What's new" }));
   dialog.getByText(changelog[0]!.intro[0]!);
+});
+
+const updates = () => part('Updates');
+
+it('says when it last looked for a new version, and looks again', async () => {
+  const user = await open({}, ['update-never']);
+  updates().getByText('Not checked yet');
+  expect(updates().queryByText('Moonreel is up to date.')).toBeNull();
+
+  await user.click(updates().getByRole('button', { name: 'Check now' }));
+
+  await updates().findByText('Moonreel is up to date.');
+  updates().getByText('Last checked 1 minute ago');
+});
+
+it('says so when it could not look', async () => {
+  const user = await open({}, ['update-check-fails']);
+
+  await user.click(updates().getByRole('button', { name: 'Check now' }));
+
+  await screen.findAllByText('Could not check for app updates.');
+});
+
+it('offers a new version, also one that was skipped', async () => {
+  const user = await open({}, ['update']);
+  updates().getByText('Moonreel 0.2.0 is available.');
+  updates().getByRole('button', { name: "What's new in 0.2.0" });
+  await expectAccessible();
+
+  await user.click(updates().getByRole('button', { name: 'Skip this version' }));
+
+  await updates().findByText('You skipped this version.');
+  expect(updates().queryByRole('button', { name: 'Skip this version' })).toBeNull();
+  await user.click(updates().getByRole('button', { name: 'Install and restart' }));
+  await updates().findByRole('progressbar');
+  // What was pressed is gone, and the focus is on what took its place.
+  await waitFor(() => expect(document.activeElement).toBe(updates().getByRole('button', { name: 'Cancel' })));
+});
+
+it('says why a version was not installed, with both ways on', async () => {
+  await open({}, ['update-failed']);
+
+  updates().getByText(/was not installed\. The downloaded file is not one the project has signed/);
+  updates().getByRole('button', { name: 'Install and restart' });
+  updates().getByRole('button', { name: 'Open download page' });
+});
+
+it.each([
+  ['system', 'Update it the way you installed it.'],
+  ['portable', 'Download the new version and replace the files in this folder.'],
+] as const)('says how a %s copy is updated', async (kind, text) => {
+  const { update } = scenario(['update-announce']);
+  await open({
+    app_bootstrap: () => ({
+      version: '0.0.0-mock',
+      install_kind: kind,
+      repository: 'https://github.com/paukot/Moonreel',
+      published: true,
+      settings: settingsFixture,
+      app_update: { state: { kind: 'idle' }, ...update.known },
+      setup: { completed: true, notice_accepted: true, anicli_import_offered: true },
+    }),
+  });
+
+  updates().getByText(text);
+  updates().getByRole('button', { name: 'Open download page' });
+  expect(updates().queryByRole('button', { name: 'Install and restart' })).toBeNull();
+});
+
+it('writes which versions to look for', async () => {
+  const user = await open();
+  await user.click(updates().getByRole('switch', { name: 'Check for new versions automatically' }));
+  await user.click(updates().getByRole('combobox', { name: 'Versions to look for' }));
+  await user.click(await screen.findByRole('option', { name: 'Releases' }));
+
+  await waitFor(async () =>
+    expect(await commands.settings_get_all()).toMatchObject({
+      'updates.app_auto_check': false,
+      'updates.channel': 'stable',
+    }),
+  );
+});
+
+it('has nothing to set in a build that looks for no new version', async () => {
+  const external = vi.fn(() => null);
+  const user = await open({ app_open_external: external }, ['update-off']);
+  updates().getByText('This build does not check for new versions of Moonreel.');
+  expect(updates().queryByRole('switch')).toBeNull();
+  expect(updates().queryByRole('button', { name: 'Check now' })).toBeNull();
+
+  await user.click(updates().getByRole('button', { name: 'Open releases' }));
+
+  await waitFor(() => expect(external).toHaveBeenCalledWith({ url: 'https://github.com/paukot/Moonreel/releases' }));
 });
 
 it('leads to the tag of a version that was published', async () => {

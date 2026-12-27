@@ -63,8 +63,11 @@ looks for no new version: it asks nobody, shows no banner, and About says so. Wi
    first run is accepted. It also works with data that can only be read, such as that of a newer
    Moonreel.
 2. A newer version raises the banner "Moonreel 1.2.0 is available" with
-   [Install and restart] and a "What's new" link. The link opens a dialog with the
-   release notes and the buttons [Install and restart], [Skip this version] and [Later].
+   [Install and restart] and "What's new in 1.2.0". The latter opens a dialog with the
+   release notes and the buttons [Later], [Skip this version] and [Install and restart]; it is
+   left out when the list has no notes that can be shown. "Later" and a dismissal hold until the
+   next start or a newer version. A skipped version is offered on About only. The same banner
+   shows the download, with [Cancel], and why an installation failed.
 3. An installation never begins without a click. When a download runs or something plays, the
    page asks first: both stop, and the downloads go on after the restart. They are not paused,
    because a pause is stored and would hold them after the restart too.

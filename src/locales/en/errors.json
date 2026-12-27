@@ -217,7 +217,7 @@
       "title": "Update failed",
       "body": "The update could not be installed.",
       "body_download": "The new version could not be downloaded.",
-      "body_signature": "The downloaded file is not one the project has signed. Nothing was installed.",
+      "body_signature": "The downloaded file is not one the project has signed.",
       "body_not_writable": "Moonreel may not replace {{path}}.",
       "body_replaced": "{{path}} has changed since Moonreel started. Restart Moonreel and try again.",
       "body_disk": "The new version could not be saved. Check that there is enough free space."

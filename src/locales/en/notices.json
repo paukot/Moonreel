@@ -44,6 +44,22 @@
     "body": "A checked version of ani-cli, {{version}}, can be installed.",
     "open": "Show"
   },
+  "app_update": {
+    "available": "Moonreel {{version}} is available.",
+    "downloading": "Moonreel {{version}} is being downloaded. Moonreel restarts when it is done.",
+    "restarting": "Moonreel restarts with version {{version}}.",
+    "failed": "Moonreel {{version}} was not installed. {{reason}}",
+    "progress": "Download of the new version",
+    "install": "Install and restart",
+    "open_page": "Open download page",
+    "changes": "What's new in {{version}}",
+    "skip": "Skip this version",
+    "later": "Later",
+    "ask": "Install Moonreel {{version}} now?",
+    "stops_downloads_one": "{{count}} download will stop and go on after the restart.",
+    "stops_downloads_other": "{{count}} downloads will stop and go on after the restart.",
+    "stops_playback": "Playback will stop."
+  },
   "health": {
     "changed": "The source may have changed: playing fails for several shows.",
     "check": "Check for engine update",

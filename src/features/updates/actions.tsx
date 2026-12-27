@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// What can be done about a newer Moonreel, for the banner, its dialog and the About page.
+import { useMutation } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { AppOffer } from '../../api/bindings/AppOffer';
+import type { AppUpdateState } from '../../api/bindings/AppUpdateState';
+import { commands } from '../../api/commands';
+import { toIpcError } from '../../api/ipc';
+import { PageButton } from '../../components/PageButton';
+import { WhatsNew } from '../../components/WhatsNew';
+import { Button } from '../../components/ui/Button';
+import { Dialog, DialogClose } from '../../components/ui/Dialog';
+import { ProgressBar } from '../../components/ui/ProgressBar';
+import { toastError } from '../engine/queries';
+import { useSkip } from './useSkip';
+
+/** Installs the version, or leads to its page where this copy cannot. */
+export function GetButton({ offer }: { offer: AppOffer }) {
+  return offer.can_install ? <InstallButton version={offer.version} /> : <DownloadPageButton offer={offer} />;
+}
+
+export function DownloadPageButton({ offer }: { offer: AppOffer }) {
+  const { t } = useTranslation('notices');
+  return <PageButton address={offer.page}>{t('app_update.open_page')}</PageButton>;
+}
+
+/** Asks first where the restart would stop something. How far it is comes as an event. */
+function InstallButton({ version }: { version: string }) {
+  const { t } = useTranslation(['notices', 'common']);
+  const [asking, setAsking] = useState(false);
+  const [stops, setStops] = useState({ downloads: 0, playing: 0 });
+  const install = useMutation({
+    mutationFn: (confirmed: boolean) => commands.updates_install_app(confirmed),
+    onError: (error) => {
+      const { code, params } = toIpcError(error);
+      const isBusy = code === 'updates.app_busy';
+      if (isBusy) setStops({ downloads: Number(params?.downloads ?? 0), playing: Number(params?.playing ?? 0) });
+      else toastError(error);
+      setAsking(isBusy);
+    },
+  });
+  return (
+    <>
+      <Button variant="primary" loading={install.isPending && !asking} onClick={() => install.mutate(false)}>
+        {t('app_update.install')}
+      </Button>
+      <Dialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={t('app_update.ask', { version })}
+        busy={install.isPending}
+        actions={
+          <>
+            <DialogClose render={<Button disabled={install.isPending} />}>{t('common:cancel')}</DialogClose>
+            <Button variant="primary" loading={install.isPending} onClick={() => install.mutate(true)}>
+              {t('app_update.install')}
+            </Button>
+          </>
+        }
+      >
+        {stops.downloads > 0 && <p>{t('app_update.stops_downloads', { count: stops.downloads })}</p>}
+        {stops.playing > 0 && <p>{t('app_update.stops_playback')}</p>}
+      </Dialog>
+    </>
+  );
+}
+
+/** Nothing where the version came without its changes. */
+export function ChangesDialog({ offer, onLater }: { offer: AppOffer; onLater: () => void }) {
+  const { t } = useTranslation('notices');
+  const skip = useSkip();
+  if (!offer.changes) return null;
+  const title = t('app_update.changes', { version: offer.version });
+  return (
+    <Dialog
+      long
+      trigger={<Button variant="ghost">{title}</Button>}
+      title={title}
+      actions={
+        <>
+          <DialogClose render={<Button variant="ghost" onClick={onLater} />}>{t('app_update.later')}</DialogClose>
+          {!offer.skipped && (
+            <DialogClose render={<Button onClick={() => skip(offer.version)} />}>{t('app_update.skip')}</DialogClose>
+          )}
+          <GetButton offer={offer} />
+        </>
+      }
+    >
+      <WhatsNew entries={[offer.changes]} />
+    </Dialog>
+  );
+}
+
+/** How much of it is here, and the way to stop it. Nothing once it is all here. */
+export function DownloadProgress({ state }: { state: AppUpdateState }) {
+  const { t } = useTranslation(['notices', 'common']);
+  const cancel = useMutation({ mutationFn: commands.updates_cancel_app, onError: toastError });
+  if (state.kind !== 'downloading') return null;
+  return (
+    <>
+      {state.total !== undefined && state.total > 0 && (
+        <ProgressBar value={state.received / state.total} label={t('app_update.progress')} className="w-40" />
+      )}
+      <Button loading={cancel.isPending} onClick={() => cancel.mutate()}>
+        {t('common:cancel')}
+      </Button>
+    </>
+  );
+}

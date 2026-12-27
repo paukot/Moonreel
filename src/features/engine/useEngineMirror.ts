@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What the host tells of the engine and its updates. Each of it is also in an answer that is
+// What the host tells of the engine and of updates, also those of Moonreel itself. Each of it is also in an answer that is
 // read once, so that a page that is loaded again shows the same.
 import { useQueryClient } from '@tanstack/react-query';
 import i18next from 'i18next';
@@ -10,6 +10,7 @@ import { commands } from '../../api/commands';
 import { onHostEvent } from '../../api/events';
 import { showToast } from '../../components/ui/toasts';
 import { isSetupDue } from '../../app/SetupGate';
+import { topicOf } from '../updates/state';
 import { enginePacksQuery } from './queries';
 import { useBannerStore } from './store';
 
@@ -49,6 +50,11 @@ export function useEngineMirror(): boolean {
         void client.invalidateQueries({ queryKey: enginePacksQuery.queryKey });
       }),
       onHostEvent('moonreel://updates/messages', (messages) => keep({ messages })),
+      onHostEvent('moonreel://updates/app', (update) => {
+        keep({ app_update: update });
+        // What was put away comes back when there is something else to tell.
+        if (useBannerStore.getState().update !== topicOf(update)) useBannerStore.setState({ update: null });
+      }),
       onHostEvent('moonreel://updates/available', ({ version }) => {
         // There it is on the page. And the setup leads nowhere else: asked of its record, because
         // the address is still changing to that of the setup when what was held back arrives.

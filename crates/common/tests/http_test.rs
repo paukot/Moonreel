@@ -250,6 +250,9 @@ fn the_browser_gets_every_address_that_a_page_passes() {
         // About: the source of a build that is not published, and of one that is.
         repository.to_owned(),
         format!("{repository}/tree/v1.0.0"),
+        // About: all versions, and the page of a newer one.
+        format!("{repository}/releases"),
+        format!("{repository}/releases/tag/v1.0.0-beta.1"),
         // About: the two buttons for reports.
         format!("{repository}/issues/new/choose"),
         format!(

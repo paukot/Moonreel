@@ -8,6 +8,8 @@ interface PutAway {
   health: Advice['kind'] | null;
   /** The IDs of the project's messages. */
   messages: readonly string[];
+  /** What was told of a newer Moonreel. */
+  update: string | null;
 }
 
-export const useBannerStore = create<PutAway>(() => ({ health: null, messages: [] }));
+export const useBannerStore = create<PutAway>(() => ({ health: null, messages: [], update: null }));
