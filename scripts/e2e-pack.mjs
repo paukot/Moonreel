@@ -3,8 +3,8 @@
 // Writes a made-up engine pack for an `e2e` build of the app (docs/15-testing.md,
 // End-to-end): a fake script of engine/fixtures/, the real bridge and a pack.json with fresh
 // checksums. For `ok` it also makes a clip and a poster and serves them until stopped, and
-// with them a mock AniList that knows the answer to the query of a show page, and answers as AniSkip
-// with an intro in every episode. Nothing here reaches the network.
+// with them a mock AniList that answers the queries the app sends with one made-up show, and
+// answers as AniSkip with an intro in every episode. Nothing here reaches the network.
 //
 //   node scripts/e2e-pack.mjs <scenario> [folder]
 import { spawnSync } from 'node:child_process';
@@ -95,18 +95,30 @@ const media = (id, posterUrl) => ({
   relations: { edges: [] },
 });
 
-/** The mock AniList. Anything but the query of a show page is refused. */
+/** The one show of the lists of Home and Browse, and of every title search. */
+const LISTED = 1;
+
+/** The data of a query that the app sends, or null for one the mock does not know. */
+function answerTo(query, variables, posterUrl) {
+  const shows = (ids) => ({ media: ids.map((id) => media(id, posterUrl)) });
+  if (query.includes('Media(id: $id')) return { Media: media(variables.id, posterUrl) };
+  if (query.includes('id_in: $ids')) return { Page: shows(variables.ids) };
+  if (query.includes('GenreCollection')) return { GenreCollection: ['Drama'] };
+  // The pages that have a name of their own: the lists of Home, and each title of a search.
+  const named = [...query.matchAll(/(trending|season|q\d+): Page\(/g)];
+  return named.length ? Object.fromEntries(named.map(([, name]) => [name, shows([LISTED])])) : null;
+}
+
+/** The mock AniList. A query that the app does not send is refused. */
 function graphql(request, response, posterUrl) {
   let body = '';
   request.setEncoding('utf8');
   request.on('data', (part) => (body += part));
   request.on('end', () => {
     const { query, variables } = JSON.parse(body);
-    const known = query.includes('Media(id: $id');
-    const answer = known
-      ? { data: { Media: media(variables.id, posterUrl) } }
-      : { errors: [{ message: 'the mock does not know this query', status: 400 }] };
-    response.writeHead(known ? 200 : 400, { 'content-type': 'application/json' }).end(JSON.stringify(answer));
+    const data = answerTo(query, variables, posterUrl);
+    const answer = data ? { data } : { errors: [{ message: 'the mock does not know this query', status: 400 }] };
+    response.writeHead(data ? 200 : 400, { 'content-type': 'application/json' }).end(JSON.stringify(answer));
   });
 }
 
@@ -157,7 +169,11 @@ export async function serveClip(file, poster) {
   return {
     url: `http://${address}/clip.mp4`,
     address,
-    close: () => server.close(),
+    // Also what a player still holds open, so that nothing answers afterwards.
+    close: () => {
+      server.close();
+      server.closeAllConnections();
+    },
   };
 }
 

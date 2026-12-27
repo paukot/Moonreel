@@ -117,6 +117,23 @@ describe('the mock AniList', () => {
     expect(await (await fetch(show.coverImage.extraLarge)).text()).toBe('poster');
   });
 
+  it('answers the lists of Home, the titles of a search and the shows of a watchlist', async () => {
+    const data = async (query) => (await (await ask(query)).json()).data;
+
+    expect(
+      await data('query { trending: Page(perPage: 20) { media { id } } season: Page(perPage: 50) { media { id } } }'),
+    ).toMatchObject({ trending: { media: [{ id: 1 }] }, season: { media: [{ id: 1 }] } });
+    expect(await data('query ($t0: String) { q0: Page(perPage: 8) { media(search: $t0) { id } } }')).toMatchObject({
+      q0: { media: [{ id: 1 }] },
+    });
+    const byIds = 'query ($ids: [Int]) { Page(perPage: 50) { media(id_in: $ids) { id } } }';
+    const answer = await fetch(`http://${server.address}/graphql`, {
+      method: 'POST',
+      body: JSON.stringify({ query: byIds, variables: { ids: [3, 4] } }),
+    });
+    expect((await answer.json()).data.Page.media.map((show) => show.id)).toEqual([3, 4]);
+  });
+
   it('knows an intro to skip in every episode, as AniSkip answers', async () => {
     const answer = await ask('query ($id: Int) { Media(id: $id, type: ANIME) { id } }');
     // Without MyAnimeList's number nobody is asked about a show.
