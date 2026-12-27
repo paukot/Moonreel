@@ -135,8 +135,8 @@ describe('--check', () => {
           notes: 'Made up.',
           bridge: { ...pack().bridge, urls: [bridgeAt(COMMIT), 'https://mirror.example.com/bridge'] },
         }),
-        newer({ max_app_version: '0.9.9' }),
-        newer({ id: '1.2-made-up-1', ani_cli_version: '1.2', min_app_version: '0.10.0', bridge: undefined }),
+        newer({ max_app_version: '0.9.999' }),
+        newer({ id: '1.2-made-up-1', ani_cli_version: '1.2', min_app_version: '0.9.1000', bridge: undefined }),
       ],
       tools: {
         tool: [tool(), tool({ os: 'windows', archive: 'none', keep: null, unpacked_size: null })],
@@ -215,8 +215,30 @@ describe('--check', () => {
     expect(problems.split('\n')).toHaveLength(2);
   });
 
-  it('takes a list without a current pack only when told to', () => {
-    expect(problemsOf(source({ packs: [pack({ state: 'revoked' })] }), { withoutCurrent: true })).toBe('');
+  const revoked = pack({ state: 'revoked' });
+  it.each([
+    ['all of them', [revoked], ['from 0.1.0']],
+    ['the older ones', [revoked, newer({ min_app_version: '0.2.0' })], ['from 0.1.0 to below 0.2.0']],
+    ['the later ones', [revoked, newer({ max_app_version: '0.2.0' })], ['from 0.2.1']],
+    [
+      'some in between',
+      [revoked, newer({ max_app_version: '0.9.9' }), newer({ id: '1.1-made-up-2', min_app_version: '0.10.0' })],
+      ['from 0.9.10 to below 0.10.0'],
+    ],
+    [
+      'both ends',
+      [revoked, newer({ min_app_version: '0.2.0', max_app_version: '0.3.0' })],
+      ['from 0.1.0 to below 0.2.0', 'from 0.3.1'],
+    ],
+    [
+      'those of a superseded pack',
+      [pack({ state: 'superseded', max_app_version: '0.1.5' }), newer({ min_app_version: '0.3.0' })],
+      ['from 0.1.0 to below 0.1.6'],
+    ],
+  ])('leaves app versions without a current pack only when told to: %s', (_, packs, versions) => {
+    const expected = versions.map((range) => `packs: none is current for the app ${range} (--without-current)`);
+    expect(problemsOf(source({ packs })).split('\n')).toEqual(expected);
+    expect(problemsOf(source({ packs }), { withoutCurrent: true })).toBe('');
   });
 });
 

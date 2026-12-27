@@ -59,7 +59,8 @@ without them.
 2. Push the bridge. The list names the commit that has it, so that commit has to be public
    first. A bridge that a list names is never edited or removed: a change is a new folder.
 3. Add the pack's entry to `manifest.source.json`, with `released_at` and with any `sha256`
-   and `size`. Set the previous pack to `"state": "superseded"`.
+   and `size`. Set the previous pack to `"state": "superseded"`. If the new one needs a newer app, leave
+   the previous one `current` and give it a `max_app_version` just below that app.
 4. Take the checksums from the script **that was read**, on disk. A checksum of a fresh
    download would sign whatever the network gave that day:
 
@@ -107,8 +108,12 @@ but it cannot know the name of the source: **never write it in a message or in `
 
 Set its entry to `"state": "revoked"` and go on from step 5. Never delete the entry: an app
 leaves a pack that is not listed too, but does not say why, and does not know that its script
-is bad. If no pack is left that is `current`, add
-`--without-current` to `--check` and `--build`.
+is bad.
+
+The builder names the app versions that are left without a `current` pack. Those apps stop playing
+until there is one, unless they still have an older pack that is good. So set an older good pack
+for them back to `current` if there is one. Only if there is none, add `--without-current` to `--check`
+and `--build`.
 
 The app also withdraws the pack's script, unless another pack of the list still uses it: then
 it was the bridge that was bad.
@@ -122,17 +127,17 @@ for good:
    of your own, not the published one: a thief may have published it, with a `sequence` so high
    that none is left after it. Pass it as `--previous` and build a list as above. The builder
    refuses a `sequence` above a million.
-2. Sign the new list with the **spare** key, then `--join --spare`, and publish it. An app takes it whatever `sequence` the current key has used, and from then on never takes a
-   list by the old current key. This cannot be undone. Until the next step is released, sign every
-   further list with the spare key too.
+2. Sign the new list with the **spare** key, then `--join --spare`, and publish it. An app takes it
+   whatever `sequence` the current key has used, and from then on never takes a list by the old
+   current key. This cannot be undone. Until the next step is released, sign every further list
+   with the spare key too.
 3. Make a new pair [as above](#once-the-keys), under a name that is not taken. Copy `spare.pub` over
    `current.pub`, then the new public key over `spare.pub`, and release an app version with them.
 4. Go on signing with the key that was the spare. Old versions know it as their spare key and
    the new one as its current key. `--join` no longer needs `--spare`.
 
 **The spare key.** Make a new pair in the same way, copy its public key over `spare.pub` and release
-an app version. Lists are
-signed with the current key as before.
+an app version. Lists are signed with the current key as before.
 
 **Both.** Two new pairs and a new app version. Older versions keep what they have and get no list
 any more.

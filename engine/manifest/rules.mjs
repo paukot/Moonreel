@@ -171,6 +171,27 @@ const order = (one, other) => {
 /** Whether `max` leaves room for `min`. No `max`: every later version. */
 const reaches = (max, min) => max == null || order(max, min) >= 0;
 
+const fits = (entry, app) => order(app, entry.min_app_version) >= 0 && reaches(entry.max_app_version, app);
+
+/** The app versions that a pack of the list is for, but no `current` one. */
+function withoutCurrentPack(packs) {
+  // Nothing changes between two of these versions, so each stands for all up to the next.
+  const starts = packs.flatMap(({ min_app_version: min, max_app_version: max }) => {
+    const [major, minor, patch] = max?.split('.') ?? [];
+    return max == null ? [min] : [min, `${major}.${minor}.${Number(patch) + 1}`];
+  });
+  const ranges = [];
+  let isOpen = false;
+  for (const app of [...new Set(starts)].toSorted(order)) {
+    const fitting = packs.filter((entry) => fits(entry, app));
+    const isLeftOut = fitting.length > 0 && fitting.every(({ state }) => state !== 'current');
+    if (isLeftOut && !isOpen) ranges.push(`from ${app}`);
+    if (!isLeftOut && isOpen) ranges.push(`${ranges.pop()} to below ${app}`);
+    isOpen = isLeftOut;
+  }
+  return ranges;
+}
+
 function packProblems(entry, now) {
   const at = `packs[${entry.id}]`;
   const problems = [];
@@ -267,7 +288,9 @@ export function sourceProblems(value, { bundled, root, now, withoutCurrent = fal
     ...twice(packs.map(({ id }) => id)).map((id) => `packs: ${id} twice`),
     ...twice(messages.map(({ id }) => id)).map((id) => `messages: ${id} twice`),
     ...packs.flatMap((entry) => packProblems(entry, now)),
-    ...(current.length === 0 && !withoutCurrent ? ['packs: none is current (--without-current)'] : []),
+    ...(withoutCurrent ? [] : withoutCurrentPack(packs)).map(
+      (versions) => `packs: none is current for the app ${versions} (--without-current)`,
+    ),
     ...overlapping,
     ...toolProblems(tools),
     ...bundledProblems(packs, bundled),
