@@ -8,6 +8,7 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
+use std::io::Write;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -102,6 +103,21 @@ impl Setup {
         let log = fs::read_to_string(self.folder.path().join("log")).unwrap();
         let known = self.known.replace(log.len());
         log[known..].into()
+    }
+
+    /// Waits until the log has `count` whole lines, and gives all of them.
+    async fn lines(&self, count: usize) -> String {
+        let lines = async {
+            loop {
+                let log = fs::read_to_string(self.folder.path().join("log")).unwrap_or_default();
+                if log.matches('\n').count() >= count {
+                    break log;
+                }
+                tokio::task::yield_now().await;
+            }
+        };
+        let lines = tokio::time::timeout(Duration::from_secs(20), lines).await;
+        lines.unwrap_or_else(|_| panic!("mpv did not write {count} lines"))
     }
 
     /// Waits until no mpv runs any more.
@@ -809,9 +825,10 @@ fn flatpak(folder: &TempDir) -> OsString {
 #[tokio::test]
 async fn a_flatpak_mpv_is_driven_over_a_socket_it_may_see() {
     let bin = TempDir::new().unwrap();
-    // Without another mpv, and then also when the settings do not ask for it.
+    // Without another mpv, and then over one that works when the settings ask for it.
     for asked_for in [false, true] {
-        let setup = Setup::finding(HashMap::new(), flatpak(&bin), "");
+        let own = asked_for.then(|| (Tool::Mpv, env!("CARGO_BIN_EXE_fake-mpv").into()));
+        let setup = Setup::finding(own.into_iter().collect(), flatpak(&bin), "");
         setup.settings.lock().unwrap().flatpak = asked_for;
 
         let mut events = setup.load("plays").await;
@@ -839,22 +856,25 @@ async fn a_flatpak_mpv_is_driven_over_a_socket_it_may_see() {
 async fn a_flatpak_mpv_without_a_socket_gets_its_file_on_the_command_line() {
     let bin = TempDir::new().unwrap();
     let setup = Setup::finding(HashMap::new(), flatpak(&bin), "no socket");
-    // The version check runs on the real clock.
-    assert!(setup.mpv.info().await.available);
-    // The wait for the socket does not.
+    let go = setup.folder.path().join("go");
+    let made = std::process::Command::new("mkfifo").arg(&go).status();
+    assert!(made.unwrap().success());
+
+    let load = setup.load("plays");
+    tokio::pin!(load);
+    // The wait for the socket runs on a paused clock. It is paused only once the first fake has
+    // said that it runs, which it could not do in the time that is left after that.
+    tokio::select! {
+        _ = &mut load => panic!("loaded without a word from mpv"),
+        _ = setup.lines(1) => {}
+    }
     tokio::time::pause();
-
-    let mut events = setup.load("plays").await;
-
+    let mut events = load.await;
     tokio::time::resume();
+
     let first = [PortEvent::LaunchOnly, PortEvent::Loaded];
     assert_eq!(some(&mut events, 2).await, first);
-    let mut told = String::new();
-    // Both lines in full: the fake may be writing the second one.
-    while told.matches("]\n").count() < 2 {
-        tokio::task::yield_now().await;
-        told += &setup.told();
-    }
+    let told = setup.lines(2).await;
     let second = told.lines().last().unwrap();
     assert!(
         second.ends_with(r#""--","https://example.invalid/plays"]"#),
@@ -868,9 +888,12 @@ async fn a_flatpak_mpv_without_a_socket_gets_its_file_on_the_command_line() {
 
     // It stays when Moonreel ends, and is ended by a stop.
     setup.mpv.quit().await;
-    let log = fs::File::open(setup.folder.path().join("log")).unwrap();
-    assert!(log.try_lock().is_err(), "mpv is gone");
-    drop(log);
+    // A close would be carried out by a task of its own, which gets its turn here.
+    tokio::task::yield_now().await;
+    // Open for reading as well, so that this does not wait for an mpv that is gone.
+    let mut ask = fs::File::options().read(true).write(true).open(go).unwrap();
+    writeln!(ask, "go").unwrap();
+    assert_eq!(setup.lines(3).await.lines().last(), Some("still"));
     setup.mpv.stop().await;
     setup.mpv_is_gone().await;
 }
