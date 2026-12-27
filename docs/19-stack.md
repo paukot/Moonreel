@@ -231,6 +231,9 @@ Each is run once, after the last edit, for the areas the change touched.
   the five shipped targets, so crates for other platforms are not checked.
 - **Sources.** Crates come from crates.io only; no Git dependencies.
 - **Advisories.** `cargo deny check advisories` and `npm audit --omit=dev` run in CI.
+  An exception stands in `deny.toml` with its reason, and the check fails once nothing
+  needs it any more. There is one: `zbus` 5 (RUSTSEC-2026-0724), until `ksni`, `souvlaki`
+  and the Tauri plugins for notifications and the single instance take version 6.
 - **Updates.** Dependabot opens grouped weekly pull requests for cargo, npm and GitHub
   Actions. The Rust toolchain is bumped by hand.
 - **CI.** Actions are pinned by commit, each job states its `permissions`, and the
