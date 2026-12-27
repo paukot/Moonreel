@@ -318,7 +318,7 @@ that says nothing does not count.
 | Opening an episode list on the show page or in the download dialog, and its refresh | Asking for the list again after a play whose episode was not there |
 | A play, and going to another episode, also during the countdown | The next episode when the countdown ends, and the list a play asks for to know it |
 | Another quality during a play | Links asked for again after a stream has failed |
-| | Finding out which show a result is, and the self-test |
+| A self-test that the user starts: "Test now", and the check of the first-run setup | Finding out which show a result is |
 
 An answer that only says that the source is down or has had enough (HTTP 5xx, 408, 429) starts no test.
 

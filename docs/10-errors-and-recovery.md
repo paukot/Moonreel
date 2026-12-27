@@ -141,12 +141,12 @@ the app itself stopped, such as a search replaced by a newer one.
 
 | Code | Params | Message | Action |
 |---|---|---|---|
-| `setup.download_failed` | `tool` | Could not download {tool}. | Retry; [Choose a file instead…] |
+| `setup.download_failed` | `tool` | Could not download {tool}. | Retry; [Choose a file…] |
 | `setup.checksum_mismatch` | `tool` | The downloaded {tool} did not pass its integrity check and was deleted. | Retry |
 | `setup.extract_failed` | `tool`, `reason` (`disk_full`, `archive` or `write`), with `disk_full` where known `free` and `needed` | Could not unpack {tool}. With `disk_full`: There is not enough free space to unpack {tool}. Free some and try again. | Retry |
 | `setup.not_working` | `tool` | The downloaded {tool} does not run on this system and was deleted. | Shows the command |
 | `setup.list_unavailable` | | Could not get the list of tools that Moonreel can install. | Retry |
-| `setup.no_list` | `tool` | This version of Moonreel cannot install tools itself. Install {tool} on your system, or choose its file. | Shows the command; [Choose a file instead…]. Given by a build without manifest keys |
+| `setup.no_list` | `tool` | This version of Moonreel cannot install tools itself. Install {tool} on your system, or choose its file. | Shows the command; [Choose a file…]. Given by a build without manifest keys |
 | `setup.in_use` | `tool` | Pause the downloads first, then remove {tool}. | None |
 | `setup.remove_failed` | `tool` | Moonreel's copy of {tool} could not be deleted and is still installed. Check that you may change the files in Moonreel's data folder. | Retry |
 | `setup.files_left` | `tool` | Moonreel's copy of {tool} is no longer used, but some of its files could not be deleted. Moonreel tries again at the next start. | None |

@@ -502,7 +502,7 @@ stores only what the user has looked at.
 
 ### ani-cli history ([G7](17-decisions.md))
 
-From Settings → Library (and at first run, once that screen exists), Moonreel reads the
+From Settings → Library, and in the first-run setup, Moonreel reads the
 history file that ani-cli would use: `ani-hsts` in `$ANI_CLI_HIST_DIR`, else in
 `${XDG_STATE_HOME:-$HOME/.local/state}/ani-cli` (on Windows: under the Git Bash home,
 which is `%USERPROFILE%`). A relative folder is ignored. Each line is
