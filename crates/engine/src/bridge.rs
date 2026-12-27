@@ -27,6 +27,15 @@ pub enum BridgeFailure {
     Error(EngineError),
 }
 
+impl BridgeFailure {
+    fn without_query(self, query: &str) -> Self {
+        match self {
+            Self::Error(error) => Self::Error(error.without_query(query)),
+            other => other,
+        }
+    }
+}
+
 /// What the user is told.
 impl From<BridgeFailure> for EngineError {
     fn from(failure: BridgeFailure) -> Self {
@@ -80,7 +89,8 @@ impl Bridge {
             return Ok(Vec::new());
         }
         let args = vec![Arg::Query(query.into()), mode_arg(mode)];
-        match self.run(Operation::Search, args, mode, cancel).await? {
+        let ran = self.run(Operation::Search, args, mode, cancel).await;
+        match ran.map_err(|failure| failure.without_query(query))? {
             Some(text) => Ok(bridge_parser::search(&text, &self.pack.info.provider)?),
             None => Ok(Vec::new()),
         }

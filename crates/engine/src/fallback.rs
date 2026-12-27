@@ -55,6 +55,8 @@ struct Ended {
     history: Option<String>,
     selected: bool,
     mode: Mode,
+    /// What the script searched for, which it may repeat in what it says.
+    query: String,
 }
 
 /// The query as the script may get it. It looks for options in every argument, so one that
@@ -252,6 +254,7 @@ impl Fallback {
             history,
             selected,
             mode,
+            query: query.into(),
         })
     }
 }
@@ -276,7 +279,10 @@ impl Ended {
             selected: self.selected,
             captured: self.capture.is_some(),
         };
-        messages::known_message(&self.stderr, run)
+        match messages::known_message(&self.stderr, run)? {
+            Meaning::Error(error) => Some(Meaning::Error(error.without_query(&self.query))),
+            other => Some(other),
+        }
     }
 
     fn captured(&self) -> Result<Option<Captured>, EngineError> {
@@ -285,7 +291,8 @@ impl Ended {
 
     /// The links of a run that was expected to end with them.
     fn links(&self) -> Result<Vec<moonreel_common::ids::StreamLink>, EngineError> {
-        let unknown = || messages::unknown_failure(&self.stderr, self.code);
+        let unknown =
+            || messages::unknown_failure(&self.stderr, self.code).without_query(&self.query);
         if self.code != Some(0) {
             return Err(unknown());
         }

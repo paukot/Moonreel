@@ -86,3 +86,16 @@ fn parameters_carry_their_values() {
     let after = Duration::from_secs(45);
     assert_eq!(params(EngineError::Timeout { after }), one("seconds", "45"));
 }
+
+#[test]
+fn a_search_is_taken_out_of_what_the_script_said() {
+    let said = EngineError::UpstreamFailed {
+        detail: "exit 1: no page for one+piece".into(),
+    };
+    assert_eq!(
+        said.without_query("one piece"),
+        EngineError::UpstreamFailed {
+            detail: "exit 1: no page for <query>".into(),
+        }
+    );
+}

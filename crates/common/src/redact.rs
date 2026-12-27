@@ -2,9 +2,73 @@
 
 //! Removes from a log line what must never be written down (docs/10-errors-and-recovery.md,
 //! Logs): the rest of a URL after its first path segment, credentials in a URL, and the
-//! home folder.
+//! home folder. At `debug` a search and a show title are written, marked, so that a log that
+//! is passed on can lose them again.
 
 use std::path::Path;
+
+const QUERY_MARK: &str = "⟨query:";
+const TITLE_MARK: &str = "⟨title:";
+const MARK_END: char = '⟩';
+
+/// A search as a log line at `debug` holds it.
+pub fn mark_query(value: &str) -> String {
+    marked(QUERY_MARK, value)
+}
+
+/// A show title as a log line at `debug` holds it.
+pub fn mark_title(value: &str) -> String {
+    marked(TITLE_MARK, value)
+}
+
+/// The value loses the characters of the marks, so that it cannot end its own.
+fn marked(mark: &str, value: &str) -> String {
+    let value: String = value
+        .chars()
+        .filter(|c| !matches!(*c, '⟨' | MARK_END))
+        .collect();
+    format!("{mark}{value}{MARK_END}")
+}
+
+/// Replaces `words` where they stand on their own, as they are or as an address writes them.
+/// A single character is left alone: it names nothing.
+pub fn hide_words(text: &str, words: &str, with: &str) -> String {
+    let words = words.trim();
+    if words.chars().count() < 2 {
+        return text.to_owned();
+    }
+    let mut text = replace_alone(text, words, with);
+    if words.contains(' ') {
+        for space in ["+", "%20"] {
+            text = replace_alone(&text, &words.replace(' ', space), with);
+        }
+    }
+    text
+}
+
+/// Replaces `words`, but not inside a longer word.
+fn replace_alone(text: &str, words: &str, with: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    for (at, _) in text.match_indices(words) {
+        let end = at + words.len();
+        let joins_before = text[..at]
+            .chars()
+            .next_back()
+            .is_some_and(char::is_alphanumeric);
+        let joins_after = text[end..]
+            .chars()
+            .next()
+            .is_some_and(char::is_alphanumeric);
+        if !joins_before && !joins_after {
+            out.push_str(&text[copied..at]);
+            out.push_str(with);
+            copied = end;
+        }
+    }
+    out.push_str(&text[copied..]);
+    out
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct Redactor {

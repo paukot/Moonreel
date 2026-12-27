@@ -13,6 +13,7 @@ use std::process::{ExitStatus, Stdio};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use moonreel_common::redact::{mark_query, mark_title};
 #[cfg(unix)]
 use process_wrap::tokio::ProcessGroup;
 use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
@@ -80,7 +81,8 @@ impl Arg {
             Self::Title(_) if !show_all => "<title>".into(),
             Self::User(_) => "<setting>".into(),
             Self::Stream(_) => "<stream>".into(),
-            Self::Query(value) | Self::Title(value) => value.clone(),
+            Self::Query(value) => mark_query(value),
+            Self::Title(value) => mark_title(value),
             Self::Plain(value) => value.to_string_lossy().into_owned(),
         }
     }

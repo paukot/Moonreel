@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::Mode;
+use moonreel_common::redact::hide_words;
 
 /// One variant per code of docs/10-errors-and-recovery.md, engine.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -64,6 +65,21 @@ impl EngineError {
             return false;
         };
         status.starts_with('5') || matches!(&**status, "408" | "429")
+    }
+
+    /// Takes a search out of the script's own words, which the host logs with the error.
+    pub fn without_query(mut self, query: &str) -> Self {
+        if let Self::RuntimeMissing { detail }
+        | Self::CloudflareBlocked { detail }
+        | Self::Network { detail }
+        | Self::HttpStatus { detail, .. }
+        | Self::ParseFailed { detail }
+        | Self::UpstreamFailed { detail }
+        | Self::Internal { detail } = &mut self
+        {
+            *detail = hide_words(detail, query, "<query>");
+        }
+        self
     }
 
     pub(crate) fn internal(detail: &dyn std::fmt::Display) -> Self {

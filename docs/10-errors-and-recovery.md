@@ -214,6 +214,9 @@ issue by hand.
   pack, mode, outcome code and duration; every subprocess start, with queries and titles
   in its arguments replaced by `<query>` and `<title>`; back end selection;
   download state changes; sync runs with counts; update checks.
+- At `debug` a query or a title in a program's arguments is written in full, inside a mark
+  (`⟨query:…⟩`, `⟨title:…⟩`) by which the diagnostics bundle finds it again. Where the
+  script's own words go into an error's `detail`, the query is `<query>` at every level.
 - Never logged: tokens, the Kitsu password, full stream URLs (only scheme, host and first
   path segment), search queries at `info` level (they are logged at `debug` only), file
   paths outside Moonreel's own folders (the home directory prefix is replaced by `~`).
