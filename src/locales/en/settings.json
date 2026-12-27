@@ -236,6 +236,9 @@
     "title": "Notifications",
     "download_finished": "Tell me when downloads finish"
   },
+  "tools": {
+    "title": "Tools"
+  },
   "privacy": {
     "title": "Privacy",
     "intro": "No account, no telemetry and no crash reports. Moonreel goes online only as this table says, and each address sees your IP address.",

@@ -9,7 +9,8 @@ import { commands } from '../../api/commands';
 import { useBackends } from '../../app/queries';
 import { SettingRow } from '../../components/SettingRow';
 import { Button } from '../../components/ui/Button';
-import { readAgain, reason, usePageSettings, useSetting, useToastOnceGone } from './useSetting';
+import { reason, useToastOnceGone } from '../../components/toastOnceGone';
+import { readAgain, usePageSettings, useSetting } from './useSetting';
 
 export function PathRow({
   setting,

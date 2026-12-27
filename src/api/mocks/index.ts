@@ -86,9 +86,14 @@ export function installMocks(
     ...libraryMock(() => settings),
     ...playerMock(player),
     ...setup.commands,
-    // A program that was chosen is what is found.
+    // A program that was chosen is what is found, and one that is not there cannot play.
     player_list_backends: () =>
       backendsFixture.map((one) => {
+        const tool = setup.commands.setup_status().tools.find((found) => found.id === one.backend);
+        if (tool && tool.place !== 'found') {
+          const reason = tool.place === 'too_old' ? 'too_old' : 'not_installed';
+          return { ...one, available: false, used: false, path: tool.path, version: tool.version, reason };
+        }
         const chosen = settings[`players.${one.backend}_path` as keyof Settings];
         return typeof chosen === 'string' && chosen ? { ...one, path: chosen, available: true } : one;
       }),

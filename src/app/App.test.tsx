@@ -13,6 +13,8 @@ import { playingFixture } from '../api/mocks/player';
 import { catalogFixture, continueFixture, homeShowFixture, listingsFixture } from '../api/mocks/catalog';
 import { enginePacksFixture, engineStatusFixture, episodesFixture, searchFixture } from '../api/mocks/engine';
 import { settingsFixture } from '../api/mocks/settings';
+import { systemCopiesFixture } from '../api/mocks/setup';
+import { TOOL_NAMES } from '../features/setup/tools';
 import { backendsFixture } from '../api/mocks/player';
 import languages from '../locales/languages.json';
 import { openApp } from '../test/app';
@@ -50,6 +52,7 @@ const SCREENS = [
   ['/settings/downloads', 'Settings'],
   ['/settings/library', 'Settings'],
   ['/settings/engine', 'Settings'],
+  ['/settings/tools', 'Settings'],
   ['/settings/privacy', 'Settings'],
   ['/setup', 'Setup'],
   ['/watch', 'Player'],
@@ -123,6 +126,10 @@ const DATA = new Set([
   // The engine: its versions and the programs it uses.
   ...enginePacksFixture.packs.flatMap((pack) => [pack.id, pack.ani_cli_version]),
   `${engineStatusFixture.shell} · ${engineStatusFixture.curl}`,
+  // The programs: their own names, where they are and the command that installs them.
+  ...Object.values(TOOL_NAMES),
+  ...Object.values(systemCopiesFixture).map((copy) => copy.path),
+  'sudo pacman -S --needed mpv yt-dlp ffmpeg',
   // Where the downloads of the mock are.
   settingsFixture['downloads.folder'],
   ...[listingsFixture().season, listingsFixture().trending].flatMap((list) =>
@@ -194,6 +201,7 @@ it.each(SCREENS)('draws every text at %s from the locale files', async (path) =>
   if (path.startsWith('/show')) await screen.findAllByText(/^\[É.*2\.5/);
   if (path !== '/setup' && path !== '/watch') await screen.findByRole('alert');
   if (path === '/settings/engine') await screen.findByText(enginePacksFixture.packs[1].id);
+  if (path === '/settings/tools') await screen.findByText('/usr/bin/mpv');
   expect(untranslated()).toEqual([]);
 });
 

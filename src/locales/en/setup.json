@@ -1,3 +1,78 @@
 {
-  "empty": "First-run setup appears here."
+  "empty": "First-run setup appears here.",
+  "tools": {
+    "downloads_note": "Downloads of tools come from their official release pages and go into Moonreel's own folder. Nothing is installed system-wide.",
+    "check_again": "Check again",
+    "rows": {
+      "shell": {
+        "name": "Shell",
+        "help": "Runs ani-cli."
+      },
+      "player": {
+        "name": "Video player",
+        "help": "Plays the episodes. One of these is enough."
+      },
+      "downloads": {
+        "name": "Download tools",
+        "help": "Needed only for downloads."
+      },
+      "protection": {
+        "name": "Site protection help",
+        "help": "Optional. Helps when the site blocks requests."
+      }
+    },
+    "state": {
+      "ready": "Ready",
+      "missing": "Missing",
+      "not_found": "Not found",
+      "too_old": "Too old",
+      "optional": "Optional",
+      "installing": "Installing",
+      "failed": "Failed"
+    },
+    "said": "{{name}}: {{state}}",
+    "found": "{{names}} found",
+    "version": "Version {{version}}",
+    "origin": {
+      "user": "Chosen by you",
+      "system": "From your system",
+      "flatpak": "From a Flatpak",
+      "managed": "Installed by Moonreel"
+    },
+    "chosen_unused": "The file you chose is not used: {{path}}",
+    "own_unused": "Moonreel's copy, version {{version}}, is not used.",
+    "install": "Install ({{size}})",
+    "install_newer": "Install a newer copy ({{size}})",
+    "update": "Update to {{version}} ({{size}})",
+    "update_available": "Update available",
+    "choose": "Choose a file…",
+    "forget": "Forget the chosen file",
+    "installing": "Installing {{name}}",
+    "phase": {
+      "preparing": "Preparing",
+      "downloading": "Downloading {{received}} of {{total}}",
+      "unpacking": "Unpacking",
+      "testing": "Testing"
+    },
+    "remove": {
+      "open": "Remove",
+      "title": "Remove Moonreel's copy of {{name}}?",
+      "body": "Its folder is deleted. A copy on your system is not touched.",
+      "confirm": "Remove"
+    },
+    "advice": {
+      "shell": "Install the missing programs with your system's software tool.",
+      "software_tool": "Install what is missing with your system's software tool, or choose its file."
+    },
+    "list": {
+      "disabled": "This copy of Moonreel does not download tools.",
+      "untrusted": "This version of Moonreel cannot install tools itself. Install them on your system, or choose their files.",
+      "loading": "Loading the list of downloads…",
+      "without": "Install the programs yourself, or choose their files."
+    },
+    "use": {
+      "label": "Use it",
+      "help": "Off: Moonreel's copy and a file you chose are not used. A copy of your system stays in use, because ani-cli finds it by itself."
+    }
+  }
 }

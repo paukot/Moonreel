@@ -10,7 +10,8 @@ import { Input } from '../../components/ui/Input';
 import { QUALITY_HEIGHTS, qualityName } from '../../features/downloads/words';
 import { NumberRow, SelectRow, SwitchRow } from './rows';
 import { useDraft } from './useDraft';
-import { readAgain, reason, useSetting, useToastOnceGone } from './useSetting';
+import { reason, useToastOnceGone } from '../../components/toastOnceGone';
+import { readAgain, useSetting } from './useSetting';
 
 const counted = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, at) => ({ value: from + at, label: String(from + at) }));

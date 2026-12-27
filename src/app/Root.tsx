@@ -8,6 +8,7 @@ import { DownloadAnnouncer } from '../features/downloads/DownloadAnnouncer';
 import { useDownloadsMirror } from '../features/downloads/useDownloadsMirror';
 import { useEngineMirror } from '../features/engine/useEngineMirror';
 import { useSessionMirror } from '../features/player/useSessionMirror';
+import { useSetupMirror } from '../features/setup/useSetupMirror';
 import { useHostConnection } from './connection';
 import { useSettings } from './queries';
 import { useAppearance } from './useAppearance';
@@ -33,6 +34,7 @@ export function Root() {
   useHostNavigation();
   useSessionMirror();
   useDownloadsMirror();
+  useSetupMirror();
   useShortcuts();
   useHeadingFocus();
 

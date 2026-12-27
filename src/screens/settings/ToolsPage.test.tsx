@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { clearMocks } from '@tauri-apps/api/mocks';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, it, vi } from 'vitest';
+import { installMocks, type Answers } from '../../api/mocks';
+import { downloadsMock } from '../../api/mocks/downloads';
+import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
+import { settingsFixture } from '../../api/mocks/settings';
+import type { SetupScene } from '../../api/mocks/setup';
+import { openApp } from '../../test/app';
+import { expectAccessible } from '../../test/axe';
+
+afterEach(clearMocks);
+
+const row = (name: string) => screen.getByRole('heading', { level: 3, name }).closest('li') as HTMLElement;
+const button = (name: string) => screen.getByRole('button', { name });
+const none = (name: RegExp) => expect(screen.queryByRole('button', { name })).toBeNull();
+
+/** The page, once its rows are there. */
+async function open(names: ScenarioName[] = [], more: Answers = {}, scene: SetupScene = {}) {
+  const { answers, player, pictures, engine, setup } = scenario(names);
+  installMocks({ ...answers, ...more }, player, pictures, engine, { ...setup, ...scene });
+  openApp('/settings/tools');
+  await screen.findByRole('heading', { level: 3, name: 'Video player' });
+  return userEvent.setup();
+}
+
+it('lists every tool with where it is and offers nothing to do for one that is there', async () => {
+  await open();
+
+  const player = row('Video player');
+  expect(within(player).getByText('/usr/bin/mpv')).toBeTruthy();
+  expect(within(player).getByText('Version 0.42.0')).toBeTruthy();
+  expect(within(row('Shell')).getByText('/usr/bin/sed')).toBeTruthy();
+  // The one that is not there does not make the row wrong.
+  expect(within(player).getAllByText('Ready').length).toBeGreaterThan(0);
+  expect(within(player).getByText('Not found')).toBeTruthy();
+  // Only the optional helper is not there.
+  expect(screen.getAllByRole('button', { name: /^Install/ })).toEqual([button('Install (11 MB) curl-impersonate')]);
+  none(/^Remove/);
+  await expectAccessible();
+});
+
+it('installs a tool and then says that Moonreel installed it', async () => {
+  const user = await open(['tools-missing']);
+
+  await user.click(button('Install (42 MB) yt-dlp'));
+
+  const downloads = row('Download tools');
+  await within(downloads).findByText('Installed by Moonreel');
+  expect(within(downloads).queryByRole('button', { name: /^Install.*yt-dlp/ })).toBeNull();
+  expect(button('Remove yt-dlp')).toBeTruthy();
+  // The button that was pressed is gone.
+  expect(document.activeElement?.textContent).toBe('yt-dlp');
+});
+
+it('says why an installation failed, with a way to try again', async () => {
+  const user = await open(['tools-failed']);
+
+  await user.click(button('Install (42 MB) yt-dlp'));
+
+  const alert = await within(row('Download tools')).findByRole('alert');
+  expect(alert.textContent).toBe('The downloaded yt-dlp did not pass its integrity check and was deleted.');
+  expect(button('Retry yt-dlp')).toBeTruthy();
+  await expectAccessible();
+});
+
+it('shows what is being installed, with a way to stop it', async () => {
+  const user = await open(['tools-installing']);
+  const downloads = row('Download tools');
+
+  expect(within(downloads).getByRole('progressbar', { name: 'Installing yt-dlp' })).toBeTruthy();
+  expect(within(downloads).getByText('Downloading 18 MB of 42 MB')).toBeTruthy();
+  expect(within(downloads).getByText('Unpacking')).toBeTruthy();
+
+  await user.click(button('Cancel yt-dlp'));
+
+  await waitFor(() => expect(button('Install (42 MB) yt-dlp')).toBeTruthy());
+  expect(within(downloads).queryByRole('alert')).toBeNull();
+});
+
+it('offers no download and asks for no list in a build that trusts none', async () => {
+  const load = vi.fn(() => null);
+  await open(['tools-nolist'], { setup_load_list: load });
+
+  expect(screen.getByText(/cannot install tools itself/)).toBeTruthy();
+  none(/^Install/);
+  expect(screen.getByText('sudo pacman -S --needed mpv yt-dlp ffmpeg')).toBeTruthy();
+  expect(button('Choose a file… yt-dlp')).toBeTruthy();
+  expect(load).not.toHaveBeenCalled();
+  await expectAccessible();
+});
+
+it('says that the list could not be loaded, and asks again when told', async () => {
+  const user = await open(['tools-offline']);
+
+  expect(screen.getByText('Install the programs yourself, or choose their files.')).toBeTruthy();
+  none(/^Install/);
+  await user.click(button('Retry'));
+
+  // It is still away, and still said.
+  await waitFor(() => expect(button('Retry')).toBeTruthy());
+  expect(screen.getByRole('button', { name: 'Choose a file… ffmpeg' })).toBeTruthy();
+});
+
+it('waits for a list that is on its way', async () => {
+  await open(['tools-missing'], {}, { list: { state: 'loading' } });
+
+  // The mock gets it when asked, as the host does for one that waits.
+  await screen.findByRole('button', { name: 'Install (42 MB) yt-dlp' });
+});
+
+it('asks before it removes a copy of its own, and then the tool is missing', async () => {
+  // Nothing is downloading, which would keep the tool.
+  const idle = downloadsMock([], { files: [] });
+  const user = await open([], idle, { system: {}, own: { yt_dlp: '2026.12.12' } });
+
+  await user.click(button('Remove yt-dlp'));
+  const dialog = await screen.findByRole('dialog', { name: "Remove Moonreel's copy of yt-dlp?" });
+  await expectAccessible();
+  await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
+
+  await screen.findByRole('button', { name: 'Install (42 MB) yt-dlp' });
+  expect(screen.queryByRole('button', { name: 'Remove yt-dlp' })).toBeNull();
+});
+
+it('says why a copy could not be removed', async () => {
+  const refused = () => Promise.reject({ code: 'setup.in_use', params: { tool: 'yt-dlp' }, retryable: false });
+  const user = await open([], { setup_remove: refused }, { own: { yt_dlp: '2026.12.12' } });
+
+  await user.click(button('Remove yt-dlp'));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }));
+
+  await within(row('Download tools')).findByText('Pause the downloads first, then remove yt-dlp.');
+});
+
+it('offers an update of its own copy', async () => {
+  const user = await open([], {}, { system: {}, own: { yt_dlp: '2026.9.1' } });
+
+  expect(screen.getByText('Update available')).toBeTruthy();
+  await user.click(button('Update to 2026.12.12 (42 MB) yt-dlp'));
+
+  await waitFor(() => expect(screen.queryByText('Update available')).toBeNull());
+});
+
+it('uses a chosen file and forgets it again', async () => {
+  const user = await open(['tools-missing']);
+
+  await user.click(button('Choose a file… mpv'));
+
+  await screen.findByText('/opt/tools/mpv');
+  await user.click(button('Forget the chosen file mpv'));
+  await waitFor(() => expect(screen.queryByText('/opt/tools/mpv')).toBeNull());
+  // What had the focus is gone.
+  expect(document.activeElement).not.toBe(document.body);
+});
+
+it('says why a chosen file is refused', async () => {
+  const refused = () => Promise.reject({ code: 'setup.path_invalid', params: { tool: 'ffmpeg' }, retryable: false });
+  const user = await open(['tools-missing'], { setup_choose_path: refused });
+
+  await user.click(button('Choose a file… ffmpeg'));
+
+  await within(row('Download tools')).findByText('That file is not a working ffmpeg.');
+});
+
+it('says beside a switched off helper that a copy of the system stays in use', async () => {
+  const set = vi.fn();
+  let off = false;
+  const settings = () => ({ ...settingsFixture, 'engine.use_curl_impersonate': off ? 'off' : 'auto' });
+  const user = await open(
+    [],
+    {
+      settings_get_all: settings,
+      settings_set: (args) => {
+        set(args);
+        off = args.value === 'off';
+        return null;
+      },
+    },
+    { system: {}, own: { curl_impersonate: '2.4.2' } },
+  );
+  const toggle = screen.getByRole('switch', { name: 'Use it' });
+  expect(toggle.getAttribute('aria-checked')).toBe('true');
+
+  await user.click(toggle);
+
+  await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('false'));
+  expect(set).toHaveBeenCalledWith({ key: 'engine.use_curl_impersonate', value: 'off' });
+  expect(screen.getByText(/A copy of your system stays in use/)).toBeTruthy();
+});
+
+it('looks for every program again when told to', async () => {
+  const looked = vi.fn();
+  const { answers } = scenario([]);
+  installMocks(answers);
+  const user = userEvent.setup();
+  openApp('/settings/tools');
+  await screen.findByRole('heading', { level: 3, name: 'Video player' });
+  const internals = window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => unknown } };
+  const invoke = internals.__TAURI_INTERNALS__.invoke;
+  internals.__TAURI_INTERNALS__.invoke = (...args) => {
+    looked(args[0], args[1]);
+    return invoke(...args);
+  };
+
+  await user.click(button('Check again'));
+
+  await waitFor(() => expect(looked).toHaveBeenCalledWith('setup_status', { refresh: true }));
+});
+
+it('gives the command of the Flatpak on a system whose root is read-only', async () => {
+  await open([], {}, { system: {}, image_based: true, command: null });
+
+  expect(screen.getByText('flatpak install flathub io.mpv.Mpv')).toBeTruthy();
+});
