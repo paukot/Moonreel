@@ -350,6 +350,7 @@ types.
 | `app_export_diagnostics(options)` | Write a diagnostics bundle, return its path | 10 |
 | `app_log(level, message)` | Forward a frontend error to the log file | 10 |
 | `app_open_logs_folder()` | Open the logs folder in the OS file manager | 10 |
+| `app_show_window()` | The page has drawn itself: the window it started in is shown. A closed window stays closed when its page is loaded again | 03 |
 | `app_set_host_strings(map)` | Hand the host the translated strings it needs for the tray, notifications and mpv hints | 14 |
 | `app_quit()` | End the app, and with it a session that would outlive the window | 02 |
 | `app_reset(scope)` | Clear caches, reset settings or delete all data | 07 |

@@ -191,6 +191,18 @@ pub fn end_on_signal(app: &AppHandle) {
     let _ = app;
 }
 
+/// For a page that has drawn itself. One that is loaded again behind a closed window does not
+/// bring it back.
+pub fn page_is_drawn(app: &AppHandle) {
+    let hidden = app.state::<AppState>().background().is_hidden();
+    if let Some(window) = app.get_webview_window("main")
+        && !hidden
+    {
+        // Fails only if the window is already gone.
+        let _ = window.show();
+    }
+}
+
 /// For a click in the tray or on a notification about the downloads.
 pub fn open_downloads(app: &AppHandle) {
     show_window(app);

@@ -103,6 +103,7 @@ Workspace dependencies. Crate versions are written as `major.minor`.
 | `gilrs` | 0.11 | host | Fixed | Gamepads ([14](14-i18n-and-accessibility.md)) |
 | `discord-rich-presence` | 1.2 | host | Default | Behind the off-by-default setting |
 | `fs4` | 1.1 | downloads | Default, **checked** | Free space of a volume (`available_space`), which the standard library does not tell. `default-features = false` |
+| `webkit2gtk` | 3.1, feature `v2_20` | host, on Linux | Default, **checked** | Hearing that the process that draws the page has died, through the webview Tauri hands over (`with_webview`). The crate is linked through Tauri already, and no `unsafe` is needed |
 | `gio` | 0.22 | host, on Linux | Default, **checked** | The trash (`File::trash`) and asking the file manager over D-Bus to show a file. The library is linked and the crate built through Tauri already. The crate `trash` was turned down: its repository is archived and calls itself unmaintained. macOS and Windows have no trash in Moonreel yet: there the user is asked to delete for good |
 | `strsim`, `unicode-normalization` | 0.11, 0.1 | catalog; the second also downloads | Fixed, **checked** | Title matching ([08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist)). `strsim` only says how alike two words are (`normalized_damerau_levenshtein`). It has no token-set ratio: the score of a whole title is Moonreel's own. `unicode-normalization` gives the Unicode forms, also for file names |
 | `windows` | 0.62 | player (Windows) | Fixed | The same version Tauri uses, because window handles are shared with it. It is not the newest line, and `process-wrap` brings a newer copy of its own, so `deny.toml` allows that one duplicate |
@@ -313,7 +314,7 @@ features and `ZonedDateTime::now`. Read in current documentation on the same day
 compiled: the file dialog builder of `tauri-plugin-dialog` 2.9.
 
 Read in the source of `tauri-plugin-notification` 2.8.1 on 2026-12-27, then compiled: showing,
-`on_action` and `on_close`.
+`on_action` and `on_close`, and of `webkit2gtk` 3.1: `connect_web_process_terminated`.
 
 Read on 2026-12-26, then compiled and tested: `ts-rs` 12 (documentation and source), the TLS
 features of `reqwest` 0.13 and `rustls` 0.23 (documentation and source), Tauri's

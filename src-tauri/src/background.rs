@@ -43,6 +43,8 @@ pub enum Input {
     },
     /// The window is there again.
     Shown,
+    /// The page's process died, and with it what was on the page.
+    PageGone,
     TrayPause,
     TrayResume,
     /// The notification of that number was closed, or has had its time.
@@ -153,6 +155,10 @@ impl Background {
                 } else {
                     Vec::new()
                 }
+            }
+            Input::PageGone => {
+                self.asking = false;
+                Vec::new()
             }
             Input::TrayPause => {
                 self.tray_paused = true;

@@ -91,6 +91,16 @@ pub async fn app_close_answer(app: AppHandle, choice: CloseChoice) -> Result<(),
     .await
 }
 
+/// The page has drawn itself, and the window it starts in can be seen.
+#[tauri::command]
+pub async fn app_show_window(app: AppHandle) -> Result<(), CommandError> {
+    guarded(async {
+        lifecycle::page_is_drawn(&app);
+        Ok(())
+    })
+    .await
+}
+
 /// Ends the app, and with it a session that would outlive the window.
 #[tauri::command]
 pub async fn app_quit(app: AppHandle) -> Result<(), CommandError> {

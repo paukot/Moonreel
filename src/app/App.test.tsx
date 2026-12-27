@@ -269,7 +269,7 @@ it('shows the window once, with the theme and motion of the settings in place', 
   const shown: (string | undefined)[][] = [];
   installMocks({
     settings_get_all: () => ({ ...settingsFixture, 'ui.theme': 'light', 'ui.reduce_motion': 'on' }),
-    'plugin:window|show': () => {
+    app_show_window: () => {
       shown.push([document.documentElement.dataset.theme, document.documentElement.dataset.motion]);
       return null;
     },

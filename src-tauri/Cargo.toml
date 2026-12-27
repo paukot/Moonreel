@@ -42,6 +42,7 @@ ts-rs.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gio.workspace = true
+webkit2gtk.workspace = true
 zbus.workspace = true
 
 [build-dependencies]

@@ -312,3 +312,11 @@ fn the_computer_is_to_stay_awake_while_downloads_go_on_and_are_not_held() {
     background.step(heard(paused()));
     assert!(!background.keeps_awake());
 }
+
+#[test]
+fn a_question_goes_with_the_page_that_showed_it() {
+    let mut background = with(true, false);
+    close(&mut background, Ask, true);
+    assert_eq!(background.step(Input::PageGone), []);
+    assert_eq!(close(&mut background, Ask, true), [ask(false)]);
+}

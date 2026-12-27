@@ -52,6 +52,7 @@ url = "2.5"
 which = "8.0"
 wiremock = "0.6"
 # Only to ask for the session bus before `souvlaki` does, which cannot say that there is none.
+webkit2gtk = { version = "3.1", features = ["v2_20"] }
 zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
 
 [workspace.lints.rust]

@@ -25,6 +25,7 @@ mod state;
 #[cfg(target_os = "linux")]
 mod test_bus;
 mod tray;
+mod web_process;
 
 use std::time::Duration;
 
@@ -67,6 +68,7 @@ pub fn run() -> tauri::Result<()> {
             commands::app::app_open_external,
             commands::app::app_quit,
             commands::app::app_set_host_strings,
+            commands::app::app_show_window,
             commands::catalog::catalog_home,
             commands::catalog::catalog_identify,
             commands::catalog::catalog_match_results,
@@ -196,6 +198,8 @@ fn start(app: &mut App) -> tauri::Result<()> {
     app.handle().on_menu_event(tray::on_menu_event);
     lifecycle::stay_awake(app.handle());
     notification::on_click(app.handle());
+    #[cfg(target_os = "linux")]
+    web_process::watch(app.handle())?;
     report_the_connection(app.handle());
     tidy_the_catalog(app.handle().clone());
     let state = app.state::<AppState>();
