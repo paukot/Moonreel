@@ -492,10 +492,7 @@ impl Updates {
                 && state.got_at.is_some_and(|at| at.elapsed() < RECENT),
             check_error: state.last.and_then(Result::err),
             list_date: manifest.map(|manifest| manifest.generated_at),
-            available: match world.next() {
-                Step::Offer(id) => Some(self.offer_of(&id)),
-                _ => None,
-            },
+            available: world.waiting().map(|entry| self.offer_of(&entry.id)),
             needs_app: self.needs_app(&world),
         })
     }

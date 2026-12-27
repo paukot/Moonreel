@@ -5,19 +5,9 @@ import type { EnginePack } from '../../api/bindings/EnginePack';
 import type { EnginePacks } from '../../api/bindings/EnginePacks';
 import type { EngineStatus } from '../../api/bindings/EngineStatus';
 
-/** The newest checked pack, when it is newer than the one in use. */
-export function newerPack({ packs }: EnginePacks): EnginePack | undefined {
-  const active = packs.find((pack) => pack.active);
-  // What replaces an untested pack is up to the host, which knows when it was taken.
-  if (active?.origin === 'untested') return undefined;
-  return packs
-    .filter((pack) => pack.state === 'current' && !pack.active && pack.origin !== 'untested')
-    .filter((pack) => (pack.released_at ?? 0) > (active?.released_at ?? 0))
-    .reduce<EnginePack | undefined>(
-      (best, pack) => ((pack.released_at ?? 0) > (best?.released_at ?? 0) ? pack : best),
-      undefined,
-    );
-}
+/** The pack that the host says is newer than the one in use. */
+export const newerPack = ({ packs, available }: EnginePacks): EnginePack | undefined =>
+  packs.find((pack) => pack.id === available?.pack);
 
 /** The newest ani-cli that was tried and is not in use. */
 export const triedPack = ({ packs }: EnginePacks) => packs.find((pack) => pack.origin === 'untested' && !pack.active);

@@ -29,7 +29,8 @@ pub struct EnginePacks {
     pub check_error: Option<CommandError>,
     /// When the list in use was written.
     pub list_date: Option<i64>,
-    /// A pack that waits for the user, with automatic updates off.
+    /// The newest pack, unless it is in use: also one that is pinned away, did not pass its test
+    /// or comes by itself.
     pub available: Option<PackOffer>,
     /// A newer pack that this version of the app cannot run.
     pub needs_app: Option<NeedsApp>,

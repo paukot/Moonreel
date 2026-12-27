@@ -460,6 +460,43 @@ fn an_untested_pack_gives_way() {
 }
 
 #[test]
+fn the_newest_pack_waits_for_the_user_unless_it_is_in_use() {
+    let waiting = |world: World| world.waiting().map(|entry| entry.id.clone());
+    let new = Some(NEW.to_string());
+    assert_eq!(waiting(world()), new);
+    assert_eq!(waiting(with_new(FAILED)), new);
+    let pinned = World {
+        pin: Some(OLD.into()),
+        ..with_new(None)
+    };
+    assert_eq!(waiting(pinned), new);
+    let in_use = World {
+        active: Some(NEW.into()),
+        ..with_new(PASSED)
+    };
+    assert_eq!(waiting(in_use), None);
+    // The state counts and not the date: the list went back to the older one.
+    let taken_back = World {
+        listed: listed(Current, Superseded),
+        active: Some(NEW.into()),
+        ..with_new(PASSED)
+    };
+    assert_eq!(waiting(taken_back), Some(OLD.into()));
+
+    let untested = |accepted_after| World {
+        active: Some("untested".into()),
+        untested: Some(Untested {
+            script: "another script".into(),
+            accepted_after: Some(accepted_after),
+            is_revoked: false,
+        }),
+        ..world()
+    };
+    assert_eq!(waiting(untested(5)), new);
+    assert_eq!(waiting(untested(6)), None);
+}
+
+#[test]
 fn a_way_back_is_kept() {
     let of = |ids: &[&str], active: &str| World {
         listed: Some(

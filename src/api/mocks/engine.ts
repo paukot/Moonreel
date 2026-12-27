@@ -161,6 +161,16 @@ export interface EngineScene {
   slow?: ('test' | 'check' | 'fetch' | 'accept')[];
 }
 
+/** Its rule for a newer pack, for the made-up lists. */
+function availableIn(packs: EnginePack[]): EnginePacks['available'] {
+  const active = packs.find((pack) => pack.active);
+  if (active?.origin === 'untested') return null;
+  const [newest] = packs
+    .filter((pack) => pack.state === 'current' && pack.origin !== 'untested')
+    .sort((a, b) => (b.released_at ?? 0) - (a.released_at ?? 0));
+  return newest && !newest.active ? { pack: newest.id, version: newest.ani_cli_version } : null;
+}
+
 const now = () => Math.floor(Date.now() / 1000);
 const isError = (answer: object): answer is CommandError => 'code' in answer;
 const refused = (code: string): Promise<never> => Promise.reject({ code, retryable: false } satisfies CommandError);
@@ -169,12 +179,13 @@ const never = () => new Promise<never>(() => {});
 /** The engine and its updates, which remember what was done as the host does. */
 export function engineMock(scene: EngineScene, settings: () => Settings) {
   let status: EngineStatus = { ...engineStatusFixture, ...scene.status };
-  let packs: EnginePacks = { ...enginePacksFixture, ...scene.packs };
+  const packed = { ...enginePacksFixture, ...scene.packs };
+  let packs: EnginePacks = { ...packed, available: packed.available ?? availableIn(packed.packs) };
   let banner: HealthBanner | null = scene.due ? { level: 'warning', code: 'engine.source_changed' } : null;
   let held: Extract<UntestedScript, { kind: 'unchecked' }> | undefined;
 
   const change = (list: EnginePack[], more: Partial<EnginePacks> = {}) => {
-    packs = { ...packs, ...more, packs: list };
+    packs = { ...packs, ...more, packs: list, available: availableIn(list) };
     // The page's listeners are there by the time it asks for a change.
     queueMicrotask(() => void emit('moonreel://engine/packs', null));
     return packs;
@@ -229,7 +240,7 @@ export function engineMock(scene: EngineScene, settings: () => Settings) {
       last_use: passed ? { at: now(), code: null } : null,
     });
     if (passed) clearBanner();
-    return change([taken, ...others], { works: passed || !banner, available: null });
+    return change([taken, ...others], { works: passed || !banner });
   };
   const checked = () => packs.packs.filter((pack) => pack.installed && pack.origin !== 'untested');
 
@@ -267,8 +278,7 @@ export function engineMock(scene: EngineScene, settings: () => Settings) {
         const pinned = packs.packs.some((pack) => pack.pinned);
         if (pinned || !settings()['engine.auto_update']) {
           const listed = find(found.id) ? packs.packs : [found, ...packs.packs];
-          const available = pinned ? null : { pack: found.id, version: found.ani_cli_version };
-          return change(listed, { ...answered, available });
+          return change(listed, answered);
         }
         toast(found.ani_cli_version);
         packs = { ...packs, ...answered };

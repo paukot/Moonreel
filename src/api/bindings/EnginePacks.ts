@@ -39,7 +39,8 @@ check_error: CommandError | null,
  */
 list_date: number | null, 
 /**
- * A pack that waits for the user, with automatic updates off.
+ * The newest pack, unless it is in use: also one that is pinned away, did not pass its test
+ * or comes by itself.
  */
 available: PackOffer | null, 
 /**
