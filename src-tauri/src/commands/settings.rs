@@ -5,7 +5,6 @@ use std::path::Path;
 use moonreel_common::error::CommandError;
 use moonreel_storage::settings::{Backend, Page, Settings};
 use moonreel_tools::discovery::Tool;
-use moonreel_updates::Asked;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tauri::{State, WebviewWindow};
@@ -146,18 +145,18 @@ pub async fn settings_reset(
 
 pub async fn reset(state: &AppState, page: Option<Page>) -> Result<(), CommandError> {
     let was_pinned = state.settings().engine_pinned_pack.is_some();
+    let all = page.is_none();
     state.settings_store()?.reset(page).await?;
     state.apply_settings().await;
-    // A pin that went with it is taken away as on the Engine page, which looks for the newest
-    // pack at once. That can fetch, install and test one, so the answer does not wait for it.
-    if was_pinned
-        && state.settings().engine_pinned_pack.is_none()
-        && let Ok(updates) = state.updates()
-    {
+    // All settings take the pin with them, as on the Engine page, which looks for the newest
+    // pack at once. A change of the pack that is under way would write its pin afterwards, so
+    // this takes its turn behind it. That and the look, which can fetch, install and test a
+    // pack, do not hold up the answer.
+    if all && let Ok(updates) = state.updates() {
         let updates = updates.clone();
         tauri::async_runtime::spawn(async move {
-            if let Err(error) = updates.check(Asked::Click).await {
-                tracing::warn!(%error, "no look for the newest engine pack");
+            if let Err(error) = updates.unpin(was_pinned).await {
+                tracing::warn!(%error, "the engine pack stays pinned");
             }
         });
     }

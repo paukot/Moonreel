@@ -415,12 +415,7 @@ impl Updates {
     /// and goes back to the newest.
     pub async fn use_pack(&self, id: Option<&str>) -> Result<(), UpdatesError> {
         let Some(id) = id else {
-            {
-                let _changing = self.changing.lock().await;
-                self.set_pin(None).await?;
-            }
-            quietly(self.check(Asked::Click).await);
-            return Ok(());
+            return self.unpin(true).await;
         };
         let _changing = self.changing.lock().await;
         self.put_in_place(id).await?;
@@ -435,6 +430,24 @@ impl Updates {
             pack: id.into(),
             detail: "the engine could not use it".into(),
         })
+    }
+
+    /// Takes the pin away and looks for the newest pack. It waits for a change that is under way,
+    /// so a pin which that one writes goes too, and a choice made later comes after it. Without
+    /// `look_anyway` the look follows only where there was a pin to take.
+    pub async fn unpin(&self, look_anyway: bool) -> Result<(), UpdatesError> {
+        let pinned = {
+            let _changing = self.changing.lock().await;
+            let pinned = self.settings.current().engine_pinned_pack.is_some();
+            if pinned {
+                self.set_pin(None).await?;
+            }
+            pinned
+        };
+        if look_anyway || pinned {
+            quietly(self.check(Asked::Click).await);
+        }
+        Ok(())
     }
 
     /// Deletes an installed pack, but none that is needed or would come straight back. An untested

@@ -30,10 +30,12 @@ Rules for all settings:
   touches the [internal keys](#internal-keys), the keys the host sets itself or keys this
   version does not know. `engine.pinned_pack` stays on "Reset this page" and goes with
   "Reset all settings", back to automatic, which looks for the newest pack at once, as taking
-  the pin away on the Engine page does. The reset is answered once the settings are written and
-  applied: the look for the pack runs beside it, and what fails there is logged. A reset asks first where it would drop something
-  that is hard to type again: extra mpv arguments, the custom command, a chosen program, the
-  proxy. "Reset all settings" always asks.
+  the pin away on the Engine page does. A change of the pack that is under way at that moment
+  ends first, and its pin goes too. The reset is answered once the settings are written and
+  applied: the pin and the look for the pack are seen to beside it, and what fails there is
+  logged. A reset asks first where it would drop something that is hard to type again: extra mpv
+  arguments, the custom command, a chosen program, the proxy. "Reset all settings" always
+  asks.
 
 ## General
 
