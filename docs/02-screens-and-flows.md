@@ -314,8 +314,9 @@ leads to Home.
 **Header**
 
 - The words beside the poster stand on its lower edge and the buttons below both, so that a button
-  keeps its place when the facts and the wide picture arrive. Without a wide picture the same column
-  stands on the canvas.
+  keeps its place when the facts and the wide picture arrive, as long as the words are no taller than
+  the poster. A title is never cut here, so under a very long one the buttons move down when the
+  facts arrive. Without a wide picture the same column stands on the canvas.
 - Primary button: "Play Ep 1" (nothing watched), "Continue Ep N" (in progress or next
   unwatched), "Watch again" (all watched). Its menu arrow offers "Play from the beginning",
   "Play a range…" (F-PLAY-13) and, under "Play with…", each available back end, for that play

@@ -5,7 +5,9 @@ import { ArtBackdrop } from '../../components/ArtBackdrop';
 /**
  * The poster with what is known of the show beside it, and what can be done with it below, over the
  * wide picture. The words stand on the lower edge of the poster, so that the buttons stay where they
- * are when more is known, and the column is as wide without a picture as over one.
+ * are when more is known, as long as the words are no taller than the poster. A long title is not
+ * cut for that: its own page is where the whole of it is read. The column is as wide without a
+ * picture as over one.
  */
 export function Header({
   art,
