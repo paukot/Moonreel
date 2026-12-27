@@ -61,6 +61,7 @@ tauri-build.workspace = true
 moonreel-updates = { path = "../crates/updates", features = ["test-support"] }
 hex.workspace = true
 sha2.workspace = true
+sqlx.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt", "test-util"] }
 wiremock.workspace = true

@@ -640,8 +640,12 @@ README.
 | Reset all settings | Every setting with a control, the held engine version (`engine.pinned_pack`) among them | Internal keys, so the setup does not come back |
 | Delete all Moonreel data | The data, cache and log folders, the window-state file and the configuration folder once empty, the folder of the players' sockets, unfinished downloads | The download folder with its files, files the user saved, the trash, ani-cli's history, the program |
 
-**Delete all** cancels every unfinished download through the queue, which removes its job
-folder, writes `delete-all.pending` into the data folder and ends the app. After the event
+**Delete all** first makes sure that the data folder is one it may empty and can write into,
+and only then cancels every unfinished download through the queue, which removes its job
+folder. A database that cannot be written (a newer one, or one in a folder without write
+access) has no queue to tell: the job folders are deleted as its rows name them, each only if
+its record says it is of that job and no program holds it. Then it writes
+`delete-all.pending` into the data folder and ends the app. After the event
 loop has ended, and with it the windows, the files go and the marker last. A marker that is
 found at a start means the deletion was cut off or a file would not go: it is finished
 before any folder is made or anything opened, and the marker goes whether or not every file

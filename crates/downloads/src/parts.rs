@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use moonreel_common::ids::StreamLink;
+use moonreel_storage::DownloadRow;
 use serde::{Deserialize, Serialize};
 use tokio::fs;
 use tokio::time::sleep;
@@ -142,6 +143,42 @@ async fn is_forgotten(folder: &Path) -> bool {
         return false;
     };
     lock.into_std().await.try_lock().is_ok()
+}
+
+/// Deletes the job folders of these jobs without the queue, for a deletion of everything when
+/// the queue cannot be told: the database takes no changes, or the app has not started as a
+/// whole. Only a folder whose record says that it is of the job, and that nobody holds.
+pub async fn delete_job_folders(rows: &[DownloadRow]) {
+    for row in rows {
+        let folder = folder_of(&row.temp_dir, row.id);
+        // A job that never ran has no temporary folder.
+        if !folder.is_absolute() || !is_of(&folder, row.created_at).await || is_held(&folder).await
+        {
+            continue;
+        }
+        if let Err(error) = delete(&folder).await {
+            tracing::warn!(kind = ?error.kind(), job = row.id, "a job folder could not be deleted");
+        }
+    }
+}
+
+/// Reads no more of the record than says whose it is: a newer Moonreel may have written it.
+async fn is_of(folder: &Path, created_at: i64) -> bool {
+    let Ok(text) = fs::read(folder.join(RECORD)).await else {
+        return false;
+    };
+    serde_json::from_slice::<serde_json::Value>(&text)
+        .is_ok_and(|record| record["created_at"] == created_at)
+}
+
+async fn is_held(folder: &Path) -> bool {
+    match fs::File::open(folder.join(LOCK)).await {
+        Err(error) => error.kind() != io::ErrorKind::NotFound,
+        Ok(lock) => matches!(
+            lock.into_std().await.try_lock(),
+            Err(TryLockError::WouldBlock)
+        ),
+    }
 }
 
 pub(crate) async fn has_video(folder: &Path) -> bool {

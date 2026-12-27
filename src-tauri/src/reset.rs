@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use moonreel_common::error::CommandError;
 use moonreel_common::time::unix_now;
-use moonreel_downloads::{DownloadCommand, DownloadTarget};
+use moonreel_downloads::{DownloadCommand, DownloadTarget, delete_job_folders};
 use moonreel_storage::StorageError;
 use serde::Deserialize;
 use ts_rs::TS;
@@ -75,6 +75,10 @@ pub async fn ask_to_delete_everything(
         return Err(CommandError::internal("the deletion is under way already"));
     }
     let asked = async {
+        let refused =
+            |error: std::io::Error| CommandError::new("storage.io").with_detail(error.to_string());
+        // Before anything of the user is cancelled.
+        folders.delete_all().may_mark().map_err(refused)?;
         // Read before the jobs go, which name some of them.
         let mut protected = database.download_folders().await?;
         let settings = state.settings();
@@ -82,19 +86,17 @@ pub async fn ask_to_delete_everything(
         if !settings.downloads_temp_dir.is_empty() {
             protected.push(PathBuf::from(&settings.downloads_temp_dir));
         }
-        // A database that cannot be written has no queue that could be told.
-        if state.storage_error().is_none()
-            && let Ok(downloads) = state.downloads()
-        {
+        match state.downloads() {
             // Stops their programs and removes their job folders.
-            downloads
-                .command(DownloadTarget::All, DownloadCommand::Cancel)
-                .await?;
+            Ok(downloads) if state.storage_error().is_none() => {
+                downloads
+                    .command(DownloadTarget::All, DownloadCommand::Cancel)
+                    .await?;
+            }
+            // A database that cannot be written has no queue that could be told.
+            _ => delete_job_folders(&database.downloads().await.unwrap_or_default()).await,
         }
-        folders
-            .delete_all()
-            .mark(protected)
-            .map_err(|error| CommandError::new("storage.io").with_detail(error.to_string()))
+        folders.delete_all().mark(protected).map_err(refused)
     }
     .await;
     if asked.is_err() {

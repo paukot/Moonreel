@@ -28,6 +28,7 @@ pub use job::{
     Enqueued, QueueSummary, RefusedItem,
 };
 pub use naming::{ShowTitles, as_a_file_name};
+pub use parts::delete_job_folders;
 pub use queue::{DownloadEvent, Downloads, DownloadsParts, ShowNames};
 pub use store::{JobStore, QueueSettings, StoredJobs, own_temporary_folder};
 pub use trash::{Trash, TrashError};
