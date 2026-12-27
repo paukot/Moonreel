@@ -238,6 +238,37 @@ async fn a_chosen_file_is_accepted_only_where_it_works_as_that_program() {
 }
 
 #[tokio::test]
+async fn another_program_that_answers_with_a_number_is_not_that_player() {
+    let root = TempDir::new().unwrap();
+    let own = root.path().join("own");
+    // As real builds answer, a fork and a Flatpak among them.
+    let mpv = program(
+        &own,
+        "mpv",
+        "echo 'mpv v0.42.0-dirty Copyright © 2000-2026'",
+    );
+    let vlc = program(&own, "vlc", "echo 'VLC version 3.0.24 Vetinari'");
+    let other = program(&own, "ls", "echo 'ls (GNU coreutils) 9.7'");
+    let silent = program(&own, "true", "exit 0");
+    let discovery = discovery(&root, &[], &[]);
+
+    assert!(discovery.accepts(Tool::Mpv, &mpv).await);
+    assert!(discovery.accepts(Tool::Vlc, &vlc).await);
+    for (tool, refused) in [
+        (Tool::Mpv, &vlc),
+        (Tool::Mpv, &other),
+        (Tool::Mpv, &silent),
+        (Tool::Vlc, &mpv),
+        (Tool::Vlc, &silent),
+    ] {
+        assert!(
+            !discovery.accepts(tool, refused).await,
+            "{tool:?} {refused:?}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_program_is_a_whole_path_to_one_or_a_name_on_the_search_path() {
     let root = TempDir::new().unwrap();
     let player = program(&root.path().join("bin"), "player", "exit 0");

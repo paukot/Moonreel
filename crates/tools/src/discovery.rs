@@ -69,9 +69,17 @@ impl Tool {
     fn check(self) -> Option<Check> {
         match self {
             Self::Sh | Self::Sed | Self::Grep | Self::Syncplay => None,
-            Self::Curl | Self::CurlImpersonate | Self::Vlc => Some(Check { minimum: None }),
+            Self::Curl | Self::CurlImpersonate => Some(Check {
+                minimum: None,
+                name: None,
+            }),
+            Self::Vlc => Some(Check {
+                minimum: None,
+                name: Some("vlc"),
+            }),
             Self::Mpv | Self::FlatpakMpv => Some(Check {
                 minimum: Some(Version(0, 35, 0)),
+                name: Some("mpv"),
             }),
         }
     }
@@ -79,6 +87,18 @@ impl Tool {
 
 struct Check {
     minimum: Option<Version>,
+    /// What the first line of the answer starts with, in any case. A player is chosen by hand,
+    /// and many other programs answer with a number too.
+    name: Option<&'static str>,
+}
+
+impl Check {
+    fn is_named(&self, output: &str) -> bool {
+        self.name.is_none_or(|name| {
+            let start = output.as_bytes().get(..name.len());
+            start.is_some_and(|start| start.eq_ignore_ascii_case(name.as_bytes()))
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -280,7 +300,12 @@ impl Discovery {
         };
         match self.processes.run(process, &CancellationToken::new()).await {
             Ok(output) if output.code == Some(0) => {
-                Some(Version::find(&String::from_utf8_lossy(&output.stdout)))
+                let answer = String::from_utf8_lossy(&output.stdout);
+                if !tool.check().is_some_and(|check| check.is_named(&answer)) {
+                    tracing::warn!(path = %path.display(), "the program is another one");
+                    return None;
+                }
+                Some(Version::find(&answer))
             }
             Ok(output) => {
                 tracing::warn!(path = %path.display(), code = ?output.code, "a version check failed");

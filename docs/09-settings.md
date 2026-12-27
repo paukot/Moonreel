@@ -12,8 +12,8 @@ Rules for all settings:
   `app.setting_invalid`; the frontend never trusts its own validation alone.
 - Paths are chosen through the OS dialog (opened by Rust) and stored as absolute paths.
   `settings_set` refuses them, except the empty value that clears an optional path. A chosen
-  program is stored only if it answers as that player: its version check for mpv and VLC, a
-  file that can be run for the rest. One that is gone or stops working later is said beside
+  program is stored only if it answers as that player: its version check for mpv and VLC, in
+  which it names itself, a file that can be run for the rest. One that is gone or stops working later is said beside
   the row.
 - A value that cannot work on this computer is refused like a wrong one: a player that was
   not found, a custom command whose program cannot be run, a key mpv does not know.
