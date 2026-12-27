@@ -261,8 +261,9 @@ function Entry({ tool, variant }: { tool: ToolStatus; variant: Variant }) {
   // One that is moot, once the tool is there, is not told any more.
   const failed = installing || (isFound && !isOutdated) ? null : tool.failed;
   const error = act.error ? toIpcError(act.error) : failed;
-  // Only an installation is tried again. A file is chosen again, and a removal is left to the host.
-  const isRetry = failed !== null || (act.isError && act.variables === 'install');
+  // The button follows the error that is shown. Only an installation is tried again: a file is
+  // chosen again, and a removal is left to the host.
+  const isRetry = act.isError ? act.variables === 'install' : failed !== null;
   const canUpdate = variant === 'page' && isFound && isOutdated && download;
   const isAsked = (action: Action) => act.isPending && act.variables === action;
   // Named by what it does and which program it does it for.

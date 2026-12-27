@@ -195,6 +195,19 @@ it('says why a chosen file is refused', async () => {
 
 const refusedFile = () => Promise.reject({ code: 'setup.path_invalid', params: { tool: 'yt-dlp' }, retryable: false });
 
+it('offers no Retry beside the refusal of a file, after an installation that failed', async () => {
+  const user = await open(['tools-failed'], { setup_choose_path: refusedFile });
+  await user.click(button('Install (42 MB) yt-dlp'));
+  await screen.findByText('The downloaded yt-dlp did not pass its integrity check and was deleted.');
+
+  await user.click(button('Choose a file… yt-dlp'));
+
+  await screen.findByText('That file is not a working yt-dlp.');
+  // What would be tried again is the file, and this button does not ask for one.
+  none(/^Retry/);
+  expect(button('Install (42 MB) yt-dlp')).toBeTruthy();
+});
+
 it('says how a later installation failed, in place of the refusal of a file', async () => {
   const user = await open(['tools-failed'], { setup_choose_path: refusedFile });
   await user.click(button('Choose a file… yt-dlp'));
