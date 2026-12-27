@@ -139,8 +139,9 @@ impl Scrub {
     pub fn title(&mut self, title: &str, show: Option<AnilistId>) {
         let title = title.trim();
         let instead = show.map_or(Instead::Title, Instead::Show);
-        let escaped = title.escape_debug().to_string();
-        for form in [title, &escaped] {
+        // As a field of the log has it: as `Debug` writes it, without the quotes around it.
+        let logged = format!("{title:?}");
+        for form in [title, &logged[1..logged.len() - 1]] {
             // A shorter one would take ordinary words with it.
             self.known.add(form, instead, 4);
             if let Some(show) = show {

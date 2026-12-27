@@ -157,6 +157,15 @@ fn known_searches_and_titles_go() {
         ],
     );
 
+    // A field of the log holds the text as `Debug` writes it: an apostrophe stays as it is, and
+    // a combining character does not.
+    for title in ["Rock 'n' \"Roll\" Show", "ดาบพิฆาตอสูร"] {
+        scrub.title(title, None);
+        assert_eq!(
+            scrub.text(&format!("detail={title:?}")),
+            "detail=\"<title>\""
+        );
+    }
 }
 
 #[test]
