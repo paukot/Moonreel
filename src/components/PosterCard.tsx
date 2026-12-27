@@ -9,7 +9,10 @@ import { ProgressBar } from './ui/ProgressBar';
 import { Skeleton } from './ui/Skeleton';
 import { Tooltip } from './ui/Tooltip';
 
-/** Room for two lines of title and one of facts, so that every card of a grid is as tall. */
+/**
+ * Room for two lines of title and one of facts, so that the cards of a grid are as tall. Facts
+ * that do not fit in one line are not cut: the next one takes a line of its own.
+ */
 const WORDS =
   'flex w-full flex-col gap-1 px-1 pt-2 pb-1 min-h-[calc(2lh+--spacing(8))] controller:min-h-[calc(2lh+--spacing(9))]';
 const titles = { default: 'text-label', large: 'text-body-lg' };
@@ -112,7 +115,11 @@ export function PosterCard({
             {title}
           </span>
           {facts.length > 0 && (
-            <span id={`${id}-facts`} lang={own} className="truncate text-caption text-text-muted">
+            <span
+              id={`${id}-facts`}
+              lang={own}
+              className="flex flex-wrap text-caption text-text-muted *:max-w-full *:truncate"
+            >
               <Facts facts={facts} />
             </span>
           )}
