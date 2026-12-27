@@ -44,9 +44,8 @@ describe('checkSkills', () => {
     const computedHash = folderHash(path.join(root, '.agents/skills/pinned'));
     write('skills-lock.json', JSON.stringify({ version: 2, skills: { pinned: { commit, computedHash } } }));
     fs.mkdirSync(path.join(root, '.claude/skills'), { recursive: true });
-    // Windows lets every account create a junction, but not a symlink. Other systems ignore the type.
     const target = path.join(root, '.agents/skills/pinned');
-    fs.symlinkSync(target, path.join(root, '.claude/skills/pinned'), 'junction');
+    fs.symlinkSync(target, path.join(root, '.claude/skills/pinned'));
     linkAuthored(root, discoverAuthored(root));
   };
 

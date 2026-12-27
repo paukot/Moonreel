@@ -252,12 +252,11 @@ function byHand(root, crates) {
 }
 
 /**
- * What Tauri's bundler adds to a package by itself: for Linux, its GStreamer plugin, which every
+ * What Tauri's bundler adds to a package by itself: its GStreamer plugin, which every
  * .deb and .rpm carries. The notices of its crates are kept in packaging/, for the one version
  * that packaging/verify-common.sh pins.
  */
-export function ofTheBundler(root, target) {
-  if (!target.includes('linux')) return [];
+export function ofTheBundler(root) {
   const notices = fs.readFileSync(path.join(root, 'packaging/gst-plugin-tauri.txt'), 'utf8');
   return [{ name: 'gst-plugin-tauri', version: '0.0.2', licence: 'MIT', texts: [notices] }];
 }
@@ -287,7 +286,7 @@ export function build(root) {
       .readdirSync(path.join(root, 'scripts/licences'))
       .map((name) => [path.parse(name).name, fs.readFileSync(path.join(root, 'scripts/licences', name), 'utf8')]),
   );
-  const given = [...byHand(root, crates), std, ...ofTheBundler(root, target)];
+  const given = [...byHand(root, crates), std, ...ofTheBundler(root)];
   return collect([...crates, ...shippedNpm(lock, root)], { standard, given });
 }
 

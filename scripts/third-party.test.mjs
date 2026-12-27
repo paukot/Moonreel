@@ -207,12 +207,9 @@ Copyright (c) Ada
   });
 });
 
-it('lists the GStreamer plugin of the bundler for Linux alone', () => {
+it('lists the GStreamer plugin of the bundler', () => {
   fs.mkdirSync(path.join(root, 'packaging'));
   fs.writeFileSync(path.join(root, 'packaging/gst-plugin-tauri.txt'), 'the notices');
 
-  expect(ofTheBundler(root, 'x86_64-unknown-linux-gnu')).toMatchObject([
-    { name: 'gst-plugin-tauri', texts: ['the notices'] },
-  ]);
-  expect(ofTheBundler(root, 'x86_64-pc-windows-msvc')).toEqual([]);
+  expect(ofTheBundler(root)).toMatchObject([{ name: 'gst-plugin-tauri', texts: ['the notices'] }]);
 });

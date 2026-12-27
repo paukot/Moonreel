@@ -34,8 +34,7 @@ describe('a test pack', () => {
     });
   });
 
-  // The frontend job runs on Linux; a Windows checkout may have no `sh` on its path.
-  it.skipIf(process.platform === 'win32')('of `ok` finds a show with three episodes of the clip', () => {
+  it('of `ok` finds a show with three episodes of the clip', () => {
     const pack = writePack(root, 'ok', path.join(folder, 'ok'), CLIP);
 
     expect(bridge(pack, 'selftest').status).toBe(0);
@@ -44,7 +43,7 @@ describe('a test pack', () => {
     expect(bridge(pack, 'links', '1:e2e:1', '2', 'sub').stdout).toContain(CLIP);
   });
 
-  it.skipIf(process.platform === 'win32')('of `renamed-function` does not fit the bridge', () => {
+  it('of `renamed-function` does not fit the bridge', () => {
     const pack = writePack(root, 'renamed-function', path.join(folder, 'renamed'), CLIP);
 
     expect(bridge(pack, 'selftest').status).toBe(70);
