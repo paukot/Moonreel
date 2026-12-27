@@ -46,6 +46,22 @@ async fn a_launcher_gets_the_users_environment_and_no_other() {
     assert!(!seen.contains("CARGO_"), "{seen}");
 }
 
+/// An AppImage changes into its own folder, and a browser left there would hold it mounted.
+#[tokio::test]
+async fn a_launcher_starts_in_the_users_home_folder() {
+    let folder = TempDir::new().unwrap();
+    let home = folder.path().canonicalize().unwrap();
+    let out = home.join("folder");
+    let users = env(&[("HOME", home.to_str().unwrap())]);
+
+    launch(vec![sh("pwd -P > \"$0\"", &out)], &users, GRACE)
+        .await
+        .unwrap();
+
+    let seen = std::fs::read_to_string(out).unwrap();
+    assert_eq!(Path::new(seen.trim_end()), home);
+}
+
 #[tokio::test]
 async fn the_next_launcher_is_tried_when_one_does_not_take_it() {
     let folder = TempDir::new().unwrap();
