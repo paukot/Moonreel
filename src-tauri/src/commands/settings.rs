@@ -5,6 +5,7 @@ use std::path::Path;
 use moonreel_common::error::CommandError;
 use moonreel_storage::settings::{Backend, Page, Settings};
 use moonreel_tools::discovery::Tool;
+use moonreel_updates::Asked;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tauri::{State, WebviewWindow};
@@ -148,12 +149,17 @@ pub async fn reset(state: &AppState, page: Option<Page>) -> Result<(), CommandEr
     state.settings_store()?.reset(page).await?;
     state.apply_settings().await;
     // A pin that went with it is taken away as on the Engine page, which looks for the newest
-    // pack at once.
+    // pack at once. That can fetch, install and test one, so the answer does not wait for it.
     if was_pinned
         && state.settings().engine_pinned_pack.is_none()
         && let Ok(updates) = state.updates()
     {
-        updates.use_pack(None).await?;
+        let updates = updates.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(error) = updates.check(Asked::Click).await {
+                tracing::warn!(%error, "no look for the newest engine pack");
+            }
+        });
     }
     Ok(())
 }
