@@ -152,3 +152,12 @@ it('says that the queue stopped, with the number that it shows', async () => {
 
   expect(await indicator('Downloads, 1 stopped')).toBeDefined();
 });
+
+it('says a place in a long queue as numbers are written', async () => {
+  open([downloadFixture(1)]);
+  await indicator('Downloads, 1 in progress');
+
+  act(() => useDownloadsStore.getState().say({ kind: 'moved', position: 1000, total: 1200 }));
+
+  expect(screen.getByText('Moved to position 1,000 of 1,200')).toBeDefined();
+});
