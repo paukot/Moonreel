@@ -55,9 +55,14 @@ webkit2gtk.workspace = true
 zbus.workspace = true
 
 [build-dependencies]
+base64.workspace = true
+minisign-verify.workspace = true
+serde_json.workspace = true
 tauri-build.workspace = true
 
 [dev-dependencies]
+base64.workspace = true
+minisign-verify.workspace = true
 moonreel-updates = { path = "../crates/updates", features = ["test-support"] }
 hex.workspace = true
 sha2.workspace = true

@@ -15,28 +15,16 @@ The repository is <https://github.com/paukot/Moonreel>.
 
 ## The app
 
-Tauri's updater plugin (facts from Tauri 2's documentation, read 2026-12-25).
+Moonreel looks for a new version with its own HTTP client, the same way for every install kind.
+Only an installation uses Tauri's updater plugin.
 
-**Configuration**
-
-```json
-{
-  "bundle": { "createUpdaterArtifacts": true },
-  "plugins": {
-    "updater": {
-      "pubkey": "<contents of the updater public key>",
-      "endpoints": ["https://github.com/paukot/Moonreel/releases/latest/download/latest.json"]
-    }
-  }
-}
-```
-
-The endpoint serves a static JSON file produced by the release build:
+**The list.** Each release has a `latest.json`:
 
 ```json
 {
   "version": "1.2.0",
   "notes": "…",
+  "changes": { "version": "1.2.0", "date": "2027-03-01", "intro": [], "sections": [{ "kind": "new", "points": ["…"] }] },
   "pub_date": "2027-03-01T12:00:00Z",
   "platforms": {
     "linux-x86_64":   { "signature": "<.sig contents>", "url": "https://github.com/paukot/Moonreel/releases/download/v1.2.0/Moonreel_1.2.0_amd64.AppImage" },
@@ -47,20 +35,33 @@ The endpoint serves a static JSON file produced by the release build:
 }
 ```
 
+**It is not signed**, only the files it names are. So nothing it says is believed further than it
+is checked: at most 256 KB, 30 s in all, a version that `semver` reads, and `changes` only when the
+page can show it (a real day, the three kinds of section, at most 60 texts of 500 characters).
+Changes that do not pass are left out and the version is still offered. No address of the list is
+ever opened: the page of a release is put together from the checked version.
+
 **Channels.** GitHub's "latest release" skips pre-releases, so:
 
-| Channel | Endpoint | Used by |
+| Channel | Address | Used by |
 |---|---|---|
 | `stable` | `…/releases/latest/download/latest.json` | 1.0 and later, by default |
-| `beta` | `https://raw.githubusercontent.com/paukot/Moonreel/release-channels/beta.json` (a file on a branch, rewritten by the release job for every pre-release and release) | All builds before 1.0; opt-in afterwards (`updates.channel`) |
+| `beta` | `https://raw.githubusercontent.com/paukot/Moonreel/release-channels/beta.json` (a file on a branch) | All builds before 1.0; opt-in afterwards (`updates.channel`) |
 
-The channel endpoint is chosen at run time through the updater's builder; the config file
-holds the stable one.
+Both addresses are in `crates/updates/src/app.rs`. Choosing another channel asks its list at once.
+
+**The key.** `plugins.updater.pubkey` in `src-tauri/tauri.conf.json` is the public key that every
+new version has to be signed with, as `tauri signer generate` writes it. While it is empty, a build
+looks for no new version: it asks nobody, shows no banner, and About says so. With
+`MOONREEL_PUBLISH=1` a build without the key fails.
 
 **Behaviour**
 
-1. Check 30 s after start and then every 24 h while open, if `updates.app_auto_check` is
-   on. "Check now" in Settings → About always works.
+1. Check 30 s after start and then every 24 h by the wall clock while open, if
+   `updates.app_auto_check` is on. A check that failed is made again an hour later and shows
+   nothing. "Check now" in Settings → About always works. Nobody is asked before the notice of the
+   first run is accepted. It also works with data that can only be read, such as that of a newer
+   Moonreel.
 2. A newer version raises the banner "Moonreel 1.2.0 is available" with
    [Install and restart] and a "What's new" link. The link opens a dialog with the
    release notes and the buttons [Install and restart], [Skip this version] and [Later].
@@ -76,9 +77,9 @@ holds the stable one.
 6. The data schema may migrate on first start of the new version
    ([07](07-data-and-storage.md#migrations)); a backup is taken first.
 
-**Release notes** shown in the app come from the `notes` field, written in plain
-language for users, in English. Translated notes are out of scope for 1.0. The release script
-fills the field, and the text of the GitHub release, with the version's entry in the changelog.
+**Release notes** shown in the app come from the `changes` field, which is the version's entry in
+the changelog as `scripts/changelog.mjs` reads it, in English. Translated notes are out of scope
+for 1.0. `notes` has the same as plain text, for others who read the format.
 
 ### Changelog
 

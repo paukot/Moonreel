@@ -18,6 +18,9 @@ pub struct Overrides {
     /// `127.0.0.1:port`, and the public key of the throwaway pair that signs its list.
     pub manifest: Option<SocketAddr>,
     pub manifest_key: Option<String>,
+    /// The same for the newer versions of the app. The key is in the form of `tauri signer`.
+    pub update: Option<SocketAddr>,
+    pub update_key: Option<String>,
     /// Where programs are looked for in the place of `PATH`, so that a test run finds no
     /// player of the machine.
     pub search_path: Option<OsString>,
@@ -43,14 +46,19 @@ pub fn read(var: impl Fn(&str) -> Option<OsString>) -> Overrides {
             .and_then(|value| value.to_str()?.parse::<SocketAddr>().ok())
             .filter(|address| address.ip().is_loopback())
     };
+    let text = |name| {
+        var(name)
+            .and_then(|value| value.into_string().ok())
+            .filter(|value| !value.is_empty())
+    };
     Overrides {
         data: folder("MOONREEL_E2E_DATA_DIR"),
         pack: folder("MOONREEL_E2E_PACK"),
         anilist: server("MOONREEL_E2E_ANILIST"),
         manifest: server("MOONREEL_E2E_MANIFEST"),
-        manifest_key: var("MOONREEL_E2E_MANIFEST_KEY")
-            .and_then(|value| value.into_string().ok())
-            .filter(|value| !value.is_empty()),
+        manifest_key: text("MOONREEL_E2E_MANIFEST_KEY"),
+        update: server("MOONREEL_E2E_UPDATE"),
+        update_key: text("MOONREEL_E2E_UPDATE_KEY"),
         search_path: var("MOONREEL_E2E_SEARCH_PATH").filter(|value| !value.is_empty()),
         force_fallback: force_fallback(&var),
     }

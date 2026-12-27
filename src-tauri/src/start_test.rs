@@ -98,6 +98,8 @@ mod e2e {
             anilist: Some(*server.address()),
             manifest: Some(*server.address()),
             manifest_key: Some(keys.line(SignedBy::Current)),
+            update: Some(*server.address()),
+            update_key: Some("a key".into()),
             ..host.overrides(Some(bundled))
         });
         // Gives the catalog its connection again, which a test host is started without.
@@ -106,8 +108,8 @@ mod e2e {
         block_on(set_entry(&state, AnilistId(7), &patch)).unwrap();
 
         go_on(&state, || {});
-        // Both that would ask stand before the acceptance, so neither can have asked.
-        assert_eq!(state.waiting_for_the_notice(), 2);
+        // All that would ask stand before the acceptance, so none can have asked.
+        assert_eq!(state.waiting_for_the_notice(), 3);
         assert!(requests.try_recv().is_err());
 
         block_on(setup::accept_notice(&state)).unwrap();

@@ -157,6 +157,7 @@ impl Host {
         let database = paths.database();
         let mut state = block_on(AppState::open(&database, defaults, "1.2.3".into(), logging));
         state.start_catalog(paths.images(), overrides);
+        state.start_updater(overrides);
         state.start_history(self.path("ani-hsts"));
         if let Ok(catalog) = state.catalog() {
             // A test asks nobody.

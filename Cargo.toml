@@ -11,6 +11,7 @@ publish = false
 
 [workspace.dependencies]
 async-trait = "0.1"
+base64 = "0.23"
 flate2 = "1.1.11"
 # Without its features it only asks for the free space. The locks are those of the standard library.
 fs4 = { version = "1.1", default-features = false }
@@ -32,6 +33,7 @@ open = { version = "5.4", features = ["shellexecute-on-windows"] }
 process-wrap = { version = "11.1", default-features = false, features = ["tokio1", "process-group", "job-object", "kill-on-drop", "creation-flags"] }
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "query", "form", "rustls", "stream", "socks"] }
+semver = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.11"

@@ -1,0 +1,593 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Looks for a newer Moonreel and keeps what is known of it (docs/12-updates.md, The app). The
+//! list of versions is not signed, so nothing it says is believed further than it is checked
+//! here. Getting the new version and checking its signature is the host's.
+
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use jiff::civil::Date;
+use moonreel_common::error::CommandError;
+use moonreel_common::http::{Connection, HttpClient};
+use moonreel_storage::StorageError;
+use moonreel_storage::settings::{Settings, SettingsStore, UpdateChannel};
+use semver::Version;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tokio::sync::{Notify, watch};
+use tokio::time::{Instant, sleep};
+use tokio_util::sync::CancellationToken;
+use ts_rs::TS;
+
+use crate::error::UpdatesError;
+use crate::fetch::fetch_bounded;
+
+const LARGEST_LIST: u64 = 256 * 1024;
+const LONGEST_FETCH: Duration = Duration::from_secs(30);
+/// The start has other things to do.
+const FIRST_CHECK: Duration = Duration::from_secs(30);
+/// How often the wall clock is read: a timer does not count the time the computer slept.
+const LOOK_AGAIN: Duration = Duration::from_secs(60);
+const BETWEEN_CHECKS: i64 = 24 * 60 * 60;
+const AFTER_A_FAILURE: i64 = 60 * 60;
+/// At most five a second reach the page.
+const BETWEEN_NEWS: Duration = Duration::from_millis(200);
+
+const LONGEST_VERSION: usize = 40;
+const LONGEST_TEXT: usize = 500;
+const MOST_TEXTS: usize = 60;
+
+/// Where the list of each channel is.
+pub struct AppPlaces {
+    pub stable: String,
+    pub beta: String,
+}
+
+impl Default for AppPlaces {
+    fn default() -> Self {
+        Self {
+            stable: "https://github.com/paukot/Moonreel/releases/latest/download/latest.json"
+                .into(),
+            beta: "https://raw.githubusercontent.com/paukot/Moonreel/release-channels/beta.json"
+                .into(),
+        }
+    }
+}
+
+pub struct AppUpdatesParts {
+    pub settings: Arc<SettingsStore>,
+    /// Of this app.
+    pub version: String,
+    /// None in a build that has no key for what it would get: it asks nobody.
+    pub places: Option<AppPlaces>,
+    /// Whether this copy can put a new version in its own place.
+    pub can_install: bool,
+    /// The project's address, without a slash at its end.
+    pub repository: String,
+    pub http: Option<HttpClient>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct AppUpdate {
+    pub state: AppUpdateState,
+    /// A version that is newer than this one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub offer: Option<AppOffer>,
+    /// The last check that got an answer, in Unix seconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub checked_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum AppUpdateState {
+    /// This build does not look for new versions.
+    Off,
+    Idle,
+    Checking,
+    Downloading {
+        #[ts(type = "number")]
+        received: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional, type = "number")]
+        total: Option<u64>,
+    },
+    /// It takes the old one's place. No way back from here.
+    Installing,
+    Restarting,
+    /// The new version was not installed.
+    Failed {
+        error: CommandError,
+    },
+}
+
+impl AppUpdateState {
+    fn is_installing(&self) -> bool {
+        matches!(
+            self,
+            Self::Downloading { .. } | Self::Installing | Self::Restarting
+        )
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct AppOffer {
+    pub version: String,
+    /// The page of this version, made here and not taken from the list.
+    pub page: String,
+    /// Whether this copy can install it. Otherwise it only says so.
+    pub can_install: bool,
+    /// The user does not want to hear of it.
+    pub skipped: bool,
+    /// Its entry in the changelog.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub changes: Option<AppChanges>,
+}
+
+/// As `scripts/changelog.mjs` reads an entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AppChanges {
+    pub version: String,
+    /// As `2027-03-01`.
+    pub date: String,
+    pub intro: Vec<String>,
+    pub sections: Vec<AppChangesSection>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AppChangesSection {
+    pub kind: AppChangeKind,
+    pub points: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum AppChangeKind {
+    New,
+    Improved,
+    Fixed,
+}
+
+impl AppChanges {
+    /// None unless the page can show it as it is: a date that is none stops the page, and a
+    /// text without end pushes everything else away.
+    fn checked(value: &Value, version: &str) -> Option<Self> {
+        let changes = Self::deserialize(value).ok()?;
+        let date: Date = changes.date.parse().ok()?;
+        let texts = || {
+            let points = changes.sections.iter().flat_map(|section| &section.points);
+            changes.intro.iter().chain(points)
+        };
+        let is_whole = changes.version == version
+            && date.to_string() == changes.date
+            && (1..=MOST_TEXTS).contains(&texts().count())
+            && changes.sections.len() <= MOST_TEXTS
+            && changes.sections.iter().all(|part| !part.points.is_empty())
+            && texts().all(|text| is_a_text(text));
+        is_whole.then_some(changes)
+    }
+}
+
+fn is_a_text(text: &str) -> bool {
+    !text.trim().is_empty()
+        && text.chars().count() <= LONGEST_TEXT
+        && !text.chars().any(char::is_control)
+}
+
+/// When the list is asked for without a click.
+struct Schedule {
+    channel: UpdateChannel,
+    /// When it last was, and how long to wait from there.
+    last: Option<(i64, i64)>,
+}
+
+impl Schedule {
+    fn new(channel: UpdateChannel) -> Self {
+        Self {
+            channel,
+            last: None,
+        }
+    }
+
+    fn is_due(&mut self, settings: &Settings, now: i64) -> bool {
+        // Choosing a channel asks for what is in it.
+        let is_another =
+            std::mem::replace(&mut self.channel, settings.updates_channel) != self.channel;
+        let is_time = self.last.is_none_or(|(at, wait)| {
+            // A clock that was set back would keep it waiting.
+            now < at || now - at >= wait
+        });
+        is_another || (is_time && settings.updates_app_auto_check)
+    }
+
+    fn has_checked(&mut self, now: i64, with_an_answer: bool) {
+        let wait = if with_an_answer {
+            BETWEEN_CHECKS
+        } else {
+            AFTER_A_FAILURE
+        };
+        self.last = Some((now, wait));
+    }
+}
+
+/// What the last list said.
+struct Known {
+    channel: UpdateChannel,
+    /// As it came, for the one that installs it.
+    list: Option<Value>,
+}
+
+pub struct AppUpdates {
+    settings: Arc<SettingsStore>,
+    version: Option<Version>,
+    places: Option<AppPlaces>,
+    can_install: bool,
+    repository: String,
+    http: Connection,
+    status: watch::Sender<AppUpdate>,
+    known: Mutex<Known>,
+    /// Of the download that runs.
+    cancel: Mutex<CancellationToken>,
+    checking: tokio::sync::Mutex<()>,
+    settings_changed: Notify,
+}
+
+impl AppUpdates {
+    pub fn new(parts: AppUpdatesParts) -> Self {
+        let state = match parts.places {
+            Some(_) => AppUpdateState::Idle,
+            None => AppUpdateState::Off,
+        };
+        let checked_at = parts.settings.internal().last_app_check;
+        let channel = parts.settings.current().updates_channel;
+        Self {
+            version: Version::parse(&parts.version).ok(),
+            places: parts.places,
+            can_install: parts.can_install,
+            repository: parts.repository,
+            http: Connection::new(parts.http),
+            status: watch::Sender::new(AppUpdate {
+                state,
+                offer: None,
+                checked_at,
+            }),
+            known: Mutex::new(Known {
+                channel,
+                list: None,
+            }),
+            settings: parts.settings,
+            cancel: Mutex::default(),
+            checking: tokio::sync::Mutex::default(),
+            settings_changed: Notify::new(),
+        }
+    }
+
+    pub fn status(&self) -> AppUpdate {
+        self.status.borrow().clone()
+    }
+
+    pub fn changes(&self) -> watch::Receiver<AppUpdate> {
+        self.status.subscribe()
+    }
+
+    pub fn set_client(&self, http: Option<HttpClient>) {
+        self.http.set(http);
+    }
+
+    /// Takes a new channel and a version that is not skipped any more.
+    pub fn settings_changed(&self) {
+        let settings = self.settings.current();
+        {
+            let mut known = self.known();
+            if known.channel != settings.updates_channel {
+                let changed = self.status.send_if_modified(|status| {
+                    if status.state.is_installing() {
+                        return false;
+                    }
+                    status.offer = None;
+                    true
+                });
+                // What is being installed stays: the channel is looked at again after it.
+                if changed {
+                    known.channel = settings.updates_channel;
+                    known.list = None;
+                }
+            }
+        }
+        self.look_at_skipped();
+        self.settings_changed.notify_one();
+    }
+
+    fn look_at_skipped(&self) {
+        let skipped = self.settings.current().updates_skipped_version.clone();
+        self.status.send_if_modified(|status| {
+            let Some(offer) = &mut status.offer else {
+                return false;
+            };
+            let is_skipped = skipped.as_ref() == Some(&offer.version);
+            std::mem::replace(&mut offer.skipped, is_skipped) != is_skipped
+        });
+    }
+
+    /// Looks for a newer version each day, and at once in another channel. `now` is the wall
+    /// clock in Unix seconds. Ends only when it is dropped, or at once in a build that asks
+    /// nobody.
+    pub async fn run(&self, now: impl Fn() -> i64) {
+        if self.places.is_none() {
+            tracing::info!("this build has no key for a new version and looks for none");
+            return;
+        }
+        let mut schedule = Schedule::new(self.settings.current().updates_channel);
+        sleep(FIRST_CHECK).await;
+        loop {
+            if schedule.is_due(&self.settings.current(), now()) {
+                let checked = self.check(now()).await;
+                schedule.has_checked(now(), checked.is_ok());
+                if let Err(error) = checked {
+                    tracing::warn!(%error, "no newer version of the app could be looked for");
+                }
+            }
+            tokio::select! {
+                () = sleep(LOOK_AGAIN) => {}
+                () = self.settings_changed.notified() => {}
+            }
+        }
+    }
+
+    /// Asks the list of the channel. While a version is being installed it asks nobody.
+    pub async fn check(&self, now: i64) -> Result<AppUpdate, UpdatesError> {
+        let Some(places) = &self.places else {
+            return Ok(self.status());
+        };
+        let _one_at_a_time = self.checking.lock().await;
+        let begun = self.status.send_if_modified(|status| {
+            let may_begin = !status.state.is_installing();
+            if may_begin {
+                status.state = AppUpdateState::Checking;
+            }
+            may_begin
+        });
+        if !begun {
+            return Ok(self.status());
+        }
+        // Also when this is dropped halfway.
+        let idle = Idle(&self.status);
+        let channel = self.settings.current().updates_channel;
+        let place = match channel {
+            UpdateChannel::Stable => &places.stable,
+            UpdateChannel::Beta => &places.beta,
+        };
+        let (offer, list) = self.ask(place).await?;
+        {
+            let mut known = self.known();
+            // Another channel was chosen meanwhile, or this version is already on its way.
+            let is_wanted = self.settings.current().updates_channel == channel;
+            let taken = is_wanted
+                && self.status.send_if_modified(|status| {
+                    if status.state.is_installing() {
+                        return false;
+                    }
+                    status.offer = offer;
+                    status.checked_at = Some(now);
+                    true
+                });
+            if !taken {
+                return Ok(self.status());
+            }
+            *known = Known {
+                channel,
+                list: Some(list),
+            };
+        }
+        self.look_at_skipped();
+        // A database that cannot be written, such as that of a newer Moonreel, is where a new
+        // version helps most.
+        if let Err(error) = self
+            .settings
+            .set("updates.last_app_check", &json!(now))
+            .await
+        {
+            tracing::warn!(%error, "the time of the check is not kept");
+        }
+        drop(idle);
+        Ok(self.status())
+    }
+
+    async fn ask(&self, place: &str) -> Result<(Option<AppOffer>, Value), UpdatesError> {
+        let failed = |why: String| UpdatesError::AppCheckFailed(why);
+        let http = self.http.client();
+        let http = http.ok_or_else(|| failed("the proxy setting cannot be used".into()))?;
+        let never = CancellationToken::new();
+        let got = fetch_bounded(&http, place, LARGEST_LIST, LONGEST_FETCH, &never)
+            .await
+            .map_err(|error| failed(error.to_string()))?;
+        let list: Value = serde_json::from_slice(&got.bytes)
+            .map_err(|error| failed(format!("not a list of versions: {error}")))?;
+        let offer = self.decide(&list).map_err(|why| failed(why.into()))?;
+        Ok((offer, list))
+    }
+
+    /// What the list offers this copy: a newer version, or nothing.
+    fn decide(&self, list: &Value) -> Result<Option<AppOffer>, &'static str> {
+        let current = self
+            .version
+            .as_ref()
+            .ok_or("this app's version is not one")?;
+        let text = list.get("version").and_then(Value::as_str);
+        let offered = text
+            .filter(|text| text.len() <= LONGEST_VERSION)
+            .and_then(|text| Version::parse(text).ok())
+            .ok_or("the list names no version")?;
+        // The part behind a `+` does not make a version newer.
+        if offered.cmp_precedence(current).is_le() {
+            return Ok(None);
+        }
+        let version = offered.to_string();
+        let changes = list.get("changes").and_then(|changes| {
+            let checked = AppChanges::checked(changes, &version);
+            if checked.is_none() {
+                tracing::warn!("what is new in the offered version cannot be shown");
+            }
+            checked
+        });
+        Ok(Some(AppOffer {
+            page: format!("{}/releases/tag/v{version}", self.repository),
+            can_install: self.can_install,
+            skipped: false,
+            changes,
+            version,
+        }))
+    }
+
+    /// Hides the offer of this version until there is a newer one.
+    pub async fn skip(&self, version: &str) -> Result<(), StorageError> {
+        let is_offered = |offer: &AppOffer| offer.version == version;
+        if !self.status.borrow().offer.as_ref().is_some_and(is_offered) {
+            return Ok(());
+        }
+        self.settings
+            .set("updates.skipped_version", &json!(version))
+            .await?;
+        self.look_at_skipped();
+        Ok(())
+    }
+
+    /// Takes the offer on. None when there is none that this copy can install, or when it is on
+    /// its way already.
+    pub fn begin_install(&self) -> Option<AppInstall<'_>> {
+        let known = self.known();
+        let list = known.list.clone()?;
+        let cancel = CancellationToken::new();
+        let mut taken = None;
+        self.status.send_if_modified(|status| {
+            let offer = status.offer.as_ref().filter(|offer| offer.can_install);
+            if let Some(offer) = offer
+                && !status.state.is_installing()
+            {
+                taken = Some(offer.version.clone());
+                *lock(&self.cancel) = cancel.clone();
+                status.state = AppUpdateState::Downloading {
+                    received: 0,
+                    total: None,
+                };
+            }
+            taken.is_some()
+        });
+        let version = taken?;
+        Some(AppInstall {
+            updates: self,
+            version,
+            list,
+            cancel,
+            told_at: Instant::now(),
+            is_over: false,
+        })
+    }
+
+    /// Ends the download. Nothing happens any more once the new version takes its place.
+    pub fn cancel_install(&self) {
+        // Under the lock of the state, so that it cannot go on in between.
+        self.status.send_if_modified(|status| {
+            if matches!(status.state, AppUpdateState::Downloading { .. }) {
+                lock(&self.cancel).cancel();
+            }
+            false
+        });
+    }
+
+    fn known(&self) -> MutexGuard<'_, Known> {
+        lock(&self.known)
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    // A panic while it was held leaves nothing half done.
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Ends a check, however it ends.
+struct Idle<'a>(&'a watch::Sender<AppUpdate>);
+
+impl Drop for Idle<'_> {
+    fn drop(&mut self) {
+        self.0.send_if_modified(|status| {
+            let is_checking = status.state == AppUpdateState::Checking;
+            if is_checking {
+                status.state = AppUpdateState::Idle;
+            }
+            is_checking
+        });
+    }
+}
+
+/// One installation, which tells how far it is. Dropped before its end it counts as given up.
+pub struct AppInstall<'a> {
+    updates: &'a AppUpdates,
+    pub version: String,
+    /// The list as it came.
+    pub list: Value,
+    pub cancel: CancellationToken,
+    told_at: Instant,
+    is_over: bool,
+}
+
+impl AppInstall<'_> {
+    pub fn received(&mut self, received: u64, total: Option<u64>) {
+        if self.told_at.elapsed() >= BETWEEN_NEWS {
+            self.told_at = Instant::now();
+            self.tell(AppUpdateState::Downloading { received, total });
+        }
+    }
+
+    /// The download is there and is about to take its place. False when it was cancelled just
+    /// before.
+    pub fn is_received(&self) -> bool {
+        self.updates.status.send_if_modified(|status| {
+            let goes_on = !self.cancel.is_cancelled();
+            if goes_on {
+                status.state = AppUpdateState::Installing;
+            }
+            goes_on
+        })
+    }
+
+    pub fn is_installed(mut self) {
+        self.is_over = true;
+        self.tell(AppUpdateState::Restarting);
+    }
+
+    pub fn has_failed(mut self, error: CommandError) {
+        self.is_over = true;
+        self.tell(AppUpdateState::Failed { error });
+    }
+
+    fn tell(&self, state: AppUpdateState) {
+        self.updates
+            .status
+            .send_modify(|status| status.state = state);
+    }
+}
+
+impl Drop for AppInstall<'_> {
+    fn drop(&mut self) {
+        if !self.is_over {
+            self.tell(AppUpdateState::Idle);
+        }
+        // A channel chosen meanwhile.
+        self.updates.settings_changed();
+    }
+}
+
+#[cfg(test)]
+#[path = "app_test.rs"]
+mod app_test;

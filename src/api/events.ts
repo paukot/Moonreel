@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The host's events, typed (docs/03-architecture.md, Events). Nothing else listens to them.
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import type { AppUpdate } from './bindings/AppUpdate';
 import type { CloseRequest } from './bindings/CloseRequest';
 import type { ConnectionState } from './bindings/ConnectionState';
 import type { Destination } from './bindings/Destination';
@@ -34,6 +35,7 @@ interface Payloads {
   'moonreel://player/skip-offer': SkipSegment;
   'moonreel://player/state': PlayerSnapshot;
   'moonreel://setup/progress': SetupProgress;
+  'moonreel://updates/app': AppUpdate;
   'moonreel://updates/available': UpdateAvailable;
   'moonreel://updates/messages': ProjectMessage[];
 }

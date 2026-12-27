@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#[path = "src/updater_key.rs"]
+mod updater_key;
+
 /// Naming the commands here closes them to every window whose capability does not grant
 /// `allow-<command>`. Without it, any window may call any registered command.
 const COMMANDS: &[&str] = &[
@@ -81,10 +84,19 @@ const COMMANDS: &[&str] = &[
     "setup_load_list",
     "setup_remove",
     "setup_status",
+    "updates_check_app",
+    "updates_skip_app",
 ];
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let manifest = tauri_build::AppManifest::new().commands(COMMANDS);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))?;
+
+    println!("cargo::rerun-if-env-changed=MOONREEL_PUBLISH");
+    println!("cargo::rerun-if-changed=tauri.conf.json");
+    let publish = std::env::var("MOONREEL_PUBLISH").is_ok_and(|value| value == "1");
+    let configuration = std::fs::read_to_string("tauri.conf.json")?;
+    let key = updater_key::key(&configuration, publish)?;
+    println!("cargo::rustc-env=MOONREEL_UPDATER_KEY={key}");
     Ok(())
 }

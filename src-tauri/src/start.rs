@@ -9,7 +9,7 @@ use moonreel_common::time::unix_now;
 
 use crate::commands::setup;
 use crate::state::AppState;
-use crate::updates;
+use crate::{updater, updates};
 
 /// How often the wall clock is read for the end of `debug`: a timer does not count the time the
 /// computer slept.
@@ -24,6 +24,9 @@ pub fn go_on(state: &AppState, described: impl Fn() + Send + 'static) {
     }
     if let Ok(updates) = state.updates() {
         updates::begin(updates, state.notice_accepted());
+    }
+    if let Ok(updater) = state.updater() {
+        updater::begin(&updater.service, state.notice_accepted());
     }
     if let Some(catalog) = state.shared_catalog() {
         let accepted = state.notice_accepted();

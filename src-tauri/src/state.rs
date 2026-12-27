@@ -35,6 +35,7 @@ use crate::overrides::Overrides;
 use crate::player;
 use crate::setup;
 use crate::tray::Tray;
+use crate::updater::Updater;
 use crate::updates::PackUpdates;
 
 /// A database or a player that hangs must not keep the app, and the programs it started, alive.
@@ -51,6 +52,8 @@ pub struct AppState {
     services: Result<Services, CommandError>,
     /// None without a database, and before `start_catalog`.
     listings: Option<Listings>,
+    /// None without a database, and before `start_updater`.
+    updater: Option<Updater>,
     /// None without a database, and before `start_history`.
     history: Option<Arc<AnicliHistory>>,
     background: Mutex<Background>,
@@ -131,6 +134,7 @@ impl AppState {
             processes: Processes::default(),
             services: Err(EngineError::NoPack.into()),
             listings: None,
+            updater: None,
             history: None,
             background: Mutex::default(),
             tray: Tray::default(),
@@ -154,6 +158,14 @@ impl AppState {
                 &self.version,
                 overrides,
             ));
+        }
+    }
+
+    /// The updates of the app itself need the database and the settings, and nothing else: a
+    /// newer version may be what mends the rest.
+    pub fn start_updater(&mut self, overrides: &Overrides) {
+        if let Storage::Open { settings, .. } = &self.storage {
+            self.updater = Some(Updater::new(settings.clone(), &self.version, overrides));
         }
     }
 
@@ -353,6 +365,16 @@ impl AppState {
         Ok(&self.running()?.updates.service)
     }
 
+    /// The updates of the app itself.
+    pub fn updater(&self) -> Result<&Updater, CommandError> {
+        match &self.updater {
+            Some(updater) => Ok(updater),
+            None => Err(self
+                .storage_error()
+                .unwrap_or_else(|| CommandError::internal("the updater has not started"))),
+        }
+    }
+
     /// The messages of the project. None without an engine.
     pub fn messages(&self) -> Vec<Message> {
         self.updates()
@@ -498,6 +520,10 @@ impl AppState {
         self.logging.set_level(settings.log_level);
         if let Some(listings) = &self.listings {
             listings.set_proxy(&self.version, &settings.proxy);
+        }
+        if let Some(updater) = &self.updater {
+            updater.set_proxy(&self.version, &settings.proxy);
+            updater.service.settings_changed();
         }
         if let Ok(services) = self.running() {
             services.engine.set_proxy(settings.proxy.clone());

@@ -32,6 +32,9 @@ mod state;
 #[cfg(target_os = "linux")]
 mod test_bus;
 mod tray;
+mod updater;
+#[cfg(test)]
+mod updater_key;
 mod updates;
 mod web_process;
 
@@ -152,6 +155,8 @@ pub fn run() -> tauri::Result<()> {
             commands::setup::setup_load_list,
             commands::setup::setup_remove,
             commands::setup::setup_status,
+            commands::updates::updates_check_app,
+            commands::updates::updates_skip_app,
         ])
         // The window starts hidden so no blank frame is seen, and the page shows it once it
         // has drawn itself.
@@ -265,6 +270,7 @@ fn start(app: &mut App) -> tauri::Result<()> {
         logging,
     ));
     state.start_catalog(paths.images(), &overrides);
+    state.start_updater(&overrides);
     // A build for testing keeps it with its other data: no run of one touches the user's own.
     let history = match &overrides.data {
         Some(root) => root.join("ani-hsts"),
@@ -285,6 +291,9 @@ fn start(app: &mut App) -> tauri::Result<()> {
     notification::on_click(app.handle());
     report_the_connection(app.handle());
     let state = app.state::<AppState>();
+    if let Ok(updater) = state.updater() {
+        updater::forward_events(app.handle(), &updater.service);
+    }
     let media = told.as_ref().map(|told| told.media.clone());
     if let (Ok(engine), Ok(player), Some(told)) = (state.engine(), state.player(), told) {
         engine::forward_events(app.handle(), engine);

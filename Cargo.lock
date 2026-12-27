@@ -2524,9 +2524,11 @@ name = "moonreel-desktop"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "base64 0.23.1",
  "gio",
  "hex",
  "jiff",
+ "minisign-verify",
  "moonreel-catalog",
  "moonreel-common",
  "moonreel-downloads",
@@ -2680,6 +2682,7 @@ dependencies = [
  "moonreel-common",
  "moonreel-storage",
  "moonreel-updates",
+ "semver",
  "serde",
  "serde_json",
  "sha2",

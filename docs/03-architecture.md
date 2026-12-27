@@ -200,8 +200,7 @@ Fetches the engine manifest and verifies its signature; offers one verified down
 and chooses the active one by the rules in [12](12-updates.md#choosing-a-pack).
 It switches packs and tests a new one through a small trait the host wires to `engine`, so the
 two crates do not depend on each other; what both know of a pack is in `common`. Depends on:
-`storage`. The app's own updater is
-the Tauri updater plugin, wired in the host. Detail:
+`storage`. It also looks for a newer version of the app and keeps what is known of it. Detail:
 [12-updates.md](12-updates.md).
 
 ### host (`src-tauri`, crate `moonreel-desktop`)
@@ -426,7 +425,8 @@ types.
 | `downloads_template_example(template)` | What a file would be called, or `app.setting_invalid` | 06 |
 | `trackers_accounts()` / `trackers_begin_login(tracker)` / `trackers_finish_login(tracker, payload)` / `trackers_logout(tracker)` | Accounts | 08 |
 | `trackers_sync_now(tracker?)` / `trackers_conflicts()` / `trackers_resolve_conflict(id, choice)` | Sync | 08 |
-| `updates_check_app()` / `updates_install_app()` | App updater | 12 |
+| `updates_check_app()` | Look for a newer Moonreel now. Answers an `AppUpdate`: the state, the offer and when it was last asked. A build without a key answers with the state `off` | 12 |
+| `updates_skip_app(version)` | "Skip this version" | 12 |
 
 ### Events
 
@@ -447,7 +447,8 @@ types.
 | `moonreel://trackers/status` | `{ tracker, state, pending, last_error? }` | Sync starts, ends, fails |
 | `moonreel://trackers/conflict` | `Conflict` | A conflict needs the user |
 | `moonreel://setup/progress` | `{ tool, phase, received, total, error }`, with `phase` `preparing`, `downloading`, `unpacking`, `testing`, and at the end `done`, `failed` or `cancelled`. `error` only with `failed` | An installation goes on or ends |
-| `moonreel://updates/available` | `{ kind: "engine", pack, version }` or `{ kind: "app", version }` | A newer app exists, or a newer pack that waits for a click |
+| `moonreel://updates/app` | `AppUpdate` | Something else is known of a newer Moonreel or of its installation. A page that comes later finds it in `app_bootstrap` |
+| `moonreel://updates/available` | `{ kind: "engine", pack, version }` | A newer pack waits for a click |
 | `moonreel://updates/messages` | `ProjectMessage[]`: every message that counts now | A new signed list changes them |
 | `moonreel://input/mode` | `"pointer" \| "keyboard" \| "controller"` | The host's view of the input mode changes. The page tells pointer and keyboard apart by itself ([14](14-i18n-and-accessibility.md#input-modes)) |
 | `moonreel://input/gamepad` | `{ button \| axis, value }` | Gamepad input read by the host |

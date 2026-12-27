@@ -46,6 +46,7 @@ import type { PlayerScene } from './player';
 import { backendsFixture } from './player';
 import { licencesFixture, settingsFixture } from './settings';
 import { systemCopiesFixture, type SetupScene } from './setup';
+import { appOfferFixture, type AppUpdateScene } from './updates';
 
 interface Scenario {
   answers?: Answers;
@@ -54,6 +55,7 @@ interface Scenario {
   engine?: EngineScene;
   setup?: SetupScene;
   storage?: StorageScene;
+  update?: AppUpdateScene;
 }
 
 /** What the start says about data that cannot be used. */
@@ -580,8 +582,22 @@ const engineScenarios = Object.fromEntries(
   Object.entries(engineScenes).map(([name, engine]) => [name, { engine }]),
 ) as Record<keyof typeof engineScenes, { engine: EngineScene }>;
 
+/** What is known of a newer Moonreel. */
+const updateScenarios = {
+  update: { update: { known: { offer: appOfferFixture } } },
+  /** A copy that cannot put it in its own place. */
+  'update-announce': { update: { known: { offer: { ...appOfferFixture, can_install: false } } } },
+  /** With nothing that says what is new. */
+  'update-bare': { update: { known: { offer: { ...appOfferFixture, changes: undefined } } } },
+  'update-never': { update: { known: { checked_at: undefined } } },
+  'update-check-fails': { update: { check: fails(error('updates.app_check_failed', undefined, true)) } },
+  /** A build without a key. */
+  'update-off': { update: { known: { state: { kind: 'off' }, checked_at: undefined } } },
+} satisfies Record<string, Scenario>;
+
 export const scenarios = {
   ...engineScenarios,
+  ...updateScenarios,
   worst: { answers: worst },
   modes: {
     engine: { status: { mode_scope: 'all' } },
@@ -832,6 +848,7 @@ export function scenario(names: readonly string[]): {
   engine: EngineScene;
   setup: SetupScene;
   storage: StorageScene;
+  update: AppUpdateScene;
 } {
   const chosen = names.map((name) => (scenarios as Record<string, Scenario>)[name] ?? {});
   return {
@@ -841,5 +858,6 @@ export function scenario(names: readonly string[]): {
     engine: mergedScenes(chosen.map((one) => one.engine ?? {})),
     setup: Object.assign({}, ...chosen.map((one) => one.setup)) as SetupScene,
     storage: Object.assign({}, ...chosen.map((one) => one.storage)) as StorageScene,
+    update: Object.assign({}, ...chosen.map((one) => one.update)) as AppUpdateScene,
   };
 }

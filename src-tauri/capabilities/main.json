@@ -85,6 +85,8 @@
     "allow-setup-install",
     "allow-setup-load-list",
     "allow-setup-remove",
-    "allow-setup-status"
+    "allow-setup-status",
+    "allow-updates-check-app",
+    "allow-updates-skip-app"
   ]
 }

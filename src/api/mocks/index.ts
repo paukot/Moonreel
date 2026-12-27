@@ -21,6 +21,7 @@ import poster from './poster.svg';
 import { licencesFixture, logFixture, resetPage, settingsFixture } from './settings';
 import type { StorageScene } from './scenarios';
 import { missingDownloadTool, setupMock, type SetupScene } from './setup';
+import { updatesMock, type AppUpdateScene } from './updates';
 
 /** The commands of the window that src/api/window.ts uses. */
 type WindowCommand = `plugin:window|${'is_fullscreen' | 'set_fullscreen'}`;
@@ -39,11 +40,13 @@ export function installMocks(
   engineScene: EngineScene = {},
   setupScene: SetupScene = {},
   storageScene: StorageScene = {},
+  updateScene: AppUpdateScene = {},
 ): void {
   let settings = settingsFixture;
   let fullscreen = false;
   const engine = engineMock(engineScene, () => settings);
   const queue = downloadsMock();
+  const updates = updatesMock(updateScene);
   const setup = setupMock(
     setupScene,
     () => settings,
@@ -63,6 +66,7 @@ export function installMocks(
       engine: engine.status(),
       banner: engine.banner(),
       messages: engineScene.messages ?? [],
+      app_update: updates.update(),
       setup: setup.record(),
       ...storageScene,
     }),
@@ -106,6 +110,7 @@ export function installMocks(
     ...libraryMock(() => settings),
     ...playerMock(player),
     ...setup.commands,
+    ...updates.commands,
     // What is missing is told by the tools as they are. A scenario of the queue names its own.
     downloads_estimate: (args: Record<string, unknown>): DownloadEstimate => ({
       ...queue.downloads_estimate(args),
