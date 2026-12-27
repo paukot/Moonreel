@@ -149,7 +149,8 @@ describe('--check', () => {
         newer({ id: '1.2-made-up-1', ani_cli_version: '1.2', min_app_version: '0.9.1000', bridge: undefined }),
       ],
       tools: {
-        tool: [tool(), tool({ os: 'windows', archive: 'none', keep: null, unpacked_size: null })],
+        tool: [tool()],
+        single: [tool({ archive: 'none', keep: null, unpacked_size: null })],
       },
       messages: [message({ until: '2027-02-01T00:00:00Z' })],
     });
@@ -212,6 +213,8 @@ describe('--check', () => {
     ['markup', { messages: [message({ text: { en: '<b>Wait</b>' } })] }, 'no markup'],
     ['a link', { messages: [message({ text: { en: 'See https://example.com' } })] }, 'no link'],
     ['a level that no app knows', { messages: [message({ level: 'warn' })] }, 'one of info, warning'],
+    ['a tool of another system', { tools: { tool: [tool({ os: 'windows' })] } }, 'one of linux'],
+    ['a tool of another processor', { tools: { tool: [tool({ arch: 'aarch64' })] } }, 'one of x86_64'],
     ['a tool twice', { tools: { tool: [tool(), tool({ version: '9.2' })] } }, 'linux x86_64 twice'],
     ['a path out of the archive', { tools: { tool: [tool({ keep: ['../x'] })] } }, 'keep'],
     [
