@@ -38,7 +38,8 @@ function Stopped({ error }: { error: CommandError }) {
   if (error.code.startsWith('engine.')) words = t('queue.stopped', { reason: errorText(error).body });
   else if (error.code === 'downloads.disk_full' && free !== undefined && needed !== undefined) {
     words = t('queue.disk_full', { free: byteSize(Number(free)), needed: byteSize(Number(needed)) });
-  } else words = errorText(error).body;
+  } else if (error.code === 'downloads.disk_full') words = errorText(error).body;
+  else words = t('queue.paused_for', { reason: errorText(error).body });
 
   return (
     <Banner

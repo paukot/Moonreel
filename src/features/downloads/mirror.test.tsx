@@ -123,3 +123,19 @@ it('says why the queue stopped by itself', async () => {
 
   expect(screen.getByText('There is not enough free space. Downloads are paused.')).toBeDefined();
 });
+
+it('says that downloads are paused when the reason does not say so', async () => {
+  const { host } = open([downloadFixture(1)]);
+  await indicator('Downloads, 1 in progress');
+  const { queue }: DownloadList = host.downloads_list();
+
+  await act(() =>
+    emit('moonreel://downloads/queue', {
+      ...queue,
+      paused: true,
+      paused_by: { code: 'storage.io', retryable: false },
+    }),
+  );
+
+  expect(screen.getByText("Downloads are paused. Could not read or write Moonreel's data.")).toBeDefined();
+});

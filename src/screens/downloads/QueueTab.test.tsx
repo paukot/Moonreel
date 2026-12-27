@@ -297,6 +297,13 @@ it('says why the queue stopped after several failures', async () => {
   expect(await screen.findByText(/^Downloads are paused after several failures\. /)).toBeDefined();
 });
 
+it('says that downloads are paused, then what the storage could not do', async () => {
+  const broken = { code: 'storage.io', retryable: false };
+  open(undefined, downloadsMock([downloadFixture(1)], { paused_by: broken }));
+
+  expect(await screen.findByText("Downloads are paused. Could not read or write Moonreel's data.")).toBeDefined();
+});
+
 it('shows the command that installs a missing tool', async () => {
   open('no-tools');
 

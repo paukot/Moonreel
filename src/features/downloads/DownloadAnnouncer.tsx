@@ -19,8 +19,8 @@ export function DownloadAnnouncer() {
     const reason = news.error ? errorText(news.error).body : '';
     if (news.kind === 'failed')
       return t('downloads_said.failed', { title: jobTitle(news.title), episode: news.episode, reason });
-    // The words of the queue's own failures say that it has stopped; those of the engine do not.
-    return news.error.code.startsWith('engine.') ? t('downloads_said.stopped', { reason }) : reason;
+    // Only the words for a full disk say that downloads are paused.
+    return news.error.code === 'downloads.disk_full' ? reason : t('downloads_said.stopped', { reason });
   };
 
   return (

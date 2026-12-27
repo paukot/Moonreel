@@ -15,6 +15,7 @@
     "open_settings": "Open settings",
     "disk_full": "There is not enough free space: {{free}} free, {{needed}} needed. Downloads are paused.",
     "stopped": "Downloads are paused after several failures. {{reason}}",
+    "paused_for": "Downloads are paused. {{reason}}",
     "move_hint": "Drag, or press Alt and the up or down arrow."
   },
   "row": {
