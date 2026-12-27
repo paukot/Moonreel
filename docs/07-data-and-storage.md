@@ -643,8 +643,8 @@ README.
 
 **Delete all** first makes sure that the data folder is one it may empty and can write into,
 and only then cancels every unfinished download through the queue, which removes its job
-folder. A database that cannot be written (a newer one, or one in a folder without write
-access) has no queue to tell: the job folders are deleted as its rows name them, each only if
+folder. A database of a newer version, and an app whose services did not
+start, have no queue to tell: the job folders are deleted as its rows name them, each only if
 its record says it is of that job and no program holds it. Then it writes
 `delete-all.pending` into the data folder and ends the app. After the event
 loop has ended, and with it the windows, the files go and the marker last. A marker that is
