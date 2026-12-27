@@ -156,6 +156,7 @@
     "added_other": "{{count, number}} episodes added to downloads.",
     "skipped_one": "{{count, number}} skipped: already downloaded or in the queue.",
     "skipped_other": "{{count, number}} skipped: already downloaded or in the queue.",
-    "show": "Show downloads"
+    "show": "Show downloads",
+    "confirm_size": "About {{size}} in all."
   }
 }

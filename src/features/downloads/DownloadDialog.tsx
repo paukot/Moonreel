@@ -409,7 +409,7 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
       <div className="flex flex-col gap-4">
         {confirming ? (
           <p>
-            {t('dialog.confirm', count(items.length))} {size && t('dialog.about', { size })}
+            {t('dialog.confirm', count(items.length))} {size && t('dialog.confirm_size', { size })}
           </p>
         ) : (
           (body ?? fields)
