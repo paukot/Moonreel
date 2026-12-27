@@ -198,7 +198,8 @@ the image of `packaging/Containerfile` with Podman, without root, and leaves the
 checks of `packaging/{appimage,deb,rpm}/verify.sh`. The one of the AppImage refuses a library
 that something in it is linked with and that is neither inside nor in
 `packaging/appimage/system-libraries.txt`. The AUR packages are built on an Arch
-system and checked by `packaging/aur/verify.sh`. The upstream script is a `source` entry of the
+system and checked by `packaging/aur/verify.sh`. `moonreel` is built with `MOONREEL_PUBLISH=1` as the
+release is, so it cannot be built from a tree without the project's keys. The upstream script is a `source` entry of the
 AUR package, at the commit and checksum of `engine/manifest/bundled.json`
 (`scripts/packaging.test.mjs` holds the two together).
 
