@@ -2,11 +2,9 @@
 // Step 3: the engine's test, which asks the source for one show. It starts on the way here,
 // which the step before says, and runs once: only "Check again" asks a second time.
 import { useQuery } from '@tanstack/react-query';
-import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LoadError } from '../../components/LoadError';
 import { Button } from '../../components/ui/Button';
-import { useFocusAfter } from '../../components/useHeldFocus';
 import { TestResult } from '../../features/engine/TestResult';
 import { setupStatusQuery } from '../../features/setup/queries';
 import { passed, setupTestQuery } from './queries';
@@ -44,16 +42,13 @@ export function CheckStep({
   // There once a run has ended without passing, and it stays while the next one runs, so that it
   // does not turn into "Skip" under the pointer.
   const asksAgain = test.isFetched && !ok;
-  const onward = useRef<HTMLButtonElement>(null);
-  const holding = useFocusAfter(() => onward.current);
-
   return (
     <StepFrame
       title={t('check.title')}
       onBack={onBack}
       actions={
-        <div className="contents" {...holding}>
-          <Button ref={onward} variant={ok ? 'primary' : 'secondary'} loading={isFinishing} onClick={onNext}>
+        <>
+          <Button variant={ok ? 'primary' : 'secondary'} loading={isFinishing} onClick={onNext}>
             {running ? t('check.skip') : !ok ? t('check.anyway') : isLast ? t('finish') : t('continue')}
           </Button>
           {asksAgain && (
@@ -61,7 +56,7 @@ export function CheckStep({
               {t('tools.check_again')}
             </Button>
           )}
-        </div>
+        </>
       }
     >
       <p className="max-w-prose">{t('check.what')}</p>

@@ -7,15 +7,17 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../../api/mocks';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
 import { selfTestFixture } from '../../api/mocks/engine';
+import { systemCopiesFixture, type SetupScene } from '../../api/mocks/setup';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 
 afterEach(clearMocks);
 
 /** The app of someone who has not been through the first run. */
-function open(names: ScenarioName[] = [], more: Answers = {}) {
+function open(names: ScenarioName[] = [], more: Answers = {}, scene: SetupScene = {}) {
   const { answers, player, pictures, engine, setup } = scenario(['setup-new', ...names]);
-  installMocks({ ...answers, ...more }, player, pictures, engine, setup);
+  // The object of the test itself, so that it can change what the mock reads later.
+  installMocks({ ...answers, ...more }, player, pictures, engine, Object.assign(scene, { ...setup, ...scene }));
   const router = openApp('/');
   return { router, user: userEvent.setup() };
 }
@@ -298,4 +300,56 @@ it('says that the history cannot be read, and can be finished all the same', asy
   expect(await screen.findByRole('button', { name: 'Retry' })).toBeTruthy();
   await press(user, 'Finish');
   expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeTruthy();
+});
+
+/** Presses what was found with the keyboard, and waits until it is gone. */
+async function pressAndSeeItGo(user: User, name: string | RegExp) {
+  (await screen.findByRole('button', { name })).focus();
+  await user.keyboard('{Enter}');
+  await waitFor(() => expect(screen.queryByRole('button', { name })).toBeNull());
+}
+
+const title = () => screen.getByRole('heading', { level: 1 });
+const { sh, sed, grep, curl } = systemCopiesFixture;
+const withoutPlayer = { sh, sed, grep, curl };
+
+it('keeps the focus in the step when Install missing goes and Continue cannot be pressed', async () => {
+  const { user } = open([], {}, { system: withoutPlayer });
+  await toTools(user);
+
+  await pressAndSeeItGo(user, /^Install missing/);
+
+  expect(button('Continue').hasAttribute('disabled')).toBe(true);
+  await waitFor(() => expect(document.activeElement).toBe(title()));
+});
+
+it('keeps the focus in the step when a Retry of the list works', async () => {
+  const away = { code: 'updates.manifest_unreachable', retryable: true };
+  const scene: SetupScene = { offline: away, list: { state: 'unavailable', error: away } };
+  const { user } = open([], {}, scene);
+  await toTools(user);
+
+  delete scene.offline;
+  await pressAndSeeItGo(user, 'Retry');
+
+  await waitFor(() => expect(document.activeElement).toBe(button('Continue')));
+});
+
+it('keeps the focus in the step when the history can be read after all', async () => {
+  let reads = false;
+  const { user } = open([], {
+    history_import_anicli: () =>
+      reads
+        ? { found: false, file: '/home/user/ani-hsts', added: 0, updated: 0, unchanged: 0, episodes: 0, unreadable: [] }
+        : Promise.reject({ code: 'library.history_unreadable', retryable: true }),
+  });
+  await toCheck(user);
+  await screen.findByText('It works.');
+  await press(user, 'Continue');
+  await step('Your library');
+
+  reads = true;
+  await pressAndSeeItGo(user, 'Retry');
+
+  await waitFor(() => expect(document.activeElement).toBe(button('Finish')));
 });

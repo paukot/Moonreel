@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { keyIsTaken, layerIsOpen } from '../../app/useShortcuts';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Button } from '../../components/ui/Button';
+import { useFocusAfter } from '../../components/useHeldFocus';
 
 export function StepFrame({
   title,
@@ -28,6 +29,13 @@ export function StepFrame({
 }) {
   const { t } = useTranslation('setup');
   const frame = useRef<HTMLDivElement>(null);
+  const lead = useRef<HTMLDivElement>(null);
+  // A button or a box that had the focus goes once it is done with. The main button takes it,
+  // and where that cannot be pressed the heading.
+  const holding = useFocusAfter(() => {
+    const main = Array.from(lead.current?.querySelectorAll('button') ?? []).at(-1);
+    return main && !main.disabled ? main : frame.current?.querySelector('h1');
+  });
   const first = useRef(focus);
   // A step is no address of its own, which is what the focus on a heading follows elsewhere.
   useEffect(() => {
@@ -47,7 +55,7 @@ export function StepFrame({
   }, [onBack, backDisabled]);
 
   return (
-    <div ref={frame} className="flex flex-col gap-6">
+    <div ref={frame} className="flex flex-col gap-6" {...holding}>
       <div className="flex items-center gap-4">
         {mark}
         <ScreenHeading>{title}</ScreenHeading>
@@ -68,7 +76,9 @@ export function StepFrame({
             </Button>
           )}
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>
+        <div ref={lead} className="flex flex-wrap items-center justify-end gap-2">
+          {actions}
+        </div>
       </div>
     </div>
   );

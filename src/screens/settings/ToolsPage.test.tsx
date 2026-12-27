@@ -20,7 +20,8 @@ const none = (name: RegExp) => expect(screen.queryByRole('button', { name })).to
 /** The page, once its rows are there. */
 async function open(names: ScenarioName[] = [], more: Answers = {}, scene: SetupScene = {}) {
   const { answers, player, pictures, engine, setup } = scenario(names);
-  installMocks({ ...answers, ...more }, player, pictures, engine, { ...setup, ...scene });
+  // The object of the test itself, so that it can change what the mock reads later.
+  installMocks({ ...answers, ...more }, player, pictures, engine, Object.assign(scene, { ...setup, ...scene }));
   openApp('/settings/tools');
   await screen.findByRole('heading', { level: 3, name: 'Video player' });
   return userEvent.setup();
@@ -102,6 +103,19 @@ it('says that the list could not be loaded, and asks again when told', async () 
   // It is still away, and still said.
   await waitFor(() => expect(button('Retry')).toBeTruthy());
   expect(screen.getByRole('button', { name: 'Choose a file… ffmpeg' })).toBeTruthy();
+});
+
+it('keeps the focus on the page when a Retry of the list works', async () => {
+  const away = { code: 'updates.manifest_unreachable', retryable: true };
+  const scene: SetupScene = { offline: away, list: { state: 'unavailable', error: away } };
+  const user = await open([], {}, scene);
+
+  delete scene.offline;
+  button('Retry').focus();
+  await user.keyboard('{Enter}');
+
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(button('Check again')));
 });
 
 it('waits for a list that is on its way', async () => {

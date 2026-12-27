@@ -2,7 +2,6 @@
 // Step 2: what Moonreel needs, and what there is to do about what is missing.
 import { useMutation } from '@tanstack/react-query';
 import { CircleAlert } from 'lucide-react';
-import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { commands } from '../../api/commands';
 import { toIpcError } from '../../api/ipc';
@@ -10,7 +9,6 @@ import { errorText } from '../../app/errorText';
 import { LoadError } from '../../components/LoadError';
 import { Button } from '../../components/ui/Button';
 import { Skeleton } from '../../components/ui/Skeleton';
-import { useFocusAfter } from '../../components/useHeldFocus';
 import { Waiting } from '../../components/Waiting';
 import { ListNotice } from '../../features/setup/ListNotice';
 import { ToolCards } from '../../features/setup/ToolCards';
@@ -37,10 +35,6 @@ export function ToolsStep({ focus, onBack, onNext }: { focus?: string; onBack: (
       for (const id of missing) await commands.setup_install(id);
     },
   });
-  const next = useRef<HTMLButtonElement>(null);
-  // "Install missing" goes once nothing is left to install.
-  const holding = useFocusAfter(() => next.current);
-
   if (!known) {
     return (
       <StepFrame title={t('needs.title')} onBack={onBack}>
@@ -66,19 +60,12 @@ export function ToolsStep({ focus, onBack, onNext }: { focus?: string; onBack: (
           <Button loading={tools.isChecking} onClick={() => void tools.checkAgain()}>
             {t('tools.check_again')}
           </Button>
-          <div className="contents" {...holding}>
-            {(missing.length > 0 || installing) && (
-              <Button variant="primary" loading={installing || install.isPending} onClick={() => install.mutate()}>
-                {t('needs.install_missing', { size: byteSize(size) })}
-              </Button>
-            )}
-          </div>
-          <Button
-            ref={next}
-            variant={missing.length > 0 ? 'secondary' : 'primary'}
-            disabled={!canGoOn}
-            onClick={onNext}
-          >
+          {(missing.length > 0 || installing) && (
+            <Button variant="primary" loading={installing || install.isPending} onClick={() => install.mutate()}>
+              {t('needs.install_missing', { size: byteSize(size) })}
+            </Button>
+          )}
+          <Button variant={missing.length > 0 ? 'secondary' : 'primary'} disabled={!canGoOn} onClick={onNext}>
             {t('continue')}
           </Button>
         </>
