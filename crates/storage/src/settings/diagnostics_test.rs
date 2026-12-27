@@ -5,9 +5,15 @@ use serde_json::{Value, json};
 use super::*;
 use crate::settings::SettingsDefaults;
 
+/// A full path of the system the test runs on: Windows wants a drive in front.
+fn full(path: &str) -> String {
+    let drive = if cfg!(windows) { "C:" } else { "" };
+    format!("{drive}{path}")
+}
+
 fn defaults() -> Settings {
     Settings::defaults(&SettingsDefaults {
-        downloads_folder: "/home/al/Videos/Moonreel".into(),
+        downloads_folder: full("/home/al/Videos/Moonreel"),
         pre_release: true,
     })
 }
@@ -50,13 +56,13 @@ fn nothing_about_the_owner_is_written() {
             "network.proxy",
             json!("socks5://pat:hunter22@proxy.corp.lan:1080"),
         ),
-        ("downloads.folder", json!("/run/media/pat/Stick")),
-        ("downloads.temp_dir", json!("/home/al/secret-project")),
+        ("downloads.folder", json!(full("/run/media/pat/Stick"))),
+        ("downloads.temp_dir", json!(full("/home/al/secret-project"))),
         (
             "downloads.template",
             json!("Pat Smith/{title} Episode {episode}.mp4"),
         ),
-        ("players.mpv_path", json!("/home/al/tools/mpv")),
+        ("players.mpv_path", json!(full("/home/al/tools/mpv"))),
         (
             "players.mpv_extra_args",
             json!(["--http-header-fields=Cookie: abc"]),
@@ -70,7 +76,7 @@ fn nothing_about_the_owner_is_written() {
     ] {
         assert_eq!(settings.apply(key, &value), Ok(()), "{key}");
     }
-    let written = settings.for_diagnostics(&defaults(), Some(Path::new("/home/al")));
+    let written = settings.for_diagnostics(&defaults(), Some(Path::new(&full("/home/al"))));
     // The values only: several keys hold "path".
     let text = serde_json::to_string(&written.values().collect::<Vec<_>>()).unwrap();
     for private in [

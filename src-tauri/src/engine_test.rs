@@ -150,8 +150,9 @@ impl Host {
         );
         paths.create().unwrap();
         let logging = Logging::start(paths.logs(), None);
+        // As the app has it: a reset refuses a default that is not a full path.
         let defaults = SettingsDefaults {
-            downloads_folder: "/videos/Moonreel".into(),
+            downloads_folder: paths.default_downloads().to_string_lossy().into_owned(),
             pre_release: true,
         };
         let database = paths.database();
