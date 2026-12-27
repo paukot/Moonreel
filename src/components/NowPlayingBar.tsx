@@ -79,6 +79,20 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
   // Controls come and go with the session. The focus one of them takes along stays in the bar.
   const holding = useFocusAfter(() => section.current?.querySelector<HTMLElement>('[data-takes-focus]'));
   const said = useRef<HTMLParagraphElement>(null);
+  // Toasts keep clear of the bar, which takes as many rows as it needs.
+  useLayoutEffect(() => {
+    const bar = section.current;
+    if (!bar) return;
+    const { style } = document.documentElement;
+    const tell = () => style.setProperty('--now-playing-height', `${bar.offsetHeight}px`);
+    const observer = new ResizeObserver(tell);
+    observer.observe(bar, { box: 'border-box' });
+    tell();
+    return () => {
+      observer.disconnect();
+      style.removeProperty('--now-playing-height');
+    };
+  }, []);
   // A player that cannot be controlled, while it plays and while it is asked about.
   const mayAsk = snapshot.asks_if_watched || (snapshot.state === 'playing' && !snapshot.capabilities.control);
   const question = snapshot.asks_if_watched ? t('bar.mark_watched', { episode: snapshot.episode }) : '';
@@ -94,8 +108,6 @@ export function NowPlayingBar(props: NowPlayingBarProps) {
     <section
       ref={section}
       {...holding}
-      // Toasts keep clear of it.
-      data-now-playing=""
       aria-label={t('bar.label')}
       className="flex min-h-16 shrink-0 flex-wrap items-center gap-3 bg-surface-4 px-4 py-2 text-text shadow-raised light:border-t light:border-border"
     >

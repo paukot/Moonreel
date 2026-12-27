@@ -55,8 +55,8 @@ export function Toaster() {
       <BaseToast.Portal>
         <BaseToast.Viewport
           aria-label={t('notifications')}
-          // Above the now-playing bar while there is one.
-          className="pointer-events-none fixed inset-x-0 bottom-6 mx-auto flex w-96 max-w-11/12 flex-col-reverse gap-2 [body:has([data-now-playing])_&]:bottom-22"
+          // Above the now-playing bar while there is one, which says how tall it is.
+          className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--now-playing-height,0px)+--spacing(6))] mx-auto flex w-96 max-w-11/12 flex-col-reverse gap-2"
         >
           <ToastList />
         </BaseToast.Viewport>
