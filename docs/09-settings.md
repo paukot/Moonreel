@@ -20,7 +20,10 @@ Rules for all settings:
 - A refused value is said beside its control, which goes back to what is stored. Where the
   control has gone, or goes with the very click that wrote the value, a toast says why. So
   does a write that fails for another reason. Writes go one after another, also across a
-  change of page. A text field writes when it is left or Enter is pressed, not at every key.
+  change of page. A text field writes when it is left or Enter is pressed, not at every key;
+  another window taking the focus does not leave it. Ctrl+Q writes an open field before it
+  quits. Closing the window by its button does not: what was typed and not yet written is
+  dropped.
 - `settings_set` also refuses what the host sets itself: the internal keys, the keys marked
   "Internal" and `engine.pinned_pack`.
 - Each page with settings has "Reset this page". Advanced has "Reset all settings". Neither

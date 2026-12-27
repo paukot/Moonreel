@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { QueryClientProvider } from '@tanstack/react-query';
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -10,6 +11,7 @@ import { Button } from '../components/ui/Button';
 import { Dialog } from '../components/ui/Dialog';
 import { showToast } from '../components/ui/toasts';
 import { openApp } from '../test/app';
+import { createQueryClient } from './queryClient';
 import { useShortcuts } from './useShortcuts';
 
 afterEach(() => clearMocks());
@@ -89,7 +91,11 @@ it('does not leave a screen under a dialog that is busy', async () => {
     ],
     { initialEntries: ['/', '/busy'], initialIndex: 1 },
   );
-  render(<RouterProvider router={router} />);
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
   const dialog = await screen.findByRole('dialog');
   await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
 

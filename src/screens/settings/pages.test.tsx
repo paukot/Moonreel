@@ -290,6 +290,34 @@ it.each([
   await waitFor(() => expect(values()).toEqual(stored));
 });
 
+it('writes an open field before it quits on Ctrl+Q', async () => {
+  const asked: string[] = [];
+  let answer = () => {};
+  const { user } = await open(
+    'players',
+    {},
+    {
+      app_quit: () => {
+        asked.push('quit');
+        return null;
+      },
+      settings_set: ({ value }) => {
+        asked.push(String(value));
+        return new Promise((resolve) => {
+          answer = () => resolve(null);
+        });
+      },
+    },
+  );
+
+  await user.type(screen.getByRole('textbox', { name: 'Name of your own player' }), ' too');
+  await user.keyboard('{Control>}q{/Control}');
+
+  await waitFor(() => expect(asked).toEqual(['Custom too']));
+  await act(async () => answer());
+  await waitFor(() => expect(asked).toEqual(['Custom too', 'quit']));
+});
+
 it('takes a program from the dialog of the host, and says when it is refused or gone', async () => {
   let refused = false;
   const chosen = vi.fn(() => (refused ? refuse() : null));
