@@ -86,7 +86,11 @@ impl Scrub {
         let folder = self.redactor.redact(folder);
         let folder = folder.trim_end_matches(['/', '\\']);
         if !folder.is_empty() && folder != "~" {
-            self.folders.push(format!("{folder}/"));
+            // Windows separates with either, and a field of the log doubles each "\".
+            for form in [folder.to_owned(), as_logged(folder)] {
+                self.folders.push(format!("{form}/"));
+                self.folders.push(format!("{form}\\"));
+            }
         }
     }
 
@@ -212,12 +216,18 @@ impl Scrub {
 
     fn hide_paths_in(&self, line: &str, out: &mut String) {
         let mut copied = 0;
+        // Up to here is a folder that stays: no path begins inside it.
+        let mut kept = 0;
         let mut before = None;
         for (at, c) in line.char_indices() {
             let previous = before.replace(c);
             // Behind an escape a path begins as it does at the start of a line.
             let opens = previous.filter(|_| !after_an_escape(line, at));
-            if at < copied || !starts_a_path(&line[at..], opens) || self.stays(&line[at..]) {
+            if at < copied.max(kept) || !starts_a_path(&line[at..], opens) {
+                continue;
+            }
+            if let Some(folder) = self.stays(&line[at..]) {
+                kept = at + folder;
                 continue;
             }
             let end = match previous {
@@ -235,13 +245,15 @@ impl Scrub {
         out.push_str(&line[copied..]);
     }
 
-    fn stays(&self, path: &str) -> bool {
+    /// How long the folder is for which this path stays.
+    fn stays(&self, path: &str) -> Option<usize> {
         SYSTEM_FOLDERS
-            .iter()
-            .chain(&HOME_PROGRAM_FOLDERS)
-            .any(|folder| path.starts_with(folder))
-            || self.folders.iter().any(|folder| path.starts_with(folder))
-            || path.starts_with("C:\\Program Files")
+            .into_iter()
+            .chain(HOME_PROGRAM_FOLDERS)
+            .chain(self.folders.iter().map(String::as_str))
+            .chain(["C:\\Program Files"])
+            .find(|folder| path.starts_with(folder))
+            .map(str::len)
     }
 }
 
