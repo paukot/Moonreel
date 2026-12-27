@@ -217,6 +217,18 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
           onAction={() => void (catalog.isError ? catalog.refetch() : episodes.refetch())}
         />
       );
+  } else if ((files.isError && !files.data) || (jobs.isError && !jobs.data)) {
+    // Without them nothing can be left out of the count.
+    body = (
+      <LoadError
+        error={toIpcError(files.error ?? jobs.error)}
+        busy={files.isFetching || jobs.isFetching}
+        onAction={() => {
+          if (files.isError) void files.refetch();
+          if (jobs.isError) void jobs.refetch();
+        }}
+      />
+    );
   } else if (!ready) {
     body = (
       <Waiting>

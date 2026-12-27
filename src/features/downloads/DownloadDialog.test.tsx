@@ -207,3 +207,20 @@ it('names no folder for the free space where part files have one of their own', 
 
   expect(await open.within.findByText('3 episodes · about 1.8 GB · 148 GB free')).toBeTruthy();
 });
+
+it.each(['downloads_files', 'downloads_list'] as const)('says that %s failed, and asks again', async (command) => {
+  const host = downloadsMock([], { files: [] });
+  let broken = true;
+  const answer = (args: Record<string, unknown>) =>
+    broken
+      ? Promise.reject({ code: 'storage.io', retryable: false })
+      : (host[command] as (given: unknown) => unknown)(args);
+  const open = await openDialog({ ...host, [command]: answer });
+
+  const retry = await open.within.findByRole('button', { name: 'Retry' });
+  expect(open.dialog.textContent).toContain("Could not read or write Moonreel's data.");
+  broken = false;
+  await open.user.click(retry);
+
+  await enabled(await confirm(open.dialog, 'Download 3'));
+});
