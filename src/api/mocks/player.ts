@@ -101,6 +101,7 @@ const offered = (position: number) =>
   SEGMENTS.find(({ start, end }) => position >= start && position < end - 1) ?? null;
 const STEP_MS = 700;
 const COUNTDOWN = 8;
+const ASKS_FOR = 30_000;
 
 const NOTHING: PlayerSnapshot['capabilities'] = {
   control: false,
@@ -236,9 +237,17 @@ export function playerMock(scene: PlayerScene = {}) {
     if (session?.state === 'playing' || session?.state === 'paused')
       change({ position: Math.min(Math.max(to, 0), DURATION) });
   };
+  /** Plays an episode that the user chose. As in the host, one outside the range ends it. */
+  const choose = (episode: EpisodeNumber) => {
+    if (!queue.includes(episode)) {
+      queue = [];
+      change({ range: null });
+    }
+    open(episode, 0);
+  };
   const openNeighbour = (step: number) => {
     const episode = session && neighbour(session.episode, step);
-    if (episode) open(episode, 0);
+    if (episode) choose(episode);
   };
 
   const command = (wanted: PlayerCommand) => {
@@ -259,8 +268,10 @@ export function playerMock(scene: PlayerScene = {}) {
           stop();
         }
       } else if (wanted === 'stop') {
-        if (session.state === 'playing') change({ state: 'ended', asks_if_watched: true });
-        else stop();
+        if (session.state !== 'playing') return stop();
+        change({ state: 'ended', asks_if_watched: true });
+        // No answer means no.
+        after(ASKS_FOR, stop);
       }
       return;
     }
@@ -291,13 +302,7 @@ export function playerMock(scene: PlayerScene = {}) {
     else if ('set_speed' in wanted) change({ speed: wanted.set_speed });
     else if ('set_subtitles_visible' in wanted) change({ subtitles_visible: wanted.set_subtitles_visible });
     else if ('set_quality' in wanted) change({ quality_wanted: wanted.set_quality });
-    else if ('play_episode' in wanted) {
-      if (!queue.includes(wanted.play_episode)) {
-        queue = [];
-        change({ range: null });
-      }
-      open(wanted.play_episode, 0);
-    }
+    else if ('play_episode' in wanted) choose(wanted.play_episode);
   };
 
   return {
