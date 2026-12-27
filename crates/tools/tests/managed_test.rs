@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use moonreel_tools::discovery::Tool;
-use moonreel_tools::managed::{ManagedTool, Program, Record, RemoveError, Store};
+use moonreel_tools::managed::{ManagedTool, Program, Record, Store};
 use tempfile::TempDir;
 
 const TOOL: ManagedTool = ManagedTool::YtDlp;
@@ -133,6 +133,7 @@ fn removing_takes_every_copy_of_that_tool_only() {
 #[cfg(unix)]
 #[test]
 fn a_copy_that_cannot_be_deleted_stays_in_use_or_is_let_go_and_says_which() {
+    use moonreel_tools::managed::RemoveError;
     use std::os::unix::fs::PermissionsExt;
     let (_data, folder, store) = store();
     install(&store, "1.0", "one");

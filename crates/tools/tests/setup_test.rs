@@ -330,7 +330,12 @@ async fn the_status_asks_nobody_and_says_what_it_does_not_know() {
         .map(|tool| (tool.id, tool.no_download.unwrap()))
         .collect();
     assert_eq!(reasons[&SetupTool::YtDlp], NoDownload::NoList);
-    assert_eq!(reasons[&SetupTool::Mpv], NoDownload::PackageManager);
+    let of_mpv = if cfg!(target_os = "linux") {
+        NoDownload::PackageManager
+    } else {
+        NoDownload::NotOffered
+    };
+    assert_eq!(reasons[&SetupTool::Mpv], of_mpv);
     assert_eq!(reasons[&SetupTool::Sh], NoDownload::NotOffered);
     assert!(world.asked().is_empty());
 
