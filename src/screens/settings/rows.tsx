@@ -136,3 +136,53 @@ export function TextRow({
     </SettingRow>
   );
 }
+
+/** A whole number that is typed, such as a limit. */
+export function NumberRow({
+  setting,
+  label,
+  help,
+  max,
+  refusal,
+}: Words & {
+  setting: KeyOf<number>;
+  /** The smallest is 0. */
+  max?: number;
+  refusal: string;
+}) {
+  const { value, write, error, forget } = useSetting(setting, refusal);
+  const stored = value as number;
+  const [refused, setRefused] = useState(false);
+  const { draft, type, finish, leave } = useDraft<string>((typed) => {
+    const number = Number(typed.trim());
+    if (!/^\d+$/.test(typed.trim()) || number > (max ?? Number.MAX_SAFE_INTEGER)) return setRefused(true);
+    if (number !== stored) write(number as Settings[typeof setting]);
+  });
+  const said = refused ? refusal : error;
+  return (
+    <SettingRow label={label} help={help} error={said}>
+      {(tied) => (
+        <Input
+          id={tied.id}
+          label={label}
+          hideLabel
+          aria-describedby={tied['aria-describedby']}
+          aria-invalid={said !== undefined || undefined}
+          inputMode="numeric"
+          value={draft ?? String(stored)}
+          onValueChange={(next) => {
+            forget();
+            setRefused(false);
+            type(next);
+          }}
+          onBlur={leave}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) finish();
+          }}
+          autoComplete="off"
+          className="w-32 max-w-full shrink-0"
+        />
+      )}
+    </SettingRow>
+  );
+}

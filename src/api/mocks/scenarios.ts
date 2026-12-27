@@ -502,6 +502,7 @@ export const scenarios = {
     },
   },
   'library-rescan-slow': { answers: { downloads_rescan: never } },
+  'settings-folder-refused': { answers: { settings_choose_path: fails(error('app.setting_invalid')) } },
   'download-fresh': { answers: downloadsMock([], { files: [] }) },
   'download-nothing': {
     answers: downloadsMock([], {

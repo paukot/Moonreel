@@ -4,7 +4,8 @@
     "open": "Reset this page",
     "title": "Reset this page?",
     "players": "The players go back to their defaults. Your extra mpv arguments, your own command and the programs you chose are lost.",
-    "confirm": "Reset"
+    "confirm": "Reset",
+    "downloads": "The download settings go back to their defaults, the folders and the file names among them. No file is moved or deleted."
   },
   "general": {
     "title": "General",
@@ -315,5 +316,37 @@
       "episode": "The episode number cannot be read",
       "malformed": "Not a line of the history"
     }
+  },
+  "downloads": {
+    "title": "Downloads",
+    "folder": {
+      "label": "Download folder",
+      "choose": "Change…",
+      "refused": "This folder cannot be used."
+    },
+    "temp": {
+      "label": "Folder for unfinished files",
+      "inside": "Inside the download folder",
+      "clear": "Use the download folder"
+    },
+    "template": {
+      "label": "File names",
+      "help": "These are filled in: {title}, {title_romaji}, {title_english}, {episode}, {episode:02}, {episode:03}, {mode}, {quality}, {year}, {anilist_id}.",
+      "example": "Example: {{name}}",
+      "refused": "This name cannot be used. It must contain {episode}, end in .mp4, have at most five parts and use only the listed words."
+    },
+    "parallel": "Downloads at the same time",
+    "fragments": "Connections per download",
+    "speed": {
+      "label": "Speed limit (KiB/s)",
+      "help": "For each download on its own, and 0 means no limit. Not every download can be limited.",
+      "refused": "Enter 0 or a whole number of KiB per second."
+    },
+    "free": {
+      "label": "Free space to keep (GB)",
+      "help": "No download starts that would leave less than this free.",
+      "refused": "Enter a whole number from 0 to 100."
+    },
+    "retries": "Retries after a failure"
   }
 }
