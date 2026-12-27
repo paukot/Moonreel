@@ -31,8 +31,9 @@ import { opening } from './opening';
  * As tall with a picture as without, and what is in it stands on its lower edge: the button stays
  * where it is when the story and the picture come, and only the title moves up.
  */
-const BOX = '@container min-h-54';
-const ROW = 'flex min-h-54 items-end gap-6';
+const HEIGHT = 'min-h-54 controller:min-h-56';
+const BOX = `@container ${HEIGHT}`;
+const ROW = `flex items-end gap-6 ${HEIGHT}`;
 /** As wide without a picture as over one, so that no line breaks anew. */
 const WORDS = 'flex w-full max-w-2xl shrink-0 flex-col items-start gap-4';
 /** After the words, where there is room left for it. */
@@ -201,7 +202,7 @@ function Spotlight({
 /** Keeps the room while it is not known yet which show it will be. */
 export function FeaturedSkeleton({ on }: { on: 'anilist' | 'computer' }) {
   return (
-    <div className={cn(BOX, 'pb-4')}>
+    <div className={cn(BOX, 'box-content pb-4')}>
       <Waiting on={on}>
         <div className={ROW}>
           <div className={WORDS}>
