@@ -319,7 +319,7 @@ the first target has been built so far:
 
 No target needs CMake, Go or bindgen: the bindings are included. If `pkg-config` or the
 `OPENSSL_*` variables point at an installed AWS-LC, the build links that one instead;
-`AWS_LC_SYS_USE_SYSTEM=0` prevents it.
+`AWS_LC_SYS_USE_SYSTEM=0` prevents it, and the build image sets it.
 
 Identifiers read at build time ([08](08-metadata-and-trackers.md#client-identifiers)):
 
@@ -342,7 +342,7 @@ feature of its own: every build takes what `engine/bundled/` holds
 ([G12](17-decisions.md)).
 
 CI (public GitHub Actions) builds every package on tags and runs the checks in
-[15](15-testing.md#ci); the Linux ones are built as [above](#linux-packages). The app updater's signing key is a CI secret; the engine
+[15](15-testing.md#ci); the Linux ones are built as [above](#linux-packages). The app updater's signing key is a CI secret of a job that builds nothing; the engine
 manifest key never touches CI ([12](12-updates.md#keys)).
 
 ## Install kinds

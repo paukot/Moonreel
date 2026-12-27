@@ -10,6 +10,8 @@ export LDAI_RUNTIME_FILE=$tools/runtime-x86_64
 # Left to the system the AppImage runs on: these look for the video drivers where the build
 # image has them.
 export LINUXDEPLOY_EXCLUDED_LIBRARIES='libva.so*;libva-*.so*;libvdpau.so*'
+# The TLS code is the one of Cargo.lock, whatever the image has.
+export AWS_LC_SYS_USE_SYSTEM=0
 
 npm ci --no-audit --no-fund
 node scripts/fetch-engine.mjs

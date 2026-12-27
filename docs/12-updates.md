@@ -493,7 +493,7 @@ Covered in [11](11-platforms-and-packaging.md#managed-installs). Update rules:
 
 | Key | Signs | Lives | If lost | If leaked |
 |---|---|---|---|---|
-| Updater key (Tauri) | App update artifacts | Private half and its password as secrets of a protected CI environment that only the release job uses (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`), plus an offline backup | Existing installs can no longer update in-app; users must download by hand once | Attacker still needs to serve a file from the release URL; rotate by releasing a build with a new public key through the old one |
+| Updater key (Tauri) | App update artifacts | Private half and its password as secrets of the protected CI environment `release` (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`), which only the job `sign` uses: it builds nothing. Plus an offline backup | Existing installs can no longer update in-app; users must download by hand once | Attacker still needs to serve a file from the release URL; rotate by releasing a build with a new public key through the old one |
 | Engine manifest key | `engine-manifest.signed` | **Only** offline with the maintainer, and in a backup; never in CI | Sign with the spare key, which is in every app | Sign a list with the spare key, which ends the leaked one wherever that list arrives; ship an app release in which the spare key is the current one, beside a new spare |
 | Spare manifest key | Nothing until needed | Offline only, apart from the other | Put a new spare into the next app release | The same, soon: a list signed with it would end the current key |
 
@@ -509,17 +509,53 @@ user's machine. Signing it is a deliberate act after the maintainer's own live c
 
 ### Releasing the app
 
-1. Version bump and [changelog](#changelog) on `dev`, then merge into `main` (`git merge --no-ff dev`), so
-   that `main` has one commit for each version.
-2. Write the `sequence` of the published engine manifest into `engine/manifest/min-sequence`, before the merge.
-3. Tag. CI builds, with `MOONREEL_PUBLISH=1`, every package, the updater artifacts and `latest.json`, and creates a
-   **draft** release with SHA-256 sums.
-4. Run the release checklist ([15](15-testing.md#release-checklist)) on the draft's
-   files.
-5. Publish the release (stable) or mark it pre-release; the job rewrites `beta.json`.
-6. Update the AUR packages.
+A version is `x.y.z`, with no suffix. Before 1.0 the release is marked as a pre-release, which is
+what tells a test version from a stable one. A number like `1.0.0-beta.1` is refused by the scripts:
+Debian takes it for newer than `1.0.0`, and Arch does not allow it. How a beta after 1.0 is
+numbered is decided when there is one.
 
-Nothing is published by a push alone.
+1. On `dev`: head the newest entry of the [changelog](#changelog) with the version and its date, write the
+   `sequence` of the published engine manifest into `engine/manifest/min-sequence`, and commit. Then
+   `node scripts/release.mjs prepare <version>` writes the version into `Cargo.toml`, `Cargo.lock` and
+   the PKGBUILDs. Commit that too. `node scripts/release.mjs check` says what is still missing.
+2. Merge into `main` (`git merge --no-ff dev`), so that `main` has one commit for each version, and push.
+3. Tag that commit `v<version>` and push the tag. `.github/workflows/release.yml` then
+
+   | Job | Does | Rights |
+   |---|---|---|
+   | `check` | The same check, and that the tag is that of the version and its commit is on `main` | Read |
+   | `build` | `packaging/build-linux.sh` with `MOONREEL_PUBLISH=1`, which fails without the keys. SHA-256 sums | Read, no secrets |
+   | `sign` | Waits for an approval. Signs the AppImage for just this version, checks the signature with the public key in `src-tauri/tauri.conf.json`, and hands on the signature only | Read; the updater key in one step |
+   | `draft` | Checks the sums and the signature again, writes `latest.json`, and makes a **draft** release with all files | Write, no key |
+
+   The packages stay byte for byte the ones that were checked in the build image. A draft or release
+   that is there already is never changed: a draft is deleted by hand to make it anew.
+4. Run the release checklist ([15](15-testing.md#release-checklist)) on the draft's files. An update
+   from inside the app can only be tried once the release is published.
+5. Publish the release. The job `channel` then puts its `latest.json` in the place of `beta.json` on
+   the branch `release-channels`, but only when its version is higher: a fix of an old version must not
+   take a newer one away from those who test.
+6. Update the AUR packages: `node scripts/release.mjs aur <version>` prints the checksums of the
+   published files.
+
+Nothing is published by a push alone. The files of a published release and its tag never change
+again, so the workflow works with GitHub's immutable releases as well as without. A faulty
+release gets a new version.
+
+**Once, before the first release:**
+
+1. `npx tauri signer generate -w <offline folder>/moonreel-updater.key`, with a password. Two offline
+   copies, each read back once. The content of the `.pub` file goes into `plugins.updater.pubkey` in
+   `src-tauri/tauri.conf.json`.
+2. An environment `release` in the settings of the repository: a required reviewer (one person who
+   releases alone needs "Prevent self-review" off), deployment from tags `v*` only, and the two
+   secrets `TAURI_SIGNING_PRIVATE_KEY` (the text of the key file) and
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Neither is a secret of the repository, where every
+   workflow could read it.
+3. A ruleset by which only the maintainer creates, moves or deletes tags `v*`: the workflow that runs is
+   the one in the tagged commit.
+4. The branch `release-channels` with any one file. The job makes `beta.json` in it.
+5. The two manifest keys ([the builder's README](../engine/manifest/README.md)).
 
 ### Publishing an engine pack (when upstream changes)
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The jobs of docs/15-testing.md, CI. `e2e` and `bundle` arrive with what they test.
+# The jobs of docs/15-testing.md, CI. `e2e` arrives with what it tests.
 # No job reaches anything but package registries and GitHub, and none holds a signing key.
 name: CI
 

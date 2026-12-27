@@ -322,10 +322,12 @@ Public GitHub Actions, on every push to `dev` or `main` and on pull requests:
 | `rust` | Linux, Windows, macOS | `cargo nextest run --workspace --all-features --locked` including the shell-fixture runs; `cargo nextest run -p moonreel-desktop --locked` without features |
 | `frontend` | Linux | Vitest |
 | `e2e` | Linux, Windows | Build with fakes, run the flows |
-| `bundle` (tags only) | Linux, Windows, macOS | Packages, updater artifacts, checksums, draft release |
 
-No job has network access to anything but package registries and GitHub; none holds the
-manifest key.
+A tag starts another workflow, which builds the packages, signs the AppImage for the updater and makes a
+draft release ([12](12-updates.md#releasing-the-app)). It cannot be tried without a tag.
+
+No job has network access to anything but package registries, GitHub and, for the build image, Debian
+and Docker Hub; none holds the manifest key.
 
 ## Performance checks
 
