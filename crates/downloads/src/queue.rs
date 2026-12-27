@@ -993,7 +993,8 @@ impl Queue {
             tracing::error!(%error, job = id, "a finished file could not be stored");
             // The next finish sees that the file is there, and only this is done again.
             let mut row = job.after(Event::Requeue).unwrap_or_else(|| job.row.clone());
-            row.placing = Some(placing);
+            // A file that was adopted is the user's own. Marked as placed, it could be taken back.
+            row.placing = (!adopted).then_some(placing);
             job.put(row);
             return self.pause_for(DownloadError::from(error).into()).await;
         }

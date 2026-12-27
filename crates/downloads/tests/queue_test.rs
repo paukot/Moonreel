@@ -1749,6 +1749,64 @@ async fn a_file_that_cannot_be_stored_is_not_lost() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_file_of_the_user_stays_when_it_cannot_be_stored_and_the_job_ends_otherwise() {
+    enum End {
+        Correction,
+        CorrectionWhileItRuns,
+        Cancel,
+        CancelAfterRestart,
+    }
+    use End::*;
+    for end in [
+        Correction,
+        CorrectionWhileItRuns,
+        Cancel,
+        CancelAfterRestart,
+    ] {
+        let mut stage = Stage::with(Vec::new());
+        stage.holds.store(true, Ordering::Relaxed);
+        let video = stage.put_file("Show 7/Show 7 Episode 1.mp4");
+        let text = stage.put_file("Show 7/Show 7 Episode 1.en.vtt");
+        stage.downloads.enqueue(vec![item(7, 1)]).await.unwrap();
+        stage.settle().await;
+        stage.command(1, DownloadCommand::AddToLibrary).await;
+        let placing = Placing {
+            size_bytes: 11,
+            subtitles: FileSubtitles::Sidecar,
+            sidecar: Some("Show 7 Episode 1.en.vtt".into()),
+            incomplete: None,
+        };
+        let ending = stage.next_finish().await;
+        stage.store.fails.store(true, Ordering::Relaxed);
+        ending.end(Outcome::Placed(placing.clone()));
+        stage.settle().await;
+        assert!(stage.list().await.queue.paused_by.is_some());
+        stage.store.fails.store(false, Ordering::Relaxed);
+
+        match end {
+            Correction => stage.downloads.readdressed(AnilistId(7), true),
+            CorrectionWhileItRuns => {
+                stage.all(DownloadCommand::Resume).await;
+                let ending = stage.next_finish().await;
+                assert_eq!(ending.order.row.conflict, Some(Conflict::Adopt));
+                stage.downloads.readdressed(AnilistId(7), true);
+                ending.stop.cancelled().await;
+                ending.end(Outcome::Placed(placing));
+            }
+            Cancel => drop(stage.command(1, DownloadCommand::Cancel).await),
+            CancelAfterRestart => {
+                stage.command(1, DownloadCommand::Pause).await;
+                let next = Stage::on(stage.store.clone(), stage.folder.clone());
+                next.command(1, DownloadCommand::Cancel).await;
+                stage = next;
+            }
+        }
+        stage.settle().await;
+        assert!(video.exists() && text.exists());
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_finish_that_asks_while_the_app_ends_gets_a_no() {
     let mut stage = Stage::with_episodes(1).await;
     stage.holds.store(true, Ordering::Relaxed);
