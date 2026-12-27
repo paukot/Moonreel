@@ -20,6 +20,7 @@ export const COMMAND_NAMES = [
   'downloads_enqueue',
   'downloads_estimate',
   'downloads_files',
+  'downloads_forget_file',
   'downloads_list',
   'downloads_reorder',
   'downloads_rescan',

@@ -312,6 +312,10 @@ export function downloadsMock(jobs = downloadsFixture, scene: QueueScene = {}) {
       forget((file) => file.id === id);
       return null;
     },
+    downloads_forget_file: ({ id }) => {
+      forget((file) => file.id === id);
+      return true;
+    },
     downloads_reveal_file: () => null,
     downloads_rescan: (): Rescan => ({
       checked: files.length,

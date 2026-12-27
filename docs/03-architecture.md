@@ -387,6 +387,7 @@ types.
 | `downloads_estimate(items)` | Before anything is added: about how many bytes, how many are free, whether that is enough, and `downloads.tool_missing` when nothing could be downloaded | 06 |
 | `downloads_files(anilist_id?)` | The downloaded files, of one show or of all, with the title in the set language | 06 |
 | `downloads_delete_file(id, permanently)` | To the trash. Only with `permanently` for good; without a trash it answers `downloads.trash_unavailable` and deletes nothing | 06 |
+| `downloads_forget_file(id)` | Takes a file that is gone off the list, after one more look: `false` when it is back, and what is stored is put right. No file is touched | 06 |
 | `downloads_reveal_file(id)` | Show a downloaded file in the OS file manager. Rust finds the path from the ID | 06 |
 | `downloads_rescan()` / `downloads_clean_missing()` | Look which files are there: `{ checked, missing }`. Forget those that are gone: how many | 06 |
 | `downloads_template_example(template)` | What a file would be called, or `app.setting_invalid` | 06 |

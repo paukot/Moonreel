@@ -77,8 +77,14 @@ export function LibraryTab() {
     onError: toastFailure,
   });
 
+  // The host looks once more, so a file that is back is never touched.
   const forget = (file: DownloadedFile) =>
-    void commands.downloads_delete_file(file.id, false).catch(toastFailure).then(read);
+    void commands
+      .downloads_forget_file(file.id)
+      .then((gone) => {
+        if (!gone) showToast({ level: 'info', message: t('library.back') });
+      }, toastFailure)
+      .then(read);
   const again = ({ anilist_id, episode, mode }: DownloadedFile) => {
     if (!settings) return;
     const item = {

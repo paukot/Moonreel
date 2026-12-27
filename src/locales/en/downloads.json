@@ -83,6 +83,7 @@
     },
     "missing": "File not found",
     "forget": "Remove from list",
+    "back": "The file is there again, so it stays in the list.",
     "forget_named": "Remove episode {{episode}} of {{title}} from the list",
     "length": "{{found}} of about {{expected}}",
     "again": "Download again",

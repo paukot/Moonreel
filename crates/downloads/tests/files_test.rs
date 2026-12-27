@@ -211,6 +211,29 @@ async fn a_file_that_is_gone_is_only_forgotten() {
 }
 
 #[tokio::test]
+async fn forgetting_a_file_that_is_back_touches_nothing() {
+    let mut stage = Stage::new().await;
+    let id = stage.put(7, "1").await;
+    let (file, away) = (stage.path("7-1.mp4"), stage.path("elsewhere"));
+    fs::rename(&file, &away).unwrap();
+    stage.files.rescan().await.unwrap();
+    fs::rename(&away, &file).unwrap();
+    stage.told();
+
+    assert!(!stage.files.forget(id).await.unwrap());
+    assert!(file.exists() && stage.path("7-1.en.vtt").exists());
+    assert_eq!(stage.missing().await, [false]);
+    assert_eq!(stage.told(), [7].into());
+
+    fs::remove_file(&file).unwrap();
+    assert!(stage.files.forget(id).await.unwrap());
+    assert!(stage.files.list(None).await.unwrap().is_empty());
+    assert_eq!(stage.told(), [7].into());
+    // Only the entry goes.
+    assert!(stage.path("7-1.en.vtt").exists());
+}
+
+#[tokio::test]
 async fn a_rescan_marks_what_is_gone_until_it_is_back() {
     let mut stage = Stage::new().await;
     stage.put(7, "1").await;

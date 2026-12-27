@@ -147,13 +147,22 @@ it('plays the first episode that is not watched', async () => {
   await waitFor(() => expect(play.mock.calls.length + screen.queryAllByRole('dialog').length).toBeGreaterThan(0));
 });
 
-it('forgets a missing file without asking', async () => {
-  const remove = watched('downloads_delete_file');
+it('forgets a missing file without asking, and without touching any file', async () => {
+  const forget = watched('downloads_forget_file');
 
   await press(`Remove episode 3 of ${LANTERN} from the list`);
 
-  await waitFor(() => expect(remove).toHaveBeenCalledWith({ id: 3, permanently: false }));
+  await waitFor(() => expect(forget).toHaveBeenCalledWith({ id: 3 }));
   expect(screen.queryByRole('dialog')).toBeNull();
+  await waitFor(async () => expect(await items()).toHaveLength(6));
+});
+
+it('says when a missing file is there again', async () => {
+  open(undefined, { ...downloadsMock(), downloads_forget_file: () => false });
+
+  await press(`Remove episode 3 of ${LANTERN} from the list`);
+
+  await screen.findAllByText('The file is there again, so it stays in the list.');
 });
 
 it('adds a short file to the queue again', async () => {
