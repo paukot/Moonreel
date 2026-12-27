@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { commands } from '../../api/commands';
@@ -263,6 +263,30 @@ it('says beside a switched off helper that a copy of the system stays in use', a
   await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('false'));
   expect(set).toHaveBeenCalledWith({ key: 'engine.use_curl_impersonate', value: 'off' });
   expect(screen.getByText(/A copy of your system stays in use/)).toBeTruthy();
+});
+
+it('keeps Retry and the focus while the players are asked for again', async () => {
+  let asks = 0;
+  let fail = () => {};
+  // Fails at once the first time, and the second time when told to.
+  const players = () =>
+    new Promise((_, reject) => {
+      fail = () => reject({ code: 'storage.io', retryable: false });
+      if (++asks === 1) fail();
+    });
+  const { answers } = scenario([]);
+  installMocks({ ...answers, player_list_backends: players });
+  const user = userEvent.setup();
+  openApp('/settings/tools');
+
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  await user.click(retry);
+  await waitFor(() => expect(asks).toBe(2));
+
+  expect(screen.getByRole('button', { name: /Retry/ })).toBe(retry);
+  expect(document.activeElement).toBe(retry);
+  await act(async () => fail());
+  expect(document.activeElement).toBe(retry);
 });
 
 it('looks for every program again when told to', async () => {

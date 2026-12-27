@@ -2,7 +2,7 @@
 // Which episodes of a show to download, and how (docs/02, Download dialog; docs/06).
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { TriangleAlert } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import type { AnilistId } from '../../api/bindings/AnilistId';
@@ -18,6 +18,8 @@ import { useEngineStatus, useSettings } from '../../app/queries';
 import { InstallCommand } from '../../components/InstallCommand';
 import { OpenTools } from '../setup/OpenTools';
 import { LoadError } from '../../components/LoadError';
+import { useHeldError } from '../../components/useHeldError';
+import { useFocusAfter } from '../../components/useHeldFocus';
 import { Waiting } from '../../components/Waiting';
 import { Button } from '../../components/ui/Button';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
@@ -114,6 +116,18 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
     gcTime: 0,
   });
 
+  // A failure stays, with its Retry, while it is asked for again.
+  const identifyError = useHeldError(identify);
+  const catalogError = useHeldError(catalog);
+  const episodesError = useHeldError(episodes, `${mode} ${scope}`);
+  const filesError = useHeldError(files);
+  const jobsError = useHeldError(jobs);
+  const inside = useRef<HTMLDivElement>(null);
+  // The box with Retry goes once what it asked for is there: the choice has the focus then.
+  const holding = useFocusAfter(() =>
+    inside.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"], button'),
+  );
+
   const list = episodes.data;
   const saved = catalog.data?.episodes ?? [];
   const watched = new Set(saved.filter((one) => one.watched).map((one) => one.episode));
@@ -193,13 +207,14 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
   };
 
   let body;
-  if (identify.isError) {
-    const failed = toIpcError(identify.error);
+  if (identifyError) {
+    const failed = toIpcError(identifyError);
     const unmatched = failed.code === 'catalog.not_identified';
     body = (
       <LoadError
         onLeave={close}
         error={failed}
+        busy={identify.isFetching}
         action={unmatched ? t('show:match_to_anilist') : undefined}
         onAction={() => {
           if (!unmatched) return void identify.refetch();
@@ -208,8 +223,8 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
         }}
       />
     );
-  } else if (wanted && (catalog.isError || (episodes.isError && !list))) {
-    const failed = toIpcError(catalog.error ?? episodes.error);
+  } else if (wanted && (catalogError || (episodesError && !list))) {
+    const failed = toIpcError(catalogError ?? episodesError);
     body =
       failed.code === 'engine.no_episodes' ? (
         <p>{scope === 'all' && mode === 'dub' ? t('show:no_dub') : errorText(failed).body}</p>
@@ -218,19 +233,19 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
           onLeave={close}
           error={failed}
           busy={catalog.isFetching || episodes.isFetching}
-          onAction={() => void (catalog.isError ? catalog.refetch() : episodes.refetch())}
+          onAction={() => void (catalogError ? catalog.refetch() : episodes.refetch())}
         />
       );
-  } else if ((files.isError && !files.data) || (jobs.isError && !jobs.data)) {
+  } else if ((filesError && !files.data) || (jobsError && !jobs.data)) {
     // Without them nothing can be left out of the count.
     body = (
       <LoadError
         onLeave={close}
-        error={toIpcError(files.error ?? jobs.error)}
+        error={toIpcError(filesError ?? jobsError)}
         busy={files.isFetching || jobs.isFetching}
         onAction={() => {
-          if (files.isError) void files.refetch();
-          if (jobs.isError) void jobs.refetch();
+          if (filesError) void files.refetch();
+          if (jobsError) void jobs.refetch();
         }}
       />
     );
@@ -444,7 +459,7 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
         </>
       }
     >
-      <div className="flex flex-col gap-4">
+      <div ref={inside} className="flex flex-col gap-4" {...holding}>
         {confirming ? (
           <p>
             {t('dialog.confirm', count(items.length))} {size && t('dialog.confirm_size', { size })}
@@ -453,7 +468,7 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
           (body ?? fields)
         )}
         {/* The other version may have a list where this one has none. */}
-        {episodes.isError && !list && versions}
+        {episodesError && !list && versions}
       </div>
     </Dialog>
   );

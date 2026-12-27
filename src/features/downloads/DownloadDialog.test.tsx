@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
+import type { WantedShow } from '../../api/bindings/WantedShow';
 import { installMocks, type Answers } from '../../api/mocks';
 import { downloadedFileFixture, downloadFixture, downloadsMock } from '../../api/mocks/downloads';
 import { scenario } from '../../api/mocks/scenarios';
@@ -236,6 +237,58 @@ it.each(['downloads_files', 'downloads_list'] as const)('says that %s failed, an
   await open.user.click(retry);
 
   await enabled(await confirm(open.dialog, 'Download 3'));
+});
+
+const show = (title: string, id: WantedShow) =>
+  act(() => useDownloadDialog.getState().ask({ show: id, title, choice: 'unwatched' }));
+
+it.each([
+  ['catalog_identify', { local: 1 }],
+  ['engine_episodes', { anilist: 1 }],
+  ['downloads_files', { anilist: 1 }],
+] as const)('keeps Retry and the focus while %s is asked again', async (command, id) => {
+  const host = downloadsMock([], { files: [] });
+  let asks = 0;
+  let fail = () => {};
+  // Fails at once the first time, and the second time when told to.
+  const answer = () =>
+    new Promise((_, reject) => {
+      fail = () => reject({ code: 'storage.io', retryable: false });
+      if (++asks === 1) fail();
+    });
+  installMocks({ ...host, [command]: answer });
+  const user = userEvent.setup();
+  openApp('/history');
+  await screen.findByRole('heading', { name: 'History' });
+  show('The Lantern Keeper', id);
+  const dialog = within(await screen.findByRole('dialog', { name: NAME }));
+
+  const retry = await dialog.findByRole('button', { name: 'Retry' });
+  await user.click(retry);
+  await waitFor(() => expect(asks).toBe(2));
+
+  expect(dialog.getByRole('button', { name: /Retry/ })).toBe(retry);
+  expect(document.activeElement).toBe(retry);
+  await act(async () => fail());
+  expect(document.activeElement).toBe(retry);
+});
+
+it('gives the focus to the form when a Retry works', async () => {
+  const host = downloadsMock([], { files: [] });
+  let broken = true;
+  const open = await openDialog({
+    ...host,
+    downloads_files: (args: Record<string, unknown>) =>
+      broken
+        ? Promise.reject({ code: 'storage.io', retryable: false })
+        : (host.downloads_files as (given: unknown) => unknown)(args),
+  });
+  const retry = await open.within.findByRole('button', { name: 'Retry' });
+  broken = false;
+  await open.user.click(retry);
+
+  await enabled(await confirm(open.dialog, 'Download 3'));
+  expect(document.activeElement).toBe(open.within.getByRole('radio', { name: 'All unwatched (3)' }));
 });
 
 it('says that the ffmpeg there is too old, and gives no command for it', async () => {
