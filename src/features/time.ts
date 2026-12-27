@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Lengths of time in the language of the page.
 import i18next from 'i18next';
+import { useSyncExternalStore } from 'react';
 
 function parts(seconds: number) {
   const whole = Math.max(0, Math.floor(seconds));
@@ -43,4 +44,27 @@ export function timeUntil(then: number) {
   const [unit, length] = AGES.find(([, length]) => left >= length) ?? AGES[2];
   // Rounded: a little under two days is not "in 1 day".
   return new Intl.RelativeTimeFormat(i18next.language).format(Math.round(left / length), unit);
+}
+
+// One clock for whatever counts down, running only while something does.
+const counting = new Set<() => void>();
+let clock: ReturnType<typeof setInterval> | undefined;
+
+function onSecond(listener: () => void) {
+  counting.add(listener);
+  clock ??= setInterval(() => counting.forEach((each) => each()), 1000);
+  return () => {
+    counting.delete(listener);
+    if (counting.size) return;
+    clearInterval(clock);
+    clock = undefined;
+  };
+}
+
+const never = () => () => {};
+
+/** `timeUntil`, kept true as the time passes. Null once it has come, and where there is none. */
+export function useTimeUntil(then: number | null) {
+  const ahead = () => then !== null && then * 1000 > Date.now();
+  return useSyncExternalStore(ahead() ? onSecond : never, () => (then !== null && ahead() ? timeUntil(then) : null));
 }

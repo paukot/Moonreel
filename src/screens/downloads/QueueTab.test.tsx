@@ -122,6 +122,29 @@ it('gives the focus to what is under the banner once it has gone', async () => {
   await focusOn('Pause all');
 });
 
+it('counts down to the next try, and then says that the job waits', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const retry_at = Math.floor(Date.now() / 1000) + 170;
+  queueOf([downloadFixture(1, { state: 'queued', retry_at })]);
+  const row = async () => (await rows())[0]!.textContent;
+
+  await waitFor(async () => expect(await row()).toContain('Trying again in 3 minutes'));
+  await act(() => vi.advanceTimersByTimeAsync(80_000));
+  expect(await row()).toContain('Trying again in 1 minute');
+  await act(() => vi.advanceTimersByTimeAsync(100_000));
+  expect(await row()).toContain('Waiting');
+  expect(await row()).not.toContain('Trying again');
+  vi.useRealTimers();
+});
+
+it('promises no next try while the queue is paused', async () => {
+  const retry_at = Math.floor(Date.now() / 1000) + 150;
+  open(undefined, downloadsMock([downloadFixture(1, { state: 'queued', retry_at })], { paused: true }));
+
+  await waitFor(async () => expect((await rows())[0]!.textContent).toContain('Waiting'));
+  expect((await rows())[0]!.textContent).not.toContain('Trying again');
+});
+
 it('says of an ffmpeg job that pausing it starts over', async () => {
   queueOf([downloadFixture(1, { state: 'downloading', tool: 'ffmpeg' })]);
 

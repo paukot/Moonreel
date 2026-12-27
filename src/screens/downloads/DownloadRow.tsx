@@ -24,7 +24,7 @@ import { qualityName } from '../../features/downloads/words';
 import { play } from '../../features/player/play';
 import { titleLang } from '../../features/show/facts';
 import { showPath } from '../../features/show/show';
-import { shortDuration, timeUntil } from '../../features/time';
+import { shortDuration, useTimeUntil } from '../../features/time';
 import { byteRate, byteSize, percent } from '../../features/units';
 import { DragHandle } from './DragHandle';
 import { placeFor } from './drop';
@@ -37,6 +37,9 @@ const ACTIVE = new Set(['resolving', 'downloading', 'finishing']);
 function Standing({ job }: { job: DownloadJob }) {
   const { t } = useTranslation(['downloads', 'errors']);
   const { state, retry_at, progress, fragments_done, fragments_total, received_bytes, speed_bps, eta_seconds } = job;
+  // A paused queue tries nothing, whatever time a job had been given.
+  const held = useQuery({ ...downloadsQuery, select: (list) => list.queue.paused }).data;
+  const next = useTimeUntil(held ? null : retry_at);
 
   if (state === 'downloading') {
     let share;
@@ -74,10 +77,7 @@ function Standing({ job }: { job: DownloadJob }) {
   }
 
   const plain = {
-    queued: () =>
-      retry_at === null
-        ? { Icon: Clock, words: t('row.waiting') }
-        : { Icon: Clock, words: t('row.retry_at', { when: timeUntil(retry_at) }) },
+    queued: () => ({ Icon: Clock, words: next === null ? t('row.waiting') : t('row.retry_at', { when: next }) }),
     resolving: () => ({ Icon: Spinner, words: t('row.resolving') }),
     finishing: () => ({ Icon: Spinner, words: t('row.finishing') }),
     paused: () => ({ Icon: Pause, words: t('row.paused') }),
