@@ -4,7 +4,7 @@ import type { AppUpdate } from '../../api/bindings/AppUpdate';
 
 export const ABOUT_PAGE = '/settings/about';
 
-export type Stage = 'none' | 'offer' | 'running' | 'failed';
+export type Stage = 'none' | 'offer' | 'running' | 'installed' | 'failed';
 
 export function stageOf({ state, offer }: AppUpdate): Stage {
   if (!offer) return 'none';
@@ -13,8 +13,9 @@ export function stageOf({ state, offer }: AppUpdate): Stage {
     case 'installing':
     case 'restarting':
       return 'running';
+    case 'installed':
     case 'failed':
-      return 'failed';
+      return state.kind;
     default:
       return 'offer';
   }

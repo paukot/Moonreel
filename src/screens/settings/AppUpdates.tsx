@@ -12,7 +12,13 @@ import { useFocusAfter } from '../../components/useHeldFocus';
 import { toastError } from '../../features/engine/queries';
 import { useBannerStore } from '../../features/engine/store';
 import { timeAgo } from '../../features/time';
-import { ChangesDialog, DownloadPageButton, DownloadProgress, GetButton } from '../../features/updates/actions';
+import {
+  ChangesDialog,
+  DownloadPageButton,
+  DownloadProgress,
+  GetButton,
+  RestartButton,
+} from '../../features/updates/actions';
 import { stageOf, topicOf } from '../../features/updates/state';
 import { useSkip } from '../../features/updates/useSkip';
 import { useUpdateText } from '../../features/updates/useUpdateText';
@@ -68,6 +74,8 @@ function Status({ update, kind }: { update: AppUpdate; kind: InstallKind }) {
 
   const { state, offer, checked_at: checkedAt, answered } = update;
   const stage = stageOf(update);
+  // Before that is over there is nothing to look for.
+  const isTakenOn = stage === 'running' || stage === 'installed';
   return (
     <>
       <div role="status" className="flex max-w-prose flex-col">
@@ -77,7 +85,7 @@ function Status({ update, kind }: { update: AppUpdate; kind: InstallKind }) {
         {stage === 'offer' && kind === 'portable' && (
           <p className="text-text-secondary">{t('about.updates.portable')}</p>
         )}
-        {stage !== 'running' && (
+        {!isTakenOn && (
           <p className="text-text-secondary">
             {checkedAt === undefined
               ? t('about.updates.never')
@@ -86,14 +94,15 @@ function Status({ update, kind }: { update: AppUpdate; kind: InstallKind }) {
         )}
       </div>
       <div ref={buttons} className="flex flex-wrap items-center gap-2 empty:hidden" {...holding}>
-        {stage !== 'none' && stage !== 'running' && offer && (
+        {(stage === 'offer' || stage === 'failed') && offer && (
           <>
             <GetButton offer={offer} />
             {stage === 'failed' && offer.can_install && <DownloadPageButton offer={offer} />}
           </>
         )}
         {stage === 'running' && <DownloadProgress state={state} />}
-        {stage !== 'running' && (
+        {stage === 'installed' && <RestartButton />}
+        {!isTakenOn && (
           <Button loading={check.isPending || state.kind === 'checking'} onClick={() => check.mutate()}>
             {t('about.updates.check')}
           </Button>

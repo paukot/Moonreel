@@ -118,7 +118,7 @@ fn take(app: &AppHandle, state: &AppState, step: Step) {
             if let Some(window) = window {
                 let _ = window.hide();
             }
-            app.exit(0);
+            quit(app);
         }
     }
 }
@@ -208,7 +208,7 @@ pub fn end_on_signal(app: &AppHandle) {
                 Ok(told) => {
                     let name = told.await;
                     tracing::info!(name, "the system asks the app to end");
-                    app.exit(0);
+                    quit(&app);
                 }
                 Err(error) => tracing::warn!(%error, "a signal would end the app at once"),
             }
@@ -226,10 +226,20 @@ pub fn check_restart(app: &AppHandle) -> Result<(), CommandError> {
     Err(CommandError::new("app.cannot_restart"))
 }
 
-/// Ends the app as Quit does, and starts it again once everything is closed.
-pub fn restart(app: &AppHandle) {
-    app.state::<AppState>().want_restart();
+/// Ends the app for good, also when it was about to start again.
+pub fn quit(app: &AppHandle) {
+    app.state::<AppState>().end().quit();
     app.exit(0);
+}
+
+/// Ends the app as Quit does, and starts it again once everything is closed. False when it is
+/// ending already: then the user or the system wants it gone.
+pub fn restart(app: &AppHandle) -> bool {
+    let begins = app.state::<AppState>().end().restart();
+    if begins {
+        app.exit(0);
+    }
+    begins
 }
 
 /// For a page that has drawn itself. One that is loaded again behind a closed window does not

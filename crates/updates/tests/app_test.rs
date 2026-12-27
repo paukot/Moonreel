@@ -399,8 +399,35 @@ async fn an_offer_is_taken_on_once_and_the_download_can_be_cancelled() {
         AppUpdateState::Failed { .. }
     ));
 
-    updates.begin_install().unwrap().is_installed();
+    updates.begin_install().unwrap().is_installed(true);
     assert_eq!(updates.status().state, AppUpdateState::Restarting);
+}
+
+/// The file is another one than that of this run, which is what an installation asks for.
+#[tokio::test]
+async fn once_installed_there_is_only_the_restart() {
+    let world = World::new().await;
+    world.serve("/stable.json", &list("0.2.0")).await;
+    world.serve("/beta.json", &list("0.3.0")).await;
+    let updates = world.updates();
+    updates.check(NOW).await.unwrap();
+    assert!(!updates.begin_restart(), "nothing is installed");
+
+    let install = updates.begin_install().unwrap();
+    assert!(install.is_received());
+    install.is_installed(false);
+    world.set(&updates, "updates.channel", json!("beta")).await;
+    let status = updates.check(NOW).await.unwrap();
+    assert_eq!(status.state, AppUpdateState::Installed);
+    assert_eq!(status.offer.unwrap().version, "0.2.0");
+    assert!(updates.begin_install().is_none());
+    assert_eq!(world.asked().await, ["/stable.json"]);
+    // A quit does not wait for anything.
+    updates.close().await;
+
+    assert!(updates.begin_restart());
+    assert_eq!(updates.status().state, AppUpdateState::Restarting);
+    assert!(!updates.begin_restart(), "it has begun");
 }
 
 /// A file that is cut off in the middle of being written would stay beside the app.
@@ -420,7 +447,7 @@ async fn the_end_of_the_app_waits_for_a_file_that_is_being_written() {
     assert!(install.is_received());
     let mut closing = Box::pin(updates.close());
     assert!(asked_once(closing.as_mut()).is_none());
-    install.is_installed();
+    install.is_installed(false);
     closing.await;
 }
 

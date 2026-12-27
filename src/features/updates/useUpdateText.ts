@@ -13,6 +13,8 @@ export function useUpdateText({ state, offer }: AppUpdate): string {
     case 'installing':
     case 'restarting':
       return t('app_update.restarting', { version });
+    case 'installed':
+      return t('app_update.installed', { version });
     case 'failed':
       return t('app_update.failed', { version, reason: errorText(state.error).body });
     default:

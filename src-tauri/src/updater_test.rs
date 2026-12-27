@@ -8,7 +8,35 @@ use moonreel_updates::SignedBy;
 use moonreel_updates::testing::ThrowawayKeys;
 use serde_json::json;
 
+use crate::updater::Busy;
 use crate::updater_key;
+
+#[test]
+fn a_restart_stops_only_what_the_user_agreed_to() {
+    let busy = |downloads, plays| Busy { downloads, plays };
+    let nothing = busy(0, false);
+    assert!(nothing.ask().is_ok());
+    for (now, code) in [(busy(2, false), [2.0, 0.0]), (busy(0, true), [0.0, 1.0])] {
+        let error = serde_json::to_value(now.ask().unwrap_err()).unwrap();
+        assert_eq!(error["code"], "updates.app_busy");
+        let asked = json!({ "downloads": code[0], "playing": code[1] });
+        assert_eq!(error["params"], asked);
+    }
+
+    // What runs now, what the user agreed to, and whether that covers it.
+    for (now, agreed, is_known) in [
+        (nothing, nothing, true),
+        (nothing, busy(1, true), true),
+        (busy(1, false), nothing, false),
+        (busy(0, true), nothing, false),
+        (busy(3, false), busy(1, false), true),
+        (busy(1, false), busy(0, true), false),
+        (busy(1, true), busy(1, false), false),
+        (busy(1, true), busy(1, true), true),
+    ] {
+        assert_eq!(now.is_known_from(agreed), is_known, "{now:?} {agreed:?}");
+    }
+}
 
 /// As `tauri signer generate` writes it.
 fn key_file(line: &str) -> String {
@@ -64,7 +92,7 @@ mod e2e {
         use base64::engine::general_purpose::STANDARD;
         use moonreel_common::error::CommandError;
         use moonreel_updates::testing::ThrowawayKeys;
-        use moonreel_updates::{AppInstallError, SignedBy};
+        use moonreel_updates::{AppInstallError, AppUpdateState, SignedBy};
         use serde_json::json;
         use tauri::async_runtime::block_on;
         use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
@@ -75,7 +103,7 @@ mod e2e {
         use crate::engine::engine_test::Host;
         use crate::overrides::Overrides;
         use crate::state::AppState;
-        use crate::updater::install::{fetch, plugin};
+        use crate::updater::install::{fetch, plugin, take_on};
 
         const FILE: &[u8] = b"\x7fELF\x02\x01\x01\x00AI\x02 and the rest";
 
@@ -164,8 +192,11 @@ mod e2e {
             }
         }
 
-        fn reason(fetched: Result<Option<Vec<u8>>, AppInstallError>) -> String {
-            let error = CommandError::from(fetched.unwrap_err());
+        fn reason<E: Into<CommandError>>(fetched: Result<Option<Vec<u8>>, E>) -> String {
+            let Err(error) = fetched else {
+                panic!("nothing failed");
+            };
+            let error: CommandError = error.into();
             let told = serde_json::to_value(error).unwrap();
             told["params"]["reason"].as_str().unwrap().to_owned()
         }
@@ -232,6 +263,30 @@ mod e2e {
             let url = format!("{}/moved", world.server.uri());
             assert_eq!(reason(world.fetch(&url, &signature)), "download");
             assert!(block_on(other.received_requests()).unwrap().is_empty());
+        }
+
+        /// Not only as an answer to the click: the page has to say why, and lead to the download.
+        #[test]
+        fn a_program_that_may_not_be_replaced_is_told_before_anything_is_fetched() {
+            let world = World::new();
+            let list = json!({ "version": "99.0.0" });
+            world.answer("/beta.json", ResponseTemplate::new(200).set_body_json(list));
+            let state = world.start();
+            let updater = state.updater().unwrap();
+            let (service, image) = (&updater.service, updater.image.as_ref().unwrap());
+            block_on(service.check(1)).unwrap();
+
+            let file = world.host.path("Moonreel.AppImage");
+            fs::rename(&file, world.host.path("moved")).unwrap();
+            assert!(take_on(service, image).is_none());
+            let AppUpdateState::Failed { error } = service.status().state else {
+                panic!("{:?}", service.status());
+            };
+            assert_eq!(reason(Err(error)), "replaced");
+
+            fs::rename(world.host.path("moved"), &file).unwrap();
+            assert!(take_on(service, image).is_some());
+            block_on(state.close());
         }
 
         #[test]

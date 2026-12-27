@@ -309,7 +309,8 @@ and stored as text.
   asked for, after an update or a repaired database. It is started like a program of the user's,
   from the AppImage it runs from or from its own file (`src-tauri/src/restart.rs`). Tauri's own
   restart is not used: it starts whatever `APPIMAGE` names, which may be another program, hands on
-  the environment of the image, and never gets to this point.
+  the environment of the image, and never gets to this point. A Quit wins over a restart, and once
+  the app is ending no restart can be asked for any more.
   Launch-only players (VLC, Syncplay, custom command) are started detached and are not
   killed by it; Stop and a new play close them ([05](05-player.md#launch-only-back-ends-vlc-syncplay-custom)). Closing the window is not always a shutdown: with a controlled external player
   running the process stays alive without a window until the session ends
@@ -428,7 +429,8 @@ types.
 | `trackers_accounts()` / `trackers_begin_login(tracker)` / `trackers_finish_login(tracker, payload)` / `trackers_logout(tracker)` | Accounts | 08 |
 | `trackers_sync_now(tracker?)` / `trackers_conflicts()` / `trackers_resolve_conflict(id, choice)` | Sync | 08 |
 | `updates_check_app()` | Look for a newer Moonreel now. Answers an `AppUpdate`: the state, the offer and when it was last asked. A build without a key answers with the state `off` | 12 |
-| `updates_install_app(confirmed)` | Begin to install the offered version, at whose end Moonreel starts again. Without `confirmed` it answers `updates.app_busy` while a download or playback would stop. How far it is comes as `updates/app` | 12 |
+| `updates_install_app(confirmed)` | Begin to install the offered version. At its end Moonreel starts again, or the state is `installed` when that would stop something the user has not agreed to. Without `confirmed` it answers `updates.app_busy` while a download or playback would stop. How far it is comes as `updates/app` | 12 |
+| `updates_restart_app(confirmed)` | Start again into the installed version. `confirmed` is as above | 12 |
 | `updates_cancel_app()` | End the download of it | 12 |
 | `updates_skip_app(version)` | "Skip this version" | 12 |
 

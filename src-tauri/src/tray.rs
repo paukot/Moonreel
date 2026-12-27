@@ -165,7 +165,7 @@ pub fn on_menu_event(app: &AppHandle, event: MenuEvent) {
             };
             lifecycle::hear(app, input);
         }
-        QUIT => app.exit(0),
+        QUIT => lifecycle::quit(app),
         _ => {}
     }
 }

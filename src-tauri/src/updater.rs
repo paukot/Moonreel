@@ -9,7 +9,7 @@ use moonreel_common::error::CommandError;
 use moonreel_common::http::HttpClient;
 use moonreel_common::time::unix_now;
 use moonreel_storage::settings::SettingsStore;
-use moonreel_updates::{AppPlaces, AppUpdates, AppUpdatesParts, RunningImage};
+use moonreel_updates::{AppPlaces, AppUpdateState, AppUpdates, AppUpdatesParts, RunningImage};
 use tauri::{AppHandle, Emitter};
 
 use crate::engine::forward;
@@ -79,21 +79,63 @@ pub fn forward_events(app: &AppHandle, updates: &AppUpdates) {
     }));
 }
 
-/// What the restart after an installation would interrupt, as an error for the page to ask about.
-pub async fn check_busy(state: &AppState) -> Result<(), CommandError> {
-    let downloads = match state.downloads() {
-        Ok(downloads) => downloads.list().await?.queue.active,
-        Err(_) => 0,
-    };
-    let plays = state
-        .player()
-        .is_ok_and(|player| lifecycle::goes_on(&player.snapshots().borrow()));
-    if downloads == 0 && !plays {
+/// What a restart would interrupt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Busy {
+    downloads: u32,
+    plays: bool,
+}
+
+impl Busy {
+    pub async fn now(state: &AppState) -> Result<Self, CommandError> {
+        Ok(Self {
+            downloads: match state.downloads() {
+                Ok(downloads) => downloads.list().await?.queue.active,
+                Err(_) => 0,
+            },
+            plays: state
+                .player()
+                .is_ok_and(|player| lifecycle::goes_on(&player.snapshots().borrow())),
+        })
+    }
+
+    /// As an error for the page to ask about.
+    pub fn ask(self) -> Result<(), CommandError> {
+        if self.downloads == 0 && !self.plays {
+            return Ok(());
+        }
+        Err(CommandError::new("updates.app_busy")
+            .with_number("downloads", self.downloads.into())
+            .with_number("playing", u8::from(self.plays).into()))
+    }
+
+    /// Whether the user, who agreed to `agreed`, knows that this stops. One more download is no
+    /// news to somebody who let others stop: all of them go on after the restart.
+    #[cfg_attr(
+        not(any(feature = "managed-downloads", test)),
+        expect(dead_code, reason = "such a build installs nothing")
+    )]
+    fn is_known_from(self, agreed: Self) -> bool {
+        (self.downloads == 0 || agreed.downloads > 0) && (!self.plays || agreed.plays)
+    }
+}
+
+/// Starts the version that was installed before. Nothing without one.
+pub fn restart(app: &AppHandle, state: &AppState) -> Result<(), CommandError> {
+    let updates = &state.updater()?.service;
+    if updates.status().state != AppUpdateState::Installed {
         return Ok(());
     }
-    Err(CommandError::new("updates.app_busy")
-        .with_number("downloads", downloads.into())
-        .with_number("playing", u8::from(plays).into()))
+    lifecycle::check_restart(app)?;
+    if !state.claim_data() {
+        return Err(CommandError::internal("the data is being removed"));
+    }
+    if updates.begin_restart() {
+        lifecycle::restart(app);
+    } else {
+        state.release_data();
+    }
+    Ok(())
 }
 
 #[cfg(feature = "managed-downloads")]
@@ -101,20 +143,23 @@ pub use install::{install, plugin};
 
 /// A build that downloads no programs only says that there is a newer version.
 #[cfg(not(feature = "managed-downloads"))]
-pub fn install(_app: &AppHandle, _state: &AppState) -> Result<(), CommandError> {
+pub fn install(_app: &AppHandle, _state: &AppState, _agreed: Busy) -> Result<(), CommandError> {
     Err(CommandError::new("updates.app_unsupported_install"))
 }
 
 #[cfg(feature = "managed-downloads")]
 mod install {
+    use std::sync::Arc;
+
     use moonreel_common::error::CommandError;
     use moonreel_common::http::{HttpClient, HttpError};
-    use moonreel_updates::{AppInstall, AppInstallError, RunningImage};
+    use moonreel_updates::{AppInstall, AppInstallError, AppUpdates, RunningImage};
     use tauri::plugin::TauriPlugin;
     use tauri::{AppHandle, Manager, Runtime, Url};
     use tauri_plugin_updater::{Error, UpdaterExt};
     use tokio::sync::Notify;
 
+    use super::Busy;
     use crate::lifecycle;
     use crate::state::AppState;
 
@@ -129,8 +174,9 @@ mod install {
     }
 
     /// Begins to put the offered version in the place of this one. What becomes of it is told
-    /// by the status, and at its end Moonreel starts again.
-    pub fn install(app: &AppHandle, state: &AppState) -> Result<(), CommandError> {
+    /// by the status. At its end Moonreel starts again, unless that would stop what the user has
+    /// not `agreed` to.
+    pub fn install(app: &AppHandle, state: &AppState, agreed: Busy) -> Result<(), CommandError> {
         let updater = state.updater()?;
         let (Some(image), Some(key), Some(http)) = (
             updater.image.clone(),
@@ -139,17 +185,27 @@ mod install {
         ) else {
             return Err(CommandError::new("updates.app_unsupported_install"));
         };
-        // Before anything is fetched for nothing.
-        image.check()?;
-        let Some(install) = updater.service.begin_install() else {
-            // There is nothing to install, or it is being installed.
+        let Some(install) = take_on(&updater.service, &image) else {
             return Ok(());
         };
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
-            carry_out(&app, install, image, &key, http).await;
+            carry_out(&app, install, image, &key, http, agreed).await;
         });
         Ok(())
+    }
+
+    /// None when there is nothing to install, when it is being installed, or when it could not be
+    /// put there: then nothing is fetched for nothing.
+    pub(super) fn take_on(updates: &Arc<AppUpdates>, image: &RunningImage) -> Option<AppInstall> {
+        let install = updates.begin_install()?;
+        match image.check() {
+            Ok(()) => Some(install),
+            Err(error) => {
+                failed(install, error);
+                None
+            }
+        }
     }
 
     async fn carry_out(
@@ -158,6 +214,7 @@ mod install {
         image: RunningImage,
         key: &str,
         http: HttpClient,
+        agreed: Busy,
     ) {
         let version = install.version.clone();
         tracing::info!(version, "a newer Moonreel is being fetched");
@@ -167,13 +224,7 @@ mod install {
             Ok(None) => return,
             Err(error) => return failed(install, error),
         };
-        let state = app.state::<AppState>();
         if !install.is_received() {
-            return;
-        }
-        // From here on nothing else may remove or replace the data and end the app.
-        if !state.claim_data() {
-            tracing::warn!("the data is going, and the new version is not installed");
             return;
         }
         let written = tauri::async_runtime::spawn_blocking(move || image.replace(&new))
@@ -181,15 +232,31 @@ mod install {
             .unwrap_or_else(|error| Err(AppInstallError::Disk(error.to_string())));
         match written {
             Ok(()) => {
-                tracing::info!(version, "the newer Moonreel is there, and is started");
-                install.is_installed();
-                lifecycle::restart(app);
+                let restarts = begin_restart(app, agreed).await;
+                tracing::info!(version, restarts, "the newer Moonreel is there");
+                install.is_installed(restarts);
             }
-            Err(error) => {
-                state.release_data();
-                failed(install, error);
-            }
+            Err(error) => failed(install, error),
         }
+    }
+
+    /// False when that has to wait: something began while the version was fetched, or the app is
+    /// ending already.
+    async fn begin_restart(app: &AppHandle, agreed: Busy) -> bool {
+        let state = app.state::<AppState>();
+        let busy = Busy::now(&state).await;
+        if !busy.is_ok_and(|busy| busy.is_known_from(agreed)) {
+            return false;
+        }
+        // From here on nothing else may remove or replace the data and end the app.
+        if !state.claim_data() {
+            return false;
+        }
+        let begins = lifecycle::restart(app);
+        if !begins {
+            state.release_data();
+        }
+        begins
     }
 
     fn failed(install: AppInstall, error: AppInstallError) {

@@ -62,6 +62,15 @@ it('says only when it last looked before a list has answered in this run', async
   expect(updates().queryByText('Moonreel is up to date.')).toBeNull();
 });
 
+it('offers only the restart once a version is installed', async () => {
+  await open({}, ['update-installed']);
+  updates().getByText('Moonreel 0.2.0 is installed and runs from the next start on.');
+  updates().getByRole('button', { name: 'Restart now' });
+  for (const name of ['Check now', 'Install and restart', 'Skip this version']) {
+    expect(updates().queryByRole('button', { name })).toBeNull();
+  }
+});
+
 it('says so when it could not look', async () => {
   const user = await open({}, ['update-check-fails']);
 

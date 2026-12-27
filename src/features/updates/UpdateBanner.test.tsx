@@ -63,6 +63,19 @@ it('asks before it stops downloads and playback, and does nothing without a yes'
   await screen.findByText(/^Moonreel 0\.2\.0 is being downloaded/);
 });
 
+it('restarts into an installed version only after a yes', async () => {
+  const user = await open(['update-installed']);
+  await screen.findByText('Moonreel 0.2.0 is installed and runs from the next start on.');
+  await expectAccessible();
+
+  await press(user, 'Restart now');
+  const dialog = within(await screen.findByRole('dialog', { name: 'Restart Moonreel now?' }));
+  dialog.getByText('1 download will stop and go on after the restart.');
+  await user.click(dialog.getByRole('button', { name: 'Restart now' }));
+
+  await screen.findByText('Moonreel restarts with version 0.2.0.');
+});
+
 it('says what is new, and can leave the version out for good', async () => {
   const user = await open(['update']);
   await press(user, "What's new in 0.2.0");

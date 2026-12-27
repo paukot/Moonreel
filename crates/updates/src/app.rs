@@ -101,6 +101,8 @@ pub enum AppUpdateState {
     },
     /// It takes the old one's place. No way back from here.
     Installing,
+    /// It has, and the old one goes on until the app ends. The next start is that of the new one.
+    Installed,
     Restarting,
     /// The new version was not installed.
     Failed {
@@ -109,10 +111,12 @@ pub enum AppUpdateState {
 }
 
 impl AppUpdateState {
-    fn is_installing(&self) -> bool {
+    /// The offer was taken on, and no other one takes its place. Also not once it is installed:
+    /// the file is no longer the one that runs, and may not be replaced until it does.
+    fn is_taken_on(&self) -> bool {
         matches!(
             self,
-            Self::Downloading { .. } | Self::Installing | Self::Restarting
+            Self::Downloading { .. } | Self::Installing | Self::Installed | Self::Restarting
         )
     }
 
@@ -380,7 +384,7 @@ impl AppUpdates {
         if is_stale && self.settings.internal().last_app_check.is_some() {
             self.keep_time(None).await;
         }
-        if self.status.borrow().state.is_installing() {
+        if self.status.borrow().state.is_taken_on() {
             return Ok(());
         }
         // Why an installation failed stays until there is an answer.
@@ -418,7 +422,7 @@ impl AppUpdates {
             let mut is_offered = false;
             let taken = self.status.send_if_modified(|status| {
                 // A version is on its way since.
-                if status.state.is_installing() {
+                if status.state.is_taken_on() {
                     return false;
                 }
                 status.checked_at = Some(now);
@@ -543,7 +547,7 @@ impl AppUpdates {
         self.status.send_if_modified(|status| {
             let offer = status.offer.as_ref().filter(|offer| offer.can_install);
             if let Some(offer) = offer
-                && !status.state.is_installing()
+                && !status.state.is_taken_on()
             {
                 taken = Some(offer.version.clone());
                 *lock(&self.cancel) = cancel.clone();
@@ -562,6 +566,17 @@ impl AppUpdates {
             cancel,
             told_at: Instant::now(),
             is_over: false,
+        })
+    }
+
+    /// The restart into the installed version. False when there is none, or it has begun.
+    pub fn begin_restart(&self) -> bool {
+        self.status.send_if_modified(|status| {
+            let begins = status.state == AppUpdateState::Installed;
+            if begins {
+                status.state = AppUpdateState::Restarting;
+            }
+            begins
         })
     }
 
@@ -656,9 +671,14 @@ impl AppInstall {
         })
     }
 
-    pub fn is_installed(mut self) {
+    /// The new version is in its place, and the app starts again now or when the user wants it.
+    pub fn is_installed(mut self, restarts: bool) {
         self.is_over = true;
-        self.tell(AppUpdateState::Restarting);
+        self.tell(if restarts {
+            AppUpdateState::Restarting
+        } else {
+            AppUpdateState::Installed
+        });
     }
 
     pub fn has_failed(mut self, error: CommandError) {

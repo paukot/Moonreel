@@ -148,7 +148,7 @@ pub async fn app_show_window(app: AppHandle) -> Result<(), CommandError> {
 #[tauri::command]
 pub async fn app_quit(app: AppHandle) -> Result<(), CommandError> {
     guarded(async {
-        app.exit(0);
+        lifecycle::quit(&app);
         Ok(())
     })
     .await
@@ -181,7 +181,7 @@ pub async fn app_reset(
             ResetScope::MetadataCache => reset::clear_metadata(&state).await,
             ResetScope::Everything => {
                 reset::ask_to_delete_everything(&state, &folders).await?;
-                app.exit(0);
+                lifecycle::quit(&app);
                 Ok(())
             }
         }

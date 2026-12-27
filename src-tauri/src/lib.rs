@@ -162,6 +162,7 @@ pub fn run() -> tauri::Result<()> {
             commands::updates::updates_cancel_app,
             commands::updates::updates_check_app,
             commands::updates::updates_install_app,
+            commands::updates::updates_restart_app,
             commands::updates::updates_skip_app,
         ])
         // The window starts hidden so no blank frame is seen, and the page shows it once it
@@ -183,7 +184,8 @@ pub fn run() -> tauri::Result<()> {
             let folders = app.state::<Folders>().inner().clone();
             let temporary = own_temporary_folder(&state.settings().downloads_folder);
             let again = state
-                .restart_is_wanted()
+                .end()
+                .starts_again()
                 .then(|| app.state::<ThisProgram>().inner().clone());
             // Set once: the loop ends once.
             let _ = at_exit.set((folders, temporary, again));

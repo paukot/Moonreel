@@ -11,7 +11,7 @@ use tempfile::TempDir;
 use crate::commands::app::bootstrap;
 use crate::logging::Logging;
 use crate::reset::replace_damaged;
-use crate::state::AppState;
+use crate::state::{AppState, End};
 
 fn open(folder: &Path) -> AppState {
     let defaults = SettingsDefaults {
@@ -21,6 +21,32 @@ fn open(folder: &Path) -> AppState {
     let logging = Logging::start(folder, None);
     let database = folder.join("moonreel.db");
     block_on(AppState::open(&database, defaults, "1.2.3".into(), logging))
+}
+
+/// Whoever quits while a new version takes the old one's place does not want it to come back.
+#[test]
+fn the_app_starts_again_only_when_nobody_wants_it_gone() {
+    let end = End::default();
+    assert!(!end.starts_again());
+    assert!(end.restart());
+    assert!(end.starts_again());
+    end.quit();
+    assert!(!end.starts_again(), "a quit counts more");
+
+    let end = End::default();
+    end.quit();
+    assert!(!end.restart());
+    assert!(!end.starts_again());
+
+    // The end can also come from elsewhere, and is too late for a restart.
+    let folder = TempDir::new().unwrap();
+    let state = open(folder.path());
+    block_on(state.close());
+    assert!(!state.end().restart());
+    let state = open(folder.path());
+    assert!(state.end().restart());
+    block_on(state.close());
+    assert!(state.end().starts_again());
 }
 
 #[test]

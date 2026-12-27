@@ -65,7 +65,7 @@ pub struct AppState {
     /// Whether the notice of the first run has been accepted.
     accepted: watch::Sender<bool>,
     replacing: AtomicBool,
-    restarting: AtomicBool,
+    end: End,
 }
 
 /// What needs the database.
@@ -142,7 +142,7 @@ impl AppState {
             page_listens: watch::Sender::new(false),
             accepted: watch::Sender::new(accepted),
             replacing: AtomicBool::new(false),
-            restarting: AtomicBool::new(false),
+            end: End::default(),
         };
         state.apply_settings().await;
         state
@@ -491,13 +491,8 @@ impl AppState {
         self.replacing.store(false, Ordering::SeqCst);
     }
 
-    /// Has Moonreel start again once it has ended.
-    pub fn want_restart(&self) {
-        self.restarting.store(true, Ordering::SeqCst);
-    }
-
-    pub fn restart_is_wanted(&self) -> bool {
-        self.restarting.load(Ordering::SeqCst)
+    pub fn end(&self) -> &End {
+        &self.end
     }
 
     pub fn database(&self) -> Result<&Database, CommandError> {
@@ -540,6 +535,7 @@ impl AppState {
 
     /// The shutdown order of docs/03-architecture.md.
     pub async fn close(&self) {
+        self.end.begin();
         if let Some(updater) = &self.updater {
             in_time("the new version", updater.service.close()).await;
         }
@@ -556,6 +552,53 @@ impl AppState {
         in_time("the programs", self.processes.shutdown()).await;
         tracing::info!("Moonreel stopped");
         self.logging.stop();
+    }
+}
+
+/// Whether the app is ending, and whether it starts again then.
+#[derive(Debug, Default)]
+pub struct End(Mutex<Ending>);
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Ending {
+    #[default]
+    No,
+    ForGood,
+    ToStartAgain,
+}
+
+impl End {
+    /// Also when it was about to start again.
+    pub fn quit(&self) {
+        *self.lock() = Ending::ForGood;
+    }
+
+    /// False when it is ending already.
+    pub fn restart(&self) -> bool {
+        self.go_from_no_to(Ending::ToStartAgain)
+    }
+
+    /// The end has come, whoever wanted it. Too late for a restart from here on.
+    fn begin(&self) {
+        self.go_from_no_to(Ending::ForGood);
+    }
+
+    pub fn starts_again(&self) -> bool {
+        *self.lock() == Ending::ToStartAgain
+    }
+
+    fn go_from_no_to(&self, ending: Ending) -> bool {
+        let mut now = self.lock();
+        let goes = *now == Ending::No;
+        if goes {
+            *now = ending;
+        }
+        goes
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Ending> {
+        // A panic while it was held leaves nothing half done.
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

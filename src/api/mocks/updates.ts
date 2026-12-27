@@ -42,6 +42,11 @@ export function updatesMock({ known, check, busy }: AppUpdateScene) {
     void emit('moonreel://updates/app', update);
     return update;
   };
+  const asks = (confirmed: unknown) => {
+    if (!busy || confirmed === true) return undefined;
+    const error: CommandError = { code: 'updates.app_busy', params: busy, retryable: false };
+    return Promise.reject(error);
+  };
   return {
     update: () => update,
     commands: {
@@ -52,12 +57,16 @@ export function updatesMock({ known, check, busy }: AppUpdateScene) {
           : tell({ checked_at: Math.floor(Date.now() / 1000), answered: true });
       },
       updates_install_app: ({ confirmed }: Record<string, unknown>) => {
-        if (busy && confirmed !== true) {
-          const error: CommandError = { code: 'updates.app_busy', params: busy, retryable: false };
-          return Promise.reject(error);
-        }
+        const question = asks(confirmed);
+        if (question) return question;
         // It stays halfway, where it can be looked at and cancelled.
         tell({ state: { kind: 'downloading', received: 64_000_000, total: 162_000_000 } });
+        return null;
+      },
+      updates_restart_app: ({ confirmed }: Record<string, unknown>) => {
+        const question = asks(confirmed);
+        if (question) return question;
+        if (update.state.kind === 'installed') tell({ state: { kind: 'restarting' } });
         return null;
       },
       updates_cancel_app: () => {

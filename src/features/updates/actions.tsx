@@ -25,13 +25,44 @@ export function DownloadPageButton({ offer }: { offer: AppOffer }) {
   return <PageButton address={offer.page}>{t('app_update.open_page')}</PageButton>;
 }
 
-/** Asks first where the restart would stop something. How far it is comes as an event. */
 function InstallButton({ version }: { version: string }) {
+  const { t } = useTranslation('notices');
+  return (
+    <RestartingButton
+      label={t('app_update.install')}
+      question={t('app_update.ask', { version })}
+      run={commands.updates_install_app}
+    />
+  );
+}
+
+/** Starts the version that is installed. */
+export function RestartButton() {
+  const { t } = useTranslation('notices');
+  return (
+    <RestartingButton
+      label={t('app_update.restart')}
+      question={t('app_update.ask_restart')}
+      run={commands.updates_restart_app}
+    />
+  );
+}
+
+/** Asks first where the restart would stop something. How far it is comes as an event. */
+function RestartingButton({
+  label,
+  question,
+  run,
+}: {
+  label: string;
+  question: string;
+  run: (confirmed: boolean) => Promise<null>;
+}) {
   const { t } = useTranslation(['notices', 'common']);
   const [asking, setAsking] = useState(false);
   const [stops, setStops] = useState({ downloads: 0, playing: 0 });
-  const install = useMutation({
-    mutationFn: (confirmed: boolean) => commands.updates_install_app(confirmed),
+  const restart = useMutation({
+    mutationFn: run,
     onError: (error) => {
       const { code, params } = toIpcError(error);
       const isBusy = code === 'updates.app_busy';
@@ -42,19 +73,19 @@ function InstallButton({ version }: { version: string }) {
   });
   return (
     <>
-      <Button variant="primary" loading={install.isPending && !asking} onClick={() => install.mutate(false)}>
-        {t('app_update.install')}
+      <Button variant="primary" loading={restart.isPending && !asking} onClick={() => restart.mutate(false)}>
+        {label}
       </Button>
       <Dialog
         open={asking}
         onOpenChange={setAsking}
-        title={t('app_update.ask', { version })}
-        busy={install.isPending}
+        title={question}
+        busy={restart.isPending}
         actions={
           <>
-            <DialogClose render={<Button disabled={install.isPending} />}>{t('common:cancel')}</DialogClose>
-            <Button variant="primary" loading={install.isPending} onClick={() => install.mutate(true)}>
-              {t('app_update.install')}
+            <DialogClose render={<Button disabled={restart.isPending} />}>{t('common:cancel')}</DialogClose>
+            <Button variant="primary" loading={restart.isPending} onClick={() => restart.mutate(true)}>
+              {label}
             </Button>
           </>
         }

@@ -89,6 +89,7 @@
     "allow-updates-cancel-app",
     "allow-updates-check-app",
     "allow-updates-install-app",
+    "allow-updates-restart-app",
     "allow-updates-skip-app"
   ]
 }

@@ -598,6 +598,13 @@ const updateScenarios = {
       },
     },
   },
+  /** Something began while it was fetched. */
+  'update-installed': {
+    update: {
+      known: { offer: appOfferFixture, state: { kind: 'installed' } },
+      busy: { downloads: 1, playing: 0 },
+    },
+  },
   'update-restarting': { update: { known: { offer: appOfferFixture, state: { kind: 'restarting' } } } },
   'update-failed': {
     update: {

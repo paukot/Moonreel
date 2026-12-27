@@ -47,6 +47,7 @@
   "app_update": {
     "available": "Moonreel {{version}} is available.",
     "downloading": "Moonreel {{version}} is being downloaded. Moonreel restarts when it is done.",
+    "installed": "Moonreel {{version}} is installed and runs from the next start on.",
     "restarting": "Moonreel restarts with version {{version}}.",
     "failed": "Moonreel {{version}} was not installed. {{reason}}",
     "progress": "Download of the new version",
@@ -56,6 +57,8 @@
     "skip": "Skip this version",
     "later": "Later",
     "ask": "Install Moonreel {{version}} now?",
+    "restart": "Restart now",
+    "ask_restart": "Restart Moonreel now?",
     "stops_downloads_one": "{{count}} download will stop and go on after the restart.",
     "stops_downloads_other": "{{count}} downloads will stop and go on after the restart.",
     "stops_playback": "Playback will stop."

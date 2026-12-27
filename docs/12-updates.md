@@ -63,9 +63,9 @@ looks for no new version: it asks nobody, shows no banner, and About says so. Wi
 1. Check 30 s after start and then every 24 h by the wall clock while open, if
    `updates.app_auto_check` is on. A check that failed is made again an hour later and shows
    nothing. "Check now" in Settings → About always works. About says "Moonreel is up to date" only
-   after an answer of this channel in this run, and otherwise only when it last asked. Nobody is asked before the notice of the
-   first run is accepted. It also works with data that can only be read, such as that of a newer
-   Moonreel.
+   after an answer of this channel in this run, and otherwise only when it last asked. Nobody is
+   asked before the notice of the first run is accepted. It also works with data that can only be
+   read, such as that of a newer Moonreel.
 2. A newer version raises the banner "Moonreel 1.2.0 is available" with
    [Install and restart] and "What's new in 1.2.0". The latter opens a dialog with the
    release notes and the buttons [Later], [Skip this version] and [Install and restart]; it is
@@ -75,7 +75,11 @@ looks for no new version: it asks nobody, shows no banner, and About says so. Wi
    user asks for new versions or a check finds another one.
 3. An installation never begins without a click. When a download runs or something plays, the
    page asks first: both stop, and the downloads go on after the restart. They are not paused,
-   because a pause is stored and would hold them after the restart too.
+   because a pause is stored and would hold them after the restart too. The restart stops only
+   what the user has agreed to. When something of another kind began during the download, the new
+   version is put in its place all the same, and the banner and About say "Moonreel 1.2.0 is
+   installed and runs from the next start on." with [Restart now], which asks in the same way.
+   Until then no other version is looked for or offered, and a Quit just ends the app.
 4. Copies that cannot replace themselves ([11](11-platforms-and-packaging.md#install-kinds)) get
    the same banner with [Open download page], and so does the dialog. A `system` copy is told to
    update it the way it was installed. No command is named: Moonreel cannot tell a `.deb` from the
@@ -90,7 +94,8 @@ looks for no new version: it asks nobody, shows no banner, and About says so. Wi
    `APPIMAGE` alone does not prove that, because every program that an AppImage starts inherits it.
    So the system has to say that `$APPDIR` is a FUSE mount named after that file, and the file has to
    be the same one (device and inode) as at the start. An image that was unpacked to run, for want
-   of FUSE, is not mounted and only announces.
+   of FUSE, is not mounted and only announces. A file that may not be replaced is a failed
+   installation with its reason and [Open download page].
 2. Tauri's updater plugin gets the list that the check has read (`restore_update`), so it asks for
    none itself. The address of the file has to be on the allow-list, and so has every redirect.
    The file is kept in memory, at most 512 MB.
@@ -104,7 +109,9 @@ looks for no new version: it asks nobody, shows no banner, and About says so. Wi
    `.<name of the AppImage>.moonreel-new`: what an interruption left there is removed at the next start
    and before the next write, and no other file of the folder is touched. The plugin's own installation is not used: it moves the old file away
    first, and runs a package manager as root for a `.deb` or `.rpm`.
-5. Moonreel ends the ordinary way and starts again ([03](03-architecture.md#process-and-threading-model)).
+5. Moonreel ends the ordinary way and starts again ([03](03-architecture.md#process-and-threading-model)),
+   unless that has to wait (3 above). A Quit during step 4 lets the file be written and is not
+   followed by a start: the user wants the app gone.
 
 Until step 4 it can be cancelled. The Windows installer and the macOS app get their own way with
 their packages; until then they announce.

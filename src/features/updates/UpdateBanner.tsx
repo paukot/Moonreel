@@ -2,7 +2,7 @@
 import type { AppUpdate } from '../../api/bindings/AppUpdate';
 import { Banner } from '../../components/ui/Banner';
 import { useBannerStore } from '../engine/store';
-import { ChangesDialog, DownloadPageButton, DownloadProgress, GetButton } from './actions';
+import { ChangesDialog, DownloadPageButton, DownloadProgress, GetButton, RestartButton } from './actions';
 import { stageOf, topicOf } from './state';
 import { useUpdateText } from './useUpdateText';
 
@@ -23,6 +23,7 @@ export function UpdateBanner({ update }: { update: AppUpdate }) {
             </>
           )}
           {stage === 'running' && <DownloadProgress state={state} />}
+          {stage === 'installed' && <RestartButton />}
           {stage === 'failed' && offer && <DownloadPageButton offer={offer} />}
         </>
       }

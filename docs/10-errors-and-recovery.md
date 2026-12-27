@@ -193,7 +193,7 @@ the app itself stopped, such as a search replaced by a newer one.
 | `library.anicli_unreadable` | `path` | Could not read ani-cli's history at {path}. | Retry |
 | `app.setting_invalid` | `key` | That value is not allowed. | Inline, next to the control |
 | `app.internal` | | Something went wrong inside Moonreel. | [Export diagnostics] |
-| `app.cannot_restart` | | Moonreel was moved or renamed since it started. Close it and start it again. | None. Nothing was changed yet ([Damaged data](#damaged-data)) |
+| `app.cannot_restart` | | Moonreel was moved or renamed since it started. Close it and start it again. | None. Nothing was changed yet ([Damaged data](#damaged-data), and "Restart now" of [an update](12-updates.md#the-app)) |
 | `app.export_failed` | `path` | Could not write {path}. Choose another place. | Choose another place |
 | `app.export_in_own_folder` | `path` | {path} is inside a folder that Moonreel uses for its own files. Choose another place. | Choose another place |
 
