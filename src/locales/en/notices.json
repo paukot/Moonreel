@@ -70,6 +70,8 @@
     "none_title": "Still no engine",
     "failed": "ani-cli {{version}} did not work.",
     "unclear": "ani-cli {{version}} could not be tested.",
-    "not_used": "ani-cli {{version}} was installed, but it did not pass its test."
+    "not_passed": "ani-cli {{version}} was installed, but it did not pass its test.",
+    "not_tested": "ani-cli {{version}} was installed, but it could not be tested.",
+    "not_used": "ani-cli {{version}} was installed, but Moonreel could not use it."
   }
 }

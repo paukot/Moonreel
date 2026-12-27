@@ -712,6 +712,32 @@ async fn a_pin_holds_until_its_pack_is_withdrawn() {
 }
 
 #[tokio::test]
+async fn installing_the_newest_pack_takes_the_pin_away_once_it_is_there() {
+    let world = World::new().await;
+    world.set("engine.auto_update", json!(false)).await;
+    let entry = world.entry(NEW, "2026-12-01T00:00:00Z");
+    world.publish_list(1, &[entry]);
+    world.updates.use_pack(Some(BUNDLED)).await.unwrap();
+    let pin = || world.settings.current().engine_pinned_pack.clone();
+
+    let script = world.withhold(NEW);
+    let refused = world.updates.install(NEW).await;
+    assert!(matches!(
+        refused,
+        Err(UpdatesError::PackInstallFailed { .. })
+    ));
+    assert_eq!(
+        (world.active(), pin()),
+        (BUNDLED.into(), Some(BUNDLED.into()))
+    );
+
+    world.publish(&format!("/{NEW}/ani-cli"), script);
+    world.updates.install(NEW).await.unwrap();
+    assert_eq!((world.active(), pin()), (NEW.into(), None));
+    assert_eq!(world.tests(), [NEW]);
+}
+
+#[tokio::test]
 async fn taking_the_pin_away_goes_back_to_the_newest() {
     let world = World::new().await;
     let entry = world.entry(NEW, "2026-12-01T00:00:00Z");

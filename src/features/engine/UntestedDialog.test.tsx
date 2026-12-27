@@ -5,7 +5,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../../api/mocks';
-import { untestedScriptFixture } from '../../api/mocks/engine';
+import { enginePacksFixture, newerPackFixture, untestedScriptFixture } from '../../api/mocks/engine';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
@@ -179,6 +179,33 @@ it('offers the checked version of the same script instead', async () => {
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'This version has been checked' })).toBeNull());
   await screen.findByText('Working');
   expect(screen.queryByText('Untested engine')).toBeNull();
+});
+
+it('says at a checked version that another one is pinned, and unpins it', async () => {
+  const user = await open(['untested-listed', 'engine-pinned']);
+  await press(user, FETCH);
+  within(await step('This version has been checked')).getByText(/^ani-cli 0\.0\.0 is pinned\./);
+
+  await press(user, 'Unpin and update');
+
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Unpin' })).toBeNull());
+  expect(within(screen.getByRole('list', { name: 'Versions' })).queryByText('Pinned')).toBeNull();
+});
+
+it.each([
+  ['failed', /it did not pass its test/],
+  ['unclear', /it could not be tested/],
+  ['passed', /Moonreel could not use it/],
+])('says what became of a checked version whose test %s, when it is not in use', async (test, words) => {
+  const pack = { ...newerPackFixture, installed: true, test };
+  const user = await open(['untested-listed'], {
+    engine_install_pack: () => ({ ...enginePacksFixture, packs: [pack, ...enginePacksFixture.packs] }),
+  });
+  await press(user, FETCH);
+  await step('This version has been checked');
+  await press(user, 'Install checked version');
+
+  await screen.findByText(words);
 });
 
 it('has nothing to offer when the newest is in use', async () => {

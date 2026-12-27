@@ -242,6 +242,11 @@ export function engineMock(scene: EngineScene, settings: () => Settings) {
     if (passed) clearBanner();
     return change([taken, ...others], { works: passed || !banner });
   };
+  /** The newest pack takes over. Its test runs now, unless it has passed one before. */
+  const update = (pack: EnginePack) => {
+    toast(pack.ani_cli_version);
+    return activate(pack, { passed: pack.test !== 'passed' });
+  };
   const checked = () => packs.packs.filter((pack) => pack.installed && pack.origin !== 'untested');
 
   return {
@@ -280,21 +285,25 @@ export function engineMock(scene: EngineScene, settings: () => Settings) {
           const listed = find(found.id) ? packs.packs : [found, ...packs.packs];
           return change(listed, answered);
         }
-        toast(found.ani_cli_version);
         packs = { ...packs, ...answered };
-        return activate(found, { passed: true });
+        return update(find(found.id) ?? found);
       },
       engine_install_pack: ({ id }: Record<string, unknown>) => {
         const pack = find(id);
         if (!pack) return refused('updates.pack_unknown');
         if (pack.state !== 'current') return refused('updates.pack_not_newest');
-        toast(pack.ani_cli_version);
-        return activate(pack, { passed: true });
+        // A pin on another one goes with it.
+        return update(pack);
       },
       engine_use_pack: ({ id }: Record<string, unknown>) => {
-        const pack = id === null ? packs.packs.find((one) => one.state === 'current') : find(id);
+        if (id === null) {
+          change(packs.packs.map((one) => ({ ...one, pinned: false })));
+          const newest = find(packs.available?.pack);
+          return newest && settings()['engine.auto_update'] ? update(newest) : packs;
+        }
+        const pack = find(id);
         if (!pack) return refused('updates.pack_unknown');
-        return activate(pack, { pinned: id !== null, passed: id === null });
+        return activate(pack, { pinned: true });
       },
       engine_remove_pack: ({ id }: Record<string, unknown>) => {
         const pack = find(id);

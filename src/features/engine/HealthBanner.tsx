@@ -25,7 +25,6 @@ export function HealthBanner({ advice }: { advice: Advice }) {
     onError: () => void client.invalidateQueries({ queryKey: enginePacksQuery.queryKey }),
   });
   const install = usePackChange(commands.engine_install_pack);
-  const unpin = usePackChange(() => commands.engine_use_pack(null));
   const remove = usePackChange(commands.engine_remove_pack);
 
   // Written out, so that the check of the strings finds them.
@@ -35,7 +34,12 @@ export function HealthBanner({ advice }: { advice: Advice }) {
       label: t('health.leave_untested'),
       act: () => advice.kind === 'leave_untested' && remove.mutate(advice.pack),
     }),
-    unpin: () => ({ text: t('health.pinned'), label: t('health.unpin'), act: () => unpin.mutate() }),
+    // Installing the newest one takes the pin away.
+    unpin: () => ({
+      text: t('health.pinned'),
+      label: t('health.unpin'),
+      act: () => advice.kind === 'unpin' && install.mutate(advice.pack),
+    }),
     update: () => ({
       text: t('health.update'),
       label: t('health.install'),
@@ -67,7 +71,7 @@ export function HealthBanner({ advice }: { advice: Advice }) {
             </Link>
           )}
           {!(onPage && leadsToPage) && (
-            <Button loading={check.isPending || install.isPending || unpin.isPending || remove.isPending} onClick={act}>
+            <Button loading={check.isPending || install.isPending || remove.isPending} onClick={act}>
               {label}
             </Button>
           )}

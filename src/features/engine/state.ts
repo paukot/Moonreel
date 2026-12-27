@@ -26,7 +26,7 @@ export function standing(status: EngineStatus, packs: EnginePacks): Standing {
 /** What the health banner says and offers (docs/02, Engine page). */
 export type Advice =
   | { kind: 'leave_untested'; pack: string }
-  | { kind: 'unpin' }
+  | { kind: 'unpin'; pack: string }
   | { kind: 'update'; pack: string }
   | { kind: 'needs_app' }
   | { kind: 'check' }
@@ -39,7 +39,7 @@ export function advice(packs: EnginePacks): Advice {
   const active = packs.packs.find((pack) => pack.active);
   if (active?.origin === 'untested') return { kind: 'leave_untested', pack: active.id };
   const newer = newerPack(packs);
-  if (newer) return active?.pinned ? { kind: 'unpin' } : { kind: 'update', pack: newer.id };
+  if (newer) return { kind: active?.pinned ? 'unpin' : 'update', pack: newer.id };
   if (packs.needs_app) return { kind: 'needs_app' };
   // A build that trusts no list has nothing to ask for, and will never find anything.
   if (packs.can_check) {

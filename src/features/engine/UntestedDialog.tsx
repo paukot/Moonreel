@@ -74,7 +74,7 @@ function Steps({ open }: { open: boolean }) {
 function useStep(phase: Phase, client: QueryClient): Step {
   const { t } = useTranslation(['engine', 'common', 'errors']);
   const packs = useQuery(enginePacksQuery).data;
-  const pinned = packs?.packs.some((pack) => pack.pinned);
+  const pinned = packs?.packs.find((pack) => pack.pinned);
   const hasEngine = Boolean(useEngineStatus().data?.pack);
   const kept = <p>{hasEngine ? t('untested.kept') : t('untested.none')}</p>;
 
@@ -186,9 +186,17 @@ function useStep(phase: Phase, client: QueryClient): Step {
     if (script.kind === 'listed') {
       return {
         title: t('untested.listed_title'),
-        body: <p>{t('untested.listed', { version })}</p>,
+        body: (
+          <>
+            <p>{t('untested.listed', { version })}</p>
+            {pinned && <p>{t('untested.listed_pin', { version: pinned.ani_cli_version })}</p>}
+          </>
+        ),
         close: t('common:close'),
-        next: { label: t('untested.install_listed'), act: () => void installListed(client, script) },
+        next: {
+          label: pinned ? t('untested.unpin_install') : t('untested.install_listed'),
+          act: () => void installListed(client, script),
+        },
       };
     }
     if (script.kind === 'installed') {

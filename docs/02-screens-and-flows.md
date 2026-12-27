@@ -636,7 +636,7 @@ The health banner has one button, for the first of these that is true:
 | State | Button |
 |---|---|
 | An untested engine is in use | Use the checked engine |
-| A newer checked version is known, and a version is pinned | Unpin and update |
+| A newer checked version is known, and a version is pinned | Unpin and update: one press does both, also with automatic updates off |
 | A newer checked version is known | Update engine |
 | The newest one needs a newer Moonreel | Open engine page |
 | The last check failed | Check again |

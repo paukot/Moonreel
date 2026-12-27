@@ -344,7 +344,8 @@ impl Updates {
     }
 
     /// Installs the newest pack, tests it and switches to it if that is the better one. An older
-    /// one would be deleted again at once: [`Updates::use_pack`] installs and keeps it.
+    /// one would be deleted again at once: [`Updates::use_pack`] installs and keeps it. A pin on
+    /// another pack goes, for this is the user's later word, but only once this pack is there.
     pub async fn install(&self, id: &str) -> Result<(), UpdatesError> {
         let refreshed = self.refresh(true).await;
         let _changing = self.changing.lock().await;
@@ -355,7 +356,7 @@ impl Updates {
             _ => match self.check_newest(id, &asked).await {
                 Ok(()) => {
                     run.tried_install = true;
-                    self.put_in_place(id).await
+                    self.install_over_the_pin(id).await
                 }
                 Err(error) => Err(error),
             },
@@ -363,6 +364,15 @@ impl Updates {
         // The list may have withdrawn the active pack, whatever became of this one.
         let settled = self.settle(&asked, run).await;
         installed.and(settled)
+    }
+
+    async fn install_over_the_pin(&self, id: &str) -> Result<(), UpdatesError> {
+        self.put_in_place(id).await?;
+        let pin = self.settings.current().engine_pinned_pack.clone();
+        if pin.is_some_and(|pin| pin != id) {
+            self.set_pin(None).await?;
+        }
+        Ok(())
     }
 
     async fn check_newest(&self, id: &str, asked: &Asked) -> Result<(), UpdatesError> {

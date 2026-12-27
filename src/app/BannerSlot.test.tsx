@@ -6,6 +6,7 @@ import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it } from 'vitest';
 import type { ProjectMessage } from '../api/bindings/ProjectMessage';
+import { commands } from '../api/commands';
 import { installMocks, type Answers } from '../api/mocks';
 import { enginePacksFixture, type EngineScene } from '../api/mocks/engine';
 import { scenario, type ScenarioName } from '../api/mocks/scenarios';
@@ -13,6 +14,7 @@ import { useBannerStore } from '../features/engine/store';
 import { useUntested } from '../features/engine/untested';
 import { openApp } from '../test/app';
 import { expectAccessible } from '../test/axe';
+import { errorText } from './errorText';
 
 afterEach(() => {
   clearMocks();
@@ -81,6 +83,28 @@ it.each<[ScenarioName[], string]>([
   await user.click(await screen.findByRole('button', { name: label }));
 
   await waitFor(() => expect(screen.queryByRole('button', { name: label })).toBeNull());
+});
+
+it('unpins and updates in one press, also with automatic updates off', async () => {
+  const { user } = await open(['banner', 'engine-pinned']);
+  await commands.settings_set('engine.auto_update', false);
+
+  await user.click(await screen.findByRole('button', { name: 'Unpin and update' }));
+
+  await waitFor(() => expect(screen.queryByText(/The source may have changed/)).toBeNull());
+  const { packs } = await commands.engine_packs();
+  expect(packs.find((pack) => pack.active)).toMatchObject({ id: '0.0.1-fixture-1', pinned: false });
+});
+
+it('says why the update was not installed', async () => {
+  const { user } = await open(['banner', 'engine-pinned'], {
+    answers: { engine_install_pack: () => Promise.reject({ code: 'updates.pack_install_failed', retryable: true }) },
+  });
+
+  await user.click(await screen.findByRole('button', { name: 'Unpin and update' }));
+
+  expect(await screen.findAllByText(errorText({ code: 'updates.pack_install_failed' }).title)).not.toHaveLength(0);
+  screen.getByRole('button', { name: 'Unpin and update' });
 });
 
 it('tells after a check without a find to try the newest ani-cli, and leads there', async () => {

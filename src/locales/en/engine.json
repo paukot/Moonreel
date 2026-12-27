@@ -143,6 +143,8 @@
     "test_again": "Test again",
     "listed_title": "This version has been checked",
     "listed": "ani-cli {{version}} has been checked for Moonreel. You can install the checked version instead.",
+    "listed_pin": "ani-cli {{version}} is pinned. Installing the checked version unpins it.",
+    "unpin_install": "Unpin and update",
     "install_listed": "Install checked version",
     "installing": "Installing and testing it.",
     "known_title": "You tried this version before",

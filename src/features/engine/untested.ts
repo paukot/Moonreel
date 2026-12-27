@@ -89,12 +89,19 @@ export async function installListed(client: QueryClient, found: Extract<Untested
     client.setQueryData(enginePacksQuery.queryKey, packs);
     enter({ at: 'explain' });
     useUntested.setState({ open: false });
+    const pack = packs.packs.find((one) => one.id === found.pack);
     // That it is in use now, the host says itself.
-    if (packs.packs.some((pack) => pack.id === found.pack && pack.active)) return;
+    if (pack?.active) return;
+    const said = { version: found.version };
     showToast({
       level: 'warning',
       title: i18next.t('notices:untested.kept_title'),
-      message: i18next.t('notices:untested.not_used', { version: found.version }),
+      message:
+        pack?.test === 'failed'
+          ? i18next.t('notices:untested.not_passed', said)
+          : pack?.test === 'unclear'
+            ? i18next.t('notices:untested.not_tested', said)
+            : i18next.t('notices:untested.not_used', said),
     });
   } catch (error) {
     enter({ at: 'failed', error: toIpcError(error) });

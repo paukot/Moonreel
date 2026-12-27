@@ -258,7 +258,9 @@ again there. One pack is installed and one is tested in each run.
 
 With `engine.auto_update` off, a new pack is only offered, and the user installs it. "Install"
 takes the candidate and nothing else (`updates.pack_not_newest`): an older pack is not needed and
-would be deleted again at once. "Use" installs an older one and pins it.
+would be deleted again at once. "Use" installs an older one and pins it. "Install" also takes a pin
+on another pack away, since it is the user's later word, but only when the pack is in place: after a
+download that failed the pin is still there.
 
 ### Choosing a pack
 
