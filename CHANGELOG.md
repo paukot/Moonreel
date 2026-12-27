@@ -4,7 +4,7 @@ What changed for people who use Moonreel, newest first. The technical side is in
 
 ## 2026-12-26
 
-The first version that plays something. It runs on Linux, has to be built from source and
+The first version that plays something. It runs on Linux on x86-64, has to be built from source and
 needs mpv. VLC works too, with fewer controls.
 
 ### New
@@ -59,8 +59,11 @@ needs mpv. VLC works too, with fewer controls.
   keeps what you have watched.
 - "Wrong show?" on a show's page lets you pick the right show by hand, and tells you first
   whether what you have watched moves along.
-- Home shows what you were watching, what airs this season day by day, what is trending and what
-  is on your watchlist. A show that waits for its next episode says when it airs.
+- Home opens with one show in large, with its artwork and a button that goes on where you stopped.
+  Below it are what else you were watching, what airs this season day by day, what is trending and
+  your watchlist. A show that waits for its next episode says when it airs.
+- The pages are in a bar at the top, with the search field beside it. Browse is the page for this
+  season and for what is trending.
 - A right click on a show's card plays it, opens it, changes its watchlist status or removes it
   from Continue watching. Shift+F10 opens the same menu from the keyboard.
 - Without a connection a banner says so, and what is kept on your computer stays there to use.
@@ -112,5 +115,5 @@ needs mpv. VLC works too, with fewer controls.
 - A finished package can tell when there is a newer Moonreel. The AppImage installs it on a click,
   the other packages show where to get it. Nothing has been published yet, and a version you build
   yourself does not look for one.
-- Ctrl+1 opens Home, Ctrl+2 Search, Ctrl+3 the Watchlist, Ctrl+4 Downloads and Ctrl+5 History.
+- Ctrl+1 opens Home, Ctrl+2 Browse, Ctrl+3 the Watchlist, Ctrl+4 Downloads and Ctrl+5 History.
   Ctrl+Tab goes through the lists of the Watchlist, and F11 switches full screen.
