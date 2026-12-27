@@ -6,7 +6,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 pub use moonreel_common::ids::WantedShow;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, SourceRef, SourceShow, StreamLink};
-use moonreel_common::pack::ModeScope;
+use moonreel_common::pack::{ModeScope, Verdict};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -131,6 +131,33 @@ pub struct EngineStatus {
 pub struct EngineHealth {
     pub mode: Option<EngineMode>,
     pub steps: Vec<HealthStep>,
+}
+
+impl EngineHealth {
+    /// What the test says about the pack. Only an answer of the source that the pack could not
+    /// use speaks against it.
+    pub fn verdict(&self) -> Verdict {
+        match self
+            .steps
+            .last()
+            .map(|step| (step.operation, &step.outcome))
+        {
+            Some((Operation::Resolve, StepOutcome::Passed)) => Verdict::Passed,
+            Some((
+                _,
+                StepOutcome::Failed(
+                    EngineError::ParseFailed { .. }
+                    | EngineError::NoValidSources
+                    | EngineError::UpstreamFailed { .. }
+                    | EngineError::HttpStatus { .. }
+                    | EngineError::NoSources { .. }
+                    | EngineError::NoEpisodes
+                    | EngineError::ResultShifted,
+                ),
+            )) => Verdict::Failed,
+            _ => Verdict::Unclear,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

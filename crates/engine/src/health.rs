@@ -59,15 +59,23 @@ impl Health {
         self.banner.subscribe()
     }
 
-    /// Nothing is written for a cancelled operation: it says nothing about the source.
+    /// The source has just worked with the pack that runs from now on.
+    pub fn clear(&self) {
+        self.apply_rule("", None);
+    }
+
     pub async fn record(&self, entry: Entry<'_>) {
+        if !entry.repeats {
+            self.apply_rule(&show_key(entry.show), entry.error);
+        }
+        self.log(entry).await;
+    }
+
+    /// Only the row: what a pack that is not in use does says nothing about the one that is. Nor does a
+    /// cancelled operation say anything, which gets no row at all.
+    pub async fn log(&self, entry: Entry<'_>) {
         if entry.error == Some(&EngineError::Cancelled) {
             return;
-        }
-        // Neither a title nor an ID has a place in the log.
-        let show = hex::encode(&Sha256::digest(entry.show)[..8]);
-        if !entry.repeats {
-            self.apply_rule(&show, entry.error);
         }
         let row = HealthRow {
             at: unix_now(),
@@ -85,7 +93,7 @@ impl Health {
             }
             .into(),
             outcome: entry.error.map_or("ok", EngineError::code).into(),
-            show_key: Some(show),
+            show_key: Some(show_key(entry.show)),
             duration_ms: i64::try_from(entry.took.as_millis()).unwrap_or(i64::MAX),
         };
         or_default(self.database.add_health(&row).await);
@@ -111,6 +119,11 @@ impl Health {
         self.banner
             .send_if_modified(|banner| std::mem::replace(banner, due) != due);
     }
+}
+
+/// Neither a title nor an ID has a place in the log.
+fn show_key(show: &str) -> String {
+    hex::encode(&Sha256::digest(show)[..8])
 }
 
 fn points_at_the_source(error: &EngineError) -> bool {

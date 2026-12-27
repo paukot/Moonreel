@@ -58,6 +58,7 @@ are stable; never rename one, add a new one instead.
 |---|---|---|---|
 | `engine.no_pack` | | The engine is missing. | [Repair] reinstalls the bundled pack |
 | `engine.pack_invalid` | `pack` | The engine files were changed or damaged. | [Repair]; the pack is not run |
+| `engine.pack_revoked` | `pack` | This engine was withdrawn, and there is no other one yet. | Opens the Engine page |
 | `engine.runtime_missing` | | Moonreel needs a shell runtime to find streams. | Opens Tools |
 | `engine.dependency_missing` | `program` | A program the engine needs is missing: {program}. | Opens Tools |
 | `engine.cloudflare_blocked` | | The site's protection blocked the request. | [Install protection helper] (curl-impersonate) if absent; otherwise "Try again later" and Retry |

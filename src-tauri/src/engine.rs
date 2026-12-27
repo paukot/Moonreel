@@ -11,7 +11,7 @@ use std::sync::Arc;
 use moonreel_common::paths::AppPaths;
 use moonreel_engine::bundled::PackFolders;
 use moonreel_engine::env::EngineEnv;
-use moonreel_engine::pack::Bundled;
+use moonreel_engine::pack::{Bundled, PackList};
 use moonreel_engine::runner::ProcessRunner;
 use moonreel_engine::service::{EngineParts, EngineService};
 use moonreel_engine::{EngineError, Shows};
@@ -76,6 +76,7 @@ pub async fn start(
             installed: paths.engine().join("packs"),
         },
         bundled,
+        listed: PackList::default(),
         shows,
     })
     .await;

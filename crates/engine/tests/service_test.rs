@@ -14,18 +14,19 @@ use async_trait::async_trait;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, SourceRef, SourceRefKind, SourceShow};
 use moonreel_engine::bundled::PackFolders;
 use moonreel_engine::env::EngineEnv;
-use moonreel_engine::pack::{Bundled, BundledBridge, BundledScript};
+use moonreel_engine::pack::{Bundled, BundledBridge, BundledScript, ListedPack, PackList};
 use moonreel_engine::runner::Runner;
 use moonreel_engine::service::{EngineParts, EngineService};
 use moonreel_engine::{
-    Engine, EngineError, EngineMode, ModeScope, Operation, SearchOpts, Shows, StepOutcome,
-    WantedShow,
+    Engine, EngineError, EngineHealth, EngineMode, HealthStep, ModeScope, Operation, SearchOpts,
+    Shows, StepOutcome, Verdict, WantedShow,
 };
 use moonreel_storage::{Database, Guess, GuessOutcome, LibraryRules, PackRow, StoredSource, Word};
 use moonreel_tools::discovery::{Discovery, Tool};
 use moonreel_tools::process::{Arg, Output, Process, ProcessError, Processes};
 use serde_json::json;
 use sha2::{Digest, Sha256};
+use std::time::Duration;
 use tempfile::TempDir;
 use tokio::sync::{Notify, Semaphore};
 use tokio_util::sync::CancellationToken;
@@ -46,6 +47,8 @@ struct Site {
     /// The shows whose list is another one.
     own_episodes: Vec<(u32, &'static str)>,
     bridge_fits: bool,
+    /// The bridge passes its self-test and fits even so not.
+    fits_offline_only: bool,
     /// Ends every run but the self-test with this message.
     broken: Option<&'static str>,
     /// The same for searches alone.
@@ -68,6 +71,8 @@ impl Site {
 struct FakeSource {
     site: Mutex<Site>,
     started: Mutex<Vec<String>>,
+    /// The folder of the pack that ran last.
+    pack: Mutex<String>,
     /// What the last run got as `all_proxy`.
     proxy: Mutex<Option<OsString>>,
     waiting: Notify,
@@ -108,6 +113,9 @@ fn bridge(site: &Site, args: &[&str]) -> Output {
     if args[0] == "selftest" {
         let lines = ["OK\tmade-up\tlinks", "UA\tFrom/2 (the bridge)"];
         return records("selftest", &lines.map(String::from));
+    }
+    if site.fits_offline_only {
+        return exit(70, String::new(), "");
     }
     if let Some(message) = site.broken {
         return exit(1, String::new(), message);
@@ -200,6 +208,8 @@ impl Runner for FakeSource {
     ) -> Result<Output, ProcessError> {
         let args: Vec<_> = process.args.iter().map(text).collect();
         let is_bridge = args[0].ends_with("moonreel-bridge.sh");
+        let folder = Path::new(&args[0]).parent().unwrap().file_name().unwrap();
+        *self.pack.lock().unwrap() = folder.to_str().unwrap().into();
         let rest: Vec<_> = args[if is_bridge { 2 } else { 1 }..]
             .iter()
             .map(|arg| &**arg)
@@ -328,12 +338,14 @@ impl Fixture {
                     found_for: Vec::new(),
                     own_episodes: Vec::new(),
                     bridge_fits: true,
+                    fits_offline_only: false,
                     broken: None,
                     broken_search: None,
                     hangs: false,
                     scheme: "https",
                 }),
                 started: Mutex::default(),
+                pack: Mutex::default(),
                 proxy: Mutex::default(),
                 waiting: Notify::new(),
                 go_on: Notify::new(),
@@ -351,6 +363,7 @@ impl Fixture {
                     protocol: 1,
                     sha256: hash(BRIDGE),
                 },
+                released_at: "2026-12-01T00:00:00Z".into(),
                 min_app_version: "0.1.0".into(),
                 selftest_title: "a well-known show".into(),
             },
@@ -387,6 +400,10 @@ impl Fixture {
     }
 
     async fn start(&self) -> EngineService {
+        self.start_with(PackList::default()).await
+    }
+
+    async fn start_with(&self, listed: PackList) -> EngineService {
         // A shell that is never run: the fake source answers instead.
         let sh = self.path("sh");
         fs::write(&sh, "").unwrap();
@@ -409,9 +426,37 @@ impl Fixture {
                 installed: self.path("packs"),
             },
             bundled: self.bundled.clone(),
+            listed,
             shows: self.shows.clone(),
         })
         .await
+    }
+
+    /// Installs a second pack, as a signed list would bring it, and gives that list.
+    async fn install_listed(&self, bridge: Option<&str>) -> PackList {
+        let bridge_sha256 = bridge.map(hash);
+        let description = json!({
+            "id": NEWER, "ani_cli_version": "2", "ani_cli_commit": "4567",
+            "ani_cli_sha256": hash(NEWER_SCRIPT), "provider": "made-up",
+            "bridge_protocol": bridge.map(|_| 1), "bridge_sha256": bridge_sha256,
+            "mode_scope": "links", "min_app_version": "0.1.0", "origin": "signed",
+            "installed_at": "2026-12-26T00:00:00Z"
+        });
+        let folder = self.path("packs").join(NEWER);
+        write_pack(&folder, NEWER_SCRIPT, bridge, &description);
+        PackList {
+            packs: vec![ListedPack {
+                id: NEWER.into(),
+                ani_cli_sha256: hash(NEWER_SCRIPT),
+                bridge_sha256,
+                selftest_title: "another show".into(),
+            }],
+            ..PackList::default()
+        }
+    }
+
+    fn last_pack(&self) -> String {
+        self.source.pack.lock().unwrap().clone()
     }
 
     /// An engine whose bridge has already turned out not to fit.
@@ -446,6 +491,9 @@ fn write_pack(folder: &Path, script: &str, bridge: Option<&str>, description: &s
     }
     fs::write(folder.join("pack.json"), description.to_string()).unwrap();
 }
+
+const NEWER: &str = "2-made-up-1";
+const NEWER_SCRIPT: &str = "#!/bin/sh\nagent=\"From/3 (the newer script)\"\n";
 
 const SUB: SearchOpts = SearchOpts {
     mode: Mode::Sub,
@@ -615,6 +663,283 @@ async fn an_untested_pack_runs_only_after_its_script_was_accepted() {
     assert_eq!(status.pack.as_deref(), Some(id));
     assert_eq!(status.mode, Some(EngineMode::Fallback));
     assert_eq!(status.mode_scope, ModeScope::All);
+}
+
+// The packs of the signed list
+
+#[tokio::test]
+async fn a_listed_pack_is_used_until_no_list_names_it() {
+    let fixture = Fixture::new().await;
+    let list = fixture.install_listed(Some(BRIDGE)).await;
+    let engine = fixture.start().await;
+    engine.use_pack(Some(NEWER), false).await;
+    assert_eq!(
+        engine.active_pack().as_deref(),
+        Some("1-made-up-1"),
+        "unlisted"
+    );
+    engine.search("show", SUB).await.unwrap();
+    let mut status = engine.status_changes();
+    status.mark_unchanged();
+
+    engine.set_list(list.clone());
+    engine.use_pack(Some(NEWER), false).await;
+
+    assert!(status.has_changed().unwrap());
+    assert_eq!(engine.status().pack.as_deref(), Some(NEWER));
+    let row = fixture.database.active_pack().await.unwrap().unwrap();
+    assert_eq!((&*row.id, &*row.origin), (NEWER, "signed"));
+    // What the pack before it found is not kept.
+    engine.search("show", SUB).await.unwrap();
+    assert_eq!(fixture.last_pack(), NEWER);
+
+    // The update module decides when to leave a pack that is not listed any more.
+    engine.set_list(PackList::default());
+    engine.search("another", SUB).await.unwrap();
+    assert_eq!(fixture.last_pack(), NEWER);
+
+    let engine = fixture.start_with(list).await;
+    assert_eq!(engine.active_pack().as_deref(), Some(NEWER));
+    let engine = fixture.start().await;
+    assert_eq!(engine.active_pack().as_deref(), Some("1-made-up-1"));
+}
+
+#[tokio::test]
+async fn a_pack_that_cannot_be_used_is_not_taken() {
+    let fixture = Fixture::new().await;
+    let list = fixture.install_listed(Some(BRIDGE)).await;
+    let engine = fixture.start_with(list.clone()).await;
+    let stays = || assert_eq!(engine.active_pack().as_deref(), Some("1-made-up-1"));
+
+    for id in ["3-made-up-1", "../packs/2-made-up-1", ""] {
+        engine.use_pack(Some(id), false).await;
+        stays();
+    }
+    let script = fixture.path("packs").join(NEWER).join("ani-cli");
+    fs::write(&script, "#!/bin/sh\n# changed\n").unwrap();
+    engine.use_pack(Some(NEWER), false).await;
+    stays();
+    fs::write(&script, NEWER_SCRIPT).unwrap();
+    engine.set_list(PackList {
+        revoked: vec![NEWER.into()],
+        ..list
+    });
+    engine.use_pack(Some(NEWER), false).await;
+    stays();
+    let row = fixture.database.active_pack().await.unwrap().unwrap();
+    assert_eq!(row.id, "1-made-up-1");
+}
+
+#[tokio::test]
+async fn a_withdrawn_pack_of_this_build_does_not_run() {
+    let fixture = Fixture::new().await;
+    let list = PackList {
+        revoked: vec![fixture.bundled.id.clone()],
+        ..fixture.install_listed(Some(BRIDGE)).await
+    };
+
+    let engine = fixture.start_with(list).await;
+    assert_eq!(code(engine.search("x", SUB).await), "engine.pack_revoked");
+    assert_eq!(engine.status().pack, None);
+    assert_eq!(fixture.source.started(), [""; 0]);
+
+    engine.use_pack(Some(NEWER), false).await;
+    engine.search("x", SUB).await.unwrap();
+    assert_eq!(fixture.last_pack(), NEWER);
+
+    engine.use_pack(None, false).await;
+    assert_eq!(code(engine.search("y", SUB).await), "engine.pack_revoked");
+    assert_eq!(engine.active_pack(), None);
+}
+
+#[tokio::test]
+async fn an_accepted_script_does_not_run_once_it_is_withdrawn() {
+    let fixture = Fixture::new().await;
+    let description = json!({
+        "id": "untested-1", "ani_cli_version": "2", "ani_cli_sha256": hash("other"),
+        "provider": "made-up", "origin": "untested", "installed_at": "2026-12-26T00:00:00Z"
+    });
+    let folder = fixture.path("packs/untested-1");
+    write_pack(&folder, "other", None, &description);
+    let engine = fixture.start().await;
+    // The engine reads what was accepted when it takes a pack, not only at the start.
+    let accepted = PackRow {
+        id: "untested-1".into(),
+        ani_cli_version: "2".into(),
+        ani_cli_sha256: hash("other"),
+        provider: "made-up".into(),
+        bridge_protocol: None,
+        bridge_sha256: None,
+        origin: "untested".into(),
+        fallback_only: true,
+        mode_scope: None,
+        installed_at: 0,
+    };
+    fixture.database.add_pack(&accepted).await.unwrap();
+    engine.use_pack(Some("untested-1"), false).await;
+    assert_eq!(engine.active_pack().as_deref(), Some("untested-1"));
+
+    let list = PackList {
+        revoked_scripts: vec![hash("other")],
+        ..PackList::default()
+    };
+    let engine = fixture.start_with(list).await;
+    assert_eq!(engine.active_pack().as_deref(), Some("1-made-up-1"));
+}
+
+// Trying a pack
+
+#[tokio::test]
+async fn a_pack_is_tried_beside_the_one_in_use() {
+    let fixture = Fixture::new().await;
+    let list = fixture.install_listed(Some(BRIDGE)).await;
+    let engine = fixture.start_with(list).await;
+    fixture.source.started();
+    let (reach, used) = (engine.reach(), engine.source_used());
+
+    let health = engine.test_pack(NEWER).await;
+
+    assert_eq!(health.verdict(), Verdict::Passed);
+    assert_eq!(health.mode, Some(EngineMode::Bridge));
+    assert_eq!(
+        fixture.source.started(),
+        [
+            "bridge selftest",
+            "bridge search another show sub",
+            "bridge episodes token-1 sub",
+            "bridge links token-1 1 sub"
+        ]
+    );
+    assert_eq!(fixture.last_pack(), NEWER);
+    let rows = fixture.database.health(9).await.unwrap();
+    assert_eq!(rows.len(), 3);
+    assert!(rows.iter().all(|row| row.pack_id == NEWER));
+    // Nothing the user has or sees is touched.
+    assert_eq!(engine.active_pack().as_deref(), Some("1-made-up-1"));
+    assert!(!reach.has_changed().unwrap() && !used.has_changed().unwrap());
+    let database = &fixture.database;
+    assert_eq!(
+        database.source_of(AnilistId(1), "made-up").await.unwrap(),
+        None
+    );
+    let row = database.active_pack().await.unwrap().unwrap();
+    assert_eq!(row.id, "1-made-up-1");
+}
+
+#[tokio::test]
+async fn a_failed_trial_says_nothing_about_the_pack_in_use() {
+    let fixture = Fixture::new().await;
+    let list = fixture.install_listed(Some(BRIDGE)).await;
+    let engine = fixture.start_with(list).await;
+    let banner = engine.banner();
+    fixture.site().episodes = "";
+
+    for expected in ["no_episodes", "http_status", "http_status"] {
+        let health = engine.test_pack(NEWER).await;
+        assert_eq!(health.verdict(), Verdict::Failed);
+        let StepOutcome::Failed(error) = &health.steps.last().unwrap().outcome else {
+            panic!("{health:?}");
+        };
+        assert_eq!(error.code(), format!("engine.{expected}"));
+        fixture.site().broken = Some("Request failed: HTTP 503 from https://example.invalid/a");
+    }
+
+    assert!(!*banner.borrow());
+}
+
+#[tokio::test]
+async fn a_bridge_that_does_not_fit_is_tried_again_in_fallback_mode() {
+    let fixture = Fixture::new().await;
+    let list = fixture.install_listed(Some(BRIDGE)).await;
+    let engine = fixture.start_with(list).await;
+    fixture.source.started();
+    fixture.site().fits_offline_only = true;
+
+    let health = engine.test_pack(NEWER).await;
+
+    assert_eq!(health.verdict(), Verdict::Passed);
+    assert_eq!(health.mode, Some(EngineMode::Fallback));
+    assert_eq!(
+        fixture.source.started(),
+        [
+            "bridge selftest",
+            "bridge search another show sub",
+            "fallback another show",
+            "fallback -S 1 another show",
+            "fallback -S 1 -e 1 another show"
+        ]
+    );
+    // The pack in use has a bridge that nobody has asked yet.
+    assert_eq!(engine.status().mode, Some(EngineMode::Bridge));
+}
+
+#[tokio::test]
+async fn a_pack_that_cannot_run_is_not_judged() {
+    let fixture = Fixture::new().await;
+    let list = fixture.install_listed(None).await;
+    let engine = fixture.start_with(list).await;
+    fs::write(fixture.path("packs").join(NEWER).join("ani-cli"), "").unwrap();
+    fixture.source.started();
+
+    let health = engine.test_pack(NEWER).await;
+
+    assert_eq!(health.verdict(), Verdict::Unclear);
+    assert_eq!(health.steps[0].operation, Operation::Selftest);
+    assert_eq!(fixture.source.started(), [""; 0]);
+}
+
+#[test]
+fn only_an_answer_of_the_source_speaks_against_a_pack() {
+    let detail = String::new;
+    let verdict = |operation, outcome| {
+        let took = Duration::ZERO;
+        let steps = vec![HealthStep {
+            operation,
+            outcome,
+            took,
+        }];
+        EngineHealth { mode: None, steps }.verdict()
+    };
+    for error in [
+        EngineError::ParseFailed { detail: detail() },
+        EngineError::UpstreamFailed { detail: detail() },
+        EngineError::HttpStatus {
+            status: "503".into(),
+            detail: detail(),
+        },
+        EngineError::NoValidSources,
+        EngineError::NoSources { mode: Mode::Sub },
+        EngineError::NoEpisodes,
+        EngineError::ResultShifted,
+    ] {
+        let failed = verdict(Operation::Search, StepOutcome::Failed(error.clone()));
+        assert_eq!(failed, Verdict::Failed, "{error:?}");
+    }
+    for error in [
+        EngineError::Network { detail: detail() },
+        EngineError::CloudflareBlocked { detail: detail() },
+        EngineError::Timeout {
+            after: Duration::ZERO,
+        },
+        EngineError::DependencyMissing {
+            program: "curl".into(),
+        },
+        EngineError::RuntimeMissing { detail: detail() },
+        EngineError::PackRevoked { pack: NEWER.into() },
+        EngineError::Cancelled,
+        EngineError::Internal { detail: detail() },
+    ] {
+        let failed = verdict(Operation::Search, StepOutcome::Failed(error.clone()));
+        assert_eq!(failed, Verdict::Unclear, "{error:?}");
+    }
+    assert_eq!(
+        verdict(Operation::Resolve, StepOutcome::Passed),
+        Verdict::Passed
+    );
+    assert_eq!(
+        verdict(Operation::Search, StepOutcome::Passed),
+        Verdict::Unclear
+    );
 }
 
 // Switching to fallback mode
@@ -1375,6 +1700,45 @@ async fn failures_are_logged_and_raise_the_banner() {
         fixture.health().await[1..],
         ["episodes bridge engine.http_status"; 3]
     );
+}
+
+#[tokio::test]
+async fn a_pack_that_has_just_passed_takes_the_banner_down() {
+    let fixture = Fixture::new().await;
+    let list = fixture.install_listed(Some(BRIDGE)).await;
+    let engine = fixture.start_with(list).await;
+    let banner = engine.banner();
+    let shows = engine.search("show", SUB).await.unwrap();
+    fixture.site().broken = Some("Request failed: HTTP 503 from https://example.invalid/a");
+    for show in [0, 1, 1] {
+        let address = &shows[show].source_ref;
+        engine.episodes(None, address, Mode::Sub).await.unwrap_err();
+    }
+
+    engine.use_pack(Some(NEWER), false).await;
+    assert!(*banner.borrow(), "nothing has shown that this one works");
+    engine.use_pack(Some(NEWER), true).await;
+    assert!(!*banner.borrow());
+}
+
+#[tokio::test]
+async fn whatever_the_source_says_shows_that_it_is_in_use() {
+    let fixture = Fixture::new().await;
+    let engine = fixture.start().await;
+    let mut used = engine.source_used();
+    let mut asked = async |query: &str| {
+        let result = engine.search(query, SUB).await;
+        let was_used = used.has_changed().unwrap();
+        used.mark_unchanged();
+        (code(result), was_used)
+    };
+
+    assert_eq!(asked("one").await, ("ok", true));
+    assert_eq!(asked("one").await, ("ok", false), "from the cache");
+    fixture.site().broken = Some("Request failed: HTTP 503 from https://example.invalid/a");
+    assert_eq!(asked("two").await, ("engine.http_status", true));
+    fixture.site().broken = Some("Connection error: could not fetch https://example.invalid/a");
+    assert_eq!(asked("three").await, ("engine.network", false));
 }
 
 #[tokio::test]

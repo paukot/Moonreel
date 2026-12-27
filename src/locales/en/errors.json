@@ -3,6 +3,10 @@
     "generic": { "title": "Engine problem", "body": "Something went wrong while looking for streams." },
     "no_pack": { "title": "Engine missing", "body": "The engine is missing." },
     "pack_invalid": { "title": "Engine damaged", "body": "The engine files were changed or damaged." },
+    "pack_revoked": {
+      "title": "Engine withdrawn",
+      "body": "This engine was withdrawn, and there is no other one yet."
+    },
     "runtime_missing": { "title": "Shell runtime needed", "body": "Moonreel needs a shell runtime to find streams." },
     "dependency_missing": { "title": "Program missing", "body": "A program the engine needs is missing: {{program}}." },
     "cloudflare_blocked": { "title": "Request blocked", "body": "The site's protection blocked the request." },

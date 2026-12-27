@@ -12,6 +12,9 @@ pub enum EngineError {
     NoPack,
     #[error("pack {pack}: {reason}")]
     PackInvalid { pack: String, reason: String },
+    /// The project has withdrawn it, and no other pack is there to run.
+    #[error("pack {pack} was withdrawn")]
+    PackRevoked { pack: String },
     #[error("there is no shell to run the engine in: {detail}")]
     RuntimeMissing { detail: String },
     #[error("{program} is missing")]
@@ -65,6 +68,7 @@ impl EngineError {
         match self {
             Self::NoPack => "engine.no_pack",
             Self::PackInvalid { .. } => "engine.pack_invalid",
+            Self::PackRevoked { .. } => "engine.pack_revoked",
             Self::RuntimeMissing { .. } => "engine.runtime_missing",
             Self::DependencyMissing { .. } => "engine.dependency_missing",
             Self::CloudflareBlocked { .. } => "engine.cloudflare_blocked",
@@ -104,7 +108,9 @@ impl From<EngineError> for CommandError {
         let mut command_error = Self::new(error.code()).with_detail(error.to_string());
         command_error.retryable = error.is_retryable();
         match error {
-            EngineError::PackInvalid { pack, .. } => command_error.with_param("pack", pack),
+            EngineError::PackInvalid { pack, .. } | EngineError::PackRevoked { pack } => {
+                command_error.with_param("pack", pack)
+            }
             EngineError::DependencyMissing { program } => {
                 command_error.with_param("program", program)
             }

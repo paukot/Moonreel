@@ -5,74 +5,46 @@
 //!
 //! IT CONTACTS THE SOURCE. Run by hand only: never by CI, a test, a script or an agent.
 //!
-//! Without a folder it runs the pack of this build (`npm run engine:fetch`). A folder given
-//! to it is run on the word of its own pack.json, so only give it one you made.
+//! Without a folder it runs the pack of this build (`npm run engine:fetch`). The folder can
+//! be one made like it, or that of a signed pack the app has installed. It is run on the word
+//! of its own pack.json, so only give it one whose origin you know.
 
 #![allow(clippy::print_stdout)] // The table is what the program is for.
 
 use std::collections::{BTreeMap, HashMap};
 use std::error::Error;
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use moonreel_common::ids::{AnilistId, Mode, SourceShow};
-use moonreel_common::time::unix_now;
 use moonreel_engine::bundled::PackFolders;
 use moonreel_engine::env::EngineEnv;
-use moonreel_engine::pack::{Bundled, Pack};
 use moonreel_engine::runner::ProcessRunner;
 use moonreel_engine::service::{EngineParts, EngineService};
 use moonreel_engine::{Engine, EngineError, EngineMode, Operation, SearchOpts, Shows, StepOutcome};
-use moonreel_storage::{Database, PackRow};
+use moonreel_storage::Database;
 use moonreel_tools::discovery::Discovery;
 use moonreel_tools::process::Processes;
 
-/// The pack to check: its list, and the folder that holds the pack's folder.
-async fn pack(argument: Option<OsString>) -> Result<(Bundled, PathBuf), Box<dyn Error>> {
-    let built = Bundled::read()?;
-    let Some(folder) = argument.map(PathBuf::from) else {
-        let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engine/bundled");
-        return Ok((built, resources));
-    };
-    let folder = std::path::absolute(folder)?;
-    let info = Pack::load(folder.clone()).await?.info;
-    let parent = folder.parent().filter(|_| folder.ends_with(&info.id));
-    let list = Bundled::describing(&info, built.selftest_title);
-    let (Some(parent), Some(list)) = (parent, list) else {
-        return Err("not the folder of a pack with a bridge, named after its id".into());
-    };
-    Ok((list, parent.to_owned()))
-}
+use crate::pack::{Chosen, choose};
+
+mod pack;
 
 /// An engine with an empty database of its own, so that nothing is answered from earlier.
 async fn engine(
     work: &Path,
-    bundled: &Bundled,
-    resources: &Path,
+    pack: &Chosen,
     mode: EngineMode,
 ) -> Result<EngineService, Box<dyn Error>> {
     let database = Database::open(&work.join("canary.db")).await?;
-    // The mark a bridge mismatch leaves is how a pack is run in fallback mode.
-    if mode == EngineMode::Fallback {
-        database
-            .activate_pack(&PackRow {
-                id: bundled.id.clone(),
-                ani_cli_version: bundled.ani_cli_version.clone(),
-                ani_cli_sha256: bundled.ani_cli.sha256.clone(),
-                provider: bundled.provider.clone(),
-                bridge_protocol: Some(bundled.bridge.protocol),
-                bridge_sha256: Some(bundled.bridge.sha256.clone()),
-                origin: "bundled".into(),
-                fallback_only: true,
-                mode_scope: None,
-                installed_at: unix_now(),
-            })
-            .await?;
-    }
+    let packs = work.join("packs");
+    pack.install(&packs)?;
+    let row = pack.row(mode == EngineMode::Fallback);
+    database.activate_pack(&row).await?;
     let inherited: BTreeMap<String, OsString> = std::env::vars_os()
         .filter_map(|(name, value)| Some((name.into_string().ok()?, value)))
         .collect();
@@ -89,19 +61,25 @@ async fn engine(
         work.join("scratch"),
         HashMap::new(),
     );
-    Ok(EngineService::start(EngineParts {
+    let engine = EngineService::start(EngineParts {
         runner: Arc::new(ProcessRunner::default()),
         database,
         discovery: Arc::new(discovery),
         env,
         folders: PackFolders {
-            resources: resources.to_owned(),
-            installed: work.join("packs"),
+            resources: pack.resources.clone(),
+            installed: packs,
         },
-        bundled: bundled.clone(),
+        bundled: pack.bundled.clone(),
+        listed: pack.listed.clone(),
         shows: Arc::new(NoCatalog),
     })
-    .await)
+    .await;
+    // The engine takes the bundled pack where another one cannot be used.
+    if engine.active_pack().as_ref() != Some(&pack.info.id) {
+        return Err(format!("the engine did not take {}", pack.info.id).into());
+    }
+    Ok(engine)
 }
 
 /// The canary asks nobody but the source.
@@ -196,17 +174,21 @@ async fn check(engine: &EngineService, title: &str, mode: EngineMode) -> bool {
 
 #[tokio::main]
 async fn main() -> Result<ExitCode, Box<dyn Error>> {
-    let (bundled, resources) = pack(std::env::args_os().nth(1)).await?;
-    println!("pack {}\n", bundled.id);
+    let pack = choose(std::env::args_os().nth(1)).await?;
+    println!("pack {}\n", pack.info.id);
     println!(
         "{:<9} {:<13} {:<28} {:>8}",
         "mode", "step", "outcome", "took"
     );
     let mut passed = true;
     for mode in [EngineMode::Bridge, EngineMode::Fallback] {
+        if mode == EngineMode::Bridge && pack.info.bridge_sha256.is_none() {
+            println!("bridge    this pack has none");
+            continue;
+        }
         let work = tempfile::TempDir::new()?;
-        let engine = engine(work.path(), &bundled, &resources, mode).await?;
-        passed &= check(&engine, &bundled.selftest_title, mode).await;
+        let engine = engine(work.path(), &pack, mode).await?;
+        passed &= check(&engine, &pack.bundled.selftest_title, mode).await;
     }
     Ok(if passed {
         ExitCode::SUCCESS

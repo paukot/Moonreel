@@ -15,6 +15,7 @@ fn all() -> Vec<EngineError> {
             pack: "1".into(),
             reason: detail(),
         },
+        EngineError::PackRevoked { pack: "1".into() },
         EngineError::RuntimeMissing { detail: detail() },
         EngineError::DependencyMissing {
             program: "curl".into(),

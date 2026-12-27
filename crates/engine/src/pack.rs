@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use moonreel_common::pack::{BRIDGE, DESCRIPTION, SCRIPT};
-pub use moonreel_common::pack::{ModeScope, PackInfo, PackOrigin};
+pub use moonreel_common::pack::{ListedPack, ModeScope, PackInfo, PackList, PackOrigin, Verdict};
 use serde::Deserialize;
 
 use crate::error::EngineError;
@@ -14,19 +14,11 @@ use crate::error::EngineError;
 /// The file the build fetches the bundled pack by.
 const BUNDLED: &str = include_str!("../../../engine/manifest/bundled.json");
 
-/// The checksums a pack that is not untested has to have: from the build-time list or from
-/// the signed manifest.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TrustedPack {
-    pub id: String,
-    pub ani_cli_sha256: String,
-    pub bridge_sha256: Option<String>,
-}
-
 /// What may run. A pack's own `pack.json` never decides that, whatever origin it claims.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Trust {
-    pub packs: Vec<TrustedPack>,
+    /// From the build-time list and from the signed one.
+    pub packs: Vec<ListedPack>,
     /// The SHA-256 of each script the user accepted through the escape hatch
     /// (docs/12-updates.md, The escape hatch).
     pub accepted: Vec<String>,
@@ -42,6 +34,8 @@ pub struct Bundled {
     pub mode_scope: ModeScope,
     pub ani_cli: BundledScript,
     pub bridge: BundledBridge,
+    /// As the signed list writes it. Which pack is newer is decided by it.
+    pub released_at: String,
     pub min_app_version: String,
     pub selftest_title: String,
 }
@@ -80,17 +74,19 @@ impl Bundled {
                 protocol: info.bridge_protocol?,
                 sha256: info.bridge_sha256.clone()?,
             },
+            released_at: info.installed_at.clone(),
             min_app_version: info.min_app_version.clone()?,
             selftest_title,
         };
         list.is_described_by(info).then_some(list)
     }
 
-    pub fn trusted(&self) -> TrustedPack {
-        TrustedPack {
+    pub fn trusted(&self) -> ListedPack {
+        ListedPack {
             id: self.id.clone(),
             ani_cli_sha256: self.ani_cli.sha256.clone(),
             bridge_sha256: Some(self.bridge.sha256.clone()),
+            selftest_title: self.selftest_title.clone(),
         }
     }
 
