@@ -246,12 +246,12 @@
     "table": "Where Moonreel goes online",
     "source": {
       "host": "The source site and its video hosts",
-      "when": "Search, episode lists and playing, by the engine and your player",
-      "learns": "What you search for and watch"
+      "when": "Search, episode lists, playing and downloads. Also tests of an engine version: when you start one, take a new version or check for updates, and behind your own use of the source when a new version is waiting",
+      "learns": "What you search for, watch and download. A test always asks for the same well-known show"
     },
     "anilist": {
-      "when": "Home, show pages, matching, shows in your library that have no details yet, and Retry while offline",
-      "learns": "The titles and IDs looked up"
+      "when": "Home, show pages, matching, shows in your library that have no details yet, Retry while offline, and your list once you connect it",
+      "learns": "The titles and IDs looked up, and once connected, changes to your list"
     },
     "images": {
       "when": "Posters and banners, which are then kept",
