@@ -142,7 +142,8 @@ Only one session exists at a time. Starting a new one stops the current one firs
 keeps its ID; only another `player_play` starts a new one. It also keeps its back end, volume,
 speed and quality preference. Volume is stored when it ends, speed only with
 `playback.remember_speed`; a value beyond what the setting allows, set in the player's own
-window, is stored as the nearest one.
+window, is stored as the nearest one. Neither is stored over a setting that was changed while
+the session ran.
 
 Once an episode is left, what the player still says about its file is ignored, the Next key
 included, until the next file is loaded. What it says about itself (closed, volume, speed) counts.

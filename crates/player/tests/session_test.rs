@@ -494,6 +494,26 @@ async fn a_volume_or_speed_set_in_the_settings_during_play_is_left_alone() {
     assert!(!wrote("volume") && !wrote("speed"), "{written:?}");
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_setting_changed_during_play_stays_also_where_the_player_was_changed_too() {
+    let stage = Stage::new();
+    stage.settings().remember_speed = true;
+    stage.play(request("1")).await;
+    stage.event(PortEvent::Volume(50)).await;
+    stage.event(PortEvent::Speed(1.5)).await;
+    {
+        let mut settings = stage.settings();
+        settings.volume = 80;
+        settings.speed = 1.25;
+    }
+    stage.written();
+
+    stage.command(PlayerCommand::Stop).await;
+    let written = stage.written();
+    let wrote = |what: &str| written.iter().any(|line| line.starts_with(what));
+    assert!(!wrote("volume") && !wrote("speed"), "{written:?}");
+}
+
 // Watched
 
 #[tokio::test(start_paused = true)]

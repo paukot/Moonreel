@@ -1838,10 +1838,14 @@ impl Stage {
         // A player may go further in its own window than the settings do.
         let (volume, speed) = (session.volume.min(LOUDEST), in_range(session.speed));
         let (began_volume, began_speed) = session.began_with;
-        if volume != began_volume.min(LOUDEST) && volume != settings.volume {
+        // A setting changed while the session ran is the later word, and stays.
+        if settings.volume == began_volume && volume != began_volume.min(LOUDEST) {
             store.remember_volume(volume).await;
         }
-        if settings.remember_speed && speed != in_range(began_speed) && speed != settings.speed {
+        if settings.remember_speed
+            && settings.speed == began_speed
+            && speed != in_range(began_speed)
+        {
             store.remember_speed(speed).await;
         }
 
