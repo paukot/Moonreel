@@ -5,6 +5,7 @@ import { emit } from '@tauri-apps/api/event';
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import type { BackendInfo } from '../bindings/BackendInfo';
 import type { Bootstrap } from '../bindings/Bootstrap';
+import type { DownloadEstimate } from '../bindings/DownloadEstimate';
 import type { DownloadList } from '../bindings/DownloadList';
 import type { Page } from '../bindings/Page';
 import type { ResultGuess } from '../bindings/ResultGuess';
@@ -18,7 +19,7 @@ import { libraryMock } from './library';
 import { backendsFixture, playerMock, type PlayerScene } from './player';
 import poster from './poster.svg';
 import { resetPage, settingsFixture } from './settings';
-import { setupMock, type SetupScene } from './setup';
+import { missingDownloadTool, setupMock, type SetupScene } from './setup';
 
 /** The commands of the window that src/api/window.ts uses. */
 type WindowCommand = `plugin:window|${'is_fullscreen' | 'set_fullscreen'}`;
@@ -40,6 +41,7 @@ export function installMocks(
   let settings = settingsFixture;
   let fullscreen = false;
   const engine = engineMock(engineScene, () => settings);
+  const queue = downloadsMock();
   const setup = setupMock(
     setupScene,
     () => settings,
@@ -82,10 +84,15 @@ export function installMocks(
         ? Promise.reject({ code: 'engine.no_episodes', retryable: false })
         : episodesFixture,
     ...engine.answers,
-    ...downloadsMock(),
+    ...queue,
     ...libraryMock(() => settings),
     ...playerMock(player),
     ...setup.commands,
+    // What is missing is told by the tools as they are. A scenario of the queue names its own.
+    downloads_estimate: (args: Record<string, unknown>): DownloadEstimate => ({
+      ...queue.downloads_estimate(args),
+      tools_missing: missingDownloadTool(setup.commands.setup_status()),
+    }),
     // A player is what the tools found of it, and a command of the user's own is one more. As the
     // host picks it, a play uses the default one, and else the first that Moonreel plays with itself.
     player_list_backends: (): BackendInfo[] => {

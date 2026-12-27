@@ -15,17 +15,8 @@ use serde_json::json;
 use tauri::async_runtime::block_on;
 
 use super::{SetupRecord, accept_notice, clear_path, finish, record, remove, use_path};
-use crate::engine::engine_test::Host;
+use crate::engine::engine_test::{Host, program};
 use crate::state::AppState;
-
-fn program(path: PathBuf, answer: &str) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt;
-
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(&path, format!("#!/bin/sh\necho {answer}\n")).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    path
-}
 
 fn status(state: &AppState, id: SetupTool) -> ToolStatus {
     let status = block_on(state.setup().unwrap().status(false));

@@ -97,6 +97,16 @@ export interface SetupScene {
   installing?: SetupProgress[];
 }
 
+/** As `downloads_estimate` says it: a command only where there is no ffmpeg at all. */
+export function missingDownloadTool({ tools, command }: SetupStatus): CommandError | null {
+  const ffmpeg = tools.find((tool) => tool.id === 'ffmpeg');
+  if (!ffmpeg || ffmpeg.place === 'found') return null;
+  const params: Record<string, string> = { tool: 'ffmpeg' };
+  if (ffmpeg.place === 'too_old') Object.assign(params, { reason: 'too_old', needed: ffmpeg.minimum ?? '' });
+  else if (command) Object.assign(params, command);
+  return { code: 'downloads.tool_missing', params, retryable: false };
+}
+
 /** The tools of the host, which remember what was done as the host does. */
 export function setupMock(
   scene: SetupScene,

@@ -61,6 +61,7 @@
     "tool_missing": {
       "title": "Tool needed",
       "body": "{{tool}} is needed for downloads.",
+      "body_too_old": "{{tool}} is too old for downloads; {{needed}} or newer is needed.",
       "action": "Install download tools"
     },
     "disk_full": {

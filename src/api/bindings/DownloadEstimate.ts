@@ -6,7 +6,8 @@ import type { CommandError } from "./CommandError";
  */
 export type DownloadEstimate = { 
 /**
- * `downloads.tool_missing`, with the command that installs it where there is one.
+ * `downloads.tool_missing`: with the command that installs it where there is none and the
+ * system has one, or as too old.
  */
 tools_missing: CommandError | null, needed_bytes: number, 
 /**

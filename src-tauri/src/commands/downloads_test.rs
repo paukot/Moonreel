@@ -7,6 +7,8 @@ use moonreel_storage::settings::SubtitleHandling;
 use tauri::async_runtime::block_on;
 
 use crate::engine::engine_test::Host;
+#[cfg(unix)]
+use crate::engine::engine_test::program;
 
 /// The queue is never told to begin here, so that no program is started.
 #[test]
@@ -53,5 +55,32 @@ fn an_estimate_names_the_tool_without_which_nothing_works() {
     assert!(found["free_bytes"].is_u64(), "{found}");
     assert_eq!(found["tools_missing"]["code"], "downloads.tool_missing");
     assert_eq!(found["tools_missing"]["params"]["tool"], "ffmpeg");
+    // There is none at all, so the command of this system would bring one.
+    let has_command = block_on(moonreel_tools::distro::install_command()).is_some();
+    assert_eq!(
+        found["tools_missing"]["params"]["command"].is_string(),
+        has_command
+    );
+    block_on(state.close());
+}
+
+/// The package that is there is the newest the system has, so its command changes nothing.
+#[cfg(unix)]
+#[test]
+fn an_estimate_gives_no_command_for_an_ffmpeg_that_is_too_old() {
+    let host = Host::new();
+    program(host.path("bin/ffmpeg"), "ffmpeg version 4.4.2");
+    program(host.path("bin/ffprobe"), "ffprobe version 4.4.2");
+    let state = host.start_with_services();
+
+    let (downloads, discovery) = (state.downloads().unwrap(), state.discovery().unwrap());
+    let found = block_on(crate::downloads::estimate(downloads, discovery, &[]));
+    let found = serde_json::to_value(found).unwrap();
+
+    assert_eq!(found["tools_missing"]["code"], "downloads.tool_missing");
+    assert_eq!(
+        found["tools_missing"]["params"],
+        serde_json::json!({ "tool": "ffmpeg", "reason": "too_old", "needed": "5.0.0" })
+    );
     block_on(state.close());
 }

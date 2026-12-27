@@ -7,6 +7,7 @@ import { installMocks, type Answers } from '../../api/mocks';
 import { downloadedFileFixture, downloadFixture, downloadsMock } from '../../api/mocks/downloads';
 import { scenario } from '../../api/mocks/scenarios';
 import { settingsFixture } from '../../api/mocks/settings';
+import type { SetupScene } from '../../api/mocks/setup';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 import { useDownloadDialog } from './dialogStore';
@@ -19,8 +20,8 @@ afterEach(() => {
 const NAME = 'Download · The Lantern Keeper';
 
 /** The show page's own button, with what the mocks are to answer. */
-async function openDialog(answers: Answers) {
-  installMocks(answers);
+async function openDialog(answers: Answers, setup?: SetupScene) {
+  installMocks(answers, {}, true, {}, setup);
   const user = userEvent.setup();
   openApp('/show/1');
   const button = await screen.findByRole('button', { name: 'Download' });
@@ -235,4 +236,21 @@ it.each(['downloads_files', 'downloads_list'] as const)('says that %s failed, an
   await open.user.click(retry);
 
   await enabled(await confirm(open.dialog, 'Download 3'));
+});
+
+it('says that the ffmpeg there is too old, and gives no command for it', async () => {
+  const { answers, setup } = scenario(['tools-old']);
+  const open = await openDialog(answers, setup);
+
+  expect(await open.within.findByText('ffmpeg is too old for downloads; 5.0.0 or newer is needed.')).toBeTruthy();
+  expect(open.within.queryByText(/pacman/)).toBeNull();
+  expect(open.within.getByRole('button', { name: 'Install download tools' })).toBeTruthy();
+});
+
+it('gives the command where there is no ffmpeg at all', async () => {
+  const { answers, setup } = scenario(['tools-missing']);
+  const open = await openDialog(answers, setup);
+
+  expect(await open.within.findByText('ffmpeg is needed for downloads.')).toBeTruthy();
+  expect(open.within.getByText('sudo pacman -S --needed mpv yt-dlp ffmpeg')).toBeTruthy();
 });

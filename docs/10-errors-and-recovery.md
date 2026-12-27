@@ -98,7 +98,7 @@ the app itself stopped, such as a search replaced by a newer one.
 
 | Code | Params | Message | Auto-retry | Action |
 |---|---|---|---|---|
-| `downloads.tool_missing` | `tool`; from `downloads_estimate` also `command` and `family`, where known | {tool} is needed for downloads. | no | [Install download tools] |
+| `downloads.tool_missing` | `tool`; from `downloads_estimate` also `command` and `family` where there is no copy at all and the command is known, or `reason` (`too_old`) and `needed` | {tool} is needed for downloads. With `too_old`: {tool} is too old for downloads; {needed} or newer is needed. | no | [Install download tools] |
 | `downloads.disk_full` | `free`, `needed` (bytes; missing when a tool ran into it) | There is not enough free space. Downloads are paused. | no | [Open settings], [Resume] |
 | `downloads.file_exists` | `path` | A file with this name already exists. | no | [Add to library], [Replace] |
 | `downloads.duplicate` | | Already downloaded or in the queue. | no | None |
