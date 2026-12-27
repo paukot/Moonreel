@@ -230,11 +230,11 @@ leads to Home.
 
 ## Browse
 
-The two lists of Home as whole grids, one at a time: `/browse?list=season`, which is also what
-`/browse` shows, and `?list=trending`. A switch at the top changes between them; the choice is in
-the address, so Back from a show finds the list that was open. Both show what is cached: 50 shows
-of the season, 20 that are trending. Cards, menus and states are those of the
-[rails of Home](#home).
+The two lists of Home as whole grids, one at a time: the season at `/browse`, and what is trending at
+`/browse?list=trending`. Each has one address, so that Back always changes something. A
+switch at the top changes between them; the choice is in the address, so Back from a show finds the
+list that was open. Both show what is cached: 50 shows of the season, 20 that are trending.
+Cards, menus and states are those of the [rails of Home](#home).
 
 ## Search
 

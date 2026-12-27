@@ -18,7 +18,8 @@ export function BrowseScreen() {
   const [params, setParams] = useSearchParams();
   const facts = useListFacts();
   const { data, failed, asking, retrying, retry } = useListings();
-  // In the address, so that Back from a show finds the list that was open.
+  // In the address, so that Back from a show finds the list that was open. The season has none of
+  // its own: a second address of one screen would make Back seem dead.
   const list = params.get('list') === 'trending' ? 'trending' : 'season';
   const shows = data?.[list].shows ?? [];
 
@@ -34,7 +35,7 @@ export function BrowseScreen() {
           { value: 'trending', label: t('trending') },
         ]}
         value={list}
-        onChange={(next) => setParams({ list: next }, { replace: true })}
+        onChange={(next) => setParams(next === 'season' ? {} : { list: next }, { replace: true })}
       >
         <div className="pt-2">
           {shows.length > 0 ? (

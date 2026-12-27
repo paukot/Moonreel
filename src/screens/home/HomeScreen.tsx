@@ -128,7 +128,7 @@ export function HomeScreen() {
         <Rail
           id="season"
           title={t('season')}
-          to="/browse?list=season"
+          to="/browse"
           items={onDay}
           keyOf={byId}
           empty={day === 'all' ? undefined : t('nothing_airs', { day: weekday(Number(day), 'long', i18n.language) })}

@@ -197,3 +197,19 @@ it('adds nothing to the history for the screen it already is on', async () => {
   await act(() => router.navigate(-1));
   expect(router.state.location.pathname).toBe('/search');
 });
+
+it('adds nothing to the history on the season list either, by the keys or by the bar', async () => {
+  const user = userEvent.setup();
+  const router = await openOver('/', 'Home');
+  await user.click(await screen.findByRole('link', { name: 'Airing this season' }));
+  await screen.findByRole('heading', { level: 1, name: 'Browse' });
+  // There and back again, which leaves the address as it was.
+  await user.click(screen.getByRole('tab', { name: 'Trending now' }));
+  await user.click(screen.getByRole('tab', { name: 'Airing this season' }));
+
+  await user.keyboard('{Control>}2{/Control}');
+  await user.click(screen.getByRole('link', { name: 'Browse' }));
+
+  await act(() => router.navigate(-1));
+  expect(router.state.location.pathname).toBe('/');
+});
