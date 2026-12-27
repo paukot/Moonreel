@@ -26,7 +26,7 @@ live in the translation files ([14](14-i18n-and-accessibility.md)).
 |---|---|
 | `/setup` | [First-run setup](#first-run-setup) |
 | `/` | [Home](#home) |
-| `/browse?list=` | [Browse](#browse) |
+| `/browse?list=&day=` | [Browse](#browse) |
 | `/search?q=` | [Search](#search) |
 | `/show/:anilistId` | [Show page](#show-page) |
 | `/show/local/:localId` | Show page for an unmatched result |
@@ -231,11 +231,26 @@ leads to Home.
 
 ## Browse
 
-The two lists of Home as whole grids, one at a time: the season at `/browse`, and what is trending at
-`/browse?list=trending`. Each has one address, so that Back always changes something. A
-switch at the top changes between them; the choice is in the address, so Back from a show finds the
-list that was open. Both show what is cached: 50 shows of the season, 20 that are trending.
-Cards, menus and states are those of the [rails of Home](#home).
+```
+  Browse
+  Airing this season   Trending now
+  ──────────────────
+  [All] Mon Tue Wed Thu Fri Sat Sun
+  ┌────────┐   ┌────────┐   ┌────────┐   ┌────────┐   ┌────────┐
+  …
+  These lists hold only the most popular shows. Use the search for any other.
+```
+
+- The two lists of Home as whole grids, one at a time: the season at `/browse`, and what is trending
+  at `/browse?list=trending`. Tabs at the top change between them.
+- The season has the day filter of Home, for itself: `/browse?day=5` is what airs on Friday, numbered
+  from Sunday as 0. A day on which nothing airs says so. An unknown day shows the whole season.
+- What is chosen is in the address, so Back from a show finds the list as it was left. The whole
+  season has no choice in its address, so that no screen has two and Back always changes something.
+- Both show what is cached: the 50 most popular shows of the season, 20 that are trending. The line
+  below the grid says that this is not everything there is.
+- Cards, menus and states are those of the [rails of Home](#home).
+- A choice of season and year, should there be one, belongs beside the days.
 
 ## Search
 

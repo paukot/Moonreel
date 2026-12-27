@@ -2,26 +2,57 @@
 // The two lists of Home as whole grids (docs/02, Browse): where the titles of their rails lead.
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
-import { PosterCardSkeleton } from '../../components/PosterCard';
+import { PosterGridSkeleton } from '../../components/PosterCard';
 import { CARD } from '../../components/card';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Tabs } from '../../components/ui/Tabs';
 import { VirtualRows } from '../../components/VirtualRows';
 import { Waiting } from '../../components/Waiting';
 import { ShowItem } from '../../features/home/cards';
+import { DayFilter } from '../../features/home/DayFilter';
+import { airingOn, ALL_DAYS, DAYS, weekday } from '../../features/home/days';
 import { useListFacts } from '../../features/home/facts';
 import { useListings } from '../../features/home/home';
 import { ListingsFailed } from '../../features/home/ListingsFailed';
 
 export function BrowseScreen() {
-  const { t } = useTranslation(['home', 'nav']);
+  const { t, i18n } = useTranslation(['home', 'nav']);
   const [params, setParams] = useSearchParams();
   const facts = useListFacts();
   const { data, failed, asking, retrying, retry } = useListings();
-  // In the address, so that Back from a show finds the list that was open. The season has none of
-  // its own: a second address of one screen would make Back seem dead.
+  // In the address, so that Back from a show finds the list that was open. What is shown without
+  // a choice has none of its own: a second address of one screen would make Back seem dead.
   const list = params.get('list') === 'trending' ? 'trending' : 'season';
-  const shows = data?.[list].shows ?? [];
+  const asked = params.get('day') ?? ALL_DAYS;
+  const day = list === 'season' && DAYS.includes(asked) ? asked : ALL_DAYS;
+  const all = data?.[list].shows ?? [];
+  const shows = airingOn(all, day);
+  const choose = (choice: Record<string, string>) => setParams(choice, { replace: true });
+
+  const grid =
+    shows.length > 0 ? (
+      <VirtualRows
+        // Each list is measured and scrolled for itself.
+        key={`${list} ${day}`}
+        label={t(list)}
+        items={shows}
+        keyOf={(info) => String(info.anilist_id)}
+        rowHeight={CARD.height}
+        gap={CARD.gap}
+        cardWidth={CARD.width}
+      >
+        {(info) => <ShowItem id={info.anilist_id} info={info} facts={facts[list](info)} />}
+      </VirtualRows>
+    ) : all.length > 0 ? (
+      <p className="text-text-secondary">{t('nothing_airs', { day: weekday(day, 'long', i18n.language) })}</p>
+    ) : (
+      asking &&
+      !failed && (
+        <Waiting on="anilist">
+          <PosterGridSkeleton />
+        </Waiting>
+      )
+    );
 
   return (
     <div className="flex flex-col gap-4">
@@ -29,40 +60,22 @@ export function BrowseScreen() {
       {failed && <ListingsFailed error={failed} busy={retrying} onRetry={retry} />}
       <Tabs
         label={t('list')}
-        variant="segment"
         tabs={[
           { value: 'season', label: t('season') },
           { value: 'trending', label: t('trending') },
         ]}
         value={list}
-        onChange={(next) => setParams(next === 'season' ? {} : { list: next }, { replace: true })}
+        onChange={(next) => choose(next === 'season' ? {} : { list: next })}
       >
-        <div className="pt-2">
-          {shows.length > 0 ? (
-            <VirtualRows
-              // Each list is measured and scrolled for itself.
-              key={list}
-              label={t(list)}
-              items={shows}
-              keyOf={(info) => String(info.anilist_id)}
-              rowHeight={CARD.height}
-              gap={CARD.gap}
-              cardWidth={CARD.width}
-            >
-              {(info) => <ShowItem id={info.anilist_id} info={info} facts={facts[list](info)} />}
-            </VirtualRows>
+        <div className="flex flex-col gap-6 pt-2">
+          {list === 'season' && (all.length > 0 || (asking && !failed)) ? (
+            <DayFilter day={day} onChange={(next) => choose(next === ALL_DAYS ? {} : { day: next })}>
+              {grid}
+            </DayFilter>
           ) : (
-            asking &&
-            !failed && (
-              <Waiting on="anilist">
-                <div className="flex flex-wrap gap-4">
-                  {Array.from({ length: 5 }, (_, at) => (
-                    <PosterCardSkeleton key={at} />
-                  ))}
-                </div>
-              </Waiting>
-            )
+            grid
           )}
+          {all.length > 0 && <p className="text-text-secondary">{t('not_all')}</p>}
         </div>
       </Tabs>
     </div>

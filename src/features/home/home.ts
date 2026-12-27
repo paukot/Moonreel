@@ -8,6 +8,7 @@ import { commands } from '../../api/commands';
 import { useHeldError } from '../../components/useHeldError';
 import { useCatalogRefresh } from '../catalog/useCatalogRefresh';
 import { LOOK_AGAIN_MS } from '../time';
+import { ALL_DAYS } from './days';
 
 const homeLocalQuery = queryOptions({
   queryKey: ['catalog_home', 'local'],
@@ -77,5 +78,5 @@ export function useListings() {
   };
 }
 
-/** The day the season rail is filtered by, a `Date.getDay` number as text, or `all`. */
-export const useHomeStore = create<{ day: string }>(() => ({ day: 'all' }));
+/** The day the season rail is filtered by. */
+export const useHomeStore = create<{ day: string }>(() => ({ day: ALL_DAYS }));
