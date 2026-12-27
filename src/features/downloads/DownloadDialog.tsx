@@ -145,7 +145,7 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
   });
   const room = estimate.data;
   const missing = room?.tools_missing;
-  const short = room?.fits === false && items.length > 0;
+  const short = !estimate.isPlaceholderData && room?.fits === false && items.length > 0;
   // Without an estimate the host still looks before it starts a job.
   const waiting = !estimate.isError && (room === undefined || estimate.isPlaceholderData);
   const blocked = !counted || items.length === 0 || waiting || short || Boolean(missing);

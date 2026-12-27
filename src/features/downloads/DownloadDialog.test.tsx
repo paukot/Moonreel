@@ -167,3 +167,19 @@ it('opens on one episode from its row and on the ticked ones from the select mod
   expect(await within(dialog).findByRole('radio', { name: 'Selected (1)' })).toHaveProperty('ariaChecked', 'true');
   await within(dialog).findByRole('button', { name: 'Download 1' });
 });
+
+it('gives no verdict on an earlier choice while the next one is counted', async () => {
+  const full = { needed_bytes: 1_800_000_000, free_bytes: 400_000_000, fits: false, tools_missing: null };
+  const estimate = vi
+    .fn()
+    .mockReturnValueOnce(full)
+    .mockReturnValue(new Promise(() => {}));
+  const open = await openDialog({ ...downloadsMock([], { files: [] }), downloads_estimate: estimate });
+  await open.within.findByText(/^Not enough space/);
+
+  await open.user.click(open.within.getByRole('radio', { name: /^Episode / }));
+  await waitFor(() => expect(estimate).toHaveBeenCalledTimes(2));
+
+  expect(open.within.queryByText(/^Not enough space/)).toBeNull();
+  expect(open.within.getByRole('button', { name: 'Download 1' })).toHaveProperty('disabled', true);
+});
