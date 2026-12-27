@@ -1777,6 +1777,29 @@ async fn a_short_file_that_was_kept_makes_room_for_a_new_one_at_the_end() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn subtitles_of_an_earlier_run_are_not_reported_as_missing() {
+    for (subtitles, expected) in [
+        (FileSubtitles::Embedded, None),
+        (FileSubtitles::Sidecar, Some(SubtitleWarning::KeptBeside)),
+        (FileSubtitles::None, Some(SubtitleWarning::FetchFailed)),
+    ] {
+        let mut stage = Stage::with_episodes(1).await;
+        let run = stage.next_run().await;
+        (run.tell)(News::Subtitles(Some(SubtitleWarning::FetchFailed)));
+        run.start(Tool::YtDlp);
+        run.end(DONE);
+        let ending = stage.next_finish().await;
+        let placing = Placing {
+            subtitles,
+            ..ending.put().await
+        };
+        ending.end(Outcome::Placed(placing));
+        stage.settle().await;
+        assert_eq!(stage.job(1).await.status.subtitle_warning, expected);
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_replacement_that_was_cut_off_still_takes_the_place_of_the_short_file() {
     let stage = Stage::with(Vec::new());
     let old = stage.put_file("elsewhere/short.mp4");

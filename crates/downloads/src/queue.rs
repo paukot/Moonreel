@@ -985,10 +985,11 @@ impl Queue {
         if adopted {
             row.quality_actual = None;
             row.subtitle_warning = None;
-        } else if row.subtitles == SubtitleHandling::Embed
-            && placing.subtitles == FileSubtitles::Sidecar
-        {
-            row.subtitle_warning = Some(SubtitleWarning::KeptBeside);
+        } else if placing.subtitles != FileSubtitles::None {
+            // They may be those of an earlier run, when the last one could not fetch them.
+            let is_beside = row.subtitles == SubtitleHandling::Embed
+                && placing.subtitles == FileSubtitles::Sidecar;
+            row.subtitle_warning = is_beside.then_some(SubtitleWarning::KeptBeside);
         }
         let file = NewFile {
             anilist_id: row.anilist_id,
