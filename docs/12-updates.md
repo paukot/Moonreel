@@ -545,14 +545,15 @@ numbered is decided when there is one.
    The packages stay byte for byte the ones that were checked in the build image. A draft or release
    that is there already is never changed: a draft is deleted by hand to make it anew.
 4. Run the release checklist ([15](15-testing.md#release-checklist)) on the draft's files. An update
-   from inside the app can only be tried once the release is published.
+   from inside the app can only be tried once the release is published: the last part of the list.
 5. Publish the release. The job `channel` then puts its `latest.json` in the place of `beta.json` on
    the branch `release-channels`, but only when its version is higher: a fix of an old version must not
    take a newer one away from those who test.
 6. Update the AUR packages: `node scripts/release.mjs aur <version>` prints the checksums of the
    published files.
 
-Nothing is published by a push alone. The files of a published release and its tag never change
+Tags and published releases wait in two queues, each in its order: a tag without an approval holds
+up no channel. Nothing is published by a push alone. The files of a published release and its tag never change
 again, so the workflow works with GitHub's immutable releases as well as without. A faulty
 release gets a new version.
 

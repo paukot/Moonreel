@@ -15,9 +15,11 @@ on:
 
 permissions: {}
 
+# A tag that waits for its approval holds up no published release, and nothing that waits is
+# cancelled by a later one, which the default does.
 concurrency:
-  group: release
-  cancel-in-progress: false
+  group: release-${{ github.event_name }}
+  queue: max
 
 jobs:
   check:
