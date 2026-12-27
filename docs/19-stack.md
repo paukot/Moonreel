@@ -201,7 +201,7 @@ Each is run once, after the last edit, for the areas the change touched.
 | Changed | Run |
 |---|---|
 | Rust | `cargo fmt --all`, then `cargo clippy --workspace --all-targets --all-features -- -D warnings`, then the affected tests; the whole workspace with `cargo nextest run --workspace --all-features` |
-| `src-tauri/` | Also `cargo nextest run -p moonreel-desktop`: without features, which `--all-features` cannot test ([15](15-testing.md#end-to-end)) |
+| `src-tauri/` | Also `cargo nextest run -p moonreel-desktop`: without features, which `--all-features` cannot test ([15](15-testing.md#end-to-end)). `cargo clippy -p moonreel-desktop --all-targets --no-default-features -- -D warnings` after a change to the tool installs |
 | Types that cross IPC, or a command | `npm run gen:types`, `npm run gen:commands` |
 | `src/`, scripts, frontend configuration | `npm run lint`, `npm run typecheck`, `npm test`, `npm run format:check` |
 | `engine/` shell files | `sh -n`, ShellCheck, the shell-fixture tests ([15](15-testing.md)) |

@@ -248,7 +248,7 @@ download tools, catalog and trackers pointed at a local mock server.
 | `MOONREEL_E2E_DATA_DIR` | Everything the app would otherwise keep in the user's folders: data, cache, logs, videos, and ani-cli's history (`ani-hsts`) |
 | `MOONREEL_E2E_PACK` | The folder of a made-up engine pack |
 | `MOONREEL_E2E_ANILIST` | `127.0.0.1:<port>` of a mock AniList, which is asked for AniSkip's paths as well, read only when `MOONREEL_E2E_DATA_DIR` is set too. Without both an `e2e` build asks neither |
-| `MOONREEL_E2E_MANIFEST` and `MOONREEL_E2E_MANIFEST_KEY` | `127.0.0.1:<port>` of a server with a signed list at `/engine-manifest.signed`, and the public key of the throwaway pair that signed it. Read only when `MOONREEL_E2E_DATA_DIR` is set too. Without all three an `e2e` build trusts no list and asks for none. It never uses the keys of a normal build. The newest ani-cli of [the escape hatch](12-updates.md#the-escape-hatch) comes from the same server, at `/pystardust/ani-cli/master/ani-cli`: an `e2e` build never fetches the real script |
+| `MOONREEL_E2E_MANIFEST` and `MOONREEL_E2E_MANIFEST_KEY` | `127.0.0.1:<port>` of a server with a signed list at `/engine-manifest.signed`, and the public key of the throwaway pair that signed it. Read only when `MOONREEL_E2E_DATA_DIR` is set too. Without all three an `e2e` build trusts no list and asks for none. It never uses the keys of a normal build. The newest ani-cli of [the escape hatch](12-updates.md#the-escape-hatch) comes from the same server, at `/pystardust/ani-cli/master/ani-cli`: an `e2e` build never fetches the real script. The files of tools come from that server alone too: its list has to name addresses there, and any other host is refused |
 | `MOONREEL_E2E_SEARCH_PATH` | Where programs are looked for in the place of `PATH`. The host's own tests give a folder with what the engine runs and no player, so that none of the machine's is found or started |
 | `MOONREEL_FORCE_FALLBACK` | `1` runs every pack in fallback mode, for this run only: nothing of it is stored. Read in debug builds too, so that `npm run tauri dev` can try that mode while the bridge still fits |
 
@@ -312,7 +312,7 @@ Public GitHub Actions, on every push to `dev` or `main` and on pull requests:
 
 | Job | Runs on | Contains |
 |---|---|---|
-| `lint` | Linux | fmt, clippy, lint, typecheck, format check, i18n check, DESIGN.md lint, `design:check` and `design:contrast`, skills check, ShellCheck, `engine/manifest/build.mjs --check --without-current` |
+| `lint` | Linux | fmt, clippy, lint, typecheck, format check, i18n check, DESIGN.md lint, `design:check` and `design:contrast`, skills check, ShellCheck, `engine/manifest/build.mjs --check --without-current`. Clippy runs once more on the app without `managed-downloads` |
 | `generated` | Linux | `npm run gen:types` and `npm run gen:commands`, then fail if a committed file differs ([19](19-stack.md#typed-ipc)) |
 | `supply-chain` | Linux | `cargo deny check`, `npm run licenses:check`, `npm audit --omit=dev` ([19](19-stack.md#dependencies-and-the-supply-chain)) |
 | `rust` | Linux, Windows, macOS | `cargo nextest run --workspace --all-features --locked` including the shell-fixture runs; `cargo nextest run -p moonreel-desktop --locked` without features |

@@ -39,6 +39,8 @@ jobs:
       - run: npm run skills:check
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      # The build that installs no tools, for packagers (docs/11, Build).
+      - run: cargo clippy -p moonreel-desktop -p moonreel-tools --all-targets --no-default-features --locked -- -D warnings
       - name: Check the engine's shell files
         run: |
           for file in engine/bridges/*/*.sh engine/shims/* engine/fixtures/fake-ani-cli/*/ani-cli; do
