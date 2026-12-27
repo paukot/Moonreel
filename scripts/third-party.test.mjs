@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { asText, collect, shippedCrates, shippedNpm, standardLibrary } from './third-party.mjs';
+import { asText, collect, ofTheBundler, shippedCrates, shippedNpm, standardLibrary } from './third-party.mjs';
 
 let root;
 beforeEach(() => {
@@ -191,4 +191,14 @@ Copyright (c) Ada
 
     expect(() => standardLibrary(root, '1.2.3')).toThrow(/COPYRIGHT-library/);
   });
+});
+
+it('lists the GStreamer plugin of the bundler for Linux alone', () => {
+  fs.mkdirSync(path.join(root, 'packaging'));
+  fs.writeFileSync(path.join(root, 'packaging/gst-plugin-tauri.txt'), 'the notices');
+
+  expect(ofTheBundler(root, 'x86_64-unknown-linux-gnu')).toMatchObject([
+    { name: 'gst-plugin-tauri', texts: ['the notices'] },
+  ]);
+  expect(ofTheBundler(root, 'x86_64-pc-windows-msvc')).toEqual([]);
 });

@@ -36,7 +36,8 @@ mkdir -p "$folder"
 if "$check_only"; then
   while IFS= read -r -d '' found; do
     name=${found#"$folder"/}
-    # Written out of the program that was just built, not downloaded.
+    # The plugin that the bundler carries in itself and writes here, not downloaded
+    # (scripts/third-party.mjs lists it).
     case $name in gstreamer-1.0/*) continue ;; esac
     sha=$(awk -v name="$name" '$1 == name { print $2 }' <<<"$TOOLS")
     [ -n "$sha" ] || fail "the bundler brought a file that is not pinned: $name"

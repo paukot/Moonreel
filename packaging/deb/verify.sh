@@ -18,6 +18,7 @@ check_pack
 check_notices
 check_desktop_entry
 check_glibc
+check_gst_plugin
 has_file usr/share/doc/moonreel/copyright
 [ ! -e "$root/usr/bin/mpv" ] || fail "it carries an mpv"
 

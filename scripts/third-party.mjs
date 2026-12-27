@@ -9,6 +9,7 @@
 // Crates: what `moonreel-desktop` reaches through normal dependencies on the target being built.
 // npm: what package-lock.json does not mark as for development. By hand: ani-cli, SQLite, the Rust
 // standard library, and Tailwind CSS, a development dependency whose base styles are shipped.
+// For Linux also the GStreamer plugin that the bundler brings ready-built.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -244,6 +245,17 @@ function byHand(root, crates) {
   ];
 }
 
+/**
+ * What Tauri's bundler adds to a package by itself: for Linux, its GStreamer plugin, which every
+ * .deb and .rpm carries. The notices of its crates are kept in packaging/, for the one version
+ * that packaging/verify-common.sh pins.
+ */
+export function ofTheBundler(root, target) {
+  if (!target.includes('linux')) return [];
+  const notices = fs.readFileSync(path.join(root, 'packaging/gst-plugin-tauri.txt'), 'utf8');
+  return [{ name: 'gst-plugin-tauri', version: '0.0.2', licence: 'MIT', texts: [notices] }];
+}
+
 function targetTriple() {
   // Set by Tauri for the commands it runs before a build.
   const asked = process.env.TAURI_ENV_TARGET_TRIPLE;
@@ -269,7 +281,7 @@ export function build(root) {
       .readdirSync(path.join(root, 'scripts/licences'))
       .map((name) => [path.parse(name).name, fs.readFileSync(path.join(root, 'scripts/licences', name), 'utf8')]),
   );
-  const given = [...byHand(root, crates), std];
+  const given = [...byHand(root, crates), std, ...ofTheBundler(root, target)];
   return collect([...crates, ...shippedNpm(lock, root)], { standard, given });
 }
 

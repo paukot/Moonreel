@@ -55,6 +55,16 @@ check_notices() {
   grep -q '^ani-cli ' "$root/$notices/THIRD-PARTY-LICENSES.txt" || fail "ani-cli is not in the third-party list"
 }
 
+# Tauri's bundler puts its GStreamer plugin into every .deb and .rpm, ready-built. The notices
+# name the crates of this one file (scripts/third-party.mjs): another one needs other notices.
+check_gst_plugin() {
+  local plugin=usr/lib/Moonreel/gstreamer-1.0/libgsttauriasset.so
+  echo "7e94585bd146e20022df4fee574f10967840bae9ded3b5099a13b182cdb0d2f8  $root/$plugin" |
+    sha256sum --check --status || fail "$plugin is not the file the notices are of"
+  grep -q '^gst-plugin-tauri ' "$root/usr/lib/Moonreel/notices/THIRD-PARTY-LICENSES.txt" ||
+    fail "the GStreamer plugin is not in the third-party list"
+}
+
 check_desktop_entry() {
   local entries=("$root"/usr/share/applications/*.desktop)
   [ -f "${entries[0]}" ] || fail "there is no desktop entry"

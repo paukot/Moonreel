@@ -20,6 +20,8 @@ check_program
 check_pack
 check_notices
 check_desktop_entry
+# What is made of the .deb has what the bundler put into it.
+[ "$name" = moonreel ] || check_gst_plugin
 has_file "usr/share/licenses/$name/LICENSE"
 [ ! -e "$root/usr/bin/mpv" ] || fail "it carries an mpv"
 for dependency in webkit2gtk-4.1 gtk3 mpv curl; do
