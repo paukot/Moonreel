@@ -69,6 +69,13 @@
     "allow-settings-choose-path",
     "allow-settings-get-all",
     "allow-settings-reset",
-    "allow-settings-set"
+    "allow-settings-set",
+    "allow-setup-cancel",
+    "allow-setup-choose-path",
+    "allow-setup-clear-path",
+    "allow-setup-install",
+    "allow-setup-load-list",
+    "allow-setup-remove",
+    "allow-setup-status"
   ]
 }

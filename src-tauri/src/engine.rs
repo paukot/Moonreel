@@ -16,9 +16,11 @@ use moonreel_engine::runner::ProcessRunner;
 use moonreel_engine::service::{EngineParts, EngineService};
 use moonreel_engine::{EngineError, Shows};
 use moonreel_storage::Database;
-use moonreel_storage::settings::Settings;
+use moonreel_storage::settings::{ImpersonateMode, Settings};
 use moonreel_tools::discovery::{Discovery, Tool};
+use moonreel_tools::managed::Store;
 use moonreel_tools::process::Processes;
+use moonreel_tools::users_env::users_env;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::watch;
 
@@ -55,7 +57,7 @@ pub async fn start(
 ) -> Result<(Arc<EngineService>, Arc<Discovery>), EngineError> {
     let paths = places.paths;
     let env = EngineEnv {
-        inherited: inherited(),
+        inherited: inherited(std::env::vars_os()),
         home: places.home,
         scratch: paths.scratch(),
         proxy: settings.proxy.clone(),
@@ -65,14 +67,17 @@ pub async fn start(
     let checks = check_env(&env).map_err(|error| EngineError::Internal {
         detail: error.to_string(),
     })?;
-    let search_path = overrides.search_path.clone();
-    let discovery = Arc::new(Discovery::new(
+    let search_path = overrides.search_path.as_ref();
+    let search_path = search_path.or_else(|| env.users_path()).cloned();
+    let discovery = Discovery::new(
         processes.clone(),
-        search_path.unwrap_or_else(|| std::env::var_os("PATH").unwrap_or_default()),
+        search_path.unwrap_or_default(),
         checks,
         paths.scratch(),
         user_paths(settings),
-    ));
+    );
+    let discovery = Arc::new(discovery.with_managed(Store::new(paths.tools())));
+    set_impersonation(&discovery, settings).await;
     let engine = EngineService::start(EngineParts {
         runner: Arc::new(ProcessRunner(processes)),
         database,
@@ -91,18 +96,28 @@ pub async fn start(
     Ok((Arc::new(engine), discovery))
 }
 
-/// The variables Moonreel was started with.
-pub fn inherited() -> BTreeMap<String, OsString> {
-    std::env::vars_os()
+/// The variables Moonreel was started with, without those of the image it may run from: a program
+/// in the image is none of the system's.
+pub fn inherited(
+    vars: impl IntoIterator<Item = (OsString, OsString)>,
+) -> BTreeMap<String, OsString> {
+    users_env(vars)
+        .into_iter()
         .filter_map(|(name, value)| Some((name.into_string().ok()?, value)))
         .collect()
 }
 
-/// What a program is asked its version with: what an engine program gets, and what says where
-/// the user's Flatpak apps are, without which `flatpak` does not find one that was moved.
+/// What a program is asked its version with (docs/11, Discovery). It may be any program, so it
+/// gets no more than it needs: yt-dlp unpacks itself into the temporary folder, and `flatpak`
+/// does not find apps that were moved without the last two.
 fn check_env(env: &EngineEnv) -> Result<Vec<(OsString, OsString)>, JoinPathsError> {
     let mut checks = env.build(None)?;
-    for name in ["FLATPAK_USER_DIR", "XDG_DATA_HOME"] {
+    checks.retain(|(name, _)| {
+        ["PATH", "HOME", "TMPDIR", "TEMP"]
+            .iter()
+            .any(|kept| name == kept)
+    });
+    for name in ["SystemRoot", "FLATPAK_USER_DIR", "XDG_DATA_HOME"] {
         if let Some(value) = env.inherited.get(name) {
             checks.push((name.into(), value.clone()));
         }
@@ -116,12 +131,24 @@ pub fn user_paths(settings: &Settings) -> HashMap<Tool, PathBuf> {
         (Tool::Mpv, &settings.mpv_path),
         (Tool::Vlc, &settings.vlc_path),
         (Tool::Syncplay, &settings.syncplay_path),
+        (Tool::YtDlp, &settings.ytdlp_path),
+        (Tool::Ffmpeg, &settings.ffmpeg_path),
+        (Tool::CurlImpersonate, &settings.curl_impersonate_path),
     ];
     chosen
         .into_iter()
         .filter(|(_, path)| !path.is_empty())
         .map(|(tool, path)| (tool, path.into()))
         .collect()
+}
+
+/// The setting `engine.use_curl_impersonate`. Off leaves a copy of the system in use: the script
+/// finds that one by itself.
+pub async fn set_impersonation(discovery: &Discovery, settings: &Settings) {
+    let is_off = settings.engine_use_curl_impersonate == ImpersonateMode::Off;
+    discovery
+        .set_system_only(Tool::CurlImpersonate, is_off)
+        .await;
 }
 
 /// The list of the pack this build brings, and the folder it is copied from. Fails only in a

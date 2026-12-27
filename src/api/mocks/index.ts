@@ -4,6 +4,7 @@
 import { emit } from '@tauri-apps/api/event';
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import type { Bootstrap } from '../bindings/Bootstrap';
+import type { DownloadList } from '../bindings/DownloadList';
 import type { Page } from '../bindings/Page';
 import type { ResultGuess } from '../bindings/ResultGuess';
 import type { Settings } from '../bindings/Settings';
@@ -17,6 +18,7 @@ import { libraryMock } from './library';
 import { backendsFixture, playerMock, type PlayerScene } from './player';
 import poster from './poster.svg';
 import { resetPage, settingsFixture } from './settings';
+import { setupMock, type SetupScene } from './setup';
 
 /** The commands of the window that src/api/window.ts uses. */
 type WindowCommand = `plugin:window|${'is_fullscreen' | 'set_fullscreen'}`;
@@ -33,6 +35,7 @@ export function installMocks(
   /** False for pictures that do not load. */
   pictures = true,
   engineScene: EngineScene = {},
+  setupScene: SetupScene = {},
 ): void {
   let settings = settingsFixture;
   let fullscreen = false;
@@ -72,6 +75,15 @@ export function installMocks(
     ...downloadsMock(),
     ...libraryMock(() => settings),
     ...playerMock(player),
+    ...setupMock(
+      setupScene,
+      () => settings,
+      (key, value) => {
+        settings = { ...settings, [key]: value };
+      },
+      // Also that of a scenario.
+      () => (all.downloads_list({}) as DownloadList).queue,
+    ),
     // A program that was chosen is what is found.
     player_list_backends: () =>
       backendsFixture.map((one) => {

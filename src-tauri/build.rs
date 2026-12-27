@@ -65,6 +65,13 @@ const COMMANDS: &[&str] = &[
     "settings_get_all",
     "settings_reset",
     "settings_set",
+    "setup_cancel",
+    "setup_choose_path",
+    "setup_clear_path",
+    "setup_install",
+    "setup_load_list",
+    "setup_remove",
+    "setup_status",
 ];
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

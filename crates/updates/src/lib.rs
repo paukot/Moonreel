@@ -9,7 +9,6 @@ pub mod fetch;
 #[cfg(test)]
 mod key_file;
 mod manifest;
-mod names;
 mod packs;
 mod script;
 mod select;
@@ -38,9 +37,6 @@ pub use version::AppVersion;
 #[cfg(test)]
 #[path = "key_file_test.rs"]
 mod key_file_test;
-#[cfg(test)]
-#[path = "names_test.rs"]
-mod names_test;
 #[cfg(test)]
 #[path = "script_test.rs"]
 mod script_test;

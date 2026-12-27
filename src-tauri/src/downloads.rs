@@ -106,7 +106,7 @@ pub fn start(modules: Modules, places: Places) -> (Downloads, Files, Events) {
         settings,
         jobs: store.clone(),
         env: ToolEnv {
-            inherited: inherited(),
+            inherited: inherited(std::env::vars_os()),
             home: places.home,
             scratch: places.scratch,
         },

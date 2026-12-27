@@ -12,7 +12,7 @@ use async_trait::async_trait;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, SourceRef, SourceRefKind, SourceShow};
 use moonreel_common::time::unix_now;
 use moonreel_storage::{Database, StorageError, StoredSource};
-use moonreel_tools::discovery::{Discovery, Tool};
+use moonreel_tools::discovery::{Discovery, Found, Origin, Tool, ToolState};
 use tokio::sync::watch;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -20,7 +20,7 @@ use tokio_util::sync::CancellationToken;
 use crate::bridge::{Bridge, BridgeFailure};
 use crate::bundled::PackFolders;
 use crate::cache::{Cache, EPISODES_KEPT, SearchKey, ShowKey};
-use crate::env::EngineEnv;
+use crate::env::{EngineEnv, ca_bundle};
 use crate::error::EngineError;
 use crate::exact_match::{exact_matches, normalise};
 use crate::fallback::{self, Fallback, bare_query};
@@ -266,8 +266,8 @@ impl EngineService {
     async fn publish_status(&self) {
         let discovery = &self.parts.discovery;
         // The script prefers these too.
-        let curl = match discovery.find(Tool::CurlImpersonate).await.path() {
-            Some(path) => Some(path.clone()),
+        let curl = match self.curl_impersonate().await {
+            Some(found) => Some(found.path),
             None => discovery.find(Tool::Curl).await.path().cloned(),
         };
         let active = self.active();
@@ -303,6 +303,20 @@ impl EngineService {
         });
     }
 
+    /// To be called when a tool has come, gone or been chosen.
+    pub async fn tools_changed(&self) {
+        self.publish_status().await;
+    }
+
+    /// The one the script will use, if there is any.
+    async fn curl_impersonate(&self) -> Option<Found> {
+        let state = self.parts.discovery.find(Tool::CurlImpersonate).await;
+        let ToolState::Found(found) = state else {
+            return None;
+        };
+        Some(found)
+    }
+
     async fn launcher(&self, trust: &Trust, typed: bool) -> Result<Launcher, EngineError> {
         let shell = self.parts.discovery.find(Tool::Sh).await;
         let Some(program) = shell.path() else {
@@ -310,6 +324,13 @@ impl EngineService {
                 detail: "no sh was found".into(),
             });
         };
+        let brought = self.curl_impersonate().await;
+        let brought = brought.filter(|found| found.origin != Origin::System);
+        let ca_bundle = match brought {
+            Some(_) => ca_bundle(Path::new("/")).await,
+            None => None,
+        };
+        let curl_impersonate = brought.and_then(|found| Some(found.path.parent()?.to_owned()));
         Ok(Launcher {
             runner: self.parts.runner.clone(),
             limits: self.limits.clone(),
@@ -323,6 +344,8 @@ impl EngineService {
                     .read()
                     .unwrap_or_else(PoisonError::into_inner)
                     .clone(),
+                curl_impersonate,
+                ca_bundle,
                 ..self.parts.env.clone()
             },
             trust: trust.clone(),

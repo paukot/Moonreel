@@ -188,7 +188,7 @@ Owns discovery, version checks and the managed-install folders; the downloading 
 goes through `updates`' verified download. It also holds the one owner of every program
 Moonreel starts, `Processes`: `engine` runs one to its end with a time and an output limit,
 `player` starts one that stays, `downloads` follows one line by line until it ends or is
-stopped, and the host ends them all when the app ends. Depends on: `updates`, `storage`. Detail: [11-platforms-and-packaging.md](11-platforms-and-packaging.md#tools).
+stopped, and the host ends them all when the app ends. Depends on: `updates`. Detail: [11-platforms-and-packaging.md](11-platforms-and-packaging.md#tools).
 
 ### updates (`crates/updates`)
 
@@ -288,8 +288,8 @@ and stored as text.
   windows of its configuration before the setup function runs. A database that cannot be
   opened does not stop the start: `app_bootstrap` carries the storage error.
 - **Shutdown order:** stop accepting commands → at the same time, pause downloads (or hand over
-  to tray mode), and persist the playback position and stop the in-window player or tell a
-  controlled external player to quit → flush storage → kill remaining subprocess groups.
+  to tray mode), persist the playback position and stop the in-window player or tell a
+  controlled external player to quit, and end the installations of tools → flush storage → kill remaining subprocess groups.
   Each step has at most 10 seconds. From the last one on no program can be started, so
   nothing outlives the app. SIGTERM, SIGHUP and SIGINT run all of it. A crash, SIGKILL or the
   loss of the display server skips all of it.
@@ -359,7 +359,11 @@ types.
 | `app_reset(scope)` | Clear caches, reset settings or delete all data | 07 |
 | `settings_get_all()` / `settings_set(key, value)` / `settings_reset(page?)` | Read, write and reset settings | 09 |
 | `settings_choose_path(key)` | Opens the OS folder or file dialog in Rust for a path setting (download folder, temp folder, player paths) and stores the result; returns the new value or `null` if cancelled. A program that does not answer as that player is `app.setting_invalid` | 09 |
-| `setup_status()` / `setup_install(tool)` / `setup_choose_path(tool)` / `setup_remove(tool)` | First-run and tools page. `setup_choose_path` opens the OS file dialog in Rust, checks the chosen program and stores it | 11 |
+| `setup_status(refresh?)` | First-run and tools page. How Moonreel was installed, whether the signed list is there, the package command, and each tool: the copy in use, the file chosen by hand, Moonreel's own copy, what could be downloaded or why nothing can, the installation that runs and how the last one failed. Contacts nobody. `refresh` looks for the programs again | 11 |
+| `setup_load_list()` | Gets the signed list, and nothing else. Never contacts the source | 11, 12 |
+| `setup_install(tool)` / `setup_cancel(tool)` | Begins an installation, or ends it. Both answer at once: the end is told by `moonreel://setup/progress` and `setup_status` | 11 |
+| `setup_remove(tool)` | Deletes Moonreel's own copy. `setup.in_use` while downloads run | 11 |
+| `setup_choose_path(tool)` / `setup_clear_path(tool)` | The first opens the OS file dialog in Rust, checks the chosen program and stores it; returns the path, or `null` if cancelled. The second goes back to the copy that is found | 11 |
 | `engine_status()` | `EngineStatus`: pack, its ani-cli version and origin, mode and why it is limited, how its last use ended, mode scope, runtime paths, user agent; without a pack only the reason. Also part of `app_bootstrap` | 04 |
 | `engine_search(query, opts)` | Search the source. A result without an AniList ID carries a `local_id` | 04 |
 | `engine_episodes(show, mode, refresh?, by_user?)` | Episode list of a show named by `{ anilist }` or `{ local }`. `refresh` skips the kept list. `by_user`: the user opened or refreshed the list, so a new engine pack may be tested behind it ([12](12-updates.md#the-test-of-a-new-pack)) | 04 |
@@ -421,7 +425,7 @@ types.
 | `moonreel://app/connection` | `{ service, online }`, with `service` `source` or `anilist` | A request to that service got there, or did not. An answer from a cache says nothing |
 | `moonreel://trackers/status` | `{ tracker, state, pending, last_error? }` | Sync starts, ends, fails |
 | `moonreel://trackers/conflict` | `Conflict` | A conflict needs the user |
-| `moonreel://setup/progress` | `{ tool, phase, received, total }` | Tool download progress |
+| `moonreel://setup/progress` | `{ tool, phase, received, total, error }`, with `phase` `preparing`, `downloading`, `unpacking`, `testing`, and at the end `done`, `failed` or `cancelled`. `error` only with `failed` | An installation goes on or ends |
 | `moonreel://updates/available` | `{ kind: "engine", pack, version }` or `{ kind: "app", version }` | A newer app exists, or a newer pack that waits for a click |
 | `moonreel://updates/messages` | `ProjectMessage[]`: every message that counts now | A new signed list changes them |
 | `moonreel://input/mode` | `"pointer" \| "keyboard" \| "controller"` | The host's view of the input mode changes. The page tells pointer and keyboard apart by itself ([14](14-i18n-and-accessibility.md#input-modes)) |

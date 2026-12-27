@@ -132,6 +132,18 @@ fn the_hosts_of_a_list_are_added_for_one_client_only() {
     }
 }
 
+#[test]
+fn a_client_for_one_server_reaches_nothing_else() {
+    let client = HttpClient::only_for_tests("127.0.0.1:1234").unwrap();
+    let hosts = BTreeSet::from(["tools.example.com".to_owned()]);
+    for client in [client.also_allowing(&hosts).unwrap(), client] {
+        assert!(client.get("http://127.0.0.1:1234/x").is_ok());
+        for url in ["https://github.com/x", "https://tools.example.com/x"] {
+            assert!(client.get(url).is_err(), "{url}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_redirect_to_a_host_the_list_does_not_name_is_refused() {
     let server = MockServer::start().await;

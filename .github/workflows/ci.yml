@@ -39,14 +39,18 @@ jobs:
       - run: npm run skills:check
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      # The build that installs no tools, for packagers (docs/11, Build).
+      - run: cargo clippy -p moonreel-desktop -p moonreel-tools --all-targets --no-default-features --locked -- -D warnings
       - name: Check the engine's shell files
         run: |
           for file in engine/bridges/*/*.sh engine/shims/* engine/fixtures/fake-ani-cli/*/ani-cli; do
             sh -n "$file"
             shellcheck -s sh "$file"
           done
-      # A withdrawal may leave no current pack. `--build` asks the maintainer about that.
-      - run: npm run engine:manifest -- --check --without-current
+      # A withdrawal may leave no current pack, and a security fix may need a build that is soon
+      # deleted. `--build` asks the maintainer about both. A build whose time is over only gives a
+      # warning here, as a date must not fail a change that has nothing to do with it.
+      - run: npm run engine:manifest -- --check --without-current --short-lived
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run format:check

@@ -15,6 +15,21 @@ const UPSTREAM = 'https://raw.githubusercontent.com/pystardust/ani-cli/';
 const BRIDGE =
   /^https:\/\/raw\.githubusercontent\.com\/paukot\/Moonreel\/([0-9a-f]{40})\/(engine\/bridges\/[a-z0-9-]+\/moonreel-bridge\.sh)$/;
 
+/** `ALLOWED_HOSTS` of crates/common/src/http.rs. A test compares the two. */
+export const APP_HOSTS = [
+  'graphql.anilist.co',
+  's4.anilist.co',
+  'api.aniskip.com',
+  'myanimelist.net',
+  'api.myanimelist.net',
+  'kitsu.app',
+  'github.com',
+  'raw.githubusercontent.com',
+  'codeload.github.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
+];
+
 export const pinOf = (bytes) => ({
   sha256: createHash('sha256').update(bytes).digest('hex'),
   size: bytes.length,
@@ -26,7 +41,7 @@ export function bridgeAt(url) {
   return commit ? { commit, file } : null;
 }
 
-// The names of crates/updates/src/names.rs. Both are tested against
+// The names of crates/common/src/names.rs. Both are tested against
 // engine/fixtures/manifest/names.json.
 const isDevice = (name) => /^(con|prn|aux|nul|(com|lpt)[1-9])$/.test(name.split('.')[0].trimEnd().toLowerCase());
 
@@ -85,11 +100,22 @@ const isTime = (value) =>
   // Date.parse makes 2 March of 30 February.
   new Date(value).toISOString().startsWith(value.slice(0, -1));
 const time = text(isTime, 'a time, as 2026-12-31T00:00:00Z');
+/** What the app may contact at all: `is_public_name` of crates/common/src/http.rs. */
+const isPublicName = (host) =>
+  host.includes('.') &&
+  !/^[\d.]+$/.test(host) &&
+  !['', 'localhost', 'local', 'internal'].includes(host.split('.').at(-1));
+/** A URL without a port has the one of its scheme. */
+const isReachable = (url) => url.protocol === 'https:' && url.port === '' && isPublicName(url.hostname);
 const isAddress = (value) => {
   const url = URL.canParse(value) ? new URL(value) : null;
-  return url?.protocol === 'https:' && url.href === value && !url.username && !url.password && !url.hash;
+  return url !== null && isReachable(url) && url.href === value && !url.username && !url.password && !url.hash;
 };
-const address = text(isAddress, 'an https address');
+const address = text(isAddress, 'an https address with a public name and no port');
+
+/** Whether the app follows a redirect to `url` while it fetches a file with these addresses. */
+export const isFollowed = (url, urls) =>
+  isReachable(url) && [...APP_HOSTS, ...urls.map((own) => new URL(own).hostname)].includes(url.hostname);
 
 const pinned = (largest) => ({
   urls: filled(address),
@@ -118,7 +144,8 @@ const tool = object({
   os: oneOf('linux', 'windows', 'macos'),
   arch: oneOf('x86_64', 'aarch64'),
   ...pinned(LARGEST_TOOL),
-  archive: oneOf('none', 'zip', 'tar.gz', 'tar.xz', '7z'),
+  // The app knows `7z` too, but cannot unpack it.
+  archive: oneOf('none', 'zip', 'tar.gz', 'tar.xz'),
   'keep?': filled(text((value) => isInnerPath(value.replace(/\/$/, '')), 'the beginning of a path in the archive')),
   'unpacked_size?': whole(LARGEST_TOOL),
   bin: filled(object({ name: innerPath, path: innerPath })),
@@ -217,7 +244,67 @@ function packProblems(entry, now) {
   return problems;
 }
 
-function toolProblems(tools) {
+/** What the app starts of each tool, and what its test asks (docs/11, Managed installs). */
+const PROGRAMS = {
+  'yt-dlp': ['yt-dlp'],
+  ffmpeg: ['ffmpeg', 'ffprobe'],
+  'curl-impersonate': ['curl_firefox135', 'curl_chrome136', 'curl_chrome116'],
+};
+const FFMPEG_BUILD =
+  /^https:\/\/github\.com\/FFmpeg-Builds\/FFmpeg-Builds\/releases\/download\/autobuild-(\d{4})-(\d\d)-(\d\d)-/;
+
+const DAY_MS = 24 * 60 * 60_000;
+
+/** When that project deletes a build, unless it is the last one of its month. */
+function endOf(url) {
+  const [, year, month, day] = FFMPEG_BUILD.exec(url).map(Number);
+  return Date.UTC(year, month - 1, day) + 14 * DAY_MS;
+}
+
+/**
+ * What becomes of a build: that project deletes its daily builds after two weeks and keeps the last
+ * one of each month. Which one that is cannot be seen before the month is over, and afterwards
+ * not from the address alone. `over`: it is deleted, or the last one of its month is there to
+ * take its place.
+ */
+function fateOf(url, now) {
+  const [, year, month, day] = (FFMPEG_BUILD.exec(url) ?? []).map(Number);
+  if (!year) return 'unknown';
+  if (now < Date.UTC(year, month, 1)) return now < endOf(url) ? 'open' : 'over';
+  const daysOfMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return day > daysOfMonth - 3 ? 'kept' : 'over';
+}
+
+/** The builds in the list that are not kept, and the day on which each is deleted. */
+export function shortLivedBuilds({ tools }, now) {
+  return (tools.ffmpeg ?? []).flatMap(({ os, arch, urls }) =>
+    urls
+      .filter((url) => ['open', 'over'].includes(fateOf(url, now)))
+      .map((url) => ({
+        at: `tools.ffmpeg[${os} ${arch}]`,
+        until: new Date(endOf(url)).toISOString().slice(0, 10),
+        isOver: fateOf(url, now) === 'over',
+      })),
+  );
+}
+
+function addressProblems(key, urls, { now, shortLived, withOver }) {
+  const fates = key === 'ffmpeg' ? urls.map((url) => fateOf(url, now)) : [];
+  const names = urls.map((url) => new URL(url).pathname);
+  return [
+    ...(urls.some((url) => /nonfree/i.test(url)) ? ['a nonfree build may not be passed on'] : []),
+    // The file behind it changes, and every installation would fail its checksum.
+    ...(names.some((path) => /(^|[/_-])latest([/_.-]|$)/i.test(path)) ? ['"latest" is another file every time'] : []),
+    ...(fates.includes('unknown') || (fates.includes('over') && !withOver)
+      ? ['only the last build of a month at FFmpeg-Builds/FFmpeg-Builds is kept, any other for two weeks']
+      : []),
+    ...(fates.includes('open') && !shortLived
+      ? ['the month of this build is not over, so it may be deleted after two weeks (--short-lived)']
+      : []),
+  ];
+}
+
+function toolProblems(tools, options) {
   const named = Object.entries(tools);
   const shape = named.flatMap(([key, entries]) => [
     ...name(key, `tools.${key}`),
@@ -229,8 +316,16 @@ function toolProblems(tools) {
     ...entries.flatMap((entry) => {
       const at = `tools.${key}[${entry.os} ${entry.arch}]`;
       const isPacked = entry.archive !== 'none';
+      const programs = entry.bin.map(({ name: program }) => program);
+      const isKept = (inner) => entry.keep == null || entry.keep.some((start) => inner.startsWith(start));
       return [
-        ...(entry.urls.some((url) => /nonfree/i.test(url)) ? [`${at}.urls: a nonfree build may not be passed on`] : []),
+        ...addressProblems(key, entry.urls, options).map((problem) => `${at}.urls: ${problem}`),
+        ...(PROGRAMS[key] ?? [])
+          .filter((program) => !programs.includes(program))
+          .map((program) => `${at}.bin: ${program} is missing`),
+        ...entry.bin
+          .filter(({ path: inner }) => isPacked && !isKept(inner))
+          .map(({ path: inner }) => `${at}.keep: leaves out ${inner}`),
         ...(isPacked && entry.unpacked_size == null ? [`${at}.unpacked_size: missing`] : []),
         ...(!isPacked && (entry.unpacked_size ?? entry.size) !== entry.size
           ? [`${at}.unpacked_size: another size than the file, which is not packed`]
@@ -276,7 +371,10 @@ function repositoryProblems(packs, root) {
 }
 
 /** What is wrong with the source of the list. Empty: nothing that can be seen offline. */
-export function sourceProblems(value, { bundled, root, now, withoutCurrent = false }) {
+export function sourceProblems(
+  value,
+  { bundled, root, now, withoutCurrent = false, shortLived = false, withOver = false },
+) {
   const shape = source(value, 'source');
   if (shape.length > 0) return shape;
 
@@ -297,7 +395,7 @@ export function sourceProblems(value, { bundled, root, now, withoutCurrent = fal
       (versions) => `packs: none is current for the app ${versions} (--without-current)`,
     ),
     ...overlapping,
-    ...toolProblems(tools),
+    ...toolProblems(tools, { now, shortLived, withOver }),
     ...bundledProblems(packs, bundled),
   ];
   return problems.length > 0 ? problems : repositoryProblems(packs, root);

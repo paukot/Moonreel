@@ -10,6 +10,7 @@ publish = false
 
 [workspace.dependencies]
 async-trait = "0.1"
+flate2 = "1.1.11"
 # Without its features it only asks for the free space. The locks are those of the standard library.
 fs4 = { version = "1.1", default-features = false }
 gio = "0.22"
@@ -21,6 +22,8 @@ jiff = { version = "1.1", default-features = false, features = [
   "tzdb-bundle-platform",
   "tzdb-zoneinfo",
 ] }
+# The system's library would be one more package to ask for, and its version is not ours to choose.
+liblzma = { version = "0.4.9", default-features = false, features = ["static"] }
 # Signs the lists of tests, with keys made in the test. Never in the app.
 minisign = "0.11"
 minisign-verify = "0.3"
@@ -35,6 +38,9 @@ sha2 = "0.11"
 souvlaki = { version = "0.9", default-features = false, features = ["use_zbus"] }
 sqlx = { version = "0.9", default-features = false, features = ["sqlite-bundled", "runtime-tokio", "derive"] }
 strsim = "0.11"
+# Without extended attributes, which nothing unpacked needs. Not below 0.4.46, which fixed what a
+# crafted archive could do.
+tar = { version = "0.4.47", default-features = false }
 tauri = "2.13"
 tauri-build = "2.8"
 tauri-plugin-dialog = "2.9"
@@ -59,6 +65,9 @@ webkit2gtk = { version = "3.1", features = ["v2_20"] }
 # For the sleep lock and the tray, and to ask for the session bus before `souvlaki` does, which
 # cannot say that there is none.
 zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
+# Only what the pinned archives need: its default set brings licences that are not allowed. Not below
+# 9.0.5, which fixed what a crafted archive could do.
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

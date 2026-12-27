@@ -17,6 +17,7 @@ function useLoses(page: Page): boolean {
   const settings = usePageSettings();
   // Where downloads go and what they are called: the page cannot tell the defaults apart.
   if (page === 'downloads') return true;
+  if (page === 'engine') return settings['engine.curl_impersonate_path'] !== '';
   return (
     page === 'players' &&
     (settings['players.mpv_extra_args'].length > 0 ||
@@ -24,6 +25,10 @@ function useLoses(page: Page): boolean {
       Boolean(settings['players.mpv_path'] || settings['players.vlc_path'] || settings['players.syncplay_path']))
   );
 }
+
+/** What is lost, on the pages that ask. */
+const LOST = { players: 'reset.players', downloads: 'reset.downloads', engine: 'reset.engine' } as const;
+const asks = (page: Page): page is keyof typeof LOST => page in LOST;
 
 export function ResetPage({ page, onReset }: { page: Page; onReset: () => void }) {
   const { t } = useTranslation(['settings', 'common', 'errors']);
@@ -74,7 +79,7 @@ export function ResetPage({ page, onReset }: { page: Page; onReset: () => void }
           </>
         }
       >
-        <p>{t(page === 'downloads' ? 'reset.downloads' : 'reset.players')}</p>
+        {asks(page) && <p>{t(LOST[page])}</p>}
       </Dialog>
     </>
   );

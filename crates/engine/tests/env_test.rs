@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use moonreel_engine::env::{Capture, EngineEnv};
+use moonreel_engine::env::{Capture, EngineEnv, ca_bundle};
 
 fn joined(folders: &[&str]) -> OsString {
     std::env::join_paths(folders).unwrap()
@@ -89,6 +89,32 @@ fn a_fallback_run_adds_the_stand_ins_the_capture_file_and_the_debug_player() {
     assert_eq!(built["ANI_CLI_PLAYER"], "debug");
     assert_eq!(built["MOONREEL_CAPTURE"], "/scratch/capture");
     assert_eq!(built["LANG"], "C.UTF-8");
+}
+
+#[tokio::test]
+async fn a_curl_from_elsewhere_is_told_where_the_certificates_are() {
+    let bundles = [
+        "etc/pki/tls/certs/ca-bundle.crt",
+        "etc/ssl/ca-bundle.pem",
+        "etc/ssl/certs/ca-certificates.crt",
+    ];
+    let root = tempfile::tempdir().unwrap();
+    let mut found = vec![ca_bundle(root.path()).await];
+    for bundle in bundles {
+        let path = root.path().join(bundle);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "").unwrap();
+        found.push(ca_bundle(root.path()).await);
+    }
+    let named = |bundle: &str| Some(root.path().join(bundle));
+    // It finds the last one by itself.
+    assert_eq!(found, [None, named(bundles[0]), named(bundles[1]), None]);
+
+    let mut env = engine_env(&[]);
+    assert!(!build(&env, None).contains_key("CURL_CA_BUNDLE"));
+    env.ca_bundle = Some("/etc/ssl/ca-bundle.pem".into());
+    let built = build(&env, None);
+    assert_eq!(built["CURL_CA_BUNDLE"], "/etc/ssl/ca-bundle.pem");
 }
 
 #[test]

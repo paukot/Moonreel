@@ -15,10 +15,10 @@ import './styles/index.css';
 if (import.meta.env.DEV && import.meta.env.VITE_MOCK_IPC === '1') {
   const { installMocks } = await import('./api/mocks');
   const { scenario } = await import('./api/mocks/scenarios');
-  const { answers, player, pictures, engine } = scenario(
+  const { answers, player, pictures, engine, setup } = scenario(
     new URLSearchParams(location.search).get('mock')?.split(',') ?? [],
   );
-  installMocks(answers, player, pictures, engine);
+  installMocks(answers, player, pictures, engine, setup);
 }
 reportCspViolations();
 trackInputMode();

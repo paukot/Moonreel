@@ -7,7 +7,8 @@ use std::time::Duration;
 use moonreel_catalog::Catalog;
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::AnilistId;
-use moonreel_downloads::{Downloads, Files};
+use moonreel_common::install_kind::InstallKind;
+use moonreel_downloads::{Downloads, Files, free_space};
 use moonreel_engine::service::EngineService;
 use moonreel_engine::{Engine, EngineError, EngineStatus};
 use moonreel_player::Player;
@@ -15,7 +16,9 @@ use moonreel_player::media_controls::SystemMedia;
 use moonreel_storage::settings::{Settings, SettingsDefaults, SettingsStore};
 use moonreel_storage::{AnicliHistory, Database, StorageError};
 use moonreel_tools::discovery::Discovery;
+use moonreel_tools::managed::Store;
 use moonreel_tools::process::Processes;
+use moonreel_tools::setup::{Setup, SetupParts, SetupProgresses};
 use moonreel_updates::{Message, Updates};
 use tokio::sync::watch;
 use tokio::time::timeout;
@@ -28,6 +31,7 @@ use crate::identity::{Changes, Identity};
 use crate::logging::Logging;
 use crate::overrides::Overrides;
 use crate::player;
+use crate::setup;
 use crate::tray::Tray;
 use crate::updates::PackUpdates;
 
@@ -60,6 +64,7 @@ struct Services {
     engine: Arc<EngineService>,
     updates: PackUpdates,
     discovery: Arc<Discovery>,
+    setup: Arc<Setup>,
     player: Arc<Player>,
     downloads: Arc<Downloads>,
     files: Arc<Files>,
@@ -72,6 +77,7 @@ pub struct Told {
     pub changes: Changes,
     pub downloads: downloads::Events,
     pub updates: moonreel_updates::Changes,
+    pub setup: SetupProgresses,
     /// The player has it. The start gives it the window.
     pub media: Arc<SystemMedia>,
 }
@@ -197,6 +203,7 @@ impl AppState {
             overrides,
         )
         .await?;
+        let tools = Store::new(places.paths.tools());
         let packs = Packs {
             bundled,
             resources,
@@ -213,6 +220,17 @@ impl AppState {
         )
         .await?;
         updates.join(engine.clone());
+        let for_setup = settings.clone();
+        let (setup, setup_told) = Setup::open(SetupParts {
+            updates: updates.service.clone(),
+            discovery: discovery.clone(),
+            store: tools,
+            kind: InstallKind::of_this_program(),
+            wants_flatpak: Box::new(move || for_setup.current().mpv_flatpak),
+            free_space,
+        })
+        .await;
+        setup::tell_the_engine(&setup, engine.clone());
         let modules = downloads::Modules {
             engine: engine.clone(),
             discovery: discovery.clone(),
@@ -239,6 +257,7 @@ impl AppState {
             engine,
             updates,
             discovery,
+            setup,
             player,
             downloads,
             files: Arc::new(files),
@@ -249,6 +268,7 @@ impl AppState {
             changes,
             downloads: downloads_told,
             updates: updates_told,
+            setup: setup_told,
             media,
         };
         Ok((services, told))
@@ -303,6 +323,10 @@ impl AppState {
 
     pub fn discovery(&self) -> Result<&Discovery, CommandError> {
         Ok(&self.running()?.discovery)
+    }
+
+    pub fn setup(&self) -> Result<&Arc<Setup>, CommandError> {
+        Ok(&self.running()?.setup)
     }
 
     pub fn player(&self) -> Result<&Player, CommandError> {
@@ -406,6 +430,8 @@ impl AppState {
             services.engine.set_proxy(settings.proxy.clone());
             let paths = engine::user_paths(&settings);
             services.discovery.set_user_paths(paths).await;
+            engine::set_impersonation(&services.discovery, &settings).await;
+            services.engine.tools_changed().await;
             services.downloads.settings_changed();
             services.updates.set_proxy(&self.version, &settings.proxy);
             services.updates.service.settings_changed();
@@ -419,6 +445,7 @@ impl AppState {
             tokio::join!(
                 in_time("the player", services.player.close()),
                 in_time("the downloads", services.downloads.close()),
+                in_time("the installations", services.setup.close()),
             );
         }
         if let Storage::Open { database, .. } = &self.storage {

@@ -100,8 +100,8 @@ Continue is disabled until the box is ticked. "What does this mean?" opens the t
 
    ✓ Shell runtime         Git for Windows 2.47 found
    ✓ Player                mpv 0.39 found
-   ! Download tools        yt-dlp missing, ffmpeg missing        [ Install (86 MB) ]
-   ○ Site protection help  curl-impersonate, optional            [ Install (9 MB) ]
+   ! Download tools        yt-dlp missing, ffmpeg missing        [ Install (96 MB) ]
+   ○ Site protection help  curl-impersonate, optional            [ Install (11 MB) ]
 
    Tools are downloaded from their official release pages into Moonreel's own
    folder. Nothing is installed system-wide.          [ Choose a file instead… ]
@@ -114,8 +114,11 @@ Continue is disabled until the box is ticked. "What does this mean?" opens the t
   instead…" (OS file dialog, `setup_choose_path`).
 - Linux packages that the system should provide are shown as a copyable command for the
   detected distribution instead of an Install button.
-- Progress per row from `moonreel://setup/progress`: "Downloading 34 of 86 MB", "Checking",
-  "Unpacking".
+- Progress per row from `moonreel://setup/progress`: "Downloading 34 of 96 MB",
+  "Unpacking", "Testing". The checksum is taken while the bytes arrive, so checking it is no step of
+  its own.
+- A build without manifest keys offers no Install button: it says that it cannot install tools,
+  and shows the package command and "Choose a file instead…".
 - Continue is allowed when the shell runtime and at least one player are present.
   Missing download tools only disable downloads (with a notice on the Downloads screen).
 

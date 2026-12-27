@@ -2,7 +2,7 @@
 
 //! Keeps the signed list and the engine packs up to date (docs/12-updates.md, Engine packs).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -19,9 +19,10 @@ use tokio::sync::{Notify, mpsc, watch};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+use crate::download::{DownloadError, Progress, Verified, download};
 use crate::error::UpdatesError;
 use crate::fetch::{FetchError, fetch_bounded};
-use crate::manifest::{EntryState, Message, PackEntry, UNTESTED};
+use crate::manifest::{EntryState, Message, PackEntry, ToolEntry, UNTESTED};
 use crate::packs::Packs;
 use crate::select::{Asked, Bundled, Installed, Listed, Step, Untested, World};
 use crate::status::{EnginePack, EnginePacks, NeedsApp, PackOffer, PackState};
@@ -248,6 +249,30 @@ impl Updates {
         self.signed_list()
             .map(|list| list.manifest.for_engine(self.app))
             .unwrap_or_default()
+    }
+
+    /// False for a build without keys, which never has a list.
+    pub fn trusts_a_list(&self) -> bool {
+        !self.keys.is_empty()
+    }
+
+    /// Downloads the file of a tool of the list into `folder`. As large as it is, only a server
+    /// that stops sending is given up.
+    pub async fn fetch_tool(
+        &self,
+        tool: &ToolEntry,
+        folder: &Path,
+        progress: impl Fn(Progress) + Send + Sync,
+        cancel: &CancellationToken,
+    ) -> Result<Verified, DownloadError> {
+        let unreachable = |why: String| DownloadError::Unreachable(why);
+        let http = self
+            .connection
+            .client()
+            .ok_or_else(|| unreachable("no usable connection".into()))?
+            .also_allowing(&tool.file.hosts())
+            .map_err(|error| unreachable(error.to_string()))?;
+        download(&http, &tool.file, folder, None, progress, cancel).await
     }
 
     /// The list now, and every attempt to get a newer one.

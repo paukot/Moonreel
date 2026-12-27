@@ -4,11 +4,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import prettier from 'prettier';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import names from '../fixtures/manifest/names.json';
-import { build, check, checkOnline, joinSigned, pin } from './build.mjs';
+import { build, check, checkOnline, joinSigned, pin, pinTool } from './build.mjs';
 import { split } from './minisign.mjs';
-import { isFolderName, isInnerPath, pinOf } from './rules.mjs';
+import { APP_HOSTS, isFolderName, isInnerPath, pinOf, shortLivedBuilds } from './rules.mjs';
 
 const NOW = Date.parse('2027-01-10T00:00:00Z');
 const COMMIT = 'a'.repeat(40);
@@ -46,6 +47,15 @@ const tool = (change = {}) => ({
   bin: [{ name: 'tool', path: 'top/bin/tool' }],
   ...change,
 });
+const ffmpeg = (day = '2026-11-30') =>
+  tool({
+    urls: [`https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-${day}-12-45/ffmpeg.tar.xz`],
+    bin: [{ name: 'ffmpeg', path: 'top/bin/tool' }],
+  });
+const withFfmpeg = (day) => {
+  const bin = ['ffmpeg', 'ffprobe'].map((name) => ({ name, path: 'top/bin/tool' }));
+  return source({ tools: { ffmpeg: [{ ...ffmpeg(day), bin }] } });
+};
 const message = (change = {}) => ({
   id: 'outage',
   level: 'info',
@@ -161,6 +171,11 @@ describe('--check', () => {
       { packs: [pack({ ani_cli: { ...pack().ani_cli, urls: [scriptAt(COMMIT).replace('https', 'http')] } })] },
       'an https address',
     ],
+    ['a port', { tools: { tool: [tool({ urls: ['https://example.com:8443/tool.tar.xz'] })] } }, 'no port'],
+    ['an IP address', { tools: { tool: [tool({ urls: ['https://10.0.0.1/tool.tar.xz'] })] } }, 'a public name'],
+    ['another IP address', { tools: { tool: [tool({ urls: ['https://[::1]/tool.tar.xz'] })] } }, 'a public name'],
+    ['a name of a network', { tools: { tool: [tool({ urls: ['https://nas.local/tool.tar.xz'] })] } }, 'a public name'],
+    ['an archive that the app cannot unpack', { tools: { tool: [tool({ archive: '7z' })] } }, 'one of none, zip'],
     [
       'a script from another commit',
       { packs: [pack({ ani_cli: { ...pack().ani_cli, urls: [scriptAt('b'.repeat(40))] } })] },
@@ -206,8 +221,52 @@ describe('--check', () => {
     ],
     ['a single file that grows', { tools: { tool: [tool({ archive: 'none' })] } }, 'not packed'],
     ['a nonfree build', { tools: { tool: [tool({ urls: ['https://example.com/nonfree.zip'] })] } }, 'nonfree'],
+    [
+      'the address of whatever is newest',
+      { tools: { tool: [tool({ urls: ['https://example.com/releases/latest/download/tool.tar.xz'] })] } },
+      '"latest"',
+    ],
+    ['a program that is not unpacked', { tools: { tool: [tool({ keep: ['top/lib/'] })] } }, 'leaves out top/bin/tool'],
+    ['ffmpeg without ffprobe', { tools: { ffmpeg: [ffmpeg()] } }, 'ffprobe is missing'],
+    ['a build that will be deleted', { tools: { ffmpeg: [ffmpeg('2026-11-27')] } }, 'last build of a month'],
+    [
+      'ffmpeg from elsewhere',
+      { tools: { ffmpeg: [{ ...ffmpeg(), urls: ['https://example.com/ffmpeg.tar.xz'] }] } },
+      'last build of a month',
+    ],
   ])('refuses %s', (_, change, problem) => {
     expect(problemsOf(source(change))).toContain(problem);
+  });
+
+  it.each([
+    ['2026-12-31', NOW, false, ''],
+    ['2027-01-31', Date.parse('2027-01-31T23:59:59Z'), false, '--short-lived'],
+    ['2027-01-31', Date.parse('2027-02-01T00:00:00Z'), false, ''],
+    ['2027-01-09', NOW, false, '--short-lived'],
+    ['2027-01-09', NOW, true, ''],
+    ['2027-01-09', Date.parse('2027-01-22T23:59:59Z'), true, ''],
+    ['2027-01-09', Date.parse('2027-01-23T00:00:00Z'), true, 'last build of a month'],
+    ['2027-01-25', Date.parse('2027-02-01T00:00:00Z'), true, 'last build of a month'],
+    ['2026-12-28', NOW, true, 'last build of a month'],
+  ])('takes a build of %s only if it lasts, or when told', (day, now, shortLived, problem) => {
+    const problems = problemsOf(withFfmpeg(day), { now, shortLived });
+    if (problem) expect(problems).toContain(problem);
+    else expect(problems).toBe('');
+  });
+
+  it('says how long the address of a build holds', () => {
+    const tools = { ffmpeg: [ffmpeg('2027-01-09'), ffmpeg('2026-12-31'), ffmpeg('2026-12-20')] };
+    const at = 'tools.ffmpeg[linux x86_64]';
+    expect(shortLivedBuilds(source({ tools }), NOW)).toEqual([
+      { at, until: '2027-01-23', isOver: false },
+      { at, until: '2027-01-03', isOver: true },
+    ]);
+  });
+
+  it('lets a build whose time is over pass in CI, and never when a list is built', () => {
+    const late = { now: Date.parse('2027-01-30T00:00:00Z'), shortLived: true };
+    expect(problemsOf(withFfmpeg('2027-01-05'), { ...late, withOver: true })).toBe('');
+    expect(() => built({ ...late, first: true })).toThrow('last build of a month');
   });
 
   it('names every problem at once', () => {
@@ -270,6 +329,41 @@ describe('--check --online', () => {
     expect(problems).toContain(`${bridgeAt(COMMIT)}: HTTP 404`);
   });
 
+  describe('of a tool', () => {
+    const FILE = Buffer.from('made-up archive');
+    const FIRST = 'https://example.com/tool.tar.xz';
+    const online = (redirects) =>
+      checkOnline(source({ tools: { tool: [tool(pinOf(FILE))] } }), async (url) => {
+        if (redirects[url]) return new Response('moved', { status: 302, headers: { location: redirects[url] } });
+        const files = { ...served, 'https://example.com/moved': FILE, 'https://github.com/moved': FILE };
+        return get(files)(url);
+      });
+
+    it('follows a redirect where the app does', async () => {
+      await expect(online({ [FIRST]: '/moved' })).resolves.toBe(3);
+      await expect(
+        online({ [FIRST]: 'https://example.com/again', 'https://example.com/again': 'https://github.com/moved' }),
+      ).resolves.toBe(3);
+    });
+
+    it.each(['https://elsewhere.example.com/moved', 'http://example.com/moved', 'https://github.com:8443/moved'])(
+      'does not go to %s',
+      async (location) => {
+        await expect(online({ [FIRST]: location })).rejects.toThrow('where the app does not go');
+      },
+    );
+
+    it('ends a circle', async () => {
+      await expect(online({ [FIRST]: FIRST })).rejects.toThrow('more than 10 redirects');
+    });
+  });
+
+  it('knows the hosts of the app', () => {
+    const code = fs.readFileSync(new URL('../../crates/common/src/http.rs', import.meta.url), 'utf8');
+    const [, hosts] = /ALLOWED_HOSTS: &\[&str\] = &\[([^\]]*)\]/.exec(code);
+    expect(APP_HOSTS).toEqual([...hosts.matchAll(/"([^"]+)"/g)].map(([, host]) => host));
+  });
+
   it('stops reading what is too long', async () => {
     const endless = { ...served, [scriptAt(COMMIT)]: Buffer.alloc(10_000) };
     await expect(checkOnline(source(), get(endless))).rejects.toThrow('more than the');
@@ -277,18 +371,51 @@ describe('--check --online', () => {
 });
 
 describe('--pin', () => {
-  it('writes the checksums of the script on disk and of the bridge', () => {
+  it('writes the checksums of the script on disk and of the bridge', async () => {
     const empty = { sha256: '', size: 0 };
     const { ani_cli, bridge } = pack();
     write(source({ packs: [pack({ ani_cli: { ...ani_cli, ...empty }, bridge: { ...bridge, ...empty } })] }));
     fs.writeFileSync(path.join(root, 'read-before'), SCRIPT);
 
-    pin(root, '1.0-made-up-1', path.join(root, 'read-before'));
+    await pin(root, '1.0-made-up-1', path.join(root, 'read-before'));
     expect(JSON.parse(fs.readFileSync(at('manifest.source.json'), 'utf8'))).toEqual(source());
   });
 
-  it('needs an entry', () => {
-    expect(() => pin(root, '2.0-made-up-1', path.join(root, BRIDGE_FILE))).toThrow('has no pack');
+  it('needs an entry', async () => {
+    await expect(pin(root, '2.0-made-up-1', path.join(root, BRIDGE_FILE))).rejects.toThrow('has no pack');
+  });
+});
+
+describe('--pin-tool', () => {
+  const FILE = Buffer.from('made-up archive');
+  const pinned = async (entry) => {
+    write(source({ tools: { tool: [entry, tool({ arch: 'aarch64' })] } }));
+    fs.writeFileSync(path.join(root, 'downloaded'), FILE);
+    await pinTool(root, 'tool', 'linux', 'x86_64', path.join(root, 'downloaded'));
+    return JSON.parse(fs.readFileSync(at('manifest.source.json'), 'utf8')).tools.tool;
+  };
+
+  it('writes the checksum of another file and forgets how large the one before was unpacked', async () => {
+    const [entry, other] = await pinned(tool());
+    expect(entry).toEqual(tool({ ...pinOf(FILE), unpacked_size: null }));
+    expect(other).toEqual(tool({ arch: 'aarch64' }));
+  });
+
+  it('writes the file as the format check wants it', async () => {
+    await pinned(tool());
+    const written = fs.readFileSync(at('manifest.source.json'), 'utf8');
+    await expect(prettier.check(written, { filepath: at('manifest.source.json') })).resolves.toBe(true);
+  });
+
+  it('leaves the unpacked size of the same file', async () => {
+    expect((await pinned(tool(pinOf(FILE))))[0].unpacked_size).toBe(100);
+  });
+
+  it('needs an entry', async () => {
+    write(source({ tools: { tool: [tool()] } }));
+    await expect(pinTool(root, 'tool', 'windows', 'x86_64', at('manifest.source.json'))).rejects.toThrow(
+      'write its entry first',
+    );
   });
 });
 

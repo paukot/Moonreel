@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 use moonreel_common::http::HttpClient;
+use moonreel_common::names::is_folder_name;
 use moonreel_common::pack::{BRIDGE, DESCRIPTION, PackInfo, PackOrigin, SCRIPT, STAGING_PREFIX};
 use tempfile::TempDir;
 use tokio_util::sync::CancellationToken;
@@ -15,7 +16,6 @@ use tokio_util::sync::CancellationToken;
 use crate::download::{DownloadError, Wanted, download};
 use crate::error::UpdatesError;
 use crate::manifest::PackEntry;
-use crate::names::is_folder_name;
 
 /// For each address of a file. A pack is about 40 KB.
 const LONGEST: Duration = Duration::from_secs(60);

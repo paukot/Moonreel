@@ -17,7 +17,11 @@ export function errorText({ code, params }: Pick<CommandError, 'code' | 'params'
   const key = has(code) ? code : has(generic) ? generic : 'app.generic';
   // The code is known only at run time, so the key cannot be checked against the files.
   const text = (part: 'title' | 'body') =>
-    i18next.t(`errors:${key}.${part}` as 'errors:app.generic.title', namedPlayers(params ?? {}));
+    i18next.t(`errors:${key}.${part}` as 'errors:app.generic.title', {
+      ...namedPlayers(params ?? {}),
+      // Some have a text of their own for a reason, such as `body_disk_full`.
+      context: typeof params?.reason === 'string' ? params.reason : undefined,
+    });
   return { title: text('title'), body: text('body'), ...(key === code ? {} : { code }) };
 }
 

@@ -24,7 +24,7 @@ contract. Each rule names the document or decision behind it.
 
 - `src-tauri` (crate `moonreel-desktop`) is glue only. No business rules live there
   ([03, Modules](../../../docs/03-architecture.md#modules), also for the next rule).
-- `engine` depends on `tools` and `storage`, `downloads` on `engine`, `tools` and `storage`, `tools` on `updates` and `storage`,
+- `engine` depends on `tools` and `storage`, `downloads` on `engine`, `tools` and `storage`, `tools` on `updates`,
   `updates` on `storage`. `engine` and `updates` never name each other: a pack's
   self-test runs through a trait the host wires to `engine`. Only `engine` starts a shell.
 - `crates/common` holds the IDs, the error type, time and paths (03, Repository layout).

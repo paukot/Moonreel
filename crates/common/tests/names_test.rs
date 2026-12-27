@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![allow(clippy::unwrap_used)]
 
+use moonreel_common::names::{is_folder_name, is_inner_path};
 use serde::Deserialize;
-
-use crate::names::{is_folder_name, is_inner_path};
 
 /// Also read by the test of `engine/manifest/rules.mjs`: what the builder lets through and the
 /// app leaves out would be missing without anyone noticing.

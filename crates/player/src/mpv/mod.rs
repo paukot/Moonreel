@@ -178,23 +178,9 @@ impl Mpv {
         }
     }
 
-    /// The mpv a file would be given to, and whether it is the Flatpak one: that one when
-    /// the settings ask for it, or when there is no other.
     async fn find(&self) -> (ToolState, bool) {
-        let discovery = &self.parts.discovery;
-        if (self.parts.settings)().flatpak {
-            return (discovery.look(Tool::FlatpakMpv).await, true);
-        }
-        let own = discovery.look(Tool::Mpv).await;
-        if own.path().is_some() {
-            return (own, false);
-        }
-        let flatpak = discovery.look(Tool::FlatpakMpv).await;
-        if flatpak.path().is_some() {
-            (flatpak, true)
-        } else {
-            (own, false)
-        }
+        let wants_flatpak = (self.parts.settings)().flatpak;
+        self.parts.discovery.mpv(wants_flatpak, true).await
     }
 
     /// None for a Flatpak whose sandbox does not let the socket through.

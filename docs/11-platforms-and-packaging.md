@@ -46,13 +46,17 @@ For each tool, in this order; the first that passes the version check wins:
 
 1. The path set by the user in settings.
 2. The system: `PATH`, then the known places in the table below.
-3. Moonreel's managed copy in `<data>/tools/<tool>/<version>/`.
+3. Moonreel's managed copy in `<data>/tools/<tool>/<version>/files/`.
 4. A copy bundled inside the app (AppImage: the `mpv` executable).
 
 System copies come before managed ones ([G11](17-decisions.md)) so that a tool the user
 keeps up to date is the one used. `libmpv` for the in-window player is not discovered
 this way: it is always the library the app was linked against or carries (the row in the
 table above).
+
+Inside an AppImage `PATH` begins with folders of the image. Every entry below `$APPDIR` is
+taken out before the search, or a program of the image would count as one of the system. The
+engine and the download tools get the same `PATH`.
 
 Known places:
 
@@ -68,7 +72,7 @@ Known places:
 
 On Linux, `vlc` and `syncplay` are looked for on `PATH` under those names. VLC is asked its
 version; Syncplay is not, as asking it can open its window. The Flatpak mpv is the last place
-mpv is looked for, and is asked by `flatpak run io.mpv.Mpv --version`, with `XDG_DATA_HOME` and
+mpv is looked for, or the only one while `players.mpv_flatpak` is on, and is asked by `flatpak run io.mpv.Mpv --version`, with `XDG_DATA_HOME` and
 `FLATPAK_USER_DIR` where they are set: a user installation moved by one of them is not found
 without it.
 
@@ -77,10 +81,12 @@ matter there.
 
 Version checks: run `<tool> --version` (ffmpeg: `-version`; 5-second limit) and parse the first line. For mpv and
 VLC that line has to start with their name, in any case: a program chosen by hand may be
-another one that answers with a number. The
-environment holds only `PATH` and `HOME`, and `SystemRoot` on Windows. A copy that fails to
-run is passed over. One that runs but names no version number, such as a development build
-of mpv, is accepted with an unknown version. `sh`, `sed` and `grep` are not asked: dash has
+another one that answers with a number. yt-dlp answers with its version and nothing else, so
+anything else is another program. The
+environment holds only `PATH`, `HOME`, `TMPDIR` and `TEMP` (a yt-dlp in one file unpacks itself
+there at every start), the two variables of Flatpak above, and `SystemRoot` on Windows: no
+proxy, as nothing is asked of the network. A copy that fails to run is passed over. One that runs but names no version number, such as a development build
+of mpv, is accepted with an unknown version, except as yt-dlp. `sh`, `sed` and `grep` are not asked: dash has
 no `--version`, and nothing depends on their version. When only copies below the minimum
 exist, the first of them is reported as too old.
 
@@ -102,13 +108,25 @@ fails to start, and at app start.
 1. The signed engine manifest ([12](12-updates.md#the-manifest)) lists, per tool, OS and
    architecture: version, URLs, SHA-256, size, archive type, what of the archive is kept, its
    unpacked size, and the name and path of each program inside.
-2. Moonreel downloads to `<data>/tools/.partial/`, verifies the SHA-256, unpacks into
-   `<data>/tools/<tool>/<version>/`, marks files executable (Unix), runs the version
-   check, then records the tool.
+2. Moonreel downloads to `<data>/tools/.partial/`, verifies the SHA-256 while it downloads,
+   unpacks there, marks files executable (Unix) and runs the version check of every program it
+   needs. Only then `installed.json` is written beside the files and the folder is renamed to
+   `<data>/tools/<tool>/<version>/`. A folder without that record is never used.
 3. A failed checksum deletes the file and tries the next URL.
-4. Old versions are removed after the new one passes its check.
+4. The copy installed last is the one in use. Older ones, and what was not finished, are deleted
+   at the next start: a download may still run with them.
 5. Nothing is installed system-wide, nothing needs administrator rights, and "Remove" on
-   the Tools page deletes the folder.
+   the Tools page deletes the folder. yt-dlp and ffmpeg are not removed while downloads run,
+   or wait in a queue that is not paused.
+6. A build without manifest keys trusts no list ([12](12-updates.md#keys)): it says that it
+   cannot install tools, and shows the package command and "Choose a file instead…".
+7. A file chosen by hand is checked as a copy that is found is. Beside ffmpeg there has to be
+   a working ffprobe, and a curl-impersonate has to have one of its names in a folder that can be
+   part of `PATH`. The script looks for its first name in every folder of `PATH` before it
+   looks for the second, so a file with a better name wins wherever it lies, also over one in
+   the folder that Moonreel puts first. A chosen file that would lose is refused
+   (`setup.other_first`). If the better one appears later, or the script would take a copy that
+   does not work, that copy is what the status names. The same holds for Moonreel's own copy.
 
 Moonreel never runs a tool's own self-updater (`yt-dlp -U` is never called).
 
@@ -116,13 +134,17 @@ Moonreel never runs a tool's own self-updater (`yt-dlp -U` is never called).
 |---|---|---|---|
 | Shell runtime | Git for Windows' portable build from its official releases (**check**: whether the smaller "MinGit" has everything ani-cli needs, spike S3) | not needed | not needed |
 | mpv | A build linked from mpv's own installation page (**check** which, and pin by checksum) | Same (**check**) | Not managed: package manager command shown; AppImage carries its own |
-| yt-dlp | `yt-dlp.exe` from yt-dlp's releases | `yt-dlp_macos` | `yt-dlp_linux` (and `yt-dlp_linux_aarch64`) |
-| ffmpeg + ffprobe | A static GPL build linked from ffmpeg.org's download page (**check** which) | Same (**check**) | Same (**check**), or the package manager |
-| curl-impersonate | Release archive of the fork that ships the names above (**check**) | Same | Same |
+| yt-dlp | `yt-dlp.exe` from yt-dlp's releases | `yt-dlp_macos` | `yt-dlp_linux.zip` (and `yt-dlp_linux_aarch64.zip`), the program in a folder: the single file `yt-dlp_linux` unpacks itself into the temporary folder at every start |
+| ffmpeg + ffprobe | A static GPL build linked from ffmpeg.org's download page (**check** which) | Same (**check**) | The GPL build "with shared parts" of `FFmpeg-Builds/FFmpeg-Builds`, which ffmpeg.org's download page links; or the package manager |
+| curl-impersonate | Release archive of `lexiforest/curl-impersonate` (**check**: whether Git Bash finds its scripts, spike S13) | Same (**check**) | Same. It has the first three of the names above |
 
 Archive handling: `.zip`, `.tar.gz` and `.tar.xz` are unpacked in-process with the crates
 in [19](19-stack.md#rust); `.7z` needs one more crate, which 19 adds when a pinned tool
-ships as 7z. Entries with absolute paths or `..` are rejected. The Git for Windows
+ships as 7z. Moonreel writes each entry itself.
+Absolute names, `..`, a name that comes twice and anything other than a file or a folder
+make it refuse the whole archive, also when the entry would not be kept. A link is made only
+from a tar, to a file in the same folder. What is written may not be larger than the list
+says. The Git for Windows
 portable build is a self-extracting 7-Zip archive; Moonreel unpacks it as an archive and
 does not run it (if the library cannot read it, the fallback is to run the extractor
 with its documented silent flags; spike S3 decides).
@@ -244,6 +266,7 @@ builds cleanly on FreeBSD is spike S14.
 | Windows build needs | MSVC build tools, WebView2 (present on CI runners), the libmpv development files fetched by a build script by checksum |
 | macOS build needs | Xcode command-line tools, both Rust targets, libmpv for both architectures |
 | C code for TLS | `aws-lc-sys` compiles AWS-LC ([19](19-stack.md#rust)); see the next table |
+| C code for archives | `liblzma-sys` compiles liblzma with the same C compiler |
 | Commands | `npm ci`, `npm run engine:fetch` (downloads the engine pack of the build; without it the app has no engine), `npm run tauri dev`, `npm run tauri build`. Cargo runs with `--locked` |
 
 What `aws-lc-sys` needs, read from the documentation and the build script of 0.48.0. Only
@@ -272,10 +295,10 @@ Cargo features of `moonreel-desktop`:
 | Feature | Default | Effect |
 |---|---|---|
 | `embedded-player` | on from the phase that ships it per OS | Links libmpv and builds the in-window back end |
-| `managed-downloads` | on | Compiles in the app updater and managed tool installs. Off for BSD builds, and available to any packager who wants a build that downloads no programs. What the updater actually does is decided at run time by the install kind (below), because the `.deb`, `.rpm` and AppImage carry the same binary. |
+| `managed-downloads` | on | Compiles in managed tool installs, and the app updater once there is one. Off for BSD builds, and available to any packager who wants a build that downloads no programs. What the updater actually does is decided at run time by the install kind (below), because the `.deb`, `.rpm` and AppImage carry the same binary. |
 | `e2e` | off | For trying and testing the app: a made-up engine pack and a data folder of its own ([15](15-testing.md#end-to-end)). Never in a release |
 
-Only `e2e` exists so far; the other two arrive with what they switch. The engine pack has no
+`embedded-player` arrives with what it switches. The engine pack has no
 feature of its own: every build takes what `engine/bundled/` holds
 ([G12](17-decisions.md)).
 
@@ -289,10 +312,14 @@ The app must know how it was installed, because update behaviour differs.
 
 | Kind | Detected by | Updater | Managed tools |
 |---|---|---|---|
-| `appimage` | `APPIMAGE` environment variable | in-app | yes |
-| `nsis` | Uninstall registry key for the running path | in-app | yes |
+| `appimage` | `APPIMAGE` is set and the program lies below `$APPDIR` | in-app | yes |
+| `nsis` | `uninstall.exe` beside the executable (**check** with the first installer) | in-app | yes |
 | `portable` | `moonreel.portable` beside the executable | announce only | yes |
-| `dmg` | macOS bundle | in-app | yes |
+| `dmg` | The executable lies in `<name>.app/Contents/MacOS/` | in-app | yes |
 | `system` (deb, rpm, AUR, source) | None of the above | announce only | Package-manager command shown first; a managed download is the second choice for yt-dlp, ffmpeg and curl-impersonate, and is never offered for mpv |
+
+`APPIMAGE` alone says nothing: a terminal or an editor that is itself an AppImage hands its
+variables to everything it starts. The kind is read in `crates/common`
+(`install_kind.rs`).
 
 The kind is shown in Settings → About and written into the diagnostics bundle.

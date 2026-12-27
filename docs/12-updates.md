@@ -147,14 +147,14 @@ newest, so that one place that stands still cannot hide a newer list from somebo
   ],
   "tools": {
     "yt-dlp": [
-      { "version": "2026.11.30", "os": "windows", "arch": "x86_64",
-        "urls": ["https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.30/yt-dlp.exe"],
+      { "version": "2026.12.12", "os": "windows", "arch": "x86_64",
+        "urls": ["https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe"],
         "sha256": "<hex>", "size": 18000000, "archive": "none",
         "bin": [{ "name": "yt-dlp", "path": "yt-dlp.exe" }] }
     ],
     "ffmpeg": [
       { "version": "9.1-20261130", "os": "linux", "arch": "x86_64",
-        "urls": ["https://github.com/<project>/releases/download/<tag>/<file>.tar.xz"],
+        "urls": ["https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/<tag>/<file>.tar.xz"],
         "sha256": "<hex>", "size": 54834744, "archive": "tar.xz",
         "keep": ["<top>/bin/ffmpeg", "<top>/bin/ffprobe", "<top>/lib/lib", "<top>/LICENSE.txt"],
         "unpacked_size": 206937363,
@@ -185,7 +185,7 @@ newest, so that one place that stands still cannot hide a newer list from somebo
 | `packs[].ani_cli.urls` | Upstream's own repository at a fixed commit ([G12](17-decisions.md)). The checksum pins the bytes. |
 | `packs[].bridge` | The first address is this repository at a commit, the others are mirrors. Absent for a pack that should run in fallback mode only. |
 | `packs[].mode_scope` | `links` or `all`: whether sub/dub changes search results and episode lists for this provider ([04](04-engine-ani-cli.md#the-engine-pack)). Copied into `pack.json`. |
-| `tools` | See [11](11-platforms-and-packaging.md#managed-installs). One entry for each tool, `os` and `arch`, named as Rust names them (`linux`, `windows`, `macos`; `x86_64`, `aarch64`). `archive` is `none`, `zip`, `tar.gz`, `tar.xz` or `7z`. `version` is also a folder name. |
+| `tools` | See [11](11-platforms-and-packaging.md#managed-installs). One entry for each tool, `os` and `arch`, named as Rust names them (`linux`, `windows`, `macos`; `x86_64`, `aarch64`). `archive` is `none`, `zip`, `tar.gz` or `tar.xz`. `7z` is kept for later: the app leaves such an entry out, and the builder refuses it. `version` is also a folder name. |
 | `tools[].bin` | The programs in it: the name each is known by and its path. Paths are relative, with `/` and without `..`. |
 | `tools[].keep` | Beginnings of paths in the archive. Only what begins with one of them is written. Absent: everything. |
 | `tools[].unpacked_size` | Exactly the bytes that are written: the limit while unpacking, and what has to be free on the disk. Needed for every archive. |
@@ -516,4 +516,21 @@ stops using the pack, and neither tells the user why nor blocks its script.
 
 When a tool release matters (a security fix, or a yt-dlp change needed for HLS): update
 the entries with new URLs and checksums, sign, push. Otherwise review pins every three
-months.
+months. How is in [the builder's README](../engine/manifest/README.md).
+
+A pinned release is at least 14 days old, except for a security fix
+([G65](17-decisions.md)). The builder refuses addresses with `latest` in them. The
+project of the ffmpeg builds deletes each one after two weeks, except the last of a month. So
+the builder refuses
+
+- a build of a month that is not over, as nobody knows yet whether it is the last. For a security
+  fix `--short-lived` lets it pass for its two weeks and prints when it is deleted. Before that
+  day a list with another build has to be published: a newer one of the same month, again with
+  the option, or the last one once the month is over;
+- a build of a month that is over, unless it is from the last three days of that month. Whether
+  a later one followed within them cannot be seen from the address: the maintainer looks.
+
+A short-lived pin whose two weeks or whose month is over is refused by `--build`, with the option
+too. `--check --short-lived`, which CI runs, only warns of it: a date must not turn a change red
+that has nothing to do with it. The rule protects where a list is made, as with a withdrawal
+that leaves no current pack.

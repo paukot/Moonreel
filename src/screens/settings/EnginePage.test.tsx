@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../../api/mocks';
 import { enginePacksFixture as packsFixture, engineStatusFixture } from '../../api/mocks/engine';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
+import { settingsFixture } from '../../api/mocks/settings';
 import { errorText } from '../../app/errorText';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
@@ -45,6 +46,16 @@ it.each<[ScenarioName[], string, string | RegExp]>([
   expect(within(status).getAllByText(word)[0].className).toContain('text-title');
   within(status).getByText(typeof reason === 'string' ? new RegExp(`^${reason}`) : reason);
   await expectAccessible();
+});
+
+it('says what a reset of the engine page loses', async () => {
+  const chosen = { ...settingsFixture, 'engine.curl_impersonate_path': '/opt/tools/curl_chrome136' };
+  const user = await open([], { settings_get_all: () => chosen });
+
+  await user.click(button('Reset this page'));
+
+  const dialog = await screen.findByRole('dialog', { name: 'Reset this page?' });
+  expect(within(dialog).getByText(/curl-impersonate program you chose/)).toBeTruthy();
 });
 
 it('tells each step of a test, also the one that was not run', async () => {

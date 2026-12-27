@@ -99,6 +99,7 @@ P4 with the licence tools 19 fixes (`cargo deny`, `npm run licenses:check`).
 | clsx, tailwind-merge (MIT) and class-variance-authority (Apache-2.0) | As named | Linked | Notices in the third-party list |
 | Rust crates (sqlx, reqwest, gilrs, keyring, souvlaki, tracing and others; the list is in [19](19-stack.md#rust)) | MIT or Apache-2.0, except `libmpv2`, which is LGPL-2.1 (read from the registry on 2026-12-25), `unicode-normalization`, which is MIT or Apache-2.0 and also Unicode-3.0 for its data (read from version 0.1.26), `rfd`, under the dialog plugin, which is MIT (read from version 0.18.0), and `ksni`, under the tray, which is the Unlicense (read from version 0.3.9) | Linked | Notices, with the Unicode licence for `unicode-normalization`; LGPL-2.1 is compatible with GPL-3.0-or-later. CI refuses any licence outside the allowed list ([19](19-stack.md#dependencies-and-the-supply-chain)) |
 | SQLite | Public domain | Compiled in through sqlx | None |
+| liblzma (xz) | 0BSD, the library part (read from `liblzma-sys` 0.4.11) | Compiled in through `liblzma` | None |
 | Lucide icons | ISC | Bundled | Notice |
 | Manrope font | SIL Open Font License 1.1 | Bundled | Ship the OFL text; do not sell the font by itself |
 

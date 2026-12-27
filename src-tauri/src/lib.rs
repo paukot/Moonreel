@@ -20,6 +20,7 @@ mod logging;
 mod notification;
 mod overrides;
 mod player;
+mod setup;
 mod state;
 #[cfg(test)]
 #[cfg(target_os = "linux")]
@@ -125,6 +126,13 @@ pub fn run() -> tauri::Result<()> {
             commands::settings::settings_get_all,
             commands::settings::settings_reset,
             commands::settings::settings_set,
+            commands::setup::setup_cancel,
+            commands::setup::setup_choose_path,
+            commands::setup::setup_clear_path,
+            commands::setup::setup_install,
+            commands::setup::setup_load_list,
+            commands::setup::setup_remove,
+            commands::setup::setup_status,
         ])
         // The window starts hidden so no blank frame is seen, and the page shows it once it
         // has drawn itself.
@@ -224,6 +232,7 @@ fn start(app: &mut App) -> tauri::Result<()> {
         if let Ok(updates) = state.updates() {
             updates::forward_packs(app.handle(), updates);
         }
+        setup::forward_events(app.handle(), told.setup);
         lifecycle::follow_the_player(app.handle(), player);
     }
 

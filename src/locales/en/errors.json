@@ -117,7 +117,36 @@
       "title": "Integrity check failed",
       "body": "The downloaded {{tool}} did not pass its integrity check and was deleted."
     },
-    "extract_failed": { "title": "Unpacking failed", "body": "Could not unpack {{tool}}." },
+    "extract_failed": {
+      "title": "Unpacking failed",
+      "body": "Could not unpack {{tool}}.",
+      "body_disk_full": "There is not enough free space to unpack {{tool}}. Free some and try again."
+    },
+    "not_working": {
+      "title": "Not installed",
+      "body": "The downloaded {{tool}} does not run on this system and was deleted."
+    },
+    "list_unavailable": {
+      "title": "No list of tools",
+      "body": "Could not get the list of tools that Moonreel can install."
+    },
+    "no_list": {
+      "title": "Cannot install yet",
+      "body": "This version of Moonreel cannot install tools itself. Install {{tool}} on your system, or choose its file."
+    },
+    "in_use": { "title": "Downloads are running", "body": "Pause the downloads first, then remove {{tool}}." },
+    "remove_failed": {
+      "title": "Not removed",
+      "body": "Moonreel's copy of {{tool}} could not be deleted and is still installed. Check that you may change the files in Moonreel's data folder."
+    },
+    "files_left": {
+      "title": "Not removed completely",
+      "body": "Moonreel's copy of {{tool}} is no longer used, but some of its files could not be deleted. Moonreel tries again at the next start."
+    },
+    "other_first": {
+      "title": "Another file comes first",
+      "body": "ani-cli would still use {{path}}, because it looks for that name first. Choose that file, or remove it."
+    },
     "path_invalid": { "title": "File does not work", "body": "That file is not a working {{tool}}." },
     "unsupported_platform": {
       "title": "Cannot install",

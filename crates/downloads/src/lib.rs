@@ -20,7 +20,7 @@ mod trash;
 mod worker;
 
 pub use batch::{Batch, BatchProgress, Notice, StopReason};
-pub use disk::{Disk, Estimate, Space, SystemDisk};
+pub use disk::{Disk, Estimate, Space, SystemDisk, free_space};
 pub use error::DownloadError;
 pub use files::{DownloadedFile, Files, Rescan, template_example};
 pub use job::{

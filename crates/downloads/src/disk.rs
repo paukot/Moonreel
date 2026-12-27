@@ -41,7 +41,7 @@ pub struct SystemDisk;
 impl Disk for SystemDisk {
     async fn free(&self, folder: &Path) -> Option<u64> {
         let folder = folder.to_owned();
-        let looked = tokio::task::spawn_blocking(move || free(&folder)).await;
+        let looked = tokio::task::spawn_blocking(move || free_space(&folder)).await;
         match looked.unwrap_or_else(|error| Err(io::Error::other(error))) {
             Ok(free) => Some(free),
             Err(error) => {
@@ -52,7 +52,8 @@ impl Disk for SystemDisk {
     }
 }
 
-fn free(folder: &Path) -> io::Result<u64> {
+/// The bytes that can be written where `folder` is or will be. Blocks.
+pub fn free_space(folder: &Path) -> io::Result<u64> {
     let mut folder: PathBuf = folder.into();
     loop {
         match fs4::available_space(&folder) {

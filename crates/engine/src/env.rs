@@ -26,12 +26,40 @@ pub struct EngineEnv {
     pub home: PathBuf,
     /// Working directory, history folder and place for temporary files.
     pub scratch: PathBuf,
-    /// The folder of the managed curl-impersonate, if it is installed.
+    /// The folder of a curl-impersonate that is not on the user's `PATH`: Moonreel's own copy or
+    /// one chosen by hand.
     pub curl_impersonate: Option<PathBuf>,
+    /// See [`ca_bundle`]. Only for a curl-impersonate that was not built for this system.
+    pub ca_bundle: Option<PathBuf>,
     /// The folder of the shell runtime's programs, where that is not on `PATH`.
     pub runtime: Option<PathBuf>,
     /// The setting `network.proxy`.
     pub proxy: String,
+}
+
+/// Where a curl from elsewhere looks for the certificates it trusts: the place of Debian, which
+/// Arch has too.
+const USUAL_CA_BUNDLE: &str = "etc/ssl/certs/ca-certificates.crt";
+/// The places of openSUSE and Fedora.
+const OTHER_CA_BUNDLES: [&str; 2] = ["etc/ssl/ca-bundle.pem", "etc/pki/tls/certs/ca-bundle.crt"];
+
+/// The certificates of the system whose files are in `root`, if a curl from elsewhere has to be
+/// told where they are.
+pub async fn ca_bundle(root: &Path) -> Option<PathBuf> {
+    let is_there = async |path: &str| {
+        let path = root.join(path);
+        let is_there = tokio::fs::try_exists(&path).await.unwrap_or(false);
+        is_there.then_some(path)
+    };
+    if is_there(USUAL_CA_BUNDLE).await.is_some() {
+        return None;
+    }
+    for place in OTHER_CA_BUNDLES {
+        if let Some(path) = is_there(place).await {
+            return Some(path);
+        }
+    }
+    None
 }
 
 /// What only a fallback run has.
@@ -45,7 +73,7 @@ pub struct Capture<'a> {
 impl EngineEnv {
     /// Windows usually calls it `Path`. The proxy variables are left alone: elsewhere
     /// `http_proxy` and `HTTP_PROXY` are two variables, and curl ignores the second.
-    fn users_path(&self) -> Option<&OsString> {
+    pub fn users_path(&self) -> Option<&OsString> {
         self.inherited.get("PATH").or_else(|| {
             self.inherited
                 .iter()
@@ -94,6 +122,9 @@ impl EngineEnv {
         );
         set("TERM", "dumb".into());
         set("ANI_CLI_HIST_DIR", self.scratch.clone().into());
+        if let Some(ca_bundle) = &self.ca_bundle {
+            set("CURL_CA_BUNDLE", ca_bundle.into());
+        }
         if let Some(capture) = capture {
             set("ANI_CLI_PLAYER", "debug".into());
             set("MOONREEL_CAPTURE", capture.file.into());
