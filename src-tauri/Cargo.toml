@@ -32,6 +32,7 @@ moonreel-storage = { path = "../crates/storage" }
 moonreel-tools = { path = "../crates/tools" }
 moonreel-updates = { path = "../crates/updates" }
 async-trait.workspace = true
+gio.workspace = true
 jiff.workspace = true
 open.workspace = true
 serde.workspace = true
@@ -47,13 +48,10 @@ tracing.workspace = true
 tracing-appender.workspace = true
 tracing-subscriber.workspace = true
 ts-rs.workspace = true
-# Writes the diagnostics bundle.
-zip.workspace = true
-
-[target.'cfg(target_os = "linux")'.dependencies]
-gio.workspace = true
 webkit2gtk.workspace = true
 zbus.workspace = true
+# Writes the diagnostics bundle.
+zip.workspace = true
 
 [build-dependencies]
 base64.workspace = true
