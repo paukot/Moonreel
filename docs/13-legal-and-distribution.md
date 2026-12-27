@@ -302,3 +302,7 @@ Summarised with the measures in
 7. Is a trademark search for "Moonreel" worth doing before release?
 8. Are links to `snapshot.debian.org` enough as the corresponding source of the GPL and
    LGPL binaries inside the AppImage, or does the release have to carry the sources?
+9. The interface has a layout common among streaming sites (pages across the top, one
+   featured show, rows of posters), with its own colours, name, icon and texts. Could a
+   likeness of layout to a site whose videos can be played through the app add to the
+   publisher's risk, and how much likeness should be stayed clear of?

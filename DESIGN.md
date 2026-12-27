@@ -282,14 +282,20 @@ components:
     typography: "{typography.body}"
     padding: 8px 16px
     height: 40px
-  nav-rail-item:
+  top-bar:
+    backgroundColor: "{colors.surface-1}"
+    textColor: "{colors.text-secondary}"
+    rounded: "{rounded.full}"
+    padding: 6px
+    height: 48px
+  top-bar-item:
     backgroundColor: transparent
-    textColor: "{colors.text-muted}"
-    typography: "{typography.caption}"
-    rounded: "{rounded.md}"
-    height: 56px
-    width: 64px
-  nav-rail-item-current:
+    textColor: "{colors.text-secondary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    padding: 0 12px
+    height: 36px
+  top-bar-item-current:
     backgroundColor: "{colors.accent-subtle}"
     textColor: "{colors.accent}"
   tooltip:
@@ -340,7 +346,7 @@ no copied layouts.
 | Token | Role |
 |---|---|
 | `canvas` | The window background behind everything |
-| `surface-1` | Fixed chrome: rail, top bar, input wells |
+| `surface-1` | Fixed chrome: the top bar, input wells |
 | `surface-2` | Resting cards and panels |
 | `surface-3` | Hover on rows and cards; secondary buttons |
 | `surface-4` | Raised layers: menus, dialogs, toasts, tooltips |
@@ -422,7 +428,8 @@ is not allowed.
 - Text over artwork stands on the `wash` at its full strength, and is `on-video` in both
   themes. The dark theme's `text`, `text-secondary`, `text-muted` and `accent` pass on the
   wash as well; the light theme's text colours do not. A fade into `canvas` may begin below
-  the text, never under it.
+  the text, never under it. The picture is part of the page: it scrolls with it, and never
+  moves by itself.
 - Cover-art colour (AniList's `color` field) may tint a poster's loading placeholder and
   nothing else.
 
@@ -462,8 +469,12 @@ Rules:
 
 - **Grid unit:** 4 px. Use the `spacing` tokens only.
 - **Window:** minimum 960×600, designed at 1280×800.
-- **Shell:** rail 72 px wide; top bar 56 px tall; content padding 24 px (32 px at widths
-  over 1600 px); now-playing bar 64 px; hint bar 40 px.
+- **Shell:** two solid rounded bars, 48 px tall, float at the top over the content: the
+  mark and the pages in one; search, downloads and Settings in the other. The content
+  scrolls under them. It has their height as its top padding and as its
+  `scroll-padding-top`, with room for a focus ring, so that no focused control lies under
+  them. Content padding 24 px (32 px at widths over 1600 px); now-playing bar 64 px; hint
+  bar 40 px. Until the bars are built, the app has a rail of 72 px and a top bar of 56 px.
 - **Poster cards:** 2:3 images. Width 148 px (184 px in controller mode), 16 px gaps.
   Grids fill the row with as many whole cards as fit and distribute the remainder as
   extra gap, never stretched cards.
@@ -488,13 +499,16 @@ Depth is shown by lighter surfaces, not by heavy shadows.
 | 3 | `surface-4` | `0 8px 24px rgba(0, 0, 0, 0.45)` | Menus, toasts, tooltips, the mini player |
 | 4 | `surface-4` over `scrim` | `0 16px 48px rgba(0, 0, 0, 0.55)` | Dialogs |
 
+The top bar is the one floating layer on `surface-1`; it has the shadow of level 3.
+
 In the light theme the shadows are `0 8px 24px rgba(21, 26, 36, 0.12)` and
 `0 16px 48px rgba(21, 26, 36, 0.18)`, and raised layers also get a `border` hairline.
 The front matter holds both sets as `shadows`.
 
 No blur effects (`backdrop-filter`) anywhere. They are expensive on a Steam Deck and
 break the transparent player region
-([docs/05-player.md](docs/05-player.md#player-ui)).
+([docs/05-player.md](docs/05-player.md#player-ui)). A small picture scaled up under the
+wash looks soft and is not blur.
 
 ## Shapes
 
@@ -509,12 +523,15 @@ break the transparent player region
 - `rounded.sm` (6 px) for small things inside other things: rows of a list, tooltips,
   thumbnails in lists.
 - A skeleton has the corners of what it stands for.
-- Icons: Lucide, 20 px in controls and 24 px in the rail, 1.75 px stroke, never filled.
+- Icons: Lucide, 20 px, the top bar included, 1.75 px stroke, never filled.
   An icon alone always has an accessible name and a tooltip.
 - **Focus ring:** 2 px solid `focus`, offset 2 px from the element, following its radius.
   In controller mode: 3 px, and the focused card scales to 1.04.
-- The moon motif (a crescent) appears only in the app icon, the empty states and the
-  first-run screen. It is not a pattern or a background.
+- The mark is the drawing of the app icon, a cat on a crescent moon. It appears only in
+  the app icon, the empty states and the first-run screen, and at the left end of the top
+  bar if it is clear at that size; else the plain crescent stands there. It is not a
+  pattern or a background. Until they are redrawn, the empty states and the first-run
+  screen show the plain crescent.
 
 ## Motion & Micro-interaction
 
@@ -580,12 +597,12 @@ keyboard and controller, the states listed, and a controller size.
 | Tooltip | | | 500 ms delay for pointer; shown immediately on keyboard focus |
 | Popover | | open | Controls that do not fit beside their trigger. `surface-4`, level 3 elevation, opens above; Escape closes and returns focus |
 | Progress bar, spinner, skeleton | | | On a picture the track of a progress bar is solid `surface-2`, so that the fill is seen whatever lies under it. Skeletons use `surface-3` on `surface-2` |
-| Nav rail item | | rest, hover, current, focus | Icon over a caption label; at least 56 px tall, 64 px wide so that the longest label fits |
+| Top bar item | | rest, hover, current, focus | Icon and label side by side in a pill; the current page on `accent-subtle`. With little room the bar gives way in this order: the icons of the items, the words of the untested-engine mark, the width of the search field, and last the labels, whose items then show their icon with a tooltip |
 | Now-playing bar, mini player | | | Level 3 elevation |
 | Player controls | | visible, hidden | White on a bottom `wash` that fades out above them; the only place text sits on video |
 | Hint bar | | | Button glyph plus verb, `caption` style, on `surface-1` |
 | On-screen keyboard key | letter, wide, action | rest, focus, pressed | 48 px square minimum |
-| Empty state | | | Crescent mark, one sentence, one action |
+| Empty state | | | The mark, one sentence, one action |
 
 ## Do's and Don'ts
 
