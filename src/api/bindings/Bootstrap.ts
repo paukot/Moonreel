@@ -2,6 +2,7 @@
 import type { CommandError } from "./CommandError";
 import type { EngineStatus } from "./EngineStatus";
 import type { HealthBanner } from "./HealthBanner";
+import type { InstallKind } from "./InstallKind";
 import type { ProjectMessage } from "./ProjectMessage";
 import type { Settings } from "./Settings";
 import type { SetupRecord } from "./SetupRecord";
@@ -9,7 +10,11 @@ import type { SetupRecord } from "./SetupRecord";
 /**
  * What the shell needs before it can draw anything.
  */
-export type Bootstrap = { version: string, settings: Settings, 
+export type Bootstrap = { version: string, install_kind: InstallKind, 
+/**
+ * Where the source is, without a slash at its end.
+ */
+repository: string, settings: Settings, 
 /**
  * Without a pack it says only why.
  */

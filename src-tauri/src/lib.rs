@@ -17,6 +17,7 @@ mod identity;
 mod image_protocol;
 #[cfg(target_os = "linux")]
 mod inhibit;
+mod licences;
 mod lifecycle;
 mod logging;
 mod notification;
@@ -74,6 +75,7 @@ pub fn run() -> tauri::Result<()> {
             commands::app::app_bootstrap,
             commands::app::app_close_answer,
             commands::app::app_log,
+            commands::app::app_licences,
             commands::app::app_open_external,
             commands::app::app_read_log,
             commands::app::app_reset,

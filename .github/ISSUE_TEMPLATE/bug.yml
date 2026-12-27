@@ -1,0 +1,33 @@
+name: Problem with Moonreel
+description: Something in Moonreel does not work as it says it does.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This tracker is for faults of Moonreel itself. Issues that do one of the following are closed:
+
+        - link to streams or streaming sites,
+        - ask for a source to be added,
+        - report what the source offers, or does not offer. That is not a Moonreel fault.
+  - type: textarea
+    attributes:
+      label: What did you click or do?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Diagnostics file
+      description: >-
+        Export it in Moonreel under Settings, Advanced, look through it, and drop it here.
+        This page is public.
+  - type: checkboxes
+    attributes:
+      label: Rules
+      options:
+        - label: This issue has no links to streams or streaming sites and asks for no source.
+          required: true

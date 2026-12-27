@@ -94,5 +94,13 @@
     "fresh_title": "Start with an empty database?",
     "fresh_body": "Your library, history and settings start empty, and the setup comes back. Downloaded files stay on disk and are no longer listed. The damaged database is kept beside your data. Moonreel restarts.",
     "quit": "Quit"
+  },
+  "whats_new": {
+    "none": "No changes are listed yet.",
+    "earlier": "Earlier changes",
+    "release": "{{version}} ({{date}})",
+    "new": "New",
+    "improved": "Improved",
+    "fixed": "Fixed"
   }
 }

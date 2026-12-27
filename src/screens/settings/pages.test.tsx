@@ -26,6 +26,7 @@ const DRAWN = {
   library: () => screen.findByRole('switch', { name: 'Add shows to Watching' }),
   privacy: () => screen.findByRole('table'),
   advanced: () => screen.findByRole('textbox', { name: 'Proxy' }),
+  about: () => screen.findByRole('button', { name: 'Read the licence' }),
 };
 type Page = keyof typeof DRAWN;
 

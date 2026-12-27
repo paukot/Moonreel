@@ -170,6 +170,9 @@ fn the_browser_gets_pages_of_the_listed_sites_only() {
     assert_eq!(browser_link(page).as_deref(), Some(page));
     assert!(browser_link("https://myanimelist.net/anime/1").is_some());
     assert!(browser_link("https://github.com/pystardust/ani-cli/commits/master").is_some());
+    // Moonreel's own pages, which About leads to.
+    let repository = env!("CARGO_PKG_REPOSITORY");
+    assert!(browser_link(&format!("{repository}/issues/new/choose")).is_some());
 
     for refused in [
         "",
@@ -182,6 +185,7 @@ fn the_browser_gets_pages_of_the_listed_sites_only() {
         "https://user:pass@anilist.co/",
         "https://github.com/somebody/ani-cli/",
         "https://github.com/pystardust/ani-cli-copy/",
+        "https://github.com/paukot/Moonreel-copy/",
         "https://github.com/pystardust/ani-cli/../../somebody/ani-cli/",
         "file:///etc/passwd",
         "javascript:alert(1)",

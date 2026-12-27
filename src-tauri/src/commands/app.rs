@@ -5,13 +5,14 @@ use std::path::PathBuf;
 
 use moonreel_common::error::CommandError;
 use moonreel_common::http::browser_link;
+use moonreel_common::install_kind::InstallKind;
 use moonreel_engine::EngineStatus;
 use moonreel_storage::settings::{LogLevel, Settings};
 use moonreel_storage::{newest_backup, restore_backup, start_fresh, write_replacing};
 use moonreel_updates::Message;
 use serde::Serialize;
 use serde_json::json;
-use tauri::{AppHandle, State, WebviewWindow};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 use ts_rs::TS;
 
 use crate::background::CloseChoice;
@@ -23,6 +24,7 @@ use crate::engine::health_banner;
 use crate::error::guarded;
 use crate::events::HealthBanner;
 use crate::folders::Folders;
+use crate::licences::{self, Licences};
 use crate::lifecycle;
 use crate::logging::{self, LogEntry};
 use crate::reset::{self, ResetScope};
@@ -36,6 +38,9 @@ const LONGEST_MESSAGE: usize = 8 * 1024;
 #[ts(export)]
 pub struct Bootstrap {
     version: String,
+    install_kind: InstallKind,
+    /// Where the source is, without a slash at its end.
+    repository: &'static str,
     settings: Settings,
     /// Without a pack it says only why.
     engine: EngineStatus,
@@ -57,6 +62,8 @@ pub struct Bootstrap {
 pub fn bootstrap(state: &AppState) -> Bootstrap {
     Bootstrap {
         version: state.version().into(),
+        install_kind: InstallKind::of_this_program(),
+        repository: env!("CARGO_PKG_REPOSITORY"),
         settings: (*state.settings()).clone(),
         engine: state.engine_status(),
         banner: state
@@ -172,6 +179,22 @@ pub async fn app_reset(
                 Ok(())
             }
         }
+    })
+    .await
+}
+
+/// The licences of Moonreel and of what it carries.
+#[tauri::command]
+pub async fn app_licences(app: AppHandle) -> Result<Licences, CommandError> {
+    guarded(async {
+        let folder = app
+            .path()
+            .resource_dir()
+            .map_err(|error| CommandError::internal(error.to_string()))?
+            .join("notices");
+        tauri::async_runtime::spawn_blocking(move || licences::read(&folder))
+            .await
+            .map_err(|error| CommandError::internal(error.to_string()))?
     })
     .await
 }

@@ -18,7 +18,7 @@ import { engineMock, episodesFixture, searchFixture, type EngineScene } from './
 import { libraryMock } from './library';
 import { backendsFixture, playerMock, type PlayerScene } from './player';
 import poster from './poster.svg';
-import { logFixture, resetPage, settingsFixture } from './settings';
+import { licencesFixture, logFixture, resetPage, settingsFixture } from './settings';
 import type { StorageScene } from './scenarios';
 import { missingDownloadTool, setupMock, type SetupScene } from './setup';
 
@@ -56,6 +56,8 @@ export function installMocks(
   const host = {
     app_bootstrap: (): Bootstrap => ({
       version: '0.0.0-mock',
+      install_kind: 'appimage',
+      repository: 'https://github.com/paukot/Moonreel',
       settings,
       engine: engine.status(),
       banner: engine.banner(),
@@ -70,6 +72,7 @@ export function installMocks(
     app_close_answer: () => null,
     // There is no dialog here: as if a place had been chosen.
     app_export_diagnostics: () => true,
+    app_licences: () => licencesFixture,
     app_read_log: ({ level }) => {
       const graveness = ['error', 'warn', 'info', 'debug'];
       return logFixture.filter((entry) => graveness.indexOf(entry.level) <= graveness.indexOf(String(level)));

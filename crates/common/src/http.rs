@@ -35,7 +35,7 @@ pub const ALLOWED_HOSTS: &[&str] = &[
 pub(crate) const BROWSER_HOSTS: &[&str] = &["anilist.co", "github.com", "myanimelist.net"];
 
 /// Anybody can have a page on GitHub, so only what lies below these is opened there.
-const GITHUB_PAGES: &[&str] = &["/pystardust/ani-cli/"];
+const GITHUB_PAGES: &[&str] = &["/pystardust/ani-cli/", "/paukot/Moonreel/"];
 
 const MAX_REDIRECTS: usize = 10;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);

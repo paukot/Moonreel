@@ -12,6 +12,7 @@
     "allow-app-close-answer",
     "allow-app-show-window",
     "allow-app-log",
+    "allow-app-licences",
     "allow-app-open-external",
     "allow-app-read-log",
     "allow-app-reset",

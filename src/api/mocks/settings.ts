@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import type { Licences } from '../bindings/Licences';
 import type { LogEntry } from '../bindings/LogEntry';
 import type { Page } from '../bindings/Page';
 import type { Settings } from '../bindings/Settings';
@@ -108,6 +109,17 @@ export function resetPage(settings: Settings, page?: Page): Settings {
   );
   return { ...settings, ...Object.fromEntries(keys.map((key) => [key, settingsFixture[key]])) };
 }
+
+/** As `app_licences` answers. */
+export const licencesFixture: Licences = {
+  packages: [
+    { name: 'ani-cli', version: '5.2.4', licence: 'GPL-3.0-or-later', texts: [0] },
+    { name: 'react', version: '19.3.1', licence: 'MIT', texts: [1] },
+    { name: 'serde', version: '1.0.229', licence: 'MIT OR Apache-2.0', texts: [1, 2] },
+  ],
+  texts: ['GNU GENERAL PUBLIC LICENSE\nVersion 3\n', 'MIT License\n', 'Apache License\nVersion 2.0\n'],
+  licence: 'GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007\n',
+};
 
 /** As `app_read_log` answers, the newest first. */
 export const logFixture: LogEntry[] = [

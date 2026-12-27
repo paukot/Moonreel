@@ -44,7 +44,7 @@ import {
 import { anicliFixture, libraryEntry } from './library';
 import type { PlayerScene } from './player';
 import { backendsFixture } from './player';
-import { settingsFixture } from './settings';
+import { licencesFixture, settingsFixture } from './settings';
 import { systemCopiesFixture, type SetupScene } from './setup';
 
 interface Scenario {
@@ -285,6 +285,15 @@ function noTrash(): Answers {
 }
 
 const worst: Answers = {
+  app_licences: () => ({
+    ...licencesFixture,
+    packages: Array.from({ length: 460 }, (_, at) => ({
+      name: at % 7 === 0 ? `a-package-with-a-very-long-name-that-does-not-wrap-on-its-own-${at}` : `package-${at}`,
+      version: '10.200.3000-alpha.1',
+      licence: 'ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause',
+      texts: [1, 2],
+    })),
+  }),
   ...downloadsMock(crowdedJobs(), { files: crowdedFiles() }),
   ...longHome,
   ...longLists,
@@ -679,6 +688,8 @@ export const scenarios = {
       library_import: fails(error('library.import_newer')),
     },
   },
+  'no-licences': { answers: { app_licences: () => ({ ...licencesFixture, packages: [], texts: [] }) } },
+  'licences-fail': { answers: { app_licences: fails(error('app.internal')) } },
   'export-fails': {
     answers: {
       app_export_diagnostics: fails(error('app.export_failed', { path: '/media/user/stick/report.zip' })),

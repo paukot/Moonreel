@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { Bootstrap } from '../bindings/Bootstrap';
 import type { CloseChoice } from '../bindings/CloseChoice';
+import type { Licences } from '../bindings/Licences';
 import type { LogEntry } from '../bindings/LogEntry';
 import type { LogLevel } from '../bindings/LogLevel';
 import type { ResetScope } from '../bindings/ResetScope';
@@ -22,6 +23,7 @@ export const appCommands = {
   /** For a damaged database only. The app restarts and may never answer. */
   app_restore_backup: () => invoke<null>('app_restore_backup'),
   app_start_fresh: () => invoke<null>('app_start_fresh'),
+  app_licences: () => invoke<Licences>('app_licences'),
   /** The newest entries of the log at `level` or graver, the newest first. */
   app_read_log: (level: LogLevel) => invoke<LogEntry[]>('app_read_log', { level }),
   /** Opens the folder of the log files in the file manager. */

@@ -6,6 +6,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import i18next from 'i18next';
 import { afterEach, expect, it, vi } from 'vitest';
+import changelog from 'virtual:changelog';
 import { pseudo, pseudoText } from '../../scripts/i18n-pseudo.mjs';
 import { installMocks, type Answers } from '../api/mocks';
 import { recentSearchesFixture } from '../api/mocks/library';
@@ -30,6 +31,8 @@ afterEach(async () => {
 
 const bootstrap = (more: object = {}) => ({
   version: '1.0.0',
+  install_kind: 'appimage',
+  repository: 'https://github.com/paukot/Moonreel',
   settings: settingsFixture,
   setup: { completed: true, notice_accepted: true, anicli_import_offered: true },
   ...more,
@@ -56,6 +59,7 @@ const SCREENS = [
   ['/settings/advanced', 'Settings'],
   ['/settings/tools', 'Settings'],
   ['/settings/privacy', 'Settings'],
+  ['/settings/about', 'Settings'],
   ['/watch', 'Player'],
 ] as const;
 
@@ -132,6 +136,14 @@ const DATA = new Set([
   'objects.githubusercontent.com',
   'release-assets.githubusercontent.com',
   ...continueFixture().map((card) => card.show.title),
+  // The changelog is English, and its days are written by `Intl`.
+  ...changelog.flatMap((entry) => [
+    ...entry.intro,
+    ...entry.sections.flatMap((section) => section.points),
+    new Intl.DateTimeFormat('en-XA', { dateStyle: 'long', timeZone: 'UTC' }).format(
+      new Date(`${entry.date}T00:00:00Z`),
+    ),
+  ]),
   // What the mock's lists and history are of.
   ...[31, 32, 33, 34].map((id) => homeShowFixture(id).title),
   // The engine: its versions and the programs it uses.
@@ -260,6 +272,8 @@ it.each(SCREENS)('draws every text at %s from the locale files', async (path) =>
   if (path !== '/watch') await screen.findByRole('alert');
   if (path === '/settings/engine') await screen.findByText(enginePacksFixture.packs[1].id);
   if (path === '/settings/tools') await screen.findByText('/usr/bin/mpv');
+  // The list and the button of the licence arrive after the page.
+  if (path === '/settings/about') await screen.findByRole('button', { name: /^\[.*\b3\b/ });
   expect(untranslated()).toEqual([]);
 });
 

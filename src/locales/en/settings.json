@@ -449,5 +449,42 @@
       "stays": "So do files you saved yourself, such as a library export, and ani-cli's history.",
       "confirm": "Delete all data"
     }
+  },
+  "about": {
+    "title": "About",
+    "app": {
+      "title": "Moonreel",
+      "version": "Version {{version}}"
+    },
+    "kind": {
+      "appimage": "AppImage",
+      "nsis": "Installed with the Windows installer",
+      "portable": "Portable copy",
+      "dmg": "Installed from a disk image",
+      "system": "Installed from a system package or built from source"
+    },
+    "licence": {
+      "name": "Free software under the GPL-3.0-or-later",
+      "read": "Read the licence",
+      "title": "Licence of Moonreel"
+    },
+    "source": "Source for this version",
+    "whats_new": "What's new",
+    "third_party": {
+      "title": "Third-party licences",
+      "show_one": "{{count}} component",
+      "show_other": "{{count}} components",
+      "package": "{{name}} {{version}}",
+      "text_of": "Licence of {{name}}",
+      "none": "The list is made when the app is built. This copy has none.",
+      "button": "{{licence}}, licence of {{name}}"
+    },
+    "disclaimer": "Disclaimer",
+    "report": {
+      "title": "Report a problem",
+      "body": "Attach the diagnostics file, which you can export on the Advanced page, and look through it first. Say what you clicked and what happened.",
+      "open": "Report a problem",
+      "rules": "Rules of the issue tracker"
+    }
   }
 }

@@ -352,9 +352,10 @@ types.
 
 | Command | Purpose | Detail |
 |---|---|---|
-| `app_bootstrap()` | Everything the shell needs at start: settings, engine status, the health banner, the project's messages, what the first run has recorded, tracker accounts, version; the storage error, and with a damaged database the date of its backup | 02 |
+| `app_bootstrap()` | Everything the shell needs at start: settings, engine status, the health banner, the project's messages, what the first run has recorded, tracker accounts, version, install kind and the address of the repository; the storage error, and with a damaged database the date of its backup | 02 |
 | `app_close_answer(choice)` | What the user says to the question that closing the window raised: `keep`, `pause` or `cancel` | 02 |
-| `app_open_external(url)` | Open a page of AniList or MyAnimeList in the browser: `https` on those two hosts, and nothing else | 13 |
+| `app_open_external(url)` | Open a page in the browser: `https` on `anilist.co` and `myanimelist.net`, and on `github.com` only the pages of ani-cli's and of Moonreel's own repository | 13 |
+| `app_licences()` | The licence of Moonreel, and every package the app carries with its version, licence and texts, read from the `notices` folder among the resources. A build without it answers with empty lists | 13 |
 | `app_export_diagnostics(removeTitles)` | Ask where and write the diagnostics bundle; `false` when the dialog was closed | 10 |
 | `app_read_log(level)` | The newest 500 entries of the log at `level` or graver, the newest first: today's file and the one before | 10 |
 | `app_open_logs_folder()` | Open the folder of the log files in the file manager | 10 |
