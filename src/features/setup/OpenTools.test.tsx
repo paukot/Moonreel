@@ -54,10 +54,13 @@ it('offers only to try again where the protection helper is there already', asyn
       own: { curl_impersonate: '2.4.2' },
     },
   );
-  openApp('/search?q=lantern');
+  // The Tools page first: it reads what is there, so that the error is drawn knowing it.
+  const router = openApp('/settings/tools');
+  await screen.findByRole('heading', { level: 3, name: 'Site protection help' });
+  await act(() => router.navigate('/search?q=lantern'));
   await screen.findByRole('button', { name: 'Retry' });
 
-  await waitFor(() => expect(screen.queryByRole('button', { name: /protection|Open Tools/ })).toBeNull());
+  expect(screen.queryByRole('button', { name: /protection|Open Tools/ })).toBeNull();
 });
 
 it('offers no way to the tools for an error that is about none', async () => {

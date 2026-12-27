@@ -95,15 +95,18 @@ it('offers no download and asks for no list in a build that trusts none', async 
 });
 
 it('says that the list could not be loaded, and asks again when told', async () => {
-  const user = await open(['tools-offline']);
+  const load = vi.fn(() => Promise.reject({ code: 'updates.manifest_unreachable', retryable: true }));
+  const user = await open(['tools-offline'], { setup_load_list: load });
 
   expect(screen.getByText('Install the programs yourself, or choose their files.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Choose a file… ffmpeg' })).toBeTruthy();
   none(/^Install/);
+  expect(load).not.toHaveBeenCalled();
   await user.click(button('Retry'));
 
+  await waitFor(() => expect(load).toHaveBeenCalledOnce());
   // It is still away, and still said.
-  await waitFor(() => expect(button('Retry')).toBeTruthy());
-  expect(screen.getByRole('button', { name: 'Choose a file… ffmpeg' })).toBeTruthy();
+  expect(button('Retry')).toBeTruthy();
 });
 
 it('keeps the focus on the page when a Retry of the list works', async () => {
