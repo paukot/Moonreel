@@ -151,7 +151,8 @@ self-built LGPL libmpv on every OS).
 ## D13. Visual direction: Moonlit (Settled)
 
 Blue-black night background, pale moon-gold accent, soft corners, Manrope (pill-shaped
-controls and larger corners on cards, [G67](#design-decisions-changeable)). Chosen
+controls and larger corners on cards, [G67](#design-decisions-changeable); this change was
+approved on 2026-12-27). Chosen
 over "Ink" (near-black, vermilion, sharp corners, condensed headings) and "Projector"
 (warm charcoal, amber, serif headings). The design system is Moonreel's own, written in
 the DESIGN.md format; see [`DESIGN.md`](../DESIGN.md) and
@@ -211,7 +212,7 @@ same day.
 |---|---|---|---|
 | `break-ui` | emilkowalski/skills | Feeding a finished component or screen realistic worst-case data and reporting what breaks | Its data switch lives in the gallery and the mock fixtures, never in a release build |
 | `review-animations` | emilkowalski/skills | A strict review of motion. Its front matter keeps it from loading by itself, so ask for it by name | It suggests blur to hide a crossfade; `DESIGN.md` forbids blur |
-| `deslop-ui` | gwevans/skills | Keeping text and decoration down to what the user needs | It prefers logos to brand names, which [13](13-legal-and-distribution.md#licence) rules out for the services Moonreel connects to. It bans every gradient, where `DESIGN.md` allows artwork to fade into the page and slight gradients between neighbouring surface tokens (an exception approved on 2026-12-26). It bans `a · b` separators, and so does Moonreel ([G68](#design-decisions-changeable)); sketches in [02](02-screens-and-flows.md) and screens that still have them change when they are next reworked |
+| `deslop-ui` | gwevans/skills | Keeping text and decoration down to what the user needs | It prefers logos to brand names, which [13](13-legal-and-distribution.md#licence) rules out for the services Moonreel connects to. It bans every gradient, where `DESIGN.md` allows slight gradients between neighbouring surface tokens (an exception approved on 2026-12-26) and artwork to fade into the page (approved on 2026-12-27). It bans `a · b` separators, and so does Moonreel ([G68](#design-decisions-changeable), approved on 2026-12-27); sketches in [02](02-screens-and-flows.md) and screens that still have them change when they are next reworked |
 | `vercel-composition-patterns` | vercel-labs/agent-skills | Compound components instead of boolean props | Some examples use React Native components; only the patterns apply |
 | `react-router` | remix-run/react-router | The router's own guidance | Route loaders and actions are not used for data from the host ([G43](#design-decisions-changeable)). Framework mode and server rendering are not used |
 | `rust-best-practices` | apollographql/skills | General Rust style | Its examples put tests in an inline module, which Moonreel never does. Its table of which pointers are `Send` and `Sync` is too simple to rely on. Its front matter asks for `cargo`, `rustc`, `rustfmt` and `clippy` commands, and reading and writing files, to be allowed without a prompt |
