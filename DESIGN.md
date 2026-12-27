@@ -487,6 +487,8 @@ Rules:
 - **Artwork at the top of a screen** reaches the edges of the window and lies behind the
   bars. The text keeps to a column of 672 px on the wash, which thins out to the right of it;
   the lower edge fades into `canvas` in the 32 px before the next section.
+- **Show page:** the poster, 148 px wide, with the words beside it on its lower edge, and the buttons
+  in a row below both. All of it keeps to the column of 672 px, with a wide picture or without.
 - **Rails:** title, with an arrow behind it where it leads to the whole list, 12 px, a single row of cards that scrolls horizontally with a 24 px
   fade at the cut edge. 32 px between rails.
 - **Lists:** rows 44 px tall (56 px in controller mode), 12 px inner padding.

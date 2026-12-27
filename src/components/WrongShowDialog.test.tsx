@@ -15,6 +15,7 @@ import { usePlayerStore } from '../features/player/store';
 import type { WantedShow } from '../api/bindings/WantedShow';
 import { openApp } from '../test/app';
 import { expectAccessible } from '../test/axe';
+import { refreshShow } from '../test/refresh';
 import { pressAndFail, unreadable } from '../test/retry';
 
 afterEach(() => clearMocks());
@@ -288,7 +289,7 @@ it('shows the list of the newly chosen result after a refresh that failed', asyn
     return { anilist: 1 };
   };
   const { user } = open('/show/1', { engine_episodes: episodes, catalog_rematch: rematch });
-  await user.click(await screen.findByRole('button', { name: 'Refresh the episode list' }));
+  await refreshShow(user);
   await waitFor(() => expect(episodes).toHaveBeenCalledTimes(2));
   const inside = await fromTheMenu(user);
   await user.click(within(inside).getByRole('radio', { name: 'Pick a different source result' }));

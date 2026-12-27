@@ -11,7 +11,6 @@
   "dub_not_found": "Dub (not found)",
   "available_one": "{{count, number}} available",
   "available_other": "{{count, number}} available",
-  "refresh": "Refresh the episode list",
   "stopped_at": "{{position}} of {{duration}}",
   "no_dub": "No dub available from the current source.",
   "not_available": "Not available from the current source.",

@@ -291,16 +291,16 @@ leads to Home.
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────────┐
-│ banner image (dimmed)                                                         │
+│ wide picture, behind the bars as well, under a wash where the words stand     │
 │  ┌────────┐  Frieren: Beyond Journey's End                                    │
 │  │ poster │  葬送のフリーレン                                                   │
 │  │        │  TV   2023   Finished   28 episodes   24 min   ★ 9.1              │
-│  └────────┘  Adventure  Drama  Fantasy                                        │
-│              [ ▶ Continue Ep 7 ]  [ + Watching ▾ ]  [ ↓ Download ]  [ ⋯ ]      │
+│  └────────┘  Adventure   Drama   Fantasy                                      │
+│  [ ▶ Continue Ep 7 ] (▾)  [ + Watching ▾ ]  [ ↓ Download ]  (⋯)                │
 ├───────────────────────────────────────────────────────────────────────────────┤
 │ Synopsis (3 lines)                                              [ Show more ] │
 ├───────────────────────────────────────────────────────────────────────────────┤
-│ Episodes   [ Sub | Dub ]          [ Select ]            28 available   ⟳      │
+│ Episodes   [ Sub | Dub ]          [ Select ]                26 available      │
 │  ✓  1                                                              ↓          │
 │  ✓  2                                                                         │
 │  …                                                                            │
@@ -313,6 +313,9 @@ leads to Home.
 
 **Header**
 
+- The words beside the poster stand on its lower edge and the buttons below both, so that a button
+  keeps its place when the facts and the wide picture arrive. Without a wide picture the same column
+  stands on the canvas.
 - Primary button: "Play Ep 1" (nothing watched), "Continue Ep N" (in progress or next
   unwatched), "Watch again" (all watched). Its menu arrow offers "Play from the beginning",
   "Play a range…" (F-PLAY-13) and, under "Play with…", each available back end, for that play
@@ -358,7 +361,11 @@ leads to Home.
 - Where the source cannot give an episode and the other version of it is downloaded, the error
   offers [Play downloaded sub] or [Play downloaded dub]. Nothing switches on its own, neither for
   Next nor for auto-next or a range.
-- `⟳` refreshes the list from the source (it is otherwise cached for 30 minutes).
+- Refresh in the `⋯` menu asks the source for the list again (it is otherwise cached for 30
+  minutes), and AniList for the show. While the source is asked, "Asking the source…" stands at the
+  end of the line above the list.
+- In the same place stands how many episodes the source has ("26 available"), where that is not the
+  number of episodes in the header.
 
 **States**
 
