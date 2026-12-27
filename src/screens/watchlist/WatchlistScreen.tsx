@@ -245,8 +245,7 @@ export function WatchlistScreen() {
         gap={CARD.gap}
       >
         {(item) => (
-          // As wide as its card, which the grid measures to know how many fit.
-          <div data-show={item.show.anilist_id} className="w-fit">
+          <div data-show={item.show.anilist_id}>
             <EntryCard {...entryProps(item)} />
           </div>
         )}

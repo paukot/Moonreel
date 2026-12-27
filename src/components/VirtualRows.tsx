@@ -204,7 +204,8 @@ export function VirtualRows<T>({
               role="listitem"
               aria-setsize={items.length}
               aria-posinset={row.index * columns + column + 1}
-              className={cn(cardWidth && CARD_MARGIN)}
+              // As wide as its card and not as its place, or the measured card would be the guess.
+              className={cn(cardWidth && ['w-fit', CARD_MARGIN])}
               onFocus={(event) => {
                 setFocused(keyOf(item));
                 if (cardWidth) bringIntoView(event);
