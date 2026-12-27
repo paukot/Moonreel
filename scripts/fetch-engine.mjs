@@ -5,10 +5,13 @@
 // (docs/12-updates.md, The bundled pack). Reaches only upstream's own repository.
 //
 //   node scripts/fetch-engine.mjs
+//   node scripts/fetch-engine.mjs --ani-cli <file>   takes that file and reaches nothing, for a
+//                                                    package whose build fetches its own sources
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
 const TIMEOUT_MS = 30_000;
 
@@ -44,18 +47,26 @@ async function fetchScript(pin, get) {
   throw new Error(`could not fetch ani-cli:\n${problems.join('\n')}`);
 }
 
-/** Returns the pack's folder. A script that is already there and right is not fetched again. */
-export async function fetchEngine(root, get = fetch) {
+/**
+ * Returns the pack's folder. A script that is already there and right is not fetched again. With
+ * `file`, the script is that file or none.
+ */
+export async function fetchEngine(root, get = fetch, file = undefined) {
   const pin = JSON.parse(fs.readFileSync(path.join(root, 'engine/manifest/bundled.json'), 'utf8'));
   const bridge = check('the bridge', fs.readFileSync(path.join(root, pin.bridge.path)), pin.bridge);
   const bundled = path.join(root, 'engine/bundled');
   const folder = path.join(bundled, pin.id);
 
-  let script = read(path.join(folder, 'ani-cli'));
-  try {
-    check('ani-cli', script ?? Buffer.alloc(0), pin.ani_cli);
-  } catch {
-    script = await fetchScript(pin, get);
+  let script;
+  if (file === undefined) {
+    script = read(path.join(folder, 'ani-cli'));
+    try {
+      check('ani-cli', script ?? Buffer.alloc(0), pin.ani_cli);
+    } catch {
+      script = await fetchScript(pin, get);
+    }
+  } else {
+    script = check(file, fs.readFileSync(file), pin.ani_cli);
   }
 
   const description = {
@@ -86,7 +97,9 @@ export async function fetchEngine(root, get = fetch) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
   try {
-    console.log(`checksums match: ${path.relative(root, await fetchEngine(root))}`);
+    const { values } = parseArgs({ options: { 'ani-cli': { type: 'string' } } });
+    const folder = await fetchEngine(root, fetch, values['ani-cli']);
+    console.log(`checksums match: ${path.relative(root, folder)}`);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

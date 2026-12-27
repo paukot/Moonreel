@@ -86,6 +86,25 @@ describe('fetchEngine', () => {
     await expect(fetchEngine(root, get(SCRIPT))).rejects.toThrow(/the bridge is not the pinned file/);
   });
 
+  it('takes the script from a given file and asks nobody', async () => {
+    const file = path.join(root, 'ani-cli-of-the-package');
+    fs.writeFileSync(file, SCRIPT);
+
+    const folder = await fetchEngine(root, get(SCRIPT), file);
+
+    expect(asked).toEqual([]);
+    expect(fs.readFileSync(path.join(folder, 'ani-cli'), 'utf8')).toBe(SCRIPT);
+  });
+
+  it('fails for a given file that is wrong or missing, and downloads nothing', async () => {
+    const file = path.join(root, 'ani-cli-of-the-package');
+    await expect(fetchEngine(root, get(SCRIPT), file)).rejects.toThrow(/no such file/);
+    fs.writeFileSync(file, `${SCRIPT}# more\n`);
+    await expect(fetchEngine(root, get(SCRIPT), file)).rejects.toThrow(/not the pinned file/);
+    expect(asked).toEqual([]);
+    expect(packs()).toEqual(['.gitkeep']);
+  });
+
   it('fetches a good script only once, and removes the pack of an older pin', async () => {
     await fetchEngine(root, get(SCRIPT));
     writePin({ id: '1.0-made-up-2' });

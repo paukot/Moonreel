@@ -379,7 +379,9 @@ instead of `urls`:
 
 `npm run engine:fetch` downloads the script, compares size and SHA-256 of both files and
 writes the pack folder to `engine/bundled/<id>/`, which Git ignores. `crates/engine` compiles
-the same file in as the build-time list that a `bundled` pack is checked against.
+the same file in as the build-time list that a `bundled` pack is checked against. With
+`--ani-cli <file>` it takes that file or fails, and reaches nothing: for a package whose build
+fetches its own sources, such as the AUR's ([11](11-platforms-and-packaging.md#linux-packages)).
 
 ## The escape hatch
 
