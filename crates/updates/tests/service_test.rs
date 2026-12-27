@@ -739,6 +739,31 @@ async fn packs_that_are_not_needed_go() {
     assert!(!world.packs().join("3.0.0-x").exists());
 }
 
+/// The clean-up deletes the folder of every pack that is not needed, and the names come from the
+/// database.
+#[tokio::test]
+async fn a_row_with_a_strange_name_deletes_nothing() {
+    let world = World::new().await;
+    let kept = world.packs().join("kept");
+    let outside = world.folder.path().join("outside");
+    for folder in [&kept, &outside] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    for id in ["", "..", ".", "../outside", outside.to_str().unwrap()] {
+        let row = row_of(id, "signed");
+        world.database.add_pack(&row).await.unwrap();
+    }
+
+    world.updates.check(Asked::Click).await.unwrap_err();
+    assert!(kept.exists() && outside.exists());
+    assert_eq!(world.installed().await, [BUNDLED]);
+
+    let row = row_of("..", "signed");
+    world.database.add_pack(&row).await.unwrap();
+    world.updates.remove("..").await.unwrap_err();
+    assert!(kept.exists() && outside.exists());
+}
+
 #[tokio::test]
 async fn the_page_sees_every_pack() {
     let world = World::new().await;

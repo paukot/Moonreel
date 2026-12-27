@@ -15,6 +15,7 @@ use tokio_util::sync::CancellationToken;
 use crate::download::{DownloadError, Wanted, download};
 use crate::error::UpdatesError;
 use crate::manifest::PackEntry;
+use crate::names::is_folder_name;
 
 /// For each address of a file. A pack is about 40 KB.
 const LONGEST: Duration = Duration::from_secs(60);
@@ -111,7 +112,14 @@ impl Packs {
         check.await.unwrap_or(false)
     }
 
+    /// The ID can come from a database that something else has changed.
     pub async fn remove(&self, id: &str) -> io::Result<()> {
+        if !is_folder_name(id) {
+            return Err(io::Error::new(
+                ErrorKind::InvalidInput,
+                "the pack has a name that no folder of Moonreel has",
+            ));
+        }
         match tokio::fs::remove_dir_all(self.0.join(id)).await {
             Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
             _ => Ok(()),

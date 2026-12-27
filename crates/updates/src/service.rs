@@ -22,7 +22,6 @@ use tokio_util::sync::CancellationToken;
 use crate::error::UpdatesError;
 use crate::fetch::{FetchError, fetch_bounded};
 use crate::manifest::{EntryState, Message};
-use crate::names::is_folder_name;
 use crate::packs::Packs;
 use crate::select::{Asked, Bundled, Installed, Listed, Step, Untested, World};
 use crate::status::{EnginePack, EnginePacks, NeedsApp, PackOffer, PackState};
@@ -335,7 +334,7 @@ impl Updates {
     pub async fn remove(&self, id: &str) -> Result<(), UpdatesError> {
         let _changing = self.changing.lock().await;
         let rows = self.database.packs().await?;
-        if !is_folder_name(id) || !rows.iter().any(|row| row.pack.id == id) {
+        if !rows.iter().any(|row| row.pack.id == id) {
             return Err(UpdatesError::PackUnknown(id.into()));
         }
         let world = self.world(&Asked::Timer, Run::default()).await;
