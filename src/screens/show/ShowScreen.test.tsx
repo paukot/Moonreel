@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { CatalogShow } from '../../api/bindings/CatalogShow';
 import { installMocks } from '../../api/mocks';
 import { catalogFixture } from '../../api/mocks/catalog';
+import { downloadedFileFixture, downloadFixture, downloadsMock } from '../../api/mocks/downloads';
 import { episodesFixture } from '../../api/mocks/engine';
 import { backendsFixture, playingFixture } from '../../api/mocks/player';
 import { scenario } from '../../api/mocks/scenarios';
@@ -194,6 +195,8 @@ it('says that the source does not have a show, with a way to look for it', async
 it('says what failed and tries again when told to', async () => {
   let online = false;
   installMocks({
+    // Nothing of the show is on this computer, or its files would be listed.
+    ...downloadsMock([], { files: [] }),
     engine_episodes: () => (online ? episodesFixture : Promise.reject({ code: 'engine.network', retryable: true })),
   });
   const user = userEvent.setup();
@@ -803,4 +806,48 @@ it('says why a range cannot be played with the player in use, where it can be re
   await user.keyboard('{Enter}');
 
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('marks what is downloaded or waiting, and does not offer to download it again', async () => {
+  installMocks();
+  const user = userEvent.setup();
+  openApp('/show/1');
+
+  const [first, , , fourth] = await rows();
+  await waitFor(() => expect(first.textContent).toContain('Downloaded'));
+  // The file of the fourth is gone, and its download waits.
+  expect(fourth.textContent).toContain('In the download queue');
+  await user.click(within(first).getByRole('button', { name: 'Options for episode 1' }));
+  const item = await screen.findByRole('menuitem', { name: 'Download…' });
+  expect(item.getAttribute('aria-disabled')).toBe('true');
+});
+
+it('keeps a possibly incomplete episode in that list while it is fetched again', async () => {
+  const files = [downloadedFileFixture(1, { incomplete: { found_s: 60, expected_s: 1440 } })];
+  installMocks({
+    ...downloadsMock([downloadFixture(1, { state: 'queued' })], { files }),
+    engine_episodes: () => Promise.reject({ code: 'engine.network', retryable: true }),
+  });
+  openApp('/show/1');
+
+  await screen.findByText(/These are the downloaded episodes/);
+  await waitFor(async () => expect((await rows())[0]!.textContent).toContain('In the download queue'));
+  // Both are said: what the file that is here may be, and that another is on its way.
+  expect((await rows())[0]!.textContent).toContain('Possibly incomplete');
+  expect(await rows()).toHaveLength(1);
+});
+
+it('lists the downloaded episodes where the source cannot be reached', async () => {
+  const play = vi.fn(() => 1);
+  installMocks({ ...scenario(['offline']).answers, player_play: play });
+  const user = userEvent.setup();
+  openApp('/show/1');
+
+  const note = await screen.findByText(/These are the downloaded episodes/);
+  const listed = await rows();
+  expect(listed).toHaveLength(2);
+  expect(within(note.parentElement!).getByRole('button', { name: 'Retry' })).toBeTruthy();
+  await expectAccessible();
+  await user.click(playButton(listed[0]));
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
 });

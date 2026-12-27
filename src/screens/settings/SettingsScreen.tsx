@@ -9,6 +9,7 @@ import { LoadError } from '../../components/LoadError';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { cn } from '../../components/ui/cn';
 import { Skeleton } from '../../components/ui/Skeleton';
+import { DownloadsPage } from './DownloadsPage';
 import { GeneralPage } from './GeneralPage';
 import { LibraryPage } from './LibraryPage';
 import { PlaybackPage } from './PlaybackPage';
@@ -21,6 +22,7 @@ const PAGES = [
   { page: 'general', label: 'general.title', Content: GeneralPage, resets: 'general' },
   { page: 'playback', label: 'playback.title', Content: PlaybackPage, resets: 'playback' },
   { page: 'players', label: 'players.title', Content: PlayersPage, resets: 'players' },
+  { page: 'downloads', label: 'downloads.title', Content: DownloadsPage, resets: 'downloads' },
   { page: 'library', label: 'library.title', Content: LibraryPage, resets: 'library' },
   // Holds no setting of its own.
   { page: 'privacy', label: 'privacy.title', Content: PrivacyPage, resets: null },

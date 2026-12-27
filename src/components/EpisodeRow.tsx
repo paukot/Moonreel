@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Check, Download, HardDrive } from 'lucide-react';
+import { Check, Clock, HardDrive, TriangleAlert } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Badge } from './ui/Badge';
 import { cn } from './ui/cn';
 import { ProgressBar } from './ui/ProgressBar';
+import { Spinner } from './ui/Spinner';
 import { Tooltip } from './ui/Tooltip';
 
 const downloads = {
-  downloading: { Icon: Download, colour: 'text-info', key: 'episode.downloading' },
+  queued: { Icon: Clock, colour: 'text-text-secondary', key: 'episode.queued' },
+  downloading: { Icon: Spinner, colour: 'text-info', key: 'episode.downloading' },
   downloaded: { Icon: HardDrive, colour: 'text-text-secondary', key: 'episode.downloaded' },
 } as const;
 
@@ -22,6 +25,8 @@ export interface EpisodeRowProps {
   /** How far it was watched, from 0 to 1. */
   progress?: number;
   download?: keyof typeof downloads;
+  /** The file that is here is possibly incomplete. Said beside `download`, whatever that is. */
+  incomplete?: boolean;
   onClick?: () => void;
   /** Set while episodes are being chosen: a click ticks the row instead of playing it. */
   selected?: boolean;
@@ -38,6 +43,7 @@ export function EpisodeRow({
   watched,
   progress,
   download,
+  incomplete,
   onClick,
   selected,
   actions,
@@ -86,6 +92,11 @@ export function EpisodeRow({
           <span className={cn('shrink-0 text-numeric', selected ? 'text-text-secondary' : 'text-text-muted')}>
             {facts}
           </span>
+        )}
+        {incomplete && (
+          <Badge icon={<TriangleAlert className="size-4 shrink-0 text-warning" />} className="shrink-0">
+            {t('episode.incomplete')}
+          </Badge>
         )}
         <span className="flex w-5 shrink-0">
           {status && (

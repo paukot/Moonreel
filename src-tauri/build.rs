@@ -19,6 +19,7 @@ const COMMANDS: &[&str] = &[
     "downloads_clean_missing",
     "downloads_command",
     "downloads_delete_file",
+    "downloads_forget_file",
     "downloads_enqueue",
     "downloads_estimate",
     "downloads_files",

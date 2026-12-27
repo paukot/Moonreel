@@ -25,6 +25,7 @@
     "allow-downloads-clean-missing",
     "allow-downloads-command",
     "allow-downloads-delete-file",
+    "allow-downloads-forget-file",
     "allow-downloads-enqueue",
     "allow-downloads-estimate",
     "allow-downloads-files",

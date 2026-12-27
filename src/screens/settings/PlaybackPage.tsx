@@ -4,13 +4,12 @@ import type { Backend } from '../../api/bindings/Backend';
 import { useBackends } from '../../app/queries';
 import { SettingRow } from '../../components/SettingRow';
 import { Select } from '../../components/ui/Select';
+import { QUALITY_HEIGHTS } from '../../features/downloads/words';
 import { playerName } from '../../features/player/names';
 import { SPEEDS } from '../../features/player/speeds';
 import { percent } from './percent';
 import { SelectRow, SliderRow, SwitchRow } from './rows';
 import { usePageSettings, useSetting } from './useSetting';
-
-const HEIGHTS = ['1080', '720', '480', '360'];
 
 /** The player a play uses. Only one that can be used here can be chosen. */
 function PlayerRow() {
@@ -64,7 +63,7 @@ export function PlaybackPage() {
         help={t('playback.quality.help')}
         options={[
           { value: 'best', label: t('playback.quality.best') },
-          ...HEIGHTS.map((height) => ({ value: height, label: t('playback.quality.height', { height }) })),
+          ...QUALITY_HEIGHTS.map((height) => ({ value: height, label: t('playback.quality.height', { height }) })),
           { value: 'worst', label: t('playback.quality.worst') },
         ]}
       />

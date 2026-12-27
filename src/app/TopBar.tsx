@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { SearchField } from '../components/ui/SearchField';
+import { DownloadIndicator } from '../features/downloads/DownloadIndicator';
 import { recentSearchesQuery, searchFor, useKeepSearch } from '../features/search/recent';
 import { SEARCH_FIELD } from './search';
 
@@ -32,7 +33,7 @@ export function TopBar() {
   };
 
   return (
-    <header className="flex h-14 shrink-0 items-center bg-surface-1 px-6 controller:h-16">
+    <header className="flex h-14 shrink-0 items-center gap-4 bg-surface-1 px-6 controller:h-16">
       <form
         role="search"
         className="w-full max-w-md"
@@ -52,6 +53,7 @@ export function TopBar() {
           onPick={search}
         />
       </form>
+      <DownloadIndicator />
     </header>
   );
 }

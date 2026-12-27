@@ -30,6 +30,8 @@ export const downloadsCommands = {
    */
   downloads_delete_file: (id: number, permanently: boolean) =>
     invoke<null>('downloads_delete_file', { id, permanently }),
+  /** False when the file is back: it stays listed, and no file is touched. */
+  downloads_forget_file: (id: number) => invoke<boolean>('downloads_forget_file', { id }),
   downloads_reveal_file: (id: number) => invoke<null>('downloads_reveal_file', { id }),
   downloads_rescan: () => invoke<Rescan>('downloads_rescan'),
   /** Forgets the files that are gone, and resolves with their number. */

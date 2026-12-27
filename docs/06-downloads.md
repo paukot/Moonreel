@@ -456,7 +456,9 @@ quality, subtitle state, added time).
 - **Delete** moves the file and its subtitle file to the OS trash, after a confirmation. It is never
   deleted for good unasked: where there is no trash, or it does not take the file, the answer is
   `downloads.trash_unavailable`, and the page asks again. Only Linux has the trash so far, through the
-  desktop's own library. A file that is gone is just removed from the list.
+  desktop's own library.
+- **Remove from list** is for a file that is gone. It looks once more first: one that is back stays, its
+  entry is put right and the page says so. No file is ever touched by it.
 - **Reveal** asks the file manager over D-Bus (`org.freedesktop.FileManager1`) to show the file. Where
   none answers, and on other systems, the folder is opened.
 - Files the user drops into the folder by hand are not imported in 1.0.

@@ -3,7 +3,8 @@
 import { Navigate, type RouteObject } from 'react-router';
 import { HistoryScreen } from '../screens/history/HistoryScreen';
 import { HomeScreen } from '../screens/home/HomeScreen';
-import { DownloadLibraryScreen, DownloadQueueScreen, PlayerScreen, SetupScreen } from '../screens/placeholders';
+import { DownloadsScreen } from '../screens/downloads/DownloadsScreen';
+import { PlayerScreen, SetupScreen } from '../screens/placeholders';
 import { SearchScreen } from '../screens/search/SearchScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { ShowScreen } from '../screens/show/ShowScreen';
@@ -43,8 +44,7 @@ export const routes: RouteObject[] = [
           screen('show/:anilistId', ShowScreen),
           screen('show/local/:localId', ShowScreen),
           screen('watchlist', WatchlistScreen),
-          screen('downloads/queue', DownloadQueueScreen),
-          screen('downloads/library', DownloadLibraryScreen),
+          screen('downloads/:tab?', DownloadsScreen),
           screen('history', HistoryScreen),
           screen('settings/:page?', SettingsScreen),
           ...gallery,

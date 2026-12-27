@@ -4,6 +4,8 @@
 import { emit } from '@tauri-apps/api/event';
 import type { CatalogShow } from '../bindings/CatalogShow';
 import type { CommandError } from '../bindings/CommandError';
+import type { DownloadItem } from '../bindings/DownloadItem';
+import type { DownloadJob } from '../bindings/DownloadJob';
 import type { EngineStatus } from '../bindings/EngineStatus';
 import type { HistoryItem } from '../bindings/HistoryItem';
 import type { HistoryPage } from '../bindings/HistoryPage';
@@ -24,7 +26,8 @@ import {
   showInfoFixture,
   unmatchedFixture,
 } from './catalog';
-import { engineStatusFixture, searchFixture } from './engine';
+import { downloadedFileFixture, downloadFixture, downloadsFixture, downloadsMock } from './downloads';
+import { engineStatusFixture, episodesFixture, searchFixture } from './engine';
 import { anicliFixture, libraryEntry } from './library';
 import type { PlayerScene } from './player';
 import { backendsFixture } from './player';
@@ -190,7 +193,72 @@ const longLists: Answers = {
   }),
 };
 
+const failed = (id: number, code: string, params?: CommandError['params'], more: Partial<DownloadJob> = {}) =>
+  downloadFixture(id, { state: 'failed', error: error(code, params), ...more });
+
+/** One job for each way a download fails, and one whose subtitles went wrong. */
+const failedJobs = () => [
+  failed(1, 'engine.no_sources', { mode: 'dub' }, { mode: 'dub' }),
+  failed(2, 'downloads.output_invalid'),
+  failed(3, 'downloads.output_invalid', { found_s: 12 * 60, expected_s: 24 * 60 }, { received_bytes: 1 }),
+  failed(4, 'downloads.file_exists', { path: '/home/user/Videos/Moonreel/Episode 4.mp4' }),
+  failed(5, 'downloads.permission_denied', { path: '/media/stick' }),
+  failed(6, 'downloads.tool_missing', { tool: 'ffmpeg' }),
+  failed(7, 'downloads.tool_failed', { tool: 'yt-dlp', exit_code: '1' }),
+  failed(8, 'engine.something_new'),
+  downloadFixture(9, { state: 'completed', subtitle_warning: 'fetch_failed' }),
+  downloadFixture(10, {
+    state: 'queued',
+    retry_at: Math.floor(Date.now() / 1000) + 2 * 60,
+    error: error('downloads.stalled'),
+  }),
+];
+
+const missingTool = error('downloads.tool_missing', {
+  tool: 'ffmpeg',
+  command: 'sudo pacman -S yt-dlp ffmpeg',
+  family: 'arch',
+});
+
+/** Titles and figures as large as they come. */
+const crowdedJobs = () =>
+  TITLES.map((title, at) =>
+    downloadFixture(at + 1, {
+      ...downloadsFixture[at % downloadsFixture.length],
+      id: at + 1,
+      title,
+      episode: at % 2 ? '1089.5' : '100000',
+      total_bytes: 987_654_321_000,
+      speed_bps: 987_654_321,
+      eta_seconds: 359_999,
+    }),
+  );
+
+const crowdedFiles = () =>
+  TITLES.flatMap((title, at) =>
+    [1, 2].map((of) =>
+      downloadedFileFixture(at * 2 + of, {
+        anilist_id: at + 1,
+        title,
+        episode: of === 1 ? '1089.5' : '100000',
+        size_bytes: 987_654_321_000,
+        ...(of === 2 && { incomplete: { found_s: 359_999, expected_s: 360_000 } }),
+      }),
+    ),
+  );
+
+/** A drive whose files the trash cannot take, as on the systems that have none yet. */
+function noTrash(): Answers {
+  const host = downloadsMock();
+  return {
+    ...host,
+    downloads_delete_file: (args) =>
+      args.permanently ? host.downloads_delete_file(args) : Promise.reject(error('downloads.trash_unavailable')),
+  };
+}
+
 const worst: Answers = {
+  ...downloadsMock(crowdedJobs(), { files: crowdedFiles() }),
   ...longHome,
   ...longLists,
   catalog_search_metadata: () => TITLES.map((title, at) => titled(at + 1, title)),
@@ -253,6 +321,7 @@ const guessed: Answers = {
 const nothing = () => ({ shows: [], fetched_at: Math.floor(Date.now() / 1000), stale: false });
 
 const empty: Answers = {
+  ...downloadsMock([], { files: [] }),
   library_list: (): LibraryList => ({
     counts: { watching: 0, planning: 0, completed: 0, paused: 0, dropped: 0 },
     entries: [],
@@ -329,12 +398,16 @@ export const scenarios = {
       catalog_rematch: never,
       library_list: never,
       history_list: never,
+      downloads_list: never,
+      downloads_files: never,
     },
   },
   'lists-fail': {
     answers: {
       library_list: fails(error('storage.io', undefined, true)),
       history_list: fails(error('storage.io', undefined, true)),
+      downloads_list: fails(error('storage.io', undefined, true)),
+      downloads_files: fails(error('storage.io', undefined, true)),
     },
   },
   'listings-fail': { answers: home(fails(error('catalog.network', undefined, true))) },
@@ -345,6 +418,13 @@ export const scenarios = {
   long: { answers: { engine_episodes: () => Array.from({ length: 1100 }, (_, at) => String(at + 1)) } },
   'dub-missing': { player: { noDub: true } },
   countdown: { player: { nearEnd: true } },
+  // Only the dub of the first episode is here, and the source cannot be reached.
+  'offline-sub': {
+    answers: downloadsMock([], { files: [downloadedFileFixture(1, { mode: 'dub' })] }),
+    player: { fails: error('engine.network', undefined, true) },
+  },
+  'file-missing': { player: { fails: error('player.file_missing') } },
+  'file-broken': { player: { fails: error('player.file_failed') } },
   'stream-error': { player: { fails: error('player.stream_failed', undefined, true) } },
   'no-player': {
     answers: {
@@ -398,6 +478,72 @@ export const scenarios = {
         preview ? anicliFixture : Promise.reject(error('storage.io', undefined, true)),
       library_export: fails(error('library.export_failed', { path: '/media/user/stick/library.json' })),
       library_import: fails(error('library.import_newer')),
+    },
+  },
+  'queue-paused': { answers: downloadsMock(downloadsFixture, { paused: true }) },
+  'queue-disk-full': {
+    answers: downloadsMock(downloadsFixture, {
+      paused_by: error('downloads.disk_full', { free: 1_400_000_000, needed: 3_200_000_000 }),
+    }),
+  },
+  'queue-failures': {
+    answers: downloadsMock(downloadsFixture, { paused_by: error('engine.parse', undefined, true) }),
+  },
+  'queue-errors': { answers: downloadsMock(failedJobs(), { missing: missingTool }) },
+  'no-tools': {
+    answers: downloadsMock([failed(1, 'downloads.tool_missing', { tool: 'ffmpeg' })], { missing: missingTool }),
+  },
+  'downloads-live': { answers: downloadsMock(downloadsFixture, { live: true }) },
+  'library-no-trash': { answers: noTrash() },
+  'library-delete-fails': {
+    answers: {
+      downloads_delete_file: fails(error('storage.io', undefined, true)),
+      downloads_reveal_file: fails(error('downloads.file_missing')),
+    },
+  },
+  'library-rescan-slow': { answers: { downloads_rescan: never } },
+  'settings-folder-refused': { answers: { settings_choose_path: fails(error('app.setting_invalid')) } },
+  'download-fresh': { answers: downloadsMock([], { files: [] }) },
+  'download-nothing': {
+    answers: downloadsMock([], {
+      files: episodesFixture.map((episode, at) => downloadedFileFixture(at + 1, { episode })),
+    }),
+  },
+  'download-space': {
+    answers: {
+      ...downloadsMock([], { files: [] }),
+      downloads_estimate: ({ items }) => {
+        const count = (items as unknown[]).length;
+        return { needed_bytes: count * 600_000_000, free_bytes: 400_000_000, fits: count === 0, tools_missing: null };
+      },
+    },
+  },
+  'download-estimate-slow': { answers: { ...downloadsMock([], { files: [] }), downloads_estimate: never } },
+  'download-estimate-fails': {
+    answers: {
+      ...downloadsMock([], { files: [] }),
+      downloads_estimate: fails(error('storage.io', undefined, true)),
+    },
+  },
+  'download-adding-slow': { answers: { ...downloadsMock([], { files: [] }), downloads_enqueue: never } },
+  'download-fails': {
+    answers: { ...downloadsMock([], { files: [] }), downloads_enqueue: fails(error('storage.io', undefined, true)) },
+  },
+  'download-some-refused': {
+    answers: {
+      ...downloadsMock([], { files: [] }),
+      downloads_enqueue: ({ items }) => {
+        const [first, ...rest] = items as DownloadItem[];
+        return {
+          added: [downloadFixture(1, { episode: first.episode, mode: first.mode })],
+          refused: rest.map(({ anilist_id, episode, mode }) => ({
+            anilist_id,
+            episode,
+            mode,
+            error: error('downloads.duplicate'),
+          })),
+        };
+      },
     },
   },
   quality: {

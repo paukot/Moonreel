@@ -14,7 +14,6 @@ export function useStartScreen(screen: Settings['ui.start_screen'] | undefined):
   useEffect(() => {
     if (done.current || screen === undefined) return;
     done.current = true;
-    // The screen of the downloads is not there yet.
-    if (screen === 'watchlist' && pathname === '/') void navigate('/watchlist', { replace: true });
+    if (screen !== 'home' && pathname === '/') void navigate(`/${screen}`, { replace: true });
   }, [screen, pathname, navigate]);
 }

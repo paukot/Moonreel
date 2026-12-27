@@ -109,6 +109,10 @@ impl Files {
         let Some(known) = self.database.download_file(id).await? else {
             return Ok(());
         };
+        // A file whose entry cannot be taken off the list is left where it is.
+        if let Some(error) = self.database.write_error() {
+            return Err(error.into());
+        }
         let path = Path::new(&known.file.path);
         self.discard(path, permanently).await?;
         if let Some(sidecar) = &known.file.sidecar
@@ -122,6 +126,20 @@ impl Files {
         self.database.delete_download_file(id).await?;
         self.tell(known.file.anilist_id);
         Ok(())
+    }
+
+    /// Takes a file that is gone off the list, after one more look. False when it is back:
+    /// what is stored is then put right. No file is touched either way.
+    pub async fn forget(&self, id: i64) -> Result<bool, DownloadError> {
+        let Some(known) = self.database.download_file(id).await? else {
+            return Ok(true);
+        };
+        if self.look(&known).await?.is_some() {
+            return Ok(false);
+        }
+        self.database.delete_download_file(id).await?;
+        self.tell(known.file.anilist_id);
+        Ok(true)
     }
 
     async fn discard(&self, path: &Path, permanently: bool) -> Result<(), DownloadError> {

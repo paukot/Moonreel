@@ -22,7 +22,9 @@
     "number": "Episode {{number}}",
     "watched": "Watched",
     "downloading": "Downloading",
-    "downloaded": "Downloaded"
+    "downloaded": "Downloaded",
+    "queued": "In the download queue",
+    "incomplete": "Possibly incomplete"
   },
   "from_beginning": "Play from the beginning",
   "play_menu": "More ways to play",
@@ -89,7 +91,10 @@
     "play": "Play",
     "mark_watched": "Mark as watched",
     "mark_unwatched": "Mark as unwatched",
-    "mark_up_to": "Mark all up to here as watched"
+    "mark_up_to": "Mark all up to here as watched",
+    "download": "Download…",
+    "already_downloaded": "Already downloaded",
+    "already_queued": "Already in the queue"
   },
   "select": "Select",
   "select_done": "Done",
@@ -133,5 +138,8 @@
     "back": "Back",
     "save": "Save",
     "no_address": "The source’s results have changed, so the entry cannot be changed. Pick a source result instead."
-  }
+  },
+  "download": "Download",
+  "download_picked": "Download…",
+  "only_downloaded": "The list from the source could not be loaded. These are the downloaded episodes."
 }

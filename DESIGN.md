@@ -543,7 +543,7 @@ keyboard and controller, the states listed, and a controller size.
 | Tabs | underline (in-page), pill (status filters) | rest, hover, current, focus | Current underline is `accent`, 2 px |
 | Chip, badge | neutral, selected, status | | Status badges: icon plus word |
 | Poster card | default, large; with progress bar; with corner badge | rest, hover, focus, loading, missing art | Hover raises to `surface-3` and shows a play affordance; missing art shows the title on `surface-3` |
-| Episode row | | rest, hover, focus, watched (number in `text-muted`, in `text-secondary` on a ticked row; tick icon), in progress (thin bar under the row), downloading, downloaded, selected (a tick box leads the row) | Whole row is the hit target; its menu button stands beside it |
+| Episode row | | rest, hover, focus, watched (number in `text-muted`, in `text-secondary` on a ticked row; tick icon), in progress (thin bar under the row), in the download queue (clock), downloading (spinner), downloaded, possibly incomplete (badge), selected (a tick box leads the row) | Whole row is the hit target; its menu button stands beside it |
 | List row | one line, two lines | rest, hover, focus, selected | |
 | Rail | | loading (skeleton cards), scrolled | No scrollbar; arrow buttons appear on pointer hover only, and the edge with more beyond it fades |
 | Dialog | | open | Title, body, actions right-aligned with the primary last; Escape closes unless destructive work is in flight |

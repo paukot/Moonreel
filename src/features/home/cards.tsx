@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The cards of Home: what each says below its poster, and what opening it does.
 import { useQueryClient } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { AnilistId } from '../../api/bindings/AnilistId';
@@ -17,6 +18,7 @@ import { showKey, showPath } from '../show/show';
 import { useShowStore } from '../show/store';
 import { timeUntil } from '../time';
 import { CardMenu } from './CardMenu';
+import { useDownloadDialog } from '../downloads/dialogStore';
 import { ahead } from './facts';
 
 const poster = (id: AnilistId, info: ShowInfo | null) => (info?.poster ? coverUrl(id, 'large') : undefined);
@@ -26,6 +28,7 @@ export function ContinueItem({ card }: { card: ContinueCard }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const settings = useSettings();
+  const box = useRef<HTMLDivElement>(null);
   const { anilist_id: id, info } = card.show;
   const show = { anilist: id };
   const title = useNaming()(info, card.show.title);
@@ -51,16 +54,23 @@ export function ContinueItem({ card }: { card: ContinueCard }) {
   // An episode that is only known to have aired is not played: the page asks the source.
   const start = episode && card.listed ? () => void play(client, { show, title, episode, mode }, 'resume') : undefined;
 
+  // Offered where playing is: the source was seen to have the episode.
+  // The menu is gone by the time the dialog closes: the focus goes back to the card.
+  const returnFocus = () => box.current?.querySelector('button') ?? null;
+  const download = start && (() => useDownloadDialog.getState().ask({ show, title, choice: 'unwatched', returnFocus }));
+
   return (
-    <ContextMenu menu={<CardMenu show={id} episode={episode} onPlay={start} continuing />}>
-      <PosterCard
-        title={title}
-        lang={titleLang(title)}
-        facts={facts}
-        image={poster(id, info)}
-        progress={left !== undefined && card.duration ? card.position / card.duration : undefined}
-        onClick={start ?? (() => void navigate(showPath(show)))}
-      />
+    <ContextMenu menu={<CardMenu show={id} episode={episode} onPlay={start} onDownload={download} continuing />}>
+      <div ref={box}>
+        <PosterCard
+          title={title}
+          lang={titleLang(title)}
+          facts={facts}
+          image={poster(id, info)}
+          progress={left !== undefined && card.duration ? card.position / card.duration : undefined}
+          onClick={start ?? (() => void navigate(showPath(show)))}
+        />
+      </div>
     </ContextMenu>
   );
 }

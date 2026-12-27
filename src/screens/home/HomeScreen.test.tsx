@@ -197,7 +197,7 @@ it('gives the focus to the next card when one is removed from the rail', async (
   await screen.findByRole('menu');
   await waitFor(() => expect(screen.getByRole('menu').contains(document.activeElement)).toBe(true));
   // The menu is drawn outside the rail, and moving in it leaves the rail no more than opening it did.
-  await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
+  await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
   expect(document.activeElement).toBe(item('Remove from Continue watching'));
   await user.keyboard('{Enter}');
 
@@ -406,4 +406,19 @@ it('says why a whole list is not there, and offers to ask again', async () => {
   expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
   expect(screen.queryByRole('list', { name: 'Airing this season' })).toBeNull();
   await expectAccessible();
+});
+
+it('gives the focus back to the card whose download question is closed', async () => {
+  open();
+  const user = userEvent.setup();
+  const first = card(await rail('Continue watching'), 'The Lantern Keeper');
+
+  first.focus();
+  await user.keyboard('{Shift>}{F10}{/Shift}');
+  await user.click(await screen.findByRole('menuitem', { name: 'Download…' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Download · The Lantern Keeper' });
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(first));
 });

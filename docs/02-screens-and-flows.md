@@ -60,7 +60,7 @@ from.
 | Part | Content | Behaviour |
 |---|---|---|
 | Rail | Home, Search, Watchlist, Downloads, History; Settings at the bottom | 72 px wide with icons and labels under them. The current item has the accent mark. |
-| Top bar | Search field; sync indicator (only when a tracker is connected); downloads indicator with the active count (only when jobs exist); the "Untested engine" chip while an untested script is active ([Engine page](#engine-page)); nothing else | Search field: Enter goes to `/search?q=`; focus shows recent searches. Sync indicator opens the sync status popover. Downloads indicator opens `/downloads/queue`. |
+| Top bar | Search field; sync indicator (only when a tracker is connected); downloads indicator (only while a job is unfinished) with the number that wait or run, and another icon when they are paused or need attention; the "Untested engine" chip while an untested script is active ([Engine page](#engine-page)); nothing else | Search field: Enter goes to `/search?q=`; focus shows recent searches. Sync indicator opens the sync status popover. Downloads indicator opens `/downloads/queue`. |
 | Banner slot | At most one banner, by priority: data written by a newer version → engine health → project notice ([12](12-updates.md#the-manifest)) → app update available → tracker needs sign-in → offline | Each has one primary action, at most one secondary text link and, unless it blocks use, a dismiss button. Dismissed banners return when the condition next changes. |
 | Now-playing bar | Shown while a session exists on an **external** back end | See [External playback](#external-playback). |
 | Mini player | Shown instead of the now-playing bar for the **in-window** back end when the user leaves `/watch` while playing | 320×180 tile, bottom right, above content. Play/pause, close, expand. |
@@ -261,8 +261,14 @@ Finish sets `setup.completed` and goes to Home.
 
 - Numbers come from the engine for the selected mode; there are no episode titles or
   thumbnails (ani-cli provides none, and Moonreel does not add another source for them).
-- Row marks: ✓ watched, ◐ in progress with position, ↓ downloaded, a spinner while that
-  episode is downloading.
+- Row marks: ✓ watched, ◐ in progress with position, ↓ downloaded (with "Possibly
+  incomplete" where the file was kept although too short), a spinner while that episode is
+  downloading, a clock while it waits in the queue. They are of the version the switch shows.
+  "Possibly incomplete" stays for as long as that file is in the library; while it is
+  downloaded again, the spinner or the clock stands beside it.
+- Where the list cannot be loaded and episodes of the show are downloaded, those are listed,
+  with "The list from the source could not be loaded. These are the downloaded episodes."
+  and [Retry].
 - Click, Enter or A plays the episode. A row shows that it can be clicked only under the
   pointer or with focus; whether it needs a cue at rest is not settled. Row menu: Play, Play from the beginning,
   Download, Mark watched / unwatched, Mark all up to here as watched, and "Play with…" as above.
@@ -276,6 +282,9 @@ Finish sets `setup.completed` and goes to Home.
   found)" for that show until the list is refreshed. When the pack's `mode_scope` is
   `all`, the switch reloads the list, and an empty dub list says "No dub available from
   the current source."
+- Where the source cannot give an episode and the other version of it is downloaded, the error
+  offers [Play downloaded sub] or [Play downloaded dub]. Nothing switches on its own, neither for
+  Next nor for auto-next or a range.
 - `⟳` refreshes the list from the source (it is otherwise cached for 30 minutes).
 
 **States**
@@ -453,11 +462,16 @@ Two tabs.
 ```
 
 - Row states follow [06](06-downloads.md#states): Waiting, Finding the episode,
-  Downloading (percent, or "fragment 120 of 340" when the size is unknown, speed, time
-  left), Finishing, Paused, Failed (message and actions), Done.
-- `≡` drags to reorder; row menu has Move to top. Keyboard: `Alt+Up`/`Alt+Down`.
+  Downloading (percent, which counts the fragments where the size is unknown, speed, time
+  left; how much has arrived where there is no percent), Finishing, Paused, Failed (message
+  and actions), Done.
+- `≡` drags to reorder; row menu has Move to top, Move up and Move down, so that nothing needs a
+  drag. Keyboard: `Alt+Up`/`Alt+Down`. The drag uses pointer events, not the web view's drag and
+  drop, which the host takes for files dropped on the window.
 - Queue-wide: Pause all / Resume all, Clear finished. A queue paused for disk space shows
-  a banner row with the free space and [Open settings].
+  a banner row with the free space, [Open settings] and [Resume].
+- Cancel asks first only when something has been downloaded that would be lost. [Replace]
+  always asks, and says that the file is overwritten for good where there is no trash.
 - Missing download tools: the tab shows the explanation and [Install download tools].
 - Empty: "No downloads. Use the Download button on a show page."
 
@@ -470,7 +484,10 @@ Two tabs.
   Dandadan                                           3 episodes · 1.1 GB    [ ⋯ ]
 ```
 
-- Grouped by show, collapsed by default beyond the first three shows.
+- Grouped by show, the one with the newest file first, collapsed by default beyond the first
+  three shows.
+- A file that was kept although it is too short is marked "Possibly incomplete", with its
+  length and [Download again].
 - Per file: play (offline), reveal in file manager, delete (with confirmation). Per show:
   Play next unwatched, Delete all, Open show.
 - Missing files are greyed with "File not found" and [Remove from list].
@@ -502,6 +519,10 @@ Two tabs.
   subtracted and named: "3 already downloaded".
 - Over 50 episodes: the button becomes "Download 120…" and asks once more.
 - Not enough space: the summary turns into a warning and the button is disabled.
+- A possibly incomplete episode counts as downloaded and is named; [Download again] in the
+  Library replaces it. Once it has a job, it counts as queued or failed, as the job does, and
+  is still named. A failed job is left to Retry. A file marked as missing is looked for
+  again before anything is counted.
 
 ## History
 
@@ -539,7 +560,7 @@ setting that needs a restart says so beside it.
 | General | Language, theme, title language, text size, reduced motion, controller mode, start screen, exact match, remember searches |
 | Playback | Default player, sub or dub, quality, resume, watched threshold, auto-next, skipping, subtitles |
 | Players | Detected players with paths and versions, extra mpv flags, custom command editor, in-window player options |
-| Downloads | Folder, naming template with live example, parallel jobs, speed limit, free-space floor, subtitles, close behaviour |
+| Downloads | Folder, folder for unfinished files, naming template with live example, quality, subtitles, parallel jobs, connections per job, speed limit, free-space floor, retries, close behaviour |
 | Library | Auto-add, ani-cli history import and write-back, export, import |
 | Trackers | One card per tracker: connect or account, last sync, pending count, Sync now, Sign out; open conflicts |
 | Notifications | Download finished, new episodes, Discord presence |

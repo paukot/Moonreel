@@ -68,6 +68,7 @@ pub fn run() -> tauri::Result<()> {
             commands::downloads::downloads_clean_missing,
             commands::downloads::downloads_command,
             commands::downloads::downloads_delete_file,
+            commands::downloads::downloads_forget_file,
             commands::downloads::downloads_enqueue,
             commands::downloads::downloads_estimate,
             commands::downloads::downloads_files,

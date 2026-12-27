@@ -728,6 +728,24 @@ async fn a_full_disk_stops_the_queue_and_blames_no_job() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_queue_that_pauses_again_at_once_says_so() {
+    let mut stage = Stage::with(Vec::new());
+    // Nothing is free above the floor, before and after.
+    stage.room.0.store(2_000_000_000, Ordering::Relaxed);
+    stage.downloads.enqueue(vec![item(7, 1)]).await.unwrap();
+    stage.settle().await;
+    changes(&mut stage);
+
+    let answered = stage.all(DownloadCommand::Resume).await;
+    assert!(!answered.queue.paused);
+    stage.settle().await;
+    let events = changes(&mut stage);
+    let told = summary(&events).expect("the page hears of the pause");
+    assert!(told.paused);
+    assert_eq!(told.paused_by.as_ref().unwrap().code, "downloads.disk_full");
+}
+
+#[tokio::test(start_paused = true)]
 async fn three_jobs_that_the_engine_fails_for_stop_the_queue() {
     let mut stage = Stage::with_episodes(5).await;
     let first = stage.next_run().await;

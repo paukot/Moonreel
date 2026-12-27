@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
 import { installMocks, type Answers } from '../../api/mocks';
+import { downloadsMock } from '../../api/mocks/downloads';
 import { backendsFixture, playingFixture } from '../../api/mocks/player';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
@@ -221,7 +222,8 @@ it('moves to the show’s AniList address once a play has named it', async () =>
 });
 
 it('offers the other version where one is missing', async () => {
-  const { user, play } = await open();
+  // Nothing of the show is on this computer.
+  const { user, play } = await open(downloadsMock([], { files: [] }));
   await user.click(await screen.findByRole('button', { name: 'Continue Ep 2' }));
   await failure('engine.no_sources', { mode: 'dub', start: 'beginning' }, { mode: 'dub' });
 
@@ -529,4 +531,39 @@ it('offers another player where one failed', async () => {
 
   await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
   expect(play.mock.calls[0][0].request).toMatchObject({ episode: '2', backend: 'vlc' });
+});
+
+it('offers the downloaded other version, and plays it only when told to', async () => {
+  const { user, play } = await open();
+  await user.click(await screen.findByRole('button', { name: 'Continue Ep 2' }));
+  await failure('engine.network', { mode: 'dub', episode: '2', start: 'beginning' });
+
+  // The source is at fault, not the version, and yet the sub of this episode is here.
+  await waitFor(() => expect(press('Play downloaded sub')).toBeTruthy());
+  expect(press('Retry')).toBeTruthy();
+  expect(play).toHaveBeenCalledTimes(1);
+  await user.click(press('Play downloaded sub'));
+
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+  expect(play.mock.calls[1][0].request).toMatchObject({ mode: 'sub', episode: '2' });
+});
+
+it('streams instead of a file that is gone', async () => {
+  const { user, play } = await open();
+  await user.click(await screen.findByRole('button', { name: 'Continue Ep 2' }));
+  await failure('player.file_missing', { start: 'resume' });
+
+  await user.click(press('Stream instead'));
+
+  await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+  expect(play.mock.calls[1][0].request).toEqual(play.mock.calls[0][0].request);
+});
+
+it('leads to the library where a file does not play', async () => {
+  const { user, router } = await open();
+  await failure('player.file_failed');
+
+  await user.click(press('Show downloads'));
+
+  expect(router.state.location.pathname).toBe('/downloads/library');
 });

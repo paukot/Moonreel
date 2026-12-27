@@ -5,6 +5,7 @@ import {
   ChevronDown,
   CircleHelp,
   Copy,
+  Download,
   Ellipsis,
   ExternalLink,
   ListVideo,
@@ -49,6 +50,8 @@ import { nextAiring, pageFacts, showTitle, startsOn, titleLang } from '../../fea
 import { nextUp } from '../../features/show/nextUp';
 import { catalogQuery, episodesKey, showKey } from '../../features/show/show';
 import { useShowStore } from '../../features/show/store';
+import { useDownloadDialog, type Ask } from '../../features/downloads/dialogStore';
+import { useEpisodeMarks } from '../../features/downloads/marks';
 import { useShowActions } from '../../features/show/useShowActions';
 import { timeAgo } from '../../features/time';
 import { EpisodesSection } from './EpisodesSection';
@@ -163,6 +166,8 @@ function Show({ show }: { show: WantedShow }) {
   const info = catalog.data?.info;
   const language = settings.data?.['ui.title_language'] ?? 'english';
   const title = (info && showTitle(info, language)) || catalog.data?.title || t('untitled');
+  const download = (ask: Pick<Ask, 'choice' | 'episode' | 'selected' | 'returnFocus'>) =>
+    useDownloadDialog.getState().ask({ show, title, ...ask });
   // What is cached is shown where there is any, and then only its age is told.
   const unrefreshed = catalog.data?.stale ? listing.failed : null;
   const unlisted = info ? null : unrefreshed;
@@ -186,6 +191,13 @@ function Show({ show }: { show: WantedShow }) {
   // The host answers with an error where there is no list. After a search of its own, a shifted
   // result is a show that the source does not have.
   const code = failed ? toIpcError(failed).code : undefined;
+  const { marks, incomplete, here: onDisk } = useEpisodeMarks(catalog.data?.anilist_id ?? undefined, mode);
+  // Where the list cannot be loaded, what is on this computer can still be played. That the
+  // source has no episode, or not the show, is an answer and is said as such.
+  const unloaded = code !== undefined && code !== 'engine.no_episodes' && code !== 'engine.result_shifted';
+  const here = unloaded && !episodes.data ? onDisk : [];
+  const listed = here.length ? here : episodes.data;
+  const retry = () => (notRefreshed ? refresh.mutate(mode) : void episodes.refetch());
   const dubless = code === 'engine.no_episodes' && scope === 'all' && mode === 'dub';
   // AniList says when, and the source has nothing yet: no episode of it, or not the show.
   const unaired =
@@ -206,7 +218,7 @@ function Show({ show }: { show: WantedShow }) {
     );
   }
 
-  const instead = unaired ? (
+  const instead = here.length ? null : unaired ? (
     <p className="text-text-secondary">{startsOn(info)}</p>
   ) : code === 'engine.result_shifted' ? (
     <EmptyState
@@ -225,7 +237,7 @@ function Show({ show }: { show: WantedShow }) {
         error={failed}
         busy={refresh.isPending || episodes.isFetching}
         // What failed is what is done again, a refresh past the cache too.
-        onAction={() => (notRefreshed ? refresh.mutate(mode) : void episodes.refetch())}
+        onAction={retry}
       />
     </div>
   ) : !episodes.data ? (
@@ -301,7 +313,7 @@ function Show({ show }: { show: WantedShow }) {
           )}
           {updated != null && <p className="text-text-muted">{t('last_updated', { when: timeAgo(updated) })}</p>}
           <div className="flex flex-wrap items-center gap-2">
-            <Primary episodes={episodes.data} saved={catalog.data?.episodes ?? []} onPlay={start} />
+            <Primary episodes={listed} saved={catalog.data?.episodes ?? []} onPlay={start} />
             <WatchlistButton
               ref={watchlist}
               onScore={() => setScoring(({ openings }) => ({ open: true, openings: openings + 1 }))}
@@ -311,6 +323,16 @@ function Show({ show }: { show: WantedShow }) {
               onStatus={actions.setStatus}
               onRemove={actions.remove}
             />
+            <Button
+              icon={<Download />}
+              disabled={!episodes.data?.length}
+              onClick={(event) => {
+                const opener = event.currentTarget;
+                download({ choice: 'unwatched', returnFocus: () => opener });
+              }}
+            >
+              {t('download')}
+            </Button>
             {'local' in show && (
               <Button ref={handOnFocus} onClick={(event) => wrongShow(event.currentTarget)}>
                 {t('match_to_anilist')}
@@ -361,14 +383,27 @@ function Show({ show }: { show: WantedShow }) {
             onClick={refreshList}
           />
         }
-        episodes={episodes.data}
+        episodes={listed}
         instead={instead}
+        notice={
+          here.length > 0 && (
+            <div {...holdingRetry} className="flex flex-wrap items-center gap-2">
+              <p className="text-text-secondary">{t('only_downloaded')}</p>
+              <Button loading={refresh.isPending || episodes.isFetching} onClick={retry}>
+                {t('common:retry')}
+              </Button>
+            </div>
+          )
+        }
+        marks={marks}
+        incomplete={incomplete}
         saved={catalog.data?.episodes ?? []}
         // What is left over from an earlier visit may be out of date.
         settled={catalog.isFetchedAfterMount}
         progress={catalog.data?.library?.progress}
         onPlay={start}
         onMark={actions.mark}
+        onDownload={download}
       />
 
       {info && info.relations.length > 0 && <Related relations={info.relations} language={language} />}

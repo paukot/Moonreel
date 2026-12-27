@@ -12,9 +12,11 @@ import { Dialog, DialogClose } from '../../components/ui/Dialog';
 import { showToast } from '../../components/ui/toasts';
 import { readAgain, usePageSettings, WRITES } from './useSetting';
 
-/** Whether a reset of the players loses something that is hard to type or to find again. */
+/** Whether a reset of the page loses something that is hard to type or to find again. */
 function useLoses(page: Page): boolean {
   const settings = usePageSettings();
+  // Where downloads go and what they are called: the page cannot tell the defaults apart.
+  if (page === 'downloads') return true;
   return (
     page === 'players' &&
     (settings['players.mpv_extra_args'].length > 0 ||
@@ -72,7 +74,7 @@ export function ResetPage({ page, onReset }: { page: Page; onReset: () => void }
           </>
         }
       >
-        <p>{t('reset.players')}</p>
+        <p>{t(page === 'downloads' ? 'reset.downloads' : 'reset.players')}</p>
       </Dialog>
     </>
   );

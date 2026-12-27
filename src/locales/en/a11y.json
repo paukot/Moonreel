@@ -5,5 +5,22 @@
   "notifications": "Notifications",
   "watch_progress": "Watch progress",
   "scroll_back": "Scroll back",
-  "scroll_forward": "Scroll forward"
+  "scroll_forward": "Scroll forward",
+  "downloads_indicator": {
+    "active_one": "Downloads, {{count, number}} in progress",
+    "active_other": "Downloads, {{count, number}} in progress",
+    "paused_one": "Downloads, {{count, number}} paused",
+    "paused_other": "Downloads, {{count, number}} paused",
+    "failed_one": "Downloads, {{count, number}} needs attention",
+    "failed_other": "Downloads, {{count, number}} need attention",
+    "stopped_one": "Downloads, {{count, number}} stopped",
+    "stopped_other": "Downloads, {{count, number}} stopped"
+  },
+  "downloads_said": {
+    "completed": "{{title}}, episode {{episode}} downloaded",
+    "failed": "{{title}}, episode {{episode}} could not be downloaded. {{reason}}",
+    "stopped": "Downloads are paused. {{reason}}",
+    "moved": "Moved to position {{position, number}} of {{total, number}}"
+  },
+  "download_progress": "Download progress, {{title}}, episode {{episode}}"
 }

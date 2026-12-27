@@ -25,7 +25,8 @@ export function Tabs({
   children,
 }: {
   label: string;
-  tabs: readonly { value: string; label: ReactNode }[];
+  /** A tab has an `id` where something else has to find it. */
+  tabs: readonly { value: string; label: ReactNode; id?: string }[];
   value: string;
   onChange: (value: string) => void;
   variant?: keyof typeof variants;
@@ -37,6 +38,7 @@ export function Tabs({
         {tabs.map((tab) => (
           <BaseTabs.Tab
             key={tab.value}
+            id={tab.id}
             value={tab.value}
             className={cn('min-h-9 text-label select-none controller:min-h-12', variants[variant].tab)}
           >

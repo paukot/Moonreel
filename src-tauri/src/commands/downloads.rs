@@ -74,6 +74,16 @@ pub async fn downloads_delete_file(
     guarded(async { Ok(state.files()?.delete(id, permanently).await?) }).await
 }
 
+/// Takes a file that is gone off the list, and answers false when it is back. No file is
+/// touched.
+#[tauri::command]
+pub async fn downloads_forget_file(
+    state: State<'_, AppState>,
+    id: i64,
+) -> Result<bool, CommandError> {
+    guarded(async { Ok(state.files()?.forget(id).await?) }).await
+}
+
 /// Shows a file in the file manager.
 #[tauri::command]
 pub async fn downloads_reveal_file(

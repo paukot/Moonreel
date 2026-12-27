@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Suspense, useRef } from 'react';
 import { Outlet } from 'react-router';
+import { DownloadDialog } from '../features/downloads/DownloadDialog';
 import { PlayerBar, ResumeQuestion } from '../features/player/PlayerBar';
 import { BannerSlot } from './BannerSlot';
 import { Rail } from './Rail';
@@ -28,6 +29,10 @@ export function Shell() {
         <Suspense>
           <PlayerBar />
           <ResumeQuestion />
+        </Suspense>
+        {/* Its own, so that its words coming in do not take the bar away. */}
+        <Suspense>
+          <DownloadDialog />
         </Suspense>
       </div>
     </div>
