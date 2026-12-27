@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { emit } from '@tauri-apps/api/event';
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -55,6 +56,21 @@ it('starts every new installation at the notice, which has to be accepted', asyn
 
   await step('What Moonreel needs');
   expect(accept).toHaveBeenCalledOnce();
+});
+
+it('raises no toast about an engine update, which would lead out of the setup', async () => {
+  // As the host does: what it held back comes once the window is to be shown, which is while
+  // the address is still changing to that of the setup.
+  open([], {
+    app_show_window: () => {
+      void emit('moonreel://updates/available', { kind: 'engine', pack: '0.0.0-fixture-2', version: '0.0.1' });
+      return null;
+    },
+  });
+
+  await step('Moonreel');
+
+  expect(screen.queryByText('Engine update available')).toBeNull();
 });
 
 it('stays in the setup whatever key is pressed', async () => {

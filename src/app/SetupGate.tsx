@@ -2,9 +2,17 @@
 // Who sees which: until the first-run setup is finished, the app is that setup, and after it
 // the setup is gone (docs/02, First-run setup).
 import { Navigate, Outlet, useLocation } from 'react-router';
+import type { Bootstrap } from '../api/bindings/Bootstrap';
 import { useBootstrap } from './queries';
 
 export const SETUP_PAGE = '/setup';
+
+/**
+ * Whether the app is the setup now. Without an answer, or with data that cannot be read, nothing
+ * can be recorded, and whoever is sent to the setup could never leave it.
+ */
+export const isSetupDue = (data: Bootstrap | undefined) =>
+  Boolean(data && !data.storage_error && !data.setup.completed);
 
 export function SetupGate() {
   // The first answer only. One that failed is asked for again by whoever reads it next, and
@@ -13,11 +21,8 @@ export function SetupGate() {
   const { pathname } = useLocation();
   // Nothing is drawn until it is known which it is: a screen of the app would start to load.
   if (!isFetched) return null;
-  // Without an answer, or with data that cannot be read, nothing can be recorded, and whoever
-  // is sent to the setup could never leave it.
-  const unrecorded = !data || Boolean(data.storage_error);
-  const done = unrecorded || data.setup.completed;
-  if (pathname === SETUP_PAGE) return done ? <Navigate to="/" replace /> : <Outlet />;
+  const due = isSetupDue(data);
+  if (pathname === SETUP_PAGE) return due ? <Outlet /> : <Navigate to="/" replace />;
   // The gallery of development builds is no part of the app.
-  return done || pathname.startsWith('/dev/') ? <Outlet /> : <Navigate to={SETUP_PAGE} replace />;
+  return !due || pathname.startsWith('/dev/') ? <Outlet /> : <Navigate to={SETUP_PAGE} replace />;
 }
