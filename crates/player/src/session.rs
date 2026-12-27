@@ -1094,6 +1094,8 @@ impl Stage {
             PortEvent::Closed => return self.finish(None).await,
             PortEvent::LaunchOnly => {
                 session.launched = true;
+                // It cannot pause, whatever the player before it did.
+                file.paused = false;
                 // A range needs a player that says when a file has ended: this episode plays,
                 // and the range ends with it.
                 let goes_on = rules::next(&session.range, &file.episode).is_some();

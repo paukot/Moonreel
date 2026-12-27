@@ -6,8 +6,10 @@
 
 mod support;
 
+use moonreel_common::ids::QualityPref;
 use moonreel_player::port::PortEvent;
 use moonreel_player::{Capabilities, PlayerCommand, PlayerState, StartAt};
+use moonreel_storage::settings::Backend;
 use moonreel_storage::{EpisodeProgress, SegmentKind};
 use support::{Stage, request, segment};
 
@@ -203,6 +205,26 @@ async fn quitting_while_it_is_still_starting_leaves_it_open_too() {
     stage.player.close().await;
 
     assert_eq!(stage.asked(), ["quit"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_that_takes_over_from_a_paused_player_is_not_paused() {
+    let stage = Stage::with(&[Backend::Mpv, Backend::Vlc]);
+    stage.extras().length = Some(100.0);
+    stage.play(request("1")).await;
+    stage.event(PortEvent::Paused(true)).await;
+    stage.ports[0].state.lock().unwrap().does_not_start = true;
+    stage.ports[1].state.lock().unwrap().launches = true;
+
+    let quality = PlayerCommand::SetQuality(QualityPref::Height(720));
+    stage.command(quality).await;
+
+    assert_eq!(stage.state(), PlayerState::Playing);
+    stage.pass(70.0).await;
+    let events = stage.ports[1].state.lock().unwrap().events.clone();
+    events.unwrap().send(PortEvent::Closed).unwrap();
+    stage.settle().await;
+    assert!(stage.written().contains(&"7 ep 1 watched".into()));
 }
 
 #[tokio::test(start_paused = true)]
