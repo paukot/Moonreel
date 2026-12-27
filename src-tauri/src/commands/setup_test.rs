@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The host with its own tools, on a machine that has none but the made-up ones.
-#![cfg(unix)]
 
 use std::path::{Path, PathBuf};
 

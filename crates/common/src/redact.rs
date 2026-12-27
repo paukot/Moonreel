@@ -132,7 +132,7 @@ impl Redactor {
             .filter(|path| !path.is_empty());
         let mut forms = Vec::new();
         if let Some(path) = home {
-            // `{:?}` doubles the backslashes of a Windows path.
+            // `{:?}` doubles a backslash, which a name may hold here too.
             let escaped = path.replace('\\', "\\\\");
             if escaped != path {
                 forms.push(escaped);

@@ -149,7 +149,6 @@ struct FileId {
 }
 
 impl FileId {
-    #[cfg(unix)]
     fn of(file: &Path) -> io::Result<Self> {
         use std::os::unix::fs::MetadataExt;
         let found = std::fs::metadata(file)?;
@@ -160,12 +159,6 @@ impl FileId {
             device: found.dev(),
             inode: found.ino(),
         })
-    }
-
-    /// There are no AppImages elsewhere.
-    #[cfg(not(unix))]
-    fn of(_file: &Path) -> io::Result<Self> {
-        Err(io::ErrorKind::Unsupported.into())
     }
 }
 
@@ -203,6 +196,6 @@ fn unescaped(field: &str) -> String {
     })
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 #[path = "image_test.rs"]
 mod image_test;

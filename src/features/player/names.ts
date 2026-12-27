@@ -7,7 +7,6 @@ import type { Backend } from '../../api/bindings/Backend';
 export const PLAYERS = {
   embedded: 'common:backend.embedded',
   mpv: 'common:backend.mpv',
-  iina: 'common:backend.iina',
   vlc: 'common:backend.vlc',
   syncplay: 'common:backend.syncplay',
   custom: 'common:backend.custom',

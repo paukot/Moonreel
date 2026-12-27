@@ -91,7 +91,7 @@ impl LaunchOnly {
         match self.backend {
             Backend::Vlc => Some(Tool::Vlc),
             Backend::Syncplay => Some(Tool::Syncplay),
-            Backend::Custom | Backend::Mpv | Backend::Iina | Backend::Embedded => None,
+            Backend::Custom | Backend::Mpv | Backend::Embedded => None,
         }
     }
 

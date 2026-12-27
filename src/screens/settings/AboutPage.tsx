@@ -15,9 +15,6 @@ import { OwnLicence, ThirdParty } from './Licences';
 
 const KINDS = {
   appimage: 'about.kind.appimage',
-  nsis: 'about.kind.nsis',
-  portable: 'about.kind.portable',
-  dmg: 'about.kind.dmg',
   system: 'about.kind.system',
 } as const satisfies Record<InstallKind, string>;
 

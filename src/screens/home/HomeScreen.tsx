@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Home (docs/02): four rails, each of which is there only when it has something.
-import { useLayoutEffect, type ReactNode } from 'react';
+// Home (docs/02): one featured show, and four rails, each of which is there only when it has
+// something.
+import { Fragment, useLayoutEffect, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ShowInfo } from '../../api/bindings/ShowInfo';
 import { focusSearch } from '../../app/search';
 import { LoadError } from '../../components/LoadError';
+import { WIDE_CARD } from '../../components/card';
 import { PosterCardSkeleton } from '../../components/PosterCard';
 import { Rail } from '../../components/Rail';
 import { ScreenHeading } from '../../components/ScreenHeading';
@@ -14,7 +16,9 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { Tabs } from '../../components/ui/Tabs';
 import { useHeldFocus } from '../../components/useHeldFocus';
 import { Waiting } from '../../components/Waiting';
+import { WideCardSkeleton } from '../../components/WideCard';
 import { ContinueItem, ShowItem } from '../../features/home/cards';
+import { FeaturedContinuing, FeaturedShow, FeaturedSkeleton } from '../../features/home/Featured';
 import { useListFacts } from '../../features/home/facts';
 import { useContinuing, useHomeStore, useListings } from '../../features/home/home';
 import { ListingsFailed } from '../../features/home/ListingsFailed';
@@ -38,7 +42,7 @@ function Loading({ title, on }: { title: string; on: 'anilist' | 'computer' }) {
       <Waiting on={on}>
         <div className="flex gap-4 overflow-hidden">
           {Array.from({ length: 6 }, (_, at) => (
-            <PosterCardSkeleton key={at} />
+            <Fragment key={at}>{on === 'computer' ? <WideCardSkeleton /> : <PosterCardSkeleton />}</Fragment>
           ))}
         </div>
       </Waiting>
@@ -56,6 +60,11 @@ export function HomeScreen() {
   const trending = listings?.trending.shows ?? [];
   const continuing = local.data?.continue_watching ?? [];
   const planned = local.data?.planned ?? [];
+  // One that only waits for its next episode is nothing to go on with.
+  const next = continuing.find((card) => card.episode !== null);
+  const others = continuing.filter((card) => card !== next);
+  // One that waits has its card below, and is not said twice.
+  const fresh = season.find((info) => !continuing.some((card) => card.show.anilist_id === info.anilist_id));
   const empty = local.data && !asking && !continuing.length && !planned.length && !season.length && !trending.length;
 
   const day = useHomeStore((state) => state.day);
@@ -85,13 +94,31 @@ export function HomeScreen() {
       {localError && !local.data ? (
         <LoadError error={localError} busy={local.isFetching} onAction={() => void local.refetch()} />
       ) : local.isPending ? (
-        <Loading title={t('continue')} on="computer" />
+        <>
+          <FeaturedSkeleton on="computer" />
+          <Loading title={t('continue')} on="computer" />
+        </>
       ) : (
-        continuing.length > 0 && (
-          <Rail id="continue" title={t('continue')} items={continuing} keyOf={(card) => String(card.show.anilist_id)}>
-            {(card) => <ContinueItem card={card} />}
-          </Rail>
-        )
+        <>
+          {next ? (
+            <FeaturedContinuing card={next} />
+          ) : fresh ? (
+            <FeaturedShow info={fresh} />
+          ) : (
+            asking && !failed && !season.length && <FeaturedSkeleton on="anilist" />
+          )}
+          {others.length > 0 && (
+            <Rail
+              id="continue"
+              title={t('continue')}
+              items={others}
+              keyOf={(card) => String(card.show.anilist_id)}
+              card={WIDE_CARD}
+            >
+              {(card) => <ContinueItem card={card} />}
+            </Rail>
+          )}
+        </>
       )}
 
       {failed && <ListingsFailed error={failed} busy={retrying} onRetry={retry} />}
@@ -103,7 +130,7 @@ export function HomeScreen() {
         <Rail
           id="season"
           title={t('season')}
-          to="/search?list=season"
+          to="/browse"
           items={onDay}
           keyOf={byId}
           empty={day === 'all' ? undefined : t('nothing_airs', { day: weekday(Number(day), 'long', i18n.language) })}
@@ -127,7 +154,7 @@ export function HomeScreen() {
         t('trending'),
         'trending',
         trending,
-        <Rail id="trending" title={t('trending')} to="/search?list=trending" items={trending} keyOf={byId}>
+        <Rail id="trending" title={t('trending')} to="/browse?list=trending" items={trending} keyOf={byId}>
           {(info) => <ShowItem id={info.anilist_id} info={info} facts={facts.trending(info)} />}
         </Rail>,
       )}

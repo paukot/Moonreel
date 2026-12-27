@@ -280,6 +280,7 @@ components:
     backgroundColor: "{colors.surface-2}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
+    rounded: "{rounded.lg}"
     padding: 8px 16px
     height: 40px
   top-bar:
@@ -444,7 +445,7 @@ font file declares.
 
 | Style | Use |
 |---|---|
-| `display` | Show title on the show page |
+| `display` | Show title on the show page and of the featured show on Home |
 | `title-lg` | Screen titles |
 | `title` | Rail titles, dialog titles |
 | `heading` | Section headings, card titles in list view |
@@ -476,10 +477,15 @@ Rules:
   scrolls under them. It has their height as its top padding and as its
   `scroll-padding-top`, with room for a focus ring, so that no focused control lies under
   them. Content padding 24 px (32 px at widths over 1600 px); now-playing bar 64 px; hint
-  bar 40 px. Until the bars are built, the app has a rail of 72 px and a top bar of 56 px.
+  bar 40 px.
 - **Poster cards:** 2:3 images. Width 148 px (184 px in controller mode), 16 px gaps.
   Grids fill the row with as many whole cards as fit and distribute the remainder as
   extra gap, never stretched cards.
+- **Wide cards:** 320×120 px with a poster 80 px wide at the side, for shows that are gone on
+  with.
+- **Artwork at the top of a screen** reaches the edges of the window and lies behind the
+  bars. The text keeps to a column of 672 px on the wash, which thins out to the right of it;
+  the lower edge fades into `canvas` in the 32 px before the next section.
 - **Rails:** title, 12 px, a single row of cards that scrolls horizontally with a 24 px
   fade at the cut edge. 32 px between rails.
 - **Lists:** rows 44 px tall (56 px in controller mode), 12 px inner padding.
@@ -501,7 +507,8 @@ Depth is shown by lighter surfaces, not by heavy shadows.
 | 3 | `surface-4` | `0 8px 24px rgba(0, 0, 0, 0.45)` | Menus, toasts, tooltips, the mini player |
 | 4 | `surface-4` over `scrim` | `0 16px 48px rgba(0, 0, 0, 0.55)` | Dialogs |
 
-The top bar is the one floating layer on `surface-1`; it has the shadow of level 3.
+The top bar floats on `surface-1` and the banner below it on `surface-2`; both have the
+shadow of level 3.
 
 In the light theme the shadows are `0 8px 24px rgba(21, 26, 36, 0.12)` and
 `0 16px 48px rgba(21, 26, 36, 0.18)`, and raised layers also get a `border` hairline.
@@ -521,7 +528,7 @@ wash looks soft and is not blur.
 - The track of a switch with a few choices is as high as any control, outline included,
   and its corner is half of that height (18 px, 24 px in controller mode, growing with the
   text). So it is a pill on one line and stays whole when the choices wrap.
-- `rounded.lg` (14 px) for cards, menus, popovers, toasts and fields of several lines.
+- `rounded.lg` (14 px) for cards, banners, menus, popovers, toasts and fields of several lines.
 - `rounded.md` (10 px) for posters, and for the items of a menu, whose corners then run
   alongside the menu's.
 - `rounded.sm` (6 px) for small things inside other things: rows of a list, tooltips,
@@ -533,9 +540,8 @@ wash looks soft and is not blur.
   following its radius. In controller mode: 3 px, and the focused card scales to 1.04.
 - The mark is the drawing of the app icon, a cat on a crescent moon. It appears only in
   the app icon, the empty states and the first-run screen, and at the left end of the top
-  bar if it is clear at that size; else the plain crescent stands there. It is not a
-  pattern or a background. Until they are redrawn, the empty states and the first-run
-  screen show the plain crescent.
+  bar, at 28 px. It is not a pattern or a background. All of them use the drawing with the
+  larger cat, which stays clear when it is small.
 
 ## Motion & Micro-interaction
 
@@ -592,12 +598,14 @@ keyboard and controller, the states listed, and a controller size.
 | Segmented switch | | rest, hover, current, focus | A few short choices side by side in one pill, outlined in `control-border`, the current one on `accent-subtle` inside a 1 px `accent` ring, so that not only colour tells it. Radios, for a choice that sets something, such as Sub and Dub; where the choices change what is shown below, they are tabs |
 | Chip, badge | neutral, selected, status | | Status badges: icon plus word |
 | Poster card | default, large; with progress bar; with corner badge | rest, hover, focus, loading, missing art | Hover raises to `surface-3` and shows a play affordance; missing art shows the title on `surface-3` |
+| Wide card | with progress bar | rest, hover, focus, loading, missing art | The poster at the side; title and facts beside it, two lines each at most. Hover raises to `surface-3`; missing art leaves `surface-3` in its place |
+| Featured show | with a wide picture, with a poster | loading | Title, at most two lines about the show, the one primary button of the screen in its large size, a menu button. As tall with a picture as without, and the words stand on its lower edge, so that the button keeps its place when the text and the picture arrive and only the title moves up. A poster stands after the words, and is left out where there is no room for it |
 | Episode row | | rest, hover, focus, watched (number in `text-muted`, in `text-secondary` on a ticked row; tick icon), in progress (thin bar under the row), in the download queue (clock), downloading (spinner), downloaded, possibly incomplete (badge), selected (a tick box leads the row) | Whole row is the hit target; its menu button stands beside it |
 | List row | one line, two lines | rest, hover, focus, selected | |
 | Rail | | loading (skeleton cards), scrolled | No scrollbar; arrow buttons appear on pointer hover only, and the edge with more beyond it fades |
 | Dialog | | open | Title, body, actions right-aligned with the primary last; Escape closes unless destructive work is in flight |
 | Toast | info, success, warning, danger | | Icon, text, optional single action |
-| Banner | info, warning, blocking | | One line, one primary action, at most one secondary text link, optional dismiss |
+| Banner | info, warning, blocking | | One line, one primary action, at most one secondary text link, optional dismiss. It floats below the top bar, with `rounded.lg` and the shadow of level 3 |
 | Tooltip | | | 500 ms delay for pointer; shown immediately on keyboard focus |
 | Popover | | open | Controls that do not fit beside their trigger. `surface-4`, level 3 elevation, opens above; Escape closes and returns focus |
 | Progress bar, spinner, skeleton | | | On a picture the track of a progress bar is solid `surface-2`, so that the fill is seen whatever lies under it. Skeletons use `surface-3` on `surface-2` |

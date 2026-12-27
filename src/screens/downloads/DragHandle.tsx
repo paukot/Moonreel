@@ -5,6 +5,7 @@ import { GripVertical } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { IconButton } from '../../components/ui/IconButton';
+import { uncovered } from '../../components/uncovered';
 import { dropAt, type Box } from './drop';
 
 /** How near to the top or bottom of the screen's scroll area the list goes on by itself. */
@@ -55,7 +56,7 @@ export function DragHandle({ label, onDrop }: { label: string; onDrop: (insert: 
     const at = drag.current;
     const scroller = handle.closest('main');
     if (!at || !scroller) return;
-    const { top, bottom } = scroller.getBoundingClientRect();
+    const { top, bottom } = uncovered(scroller);
     const way = at.y < top + EDGE ? -1 : at.y > bottom - EDGE ? 1 : 0;
     if (way) {
       scroller.scrollBy?.(0, way * SPEED * (now - last));

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(unix)]
 #![allow(clippy::unwrap_used)]
 
 use std::collections::HashMap;

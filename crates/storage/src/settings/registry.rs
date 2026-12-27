@@ -79,7 +79,7 @@ choices! {
     }
     StartScreen { Home = "home", Watchlist = "watchlist", Downloads = "downloads" }
     Backend {
-        Embedded = "embedded", Mpv = "mpv", Iina = "iina", Vlc = "vlc", Syncplay = "syncplay",
+        Embedded = "embedded", Mpv = "mpv", Vlc = "vlc", Syncplay = "syncplay",
         Custom = "custom",
     }
     ResumePolicy { Ask = "ask", Always = "always", Never = "never" }
@@ -187,7 +187,6 @@ settings! {
             "players.mpv_path" mpv_path: String = String::new(), Dialog, |v| is_empty_or_path(v);
             "players.mpv_flatpak" mpv_flatpak: bool = false, Page;
             "players.mpv_extra_args" mpv_extra_args: Vec<String> = Vec::new(), Page, |v| are_options(v);
-            "players.iina_path" iina_path: String = String::new(), Dialog, |v| is_empty_or_path(v);
             "players.vlc_path" vlc_path: String = String::new(), Dialog, |v| is_empty_or_path(v);
             "players.syncplay_path" syncplay_path: String = String::new(), Dialog, |v| is_empty_or_path(v);
             "players.custom_name" custom_name: String = "Custom".into(), Page, |v| !v.trim().is_empty();

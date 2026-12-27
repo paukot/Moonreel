@@ -7,7 +7,7 @@ download anime without opening a terminal. It finds and resolves streams by runn
 [ani-cli](https://github.com/pystardust/ani-cli); everything a person sees and touches is
 Moonreel's own.
 
-It is for people who would never install a shell script, on Linux, Windows, macOS and
+It is for people who would never install a shell script, on Linux and the
 Steam Deck. It hosts no video, has no account system of its own, collects nothing and
 costs nothing.
 
@@ -15,15 +15,13 @@ costs nothing.
 
 ani-cli works well for people at home in a terminal. About a dozen GUI front ends exist
 (see [appendix A](appendix-a-ani-cli-reference.md#prior-art)); all are small hobby
-projects, and almost all run on one operating system only. None combines the three things
-that make a client worth using daily: it installs without hand setup, it keeps working
-when ani-cli's source changes, and it runs on every desktop OS.
+projects. None combines the two things that make a client worth using daily: it installs
+without hand setup, and it keeps working when ani-cli's source changes.
 
 ## Goals
 
-1. **Zero hand setup.** A first-time user on any supported OS installs one file, runs it,
-   and reaches a playing episode. Anything missing (shell runtime on Windows, player,
-   download tools) is detected and offered in a setup step.
+1. **Zero hand setup.** A first-time user on any Linux distribution installs one file, runs it,
+   and reaches a playing episode. Anything missing (player, download tools) is detected and offered in a setup step.
 2. **Survives upstream change.** When ani-cli switches source, users get a working app
    again without an app release, and without waiting for a new pack to be signed
    ([D11](17-decisions.md)).
@@ -83,7 +81,7 @@ Features are numbered so other documents and the roadmap can refer to them.
 
 | ID | Feature |
 |---|---|
-| F-HOME-1 | Home: Continue watching rail (local history) |
+| F-HOME-1 | Home: Continue watching rail (local history), and one featured show to go on with |
 | F-HOME-2 | Home: Airing this season, with day-of-week filter |
 | F-HOME-3 | Home: Trending now |
 | F-HOME-4 | Home: From your watchlist (planning, not started) |
@@ -99,8 +97,8 @@ Features are numbered so other documents and the roadmap can refer to them.
 
 | ID | Feature |
 |---|---|
-| F-PLAY-1 | Play an episode in the in-window player (per-OS availability) |
-| F-PLAY-2 | Play in external mpv or IINA with full control over the control socket |
+| F-PLAY-1 | Play an episode in the in-window player (from P6 on) |
+| F-PLAY-2 | Play in external mpv with full control over the control socket |
 | F-PLAY-3 | Play in VLC, Syncplay or a custom command (launch-only) |
 | F-PLAY-4 | Sub or dub per play, default in settings |
 | F-PLAY-5 | Quality preference (best, worst, specific height) and change during playback |
@@ -109,7 +107,7 @@ Features are numbered so other documents and the roadmap can refer to them.
 | F-PLAY-8 | Skip intro, outro and recap (AniSkip), manual button or automatic |
 | F-PLAY-9 | English subtitles on/off, size, delay; audio delay; speed; volume |
 | F-PLAY-10 | Mini player while browsing (in-window player only) |
-| F-PLAY-11 | Now-playing bar with remote controls (external mpv/IINA) |
+| F-PLAY-11 | Now-playing bar with remote controls (external mpv) |
 | F-PLAY-12 | OS media keys and now-playing metadata |
 | F-PLAY-13 | Play a range of episodes back to back |
 
@@ -178,7 +176,7 @@ Every ani-cli capability, and what happens to it in Moonreel.
 | `-l` log view | App log viewer and diagnostics (F-ENG-6) |
 | `-s` Syncplay | F-PLAY-3 |
 | `-v` VLC | F-PLAY-3 |
-| mpv, IINA, Flatpak mpv | F-PLAY-2 |
+| mpv, Flatpak mpv | F-PLAY-2 |
 | `ANI_CLI_PLAYER=catt` (Chromecast) | Custom player command (F-PLAY-3) |
 | `--skip` (ani-skip) | F-PLAY-8, without the script |
 | `-N` next-episode countdown | Next airing time on the show page and Home (F-SHOW-1, F-HOME-2) |
@@ -191,12 +189,11 @@ Every ani-cli capability, and what happens to it in Moonreel.
 
 ## What "done" means for 1.0
 
-- Every feature above is implemented on Linux, Windows and macOS, with two allowed
-  exceptions, each named in the release notes: the in-window player may be missing on
-  macOS if its spike fails (the fallback is external mpv or IINA), and items dropped under
-  the roadmap's cut order ([16](16-roadmap.md#what-can-be-cut-without-breaking-the-product)).
+- Every feature above is implemented, except items dropped under
+  the roadmap's cut order ([16](16-roadmap.md#what-can-be-cut-without-breaking-the-product)), each named in the release
+  notes.
 - The acceptance checklist in [15-testing.md](15-testing.md#release-checklist) passes on
-  each tier 1 platform and on a Steam Deck.
+  a Linux desktop and on a Steam Deck.
 - A source switch upstream has been handled through an engine pack alone, without an app
   release: in the field if one happened before 1.0, otherwise as a rehearsal with a test
   manifest and a changed fake script ([15](15-testing.md)).

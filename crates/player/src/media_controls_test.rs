@@ -86,13 +86,12 @@ impl Panel for FakePanel {
         }
     }
 
-    #[cfg(all(unix, not(target_os = "macos")))]
     fn volume(&mut self, _: f64) -> Result<(), String> {
         Ok(())
     }
 }
 
-/// The temporary folder, because the address of a poster needs a whole path on every system.
+/// The temporary folder, because the address of a poster needs a whole path.
 fn playing_at(position: f64) -> NowPlaying {
     let poster = std::env::temp_dir().join("poster");
     NowPlaying {
@@ -143,15 +142,6 @@ fn what_is_over_is_said_to_be_stopped_and_without_metadata() {
     shown.clear();
 
     assert_eq!(shown.controls.told, ["stopped", "metadata -, cover false"]);
-}
-
-#[cfg(windows)]
-#[test]
-fn a_poster_is_named_without_a_forward_slash() {
-    // As the image cache joins its folder and the name of a file in it.
-    let file = Path::new(r"C:\cache").join("ab/1f");
-
-    assert_eq!(address_of(&file).unwrap(), r"file://C:\cache\ab\1f");
 }
 
 #[test]
@@ -245,7 +235,6 @@ fn only_a_length_of_time_is_passed_on() {
     assert!(length(f64::INFINITY).is_some());
 }
 
-#[cfg(unix)]
 #[test]
 fn a_file_is_named_as_an_address() {
     let file = Path::new("/a folder/ab/1f#?");

@@ -4,8 +4,7 @@ A desktop client for [ani-cli](https://github.com/pystardust/ani-cli): search, w
 a watchlist and download, without a terminal.
 
 > **Early.** There are no releases yet, so there is nothing to download: you build it
-> yourself. It has been built and run on Linux only, and its automatic tests use a made-up
-> source.
+> yourself. It runs on Linux on x86-64 only, and its automatic tests use a made-up source.
 
 ## What it does
 
@@ -21,7 +20,8 @@ Not there yet: a player inside the window, and sync with tracking services.
 
 ## What you need
 
-- Linux. The packages need glibc 2.36 or newer, which is that of Debian 12.
+- Linux on x86-64, which is a computer with a 64-bit Intel or AMD processor. Other systems and
+  processors are not supported. The packages need glibc 2.36 or newer, which is that of Debian 12.
 - curl.
 - With the AppImage: FUSE to start it. It brings WebKitGTK and mpv with it; that mpv also
   needs the system's libraries for JACK, PipeWire, libusb, GMP, VA-API and VDPAU.
@@ -67,13 +67,8 @@ was built: it reads files that lie beside it.
 
 ## Your data
 
-| System  | Data folder                                          |
-| ------- | ---------------------------------------------------- |
-| Linux   | `~/.local/share/dev.moonreel.client/`                |
-| Windows | `%APPDATA%\dev.moonreel.client\`                     |
-| macOS   | `~/Library/Application Support/dev.moonreel.client/` |
-
-Moonreel also keeps a cache in your system's cache folder. Downloads go to a `Moonreel`
+Moonreel keeps its data in `~/.local/share/dev.moonreel.client/` and a cache in
+`~/.cache/dev.moonreel.client/`. Downloads go to a `Moonreel`
 folder in your videos folder, or where you choose.
 
 Deleting the program leaves your data. To remove the data too, first use Settings →
@@ -91,8 +86,7 @@ not from the project.
 
 ## Accessibility
 
-Screen reader support depends on the web view of your system; on Linux (WebKitGTK with
-Orca) it is the weakest. External players have their own accessibility. Right-to-left
+Screen reader support depends on WebKitGTK with Orca, which is known to be weak. External players have their own accessibility. Right-to-left
 languages are not supported.
 
 ## Disclaimer

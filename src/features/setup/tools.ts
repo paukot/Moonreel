@@ -84,6 +84,6 @@ export const commandWouldHelp = (tools: readonly ToolStatus[], hasPlayer: boolea
 /** The Flatpak of mpv is the way to a player: asked for, or what no package of this system replaces. */
 export function flatpakWouldHelp(status: SetupStatus, hasPlayer: boolean, isAskedFor: boolean) {
   const mpv = status.tools.find((tool) => tool.id === 'mpv');
-  if (!status.takes_flatpak || hasPlayer || !mpv || mpv.place === 'found') return false;
+  if (hasPlayer || !mpv || mpv.place === 'found') return false;
   return isAskedFor || status.image_based || mpv.place === 'too_old';
 }

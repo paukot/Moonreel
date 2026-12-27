@@ -4,7 +4,8 @@ This is the record of what was decided for Moonreel, what the alternatives were,
 Every other document follows these decisions. If a document disagrees with this one, this
 one wins and the other is a bug.
 
-Decisions marked **Settled** were made on 2026-12-25 and are not reopened by an agent.
+Decisions marked **Settled** were made on 2026-12-25 and are not reopened by an agent. One that
+was changed since, with approval, says so and gives the date.
 Decisions marked **Design** were made while writing the documents and can be changed
 without re-opening the rest, as long as the change says so and updates this file.
 
@@ -16,7 +17,7 @@ npm, crates.io, PyPI and the AUR on 2026-12-25. Flathub was not checked.
 - Binary and package name: `moonreel`.
 - Deep-link scheme: `moonreel://`.
 - Bundle identifier: `dev.moonreel.client` (**Design**). It names the per-user data folders,
-  so changing it after the first release moves them on every platform. It does not end in
+  so changing it after the first release moves them for everyone. It does not end in
   `.app`, which Tauri warns about.
 
 ## D2. Audience and price: public, free (Settled)
@@ -28,8 +29,9 @@ own, no telemetry and no monetisation of any kind (no sponsorship links, no dona
 
 - Source and unsigned builds on GitHub Releases, plus AUR packages.
 - No app stores, no Flathub submission, no winget, no sponsorship platforms.
-- Windows and macOS users see an "unknown developer" warning on first launch. The docs
-  and the download page explain it.
+- SHA-256 sums are published for every file. The warning about an "unknown developer" that
+  stood here concerned Windows and macOS only, and went with them on 2026-12-27
+  ([D4](#d4-platforms-linux-x86-64-and-the-steam-deck-settled)).
 
 Alternatives considered: signed and notarised builds with own package repositories;
 submitting to stores; publishing under a separate identity with mirrors. Rejected because
@@ -37,16 +39,17 @@ signing puts the publisher's legal name on a binary that reaches unlicensed stre
 would refuse the app, and a separate identity lowers trust. See
 [13-legal-and-distribution.md](13-legal-and-distribution.md).
 
-## D4. Platforms: desktop plus Steam Deck (Settled)
+## D4. Platforms: Linux x86-64 and the Steam Deck (Settled)
+
+Changed, with approval, on 2026-12-27. Windows, macOS, Linux arm64, FreeBSD and NetBSD
+were dropped before anything was published for them: one system that is really tested
+instead of three of which two never were.
 
 | Platform | Commitment |
 |---|---|
-| Linux x86-64 | Prebuilt, tier 1 |
-| Windows 10/11 x64 | Prebuilt, tier 1 |
-| macOS 12+ (Apple Silicon and Intel) | Prebuilt, tier 1 |
+| Linux x86-64, on any distribution | Prebuilt: an AppImage for all of them, `.deb`, `.rpm` and AUR packages |
 | Steam Deck (SteamOS 3) | Named target: the Linux build plus a controller-friendly UI |
-| Linux arm64 | Prebuilt when CI allows, tier 2 |
-| FreeBSD, NetBSD | Build from source, documented, untested |
+| Every other system or processor | Not supported: no build, no test, no code for it |
 | Android, iOS, Ubuntu Touch | Non-goals (see [01-product-scope.md](01-product-scope.md)) |
 
 Alternatives considered: desktop only; desktop now and Android later; Android from the
@@ -64,8 +67,11 @@ lists.
 
 ## D6. Player: in-window and external, both (Settled)
 
-Moonreel's own in-window player is the default once it exists on a platform. Any play can
-instead go to external mpv, IINA, VLC, Syncplay or a custom command.
+Moonreel's own in-window player is the default once it exists. Any play can
+instead go to external mpv, VLC, Syncplay or a custom command.
+
+Changed, with approval, on 2026-12-27: IINA, a player for macOS, went with that system
+([D4](#d4-platforms-linux-x86-64-and-the-steam-deck-settled)).
 
 Alternatives considered: external only; in-window only (drops Syncplay and VLC, which
 ani-cli supports).
@@ -115,7 +121,9 @@ Detail: [04-engine-ani-cli.md](04-engine-ani-cli.md).
 
 Why Tauri: nine tenths of the app is in a stack already in daily use, and the risk is
 confined to one component behind an interface, with external mpv as a working fallback.
-The cost is accepted: the in-window player arrives one OS at a time.
+The cost is accepted: the in-window player arrives later than external mpv.
+Changed, with approval, on 2026-12-27: that cost was "one OS at a time" while there was more
+than one ([D4](#d4-platforms-linux-x86-64-and-the-steam-deck-settled)).
 
 Dropped: Electron with a browser video element (no mpv, so referers, separate audio and
 subtitles need re-engineering; about 90 MB installs), and pure-Rust GUI toolkits (too
@@ -245,18 +253,18 @@ wrong for this stack, or only repeats live documentation. How one is added is in
 |---|---|---|---|
 | G1 | ani-cli is used for three things only: search, episode lists, resolving stream links | Everything else needs data or control ani-cli does not expose | 04 |
 | G2 | Moonreel runs yt-dlp and ffmpeg itself, with ani-cli's arguments, instead of `ani-cli -d` | A queue with pause and progress is impossible through `-d` | 06 |
-| G3 | Intro and outro skipping reads the AniSkip API directly, not the ani-skip script | The script is mpv-Lua only and weak on Windows | 05, 08 |
+| G3 | Intro and outro skipping reads the AniSkip API directly, not the ani-skip script | The script is mpv-Lua only | 05, 08 |
 | G4 | Airing times come from AniList, not from ani-cli's scrape of animeschedule.net | One fewer scraped site; AniList already gives it | 08 |
 | G5 | Watch-together is launching Syncplay; Moonreel builds none of its own | Parity with ani-cli at near-zero cost | 05 |
 | G6 | Chromecast is covered by the custom player command (the way ani-cli uses catt) | Same | 05 |
 | G7 | ani-cli's own history file is offered for import once at first run, and can be imported again on request in settings; write-back is an off-by-default setting | Never change a user's terminal history silently | 07 |
 | G8 | Subtitles and dub are English only | That is all ani-cli offers | 01 |
 | G9 | Adult-flagged titles are filtered out of catalog queries; there is no setting in 1.0 | Keeps a public app conservative by default | 08 |
-| G10 | Windows shell: use Git for Windows if found, otherwise download the official portable build into Moonreel's data folder | It is the runtime ani-cli itself documents for Windows | 11 |
-| G11 | Other tools (yt-dlp, ffmpeg, external mpv, curl-impersonate) prefer system copies; missing ones are offered as per-user downloads pinned by checksum in the signed manifest. Exception: mpv on Linux is never downloaded (package manager, Flatpak, or the copy inside the AppImage) | Small installers, no admin rights, verifiable | 11 |
+| G10 | Dropped on 2026-12-27 with Windows ([D4](#d4-platforms-linux-x86-64-and-the-steam-deck-settled)). It was about the shell to use there | | |
+| G11 | Other tools (yt-dlp, ffmpeg, external mpv, curl-impersonate) prefer system copies; missing ones are offered as per-user downloads pinned by checksum in the signed manifest. Exception: mpv is never downloaded (package manager, Flatpak, or the copy inside the AppImage) | Small installers, no admin rights, verifiable | 11 |
 | G12 | The upstream script is not stored in Moonreel's git repository; CI and the app fetch it from upstream by commit and checksum | The repository then contains no scraping code except the bridge | 12, 13 |
 | G13 | No scheduled job on public CI runs the engine against the source site; the live check is run by hand | Avoids drawing attention to the repository and loading the site from shared infrastructure | 15 |
-| G14 | Build order: external mpv and Linux first; then catalog and library; downloads; engine packs and Linux packaging; Windows and macOS; in-window player per OS; trackers; controller UI; 1.0 | Every phase ends in something usable, and the riskiest piece is never on the critical path | 16 |
+| G14 | Build order: external mpv and Linux first; then catalog and library; downloads; engine packs and Linux packaging; the beta; in-window player; trackers; controller UI; 1.0 | Every phase ends in something usable, and the riskiest piece is never on the critical path | 16 |
 | G15 | New-episode notifications (while the app is open) exist but are off by default. There is no Discord presence, which was planned at first | Notifications poll, so they are opt-in only. A presence would tell others what is being watched | 01, 09 |
 | G16 | A tray icon exists only while Moonreel goes on without its window for its downloads: while they continue, while they are paused from the tray, and for the short wait on the notification about them | No permanent background process | 06 |
 | G17 | Secrets (tracker tokens) go in the OS keychain, with a permission-restricted file as fallback | Steam Deck's Gaming Mode may have no keychain service | 07 |
@@ -265,7 +273,7 @@ wrong for this stack, or only repeats live documentation. How one is added is in
 | G20 | The docs describe one profile per install | Multiple profiles multiply every table and sync rule | 01 |
 | G21 | The AppImage carries its own mpv (executable and libmpv) | One file must be enough on a Steam Deck, whose system is read-only | 11 |
 | G22 | Show titles default to English, falling back to romaji, then native | The audience is people new to this; a setting covers the rest | 09 |
-| G23 | Gamepads are read by the Rust host, not the WebView | The three WebViews differ in gamepad support; one code path behaves the same everywhere | 14 |
+| G23 | Gamepads are read by the Rust host, not the WebView | Gamepad support differs from WebView to WebView; the host behaves the same on every distribution | 14 |
 | G24 | Controller mode has Moonreel's own on-screen keyboard | Text entry must not depend on Steam or the desktop | 14 |
 | G25 | The engine manifest is signed on the maintainer's machine only; the app carries a current and a spare public key | The manifest decides which shell script runs for every user; signing is a deliberate act, and a spare allows rotation without a gap | 12 |
 | G26 | Before 1.0, updates come from a "beta" endpoint file on a branch; from 1.0, from the latest stable release | GitHub's "latest release" skips pre-releases | 12 |
@@ -276,7 +284,7 @@ wrong for this stack, or only repeats live documentation. How one is added is in
 | G31 | Sub or dub is passed to every engine call, but a pack declares whether it changes search and episode lists (`mode_scope`); with ani-cli 5.2.4 it only changes link resolving | Read at source: the script's search and episode functions take no mode. A future provider may differ, and the UI must not offer a switch that does nothing | 04, 02 |
 | G32 | "Exact match only" is a filter Moonreel applies to engine results, never the script's own exact mode | The script's exact mode is an environment switch in its interactive part, which bridge mode does not run; one rule in Rust behaves the same in both modes | 04 |
 | G33 | The resume question is asked on the page where Play was pressed, before a session starts, for every player | One behaviour for all back ends; an external player cannot show Moonreel's dialog | 02, 05 |
-| G34 | Closing the window while mpv or IINA is under Moonreel's control hides the window instead of quitting; launch-only players do not keep Moonreel alive | Position saving, skipping and auto-next need the host running; a launch-only player needs nothing from it | 02, 05 |
+| G34 | Closing the window while mpv is under Moonreel's control hides the window instead of quitting; launch-only players do not keep Moonreel alive | Position saving, skipping and auto-next need the host running; a launch-only player needs nothing from it | 02, 05 |
 | G35 | A show that could not be matched can be played at once, but is identified (one engine call) before it is downloaded, added to the watchlist or marked watched | Library, tracker and file naming all key on the AniList ID; playing already reveals it | 08, 07 |
 | G36 | Removing a show locally while keeping it on a tracker leaves a marker on the link, so sync does not bring it back | Without it the next pull would undo the removal | 08, 07 |
 | G37 | A gamepad drives Moonreel only while its window has focus, except a "controller remote" for an external player, on by default only in Steam's Gaming Mode | On a desktop the same buttons belong to whatever is in front; on the Deck nothing else can pause the player | 14, 09 |
@@ -294,7 +302,7 @@ wrong for this stack, or only repeats live documentation. How one is added is in
 | G49 | A third-party skill is pinned only after it has been read in full at a fixed commit. Its API examples never outrank live documentation, and a project skill wins where the two disagree | A skill is instructions an agent will follow, so an unread one is unreviewed code. Of seventeen read, seven were kept (D18) | 18, 19 |
 | G50 | Migrations are run by Moonreel's own runner over `PRAGMA user_version`, not by sqlx's migrator, and the copy made before a migration uses `VACUUM INTO` | Keeps the version rule in 07. `VACUUM INTO` gives one consistent file whatever the state of the write-ahead log | 07 |
 | G51 | No crate in `crates/` depends on `tauri`. What a crate needs from the window or the app arrives as a parameter or through a trait the host implements | Every rule can then be tested without a window, and the host stays glue. Taken from reading the agent files of other large Tauri apps | 03 |
-| G52 | TLS uses aws-lc-rs, through reqwest's `rustls` feature, and no second TLS crypto library is built | rustls deprecated its ring provider because it has no post-quantum key exchange. The cost is C code to compile on every target | 11, 19 |
+| G52 | TLS uses aws-lc-rs, through reqwest's `rustls` feature, and no second TLS crypto library is built | rustls deprecated its ring provider because it has no post-quantum key exchange. The cost is C code to compile | 11, 19 |
 | G53 | Changes are written by hand in one `CHANGELOG.md`, which is built into the app; the release notes and the "What's new" page are taken from it | One text for three places. It works offline. Generated from commits, it would be full of technical lines | 02, 12 |
 | G54 | Node is pinned to the newest long-term line, and `@types/node` to the same major version | Node runs only the build, the tests and the scripts, so nothing of it reaches a user and the newest line costs little. Types of a newer line would allow calls that the pinned Node does not have | 11, 19 |
 | G55 | Dates and time zones come from `jiff`, not `chrono` | RustSec marks `chrono` as unmaintained (RUSTSEC-2026-0543), which fails `cargo deny`. `jiff` is one of the two replacements the advisory names, and it reads the system's time zone itself, which is what the season lists need | 19 |
@@ -311,4 +319,4 @@ wrong for this stack, or only repeats live documentation. How one is added is in
 | G66 | Navigation is two solid bars that float over the content at the top, in place of a rail: the pages in one; search, downloads and Settings in the other | Posters and artwork get the whole width, and search stands beside the pages. Solid, because blur is slow on a Steam Deck and breaks the transparent player region | DESIGN.md, appendix B (S24) |
 | G67 | Controls of one line are pills; cards, menus and dialogs have larger corners; fields of several lines and posters do not become pills | The shape tells what can be pressed from what only holds things, and needs no colour for it | DESIGN.md |
 | G68 | Facts about one thing stand apart by spacing, not by dots or other separator characters | Spacing separates as well and adds nothing to read | DESIGN.md, 02, 14 |
-| G69 | Home begins with one featured show: the first that can be gone on with, else the first of this season. There is no carousel | Going on watching is what is wanted most often, and it is one button away. A carousel moves by itself and hides most of what it holds | DESIGN.md |
+| G69 | Home begins with one featured show: the first that can be gone on with, else the first of this season that is not in Continue watching. There is no carousel | Going on watching is what is wanted most often, and it is one button away. A carousel moves by itself and hides most of what it holds | DESIGN.md |

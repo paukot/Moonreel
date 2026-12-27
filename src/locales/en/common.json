@@ -68,7 +68,6 @@
   "backend": {
     "embedded": "In-window",
     "mpv": "mpv",
-    "iina": "IINA",
     "vlc": "VLC",
     "syncplay": "Syncplay",
     "custom": "Custom player",

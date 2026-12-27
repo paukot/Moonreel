@@ -30,7 +30,6 @@ export const MIN_NODE = [22, 20, 0];
 const AGENTS = ['claude-code', 'antigravity'];
 const AGENTS_DIR = path.join('.agents', 'skills');
 const CLAUDE_DIR = path.join('.claude', 'skills');
-const IS_WIN = process.platform === 'win32';
 // The `skills` tool leaves these out of its content hash, so this script does too.
 const HASH_EXCLUDED_FILES = new Set(['metadata.json']);
 const HASH_EXCLUDED_DIRS = new Set(['.git', '__pycache__', '__pypackages__']);
@@ -165,8 +164,7 @@ export function linkAuthored(root, authored) {
       if (current === resolvedTarget) return;
       fs.rmSync(linkPath);
     }
-    if (IS_WIN) fs.symlinkSync(resolvedTarget, linkPath, 'junction');
-    else fs.symlinkSync(target, linkPath, 'dir');
+    fs.symlinkSync(target, linkPath);
   };
 
   const authoredNames = new Set(authored.map((s) => s.name));
@@ -276,10 +274,9 @@ const runCli = (root, args) => {
     console.error(`The skills tool needs Node >= ${MIN_NODE.join('.')} (found ${process.versions.node}).`);
     process.exit(1);
   }
-  const result = spawnSync(IS_WIN ? 'npx.cmd' : 'npx', ['--yes', SKILLS_CLI, ...args], {
+  const result = spawnSync('npx', ['--yes', SKILLS_CLI, ...args], {
     cwd: root,
     stdio: 'inherit',
-    shell: IS_WIN,
     env: { ...process.env, DISABLE_TELEMETRY: '1' },
   });
   if (result.status !== 0) process.exit(result.status ?? 1);

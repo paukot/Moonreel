@@ -27,7 +27,7 @@ fn failed(detail: String) -> EngineError {
     EngineError::ParseFailed { detail }
 }
 
-/// Lines without their end. Git for Windows' tools may write CR LF.
+/// Lines without their end, which may be CR LF.
 fn lines(text: &str) -> impl Iterator<Item = &str> {
     text.lines().map(|line| line.trim_end_matches('\r'))
 }

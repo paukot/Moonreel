@@ -66,8 +66,7 @@ contract. Each rule names the document or decision behind it.
    `users_env` of `crates/tools` (03), and download tools those listed in 03.
 3. Start it through the app's one `Processes` of `crates/tools`, which ends everything at
    exit. It spawns with `process-wrap` ([19, Rust](../../../docs/19-stack.md#rust)): own process
-   group (Unix) or job object (Windows), piped stdio, no console window on Windows. A
-   timeout or app exit kills the whole tree. Enforce the limit below.
+   group, piped stdio. A timeout or app exit kills the whole tree. Enforce the limit below.
 
 | What | Limit | Then | Source |
 |---|---|---|---|
@@ -77,12 +76,8 @@ contract. Each rule names the document or decision behind it.
 | `<tool> --version` | 5 s | | [11](../../../docs/11-platforms-and-packaging.md#discovery) |
 | mpv control socket appears | 5 s | `player.backend_start_failed`; Flatpak mpv becomes launch-only | [05, Starting](../../../docs/05-player.md#starting), [Errors](../../../docs/05-player.md#errors) |
 | Download with no progress; subtitle fetch | 120 s; 20 s | Kill, `downloads.stalled`; the job completes without subtitles | [06, Errors](../../../docs/06-downloads.md#errors), [6. Finish](../../../docs/06-downloads.md#6-finish) |
-| Stopping a download tool | SIGINT to the group, SIGTERM after 1 s, SIGKILL after 5 s in all (Unix); terminate the job object (Windows) | | [06](../../../docs/06-downloads.md#5-pause-resume-cancel-retry) |
+| Stopping a download tool | SIGINT to the group, SIGTERM after 1 s, SIGKILL after 5 s in all | | [06](../../../docs/06-downloads.md#5-pause-resume-cancel-retry) |
 | VLC, Syncplay, custom command | None: started detached, outside the group Moonreel kills on exit | | [05](../../../docs/05-player.md#launch-only-back-ends-vlc-syncplay-custom) |
-
-Unproven until its spike in [appendix B](../../../docs/appendix-b-open-spikes.md) has run:
-the mpv socket on Windows and macOS (S4; Linux is done), IINA (S5; Flatpak mpv is done), yt-dlp
-resume on Windows and macOS (S6; Linux is done).
 
 ## HTTP
 
@@ -102,7 +97,7 @@ resume on Windows and macOS (S6; Linux is done).
 ## Lints, toolchain and library APIs
 
 - `[workspace.lints]` denies `unsafe_code`. It is allowed back, with a comment saying why,
-  only in `crates/player/src/embedded/` and the per-OS window glue.
+  only in `crates/player/src/embedded/` and the window glue.
 - Clippy denies `unwrap_used`, `expect_used`, `panic`, `dbg_macro` and `print_stdout`
   outside tests (both rules: [19, Rust](../../../docs/19-stack.md#rust)).
 - Rust is pinned in `rust-toolchain.toml`. It is bumped by hand in its own commit, never

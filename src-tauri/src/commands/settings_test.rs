@@ -17,7 +17,6 @@ fn refused() -> Result<(), String> {
     Err("app.setting_invalid".into())
 }
 
-#[cfg(unix)]
 fn player(host: &Host, name: &str, version: &str) -> std::path::PathBuf {
     use std::os::unix::fs::PermissionsExt;
 
@@ -28,14 +27,12 @@ fn player(host: &Host, name: &str, version: &str) -> std::path::PathBuf {
     path
 }
 
-#[cfg(unix)]
 fn path_of(state: &AppState, backend: Backend) -> Option<String> {
     let backends = block_on(state.player().unwrap().backends());
     let info = backends.into_iter().find(|info| info.backend == backend);
     info.and_then(|info| info.path)
 }
 
-#[cfg(unix)]
 #[test]
 fn only_a_player_that_can_be_used_is_made_the_default() {
     let host = Host::new();
@@ -66,7 +63,6 @@ fn a_command_starts_with_a_program_there_is() {
     block_on(state.close());
 }
 
-#[cfg(unix)]
 #[test]
 fn a_chosen_program_is_kept_only_if_it_works_and_is_not_listed_once_gone() {
     use moonreel_tools::discovery::Tool;

@@ -15,7 +15,6 @@ mod folders;
 pub mod events;
 mod identity;
 mod image_protocol;
-#[cfg(target_os = "linux")]
 mod inhibit;
 mod licences;
 mod lifecycle;
@@ -29,7 +28,6 @@ mod setup;
 mod start;
 mod state;
 #[cfg(test)]
-#[cfg(target_os = "linux")]
 mod test_bus;
 mod tray;
 mod updater;
@@ -302,7 +300,6 @@ fn start(app: &mut App) -> tauri::Result<()> {
     if let Ok(updater) = state.updater() {
         updater::forward_events(app.handle(), &updater.service);
     }
-    let media = told.as_ref().map(|told| told.media.clone());
     if let (Ok(engine), Ok(player), Some(told)) = (state.engine(), state.player(), told) {
         engine::forward_events(app.handle(), engine);
         player::forward_events(app.handle(), player, told.player);
@@ -323,14 +320,10 @@ fn start(app: &mut App) -> tauri::Result<()> {
     for window in &windows {
         let window = WebviewWindowBuilder::from_config(app.handle(), window)?;
         let window = appearance::prepare(window, &settings).build()?;
-        #[cfg(target_os = "linux")]
         web_process::watch(&window)?;
         // Fails only on a window that is gone already.
         if let Err(error) = appearance::follow_the_system(&window, &settings) {
             tracing::warn!(%error, "the window kept its background");
-        }
-        if let Some(media) = &media {
-            player::give_window(media, &window);
         }
     }
     // The last of the start-up order, so that the window is not kept waiting by it.
@@ -358,11 +351,7 @@ fn app_paths(app: &App, overrides: &Overrides) -> tauri::Result<AppPaths> {
     }
     let path = app.path();
     let data = path.app_data_dir()?;
-    let logs = if cfg!(target_os = "macos") {
-        path.app_log_dir()?
-    } else {
-        data.join("logs")
-    };
+    let logs = data.join("logs");
     // A minimal Linux system has no videos folder configured.
     let videos = match path.video_dir() {
         Ok(folder) => folder,

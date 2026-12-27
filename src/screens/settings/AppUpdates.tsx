@@ -84,9 +84,6 @@ function Status({ update, kind }: { update: AppUpdate; kind: InstallKind }) {
         {stage === 'none' ? answered && <p>{t('about.updates.current')}</p> : <p className="wrap-anywhere">{text}</p>}
         {stage === 'offer' && offer?.skipped && <p className="text-text-secondary">{t('about.updates.skipped')}</p>}
         {stage === 'offer' && kind === 'system' && <p className="text-text-secondary">{t('about.updates.system')}</p>}
-        {stage === 'offer' && kind === 'portable' && (
-          <p className="text-text-secondary">{t('about.updates.portable')}</p>
-        )}
         {!isTakenOn && (
           <p className="text-text-secondary">
             {checkedAt === undefined

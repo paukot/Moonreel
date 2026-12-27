@@ -103,7 +103,6 @@ mod e2e {
 
     /// The whole way of a new pack: from the list to the one that answers the user. It is
     /// signed, installed by one crate, and read and run by another.
-    #[cfg(unix)]
     #[test]
     fn a_new_pack_is_fetched_when_allowed_and_used_once_the_source_answers() {
         let host = Host::new();
@@ -200,7 +199,6 @@ mod e2e {
 
     /// The day the source changes, from the first failure to the signed pack that ends it: with
     /// real processes, made-up scripts and a server on this machine.
-    #[cfg(unix)]
     #[test]
     fn an_engine_that_broke_is_replaced_by_the_newest_script_and_then_by_a_checked_pack() {
         let host = Host::new();
@@ -293,7 +291,6 @@ mod e2e {
 
     /// Three failures of two shows would call the engine broken, and then a pack that failed its
     /// test takes over.
-    #[cfg(unix)]
     #[test]
     fn a_source_that_is_down_does_not_cost_the_engine_that_works() {
         let host = Host::new();
@@ -412,13 +409,11 @@ mod e2e {
         block_on(state.close());
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_reset_takes_the_pin_of_a_change_under_way_with_the_pin_it_found() {
         a_reset_while_a_pack_is_put_to_use(Some("5.2.4-e2e-1"));
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_reset_takes_the_pin_of_a_change_under_way_when_none_was_set() {
         a_reset_while_a_pack_is_put_to_use(None);

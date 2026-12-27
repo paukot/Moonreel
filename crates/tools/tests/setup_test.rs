@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(all(unix, feature = "managed"))]
+#![cfg(feature = "managed")]
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use std::collections::HashMap;
@@ -324,19 +324,13 @@ async fn the_status_asks_nobody_and_says_what_it_does_not_know() {
 
     let status = world.setup.status(true).await;
     assert_eq!(status.list, ToolList::Loading);
-    assert_eq!(status.takes_flatpak, cfg!(target_os = "linux"));
     let reasons: HashMap<_, _> = status
         .tools
         .iter()
         .map(|tool| (tool.id, tool.no_download.unwrap()))
         .collect();
     assert_eq!(reasons[&SetupTool::YtDlp], NoDownload::NoList);
-    let of_mpv = if cfg!(target_os = "linux") {
-        NoDownload::PackageManager
-    } else {
-        NoDownload::NotOffered
-    };
-    assert_eq!(reasons[&SetupTool::Mpv], of_mpv);
+    assert_eq!(reasons[&SetupTool::Mpv], NoDownload::PackageManager);
     assert_eq!(reasons[&SetupTool::Sh], NoDownload::NotOffered);
     assert!(world.asked().is_empty());
 

@@ -26,6 +26,7 @@ live in the translation files ([14](14-i18n-and-accessibility.md)).
 |---|---|
 | `/setup` | [First-run setup](#first-run-setup) |
 | `/` | [Home](#home) |
+| `/browse?list=` | [Browse](#browse) |
 | `/search?q=` | [Search](#search) |
 | `/show/:anilistId` | [Show page](#show-page) |
 | `/show/local/:localId` | Show page for an unmatched result |
@@ -42,29 +43,29 @@ from.
 ## App shell
 
 ```
-┌────┬───────────────────────────────────────────────────────────────────────────┐
-│ ☾  │  [ 🔍 Search anime…                         ]        ⟳ sync   ↓ 2   ⚙      │  top bar
-│    ├───────────────────────────────────────────────────────────────────────────┤
-│ ⌂  │  ⚠ The source may have changed. [Check for engine update]            [×]  │  banner slot
-│ 🔍 ├───────────────────────────────────────────────────────────────────────────┤
-│ ☰  │                                                                           │
-│ ↓  │                         screen content                                    │
-│ ◷  │                                                                           │
-│    │                                                                           │
-│    ├───────────────────────────────────────────────────────────────────────────┤
-│ ⚙  │  ▶ Frieren · Episode 7    ────●──────────    ⏮ ⏯ ⏭   12:04 / 23:40    ⤢  │  now-playing bar
-└────┴───────────────────────────────────────────────────────────────────────────┘
- rail
+  ( ☾  [Home]  Browse  Watchlist  Downloads  History )   ( 🔍 Search anime…   ↓ 2   ⚠   ⚙ )   top bar
+  ( ⚠ The source may have changed. [Check for engine update]                         [×] )   banner slot
+
+                               screen content, which scrolls under the bars
+
+┌─────────────────────────────────────────────────────────────────────────────────────────┐
+│  ▶ Frieren   Episode 7    ────●──────────    ⏮ ⏯ ⏭   12:04 / 23:40    ⤢                 │  now-playing bar
+└─────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 | Part | Content | Behaviour |
 |---|---|---|
-| Rail | Home, Search, Watchlist, Downloads, History; Settings at the bottom | 72 px wide with icons and labels under them. The current item has the accent mark. |
-| Top bar | Search field; sync indicator (only when a tracker is connected); downloads indicator (only while a job is unfinished) with the number that wait or run, and another icon when they are paused or need attention; the "Untested engine" chip while an untested script is active ([Engine page](#engine-page)); nothing else | Search field: Enter goes to `/search?q=`; focus shows recent searches. Sync indicator opens the sync status popover. Downloads indicator opens `/downloads/queue`. |
+| Top bar, left | The mark; Home, Browse, Watchlist, Downloads, History | The mark is decoration and leads nowhere. The current page has the accent tint; `/search` counts as Browse. |
+| Top bar, right | Search field; sync indicator (only when a tracker is connected); downloads indicator (only while a job is unfinished) with the number that wait or run, and another icon when they are paused or need attention; the "Untested engine" mark while an untested script is active ([Engine page](#engine-page)); Settings, as an icon; nothing else | Search field: Enter goes to `/search?q=`; focus shows recent searches. Sync indicator opens the sync status popover. Downloads indicator opens `/downloads/queue`. |
 | Banner slot | At most one banner, by priority: data that cannot be used, such as that of a newer version → a warning of the project ([12](12-updates.md#the-manifest)) → engine health → other notices of the project → app update available → tracker needs sign-in → offline | Each has one primary action, at most one secondary text link and, unless it blocks use, a dismiss button. Dismissed banners return when the condition next changes. The one of an app update is not shown on About, which says the same. |
 | Now-playing bar | Shown while a session exists on an **external** back end | See [External playback](#external-playback). |
 | Mini player | Shown instead of the now-playing bar for the **in-window** back end when the user leaves `/watch` while playing | 320×180 tile, bottom right, above content. Play/pause, close, expand. |
 | Toasts | Bottom centre, above the now-playing bar; at most three stacked | 5 s; 10 s when the toast carries an action; errors stay until dismissed. Each may carry one action. |
+
+The two bars and the banner float over the top of the content, which begins below them and
+scrolls under them ([S24](appendix-b-open-spikes.md#s24-a-floating-bar-and-artwork)). Where the
+window, the text size or the language leaves too little room, the bars give way in the order that
+[`DESIGN.md`](../DESIGN.md#components) names; no page and no mark ever loses its name.
 
 The shell hides entirely on `/setup` and on `/watch` (fullscreen or not).
 
@@ -73,7 +74,7 @@ The shell hides entirely on `/setup` and on `/watch` (fullscreen or not).
 Shown when `setup.completed` is false: every address of the app leads to `/setup`, and once
 it is finished `/setup` leads to Home. Where the stored data cannot be read, or cannot be
 changed, there is no setup, because nothing could record it. Four steps, one screen each, with
-no rail, top bar or banners. A step is no address of its own. Back, which is also `Escape`,
+no top bar or banners. A step is no address of its own. Back, which is also `Escape`,
 `Alt+Left` and the mouse's back button, goes to the step before; no other shortcut leads out
 of the setup ([14](14-i18n-and-accessibility.md#keyboard-shortcuts)). Nothing is downloaded
 without a click, and the source is not asked before the notice was accepted and a button was
@@ -124,7 +125,7 @@ each row.
 - The rows and what each offers are those of the Tools page ([Settings](#settings)): a managed
   download ([11](11-platforms-and-packaging.md#tools)) or "Choose a file…" (OS file dialog,
   `setup_choose_path`).
-- Linux packages that the system should provide are shown as a command with a [Copy] button, for the
+- Packages that the system should provide are shown as a command with a [Copy] button, for the
   detected distribution instead of an Install button.
 - What is said about downloads, about installing by hand and about the check that follows is
   there only where it is true: something can be downloaded, something is missing, Continue starts
@@ -140,7 +141,7 @@ each row.
   notice on the Downloads screen): without ffmpeg the step says that downloading is off, while
   yt-dlp is only the better way ([06](06-downloads.md)).
 - The package command is for what is missing: it changes nothing where a copy is there. Without
-  a player, Linux gets the Flatpak command for mpv where the system's mpv is too old, where the
+  a player, the page gives the Flatpak command for mpv where the system's mpv is too old, where the
   Flatpak is asked for and not there, and on a system whose root is read-only. Where it is asked
   for, the player row also has the switch "Use the Flatpak of mpv".
 
@@ -162,13 +163,19 @@ leads to Home.
 ## Home
 
 ```
+  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░▒▒▒▒▒▒▒▒▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+  Frieren                                                         the show's wide
+  An elf looks back on the journey she made with her              picture, behind
+  companions.                                                     the bars as well
+  [▶ Continue episode 7]  (⋮)  12 min left
+  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░▒▒▒▒▒▒▒▒▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+
   Continue watching
-  ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐
-  │ poster │ │ poster │ │ poster │ │ poster │   ›
-  │▓▓▓▓░░░░│ │▓░░░░░░░│ │        │ │        │
-  └────────┘ └────────┘ └────────┘ └────────┘
-  Frieren      Dandadan    Orb         Apothecary…
-  Ep 7 · 12 min left   Ep 3       Ep 15 · new      Ep 9
+  ┌────┬───────────────────┐ ┌────┬───────────────────┐
+  │    │ Dandadan          │ │    │ Orb               │   ›
+  │    │ Episode 3,        │ │    │ Episode 15, new   │
+  │    │ 9 min left  ▓▓▓░░ │ │    │                   │
+  └────┴───────────────────┘ └────┴───────────────────┘
 
   Airing this season      [All] Mon Tue Wed Thu Fri Sat Sun
   ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐   ›
@@ -183,25 +190,37 @@ leads to Home.
 
 | Rail | Source | Card shows | Primary action |
 |---|---|---|---|
-| Continue watching (F-HOME-1) | Local progress ([07](07-data-and-storage.md#rules-the-schema-cannot-express)) | Poster, progress bar, "Ep N · M min left" or "Ep N" or "Ep N · new"; for a show that waits for its next episode, "Ep N in 2 days", or "No date yet" when AniList names no date for it | Play that episode, resuming; a show that waits, and an episode the source was not seen to have, open the show page |
+| Continue watching (F-HOME-1) | Local progress ([07](07-data-and-storage.md#rules-the-schema-cannot-express)) | A wide card: the poster at its side, title, progress bar, "Episode N, M min left" or "Episode N" or "Episode N, new"; for a show that waits for its next episode, "Episode N in 2 days", or "No date yet" when AniList names no date for it | Play that episode, resuming; a show that waits, and an episode the source was not seen to have, open the show page |
 | Airing this season (F-HOME-2) | AniList | Poster, title, "Ep N in 2 d" or "Ep N aired" | Open show page |
 | Trending now (F-HOME-3) | AniList | Poster, title, score | Open show page |
 | From your watchlist (F-HOME-4) | Local entries with status Planning of which nothing was watched | Poster, title | Open show page |
 
+- **The featured show** stands above the rails. It is the first card of Continue watching that
+  names an episode, and that card is left out of the rail. Its button is "Continue episode N",
+  which plays, resuming, where the source was seen to have the episode, and "Open show" where it
+  was not. Where no show can be gone on with, it is the first show of this season that is not in
+  Continue watching, with "Open show"; that one stays in its rail. With neither, and where what is
+  on this computer cannot be read, there is no featured show.
+- It shows the title, at most two lines of AniList's description, in whole sentences where they
+  fit, what is left of the episode, and a menu button with the menu of its card. The description
+  and the wide picture are not in AniList's lists: they come from the show's stored details, at once
+  where there are any, and are asked of AniList once where those are missing or out of date
+  ([08](08-metadata-and-trackers.md#freshness)). Nothing waits for them, and the button is the
+  same one before and after, in the same place. A show without a wide picture has its poster after
+  the text, where the window has room for it.
 - A rail with no items is not shown. If all rails are empty (fresh install, offline):
   an empty state, "Search for a show to start", with a button that puts the focus in the
   search field.
 - Each rail scrolls horizontally. The titles of the two rails from AniList link to the
-  full grid, which reuses the Search grid and shows what is cached: 50 shows of the season
-  (`/search?list=season`), 20 that are trending (`?list=trending`).
-- "Ep N · new": the episode aired after the last watched one was finished. It is judged
+  whole list on [Browse](#browse).
+- "Episode N, new", and "New episode" at the featured show: the episode aired after the last watched one was finished. It is judged
   from AniList's stored airing time of the next episode, taking one episode a week, so a
   show that has finished airing never says it. The source is not asked.
 - When an airing that a card waits for is reached while Home is open, Home reads what is on
   this computer again, and the card names the episode and moves up.
 - Poster card secondary menu (right click, long press, `Shift+F10` or the Menu key,
   controller X): every card has Open show and the watchlist statuses. A card of Continue
-  watching adds Remove from Continue watching and, if it names an episode, Mark episode N as
+  watching, and the featured show where it comes from there, adds Remove from Continue watching and, if it names an episode, Mark episode N as
   watched; if the source was seen to have that episode, also Play episode N and, with
   downloads, Download….
 - Day filter on the season rail filters by the weekday of the next airing time in the
@@ -209,6 +228,14 @@ leads to Home.
 - AniList unreachable: one line "Could not load listings" with Retry. A rail shows what
   is cached of it and is left out when there is nothing cached. Continue watching still
   works.
+
+## Browse
+
+The two lists of Home as whole grids, one at a time: the season at `/browse`, and what is trending at
+`/browse?list=trending`. Each has one address, so that Back always changes something. A
+switch at the top changes between them; the choice is in the address, so Back from a show finds the
+list that was open. Both show what is cached: 50 shows of the season, 20 that are trending.
+Cards, menus and states are those of the [rails of Home](#home).
 
 ## Search
 
@@ -415,7 +442,7 @@ bar at the bottom of the shell is the whole interface, and it has four states:
 | State | When | Controls |
 |---|---|---|
 | Starting | Session is Resolving or Loading | The step in words ("Finding the episode…", "Loading the stream…", "Starting mpv…") and Cancel |
-| Playing (mpv, IINA) | Session has the `control` capability | Title (opens the show page), previous, play/pause, next, seek bar with segment marks, time, `⋯` More, `⤢` Bring player to front (not built yet: no command raises the player's window), `■` Stop |
+| Playing (mpv) | Session has the `control` capability | Title (opens the show page), previous, play/pause, next, seek bar with segment marks, time, `⋯` More, `⤢` Bring player to front (not built yet: no command raises the player's window), `■` Stop |
 | Launched (VLC, Syncplay, custom) | Launch-only back end | Title, "Playing in <player>", Stop, which closes the player |
 | Error | The session failed | The mapped message and its actions; dismiss returns the bar to hidden. This is the one surface for playback errors of external sessions |
 
@@ -756,7 +783,7 @@ Active when the last input came from a gamepad, or always when `ui.controller_mo
 `on` (default `auto`; on a Steam Deck in Gaming Mode `auto` starts in controller mode).
 
 - Base text size rises one step; poster cards, rows and buttons use the large sizes in
-  `DESIGN.md`; the rail shows labels.
+  `DESIGN.md`; the top bar gives way as it does elsewhere.
 - The focused element has the thick focus ring and a slight scale.
 - A hint bar replaces the bottom 40 px of the shell:
   `Ⓐ Select   Ⓑ Back   Ⓧ Options   Ⓨ Search   LB/RB Tabs`. Hints change per screen.
@@ -786,7 +813,7 @@ Navigation rules and the full mapping: [14](14-i18n-and-accessibility.md#spatial
 - **Close with downloads to go**, that is while a job runs, or waits (for a retry too) in a
   queue that is not paused, follows `downloads.on_close`
   ([06](06-downloads.md#closing-the-window-with-downloads-running)). A controlled player is
-  mpv or IINA under Moonreel's control.
+  mpv under Moonreel's control.
 
   | `downloads.on_close` | No controlled player | With a controlled player |
   |---|---|---|
@@ -804,7 +831,7 @@ Navigation rules and the full mapping: [14](14-i18n-and-accessibility.md#spatial
 
   | Player | Closing the window | Quit (`Ctrl+Q`, tray Quit) |
   |---|---|---|
-  | mpv or IINA under Moonreel's control | The window hides and Moonreel keeps running without a window, so position saving, skipping and auto-next keep working. It quits by itself when the session ends. Starting Moonreel again shows the window | Position is saved, the player is told to quit, Moonreel exits |
+  | mpv under Moonreel's control | The window hides and Moonreel keeps running without a window, so position saving, skipping and auto-next keep working. It quits by itself when the session ends. Starting Moonreel again shows the window | Position is saved, the player is told to quit, Moonreel exits |
   | VLC, Syncplay, custom command | Moonreel exits; the player keeps running, because Moonreel has nothing more to do with it. The elapsed-time rule for "watched" is applied with the time so far | Same |
   | In-window player | Playback stops, position is saved, Moonreel exits | Same |
 - **Window state** (size, position, maximised) is restored. A window restored off-screen
@@ -816,8 +843,7 @@ Navigation rules and the full mapping: [14](14-i18n-and-accessibility.md#spatial
 - **OS notifications:** download batch finished or stopped
   ([06](06-downloads.md#batches)); new episode (if enabled). Clicking one shows the window on
   the related screen, as long as Moonreel runs. So do the tray icon and its "Open Moonreel",
-  on Downloads. Wayland may mark a window that was minimised or covered instead of raising it;
-  on Windows a click counts only while the toast is on screen.
+  on Downloads. Wayland may mark a window that was minimised or covered instead of raising it.
 
 ## Flows
 

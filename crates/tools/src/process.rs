@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Runs other programs: nothing to read on standard input, an explicit environment, and a process group of
-//! their own (a job object on Windows). Nothing of them outlives Moonreel, except the players
+//! their own. Nothing of them outlives Moonreel, except the players
 //! that are started for the user to go on with (docs/03-architecture.md, Process and threading
 //! model).
 
@@ -14,11 +14,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use moonreel_common::redact::{mark_query, mark_title};
-#[cfg(unix)]
-use process_wrap::tokio::ProcessGroup;
-use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
-#[cfg(windows)]
-use process_wrap::tokio::{CreationFlags, JobObject};
+use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop, ProcessGroup};
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::{ChildStderr, ChildStdout};
 use tokio::sync::oneshot;
@@ -26,32 +22,19 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 use tokio_util::task::TaskTracker;
 
 /// What a program from [`Processes::detach`] gets to end by itself once it is asked to.
-#[cfg(unix)]
 const CLOSE_GRACE: Duration = Duration::from_secs(2);
 
 /// How a program from [`Processes::follow`] is asked to end, and for how long each time. An
 /// interrupt first: a Python program then finishes the write it is in, where the next signal
 /// would cut it off. ffmpeg takes both as the same request, and one that hangs in a read hears
 /// the second.
-#[cfg(unix)]
 const ASKED: [(i32, Duration); 2] = [
     (SIGINT, Duration::from_secs(1)),
     (SIGTERM, Duration::from_secs(4)),
 ];
 
-/// The same numbers on every Unix that Moonreel runs on.
-#[cfg(unix)]
 const SIGINT: i32 = 2;
-#[cfg(unix)]
-const SIGKILL: i32 = 9;
-#[cfg(unix)]
 const SIGTERM: i32 = 15;
-
-/// How often a group that still has members is sent the kill, and the wait in between.
-#[cfg(unix)]
-const TRIES: u32 = 100;
-#[cfg(unix)]
-const BETWEEN_TRIES: Duration = Duration::from_millis(10);
 
 /// A longer line of a followed program is cut off here.
 const LONGEST_LINE: usize = 4096;
@@ -165,7 +148,7 @@ impl Processes {
     /// cases everything it started is dead when this returns.
     ///
     /// Dropping the future cancels as well: the program is owned by a task of its own, because
-    /// dropping the child would reach only the leader of the group on Unix.
+    /// dropping the child would reach only the leader of the group.
     pub async fn run(
         &self,
         process: Process,
@@ -288,16 +271,16 @@ impl Detached {
     }
 
     /// Asks the program and what it started to end, and after a grace period kills what is
-    /// still there. Returns at once: [`Detached::ended`] tells when it is done, on Unix only
-    /// after the grace period.
+    /// still there. Returns at once: [`Detached::ended`] tells when it is done, never
+    /// before the grace period is over.
     pub fn close(&self) {
         self.close.cancel();
     }
 }
 
 /// Reaps a detached program when it ends, so that no zombie is left, and ends it on request.
-/// It is signalled only while it is not reaped, or its group still has members, so that no other
-/// process can have taken its number.
+/// It is signalled only while it is not reaped, so that no other process can have taken its
+/// number.
 async fn watch(
     mut child: Box<dyn ChildWrapper>,
     close: CancellationToken,
@@ -317,16 +300,16 @@ async fn watch(
 
 /// Politely first, so that a player can save what it keeps.
 async fn ask_to_end(child: &mut dyn ChildWrapper) -> io::Result<ExitStatus> {
-    #[cfg(unix)]
-    {
-        // To the whole group: a launcher does not always pass a signal on.
-        if child.signal(SIGTERM).is_ok() {
-            // Not waited for here. A launcher may end and leave its player behind, and the
-            // group can be killed only while its leader is not reaped.
-            tokio::time::sleep(CLOSE_GRACE).await;
-        }
+    // To the whole group: a launcher does not always pass a signal on.
+    if child.signal(SIGTERM).is_ok() {
+        // Not waited for here. A launcher may end and leave its player behind, and the group
+        // can be killed only while its leader is not reaped.
+        tokio::time::sleep(CLOSE_GRACE).await;
     }
-    kill_group(child).await
+    if let Err(error) = child.start_kill() {
+        tracing::debug!(%error, "stopping a program failed");
+    }
+    child.wait().await
 }
 
 async fn own(
@@ -412,8 +395,9 @@ async fn own_followed(
         };
         if let Some(status) = status {
             if !status.success() {
-                // A program that broke down leaves its helpers behind.
-                kill(child).await;
+                // A program that broke down leaves its helpers behind. A group that still has
+                // members keeps its number, so this cannot meet another one.
+                kill_group(child.as_mut());
             }
             return Ok(Ended {
                 code: status.code(),
@@ -425,7 +409,6 @@ async fn own_followed(
         kill(child).await;
         return Err(error);
     }
-    #[cfg(unix)]
     for (signal, patience) in ASKED {
         if child.signal(signal).is_err() {
             break;
@@ -441,39 +424,19 @@ async fn own_followed(
             break;
         }
     }
-    let status = kill_group(child.as_mut()).await.map_err(ProcessError::Io)?;
+    kill_group(child.as_mut());
+    let status = child.wait().await.map_err(ProcessError::Io)?;
     Ok(Ended {
         code: status.code(),
         stopped: true,
     })
 }
 
-/// Kills a program with all of its group, and reaps it.
-async fn kill_group(child: &mut dyn ChildWrapper) -> io::Result<ExitStatus> {
+fn kill_group(child: &mut dyn ChildWrapper) {
     if let Err(error) = child.start_kill() {
         // Usually nothing of it is left.
         tracing::debug!(%error, "stopping a program failed");
     }
-    // Reaped before the next sends: until then it is itself a member of the group.
-    let status = child.wait().await;
-    // A group that still has members keeps its number, so none of these can meet another one.
-    // An empty group frees its number, and the send that finds it so is the last.
-    #[cfg(unix)]
-    until_none_is_left(move || child.signal(SIGKILL).is_ok()).await;
-    status
-}
-
-/// Sends for as long as a member is there to take it, up to [`TRIES`] times. macOS signals the
-/// members that a group had when it looked, and passes over a child that is still being made.
-#[cfg(unix)]
-async fn until_none_is_left(mut send: impl FnMut() -> bool) {
-    for _ in 0..TRIES {
-        if !send() {
-            return;
-        }
-        tokio::time::sleep(BETWEEN_TRIES).await;
-    }
-    tracing::debug!("a group still has members");
 }
 
 /// Cuts a program's output into lines, those of its two streams apart.
@@ -608,15 +571,7 @@ async fn spawn(
     if tie == Tie::Owned {
         command.wrap(KillOnDrop);
     }
-    #[cfg(unix)]
     command.wrap(ProcessGroup::leader());
-    #[cfg(windows)]
-    {
-        /// From the Windows API: no console window.
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.wrap(CreationFlags(CREATE_NO_WINDOW));
-        command.wrap(JobObject);
-    }
     match command.spawn() {
         Ok(child) => Ok(child),
         Err(error) => Err(not_started(program, folder, error).await),
@@ -624,8 +579,9 @@ async fn spawn(
 }
 
 async fn kill(mut child: Box<dyn ChildWrapper>) {
-    if let Err(error) = kill_group(child.as_mut()).await {
-        tracing::debug!(%error, "following a program failed");
+    if let Err(error) = Box::into_pin(child.kill()).await {
+        // Usually it ended by itself in the meantime.
+        tracing::debug!(%error, "stopping a program failed");
     }
 }
 
@@ -691,7 +647,3 @@ async fn read_some<R: AsyncRead + Unpin>(
     }
     Ok(())
 }
-
-#[cfg(all(test, unix))]
-#[path = "process_test.rs"]
-mod process_test;

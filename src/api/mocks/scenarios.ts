@@ -108,6 +108,7 @@ function crowded(show: WantedShow): CatalogShow {
       title_english: title,
       title_romaji: title,
       title_native: TITLES[2],
+      banner: true,
       status: 'RELEASING',
       episodes_total: 100_000,
       duration_min: 1234,
@@ -634,6 +635,8 @@ export const scenarios = {
     },
   },
   empty: { answers: empty },
+  /** Someone who has not watched anything yet. */
+  'nothing-started': { answers: home(listingsFixture, (): HomeLocal => ({ continue_watching: [], planned: [] })) },
   guessed: { answers: guessed },
   stale: { answers: stale },
   'identify-fails': { answers: { catalog_identify: fails(error('catalog.not_identified')) } },

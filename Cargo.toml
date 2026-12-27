@@ -18,19 +18,14 @@ fs4 = { version = "1.1", default-features = false }
 gio = "0.22"
 hex = "0.4"
 insta = "1.49"
-jiff = { version = "1.1", default-features = false, features = [
-  "std",
-  "tz-system",
-  "tzdb-bundle-platform",
-  "tzdb-zoneinfo",
-] }
+jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 # The system's library would be one more package to ask for, and its version is not ours to choose.
 liblzma = { version = "0.4.9", default-features = false, features = ["static"] }
 # Signs the lists of tests, with keys made in the test. Never in the app.
 minisign = "0.11"
 minisign-verify = "0.3"
-open = { version = "5.4", features = ["shellexecute-on-windows"] }
-process-wrap = { version = "11.1", default-features = false, features = ["tokio1", "process-group", "job-object", "kill-on-drop", "creation-flags"] }
+open = "5.4"
+process-wrap = { version = "11.1", default-features = false, features = ["tokio1", "process-group", "kill-on-drop"] }
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "query", "form", "rustls", "stream", "socks"] }
 semver = "1.0"

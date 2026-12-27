@@ -2,11 +2,10 @@
 
 //! What a file has to be that is chosen by hand for a tool.
 
-use std::env::consts::EXE_SUFFIX;
 use std::path::Path;
 
 use super::{Setup, SetupError, SetupTool};
-use crate::discovery::{Tool, ToolState, is_same_program};
+use crate::discovery::{Tool, ToolState};
 
 impl SetupTool {
     /// The programs of the system are always those of its `PATH`.
@@ -32,14 +31,14 @@ impl Setup {
         let is_usable = match tool {
             SetupTool::CurlImpersonate if !has_a_name_of_the_script(path) => false,
             SetupTool::CurlImpersonate => match discovery.first_on_path(path.parent()) {
-                Some(first) if !is_same_program(&first, path) => {
+                Some(first) if first != path => {
                     return Err(SetupError::Outranked(tool, first));
                 }
                 // None for a folder that cannot be in a `PATH`.
                 first => first.is_some(),
             },
             SetupTool::Ffmpeg => {
-                let beside = path.with_file_name(format!("ffprobe{EXE_SUFFIX}"));
+                let beside = path.with_file_name("ffprobe");
                 discovery.accepts(Tool::Ffprobe, &beside).await
             }
             _ => true,
@@ -55,6 +54,5 @@ impl Setup {
 /// ani-cli looks for a few names only.
 fn has_a_name_of_the_script(path: &Path) -> bool {
     let name = path.file_name().and_then(|name| name.to_str());
-    let name = name.and_then(|name| name.strip_suffix(EXE_SUFFIX));
     name.is_some_and(|name| Tool::CurlImpersonate.names().contains(&name))
 }

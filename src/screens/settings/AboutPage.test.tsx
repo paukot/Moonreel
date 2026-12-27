@@ -156,15 +156,12 @@ it('knows nothing of another channel before that has answered', async () => {
   expect(updates().queryByText('Moonreel 0.2.0 is available.')).toBeNull();
 });
 
-it.each([
-  ['system', 'Update it the way you installed it.'],
-  ['portable', 'Download the new version and replace the files in this folder.'],
-] as const)('says how a %s copy is updated', async (kind, text) => {
+it('says how a copy of the system is updated', async () => {
   const { update } = scenario(['update-announce']);
   await open({
     app_bootstrap: () => ({
       version: '0.0.0-mock',
-      install_kind: kind,
+      install_kind: 'system',
       repository: 'https://github.com/paukot/Moonreel',
       published: true,
       settings: settingsFixture,
@@ -173,7 +170,7 @@ it.each([
     }),
   });
 
-  updates().getByText(text);
+  updates().getByText('Update it the way you installed it.');
   updates().getByRole('button', { name: 'Open download page' });
   expect(updates().queryByRole('button', { name: 'Install and restart' })).toBeNull();
 });

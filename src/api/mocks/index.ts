@@ -17,6 +17,7 @@ import { downloadsMock } from './downloads';
 import { engineMock, episodesFixture, searchFixture, type EngineScene } from './engine';
 import { libraryMock } from './library';
 import { backendsFixture, playerMock, type PlayerScene } from './player';
+import banner from './banner.svg';
 import poster from './poster.svg';
 import { licencesFixture, logFixture, resetPage, settingsFixture } from './settings';
 import type { StorageScene } from './scenarios';
@@ -132,7 +133,7 @@ export function installMocks(
         const own = { backend: 'custom', path: program, version: null, reason: null } as const;
         listed.push({ ...own, available: true, control: false, used: false });
       }
-      const order = [settings['playback.default_backend'], 'embedded', 'mpv', 'iina', 'vlc'];
+      const order = [settings['playback.default_backend'], 'embedded', 'mpv', 'vlc'];
       const used = order.map((id) => listed.find((one) => one.backend === id && one.available)).find(Boolean);
       return listed.map((one) => ({ ...one, used: one === used }));
     },
@@ -162,11 +163,12 @@ export function installMocks(
   } satisfies Record<CommandName | WindowCommand, (args: Record<string, unknown>) => unknown>;
 
   mockWindows('main');
-  // A browser has nothing that answers the image protocol: every picture is this one, or one
-  // of its own that nothing can draw.
+  // A browser has nothing that answers the image protocol: every poster is this one and every wide
+  // picture that one, or one of its own that nothing can draw.
   const internals = (window as unknown as { __TAURI_INTERNALS__: { convertFileSrc: (path: string) => string } })
     .__TAURI_INTERNALS__;
-  internals.convertFileSrc = (path) => (pictures ? poster : `data:,${encodeURIComponent(path)}`);
+  internals.convertFileSrc = (path) =>
+    pictures ? (path.startsWith('banner/') ? banner : poster) : `data:,${encodeURIComponent(path)}`;
   const all: Answers = { ...host, ...answers };
   mockIPC((command, args) => all[command]((args ?? {}) as Record<string, unknown>), { shouldMockEvents: true });
 }

@@ -122,6 +122,22 @@ it('gives the focus to a row in view when the one it was on has been scrolled aw
   spy.mockRestore();
 });
 
+it('does not count a row behind the bars as one in view', async () => {
+  installMocks();
+  await commands.progress_set(1, ['3'], true);
+  const user = userEvent.setup();
+  openApp('/show/1');
+  await screen.findByText('Mark episode 2 as watched too?');
+  screen.getByRole('main').style.scrollPaddingTop = '72px';
+  const spy = layout((position) => (position === 1 ? 10 : 100 + position * 44));
+
+  await act(async () => rowButton(await row(0)).focus());
+  await user.click(screen.getByRole('button', { name: 'Not now' }));
+
+  expect(document.activeElement).toBe(rowButton(await row(3)));
+  spy.mockRestore();
+});
+
 it.each(['the focus reaches it', 'the question comes over it'])(
   'brings a focused row out from under the question, when %s',
   async (when) => {
@@ -363,7 +379,7 @@ it('says what is known of a show, and leads to those beside it', async () => {
 
   expect(screen.getByText('TV · 2026 · Finished · 4 episodes · 24 min · ★ 8.1')).toBeTruthy();
   expect(screen.getByText('灯台守').getAttribute('lang')).toBe('ja');
-  expect(screen.getByText('A keeper stays with the light.')).toBeTruthy();
+  expect(screen.getByText(/^A keeper stays with the light/)).toBeTruthy();
   await user.click(screen.getByRole('link', { name: /Second Watch/ }));
 
   await title('The Lantern Keeper: Second Watch');

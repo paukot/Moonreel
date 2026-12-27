@@ -1094,19 +1094,19 @@ async fn another_episode_has_its_own_failures() {
 
 #[tokio::test(start_paused = true)]
 async fn another_back_end_takes_over_and_keeps_the_session() {
-    let mut stage = Stage::with(&[Backend::Vlc, Backend::Iina, Backend::Mpv]);
+    let mut stage = Stage::with(&[Backend::Vlc, Backend::Embedded, Backend::Mpv]);
     stage.settings().default_backend = Backend::Mpv;
     stage.ports[2].state.lock().unwrap().does_not_start = true;
     stage.player.play(request("1"));
     stage.settle().await;
 
-    assert_eq!(stage.now().backend, Backend::Iina);
+    assert_eq!(stage.now().backend, Backend::Embedded);
     let text = |value: &str| ErrorParam::Text(value.into());
     let toast = Toast {
         code: "player.backend_start_failed".into(),
         params: BTreeMap::from([
             ("backend".into(), text("mpv")),
-            ("used".into(), text("iina")),
+            ("used".into(), text("embedded")),
         ]),
         level: ToastLevel::Warning,
     };
@@ -1163,7 +1163,6 @@ async fn only_a_missing_player_comes_with_a_way_to_install_it() {
     let rows = [
         (Some(Unavailable::NotInstalled), "not_installed"),
         (Some(Unavailable::TooOld), "too_old"),
-        (Some(Unavailable::NotSupportedOnOs), "not_supported"),
         (None, "not_started"),
     ];
     for (unavailable, reason) in rows {

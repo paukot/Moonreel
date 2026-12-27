@@ -22,11 +22,11 @@ companion file, never inline modules; frontend tests beside their source as
 
 | Layer | Tool | Runs in CI |
 |---|---|---|
-| Rust unit and integration tests | `cargo nextest` | Yes, on Linux, Windows, macOS |
+| Rust unit and integration tests | `cargo nextest` | Yes |
 | Shell checks for the bridge and stand-ins | `sh -n`, ShellCheck, runs under each shell | Yes |
 | Frontend unit and component tests | Vitest, Testing Library, axe | Yes |
 | Static checks | `cargo fmt --check`, `cargo clippy -D warnings`, oxlint, `tsc`, `npm run format:check`, `npm run i18n:check`, DESIGN.md lint and `npm run design:check`, generated IPC types and command names unchanged, `cargo deny check`, `npm run licenses:check`, `npm run skills:check` ([19](19-stack.md#checks-before-a-change-is-done)) | Yes |
-| End-to-end on a built app | `tauri-driver` with WebDriver | Linux and Windows (macOS has no driver for its WebView) |
+| End-to-end on a built app | `tauri-driver` with WebDriver | Linux |
 | Live engine check | `npm run canary` | **No.** By hand only |
 | Manual release checklist | People | Per release |
 
@@ -48,7 +48,7 @@ engine/fixtures/outputs/5.2.4/
 
 Parsers are tested against every file, including cut-off output, wrong record counts,
 titles containing tabs and quotes, empty MAL IDs, fractional episodes, a stream URL
-containing `|` or `>`, CRLF line endings (Git Bash), and 2 MB of noise.
+containing `|` or `>`, CRLF line endings, and 2 MB of noise.
 
 Captured files hold stream URLs and titles. Before a capture is committed, URLs are
 rewritten to `https://example.invalid/…` with the same shape, so the repository carries
@@ -67,13 +67,7 @@ decides what it finds: several shows, a single one, a single one with one episod
 without episodes, none, or a blocked request. It has no functions for the bridge (70).
 
 With these, the **real bridge file** and the **real stand-in scripts** are executed in
-CI by:
-
-| OS | Shells |
-|---|---|
-| Linux | `dash`, `bash --posix`, `busybox sh` |
-| macOS | `/bin/sh` |
-| Windows | Git for Windows `sh.exe` |
+CI by `dash`, `bash --posix` and `busybox sh`.
 
 Each run asserts the exact protocol output and exit code. This is the test that catches
 a bridge that works only in bash.
@@ -103,22 +97,21 @@ including the subtitle preference and the fallback flag.
   auto-next and its cancellation, range play, quality change inside and outside the
   10-minute window, re-resolve once on stream death, back-end fallback order.
 - **mpv IPC client** against a **fake mpv** (`crates/player/src/bin/fake-mpv.rs`, built only
-  with the feature `fake-mpv`, which `--all-features` turns on): a test helper binary that opens the socket
-  (Unix socket and Windows named pipe), follows a script of expected commands and
+  with the feature `fake-mpv`, which `--all-features` turns on): a test helper binary that opens the socket, follows a script of expected commands and
   replies, and can misbehave (never create the socket, close mid-session, send malformed
   JSON, reply out of order). Covers property observation, the load sequence, list-valued
   options sent as arrays, key-binding messages, and degradation to launch-only.
 - **Downloaded episodes** in a session: they play with an engine that reaches nothing, from one to
   the next; a missing, returned and broken file; the version is never switched. What is on the disk is
   looked up in a temporary folder.
-- **Argument builders** for mpv, IINA, VLC, Syncplay and the custom command, as tables
+- **Argument builders** for mpv, VLC, Syncplay and the custom command, as tables
   from `StreamLink` to argument vectors, including URLs with spaces, quotes, `%`, `:` and
   `,`; dropped empty placeholders; no shell involved.
 - **Skip segments:** offer window, the 5-second minimum, the duration-shift rule, the
   outro-near-end rule.
 - **In-window back end:** a smoke test that creates a libmpv handle with `vo=null`,
   loads a generated two-second test clip and observes position and end of file. Drawing,
-  transparency, resize and fullscreen are manual (release checklist), per OS.
+  transparency, resize and fullscreen are manual (release checklist).
 - **Real mpv** (optional job, where mpv is installed on the runner): start external mpv
   with `--vo=null --ao=null`, play the generated clip over the real socket, then a stream that
   breaks off halfway, then a downloaded file whose folder also holds the subtitles of another
@@ -146,8 +139,7 @@ including the subtitle preference and the fallback flag.
 - **Progress parsing** for both tools, including unknown totals and fragment counts.
 - **Naming:** table tests for every token, and property tests for the sanitiser (output
   never contains forbidden characters, never exceeds 120 bytes per segment, never splits
-  a UTF-8 character, is never empty, never equals a Windows reserved name, and is the
-  same on every OS).
+  a UTF-8 character, is never empty and never equals a name that Windows reserves).
 - **Finish step:** subtitle embed, fall back to sidecar, verification failure keeps the
   file, repeatable after a simulated crash, and that a playback session finds what was put away.
 - **Disk-space check** against a fake free-space provider.
@@ -289,7 +281,7 @@ of its own without a network, and presses and reads through `WebKitWebDriver`.
 | Download two episodes | Files exist with the expected names; Library tab lists them; offline play uses the file |
 | Engine failure and pack update | Banner appears after scripted failures; a pack from a locally signed test manifest installs and clears it |
 | Tracker connect and sync | Mock AniList receives the expected mutations |
-| Keyboard-only walk | Every rail item reachable; player controls operable |
+| Keyboard-only walk | Every item of the top bar reachable; player controls operable |
 
 Whether `tauri-driver` is stable enough on CI is spike S23; if not, these become scripted
 manual checks and the same flows are covered at the Rust integration level in `src-tauri/tests/`.
@@ -330,9 +322,9 @@ Public GitHub Actions, on every push to `dev` or `main` and on pull requests:
 | `lint` | Linux | fmt, clippy, lint, typecheck, format check, i18n check, DESIGN.md lint, `design:check` and `design:contrast`, skills check, ShellCheck, `engine/manifest/build.mjs --check --without-current --short-lived` (an ffmpeg pin whose time is over gives a warning on the run, no failure: `--build` refuses it). Clippy runs once more on the app without `managed-downloads` |
 | `generated` | Linux | `npm run gen:types` and `npm run gen:commands`, then fail if a committed file differs ([19](19-stack.md#typed-ipc)) |
 | `supply-chain` | Linux | `cargo deny check`, `npm run licenses:check`, `npm audit --omit=dev` ([19](19-stack.md#dependencies-and-the-supply-chain)) |
-| `rust` | Linux, Windows, macOS | `cargo nextest run --workspace --all-features --locked` including the shell-fixture runs; `cargo nextest run -p moonreel-desktop --locked` without features |
+| `rust` | Linux | `cargo nextest run --workspace --all-features --locked` including the shell-fixture runs; `cargo nextest run -p moonreel-desktop --locked` without features |
 | `frontend` | Linux | Vitest |
-| `e2e` | Linux, Windows | Build with fakes, run the flows |
+| `e2e` | Linux | Build with fakes, run the flows |
 
 A tag starts another workflow, which builds the packages, signs the AppImage for the updater and makes a
 draft release ([12](12-updates.md#releasing-the-app)). It cannot be tried without a tag.
@@ -355,13 +347,12 @@ CI.
 
 ## Release checklist
 
-Run on each tier 1 platform and on a Steam Deck, on the draft release's actual files.
+Run on a Linux desktop and on a Steam Deck, on the draft release's actual files.
 Record the result in the release issue.
 
 **Install and start**
 
-- [ ] Fresh install on a machine (or VM) that never had Moonreel; the OS warning is as
-      documented
+- [ ] Fresh install on a machine (or VM) that never had Moonreel: it starts
 - [ ] First-run setup: every missing tool installs; self-test passes
 - [ ] Upgrade from the previous release keeps data; migration backup exists
 - [ ] Uninstall leaves the data folder; "Delete all data" removes it
@@ -421,5 +412,5 @@ Record the result in the release issue.
 The app finds no draft, so this is tried with the published release
 ([12, Releasing the app](12-updates.md#releasing-the-app), step 4).
 
-- [ ] App update from the previous version through the in-app updater (not on `system`
-      or portable kinds, which must show the announce-only banner)
+- [ ] App update from the previous version through the in-app updater (not on the `system`
+      kind, which must show the announce-only banner)

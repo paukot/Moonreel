@@ -36,7 +36,7 @@
 | Bridge reports a mismatch (exit 70) | Marks the pack fallback-only, repeats the operation once in fallback mode |
 | A show is no longer where its search result was (fallback mode) | Searches for it once more by its title and repeats the operation once at the new address ([04](04-engine-ani-cli.md#an-address-of-the-other-mode)) |
 | Stream fails to load, dies mid-play or ends [too early](05-player.md#when-a-stream-dies-mid-play) | Resolves again once and reloads at the same position |
-| Preferred back end will not start | Falls back embedded → mpv → IINA → VLC, with a toast |
+| Preferred back end will not start | Falls back embedded → mpv → VLC, with a toast |
 | In-window player crashed at start last time | Uses an external back end and explains once |
 | Download job fails | Retries per `downloads.retries` with growing waits, except for the codes marked "no" below and the engine codes listed in [06](06-downloads.md#5-pause-resume-cancel-retry) |
 | Three download jobs in a row fail on engine errors | Pauses the queue. The engine banner follows only the health rule in [04](04-engine-ani-cli.md#health), which these failures count towards |
@@ -45,7 +45,7 @@
 | Managed tool download fails its checksum | Deletes the file, tries the next URL in the manifest, then fails |
 | Subtitle fetch or mux fails in a download | Completes without embedded subtitles, with a warning badge |
 | Keychain unavailable | Uses the secrets file and says so once |
-| Subprocess outlives its timeout | Kills the whole process group or job object |
+| Subprocess outlives its timeout | Kills the whole process group |
 
 ## Catalogue
 
@@ -203,7 +203,7 @@ the app itself stopped, such as a search replaced by a newer one.
 |---|---|
 | A Rust task panics | Caught at the task boundary; the command fails with `app.internal`; logged with a backtrace. The app keeps running. |
 | The host process crashes | On next start: jobs in active states return to Queued; the last saved position (at most 5 s old) is used; if the crash happened during in-window player start, `playback.embedded_disabled_reason` is set. |
-| The WebView's content process crashes | Linux: the host loads the page again, and state is rebuilt from `app_bootstrap()`, `player_state()` and `downloads_list()`. A running playback session and the downloads survive because they live in Rust, and a closed window stays closed. A second death within 30 s is only logged, so that nothing loops. Windows and macOS are not watched yet. |
+| The WebView's content process crashes | The host loads the page again, and state is rebuilt from `app_bootstrap()`, `player_state()` and `downloads_list()`. A running playback session and the downloads survive because they live in Rust, and a closed window stays closed. A second death within 30 s is only logged, so that nothing loops. |
 | An engine, download or player subprocess crashes | Treated as that operation's failure, with the exit status in `detail`. |
 
 No crash reports are sent anywhere. The user can export diagnostics and attach them to an

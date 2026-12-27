@@ -45,7 +45,7 @@ impl<'a> Answer<'a> {
     fn read(text: &'a str, operation: &str) -> Result<Self, ParseError> {
         let mut lines = text
             .split('\n')
-            // Git for Windows' tools may end lines with CR LF.
+            // An answer whose lines end with CR LF is read too.
             .map(|line| line.strip_suffix('\r').unwrap_or(line))
             // Every tab counts: neighbouring ones enclose an empty field.
             .map(|line| line.split('\t').collect::<Vec<_>>());

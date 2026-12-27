@@ -23,7 +23,7 @@
  sh + ani-cli  AniList   libmpv     yt-dlp     AniList, MAL,
  + bridge      AniSkip   (in-proc)  ffmpeg     Kitsu APIs
  (subprocess)  (HTTPS)   or mpv/    (sub-      (HTTPS)
-    │                    IINA/VLC   process)
+    │                    VLC        process)
     ▼                    (subprocess
  source site             + socket)
  (via curl)
@@ -159,7 +159,7 @@ Depends on: `storage`. Detail:
 ### player (`crates/player`)
 
 One interface, `PlayerPort`, with three kinds of back end: in-window libmpv, external
-mpv/IINA over the control socket, and launch-only players. Owns the playback session
+mpv over the control socket, and launch-only players. Owns the playback session
 state machine and the rules for resume, watched and auto-next. One task owns the session;
 the rest of the app sends it commands and watches its snapshots. Depends on: `engine`,
 `storage`, `tools`. Detail: [05-player.md](05-player.md).
@@ -186,7 +186,7 @@ type, default, limits and allowed writer of every key in [09](09-settings.md). D
 ### tools (`crates/tools`)
 
 Finds or installs the external programs Moonreel needs: a POSIX shell with sed and grep,
-curl and curl-impersonate, mpv, yt-dlp, ffmpeg, and optionally VLC, IINA and Syncplay.
+curl and curl-impersonate, mpv, yt-dlp, ffmpeg, and optionally VLC and Syncplay.
 Owns discovery, version checks and the managed-install folders; the downloading itself
 goes through `updates`' verified download. It also holds the one owner of every program
 Moonreel starts, `Processes`: `engine` runs one to its end with a time and an output limit,
@@ -210,8 +210,7 @@ signature is done in the host, with Tauri's updater plugin. Detail:
 Glue only: registers commands, holds `AppState`, forwards module events to the WebView,
 owns the window, tray, deep links, single-instance lock, gamepad polling and sleep
 inhibition. The media controls of the OS are part of `player`
-([05](05-player.md#os-media-controls)); the host only hands it the window's handle, which
-Windows needs. No business rules live here, and no crate in `crates/`
+([05](05-player.md#os-media-controls)). No business rules live here, and no crate in `crates/`
 depends on `tauri` ([G51](17-decisions.md)).
 
 ## Core types (`crates/common`)
@@ -264,9 +263,8 @@ and stored as text.
   writes and a small read-only pool, both in WAL mode
   ([07](07-data-and-storage.md#database)).
 - **Subprocesses** are spawned with a cleared, explicitly built environment
-  ([04](04-engine-ani-cli.md#environment)), their own process group (Unix) or job object
-  (Windows) so a timeout or app exit kills the whole tree, piped stdio, and no console
-  window on Windows (`CREATE_NO_WINDOW`).
+  ([04](04-engine-ani-cli.md#environment)), their own process group, so that
+  a timeout or app exit kills the whole tree, and piped stdio.
 - **The environment of a program of the user's**, a player or the browser, is the user's own: it
   needs their display, sound and theme settings. When Moonreel runs from an AppImage, what the
   image added goes first: `APPDIR`, `APPIMAGE`, `ARGV0`, `OWD`, `PYTHONDONTWRITEBYTECODE`,
@@ -277,7 +275,7 @@ and stored as text.
   in the image. An AppImage can stay mounted all the same until every program that Moonreel
   started and left running has ended: they inherit the descriptors that the AppImage runtime
   watches, and Moonreel does not close them.
-- **The environment of a download tool** is: `PATH`, `SystemRoot` (Windows), `HOME`, `TMPDIR` and
+- **The environment of a download tool** is: `PATH`, `HOME`, `TMPDIR` and
   `TEMP` (both the scratch folder: the packaged yt-dlp unpacks itself there) and
   `LANG=C.UTF-8`, because their messages are read. yt-dlp also gets the proxy variables of the
   system, or `all_proxy` alone when `network.proxy` is set. ffmpeg gets `http_proxy`,
@@ -288,8 +286,8 @@ and stored as text.
   `resolve` calls run at once, with a 1-second minimum gap between process starts. This
   protects the source site and avoids tripping its rate limits.
 - **libmpv** runs its own threads. Its event loop is drained on a dedicated thread that
-  forwards events into a Tokio channel. Render callbacks are marshalled to the UI thread
-  of the platform toolkit ([05](05-player.md#in-window-back-end-embedded)).
+  forwards events into a Tokio channel. Render callbacks are marshalled to GTK's main
+  thread ([05](05-player.md#in-window-back-end-embedded)).
 - **Startup order:** logging → storage → settings → catalog → tools discovery → engine status → player → host window
   shown → (background) manifest check, catalog tidy-up and warm-up, tracker sync, download queue
   resume. What of it contacts a server waits until the first-run notice is accepted, and the
@@ -471,7 +469,7 @@ moonreel-img://localhost/cover/<anilist_id>/extra_large
 moonreel-img://localhost/banner/<anilist_id>
 ```
 
-On Windows the same paths are served under `http://moonreel-img.localhost/`. A route holds
+A route holds
 an ID and a size and nothing else: the address to fetch comes from the database, and
 anything else is answered with 404.
 
@@ -486,9 +484,9 @@ images from `src/api/mocks/`.
 
 ## Security model
 
-- **CSP:** `default-src 'self'; img-src 'self' moonreel-img: http://moonreel-img.localhost; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost`.
-  No remote scripts, fonts or frames. Fonts are bundled. `http://moonreel-img.localhost` is
-  the form a custom protocol takes on Windows. Tauri adds nonces to `style-src`, which
+- **CSP:** `default-src 'self'; img-src 'self' moonreel-img:; style-src 'self' 'unsafe-inline'; connect-src ipc:`.
+  No remote scripts, fonts or frames. Fonts are bundled. The addresses
+  `http://<scheme>.localhost` that Tauri's examples allow are the form for Windows. Tauri adds nonces to `style-src`, which
   makes browsers ignore `'unsafe-inline'`, so `dangerousDisableAssetCspModification` is
   `["style-src"]`; this shows only in a built app. `devCsp` also allows inline scripts and
   the dev server's socket, for Vite's hot reload.

@@ -3,15 +3,10 @@
 //! Stands in for mpv in tests/mpv_test.rs (docs/15-testing.md, Player). It answers like mpv,
 //! writes down what it is told, and the last part of an address says what the file does.
 
-#[cfg(unix)]
 fn main() -> std::io::Result<()> {
     fake::run()
 }
 
-#[cfg(not(unix))]
-fn main() {}
-
-#[cfg(unix)]
 mod fake {
     use std::fs::{File, OpenOptions};
     use std::io::{self, BufRead, BufReader, Write};

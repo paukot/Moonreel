@@ -69,7 +69,6 @@ fn a_bridge_run_gets_exactly_the_documented_variables() {
 fn a_fallback_run_adds_the_stand_ins_the_capture_file_and_the_debug_player() {
     let env = EngineEnv {
         curl_impersonate: Some(PathBuf::from("/tools/curl-impersonate")),
-        runtime: Some(PathBuf::from("/git/usr/bin")),
         ..engine_env(&[("PATH", joined(&["/usr/bin"]))])
     };
     let capture = Capture {
@@ -79,12 +78,7 @@ fn a_fallback_run_adds_the_stand_ins_the_capture_file_and_the_debug_player() {
 
     let built = build(&env, Some(capture));
 
-    let path = joined(&[
-        "/shims",
-        "/tools/curl-impersonate",
-        "/git/usr/bin",
-        "/usr/bin",
-    ]);
+    let path = joined(&["/shims", "/tools/curl-impersonate", "/usr/bin"]);
     assert_eq!(built["PATH"], path.to_str().unwrap());
     assert_eq!(built["ANI_CLI_PLAYER"], "debug");
     assert_eq!(built["MOONREEL_CAPTURE"], "/scratch/capture");
@@ -125,12 +119,6 @@ fn an_empty_path_entry_does_not_become_the_working_directory() {
 }
 
 #[test]
-fn the_windows_spelling_of_path_is_understood() {
-    let env = engine_env(&[("Path", joined(&["/usr/bin"]))]);
-    assert_eq!(build(&env, None)["PATH"], "/usr/bin");
-}
-
-#[test]
 fn the_proxy_setting_replaces_the_inherited_proxies() {
     let mut env = engine_env(&[
         ("https_proxy", "http://env:1".into()),
@@ -152,11 +140,9 @@ fn the_proxy_setting_replaces_the_inherited_proxies() {
     );
 }
 
-/// `/tmp` of every Git for Windows shell of the user is the `TEMP` of the first one, so a
-/// folder that is removed after the run must not be named there.
 #[test]
 fn the_users_temp_is_passed_on_and_never_replaced_by_the_scratch_folder() {
-    let users = r"C:\Users\someone\AppData\Local\Temp";
+    let users = "/home/someone/tmp";
     let built = build(&engine_env(&[("TEMP", users.into())]), None);
     assert_eq!(built["TEMP"], users);
     assert_eq!(built["TMPDIR"], "/scratch");

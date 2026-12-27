@@ -95,7 +95,7 @@ the UI language.
   Poster-card titles clamp to two lines with an ellipsis and a tooltip.
 - Fonts: Manrope covers Latin, Cyrillic and Greek. Other scripts fall back to system
   fonts through the font stack in `DESIGN.md`; show titles in Japanese, Chinese or Korean
-  rely on that fallback on every OS.
+  rely on that fallback.
 - Use CSS logical properties (`margin-inline-start`, Tailwind `ms-*`, `ps-*`) so a
   right-to-left language can be added later. Right-to-left is not tested for 1.0.
 
@@ -125,7 +125,7 @@ Otherwise a controller used for a game in another window would drive Moonreel be
 
 **Controller remote.** One exception, because an external player's window takes the
 focus and mpv does not read gamepads by itself: while a session is running on a
-controlled external back end (mpv or IINA), that session was started with the controller,
+controlled external back end (mpv), that session was started with the controller,
 and `ui.controller_remote` allows it, the host keeps reading the gamepad while
 Moonreel's window is not in front and maps buttons straight to player commands, using
 the Player column of the [mapping](#controller-mapping) (B stops the session and brings
@@ -134,7 +134,7 @@ focus. `ui.controller_remote` is `auto` by default: on in Steam's Gaming Mode, w
 app is in front at a time, and off on a desktop.
 
 Gamepads are read by the host with the `gilrs` crate, not the WebView's Gamepad API,
-so behaviour is the same in WebKitGTK, WebView2 and WKWebView and does not depend on the
+so behaviour does not depend on the WebView or on the
 page having focus rules of its own. The host sends button presses and releases and
 stick directions (already turned into up, down, left, right with a 0.5 dead zone) as
 `moonreel://input/gamepad` events. Held directions repeat after 400 ms, then every
@@ -153,8 +153,8 @@ over rectangles, so it can be unit-tested without a browser layout.
   | Policy | Behaviour |
   |---|---|
   | `grid` | Free movement in four directions (poster grids) |
-  | `row` | Left and right move inside; up and down leave (Home rails, tab bars) |
-  | `column` | Up and down move inside; left and right leave (rail, lists, settings) |
+  | `row` | Left and right move inside; up and down leave (top bar, Home rails, tab bars) |
+  | `column` | Up and down move inside; left and right leave (lists, settings) |
   | `trap` | Focus cannot leave (dialogs, menus, the on-screen keyboard) |
 
 - Each section remembers its last focused item. Entering a section focuses that item, or
@@ -177,13 +177,15 @@ Given the focused rectangle `F` and a direction:
 
 ### Other rules
 
-- The focused element is scrolled into view with a margin of one card.
+- The focused element is scrolled into view with a margin of about one poster card. A wide card
+  has the same: one of its own on both sides would not fit a window of 960 px.
 - Virtualised lists must keep the focused item mounted and render at least one row
   beyond the viewport in every direction.
 - Opening a layer (dialog, menu, drawer) pushes a trap and focuses its primary control;
   closing it restores focus to the opener.
 - **Back** (Escape, controller B, mouse back): close the topmost layer; else leave a text
-  field; else go back in history; on a root screen, move focus to the rail.
+  field; else go back in history; on a page of the top bar, move focus to
+  its item there.
 - Disabled controls are skipped but remain reachable by screen readers. A disabled menu item
   is the exception and is not skipped: it may say why it cannot be picked.
 - On route change, focus goes to the screen's main heading target, then the first
@@ -234,7 +236,7 @@ section at the bottom of the window.
 
 All shortcuts work in keyboard and pointer modes. They are not remappable in 1.0.
 While an input method composes text, the keys belong to it and no shortcut acts.
-`Ctrl` is `Cmd` on macOS. In the first-run setup only `F11`, `Ctrl+Q` and Back act, and Back
+In the first-run setup only `F11`, `Ctrl+Q` and Back act, and Back
 is that of the step ([02](02-screens-and-flows.md#first-run-setup)).
 
 **Everywhere**
@@ -246,10 +248,10 @@ is that of the step ([02](02-screens-and-flows.md#first-run-setup)).
 | `Enter`, `Space` | Activate |
 | `Escape` | Back (rules above) |
 | `Ctrl+K` or `/` | Focus search |
-| `Ctrl+1` … `Ctrl+5` | Home, Search, Watchlist, Downloads, History. By the physical digit key, whatever the layout writes there, and by the numeric keypad |
+| `Ctrl+1` … `Ctrl+5` | Home, Browse, Watchlist, Downloads, History. By the physical digit key, whatever the layout writes there, and by the numeric keypad |
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` | Next, previous list on the Watchlist |
 | `Ctrl+,` | Settings |
-| `Alt+Left`, `Alt+Right` | History back, forward. Not while a text field has focus: there, Alt (Option on macOS) and the arrows move the caret. Under an open dialog or menu, back closes it and forward does nothing |
+| `Alt+Left`, `Alt+Right` | History back, forward. Not while a text field has focus: there, Alt and the arrows move the caret. Under an open dialog or menu, back closes it and forward does nothing |
 | `Shift+F10` or the Menu key | Options menu of the focused item |
 | `F11` | Fullscreen window |
 | `Ctrl+Q` | Quit (with the downloads prompt if needed) |
@@ -289,14 +291,14 @@ third-party player windows are outside that claim.
 |---|---|---|
 | Contrast | Text 4.5:1; large text and meaningful graphics 3:1 | Token pairs and their measured ratios are listed in `DESIGN.md`; only those pairs may be used for text |
 | Colour alone | Never the only signal | Watched = tick plus dimming; errors = icon plus text; focus = ring, not colour change |
-| Focus | Always visible, at least 2 px, 3:1 against neighbours; never hidden under sticky bars | Focus ring token; nav scroll margin |
+| Focus | Always visible, at least 2 px, 3:1 against neighbours; never hidden under sticky bars | Focus ring token; nav scroll margin; `scroll-padding-top` of the content, as high as what floats over it |
 | Keyboard | Everything operable; no traps except modal layers that Escape closes | Shortcut table; spatial nav rules; tested per screen |
 | Target size | At least 24×24 px (pointer), 48 px tall in controller mode | Component sizes in `DESIGN.md` |
 | Text size | Usable from 90 % to 150 % text scale and at 200 % OS zoom, with no loss of content at 1280×800 | `ui.text_scale`; rem units; checked in the release checklist |
 | Motion | `ui.reduce_motion` (default: follow the OS) removes slides, scales and the focus bump; fades stay under 100 ms | A single CSS switch on the root |
 | Timing | Auto-next can be cancelled, lengthened to 30 s, or turned off; the resume prompt's automatic choice is the non-destructive one; toasts with actions stay 10 s and are also listed in the sync or downloads views | Settings |
 | Names and roles | Native elements first; every icon button has a translated accessible name (`a11y.json`); posters have `alt` = show title; decorative images have empty `alt` | Lint rule; component tests with axe |
-| Structure | One `h1` per screen; landmarks for rail (`nav`), top bar (`banner`), content (`main`); lists are lists | Component tests |
+| Structure | One `h1` per screen; landmarks for the top bar (`banner`, with one `nav` around its pages, search and Settings) and content (`main`); lists are lists | Component tests |
 | Status messages | Toasts, download progress milestones, "Searching…", "3 results" announced through polite live regions; errors through assertive ones | |
 | Dialogs | Focus moves in, is trapped, returns to the opener; labelled by their title | Shared `Dialog` primitive |
 | Player | Controls are real buttons with names and states ("Pause", "Subtitles, on"); the seek bar is a slider with a text value ("12 minutes 4 seconds of 23 minutes 40 seconds"); controls do not auto-hide while a control has keyboard focus or a screen reader is detected by focus pattern | |
@@ -304,10 +306,10 @@ third-party player windows are outside that claim.
 | Language | The page's `lang` follows the UI language; show titles in another script are wrapped with their own `lang` | |
 | Errors in forms | Named field, plain-language reason, suggestion | [10](10-errors-and-recovery.md) |
 
-Known limits, stated honestly in the README: screen-reader support depends on each OS's
-WebView (WebKitGTK with Orca is the weakest of the three); the in-window video is not
+Known limits, stated honestly in the README: screen-reader support depends on
+WebKitGTK with Orca, which is known to be weak; the in-window video is not
 described; external players have their own accessibility.
 
 Manual checks per release are in [15](15-testing.md#release-checklist): keyboard-only
-pass, controller-only pass, one screen-reader pass per OS (Orca, Narrator, VoiceOver),
+pass, controller-only pass, one screen-reader pass with Orca,
 150 % text scale, reduced motion, light theme contrast.

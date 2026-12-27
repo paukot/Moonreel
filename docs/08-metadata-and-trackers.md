@@ -81,7 +81,9 @@ it credits the text.
 The cache answers first. `catalog_show` and `catalog_home` return what is stored, with
 when it was fetched and whether it is out of date
 ([07](07-data-and-storage.md#caches-and-their-limits)). The page then asks again with
-`refresh`, which asks AniList only for what is out of date.
+`refresh`, which asks AniList only for what is out of date. Home does the same with
+`catalog_show` for the one show it features: AniList's lists have no description and no banner, and
+`catalog_home` gives them only for a show whose details are stored.
 
 ### Images
 
@@ -464,9 +466,8 @@ treated as a remote change.
 4. On success: tokens go to the keychain, the account row is written, and the first sync
    starts.
 
-Deep links are registered by the installer (Windows registry, macOS `Info.plist`, Linux
-`.desktop` file with `x-scheme-handler/moonreel`). AppImage and portable builds register
-at first run. Where registration fails, the paste-token fallback (AniList) or own-ID
+Deep links are registered by the package (a `.desktop` file with
+`x-scheme-handler/moonreel`). The AppImage registers at first run. Where registration fails, the paste-token fallback (AniList) or own-ID
 instructions apply; MAL has no paste fallback, so its settings page shows the manual
 step of copying the `code` parameter from the browser's address bar into a field.
 

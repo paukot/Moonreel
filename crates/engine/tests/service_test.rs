@@ -1891,7 +1891,6 @@ async fn a_changed_proxy_setting_reaches_the_next_run() {
     assert_eq!(proxy, Some("http://127.0.0.1:8080".into()));
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn a_curl_impersonate_brought_along_is_the_first_on_path_until_it_is_switched_off() {
     use std::os::unix::fs::PermissionsExt;

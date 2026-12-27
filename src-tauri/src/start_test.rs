@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What the start lets go, with the host's own parts and made-up programs.
-#![cfg(unix)]
 
 use std::fs;
 

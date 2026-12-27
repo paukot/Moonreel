@@ -141,8 +141,9 @@ const pack = object({
 
 const tool = object({
   version: name,
-  os: oneOf('linux', 'windows', 'macos'),
-  arch: oneOf('x86_64', 'aarch64'),
+  // The app passes over an entry for another system or processor. None is supported.
+  os: oneOf('linux'),
+  arch: oneOf('x86_64'),
   ...pinned(LARGEST_TOOL),
   // The app knows `7z` too, but cannot unpack it.
   archive: oneOf('none', 'zip', 'tar.gz', 'tar.xz'),

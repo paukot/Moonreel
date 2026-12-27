@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(unix)]
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 //! The players that are started and only waited for, with a shell script in the place of one.

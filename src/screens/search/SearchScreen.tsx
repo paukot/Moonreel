@@ -18,7 +18,6 @@ import { LoadError } from '../../components/LoadError';
 import { useHeldError } from '../../components/useHeldError';
 import { useFocusAfter } from '../../components/useHeldFocus';
 import { CARD } from '../../components/card';
-import { Listing } from './Listing';
 import { PosterCard, PosterCardSkeleton } from '../../components/PosterCard';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Banner } from '../../components/ui/Banner';
@@ -64,9 +63,7 @@ export function SearchScreen() {
       { replace: true },
     );
 
-  const list = params.get('list');
-  // What was typed goes before a list the address still names.
-  if (!query) return list === 'season' || list === 'trending' ? <Listing list={list} /> : <Prompt />;
+  if (!query) return <Prompt />;
   // Whether the version is known, told by the same draw that names it.
   return <Results query={query} {...choices} settled={!settingsPending} onChange={choose} />;
 }

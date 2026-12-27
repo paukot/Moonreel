@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { FocusEvent } from 'react';
 
-/** The room kept around a card that a key brought the focus to: one card (docs/14). */
+/**
+ * The room kept around a card that a key brought the focus to: that of one poster card, around a
+ * wide card too (docs/14).
+ */
 export const CARD_MARGIN = 'scroll-m-41 controller:scroll-m-50';
 
 /**

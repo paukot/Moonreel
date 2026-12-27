@@ -17,17 +17,11 @@ use sqlx::ConnectOptions;
 use sqlx::sqlite::SqliteConnectOptions;
 use tempfile::TempDir;
 
-fn an_absolute_path() -> &'static str {
-    if cfg!(windows) {
-        r"C:\videos\Moonreel"
-    } else {
-        "/videos/Moonreel"
-    }
-}
+const AN_ABSOLUTE_PATH: &str = "/videos/Moonreel";
 
 fn defaults() -> SettingsDefaults {
     SettingsDefaults {
-        downloads_folder: an_absolute_path().into(),
+        downloads_folder: AN_ABSOLUTE_PATH.into(),
         pre_release: false,
     }
 }
@@ -131,8 +125,8 @@ fn the_defaults_are_the_documented_ones() {
     for (key, cell) in documented().0 {
         let expected = match cell.as_str() {
             "empty" => json!(""),
-            // Depends on the platform or the folder of the user.
-            text if text.starts_with("Per platform") || text.starts_with("OS videos") => continue,
+            // Depends on the folder of the user.
+            text if text.starts_with("OS videos") => continue,
             // `stable` (`beta` in pre-1.0 builds)
             text if text.starts_with('`') => {
                 let text = text.split('`').nth(1).unwrap();
@@ -341,8 +335,8 @@ async fn each_key_of_the_screen_takes_its_values_and_refuses_others() {
         (
             "playback.default_backend",
             (
-                choice(&["embedded", "mpv", "iina", "vlc", "syncplay", "custom"]),
-                choice(&["mplayer"]),
+                choice(&["embedded", "mpv", "vlc", "syncplay", "custom"]),
+                choice(&["mplayer", "iina"]),
             ),
         ),
         ("playback.mode", (choice(&["sub", "dub"]), choice(&["raw"]))),
@@ -486,7 +480,7 @@ async fn a_refusal_never_repeats_the_value() {
 async fn the_page_cannot_name_a_path_or_change_what_the_host_keeps() {
     let fixture = Fixture::new().await;
     let store = &fixture.store;
-    let path = json!(an_absolute_path());
+    let path = json!(AN_ABSOLUTE_PATH);
     for (key, value) in [
         ("players.mpv_path", &path),
         ("downloads.folder", &path),
@@ -499,7 +493,7 @@ async fn the_page_cannot_name_a_path_or_change_what_the_host_keeps() {
     }
 
     store.set("players.mpv_path", &path).await.unwrap();
-    assert_eq!(store.current().mpv_path, an_absolute_path());
+    assert_eq!(store.current().mpv_path, AN_ABSOLUTE_PATH);
     store
         .set_from_page("players.mpv_path", &json!(""))
         .await

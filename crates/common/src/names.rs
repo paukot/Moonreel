@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Names from a signed list that become names on disk. The signature says who wrote them, not
-//! that they are harmless.
+//! that they are harmless. The rules are those of the strictest file system: the folder may lie
+//! on an exFAT or NTFS drive or a network share.
 
 /// Windows opens a device for these, whatever extension follows.
 const DEVICES: [&str; 4] = ["con", "prn", "aux", "nul"];

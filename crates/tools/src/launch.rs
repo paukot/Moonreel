@@ -35,7 +35,6 @@ pub async fn launch(
         if let Some(home) = home {
             launcher.current_dir(home);
         }
-        #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut launcher, 0);
         let args: Vec<_> = launcher.get_args().collect();
         tracing::info!(program = ?launcher.get_program(), "starting a program");

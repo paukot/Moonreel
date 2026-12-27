@@ -743,7 +743,6 @@ async fn what_ani_clis_history_brings_stays_when_a_guess_is_corrected() {
 }
 
 /// The text is logged, and no path outside Moonreel's own folders is (docs/10, Logs).
-#[cfg(unix)]
 #[tokio::test]
 async fn a_failed_write_does_not_say_where() {
     use std::os::unix::fs::PermissionsExt;
@@ -1011,7 +1010,6 @@ async fn the_history_is_made_and_a_link_stays_a_link() {
 
     assert_eq!(cli.content(), b"1\tal:101\tFirst show\n");
 
-    #[cfg(unix)]
     {
         let target = cli.library.folder.path().join("real-history");
         std::fs::rename(&cli.file, &target).unwrap();
@@ -1058,13 +1056,10 @@ fn the_history_is_where_ani_cli_looks_for_it() {
             let found = variables.iter().find(|(key, _)| *key == name);
             found.map(|(_, value)| value.into())
         };
-        // A path of Unix is not absolute on Windows.
-        if cfg!(unix) {
-            assert_eq!(
-                history_file(var, home),
-                Path::new(expected),
-                "{variables:?}"
-            );
-        }
+        assert_eq!(
+            history_file(var, home),
+            Path::new(expected),
+            "{variables:?}"
+        );
     }
 }

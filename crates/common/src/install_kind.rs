@@ -8,19 +8,11 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use ts_rs::TS;
 
-/// Lies beside the program of the portable build.
-const PORTABLE_MARK: &str = "moonreel.portable";
-/// Written beside the program by the Windows installer.
-const UNINSTALLER: &str = "uninstall.exe";
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "snake_case")]
 pub enum InstallKind {
     Appimage,
-    Nsis,
-    Portable,
-    Dmg,
     /// A package of the system, or built from source.
     System,
 }
@@ -28,8 +20,6 @@ pub enum InstallKind {
 /// What the kind is read from.
 #[derive(Debug, Clone, Copy)]
 pub struct Installation<'a> {
-    /// As `std::env::consts::OS` names it.
-    pub os: &'a str,
     /// The running program, with links resolved.
     pub program: &'a Path,
     /// `APPIMAGE` and `APPDIR`.
@@ -44,14 +34,10 @@ impl InstallKind {
     }
 
     pub fn of(installation: &Installation) -> Self {
-        let Installation { os, program, .. } = installation;
-        let beside = |name: &str| program.with_file_name(name).is_file();
-        match *os {
-            "linux" if installation.runs_from_its_image() => Self::Appimage,
-            "windows" if beside(PORTABLE_MARK) => Self::Portable,
-            "windows" if beside(UNINSTALLER) => Self::Nsis,
-            "macos" if is_in_a_bundle(program) => Self::Dmg,
-            _ => Self::System,
+        if installation.runs_from_its_image() {
+            Self::Appimage
+        } else {
+            Self::System
         }
     }
 }
@@ -65,7 +51,6 @@ pub fn own_image() -> Option<PathBuf> {
 fn with_this_program<T>(look: impl FnOnce(&Installation) -> T) -> Option<T> {
     let program = std::env::current_exe().and_then(|program| program.canonicalize());
     Some(look(&Installation {
-        os: std::env::consts::OS,
         program: &program.ok()?,
         image: std::env::var_os("APPIMAGE").as_deref(),
         image_folder: std::env::var_os("APPDIR").as_deref(),
@@ -92,20 +77,4 @@ impl Installation<'_> {
             .canonicalize()
             .is_ok_and(|folder| self.program.starts_with(folder))
     }
-}
-
-fn is_in_a_bundle(program: &Path) -> bool {
-    let mut folders = program.ancestors().skip(1);
-    let mut next_is = |name: &str| {
-        folders
-            .next()
-            .and_then(Path::file_name)
-            .is_some_and(|folder| folder == name)
-    };
-    next_is("MacOS")
-        && next_is("Contents")
-        && folders
-            .next()
-            .and_then(Path::extension)
-            .is_some_and(|extension| extension == "app")
 }

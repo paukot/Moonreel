@@ -41,9 +41,8 @@ const WRITTEN: [&str; 25] = [
 ];
 
 /// Where the user has put a program. Only its file name is written.
-const PROGRAMS: [&str; 7] = [
+const PROGRAMS: [&str; 6] = [
     "players.mpv_path",
-    "players.iina_path",
     "players.vlc_path",
     "players.syncplay_path",
     "downloads.ytdlp_path",

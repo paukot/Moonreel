@@ -130,7 +130,7 @@ fn check_env(env: &EngineEnv) -> Result<Vec<(OsString, OsString)>, JoinPathsErro
             .iter()
             .any(|kept| name == kept)
     });
-    for name in ["SystemRoot", "FLATPAK_USER_DIR", "XDG_DATA_HOME"] {
+    for name in ["FLATPAK_USER_DIR", "XDG_DATA_HOME"] {
         if let Some(value) = env.inherited.get(name) {
             checks.push((name.into(), value.clone()));
         }

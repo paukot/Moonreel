@@ -11,7 +11,7 @@ import { errorText } from '../../app/errorText';
 import { Button } from '../../components/ui/Button';
 import { Checkbox } from '../../components/ui/Checkbox';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
-import { Crescent } from '../../components/ui/EmptyState';
+import { Mark } from '../../components/ui/Mark';
 import { Select } from '../../components/ui/Select';
 import languages from '../../locales/languages.json';
 import { useContactedRows } from '../settings/contacted';
@@ -34,7 +34,7 @@ export function WelcomeStep({ accepted, onNext }: { accepted: boolean; onNext: (
   return (
     <StepFrame
       title={t('welcome.title')}
-      mark={<Crescent className="size-10 text-accent" />}
+      mark={<Mark className="size-10 text-accent" />}
       actions={
         <Button variant="primary" disabled={!checked} loading={accept.isPending} onClick={() => accept.mutate()}>
           {t('continue')}

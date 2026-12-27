@@ -195,7 +195,6 @@ fn a_file_that_is_not_packed_becomes_the_program() {
     assert_eq!(done.text("tool.exe"), "program");
 }
 
-#[cfg(unix)]
 #[test]
 fn programs_can_be_started_and_nothing_else_gains_rights() {
     use std::os::unix::fs::PermissionsExt;
@@ -306,7 +305,6 @@ fn what_is_neither_a_file_nor_a_folder_is_refused() {
     }
 }
 
-#[cfg(unix)]
 #[test]
 fn a_link_to_a_file_beside_it_is_made() {
     let entries = [
@@ -323,7 +321,6 @@ fn a_link_to_a_file_beside_it_is_made() {
     assert_eq!(done.text("lib/libone.so"), "library");
 }
 
-#[cfg(unix)]
 #[test]
 fn a_link_to_anything_else_is_refused() {
     let shape = Shape {

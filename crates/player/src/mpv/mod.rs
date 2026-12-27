@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! External mpv, driven over its control socket (docs/05-player.md, External mpv and IINA).
+//! External mpv, driven over its control socket (docs/05-player.md, External mpv).
 //! One mpv serves a session and the ones after it, until it has been idle for a while. A
 //! Flatpak whose sandbox does not let the socket through is started once per file instead,
 //! and only waited for.
@@ -531,7 +531,6 @@ impl PlayerPort for Mpv {
     async fn info(&self) -> BackendInfo {
         let (state, _) = self.find().await;
         let reason = match &state {
-            _ if !transport::IS_SUPPORTED => Some(Unavailable::NotSupportedOnOs),
             ToolState::Found(_) => None,
             ToolState::TooOld { .. } => Some(Unavailable::TooOld),
             ToolState::Missing => Some(Unavailable::NotInstalled),
@@ -557,9 +556,6 @@ impl PlayerPort for Mpv {
     }
 
     async fn load(&self, media: Media) -> Result<PortEvents, PortError> {
-        if !transport::IS_SUPPORTED {
-            return Err(PortError("not supported on this system".into()));
-        }
         let settings = (self.parts.settings)();
         let mut instance = self.instance.lock().await;
         // The one before makes way.

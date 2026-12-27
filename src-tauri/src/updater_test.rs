@@ -84,7 +84,7 @@ mod e2e {
     use crate::overrides::Overrides;
 
     /// What decides whether a file is installed, through the plugin.
-    #[cfg(all(target_os = "linux", feature = "managed-downloads"))]
+    #[cfg(feature = "managed-downloads")]
     mod fetching {
         use std::fs;
 

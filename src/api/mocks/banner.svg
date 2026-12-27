@@ -1,0 +1,14 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1900 400" width="1900" height="400">
+  <rect width="1900" height="400" fill="#4a7a8c"/>
+  <path d="M0 0h1900v150Q1400 210 950 150T0 170Z" fill="#7fa9a8"/>
+  <circle cx="1130" cy="120" r="56" fill="#f6e3b4"/>
+  <path d="M0 250 260 150l180 90 240-130 260 150 200-70 230 90 210-120 320 110v180H0Z" fill="#35596b"/>
+  <path d="M1385 330h70l-16-200h-38Z" fill="#efe6d2"/>
+  <path d="M1393 230h54l-4-46h-46Z" fill="#c4583f"/>
+  <rect x="1396" y="100" width="48" height="32" fill="#f2c265"/>
+  <path d="M1388 100 1420 72l32 28Z" fill="#c4583f"/>
+  <path d="M1396 116 700 60v90Z" fill="#f6e3b4" opacity=".35"/>
+  <path d="M1250 400q60-90 170-84t190 84Z" fill="#22394a"/>
+  <path d="M0 330q240-50 480 0t480 0 480 0 460 0v70H0Z" fill="#1b2a36"/>
+</svg>

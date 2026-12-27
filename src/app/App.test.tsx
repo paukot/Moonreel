@@ -15,6 +15,7 @@ import { catalogFixture, continueFixture, homeShowFixture, listingsFixture } fro
 import { enginePacksFixture, engineStatusFixture, episodesFixture, searchFixture } from '../api/mocks/engine';
 import { settingsFixture } from '../api/mocks/settings';
 import { systemCopiesFixture } from '../api/mocks/setup';
+import { opening } from '../features/home/opening';
 import { TOOL_NAMES } from '../features/setup/tools';
 import { anicliFixture } from '../api/mocks/library';
 import { backendsFixture } from '../api/mocks/player';
@@ -80,7 +81,7 @@ it('leads from an unknown address to home', async () => {
   expect(router.state.location.pathname).toBe('/');
 });
 
-it.each(['/setup', '/watch'])('has no rail or search field at %s', async (path) => {
+it.each(['/setup', '/watch'])('has no navigation or search field at %s', async (path) => {
   const completed = path !== '/setup';
   installMocks({
     app_bootstrap: () =>
@@ -106,6 +107,7 @@ const DATA = new Set([
   ...(({ title_native, synopsis, genres, relations }) => [
     title_native!,
     synopsis!,
+    opening(synopsis!),
     ...genres,
     ...relations.map((related) => related.title_english!),
   ])(catalogFixture({ anilist: 1 }).info!),
@@ -428,13 +430,13 @@ it('follows the system for the theme and for motion, also when the system change
   vi.restoreAllMocks();
 });
 
-it('reaches the rail, the search field and the action of the screen with Tab, in that order', async () => {
+it('reaches the pages, the search field, the marks, Settings and the action of the screen with Tab, in that order', async () => {
   installMocks();
   const user = userEvent.setup();
   openApp('/downloads/queue');
   await heading('Downloads');
 
-  for (const name of ['Home', 'Search', 'Watchlist', 'Downloads', 'History', 'Settings']) {
+  for (const name of ['Home', 'Browse', 'Watchlist', 'Downloads', 'History']) {
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole('link', { name }));
   }
@@ -442,6 +444,8 @@ it('reaches the rail, the search field and the action of the screen with Tab, in
   expect(document.activeElement).toBe(search());
   await user.tab();
   expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Downloads, 3 in progress' }));
+  await user.tab();
+  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Settings' }));
   await user.tab();
   expect(document.activeElement).toBe(screen.getByRole('tab', { name: /^Queue/ }));
   await user.tab();
@@ -497,7 +501,7 @@ it('focuses the heading of a new screen, and goes back with Escape and the mouse
   await waitFor(() => expect(router.state.location.pathname).toBe('/search'));
 });
 
-it('focuses the rail on Escape at a screen of the rail, and leaves a text field first', async () => {
+it('focuses the current page in the bar on Escape, and leaves a text field first', async () => {
   installMocks();
   const user = userEvent.setup();
   openApp();
@@ -512,7 +516,8 @@ it('focuses the rail on Escape at a screen of the rail, and leaves a text field 
   expect(document.activeElement).toBe(document.body);
 
   await user.keyboard('{Escape}');
-  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Search' }));
+  // What is searched for is a part of browsing.
+  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Browse' }));
 });
 
 it.each(['/', '{Control>}k{/Control}', '{Meta>}k{/Meta}'])('focuses the search field on %s', async (keys) => {
@@ -527,7 +532,7 @@ it.each(['/', '{Control>}k{/Control}', '{Meta>}k{/Meta}'])('focuses the search f
   expect((search() as HTMLInputElement).value).toBe('');
 });
 
-it('goes to Search on Ctrl+2 and asks the host to quit on Ctrl+Q', async () => {
+it('goes to Browse on Ctrl+2 and asks the host to quit on Ctrl+Q', async () => {
   const quit = vi.fn(() => null);
   installMocks({ app_quit: quit });
   const user = userEvent.setup();
@@ -535,8 +540,8 @@ it('goes to Search on Ctrl+2 and asks the host to quit on Ctrl+Q', async () => {
   await heading('History');
 
   await user.keyboard('{Control>}2{/Control}');
-  await heading('Search');
-  expect(router.state.location.pathname).toBe('/search');
+  await heading('Browse');
+  expect(router.state.location.pathname).toBe('/browse');
 
   await user.keyboard('{Control>}q{/Control}');
   await waitFor(() => expect(quit).toHaveBeenCalledOnce());
@@ -592,16 +597,16 @@ it('holds the chosen theme and size in the gallery, and gives them back on leavi
   await waitFor(() => expect([root.theme, root.input]).toEqual(['dark', undefined]));
 });
 
-it('adds nothing to the history for a click on the rail at a page of that screen', async () => {
+it('adds nothing to the history for a click in the bar at a page of that screen', async () => {
   installMocks();
   const user = userEvent.setup();
   const router = openApp('/');
   await heading('Home');
-  const rail = screen.getByRole('navigation', { name: 'Main' });
-  await user.click(within(rail).getByRole('link', { name: 'Settings' }));
+  const bar = screen.getByRole('navigation', { name: 'Main' });
+  await user.click(within(bar).getByRole('link', { name: 'Settings' }));
   const page = await screen.findByRole('heading', { level: 2, name: 'General' });
 
-  await user.click(within(rail).getByRole('link', { name: 'Settings' }));
+  await user.click(within(bar).getByRole('link', { name: 'Settings' }));
 
   // The page is not built anew, and one step back leaves Settings.
   expect(screen.getByRole('heading', { level: 2, name: 'General' })).toBe(page);

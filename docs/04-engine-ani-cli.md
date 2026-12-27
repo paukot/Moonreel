@@ -7,7 +7,7 @@ the real script: against a made-up site, and in one recorded run, with one show,
 real source ([S1](appendix-b-open-spikes.md#s1-bridge-loading),
 [S2](appendix-b-open-spikes.md#s2-fallback-mode-stand-in),
 [S22](appendix-b-open-spikes.md#s22-fallback-mode-facts)). "The live run" below means that
-one. Neither mode has run on macOS or Windows.
+one.
 
 ## Ground rules
 
@@ -130,16 +130,9 @@ when a run is interrupted, and `tput` may be missing: each call then leaves a ha
 "not found" line on standard error. Neither mode needs a player, fzf, patch, yt-dlp or
 ffmpeg.
 
-| OS | Runtime |
-|---|---|
-| Linux, BSD | `/bin/sh` and the system's text tools |
-| macOS | `/bin/sh` and the system's BSD text tools (upstream supports this as tier 1) |
-| Windows | `sh.exe` from Git for Windows (found or downloaded, [G10](17-decisions.md)) and its bundled tools; `curl.exe` from Git for Windows, else the one in `System32` |
-
-On Alpine-based systems upstream's own instructions install GNU `grep` and `sed`. The
+The runtime is the `sh` of the system with its own text tools. On Alpine-based systems upstream's own instructions install GNU `grep` and `sed`. The
 BusyBox versions (1.36 and 1.38) gave the same results on the made-up pages of S1 and S2,
-and 1.36 also on the pages of the live run. Moonreel does not use BusyBox for Windows as its
-runtime unless a spike proves it works ([S3](appendix-b-open-spikes.md#s3-windows-shell-runtime)).
+and 1.36 also on the pages of the live run.
 
 ### Environment
 
@@ -147,11 +140,11 @@ Every engine subprocess starts with a cleared environment and exactly these vari
 
 | Variable | Value | Why |
 |---|---|---|
-| `PATH` | The `menu` folder of the run's own folder (fallback mode only) : the folder of curl-impersonate, if Moonreel's own copy or one chosen by hand is in use : `<runtime bin dir>` : the user's `PATH`, without empty entries, which would mean the working directory | The script picks the first curl-impersonate name it finds, then `curl` |
+| `PATH` | The `menu` folder of the run's own folder (fallback mode only) : the folder of curl-impersonate, if Moonreel's own copy or one chosen by hand is in use : the user's `PATH`, without empty entries, which would mean the working directory | The script picks the first curl-impersonate name it finds, then `curl` |
 | `CURL_CA_BUNDLE` | Only with such a curl-impersonate, and only where `/etc/ssl/certs/ca-certificates.crt` is missing: `/etc/ssl/ca-bundle.pem` (openSUSE) or `/etc/pki/tls/certs/ca-bundle.crt` (Fedora) | It was built to look for the certificates in the first place |
 | `HOME` | The user's home | curl and the shell expect it |
 | `TMPDIR` | The scratch folder; in fallback mode the run's own folder in it | Keeps stray temp files inside Moonreel's cache |
-| `TEMP` | The user's value, or the scratch folder if unset | Git for Windows takes the `TEMP` of the first running shell as the `/tmp` of every shell of the user. A folder that is removed after the run would take `/tmp` away from the others, the user's own Git Bash included |
+| `TEMP` | The user's value, or the scratch folder if unset | Few programs of Linux read it; who sets it means it |
 | `LANG` | The user's value, or `C.UTF-8` if unset | Titles are UTF-8 |
 | `TERM` | `dumb` | Quiets `tput` |
 | `ANI_CLI_HIST_DIR` | The same folder | The user's real history is never touched; fallback mode reads this file |
@@ -300,7 +293,7 @@ This listing specifies the bridge for ani-cli 5.2.4. It is written from reading 
 script and corrected by the offline part of spike
 [S1](appendix-b-open-spikes.md#s1-bridge-loading): it passes `shellcheck` and gives
 identical output under dash, bash in POSIX mode and BusyBox `sh`. The live run needed no
-change to it. Still to come: the macOS system shell and Git for Windows' `sh.exe`.
+change to it.
 
 ```sh
 #!/bin/sh
