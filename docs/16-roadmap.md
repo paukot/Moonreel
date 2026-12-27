@@ -106,6 +106,25 @@ Open:
 **Exit:** the app is pleasant to use daily on Linux with external mpv. With AniList
 unreachable, search and playback still work.
 
+**Where P2 stands (2026-12-27): built and checked by tests and by a built app on Linux, the
+exit's first half is open.** Proven:
+
+- Catalog, matching, limiter, image cache, AniSkip client: the tests of `crates/catalog`
+  against a mock server. Tables and migrations, ani-cli history import, export and import:
+  the tests of `crates/storage`. Skip segments, launch-only players, range play: the tests
+  of `crates/player`, the media controls among them.
+- The screens: their tests beside them, the pseudo-locale walk of `src/app/App.test.tsx`, and
+  a look in both themes, at 150 % text and at 960×600 in `npm run dev:mock`.
+- "With AniList unreachable, search and playback still work": walked in a built app with
+  AniList pointed at a closed port, a made-up engine pack and a real mpv.
+
+Open, each needing a person:
+
+- "Pleasant to use daily": some days of real use with external mpv.
+- A real desktop with sound, a physical media key and desktop media panel, Syncplay, a
+  custom command with a real program, the system's file dialogs for choosing a program, a
+  screen reader, and the system theme changing while the app runs.
+
 ## P3. Downloads (M)
 
 - `downloads`: jobs, queue, both tool drivers, naming, finish step, offline index, tray

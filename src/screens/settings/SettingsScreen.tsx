@@ -1,18 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The frame of the settings: the pages on the left, one of them on the right (docs/02,
 // Settings).
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, NavLink, useParams } from 'react-router';
+import { useSettings } from '../../app/queries';
+import { LoadError } from '../../components/LoadError';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { cn } from '../../components/ui/cn';
+import { Skeleton } from '../../components/ui/Skeleton';
+import { GeneralPage } from './GeneralPage';
 import { LibraryPage } from './LibraryPage';
+import { PlaybackPage } from './PlaybackPage';
+import { PlayersPage } from './PlayersPage';
+import { PrivacyPage } from './PrivacyPage';
+import { ResetPage } from './ResetPage';
 
 /** The pages that have something to show, in the order of docs/02. */
-const PAGES = [{ page: 'library', label: 'library.title', Content: LibraryPage }] as const;
+const PAGES = [
+  { page: 'general', label: 'general.title', Content: GeneralPage, resets: 'general' },
+  { page: 'playback', label: 'playback.title', Content: PlaybackPage, resets: 'playback' },
+  { page: 'players', label: 'players.title', Content: PlayersPage, resets: 'players' },
+  { page: 'library', label: 'library.title', Content: LibraryPage, resets: 'library' },
+  // Holds no setting of its own.
+  { page: 'privacy', label: 'privacy.title', Content: PrivacyPage, resets: null },
+] as const;
 
 export function SettingsScreen() {
   const { t } = useTranslation(['settings', 'nav']);
   const { page } = useParams();
+  const settings = useSettings();
+  const [resets, setResets] = useState(0);
   const open = PAGES.find((one) => one.page === page);
   // Also the address without a page, and that of a page that does not exist.
   if (!open) return <Navigate to={`/settings/${PAGES[0].page}`} replace />;
@@ -45,10 +63,21 @@ export function SettingsScreen() {
           </ul>
         </nav>
         <section aria-labelledby="settings-page" className="flex max-w-3xl min-w-0 flex-1 flex-col gap-4">
-          <h2 id="settings-page" className="text-title wrap-anywhere">
-            {t(open.label)}
-          </h2>
-          <open.Content />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="settings-page" className="text-title wrap-anywhere">
+              {t(open.label)}
+            </h2>
+            {open.resets && settings.data && (
+              <ResetPage page={open.resets} onReset={() => setResets((count) => count + 1)} />
+            )}
+          </div>
+          {settings.data ? (
+            <open.Content key={resets} />
+          ) : settings.isError ? (
+            <LoadError error={settings.error} busy={settings.isFetching} onAction={() => void settings.refetch()} />
+          ) : (
+            <Skeleton className="h-64 w-full" />
+          )}
         </section>
       </div>
     </div>

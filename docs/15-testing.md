@@ -263,6 +263,9 @@ way Rust code makes requests (a clippy lint bans direct use of the HTTP library 
 `crates/common`). Requests made by ani-cli, players and download tools are outside this
 check by nature; they go where the script and the stream point.
 
+A frontend test holds the table of Settings → Privacy to the same two lists, read from the
+client's source.
+
 ## Live check (run by hand)
 
 `npm run canary [-- <pack folder>]` runs, against the real source, the engine self-test and

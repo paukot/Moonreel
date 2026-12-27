@@ -32,7 +32,7 @@ export function Input({ label, hideLabel, error, icon, lines, hint, className, d
             'w-full rounded-md border border-control-border bg-surface-1 px-3 text-body text-text placeholder:text-text-muted',
             lines ? 'resize-y py-2' : 'h-9 controller:h-12',
             'hover:border-text-muted data-disabled:border-border data-disabled:text-text-disabled',
-            'data-invalid:border-danger',
+            'aria-invalid:border-danger data-invalid:border-danger',
             icon && 'ps-10',
           )}
         />

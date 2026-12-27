@@ -13,6 +13,8 @@ import { playingFixture } from '../api/mocks/player';
 import { catalogFixture, continueFixture, homeShowFixture, listingsFixture } from '../api/mocks/catalog';
 import { episodesFixture, searchFixture } from '../api/mocks/engine';
 import { settingsFixture } from '../api/mocks/settings';
+import { backendsFixture } from '../api/mocks/player';
+import languages from '../locales/languages.json';
 import { openApp } from '../test/app';
 import { expectAccessible } from '../test/axe';
 
@@ -38,6 +40,10 @@ const SCREENS = [
   ['/downloads/library', 'Downloads'],
   ['/history', 'History'],
   ['/settings/general', 'Settings'],
+  ['/settings/playback', 'Settings'],
+  ['/settings/players', 'Settings'],
+  ['/settings/library', 'Settings'],
+  ['/settings/privacy', 'Settings'],
   ['/setup', 'Setup'],
   ['/watch', 'Player'],
 ] as const;
@@ -85,6 +91,25 @@ const DATA = new Set([
   ])(catalogFixture({ anilist: 1 }).info!),
   ...playingFixture.qualities,
   'x',
+  // Paths and addresses, and a player's name as the user wrote it.
+  ...backendsFixture.flatMap((one) => (one.path ? [one.path] : [])),
+  settingsFixture['players.custom_name'],
+  ...languages.map((language) => language.name),
+  'TAB',
+  'Shift+n',
+  'ESC',
+  'graphql.anilist.co',
+  's4.anilist.co',
+  'api.aniskip.com',
+  'myanimelist.net',
+  'api.myanimelist.net',
+  'kitsu.app',
+  'anilist.co',
+  'github.com',
+  'raw.githubusercontent.com',
+  'codeload.github.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
   ...continueFixture().map((card) => card.show.title),
   // What the mock's lists and history are of.
   ...[31, 32, 33, 34].map((id) => homeShowFixture(id).title),
@@ -98,7 +123,8 @@ const DATA = new Set([
 ]);
 
 /** Times of a video or of a day, and the day itself, are written by `Intl`. */
-const BY_INTL = /^(\d{1,2}:\d\d(\s[AP]M)?|(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, [A-Z][a-z]+ \d{1,2}(, \d{4})?)$/;
+const BY_INTL =
+  /^(\d{1,3}%|\d{1,2}:\d\d(\s[AP]M)?|(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, [A-Z][a-z]+ \d{1,2}(, \d{4})?)$/;
 
 /** Every text a person can see or hear that does not come out of the pseudo-locale. */
 function untranslated() {
@@ -426,12 +452,12 @@ it('adds nothing to the history for a click on the rail at a page of that screen
   await heading('Home');
   const rail = screen.getByRole('navigation', { name: 'Main' });
   await user.click(within(rail).getByRole('link', { name: 'Settings' }));
-  const page = await screen.findByRole('heading', { level: 2, name: 'Library' });
+  const page = await screen.findByRole('heading', { level: 2, name: 'General' });
 
   await user.click(within(rail).getByRole('link', { name: 'Settings' }));
 
   // The page is not built anew, and one step back leaves Settings.
-  expect(screen.getByRole('heading', { level: 2, name: 'Library' })).toBe(page);
+  expect(screen.getByRole('heading', { level: 2, name: 'General' })).toBe(page);
   await act(() => router.navigate(-1));
   expect(router.state.location.pathname).toBe('/');
 });

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// `data-theme` and `data-motion` on the root element (docs/18-design-workflow.md). The only
-// place that asks the system; components never do.
+// `data-theme`, `data-motion` and the text size on the root element
+// (docs/18-design-workflow.md). The only place that asks the system; components never do. The
+// host sets the same before the page's first script (`src-tauri/src/first_paint.js`).
 import { useEffect } from 'react';
 import type { Settings } from '../api/bindings/Settings';
 
@@ -16,7 +17,14 @@ function follow(query: string, apply: (matches: boolean) => void): () => void {
 export function useAppearance(
   theme: Settings['ui.theme'] | undefined,
   motion: Settings['ui.reduce_motion'] | undefined,
+  textScale: Settings['ui.text_scale'] | undefined,
 ): void {
+  useEffect(() => {
+    if (textScale === undefined) return;
+    // Every size of the theme is in `rem`, which follows the root.
+    document.documentElement.style.fontSize = textScale === 100 ? '' : `${textScale}%`;
+  }, [textScale]);
+
   useEffect(() => {
     if (theme === undefined) return;
     return follow('(prefers-color-scheme: light)', (light) => {

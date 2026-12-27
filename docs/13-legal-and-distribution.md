@@ -222,8 +222,9 @@ reporting.
 
 ### Network endpoints
 
-Every host Moonreel contacts, why, and what it learns besides the user's IP address. The
-same table is shown in Settings → Privacy. Nothing else is ever contacted
+Every host Moonreel contacts, why, and what it learns besides the user's IP address.
+Settings → Privacy shows the same, in words where a host is not known to the app, and lists
+a feature once the app has it. Nothing else is ever contacted
 ([01](01-product-scope.md#anti-goals)); a test enforces the list
 ([15](15-testing.md#network-allow-list)).
 

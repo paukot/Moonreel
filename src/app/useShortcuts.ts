@@ -51,7 +51,8 @@ export const keyIsTaken = (event: KeyboardEvent) => event.defaultPrevented || ev
 
 // Toasts are dialogs too, but they are never marked open and block nothing.
 export const layerIsOpen = () =>
-  document.querySelector(':is([role="dialog"], [role="alertdialog"], [role="menu"])[data-open]') !== null;
+  document.querySelector(':is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"])[data-open]') !==
+  null;
 
 /** Back, for the topmost layer: the Escape it closes on, so that a busy one stays. */
 const dismissTopLayer = () =>

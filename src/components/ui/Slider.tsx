@@ -8,7 +8,14 @@ export interface SliderProps {
   /** The accessible name. */
   label: string;
   value: number;
+  /** 0 unless said. */
+  min?: number;
   max: number;
+  /** What an arrow key moves by, and a drag stops at. 1 unless said. */
+  step?: number;
+  /** The IDs of what says more of it. */
+  describedBy?: string;
+  id?: string;
   /** What a screen reader says for a value, where the number alone does not do. */
   valueText?: (value: number) => string;
   /** For a seek bar: how far it is loaded, from 0 to `max`. */
@@ -27,9 +34,10 @@ export interface SliderProps {
 }
 
 export function Slider(props: SliderProps) {
-  const { label, value, max, valueText, buffered, marks = [], onCommit, onChange, disabled, className } = props;
+  const { label, value, min = 0, max, step, valueText, buffered, marks = [], onCommit, onChange } = props;
+  const { disabled, className, describedBy, id } = props;
   const description = useId();
-  const share = (of: number) => `${Math.min(Math.max(of / max, 0), 1) * 100}%`;
+  const share = (of: number) => `${Math.min(Math.max((of - min) / (max - min), 0), 1) * 100}%`;
   // Shown in place of `value`: a drag, then what was asked for while the answer is on its way.
   const [own, setOwn] = useState<{ to: number; from?: number }>();
   // Said during the render, so that the old value is not drawn once more.
@@ -38,7 +46,10 @@ export function Slider(props: SliderProps) {
   return (
     <BaseSlider.Root
       value={own?.to ?? value}
+      id={id}
+      min={min}
       max={max}
+      step={step}
       disabled={disabled}
       onValueChange={(next) => {
         setOwn({ to: next as number });
@@ -75,7 +86,7 @@ export function Slider(props: SliderProps) {
           <BaseSlider.Thumb
             getAriaLabel={() => label}
             getAriaValueText={valueText ? (_, now) => valueText(now) : undefined}
-            aria-describedby={marks.length > 0 ? description : undefined}
+            aria-describedby={marks.length > 0 ? description : describedBy}
             // Alt and the arrows go through the history (docs/14): the thumb lets them pass.
             onKeyDown={(event) => {
               // Base UI hands its own event here, which the prop's type does not say.

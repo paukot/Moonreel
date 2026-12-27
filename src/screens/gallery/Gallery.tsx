@@ -29,6 +29,9 @@ import { RadioGroup } from '../../components/ui/RadioGroup';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { Slider } from '../../components/ui/Slider';
 import { SearchField } from '../../components/ui/SearchField';
+import { Select } from '../../components/ui/Select';
+import { Switch } from '../../components/ui/Switch';
+import { SettingRow } from '../../components/SettingRow';
 import { Spinner } from '../../components/ui/Spinner';
 import { Tabs } from '../../components/ui/Tabs';
 import { showToast } from '../../components/ui/toasts';
@@ -159,6 +162,7 @@ export function Gallery() {
   const [language, setLanguage] = useState<'en' | 'en-XA'>('en');
   const [set, setSet] = useState<keyof typeof DATA>('demo');
   const [quality, setQuality] = useState('1080p');
+  const [flag, setFlag] = useState(true);
   const [ticked, setTicked] = useState(true);
   const [volume, setVolume] = useState(40);
   const [asked, setAsked] = useState(false);
@@ -228,6 +232,48 @@ export function Gallery() {
         <Input label={data.short} defaultValue={data.title} icon={<Info />} className="w-64" />
         <Input label={data.short} defaultValue={data.title} error={data.sentence} className="w-64" />
         <Input label={data.short} defaultValue={data.title} disabled className="w-64" />
+      </Section>
+
+      <Section name="Switch">
+        <Switch aria-labelledby="gallery-switch" checked={flag} onChange={setFlag} />
+        <Switch aria-labelledby="gallery-switch" checked={!flag} onChange={(next) => setFlag(!next)} />
+        <Switch aria-labelledby="gallery-switch" checked={false} onChange={setFlag} disabled />
+        <Switch aria-labelledby="gallery-switch" checked onChange={setFlag} disabled />
+        <span id="gallery-switch">{data.short}</span>
+      </Section>
+
+      <Section name="Select">
+        <Select
+          aria-labelledby="gallery-switch"
+          value={quality}
+          options={[
+            { value: '1080p', label: data.title },
+            { value: '720p', label: data.short },
+            { value: '360p', label: data.label, disabled: true },
+          ]}
+          onChange={setQuality}
+        />
+        <Select
+          aria-labelledby="gallery-switch"
+          value="one"
+          options={[{ value: 'one', label: data.title }]}
+          onChange={() => {}}
+          disabled
+        />
+      </Section>
+
+      <Section name="Setting row">
+        <ul className="flex w-full max-w-3xl flex-col gap-2">
+          <SettingRow label={data.title} help={data.sentence}>
+            {(tied) => <Switch {...tied} checked={flag} onChange={setFlag} />}
+          </SettingRow>
+          <SettingRow label={data.short} help={data.sentence} error={data.sentence}>
+            {(tied) => <Switch {...tied} checked={flag} onChange={setFlag} />}
+          </SettingRow>
+          <SettingRow label={data.label} help={data.sentence} stacked>
+            {(tied) => <Input id={tied.id} label={data.label} hideLabel defaultValue={data.title} />}
+          </SettingRow>
+        </ul>
       </Section>
 
       <Section name="Dialog">

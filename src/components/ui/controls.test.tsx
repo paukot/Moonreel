@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The primitives that hold a value or open something.
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, onTestFinished, vi } from 'vitest';
+import { layerIsOpen } from '../../app/useShortcuts';
 import { expectAccessible } from '../../test/axe';
 import { Button } from './Button';
 import { Checkbox } from './Checkbox';
 import { Popover } from './Popover';
 import { RadioGroup } from './RadioGroup';
+import { Select } from './Select';
 import { Slider } from './Slider';
+import { Switch } from './Switch';
 
 it('ticks and clears a checkbox by its words, and not when disabled', async () => {
   const onChange = vi.fn();
@@ -114,4 +117,63 @@ it('leaves Alt and the arrows to the history', async () => {
 
   expect(heard.mock.calls.map(([event]) => (event as KeyboardEvent).key)).toContain('ArrowLeft');
   expect(onCommit).not.toHaveBeenCalled();
+});
+
+it('turns a switch by a press and by the keyboard, and not when disabled', async () => {
+  const onChange = vi.fn();
+  const user = userEvent.setup();
+  render(
+    <>
+      <label htmlFor="exact">Exact match</label>
+      <Switch id="exact" checked={false} onChange={onChange} />
+      <label htmlFor="subtitles">Subtitles</label>
+      <Switch id="subtitles" checked onChange={onChange} />
+      <label htmlFor="off">Unavailable</label>
+      <Switch id="off" checked={false} onChange={onChange} disabled />
+    </>,
+  );
+
+  await user.click(screen.getByRole('switch', { name: 'Exact match' }));
+  screen.getByRole('switch', { name: 'Subtitles' }).focus();
+  await user.keyboard(' ');
+  await user.click(screen.getByRole('switch', { name: 'Unavailable' }));
+
+  expect(onChange.mock.calls).toEqual([[true], [false]]);
+  await expectAccessible();
+});
+
+it('picks from a list that the keyboard opens, closes and returns from', async () => {
+  const onChange = vi.fn();
+  const user = userEvent.setup();
+  render(
+    <>
+      <span id="quality">Quality</span>
+      <Select
+        aria-labelledby="quality"
+        value="best"
+        options={[
+          { value: 'best', label: 'Best' },
+          { value: '720', label: '720p' },
+          { value: '360', label: '360p', disabled: true },
+        ]}
+        onChange={onChange}
+      />
+    </>,
+  );
+  const trigger = screen.getByRole('combobox', { name: 'Quality' });
+  expect(trigger.textContent).toContain('Best');
+  await expectAccessible();
+
+  await user.tab();
+  await user.keyboard('{Enter}');
+  await screen.findByRole('option', { name: '720p' });
+  expect(layerIsOpen()).toBe(true);
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(document.activeElement).toBe(trigger));
+  expect(onChange).not.toHaveBeenCalled();
+
+  await user.keyboard('{Enter}');
+  await user.click(await screen.findByRole('option', { name: '720p' }));
+  expect(onChange.mock.calls).toEqual([['720']]);
+  expect(layerIsOpen()).toBe(false);
 });

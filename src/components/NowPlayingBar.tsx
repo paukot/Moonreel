@@ -4,6 +4,7 @@
 import { CircleAlert, Ellipsis, Pause, Play, SkipBack, SkipForward, Square, Volume2, VolumeX, X } from 'lucide-react';
 import { useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SPEEDS } from '../features/player/speeds';
 import { Link } from 'react-router';
 import type { Backend } from '../api/bindings/Backend';
 import type { EpisodeNumber } from '../api/bindings/EpisodeNumber';
@@ -22,8 +23,6 @@ import { RadioGroup } from './ui/RadioGroup';
 import { Slider } from './ui/Slider';
 import { Spinner } from './ui/Spinner';
 import { useFocusAfter } from './useHeldFocus';
-
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 // Each key in full: `i18n:check` finds only what is written out.
 const INTRO = { skip: 'skip.intro', offered: 'skip.offered_intro', mark: 'marks.intro' } as const;
