@@ -399,8 +399,6 @@ Record the result in the release issue.
 - [ ] Self-test passes in bridge mode; forced fallback mode (`MOONREEL_FORCE_FALLBACK=1` in a debug build) also plays
 - [ ] A test manifest with a newer pack installs automatically
 - [ ] Escape hatch: dialog texts, fetch, sanity checks, activation, removal
-- [ ] App update from the previous version through the in-app updater (not on `system`
-      or portable kinds, which must show the announce-only banner)
 
 **Input and accessibility**
 
@@ -415,3 +413,11 @@ Record the result in the release issue.
 - [ ] Added as a non-Steam game; starts in controller mode at 1280×800 in Gaming Mode
 - [ ] Playback and downloads work in Gaming Mode; tokens file fallback notice appears
 - [ ] Desktop Mode: tracker sign-in through the browser returns to the app
+
+**After publishing**
+
+The app finds no draft, so this is tried with the published release
+([12, Releasing the app](12-updates.md#releasing-the-app), step 4).
+
+- [ ] App update from the previous version through the in-app updater (not on `system`
+      or portable kinds, which must show the announce-only banner)
