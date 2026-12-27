@@ -7,11 +7,24 @@
 #   packaging/build-linux.sh <work folder> [<commit>]    the packages are left in <work folder>/out
 set -euo pipefail
 
-repo=$(cd "$(dirname "$0")/.." && pwd)
-work=${1:?usage: build-linux.sh <work folder> [<commit>]}
+repo=$(cd "$(dirname "$0")/.." && pwd -P)
+work=$(realpath -m -- "${1:?usage: build-linux.sh <work folder> [<commit>]}")
 commit=$(git -C "$repo" rev-parse --verify "${2:-HEAD}^{commit}")
+
+refuse() {
+  echo "build-linux: $work $1. Give a new folder outside the repository." >&2
+  exit 1
+}
+# Folders in the work folder are deleted, so only one of the script's own will do: a new or an
+# empty one, or one it has left its mark in.
+mark=.moonreel-build
+case $work/ in "$repo"/*) refuse "is in the repository" ;; esac
+if [ -e "$work" ] && [ ! -f "$work/$mark" ]; then
+  entries=$(ls -A -- "$work")
+  [ -z "$entries" ] || refuse "holds files that this script did not put there"
+fi
 mkdir -p "$work"
-work=$(cd "$work" && pwd)
+touch "$work/$mark"
 rm -rf "$work/src" "$work/out"
 mkdir -p "$work"/{out,target,registry,npm,tools}
 

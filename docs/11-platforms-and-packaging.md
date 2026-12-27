@@ -186,7 +186,9 @@ Flatpak is asked for (`players.mpv_flatpak`) and not there.
 | AUR `moonreel` | `packaging/aur/moonreel`, from the release tag | AUR helper | depends: `webkit2gtk-4.1 gtk3 mpv curl`; optdepends: `yt-dlp`, `ffmpeg`, `syncplay`, `vlc`; makedepends: `cargo nodejs npm` |
 | AUR `moonreel-bin` | `packaging/aur/moonreel-bin`, from the release `.deb` | AUR helper | Same run-time dependencies |
 
-**Building them.** `packaging/build-linux.sh <work folder> [<commit>]` clones the commit, builds
+**Building them.** `packaging/build-linux.sh <work folder> [<commit>]` deletes and makes anew
+what it keeps in the work folder, so it takes only a new or empty one outside the repository,
+or one an earlier run left its mark in. It clones the commit, builds
 the image of `packaging/Containerfile` with Podman, without root, and leaves the AppImage, the
 `.deb`, the `.rpm`, `SHA256SUMS` and `THIRD-PARTY-SOURCES.md` in `<work folder>/out`, after the
 checks of `packaging/{appimage,deb,rpm}/verify.sh`. The AUR packages are built on an Arch
