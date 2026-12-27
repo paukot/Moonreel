@@ -156,3 +156,25 @@ fn known_searches_and_titles_go() {
         ],
     );
 }
+
+/// Every code of an error is Moonreel's own word, whatever it ends in.
+#[test]
+fn no_error_code_is_taken_for_a_server() {
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src/locales/en/errors.json"
+    );
+    let text = std::fs::read_to_string(file).unwrap();
+    let modules: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let scrub = scrub(false);
+    let mut codes = 0;
+    for (module, names) in modules.as_object().unwrap() {
+        for name in names.as_object().unwrap().keys() {
+            let code = format!("{module}.{name}");
+            let line = format!("code={code} failed with {code}");
+            assert_eq!(scrub.text(&line), line, "{code}");
+            codes += 1;
+        }
+    }
+    assert!(codes > 50, "{codes}");
+}

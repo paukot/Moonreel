@@ -28,8 +28,8 @@ const SERVER_ENDS: [&str; 63] = [
     "net", "nl", "nz", "one", "online", "org", "pl", "pro", "ru", "sbs", "site", "space", "st",
     "su", "to", "top", "tv", "uk", "us", "vip", "ws", "xyz",
 ];
-/// Names that end like a server and are Moonreel itself.
-const OWN_NAMES: [&str; 2] = ["moonreel.app", "localhost"];
+/// Names that end like a server and are Moonreel itself, `storage.io` as a code of its errors.
+const OWN_NAMES: [&str; 3] = ["moonreel.app", "localhost", "storage.io"];
 /// Where programs and libraries of the system lie. A path below one says nothing about its owner.
 const SYSTEM_FOLDERS: [&str; 13] = [
     "/usr/",
