@@ -48,7 +48,7 @@ export function MenuItem({
       <span className="min-w-0">
         <span id={`${id}label`}>{children}</span>
         {note && (
-          <span id={`${id}note`} className="block text-caption text-text-muted">
+          <span id={`${id}note`} className="block text-caption text-text-secondary">
             {note}
           </span>
         )}
