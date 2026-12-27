@@ -40,9 +40,17 @@ needs mpv. VLC works too, with fewer controls.
   private notes.
 - History lists what you watched by day. Play an episode again from there in the version you
   watched it in, remove a single row, or clear it and choose what is kept.
-- The Settings screen has its first page, Library. Save your library to a file, and import it on
-  another computer. An import only adds: what is already there stays, and importing the same file
-  twice changes nothing.
+- Settings has the pages General, Playback, Players, Library and Privacy. A change applies at
+  once, there is nothing to save, and General, Playback, Players and Library can each be put back.
+- A light theme beside the dark one, or the same as the system. Text can be made larger, and
+  Moonreel can start on the screen you choose.
+- Choose your player and the program it starts, give mpv extra arguments and other keys, or set
+  up a command of your own for another player.
+- Decide for yourself when an episode counts as watched, how long the countdown is and which
+  parts are skipped by themselves.
+- The Privacy page lists every place Moonreel goes online, when, and what is learned there.
+- Save your library to a file, and import it on another computer. An import only adds: what is
+  already there stays, and importing the same file twice changes nothing.
 - Import what you watched with ani-cli. Moonreel shows first what it would add, and leaves
   ani-cli's own history as it is.
 - Mark episodes as watched or unwatched, one at a time, several together or all up to one.
