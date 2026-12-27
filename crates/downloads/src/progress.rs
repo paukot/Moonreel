@@ -200,7 +200,7 @@ impl Meter {
     }
 }
 
-fn part(done: Option<f64>, total: Option<f64>) -> Option<f64> {
+pub(crate) fn part(done: Option<f64>, total: Option<f64>) -> Option<f64> {
     let total = total.filter(|total| *total > 0.0)?;
     Some((done? / total).clamp(0.0, 1.0))
 }

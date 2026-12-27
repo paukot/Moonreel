@@ -739,6 +739,24 @@ async fn after_a_crash_every_job_is_there_once_and_none_seems_to_run() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_job_has_its_progress_after_a_restart_too() {
+    let paused = |id, received_bytes, total_bytes| DownloadRow {
+        received_bytes,
+        total_bytes,
+        ..stored_row(id, JobState::Paused)
+    };
+    let stage = Stage::with(vec![
+        paused(1, 400, Some(1000)),
+        paused(2, 400, None),
+        paused(3, 400, Some(300)),
+        paused(4, 0, Some(0)),
+    ]);
+    let jobs = stage.list().await.jobs;
+    let progress: Vec<_> = jobs.iter().map(|job| job.status.progress).collect();
+    assert_eq!(progress, [Some(0.4), None, Some(1.0), None]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn jobs_are_shown_but_not_started_when_nothing_can_be_stored() {
     use JobState::*;
     let states = [Downloading, Queued, Paused, Completed];

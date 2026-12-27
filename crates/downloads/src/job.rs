@@ -12,7 +12,7 @@ pub use moonreel_storage::{DownloadState as JobState, DownloadTool as Tool};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::progress::Progress;
+use crate::progress::{Progress, part};
 use crate::retry;
 
 /// What can happen to a job.
@@ -223,7 +223,10 @@ pub(crate) fn describe(
             progress: if row.downloaded {
                 Some(1.0)
             } else {
-                live.fraction
+                // After a restart there is only what was stored.
+                let bytes = |bytes: u64| bytes as f64;
+                let stored = || part(Some(bytes(row.received_bytes)), row.total_bytes.map(bytes));
+                live.fraction.or_else(stored)
             },
             received_bytes: row.received_bytes,
             total_bytes: row.total_bytes,
