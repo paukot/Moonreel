@@ -211,3 +211,31 @@ fn no_error_code_is_taken_for_a_server() {
     }
     assert!(codes > 50, "{codes}");
 }
+
+#[test]
+fn an_ipv6_address_goes_wherever_it_stands() {
+    table(
+        &scrub(false),
+        &[
+            (
+                "Failed to connect to 2606:4700::6810:84e5 port 443",
+                "Failed to connect to <host> port 443",
+            ),
+            (
+                "peer [2a00:1450:4001::200e]:443 closed",
+                "peer [<host>]:443 closed",
+            ),
+            ("to 2001:db8:1:2:3:4:5:6: refused", "to <host>: refused"),
+            (
+                "addr:fe80::1%wlan0 and ::ffff:93.184.216.34.",
+                "addr:<host>%wlan0 and <host>.",
+            ),
+            // This machine, and what only looks alike.
+            ("on ::1 and :: at 12:34:56", "on ::1 and :: at 12:34:56"),
+            (
+                "std::io and add::be in moonreel_engine::service::run",
+                "std::io and add::be in moonreel_engine::service::run",
+            ),
+        ],
+    );
+}

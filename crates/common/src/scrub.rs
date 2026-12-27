@@ -320,6 +320,7 @@ fn is_kept(host: &str) -> bool {
 /// Takes the name of every server but Moonreel's own out of the text: the source and the
 /// servers its streams come from are nobody's business, and a public report must not name them.
 fn hide_hosts(text: &str) -> String {
+    let text = &hide_ipv6(text);
     let mut named = BTreeSet::new();
     for (at, _) in text.match_indices("://") {
         let rest = &text[at + 3..];
@@ -379,6 +380,49 @@ fn hide_hosts(text: &str) -> String {
         let hidden = named.contains(&lower)
             || !in_a_path && !joined && (is_server_name(&lower) || is_address(&lower));
         if hidden && !is_kept(&lower) {
+            out.push_str(&text[copied..from]);
+            out.push_str("<host>");
+            copied = end;
+        }
+    }
+    out.push_str(&text[copied..]);
+    out
+}
+
+/// An IPv6 address is made of other characters than a name, and stands outside an address too:
+/// "Failed to connect to 2606:4700::1 port 443".
+fn hide_ipv6(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    let mut start = None;
+    for (at, c) in text.char_indices().chain([(text.len(), ' ')]) {
+        if c.is_ascii_hexdigit() || matches!(c, ':' | '.') {
+            start.get_or_insert(at);
+            continue;
+        }
+        let Some(from) = start.take() else {
+            continue;
+        };
+        // What the sentence around it adds: "to ::ffff:1.2.3.4: refused".
+        let mut address = text[from..at].trim_end_matches('.');
+        if address.ends_with(':') && !address.ends_with("::") {
+            address = &address[..address.len() - 1];
+        }
+        let mut from = from;
+        if address.starts_with(':') && !address.starts_with("::") {
+            address = &address[1..];
+            from += 1;
+        }
+        let end = from + address.len();
+        let joins = |c: char| c.is_alphanumeric() || c == '_';
+        // Without a digit it is two words of a program: "add::be".
+        if address.contains(|c: char| c.is_ascii_digit())
+            && !text[..from].ends_with(joins)
+            && !text[end..].starts_with(joins)
+            && address
+                .parse::<std::net::Ipv6Addr>()
+                .is_ok_and(|address| !address.is_loopback() && !address.is_unspecified())
+        {
             out.push_str(&text[copied..from]);
             out.push_str("<host>");
             copied = end;
