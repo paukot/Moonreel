@@ -10,6 +10,7 @@ use moonreel_catalog::{Catalog, Moves, Source};
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, LocalId, Mode, SourceShow, WantedShow};
 use moonreel_common::toast::{Toast, ToastLevel};
+use moonreel_downloads::{Downloads, ShowNames};
 use moonreel_engine::service::EngineService;
 use moonreel_engine::{Engine, Shows};
 use moonreel_player::{Player, ShowExtras};
@@ -30,9 +31,15 @@ pub type Changes = mpsc::UnboundedReceiver<Change>;
 
 pub struct Identity {
     catalog: Arc<Catalog>,
-    /// Both hold this, so it must not keep them alive.
-    running: OnceLock<(Weak<EngineService>, Weak<Player>)>,
+    running: OnceLock<Running>,
     changes: mpsc::UnboundedSender<Change>,
+}
+
+/// Each of them holds the [`Identity`], so it must not keep them alive.
+struct Running {
+    engine: Weak<EngineService>,
+    player: Weak<Player>,
+    downloads: Weak<Downloads>,
 }
 
 impl Identity {
@@ -46,9 +53,18 @@ impl Identity {
         (Arc::new(identity), told)
     }
 
-    /// The engine has to be there before the player, and this before the engine.
-    pub fn join(&self, engine: &Arc<EngineService>, player: &Arc<Player>) {
-        let running = (Arc::downgrade(engine), Arc::downgrade(player));
+    /// The engine has to be there before the others, and this before the engine.
+    pub fn join(
+        &self,
+        engine: &Arc<EngineService>,
+        player: &Arc<Player>,
+        downloads: &Arc<Downloads>,
+    ) {
+        let running = Running {
+            engine: Arc::downgrade(engine),
+            player: Arc::downgrade(player),
+            downloads: Arc::downgrade(downloads),
+        };
         // Only ever called once, by the start.
         let _ = self.running.set(running);
     }
@@ -89,8 +105,7 @@ impl ShowExtras for Identity {
     }
 
     async fn episode_length(&self, show: AnilistId) -> Option<f64> {
-        let minutes = self.catalog.episode_minutes(show).await?;
-        Some(f64::from(minutes) * 60.0)
+        episode_length(&self.catalog, show).await
     }
 
     async fn poster(&self, show: AnilistId) -> Option<PathBuf> {
@@ -98,16 +113,44 @@ impl ShowExtras for Identity {
     }
 }
 
+#[async_trait::async_trait]
+impl ShowNames for Identity {
+    async fn title(&self, show: AnilistId) -> String {
+        let title = self.catalog.stored_title(show).await;
+        title.unwrap_or_else(|error| {
+            tracing::warn!(%error, "a download has no title");
+            String::new()
+        })
+    }
+
+    async fn episode_length(&self, show: AnilistId) -> Option<f64> {
+        episode_length(&self.catalog, show).await
+    }
+}
+
+/// In seconds.
+async fn episode_length(catalog: &Catalog, show: AnilistId) -> Option<f64> {
+    let minutes = catalog.episode_minutes(show).await?;
+    Some(f64::from(minutes) * 60.0)
+}
+
 impl Moves for Identity {
     async fn moving(&self, from: WantedShow, to: AnilistId, title: Option<String>) {
-        let player = self.running.get().and_then(|(_, player)| player.upgrade());
+        let player = self
+            .running
+            .get()
+            .and_then(|running| running.player.upgrade());
         if let Some(player) = player {
             player.moved(from, to, title).await;
         }
     }
 
     fn moved(&self, shows: &[AnilistId]) {
-        let engine = self.running.get().and_then(|(engine, _)| engine.upgrade());
+        let running = self.running.get();
+        let engine = running.and_then(|running| running.engine.upgrade());
+        if let Some(downloads) = running.and_then(|running| running.downloads.upgrade()) {
+            downloads.moved(shows);
+        }
         for id in shows {
             // Before the page asks for the list again.
             if let Some(engine) = &engine {

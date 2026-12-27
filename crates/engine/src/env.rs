@@ -8,7 +8,7 @@ use std::env::{JoinPathsError, join_paths, split_paths};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-const PROXY_VARIABLES: [&str; 8] = [
+pub const PROXY_VARIABLES: [&str; 8] = [
     "http_proxy",
     "https_proxy",
     "all_proxy",

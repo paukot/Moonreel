@@ -27,7 +27,7 @@ Throwaway experiments that answer the questions in
 | S1 bridge loading under each shell | S7, S8, S10 in-window player per OS (before P6) |
 | S2 fallback mode's menu stand-in | S9, S11, S12 tracker sign-in details (before P7) |
 | S4 mpv control socket details | S3 Windows shell runtime (before P5) |
-| S22 the fallback-mode facts read from source | S6 yt-dlp resume (before P3) |
+| S22 the fallback-mode facts read from source | S6 yt-dlp resume (done) |
 | S17 DESIGN.md tooling | The rest: before the phase named in appendix B |
 
 S1, S2 and S22 touch the real source site and are run by hand, or by an agent only on an

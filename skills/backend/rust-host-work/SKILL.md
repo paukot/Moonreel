@@ -24,7 +24,7 @@ contract. Each rule names the document or decision behind it.
 
 - `src-tauri` (crate `moonreel-desktop`) is glue only. No business rules live there
   ([03, Modules](../../../docs/03-architecture.md#modules), also for the next rule).
-- `engine` depends on `tools` and `storage`, `tools` on `updates` and `storage`,
+- `engine` depends on `tools` and `storage`, `downloads` on `engine`, `tools` and `storage`, `tools` on `updates` and `storage`,
   `updates` on `storage`. `engine` and `updates` never name each other: a pack's
   self-test runs through a trait the host wires to `engine`. Only `engine` starts a shell.
 - `crates/common` holds the IDs, the error type, time and paths (03, Repository layout).
@@ -63,8 +63,7 @@ contract. Each rule names the document or decision behind it.
 2. Clear the environment and build it explicitly (03). Engine children get exactly the
    variables in [04, Environment](../../../docs/04-engine-ani-cli.md#environment), the
    scratch folder as working directory and a closed standard input. Players get
-   `users_env` of `crates/tools` (03). No document lists the variables of download tools:
-   settle them in 03 before writing code.
+   `users_env` of `crates/tools` (03), and download tools those listed in 03.
 3. Start it through the app's one `Processes` of `crates/tools`, which ends everything at
    exit. It spawns with `process-wrap` ([19, Rust](../../../docs/19-stack.md#rust)): own process
    group (Unix) or job object (Windows), piped stdio, no console window on Windows. A
@@ -78,12 +77,12 @@ contract. Each rule names the document or decision behind it.
 | `<tool> --version` | 5 s | | [11](../../../docs/11-platforms-and-packaging.md#discovery) |
 | mpv control socket appears | 5 s | `player.backend_start_failed`; Flatpak mpv becomes launch-only | [05, Starting](../../../docs/05-player.md#starting), [Errors](../../../docs/05-player.md#errors) |
 | Download with no progress; subtitle fetch | 120 s; 20 s | Kill, `downloads.stalled`; the job completes without subtitles | [06, Errors](../../../docs/06-downloads.md#errors), [6. Finish](../../../docs/06-downloads.md#6-finish) |
-| Stopping a download tool | SIGTERM to the group, SIGKILL after 5 s (Unix); terminate the job object (Windows) | | [06](../../../docs/06-downloads.md#5-pause-resume-cancel-retry) |
+| Stopping a download tool | SIGINT to the group, SIGTERM after 1 s, SIGKILL after 5 s in all (Unix); terminate the job object (Windows) | | [06](../../../docs/06-downloads.md#5-pause-resume-cancel-retry) |
 | VLC, Syncplay, custom command | None: started detached, outside the group Moonreel kills on exit | | [05](../../../docs/05-player.md#launch-only-back-ends-vlc-syncplay-custom) |
 
 Unproven until its spike in [appendix B](../../../docs/appendix-b-open-spikes.md) has run:
 the mpv socket on Windows and macOS (S4; Linux is done), IINA (S5; Flatpak mpv is done), yt-dlp
-resume (S6).
+resume on Windows and macOS (S6; Linux is done).
 
 ## HTTP
 

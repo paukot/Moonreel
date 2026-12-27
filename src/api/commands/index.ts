@@ -3,6 +3,7 @@
 import type { CommandName } from '../commands.generated';
 import { appCommands } from './app';
 import { catalogCommands } from './catalog';
+import { downloadsCommands } from './downloads';
 import { engineCommands } from './engine';
 import { historyCommands } from './history';
 import { libraryCommands } from './library';
@@ -14,6 +15,7 @@ import { settingsCommands } from './settings';
 export const commands = {
   ...appCommands,
   ...catalogCommands,
+  ...downloadsCommands,
   ...engineCommands,
   ...historyCommands,
   ...libraryCommands,

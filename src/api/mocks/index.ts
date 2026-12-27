@@ -11,6 +11,7 @@ import type { SourceShow } from '../bindings/SourceShow';
 import type { WantedShow } from '../bindings/WantedShow';
 import type { CommandName } from '../commands.generated';
 import { matchFixture, metadataFixture } from './catalog';
+import { downloadsMock } from './downloads';
 import { engineStatusFixture, episodesFixture, searchFixture, selfTestFixture } from './engine';
 import { libraryMock } from './library';
 import { backendsFixture, playerMock, type PlayerScene } from './player';
@@ -59,6 +60,7 @@ export function installMocks(
         : episodesFixture,
     engine_self_test: () => selfTestFixture,
     engine_status: () => engineStatusFixture,
+    ...downloadsMock(),
     ...libraryMock(() => settings),
     ...playerMock(player),
     // A program that was chosen is what is found.

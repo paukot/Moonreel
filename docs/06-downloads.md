@@ -27,7 +27,10 @@ pub struct DownloadJob {
     pub quality_actual: Option<String>,
     pub attempts: u32,
     pub error: Option<CommandError>,
-    pub target_path: PathBuf,          // final file, decided at enqueue from the template
+    pub retry_at: Option<i64>,         // a job in the queue that has to wait first
+    pub downloaded: bool,              // the video in the job folder is whole; only the finish is left
+    pub temp_dir: PathBuf,             // decided at enqueue; the job folder is inside it
+    pub target_path: PathBuf,          // final file, decided when the job finishes
     pub order: i64,                    // queue position
 }
 ```
@@ -54,32 +57,46 @@ pub struct DownloadJob {
 
 | State | Meaning | Persisted | On app start |
 |---|---|---|---|
-| `Queued` | Waiting for a slot | yes | stays |
+| `Queued` | Waiting for a slot, or after a failure for the time of the next try | yes | stays; the wait goes on, for at most 10 min |
 | `Resolving` | Asking the engine for links | yes | → `Queued` |
 | `Downloading` | A tool process is running | yes | → `Queued` (part files are kept) |
-| `Finishing` | Subtitles, mux, move | yes | → `Queued`; the finishing step is repeatable |
-| `Paused` | Stopped by the user or by a queue-wide pause | yes | stays |
+| `Finishing` | Subtitles, mux, move | yes | → `Queued`, and from there straight back to `Finishing` if the video is still in the job folder; the finishing step is repeatable |
+| `Paused` | Stopped by the user, this job alone. A queue-wide pause puts jobs back to `Queued` | yes | stays |
 | `Failed` | Gave up; `error` says why | yes | stays |
 | `Completed` | File is in place and indexed | yes | stays; the row leaves the queue view after the session, the file stays in the library |
-| `Cancelled` | Removed by the user; part files deleted | no | row is deleted |
+| `Cancelled` | Removed by the user. The row stays until the tool has ended and the files are deleted | until then | files and row are deleted |
 
 ### The queue
 
 - Jobs start in `order`. `downloads.parallel` (default 2, range 1–4) are active at once.
 - Resolves are limited by the engine to two at once, started at least a second apart
   ([04](04-engine-ani-cli.md#timeouts-and-limits)), so a batch of 24 episodes trickles through; it does not hit the site with 24 searches.
-- Queue-wide pause and resume exist ("Pause all"). Reorder is drag and drop or
+- One task owns the queue and is the only one to write the state of a job. Commands, what a
+  tool says and its end reach it one after the other. A command that means nothing in the
+  state a job is in, that comes twice, or that is for a job that is gone changes nothing.
+- A job whose tool is still ending keeps its slot, so a quick pause and resume never has two
+  tools in one folder. A download that ends well in the moment of a pause is kept: the job
+  stays `Paused` and goes on from the finish.
+- Queue-wide pause and resume exist ("Pause all"). It is the flag `downloads.queue_paused`
+  alone: active jobs go back to `Queued`, and a job that was paused by itself stays `Paused`
+  when the queue goes on. Reorder is drag and drop or
   "move to top".
 - A job is a duplicate if a non-cancelled job or an indexed file exists for the same
   show, episode and mode. Enqueuing a duplicate is refused per item with
   `downloads.duplicate`; a batch reports how many were skipped.
+- A job always has an AniList ID. The page asks `catalog_identify` first for a show without
+  one ([08](08-metadata-and-trackers.md)).
+- When a wrong match is corrected, the jobs of the show move with it and get the new title. If
+  that gives two jobs for one episode, the one that is further along stays and the other is
+  cancelled.
 
 ## Running a job
 
 ### 1. Before starting
 
 - **Tools:** yt-dlp and ffmpeg must be known to `tools`. Missing ffmpeg is fatal for the
-  job (`downloads.tool_missing`); missing yt-dlp only removes the preferred path.
+  job (`downloads.tool_missing`); missing yt-dlp only removes the preferred path. The oldest
+  versions are yt-dlp 2024.01.01 and ffmpeg 5.0.
 - **Disk space:** free space on the target volume must be at least
   `downloads.min_free_space` (default 2 GB) plus an estimate for this job (height-based:
   360p 120 MB, 480p 180 MB, 720p 320 MB, 1080p 600 MB per 24 minutes, scaled by AniList's
@@ -102,27 +119,41 @@ does not silently download the sub version.
 Same rule as ani-cli 5.2.4: **yt-dlp** when the link has no separate audio URL and yt-dlp
 is available; otherwise **ffmpeg**.
 
+**ffmpeg and a proxy.** ffmpeg reads `http_proxy` alone, for `https` addresses too, and only
+one that is written `http://`. It ignores every other proxy, `all_proxy` included, and connects
+directly without a word. A job that needs ffmpeg is therefore refused with
+`downloads.proxy_unsupported` when the proxy in force is of another kind: the setting
+`network.proxy`, or, while that is empty, any of the proxy variables of the system
+([G58](17-decisions.md)). It is not tried again by itself. yt-dlp would also hand some streams
+(encrypted ones it cannot read itself) to ffmpeg; with any proxy in force it is not told where
+ffmpeg is, and such a job is refused in the same way. All other yt-dlp jobs are unaffected.
+
 ### 4. Download
 
 Part files live in `downloads.temp_dir` (default: a `.moonreel-tmp` folder inside the
 download folder, so the final move is a rename on the same volume) under
-`<job id>/`.
+`moonreel-<job id>/`. The temp folder is stored in the job, so a changed setting does not lose
+the parts of older jobs.
+
+Both tools run with the job folder as their working directory and get only the variables listed
+in [03](03-architecture.md#process-and-threading-model).
 
 **yt-dlp**
 
 ```
-yt-dlp --ffmpeg-location <ffmpeg path>
-       --referer <referer>
-       [--add-header "Origin: <origin>"]
+yt-dlp --ignore-config
+       --ffmpeg-location <ffmpeg path, or a name that does not exist while a proxy is in force>
+       [--add-headers "Referer:<referer>"]
+       [--add-headers "Origin:<origin>"]
        --no-skip-unavailable-fragments
        --fragment-retries 10
        -N <downloads.fragments>
-       -P <temp>/<job id> -P temp:<temp>/<job id>
+       --fixup never
        -o "video.mp4"
-       --newline --no-colors --no-playlist
+       --newline --no-playlist
        --progress-template "download:MRDL|%(progress.status)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s|%(progress.fragment_index)s|%(progress.fragment_count)s"
-       [--limit-rate <downloads.speed_limit>]
-       <url>
+       [--limit-rate <bytes per second for one connection>]
+       -- <url>
 ```
 
 Differences from ani-cli, each deliberate:
@@ -131,39 +162,86 @@ Differences from ani-cli, each deliberate:
 |---|---|---|
 | `--fragment-retries infinite` | `10` | An expired link would otherwise hang the job forever; Moonreel re-resolves and retries instead |
 | `-N 16` | `downloads.fragments`, default 8 | Two jobs run at once by default, so 8 each opens the same 16 connections one ani-cli download does. A setting, so a user can be gentler or faster |
-| `-P <download dir>` and name from the title | Job folder and a fixed name | The final name is applied in step 6, after sanitising |
+| `-P <download dir>` and name from the title | The job folder as working directory and a fixed name | yt-dlp replaces variables in a `-P` folder: one with `$HOME` in its name was written somewhere else. The final name is applied in step 6, after sanitising |
+| `--referer` | `--add-headers` for both headers | The old option is deprecated |
+| (the user's configuration is read) | `--ignore-config` | One option in it can change the output, the format or the progress lines |
+| (yt-dlp repairs the container) | `--fixup never`, and Moonreel does it | See "The container" below |
 | (no progress output) | `--newline` and a progress template | Machine-readable progress |
 
-**Resume is a requirement, not yet a verified fact.** Running the same command again with
-the same output folder must continue from the fragments already on disk. yt-dlp keeps
-fragment state beside its part file and continues by default, but whether that holds
-after the stream URL has changed (links expire, so a resume always has a fresh URL) must
-be confirmed in spike S6 ([appendix B](appendix-b-open-spikes.md)). If it does not hold,
-yt-dlp jobs behave like ffmpeg jobs: pause means start over, and the UI says so.
+`--limit-rate` counts for **each connection**. Moonreel divides `downloads.speed_limit` by the
+number of connections of an HLS job, so that the figure holds for the job as a whole. A single
+file comes over one connection and gets the whole figure.
 
-Progress lines start with `MRDL|`; fields may be `NA`. Other output is logged at debug
-level. Exit code 0 means success.
+**Progress lines** start with `MRDL|`; fields may be `NA`. Received bytes and estimates go up and
+down, because fragments that are begun again are counted again: Moonreel never shows less than
+before. Any other output may hold the address of the stream. It is read for the causes in
+[Errors](#errors) and then dropped: it is never logged, stored or shown. Exit code 0 means
+success. The code of a failure is always 1, so the cause is in the text alone.
+
+**The container.** What yt-dlp joins from HLS is an MPEG transport stream under the name
+`video.mp4`. yt-dlp can repair that itself, but does not do it again when it is stopped in the
+middle: the next run says "already downloaded" and leaves the stream as it is. Moonreel therefore
+looks at the first bytes and runs the step itself, still in `Downloading`:
+
+```
+ffmpeg -nostdin -hide_banner -loglevel warning -progress pipe:1 -nostats
+       -i file:video.mp4 -map 0 -dn -ignore_unknown -c copy -y unfinished.mp4
+```
+
+`unfinished.mp4` then takes the name `video.mp4`. After a stop in between the next run finds
+`video.mp4`, asks neither the engine nor yt-dlp, and does only this step.
+
+#### Resuming
+
+yt-dlp continues from the fragments it has joined, also when the address has changed (spike
+[S6](appendix-b-open-spikes.md#s6-resuming-a-download-with-a-fresh-link)). It does **not** notice
+when the stream behind the new address is another one or is cut differently: it ends with 0 and
+leaves a broken file. So `parts.json` in the job folder says what the parts belong to: server,
+quality, tool, HLS or not, and, as soon as yt-dlp has named it, the number of fragments (for a
+single file the size). No address is in it. The parts are deleted and the download starts over
+when
+
+- any of these differs from what the job is to come from now. The number of fragments is known
+  only when yt-dlp runs, so yt-dlp is stopped at its first progress line and started again;
+- there is a `video.mp4.part` of an HLS stream without a readable `video.mp4.ytdl`, which a kill
+  at a bad moment can leave. yt-dlp would put the whole stream behind the old bytes;
+- yt-dlp says "Did not get any data blocks" about parts that were there before;
+- the record is missing, or is of a job of an older database with the same number.
+
+A `lock` file in the job folder is the standard input of every tool. While a tool that a killed
+Moonreel left behind still holds it, nobody else writes there; after 5 s the folder is replaced.
+
+What this does not find: another stream with the same server, quality and number of fragments,
+and a kill in the instant between the writing of a fragment and of the state file, which gives
+one fragment twice.
 
 **ffmpeg**
 
 ```
-ffmpeg -nostdin -hide_banner -loglevel error -progress pipe:1 -nostats
+ffmpeg -nostdin -hide_banner -loglevel warning -progress pipe:1 -nostats
        [-extension_picky 0]
        -referer <referer> -headers "Origin: <origin>\r\n"
        -i <url>
        [[-extension_picky 0] -referer <referer> -headers "Origin: <origin>\r\n" -i <audio url>]
        -c copy
-       -y <temp>/<job id>/video.mp4
+       -y unfinished.mp4
 ```
 
+- The file becomes `video.mp4` only after exit code 0. After anything else it is deleted: a
+  stopped ffmpeg leaves a file that plays and is too short.
 - `-extension_picky 0` is added only for HLS links and only when
   `ffmpeg -hide_banner -h demuxer=hls` lists `extension_picky` (checked once per ffmpeg
   binary and cached). This is ani-cli's rule.
 - `-headers` is omitted when there is no origin.
 - `-progress pipe:1` prints `key=value` blocks (`out_time_us`, `total_size`, `speed`,
-  `progress=continue|end`). Percentage is `out_time` divided by the expected duration
-  (AniSkip's episode length, else AniList's `duration`); when no duration is known the UI
-  shows bytes and elapsed time without a percentage.
+  `progress=continue|end`). `progress=end` comes after SIGTERM too and proves nothing. Percentage
+  is `out_time` divided by the expected duration (AniList's `duration`); when no duration is known
+  the UI shows bytes and elapsed time without a percentage.
+- **ffmpeg leaves out a segment it cannot get, and still ends with 0.** The only sign is the
+  warning "failed too many times, skipping". Moonreel then stops it and fails the job with
+  `downloads.tool_failed`.
+- **ffmpeg has no speed limit** and one connection: `downloads.speed_limit` and
+  `downloads.fragments` mean nothing for it.
 - **ffmpeg cannot resume.** Pausing an ffmpeg job stops it; resuming starts again from
   zero. The UI says so on the pause button's tooltip for such jobs
   (`downloads.pause_restarts`).
@@ -177,15 +255,28 @@ ffmpeg -nostdin -hide_banner -loglevel error -progress pipe:1 -nostats
 | Cancel | Terminate; delete the job folder | Same |
 | App quits | As pause, but state returns to `Queued` on next start | Same |
 
-Termination: SIGTERM to the process group, SIGKILL after 5 s (Unix); terminate the job
-object (Windows).
+Termination (Unix): SIGINT to the process group, SIGTERM after 1 s, SIGKILL after another 4 s.
+SIGINT comes first because yt-dlp then still writes down how far it has come; Python does not
+handle SIGTERM. On Windows the job object is terminated. The group is killed as a whole also when
+the tool itself has ended and a child of it has not.
 
 **Automatic retries.** A job that fails in `Resolving` or `Downloading` is retried up to
 `downloads.retries` times (default 3) with waits of 30 s, 2 min and 10 min, resolving
-again each time. It is not retried for: `engine.no_sources`, `engine.episode_not_released`,
-`downloads.disk_full`, `downloads.tool_missing`, `downloads.file_exists`,
-`downloads.permission_denied`. If three
-different jobs fail in a row with engine errors, the queue pauses. The queue does not
+again each time. While it waits it is `Queued` with the time of the next try, other jobs go
+first, and Retry starts it at once. Resume and Retry start the count anew. These codes are not
+retried, because trying again without a change cannot help:
+
+- `engine.no_sources`, `engine.no_episodes`, `engine.invalid_episode`,
+  `engine.episode_not_released`: the source has answered;
+- `engine.no_pack`, `engine.pack_invalid`, `engine.runtime_missing`, `engine.dependency_missing`:
+  the engine cannot run;
+- `downloads.disk_full`, `downloads.tool_missing`, `downloads.file_exists`,
+  `downloads.permission_denied`, `downloads.proxy_unsupported`, `app.internal`.
+
+A full disk pauses the whole queue and blames no job: the one that met it goes back to `Queued`
+and goes on when the queue does. If three different jobs fail in a row with engine errors, the
+queue pauses, and what downloads already goes on. An answer of the engine in between, also one
+such as `engine.no_sources`, starts the count anew. The queue does not
 raise the engine banner itself: those failures are engine operations like any other and
 count towards the health rule in [04](04-engine-ani-cli.md#health), which alone decides
 the banner.
@@ -281,7 +372,8 @@ Setting `downloads.on_close`: `ask` (default), `continue`, `pause`.
 - `continue`: the window hides, a tray icon appears with progress, "Open Moonreel",
   "Pause all" and "Quit". When the queue empties the app quits if the window is still
   hidden ([G16](17-decisions.md)).
-- `pause`: jobs go to `Queued` and the app quits; they continue on next launch.
+- `pause`: jobs go to `Queued` and the app quits; they continue on next launch, once the window
+  is there.
 
 The computer is kept from sleeping while a job is active (`downloads.prevent_sleep`,
 default on), using the same OS mechanisms as the player.
@@ -295,8 +387,9 @@ default on), using the same OS mechanisms as the player.
 | `downloads.file_exists` | Target path occupied by an unknown file | no |
 | `downloads.duplicate` | Already queued or downloaded | no |
 | `downloads.tool_failed` (params `tool`, `exit_code`) | Tool exited non-zero | yes |
-| `downloads.stalled` | No progress for 120 s | yes (process is killed first) |
+| `downloads.stalled` | No progress for 120 s: neither bytes nor fragments nor time grew, whether or not lines still come | yes (process is killed first) |
 | `downloads.output_invalid` | Verification failed | yes, once |
 | `downloads.permission_denied` | Cannot write to the folder | no |
+| `downloads.proxy_unsupported` | The job needs ffmpeg, which cannot use the proxy in force | no |
 | `downloads.pause_restarts` | Informational | |
 | any `engine.*` | From resolve | per the list above |

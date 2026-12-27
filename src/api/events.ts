@@ -2,17 +2,21 @@
 // The host's events, typed (docs/03-architecture.md, Events). Nothing else listens to them.
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { ConnectionState } from './bindings/ConnectionState';
+import type { DownloadChanged } from './bindings/DownloadChanged';
 import type { EngineStatus } from './bindings/EngineStatus';
 import type { HealthBanner } from './bindings/HealthBanner';
 import type { LibraryChanged } from './bindings/LibraryChanged';
 import type { NextOffer } from './bindings/NextOffer';
 import type { PlayerSnapshot } from './bindings/PlayerSnapshot';
+import type { QueueSummary } from './bindings/QueueSummary';
 import type { SkipSegment } from './bindings/SkipSegment';
 import type { Toast } from './bindings/Toast';
 import type { EventName } from './events.generated';
 
 interface Payloads {
   'moonreel://app/connection': ConnectionState;
+  'moonreel://downloads/changed': DownloadChanged;
+  'moonreel://downloads/queue': QueueSummary;
   'moonreel://engine/health-banner': HealthBanner | null;
   'moonreel://engine/status': EngineStatus;
   'moonreel://library/changed': LibraryChanged;

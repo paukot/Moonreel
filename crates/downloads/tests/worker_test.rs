@@ -1,0 +1,854 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(unix)]
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+//! The worker, and the whole queue on top of it, with programs that stand in for the tools.
+
+use std::collections::{HashMap, VecDeque};
+use std::ffi::OsString;
+use std::fs::{self, File};
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use moonreel_common::ids::{
+    AnilistId, EpisodeNumber, Mode, QualityPref, SourceRef, SourceRefKind, SourceShow, StreamLink,
+    WantedShow,
+};
+use moonreel_downloads::drivers::env::ToolEnv;
+use moonreel_downloads::job::{JobState, Tool};
+use moonreel_downloads::{
+    Chosen, DownloadCommand, DownloadError, DownloadEvent, DownloadItem, DownloadTarget, Downloads,
+    DownloadsParts, News, Order, Outcome, Runner, ShowNames, StoredJobs, Tell, Worker, WorkerParts,
+};
+use moonreel_engine::{Engine, EngineError, EngineHealth, EngineStatus, Resolved, SearchOpts};
+use moonreel_storage::Database;
+use moonreel_storage::settings::{SettingsDefaults, SettingsStore, SubtitleHandling};
+use moonreel_tools::discovery::{self, Discovery};
+use moonreel_tools::process::Processes;
+use serde_json::json;
+use tempfile::TempDir;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+use tokio::sync::{mpsc, watch};
+use tokio_util::sync::CancellationToken;
+
+/// Stands in every address, and must be found nowhere else.
+const SECRET: &str = "secret-token";
+
+/// What the engine finds for an episode, one after the other. The last one stays.
+#[derive(Default)]
+struct FakeEngine {
+    scenarios: Mutex<HashMap<String, VecDeque<StreamLink>>>,
+    resolves: AtomicUsize,
+}
+
+fn link(scenario: &str) -> StreamLink {
+    StreamLink {
+        quality: "1080p".into(),
+        server: "a".into(),
+        url: format!("http://127.0.0.1:9/{SECRET}/{scenario}"),
+        referer: Some(format!("http://127.0.0.1:9/{SECRET}")),
+        origin: None,
+        hls: true,
+        audio_url: None,
+        subtitle_url: None,
+    }
+}
+
+fn with_audio(scenario: &str) -> StreamLink {
+    StreamLink {
+        audio_url: Some(format!("http://127.0.0.1:9/{SECRET}/audio")),
+        ..link(scenario)
+    }
+}
+
+#[async_trait]
+impl Engine for FakeEngine {
+    async fn source_ref(&self, _: WantedShow, _: Mode) -> Result<SourceRef, EngineError> {
+        Ok(SourceRef {
+            provider: "made-up".into(),
+            kind: SourceRefKind::Bridge {
+                token: "show".into(),
+            },
+        })
+    }
+
+    async fn search(&self, _: &str, _: SearchOpts) -> Result<Vec<SourceShow>, EngineError> {
+        panic!("a download never searches");
+    }
+
+    async fn episodes(
+        &self,
+        _: Option<AnilistId>,
+        _: &SourceRef,
+        _: Mode,
+    ) -> Result<Vec<EpisodeNumber>, EngineError> {
+        panic!("a download needs no list");
+    }
+
+    async fn refresh_episodes(
+        &self,
+        _: Option<AnilistId>,
+        _: &SourceRef,
+        _: Mode,
+    ) -> Result<Vec<EpisodeNumber>, EngineError> {
+        panic!("a download needs no list");
+    }
+
+    async fn resolve(
+        &self,
+        _: Option<AnilistId>,
+        _: &SourceRef,
+        episode: &EpisodeNumber,
+        _: Mode,
+    ) -> Result<Resolved, EngineError> {
+        self.resolves.fetch_add(1, Ordering::Relaxed);
+        let mut scenarios = self.scenarios.lock().unwrap();
+        let found = match scenarios.get_mut(&episode.0) {
+            Some(links) if links.len() > 1 => links.pop_front().unwrap(),
+            Some(links) => links[0].clone(),
+            None => link("ok"),
+        };
+        Ok(Resolved {
+            links: vec![found],
+            anilist_id: None,
+            title: None,
+        })
+    }
+
+    async fn self_test(&self) -> EngineHealth {
+        panic!("a download never tests the engine");
+    }
+
+    fn status(&self) -> EngineStatus {
+        panic!("a download does not look at the engine");
+    }
+}
+
+struct Stage {
+    root: TempDir,
+    engine: Arc<FakeEngine>,
+    database: Database,
+    settings: Arc<SettingsStore>,
+    env: ToolEnv,
+}
+
+impl Stage {
+    async fn new(tools: &[&str]) -> Self {
+        let root = TempDir::new().unwrap();
+        let bin = root.path().join("bin");
+        fs::create_dir(&bin).unwrap();
+        for tool in tools {
+            symlink(env!("CARGO_BIN_EXE_fake-download-tool"), bin.join(tool)).unwrap();
+        }
+        let database = Database::open(&root.path().join("test.db")).await.unwrap();
+        let defaults = SettingsDefaults {
+            downloads_folder: root.path().join("videos").to_string_lossy().into_owned(),
+            pre_release: false,
+        };
+        let settings = SettingsStore::load(database.clone(), defaults).await;
+        Self {
+            engine: Arc::default(),
+            database,
+            settings: Arc::new(settings.unwrap()),
+            env: ToolEnv {
+                inherited: [("PATH".to_owned(), OsString::from(&bin))].into(),
+                home: root.path().to_owned(),
+                scratch: root.path().join("scratch"),
+            },
+            root,
+        }
+    }
+
+    fn finds(&self, episode: &str, links: impl IntoIterator<Item = StreamLink>) {
+        let mut scenarios = self.engine.scenarios.lock().unwrap();
+        scenarios.insert(episode.into(), links.into_iter().collect());
+    }
+
+    async fn worker(&self) -> Worker {
+        self.worker_in(Vec::new()).await
+    }
+
+    /// `more` replaces variables that Moonreel was started with.
+    async fn worker_in(&self, more: Vec<(String, OsString)>) -> Worker {
+        let mut env = self.env.clone();
+        env.inherited.extend(more.clone());
+        let bin = self.root.path().join("bin");
+        let discovery = Discovery::new(
+            Processes::default(),
+            bin.into(),
+            more.into_iter()
+                .map(|(name, value)| (name.into(), value))
+                .collect(),
+            self.env.scratch.clone(),
+            HashMap::new(),
+        );
+        // Now, since a test may stop the clock later.
+        discovery.find(discovery::Tool::Ffmpeg).await;
+        discovery.find(discovery::Tool::YtDlp).await;
+        Worker::new(WorkerParts {
+            engine: self.engine.clone(),
+            discovery: Arc::new(discovery),
+            processes: Processes::default(),
+            settings: self.settings.clone(),
+            env,
+        })
+    }
+
+    fn order(&self, episode: &str) -> Order {
+        Order {
+            id: 1,
+            created_at: 5,
+            temp_dir: self.root.path().join("tmp").to_string_lossy().into_owned(),
+            anilist_id: AnilistId(7),
+            episode: EpisodeNumber(episode.into()),
+            mode: Mode::Sub,
+            quality: QualityPref::Best,
+            expected: Some(100.0),
+        }
+    }
+
+    fn folder(&self) -> PathBuf {
+        self.root.path().join("tmp/moonreel-1")
+    }
+
+    fn video(&self) -> Vec<u8> {
+        fs::read(self.folder().join("video.mp4")).unwrap()
+    }
+
+    /// The starts of tools: name, arguments, names of variables.
+    fn calls(&self) -> Vec<[String; 3]> {
+        let log = fs::read_to_string(self.root.path().join("calls.log")).unwrap_or_default();
+        let fields = |line: &str| {
+            let fields: Vec<_> = line.split('\t').map(String::from).collect();
+            fields.try_into().unwrap()
+        };
+        log.lines().map(fields).collect()
+    }
+
+    fn starts_of_ytdlp(&self) -> usize {
+        let calls = self.calls();
+        calls.iter().filter(|call| call[0] == "yt-dlp").count()
+    }
+
+    /// Runs episode 1 to its end, and gives what it said as well.
+    async fn run(&self, worker: &Worker) -> (Outcome, Vec<News>) {
+        let (tell, mut news) = mpsc::unbounded_channel();
+        let tell: Tell = Box::new(move |new| tell.send(new).unwrap());
+        let outcome = worker
+            .run(self.order("1"), CancellationToken::new(), tell)
+            .await;
+        let mut said = Vec::new();
+        while let Ok(new) = news.try_recv() {
+            said.push(new);
+        }
+        (outcome, said)
+    }
+
+    /// Runs it until its tool goes no further, and stops it there.
+    async fn stop_half_way(&self, worker: &Worker) {
+        let stop = CancellationToken::new();
+        let run = worker.run(self.order("1"), stop.clone(), Box::new(|_| {}));
+        let (outcome, ()) = tokio::join!(run, async {
+            self.until_a_tool_waits().await;
+            stop.cancel();
+        });
+        assert!(matches!(outcome, Outcome::Stopped), "{outcome:?}");
+        self.assert_nothing_runs();
+    }
+
+    async fn until_a_tool_waits(&self) {
+        let sign = self.root.path().join("waits");
+        while fs::remove_file(&sign).is_err() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
+    async fn set(&self, key: &str, value: serde_json::Value) {
+        self.settings.set(key, &value).await.unwrap();
+    }
+
+    fn assert_nothing_runs(&self) {
+        // Every process of a job has this lock as its standard input.
+        let lock = File::open(self.folder().join("lock")).unwrap();
+        lock.try_lock().unwrap();
+    }
+}
+
+/// What the stand-in for yt-dlp writes, in the container of the one for ffmpeg.
+fn whole(fragments: u8) -> Vec<u8> {
+    let mut video = b"MP4".to_vec();
+    for number in 0..fragments {
+        let mut packet = [number; 188];
+        packet[0] = 0x47;
+        video.extend(packet.repeat(20));
+    }
+    video
+}
+
+fn has_begun(news: &News) -> bool {
+    matches!(news, News::Progress(_))
+}
+
+fn code(outcome: &Outcome) -> &'static str {
+    match outcome {
+        Outcome::Failed(error) => error.code(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn an_episode_is_downloaded_and_gets_the_right_container() {
+    let stage = Stage::new(&["yt-dlp", "ffmpeg"]).await;
+
+    let (outcome, news) = stage.run(&stage.worker().await).await;
+
+    let size = whole(10).len() as u64;
+    assert!(
+        matches!(outcome, Outcome::Downloaded { bytes } if bytes == size),
+        "{outcome:?}"
+    );
+    assert_eq!(stage.video(), whole(10));
+    let started = News::Started(Some(Chosen {
+        tool: Tool::YtDlp,
+        quality: "1080p".into(),
+    }));
+    assert_eq!(news[0], started);
+    assert!(news.iter().any(has_begun));
+    let calls = stage.calls();
+    assert_eq!([&calls[0][0], &calls[1][0]], ["yt-dlp", "ffmpeg"]);
+    assert_eq!(calls[0][2], "HOME LANG PATH TEMP TMPDIR");
+}
+
+#[tokio::test]
+async fn a_stopped_download_goes_on_where_it_was() {
+    let stage = Stage::new(&["yt-dlp", "ffmpeg"]).await;
+    stage.finds("1", [link("half"), link("ok")]);
+    let worker = stage.worker().await;
+    stage.stop_half_way(&worker).await;
+    let part = stage.folder().join("video.mp4.part");
+    assert_eq!(fs::read(&part).unwrap().len(), 5 * 188 * 20);
+
+    let (outcome, news) = stage.run(&worker).await;
+
+    assert!(matches!(outcome, Outcome::Downloaded { .. }), "{outcome:?}");
+    assert_eq!(stage.video(), whole(10));
+    let first = news.iter().find_map(|news| match news {
+        News::Progress(progress) => progress.fragments_done,
+        News::Started(_) => None,
+    });
+    assert_eq!(first, Some(5));
+    assert_eq!(stage.engine.resolves.load(Ordering::Relaxed), 2);
+}
+
+#[tokio::test]
+async fn parts_of_another_stream_are_not_gone_on_with() {
+    let other_server = StreamLink {
+        server: "b".into(),
+        ..link("ok")
+    };
+    for (then, fragments) in [(other_server, 10), (link("recut"), 12)] {
+        let stage = Stage::new(&["yt-dlp", "ffmpeg"]).await;
+        stage.finds("1", [link("half"), then]);
+        let worker = stage.worker().await;
+        stage.stop_half_way(&worker).await;
+        // Those of the first stream, to be told from the ones that come.
+        let part = stage.folder().join("video.mp4.part");
+        fs::write(&part, vec![0xAA; 5 * 188 * 20]).unwrap();
+
+        let (outcome, _) = stage.run(&worker).await;
+
+        assert!(matches!(outcome, Outcome::Downloaded { .. }), "{outcome:?}");
+        assert_eq!(stage.video(), whole(fragments));
+        stage.assert_nothing_runs();
+    }
+}
+
+#[tokio::test]
+async fn a_download_starts_over_when_yt_dlp_has_no_use_for_its_parts() {
+    let stage = Stage::new(&["yt-dlp", "ffmpeg"]).await;
+    stage.finds("1", [link("half"), link("no-data"), link("ok")]);
+    let worker = stage.worker().await;
+    stage.stop_half_way(&worker).await;
+
+    assert_eq!(code(&stage.run(&worker).await.0), "downloads.tool_failed");
+    assert!(!stage.folder().join("video.mp4.part").exists());
+
+    stage.run(&worker).await;
+    assert_eq!(stage.video(), whole(10));
+}
+
+#[tokio::test]
+async fn a_change_of_container_that_was_cut_off_is_done_again_without_the_engine() {
+    let stage = Stage::new(&["yt-dlp", "ffmpeg"]).await;
+    let worker = stage.worker().await;
+    let hold = stage.root.path().join("hold-remux");
+    fs::write(&hold, "").unwrap();
+    stage.stop_half_way(&worker).await;
+    fs::remove_file(hold).unwrap();
+    assert!(!stage.folder().join("unfinished.mp4").exists());
+    // As a kill would leave it.
+    fs::write(stage.folder().join("unfinished.mp4"), "MP4 half").unwrap();
+
+    let (_, news) = stage.run(&worker).await;
+
+    assert_eq!(news[0], News::Started(None));
+    assert_eq!(stage.video(), whole(10));
+    assert_eq!(stage.engine.resolves.load(Ordering::Relaxed), 1);
+    let names: Vec<_> = stage.calls().into_iter().map(|[name, ..]| name).collect();
+    assert_eq!(names, ["yt-dlp", "ffmpeg", "ffmpeg"]);
+}
+
+#[tokio::test]
+async fn ffmpeg_takes_streams_with_their_own_sound_and_starts_over_each_time() {
+    let stage = Stage::new(&["yt-dlp", "ffmpeg"]).await;
+    stage.finds("1", [with_audio("half"), with_audio("ok")]);
+    let worker = stage.worker().await;
+    stage.stop_half_way(&worker).await;
+    assert!(!stage.folder().join("unfinished.mp4").exists());
+
+    let (outcome, news) = stage.run(&worker).await;
+
+    assert!(matches!(outcome, Outcome::Downloaded { .. }), "{outcome:?}");
+    assert_eq!(stage.video(), b"MP4 of 2");
+    let News::Started(Some(chosen)) = &news[0] else {
+        panic!("{news:?}")
+    };
+    assert_eq!(chosen.tool, Tool::Ffmpeg);
+}
+
+#[tokio::test]
+async fn ffmpeg_does_it_alone_without_yt_dlp_but_nothing_goes_without_ffmpeg() {
+    let stage = Stage::new(&["ffmpeg"]).await;
+    let (outcome, _) = stage.run(&stage.worker().await).await;
+    assert!(matches!(outcome, Outcome::Downloaded { .. }), "{outcome:?}");
+    assert_eq!(stage.video(), b"MP4 of 1");
+
+    let stage = Stage::new(&["yt-dlp"]).await;
+    let (outcome, _) = stage.run(&stage.worker().await).await;
+    assert_eq!(code(&outcome), "downloads.tool_missing");
+    assert_eq!(stage.engine.resolves.load(Ordering::Relaxed), 0);
+}
+
+#[tokio::test]
+async fn a_failure_is_named_and_never_quotes_a_tool() {
+    let cases = [
+        (link("forbidden"), "downloads.tool_failed"),
+        (link("full"), "downloads.disk_full"),
+        (with_audio("forbidden"), "downloads.tool_failed"),
+        (with_audio("full"), "downloads.disk_full"),
+        // ffmpeg would leave a hole in the episode, and end well.
+        (with_audio("skips"), "downloads.tool_failed"),
+    ];
+    for (link, expected) in cases {
+        let stage = Stage::new(&["yt-dlp", "ffmpeg"]).await;
+        stage.finds("1", [link]);
+        let (outcome, _) = stage.run(&stage.worker().await).await;
+        assert_eq!(code(&outcome), expected);
+        assert!(!format!("{outcome:?}").contains(SECRET), "{outcome:?}");
+        assert!(!stage.folder().join("video.mp4").exists());
+        stage.assert_nothing_runs();
+    }
+}
+
+#[tokio::test]
+async fn nonsense_between_the_reports_does_no_harm() {
+    let stage = Stage::new(&["yt-dlp", "ffmpeg"]).await;
+    stage.finds("1", [link("noisy")]);
+    let (outcome, _) = stage.run(&stage.worker().await).await;
+    assert!(matches!(outcome, Outcome::Downloaded { .. }), "{outcome:?}");
+    assert_eq!(stage.video(), whole(10));
+}
+
+#[tokio::test]
+async fn a_tool_that_gets_nowhere_is_ended() {
+    let stage = Stage::new(&["yt-dlp", "ffmpeg"]).await;
+    stage.finds("1", [link("silent")]);
+    let worker = stage.worker().await;
+    // The two minutes then pass as soon as nothing else happens.
+    tokio::time::pause();
+    let (outcome, _) = stage.run(&worker).await;
+    assert_eq!(code(&outcome), "downloads.stalled");
+    stage.assert_nothing_runs();
+}
+
+#[tokio::test]
+async fn ffmpeg_is_not_started_past_a_proxy_it_cannot_use() {
+    let stage = Stage::new(&["yt-dlp", "ffmpeg"]).await;
+    stage.finds("1", [with_audio("ok"), link("delegated"), link("ok")]);
+    stage
+        .set("network.proxy", json!("socks5://127.0.0.1:9"))
+        .await;
+    let worker = stage.worker().await;
+
+    let (outcome, _) = stage.run(&worker).await;
+    assert_eq!(code(&outcome), "downloads.proxy_unsupported");
+    assert!(stage.calls().is_empty());
+
+    // Nor does yt-dlp get to know where ffmpeg is.
+    let (outcome, _) = stage.run(&worker).await;
+    assert_eq!(code(&outcome), "downloads.proxy_unsupported");
+    let [_, args, variables] = &stage.calls()[0];
+    assert!(args.contains("--ffmpeg-location no-ffmpeg"), "{args}");
+    assert!(variables.contains("all_proxy"), "{variables}");
+
+    // A stream that needs no ffmpeg goes on as ever.
+    let (outcome, _) = stage.run(&worker).await;
+    assert!(matches!(outcome, Outcome::Downloaded { .. }), "{outcome:?}");
+}
+
+/// Counts how many runs there are at once.
+struct Counted {
+    worker: Worker,
+    now: AtomicUsize,
+    most: Arc<AtomicUsize>,
+}
+
+#[async_trait]
+impl Runner for Counted {
+    async fn run(&self, order: Order, stop: CancellationToken, tell: Tell) -> Outcome {
+        let now = self.now.fetch_add(1, Ordering::SeqCst) + 1;
+        self.most.fetch_max(now, Ordering::SeqCst);
+        let outcome = self.worker.run(order, stop, tell).await;
+        self.now.fetch_sub(1, Ordering::SeqCst);
+        outcome
+    }
+}
+
+struct Names;
+
+#[async_trait]
+impl ShowNames for Names {
+    async fn title(&self, _: AnilistId) -> String {
+        "--exec ../../Show".into()
+    }
+
+    async fn episode_length(&self, _: AnilistId) -> Option<f64> {
+        None
+    }
+}
+
+struct Opened {
+    downloads: Downloads,
+    events: mpsc::UnboundedReceiver<DownloadEvent>,
+    most: Arc<AtomicUsize>,
+}
+
+impl Stage {
+    async fn open(&self) -> Opened {
+        let (events, received) = mpsc::unbounded_channel();
+        let most = Arc::new(AtomicUsize::new(0));
+        let runner = Counted {
+            worker: self.worker().await,
+            now: AtomicUsize::new(0),
+            most: most.clone(),
+        };
+        let downloads = Downloads::new(DownloadsParts {
+            store: Arc::new(StoredJobs {
+                database: self.database.clone(),
+                settings: self.settings.clone(),
+            }),
+            runner: Arc::new(runner),
+            names: Arc::new(Names),
+            events,
+        });
+        downloads.begin();
+        Opened {
+            downloads,
+            events: received,
+            most,
+        }
+    }
+}
+
+impl Opened {
+    /// Reads events until so many jobs are downloaded, and gives them all.
+    async fn until_downloaded(&mut self, wanted: usize) -> Vec<DownloadEvent> {
+        let mut heard = Vec::new();
+        loop {
+            let list = self.downloads.list().await.unwrap();
+            let done = list
+                .jobs
+                .iter()
+                .filter(|job| job.status.state == JobState::Finishing);
+            if done.count() >= wanted {
+                return heard;
+            }
+            heard.push(self.events.recv().await.unwrap());
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_season_is_downloaded_two_at_a_time_across_a_restart() {
+    let stage = Stage::new(&["yt-dlp", "ffmpeg"]).await;
+    let episodes: Vec<String> = (1..=24).map(|number| number.to_string()).collect();
+    // These are half done when the app ends.
+    stage.finds("9", [link("half"), link("ok")]);
+    stage.finds("10", [link("half"), link("ok")]);
+    let items = episodes.iter().map(|episode| DownloadItem {
+        anilist_id: AnilistId(7),
+        episode: EpisodeNumber(episode.clone()),
+        mode: Mode::Sub,
+        quality: QualityPref::Best,
+        subtitles: SubtitleHandling::Embed,
+    });
+
+    let mut first = stage.open().await;
+    let enqueued = first.downloads.enqueue(items.collect()).await.unwrap();
+    assert_eq!(enqueued.added.len(), 24);
+    let mut heard = first.until_downloaded(8).await;
+    while stage.starts_of_ytdlp() < 10 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    first.downloads.close().await;
+    let stored = stage.database.downloads().await.unwrap();
+    assert!(stored.iter().all(|row| row.state == JobState::Queued));
+    assert_eq!(stored.iter().filter(|row| row.downloaded).count(), 8);
+
+    let mut second = stage.open().await;
+    heard.extend(second.until_downloaded(24).await);
+    let list = second.downloads.list().await.unwrap();
+    second.downloads.close().await;
+
+    let found: Vec<_> = list.jobs.iter().map(|job| job.episode.0.clone()).collect();
+    assert_eq!(found, episodes);
+    for job in &list.jobs {
+        let folder = format!("videos/.moonreel-tmp/moonreel-{}", job.id);
+        let video = fs::read(stage.root.path().join(folder).join("video.mp4"));
+        assert_eq!(video.unwrap(), whole(10), "episode {}", job.episode.0);
+    }
+    assert_eq!(first.most.load(Ordering::SeqCst), 2);
+    assert_eq!(second.most.load(Ordering::SeqCst), 2);
+    // Twice only for the two that were cut off.
+    assert_eq!(stage.starts_of_ytdlp(), 26);
+
+    assert!(!format!("{heard:?}{list:?}").contains(SECRET));
+    let files = ["test.db", "test.db-wal"].map(|name| fs::read(stage.root.path().join(name)));
+    for file in files.into_iter().flatten() {
+        assert!(!String::from_utf8_lossy(&file).contains(SECRET));
+    }
+}
+
+#[tokio::test]
+async fn a_cancelled_download_leaves_nothing_and_a_paused_one_its_parts() {
+    let stage = Stage::new(&["yt-dlp", "ffmpeg"]).await;
+    stage.finds("1", [link("half")]);
+    let opened = stage.open().await;
+    let downloads = &opened.downloads;
+    let item = DownloadItem {
+        anilist_id: AnilistId(7),
+        episode: EpisodeNumber("1".into()),
+        mode: Mode::Sub,
+        quality: QualityPref::Best,
+        subtitles: SubtitleHandling::Embed,
+    };
+    let id = downloads.enqueue(vec![item]).await.unwrap().added[0].id;
+    let folder = stage
+        .root
+        .path()
+        .join(format!("videos/.moonreel-tmp/moonreel-{id}"));
+    stage.until_a_tool_waits().await;
+
+    let command = |command| downloads.command(DownloadTarget::Job(id), command);
+    let list = command(DownloadCommand::Pause).await.unwrap();
+    assert_eq!(list.jobs[0].status.state, JobState::Paused);
+    // Waits for the tool of the paused job, whose slot it needs no more.
+    command(DownloadCommand::Resume).await.unwrap();
+    stage.until_a_tool_waits().await;
+    assert!(folder.join("video.mp4.part").exists());
+
+    let list = command(DownloadCommand::Cancel).await.unwrap();
+    assert!(list.jobs.is_empty());
+    downloads.close().await;
+    assert!(!folder.exists());
+    assert!(stage.database.downloads().await.unwrap().is_empty());
+    let after = downloads.list().await;
+    assert!(matches!(after, Err(DownloadError::Internal(_))));
+}
+
+/// Serves a folder on this computer. While `is_shut`, segments from the sixth on have to wait.
+async fn serve(
+    folder: PathBuf,
+    is_shut: watch::Receiver<bool>,
+    asked: Arc<Mutex<Vec<String>>>,
+) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        loop {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let (folder, mut is_shut, asked) = (folder.clone(), is_shut.clone(), asked.clone());
+            tokio::spawn(async move {
+                let mut request = vec![0; 8192];
+                let length = stream.read(&mut request).await.unwrap_or_default();
+                let request = String::from_utf8_lossy(&request[..length]).into_owned();
+                let path = request.split(' ').nth(1).unwrap_or("/none");
+                // Asked as a proxy it gets the whole address.
+                let name = path.rsplit('/').next().unwrap_or_default().to_owned();
+                let has_referer = request.contains("https://page.example");
+                asked.lock().unwrap().push(name.clone());
+                let number: Option<u32> = name.get(5..8).and_then(|number| number.parse().ok());
+                if number >= Some(5) {
+                    is_shut.wait_for(|is_shut| !is_shut).await.unwrap();
+                }
+                let (status, body) = match fs::read(folder.join(name)) {
+                    Ok(body) if has_referer => ("200 OK", body),
+                    _ => ("403 Forbidden", Vec::new()),
+                };
+                let length = body.len();
+                let head = format!(
+                    "HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
+                );
+                // The tool may have been stopped meanwhile.
+                let _ = stream.write_all(head.as_bytes()).await;
+                let _ = stream.write_all(&body).await;
+            });
+        }
+    });
+    address
+}
+
+fn run_tool(name: &str, args: &str, folder: &Path) -> String {
+    let done = std::process::Command::new(name)
+        .args(args.split(' '))
+        .current_dir(folder)
+        .output()
+        .unwrap();
+    assert!(
+        done.status.success(),
+        "{}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+    String::from_utf8(done.stdout).unwrap() + &String::from_utf8_lossy(&done.stderr)
+}
+
+/// The one test that runs the real programs: against this computer, with a made-up video.
+#[tokio::test]
+#[ignore = "needs yt-dlp, ffmpeg and ffprobe"]
+async fn the_real_tools_stop_go_on_and_leave_a_whole_video() {
+    let stage = Stage::new(&[]).await;
+    let bin = stage.root.path().join("bin");
+    for tool in ["yt-dlp", "ffmpeg"] {
+        let path = std::env::var_os("PATH").unwrap();
+        let mut places = std::env::split_paths(&path).map(|folder| folder.join(tool));
+        symlink(
+            places.find(|place| place.is_file()).unwrap(),
+            bin.join(tool),
+        )
+        .unwrap();
+    }
+    let media = stage.root.path().join("media");
+    fs::create_dir(&media).unwrap();
+    let hls = "-g 50 -f hls -hls_time 2 -hls_playlist_type vod -hls_segment_filename";
+    let video = "-f lavfi -i testsrc2=s=320x180:r=25:d=20";
+    let sound = "-f lavfi -i sine=d=20 -c:a aac";
+    for args in [
+        format!("{video} {sound} -pix_fmt yuv420p {hls} both-%03d.ts both.m3u8"),
+        format!("{video} -pix_fmt yuv420p {hls} only-%03d.ts video.m3u8"),
+        format!("{sound} {hls} tone-%03d.ts sound.m3u8"),
+    ] {
+        run_tool("ffmpeg", &format!("-v error {args}"), &media);
+    }
+    let (shut, is_shut) = watch::channel(true);
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let server = serve(media, is_shut, asked.clone()).await;
+    let both = StreamLink {
+        url: format!("{server}/both.m3u8"),
+        referer: Some("https://page.example".into()),
+        ..link("")
+    };
+    let apart = StreamLink {
+        url: format!("{server}/video.m3u8"),
+        audio_url: Some(format!("{server}/sound.m3u8")),
+        ..both.clone()
+    };
+    let worker = stage
+        .worker_in(vec![(
+            String::from("PATH"),
+            "/usr/local/bin:/usr/bin:/bin".into(),
+        )])
+        .await;
+    let is_whole = |folder: &Path| {
+        let about = run_tool(
+            "ffprobe",
+            "-v error -show_entries format=format_name,duration:stream=codec_name -of csv=p=0 video.mp4",
+            folder,
+        );
+        let duration: f64 = about
+            .lines()
+            .last()
+            .unwrap()
+            .rsplit(',')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!(
+            about.contains("h264") && about.contains("aac") && about.contains("mp4"),
+            "{about}"
+        );
+        assert!((19.5..20.5).contains(&duration), "{about}");
+        // Says so when a frame is broken or missing.
+        assert_eq!(
+            run_tool("ffmpeg", "-v error -xerror -i video.mp4 -f null -", folder),
+            ""
+        );
+    };
+
+    let runs = [
+        (&both, Tool::YtDlp, ""),
+        (&apart, Tool::Ffmpeg, ""),
+        // No other proxy is needed than the server itself.
+        (&both, Tool::YtDlp, &server),
+        (&apart, Tool::Ffmpeg, &server),
+    ];
+    for (link, tool, proxy) in runs {
+        stage.set("network.proxy", json!(proxy)).await;
+        stage.finds("1", [link.clone()]);
+        shut.send(true).unwrap();
+        asked.lock().unwrap().clear();
+        let stop = CancellationToken::new();
+        let state = stage.folder().join("video.mp4.ytdl");
+        let half = async {
+            loop {
+                let has_five =
+                    fs::read_to_string(&state).is_ok_and(|text| text.contains("\"index\": 5"));
+                let waits = asked
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|name| name.ends_with("005.ts"));
+                if waits && (has_five || tool == Tool::Ffmpeg) {
+                    return stop.cancel();
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let run = worker.run(stage.order("1"), stop.clone(), Box::new(|_| {}));
+        let (outcome, ()) = tokio::join!(run, half);
+        assert!(matches!(outcome, Outcome::Stopped), "{outcome:?}");
+        stage.assert_nothing_runs();
+
+        shut.send(false).unwrap();
+        asked.lock().unwrap().clear();
+        let (outcome, news) = stage.run(&worker).await;
+        assert!(matches!(outcome, Outcome::Downloaded { .. }), "{outcome:?}");
+        assert!(
+            news.iter()
+                .any(|news| matches!(news, News::Progress(now) if now.fraction.is_some()))
+        );
+        is_whole(&stage.folder());
+        let again = asked
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|name| name.ends_with("-000.ts"));
+        assert_eq!(again, tool == Tool::Ffmpeg);
+        fs::remove_dir_all(stage.folder()).unwrap();
+    }
+}

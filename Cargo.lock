@@ -2359,6 +2359,7 @@ dependencies = [
  "hex",
  "moonreel-catalog",
  "moonreel-common",
+ "moonreel-downloads",
  "moonreel-engine",
  "moonreel-player",
  "moonreel-storage",
@@ -2377,6 +2378,26 @@ dependencies = [
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
+ "ts-rs",
+]
+
+[[package]]
+name = "moonreel-downloads"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "insta",
+ "moonreel-common",
+ "moonreel-engine",
+ "moonreel-storage",
+ "moonreel-tools",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+ "tokio",
+ "tokio-util",
+ "tracing",
  "ts-rs",
 ]
 
