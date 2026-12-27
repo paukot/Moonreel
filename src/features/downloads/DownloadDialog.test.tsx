@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../../api/mocks';
 import { downloadedFileFixture, downloadsMock } from '../../api/mocks/downloads';
 import { scenario } from '../../api/mocks/scenarios';
+import { settingsFixture } from '../../api/mocks/settings';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 import { useDownloadDialog } from './dialogStore';
@@ -198,4 +199,11 @@ it('sums up the choice in one line', async () => {
   expect(
     await open.within.findByText('3 episodes · about 1.8 GB · 148 GB free in /home/user/Videos/Moonreel'),
   ).toBeTruthy();
+});
+
+it('names no folder for the free space where part files have one of their own', async () => {
+  const settings_get_all = () => ({ ...settingsFixture, 'downloads.temp_dir': '/mnt/small' });
+  const open = await openDialog({ ...downloadsMock([], { files: [] }), settings_get_all });
+
+  expect(await open.within.findByText('3 episodes · about 1.8 GB · 148 GB free')).toBeTruthy();
 });

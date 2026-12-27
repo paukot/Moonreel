@@ -176,16 +176,18 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
 
   const size = room && !estimate.isPlaceholderData ? byteSize(room.needed_bytes) : undefined;
   const free = room?.free_bytes == null ? undefined : byteSize(room.free_bytes);
-  const folder = settings?.['downloads.folder'];
+  // With a folder of its own for part files, the free space may be that drive's and not the downloads folder's.
+  const folder = settings?.['downloads.temp_dir'] ? undefined : settings?.['downloads.folder'];
   // The host leaves this much of the drive alone, so "fits" is more than "needed is less than free".
   const kept = (settings?.['downloads.min_free_space'] ?? 0) * 1_000_000_000;
 
   // One sentence for all that is known of the choice, so that a translation can order it.
   const summary = () => {
     const given = { ...count(items.length), size, free, folder };
-    if (size && free) return t('dialog.summary', given);
+    if (size && free) return t(folder ? 'dialog.summary' : 'dialog.summary_unplaced', given);
     if (size) return t('dialog.summary_sized', given);
-    return free ? t('dialog.summary_free', given) : t('dialog.count', given);
+    if (!free) return t('dialog.count', given);
+    return t(folder ? 'dialog.summary_free' : 'dialog.summary_free_unplaced', given);
   };
 
   let body;
@@ -344,7 +346,13 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
                   <div className="flex items-start gap-2 text-body text-text">
                     <TriangleAlert className="mt-1 size-4 shrink-0 text-warning" />
                     <div className="min-w-0 wrap-anywhere">
-                      <p>{t('dialog.no_room', { needed: size ?? '', free: free ?? '', folder })}</p>
+                      <p>
+                        {t(folder ? 'dialog.no_room' : 'dialog.no_room_unplaced', {
+                          needed: size ?? '',
+                          free: free ?? '',
+                          folder,
+                        })}
+                      </p>
                       {kept > 0 && <p>{t('dialog.kept', { size: byteSize(kept) })}</p>}
                     </div>
                   </div>
