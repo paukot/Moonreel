@@ -18,14 +18,14 @@ the three folders (under `$XDG_DATA_HOME`, `$XDG_CONFIG_HOME` and `$XDG_CACHE_HO
 those are set):
 
 ```sh
-mv ~/.local/share/dev.moonreel.app ~/.local/share/dev.moonreel.client
-mv ~/.config/dev.moonreel.app ~/.config/dev.moonreel.client
-mv ~/.cache/dev.moonreel.app ~/.cache/dev.moonreel.client
+mv -T ~/.local/share/dev.moonreel.app ~/.local/share/dev.moonreel.client
+mv -T ~/.config/dev.moonreel.app ~/.config/dev.moonreel.client
+mv -T ~/.cache/dev.moonreel.app ~/.cache/dev.moonreel.client
 ```
 
 Where both names exist, Moonreel reads only the new one. It neither merges nor removes the
-old one, and "Delete all data" leaves it too. `mv` onto a folder that exists puts the old one
-inside it, so move the new one out of the way first.
+old one, and "Delete all data" leaves it too. With `-T`, `mv` refuses a new folder that holds
+anything, where it would put the old one inside it: move the new one out of the way first.
 
 ```
 <data>/
