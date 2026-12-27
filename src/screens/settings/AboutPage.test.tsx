@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { emit } from '@tauri-apps/api/event';
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
+import { appOfferFixture } from '../../api/mocks/updates';
 import changelog from 'virtual:changelog';
 import { commands } from '../../api/commands';
 import { installMocks, type Answers } from '../../api/mocks';
@@ -102,6 +104,39 @@ it('says why a version was not installed, with both ways on', async () => {
   updates().getByText(/was not installed\. The downloaded file is not one the project has signed/);
   updates().getByRole('button', { name: 'Install and restart' });
   updates().getByRole('button', { name: 'Open download page' });
+});
+
+it('ends the question when the installation fails before its download', async () => {
+  const user = await open(
+    {
+      updates_install_app: ({ confirmed }) => {
+        if (!confirmed) {
+          return Promise.reject({
+            code: 'updates.app_busy',
+            params: { downloads: 1, playing: 0 },
+            retryable: false,
+          });
+        }
+        void emit('moonreel://updates/app', {
+          state: {
+            kind: 'failed',
+            error: { code: 'updates.app_install_failed', params: { reason: 'disk' }, retryable: true },
+          },
+          offer: appOfferFixture,
+          answered: true,
+        });
+        return null;
+      },
+    },
+    ['update'],
+  );
+  await user.click(updates().getByRole('button', { name: 'Install and restart' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Install Moonreel 0.2.0 now?' }));
+
+  await user.click(dialog.getByRole('button', { name: 'Install and restart' }));
+
+  await screen.findByText(/was not installed\. The new version could not be saved/);
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
 
 it.each([

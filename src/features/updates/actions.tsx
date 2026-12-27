@@ -63,6 +63,8 @@ function RestartingButton({
   const [stops, setStops] = useState({ downloads: 0, playing: 0 });
   const restart = useMutation({
     mutationFn: run,
+    // What came of it is told by the state, also that nothing did.
+    onSuccess: () => setAsking(false),
     onError: (error) => {
       const { code, params } = toIpcError(error);
       const isBusy = code === 'updates.app_busy';

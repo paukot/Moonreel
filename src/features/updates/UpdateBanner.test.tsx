@@ -182,19 +182,6 @@ it.each<[ScenarioName, RegExp, string[]]>([
   ).toEqual([...buttons, 'Dismiss']);
 });
 
-it('says why it did not begin', async () => {
-  const user = await open(['update'], {
-    answers: {
-      updates_install_app: () =>
-        Promise.reject({ code: 'updates.app_install_failed', params: { reason: 'disk' }, retryable: true }),
-    },
-  });
-
-  await press(user, 'Install and restart');
-
-  await screen.findAllByText('The new version could not be saved. Check that there is enough free space.');
-});
-
 it.each<[ScenarioName[], string?]>([[['update-off']], [[]], [['update'], '/settings/about']])(
   'shows no banner at %j %s',
   async (names, path) => {
