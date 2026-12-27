@@ -95,7 +95,7 @@ the UI language.
   Poster-card titles clamp to two lines with an ellipsis and a tooltip.
 - Fonts: Manrope covers Latin, Cyrillic and Greek. Other scripts fall back to system
   fonts through the font stack in `DESIGN.md`; show titles in Japanese, Chinese or Korean
-  rely on that fallback on every OS.
+  rely on that fallback.
 - Use CSS logical properties (`margin-inline-start`, Tailwind `ms-*`, `ps-*`) so a
   right-to-left language can be added later. Right-to-left is not tested for 1.0.
 
@@ -125,7 +125,7 @@ Otherwise a controller used for a game in another window would drive Moonreel be
 
 **Controller remote.** One exception, because an external player's window takes the
 focus and mpv does not read gamepads by itself: while a session is running on a
-controlled external back end (mpv or IINA), that session was started with the controller,
+controlled external back end (mpv), that session was started with the controller,
 and `ui.controller_remote` allows it, the host keeps reading the gamepad while
 Moonreel's window is not in front and maps buttons straight to player commands, using
 the Player column of the [mapping](#controller-mapping) (B stops the session and brings
@@ -134,7 +134,7 @@ focus. `ui.controller_remote` is `auto` by default: on in Steam's Gaming Mode, w
 app is in front at a time, and off on a desktop.
 
 Gamepads are read by the host with the `gilrs` crate, not the WebView's Gamepad API,
-so behaviour is the same in WebKitGTK, WebView2 and WKWebView and does not depend on the
+so behaviour does not depend on the WebView or on the
 page having focus rules of its own. The host sends button presses and releases and
 stick directions (already turned into up, down, left, right with a 0.5 dead zone) as
 `moonreel://input/gamepad` events. Held directions repeat after 400 ms, then every
@@ -236,7 +236,7 @@ section at the bottom of the window.
 
 All shortcuts work in keyboard and pointer modes. They are not remappable in 1.0.
 While an input method composes text, the keys belong to it and no shortcut acts.
-`Ctrl` is `Cmd` on macOS. In the first-run setup only `F11`, `Ctrl+Q` and Back act, and Back
+In the first-run setup only `F11`, `Ctrl+Q` and Back act, and Back
 is that of the step ([02](02-screens-and-flows.md#first-run-setup)).
 
 **Everywhere**
@@ -251,7 +251,7 @@ is that of the step ([02](02-screens-and-flows.md#first-run-setup)).
 | `Ctrl+1` … `Ctrl+5` | Home, Browse, Watchlist, Downloads, History. By the physical digit key, whatever the layout writes there, and by the numeric keypad |
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` | Next, previous list on the Watchlist |
 | `Ctrl+,` | Settings |
-| `Alt+Left`, `Alt+Right` | History back, forward. Not while a text field has focus: there, Alt (Option on macOS) and the arrows move the caret. Under an open dialog or menu, back closes it and forward does nothing |
+| `Alt+Left`, `Alt+Right` | History back, forward. Not while a text field has focus: there, Alt and the arrows move the caret. Under an open dialog or menu, back closes it and forward does nothing |
 | `Shift+F10` or the Menu key | Options menu of the focused item |
 | `F11` | Fullscreen window |
 | `Ctrl+Q` | Quit (with the downloads prompt if needed) |
@@ -306,10 +306,10 @@ third-party player windows are outside that claim.
 | Language | The page's `lang` follows the UI language; show titles in another script are wrapped with their own `lang` | |
 | Errors in forms | Named field, plain-language reason, suggestion | [10](10-errors-and-recovery.md) |
 
-Known limits, stated honestly in the README: screen-reader support depends on each OS's
-WebView (WebKitGTK with Orca is the weakest of the three); the in-window video is not
+Known limits, stated honestly in the README: screen-reader support depends on
+WebKitGTK with Orca, which is known to be weak; the in-window video is not
 described; external players have their own accessibility.
 
 Manual checks per release are in [15](15-testing.md#release-checklist): keyboard-only
-pass, controller-only pass, one screen-reader pass per OS (Orca, Narrator, VoiceOver),
+pass, controller-only pass, one screen-reader pass with Orca,
 150 % text scale, reduced motion, light theme contrast.

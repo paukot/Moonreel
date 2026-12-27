@@ -125,7 +125,7 @@ each row.
 - The rows and what each offers are those of the Tools page ([Settings](#settings)): a managed
   download ([11](11-platforms-and-packaging.md#tools)) or "Choose a file…" (OS file dialog,
   `setup_choose_path`).
-- Linux packages that the system should provide are shown as a command with a [Copy] button, for the
+- Packages that the system should provide are shown as a command with a [Copy] button, for the
   detected distribution instead of an Install button.
 - What is said about downloads, about installing by hand and about the check that follows is
   there only where it is true: something can be downloaded, something is missing, Continue starts
@@ -141,7 +141,7 @@ each row.
   notice on the Downloads screen): without ffmpeg the step says that downloading is off, while
   yt-dlp is only the better way ([06](06-downloads.md)).
 - The package command is for what is missing: it changes nothing where a copy is there. Without
-  a player, Linux gets the Flatpak command for mpv where the system's mpv is too old, where the
+  a player, the page gives the Flatpak command for mpv where the system's mpv is too old, where the
   Flatpak is asked for and not there, and on a system whose root is read-only. Where it is asked
   for, the player row also has the switch "Use the Flatpak of mpv".
 
@@ -442,7 +442,7 @@ bar at the bottom of the shell is the whole interface, and it has four states:
 | State | When | Controls |
 |---|---|---|
 | Starting | Session is Resolving or Loading | The step in words ("Finding the episode…", "Loading the stream…", "Starting mpv…") and Cancel |
-| Playing (mpv, IINA) | Session has the `control` capability | Title (opens the show page), previous, play/pause, next, seek bar with segment marks, time, `⋯` More, `⤢` Bring player to front (not built yet: no command raises the player's window), `■` Stop |
+| Playing (mpv) | Session has the `control` capability | Title (opens the show page), previous, play/pause, next, seek bar with segment marks, time, `⋯` More, `⤢` Bring player to front (not built yet: no command raises the player's window), `■` Stop |
 | Launched (VLC, Syncplay, custom) | Launch-only back end | Title, "Playing in <player>", Stop, which closes the player |
 | Error | The session failed | The mapped message and its actions; dismiss returns the bar to hidden. This is the one surface for playback errors of external sessions |
 
@@ -813,7 +813,7 @@ Navigation rules and the full mapping: [14](14-i18n-and-accessibility.md#spatial
 - **Close with downloads to go**, that is while a job runs, or waits (for a retry too) in a
   queue that is not paused, follows `downloads.on_close`
   ([06](06-downloads.md#closing-the-window-with-downloads-running)). A controlled player is
-  mpv or IINA under Moonreel's control.
+  mpv under Moonreel's control.
 
   | `downloads.on_close` | No controlled player | With a controlled player |
   |---|---|---|
@@ -831,7 +831,7 @@ Navigation rules and the full mapping: [14](14-i18n-and-accessibility.md#spatial
 
   | Player | Closing the window | Quit (`Ctrl+Q`, tray Quit) |
   |---|---|---|
-  | mpv or IINA under Moonreel's control | The window hides and Moonreel keeps running without a window, so position saving, skipping and auto-next keep working. It quits by itself when the session ends. Starting Moonreel again shows the window | Position is saved, the player is told to quit, Moonreel exits |
+  | mpv under Moonreel's control | The window hides and Moonreel keeps running without a window, so position saving, skipping and auto-next keep working. It quits by itself when the session ends. Starting Moonreel again shows the window | Position is saved, the player is told to quit, Moonreel exits |
   | VLC, Syncplay, custom command | Moonreel exits; the player keeps running, because Moonreel has nothing more to do with it. The elapsed-time rule for "watched" is applied with the time so far | Same |
   | In-window player | Playback stops, position is saved, Moonreel exits | Same |
 - **Window state** (size, position, maximised) is restored. A window restored off-screen
@@ -843,8 +843,7 @@ Navigation rules and the full mapping: [14](14-i18n-and-accessibility.md#spatial
 - **OS notifications:** download batch finished or stopped
   ([06](06-downloads.md#batches)); new episode (if enabled). Clicking one shows the window on
   the related screen, as long as Moonreel runs. So do the tray icon and its "Open Moonreel",
-  on Downloads. Wayland may mark a window that was minimised or covered instead of raising it;
-  on Windows a click counts only while the toast is on screen.
+  on Downloads. Wayland may mark a window that was minimised or covered instead of raising it.
 
 ## Flows
 

@@ -466,9 +466,8 @@ treated as a remote change.
 4. On success: tokens go to the keychain, the account row is written, and the first sync
    starts.
 
-Deep links are registered by the installer (Windows registry, macOS `Info.plist`, Linux
-`.desktop` file with `x-scheme-handler/moonreel`). AppImage and portable builds register
-at first run. Where registration fails, the paste-token fallback (AniList) or own-ID
+Deep links are registered by the package (a `.desktop` file with
+`x-scheme-handler/moonreel`). The AppImage registers at first run. Where registration fails, the paste-token fallback (AniList) or own-ID
 instructions apply; MAL has no paste fallback, so its settings page shows the manual
 step of copying the `code` parameter from the browser's address bar into a field.
 
