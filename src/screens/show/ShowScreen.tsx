@@ -51,6 +51,7 @@ import { nextUp } from '../../features/show/nextUp';
 import { catalogQuery, episodesKey, showKey } from '../../features/show/show';
 import { useShowStore } from '../../features/show/store';
 import { useDownloadDialog, type Ask } from '../../features/downloads/dialogStore';
+import { episodesHere, useEpisodeMarks } from '../../features/downloads/marks';
 import { useShowActions } from '../../features/show/useShowActions';
 import { timeAgo } from '../../features/time';
 import { EpisodesSection } from './EpisodesSection';
@@ -190,6 +191,13 @@ function Show({ show }: { show: WantedShow }) {
   // The host answers with an error where there is no list. After a search of its own, a shifted
   // result is a show that the source does not have.
   const code = failed ? toIpcError(failed).code : undefined;
+  const marks = useEpisodeMarks(catalog.data?.anilist_id ?? undefined, mode);
+  // Where the list cannot be loaded, what is on this computer can still be played. That the
+  // source has no episode, or not the show, is an answer and is said as such.
+  const unloaded = code !== undefined && code !== 'engine.no_episodes' && code !== 'engine.result_shifted';
+  const here = unloaded && !episodes.data ? episodesHere(marks) : [];
+  const listed = here.length ? here : episodes.data;
+  const retry = () => (notRefreshed ? refresh.mutate(mode) : void episodes.refetch());
   const dubless = code === 'engine.no_episodes' && scope === 'all' && mode === 'dub';
   // AniList says when, and the source has nothing yet: no episode of it, or not the show.
   const unaired =
@@ -210,7 +218,7 @@ function Show({ show }: { show: WantedShow }) {
     );
   }
 
-  const instead = unaired ? (
+  const instead = here.length ? null : unaired ? (
     <p className="text-text-secondary">{startsOn(info)}</p>
   ) : code === 'engine.result_shifted' ? (
     <EmptyState
@@ -229,7 +237,7 @@ function Show({ show }: { show: WantedShow }) {
         error={failed}
         busy={refresh.isPending || episodes.isFetching}
         // What failed is what is done again, a refresh past the cache too.
-        onAction={() => (notRefreshed ? refresh.mutate(mode) : void episodes.refetch())}
+        onAction={retry}
       />
     </div>
   ) : !episodes.data ? (
@@ -305,7 +313,7 @@ function Show({ show }: { show: WantedShow }) {
           )}
           {updated != null && <p className="text-text-muted">{t('last_updated', { when: timeAgo(updated) })}</p>}
           <div className="flex flex-wrap items-center gap-2">
-            <Primary episodes={episodes.data} saved={catalog.data?.episodes ?? []} onPlay={start} />
+            <Primary episodes={listed} saved={catalog.data?.episodes ?? []} onPlay={start} />
             <WatchlistButton
               ref={watchlist}
               onScore={() => setScoring(({ openings }) => ({ open: true, openings: openings + 1 }))}
@@ -375,8 +383,19 @@ function Show({ show }: { show: WantedShow }) {
             onClick={refreshList}
           />
         }
-        episodes={episodes.data}
+        episodes={listed}
         instead={instead}
+        notice={
+          here.length > 0 && (
+            <div {...holdingRetry} className="flex flex-wrap items-center gap-2">
+              <p className="text-text-secondary">{t('only_downloaded')}</p>
+              <Button loading={refresh.isPending || episodes.isFetching} onClick={retry}>
+                {t('common:retry')}
+              </Button>
+            </div>
+          )
+        }
+        marks={marks}
         saved={catalog.data?.episodes ?? []}
         // What is left over from an earlier visit may be out of date.
         settled={catalog.isFetchedAfterMount}

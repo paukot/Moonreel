@@ -473,7 +473,9 @@ export function Gallery() {
           <EpisodeRow number={data.number} title={data.episodeTitle} />
           <EpisodeRow number={data.number} title={data.episodeTitle} watched />
           <EpisodeRow number={data.number} title={data.episodeTitle} facts={data.episodeFacts} progress={0.5} />
+          <EpisodeRow number={data.number} title={data.episodeTitle} download="queued" />
           <EpisodeRow number={data.number} title={data.episodeTitle} download="downloading" />
+          <EpisodeRow number={data.number} title={data.episodeTitle} download="incomplete" />
           <EpisodeRow number={data.number} title={data.episodeTitle} watched download="downloaded" />
           <EpisodeRow number={data.number} />
           <EpisodeRow

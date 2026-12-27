@@ -20,6 +20,7 @@ import { unwatchedBelow } from '../../features/show/marks';
 import { nextUp } from '../../features/show/nextUp';
 import { useShowStore } from '../../features/show/store';
 import type { Ask } from '../../features/downloads/dialogStore';
+import type { Marks } from '../../features/downloads/marks';
 import { clockTime } from '../../features/time';
 
 /** `controller:h-14` and the bar below a watched-in-part row make it taller; rows are measured. */
@@ -43,6 +44,8 @@ export function EpisodesSection({
   refresh,
   episodes,
   instead,
+  notice,
+  marks,
   saved,
   settled,
   progress,
@@ -61,6 +64,9 @@ export function EpisodesSection({
   episodes: EpisodeNumber[] | undefined;
   /** What stands where the list would be, while there is none. */
   instead: ReactNode;
+  /** What is said above the list. */
+  notice?: ReactNode;
+  marks: Marks;
   saved: readonly CatalogEpisode[];
   /** Whether `saved` is this visit's own answer or it has failed, so that what follows from it can be decided. */
   settled: boolean;
@@ -126,11 +132,14 @@ export function EpisodesSection({
         </div>
       )}
 
+      {notice}
+
       {instead ||
         (listed && (
           <List
             show={show}
             episodes={listed}
+            marks={marks}
             saved={saved}
             settled={settled}
             chosen={chosen}
@@ -268,6 +277,7 @@ function Question({ text, onAccept, onDismiss }: { text: string; onAccept: () =>
 function List({
   show,
   episodes,
+  marks,
   saved,
   settled,
   chosen,
@@ -278,6 +288,7 @@ function List({
 }: Actions & {
   show: string;
   episodes: EpisodeNumber[];
+  marks: Marks;
   saved: readonly CatalogEpisode[];
   settled: boolean;
   chosen: ReadonlySet<EpisodeNumber> | null;
@@ -299,6 +310,7 @@ function List({
 
   const row = (episode: EpisodeNumber) => {
     const kept = rows.get(episode);
+    const mark = marks[episode];
     // In progress is where playing it would go on; a watched one is just watched.
     const stopped = kept && !kept.watched && kept.resume_at !== null && kept.duration ? kept : undefined;
     // The same items for the button beside the row and for a right click or Shift+F10 on it.
@@ -326,6 +338,10 @@ function List({
         </MenuItem>
         <MenuItem
           icon={<Download />}
+          disabled={mark !== undefined}
+          note={
+            mark && t(mark === 'queued' || mark === 'downloading' ? 'row.already_queued' : 'row.already_downloaded')
+          }
           onClick={() =>
             onDownload({
               choice: 'episode',
@@ -344,6 +360,7 @@ function List({
       <EpisodeRow
         number={episode}
         watched={kept?.watched}
+        download={mark}
         progress={stopped && stopped.position / stopped.duration!}
         facts={
           stopped && t('stopped_at', { position: clockTime(stopped.position), duration: clockTime(stopped.duration!) })

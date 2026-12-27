@@ -261,8 +261,12 @@ Finish sets `setup.completed` and goes to Home.
 
 - Numbers come from the engine for the selected mode; there are no episode titles or
   thumbnails (ani-cli provides none, and Moonreel does not add another source for them).
-- Row marks: ✓ watched, ◐ in progress with position, ↓ downloaded, a spinner while that
-  episode is downloading.
+- Row marks: ✓ watched, ◐ in progress with position, ↓ downloaded (with "Possibly
+  incomplete" where the file was kept although too short), a spinner while that episode is
+  downloading, a clock while it waits in the queue. They are of the version the switch shows.
+- Where the list cannot be loaded and episodes of the show are downloaded, those are listed,
+  with "The list from the source could not be loaded. These are the downloaded episodes."
+  and [Retry].
 - Click, Enter or A plays the episode. A row shows that it can be clicked only under the
   pointer or with focus; whether it needs a cue at rest is not settled. Row menu: Play, Play from the beginning,
   Download, Mark watched / unwatched, Mark all up to here as watched, and "Play with…" as above.
