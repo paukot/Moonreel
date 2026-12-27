@@ -524,8 +524,13 @@ project of the ffmpeg builds deletes each one after two weeks, except the last o
 the builder refuses
 
 - a build of a month that is not over, as nobody knows yet whether it is the last. For a security
-  fix `--short-lived` lets it pass and prints until when the address holds. The pin has to be
-  renewed before that, with the last build of the month. Once the month is over, the option no
-  longer helps;
+  fix `--short-lived` lets it pass for its two weeks and prints when it is deleted. Before that
+  day a list with another build has to be published: a newer one of the same month, again with
+  the option, or the last one once the month is over;
 - a build of a month that is over, unless it is from the last three days of that month. Whether
   a later one followed within them cannot be seen from the address: the maintainer looks.
+
+A short-lived pin whose two weeks or whose month is over is refused by `--build`, with the option
+too. `--check --short-lived`, which CI runs, only warns of it: a date must not turn a change red
+that has nothing to do with it. The rule protects where a list is made, as with a withdrawal
+that leaves no current pack.

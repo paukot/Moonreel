@@ -255,41 +255,48 @@ const FFMPEG_BUILD =
 
 const DAY_MS = 24 * 60 * 60_000;
 
+/** When that project deletes a build, unless it is the last one of its month. */
+function endOf(url) {
+  const [, year, month, day] = FFMPEG_BUILD.exec(url).map(Number);
+  return Date.UTC(year, month - 1, day) + 14 * DAY_MS;
+}
+
 /**
  * What becomes of a build: that project deletes its daily builds after two weeks and keeps the last
  * one of each month. Which one that is cannot be seen before the month is over, and afterwards
- * not from the address alone.
+ * not from the address alone. `over`: it is deleted, or the last one of its month is there to
+ * take its place.
  */
 function fateOf(url, now) {
   const [, year, month, day] = (FFMPEG_BUILD.exec(url) ?? []).map(Number);
   if (!year) return 'unknown';
-  if (now < Date.UTC(year, month, 1)) return 'open';
+  if (now < Date.UTC(year, month, 1)) return now < endOf(url) ? 'open' : 'over';
   const daysOfMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  return day > daysOfMonth - 3 ? 'kept' : 'deleted';
+  return day > daysOfMonth - 3 ? 'kept' : 'over';
 }
 
-/** The builds in the list that hold for two weeks only, with the last day of each. */
+/** The builds in the list that are not kept, and the day on which each is deleted. */
 export function shortLivedBuilds({ tools }, now) {
   return (tools.ffmpeg ?? []).flatMap(({ os, arch, urls }) =>
     urls
-      .filter((url) => fateOf(url, now) === 'open')
-      .map((url) => {
-        const [, year, month, day] = FFMPEG_BUILD.exec(url).map(Number);
-        const until = new Date(Date.UTC(year, month - 1, day) + 14 * DAY_MS).toISOString().slice(0, 10);
-        return { at: `tools.ffmpeg[${os} ${arch}]`, until };
-      }),
+      .filter((url) => ['open', 'over'].includes(fateOf(url, now)))
+      .map((url) => ({
+        at: `tools.ffmpeg[${os} ${arch}]`,
+        until: new Date(endOf(url)).toISOString().slice(0, 10),
+        isOver: fateOf(url, now) === 'over',
+      })),
   );
 }
 
-function addressProblems(key, urls, { now, shortLived }) {
+function addressProblems(key, urls, { now, shortLived, withOver }) {
   const fates = key === 'ffmpeg' ? urls.map((url) => fateOf(url, now)) : [];
   const names = urls.map((url) => new URL(url).pathname);
   return [
     ...(urls.some((url) => /nonfree/i.test(url)) ? ['a nonfree build may not be passed on'] : []),
     // The file behind it changes, and every installation would fail its checksum.
     ...(names.some((path) => /(^|[/_-])latest([/_.-]|$)/i.test(path)) ? ['"latest" is another file every time'] : []),
-    ...(fates.some((fate) => fate === 'unknown' || fate === 'deleted')
-      ? ['only the last build of a month at FFmpeg-Builds/FFmpeg-Builds is kept']
+    ...(fates.includes('unknown') || (fates.includes('over') && !withOver)
+      ? ['only the last build of a month at FFmpeg-Builds/FFmpeg-Builds is kept, any other for two weeks']
       : []),
     ...(fates.includes('open') && !shortLived
       ? ['the month of this build is not over, so it may be deleted after two weeks (--short-lived)']
@@ -364,7 +371,10 @@ function repositoryProblems(packs, root) {
 }
 
 /** What is wrong with the source of the list. Empty: nothing that can be seen offline. */
-export function sourceProblems(value, { bundled, root, now, withoutCurrent = false, shortLived = false }) {
+export function sourceProblems(
+  value,
+  { bundled, root, now, withoutCurrent = false, shortLived = false, withOver = false },
+) {
   const shape = source(value, 'source');
   if (shape.length > 0) return shape;
 
@@ -385,7 +395,7 @@ export function sourceProblems(value, { bundled, root, now, withoutCurrent = fal
       (versions) => `packs: none is current for the app ${versions} (--without-current)`,
     ),
     ...overlapping,
-    ...toolProblems(tools, { now, shortLived }),
+    ...toolProblems(tools, { now, shortLived, withOver }),
     ...bundledProblems(packs, bundled),
   ];
   return problems.length > 0 ? problems : repositoryProblems(packs, root);

@@ -52,6 +52,10 @@ const ffmpeg = (day = '2026-11-30') =>
     urls: [`https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-${day}-12-45/ffmpeg.tar.xz`],
     bin: [{ name: 'ffmpeg', path: 'top/bin/tool' }],
   });
+const withFfmpeg = (day) => {
+  const bin = ['ffmpeg', 'ffprobe'].map((name) => ({ name, path: 'top/bin/tool' }));
+  return source({ tools: { ffmpeg: [{ ...ffmpeg(day), bin }] } });
+};
 const message = (change = {}) => ({
   id: 'outage',
   level: 'info',
@@ -240,20 +244,29 @@ describe('--check', () => {
     ['2027-01-31', Date.parse('2027-02-01T00:00:00Z'), false, ''],
     ['2027-01-09', NOW, false, '--short-lived'],
     ['2027-01-09', NOW, true, ''],
+    ['2027-01-09', Date.parse('2027-01-22T23:59:59Z'), true, ''],
+    ['2027-01-09', Date.parse('2027-01-23T00:00:00Z'), true, 'last build of a month'],
+    ['2027-01-25', Date.parse('2027-02-01T00:00:00Z'), true, 'last build of a month'],
     ['2026-12-28', NOW, true, 'last build of a month'],
   ])('takes a build of %s only if it lasts, or when told', (day, now, shortLived, problem) => {
-    const entry = ffmpeg(day);
-    const programs = ['ffmpeg', 'ffprobe'].map((name) => ({ name, path: 'top/bin/tool' }));
-    const problems = problemsOf(source({ tools: { ffmpeg: [{ ...entry, bin: programs }] } }), { now, shortLived });
+    const problems = problemsOf(withFfmpeg(day), { now, shortLived });
     if (problem) expect(problems).toContain(problem);
     else expect(problems).toBe('');
   });
 
   it('says how long the address of a build holds', () => {
-    const tools = { ffmpeg: [ffmpeg('2027-01-09'), ffmpeg('2026-12-31')] };
+    const tools = { ffmpeg: [ffmpeg('2027-01-09'), ffmpeg('2026-12-31'), ffmpeg('2026-12-20')] };
+    const at = 'tools.ffmpeg[linux x86_64]';
     expect(shortLivedBuilds(source({ tools }), NOW)).toEqual([
-      { at: 'tools.ffmpeg[linux x86_64]', until: '2027-01-23' },
+      { at, until: '2027-01-23', isOver: false },
+      { at, until: '2027-01-03', isOver: true },
     ]);
+  });
+
+  it('lets a build whose time is over pass in CI, and never when a list is built', () => {
+    const late = { now: Date.parse('2027-01-30T00:00:00Z'), shortLived: true };
+    expect(problemsOf(withFfmpeg('2027-01-05'), { ...late, withOver: true })).toBe('');
+    expect(() => built({ ...late, first: true })).toThrow('last build of a month');
   });
 
   it('names every problem at once', () => {

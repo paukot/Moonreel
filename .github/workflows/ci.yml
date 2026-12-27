@@ -48,7 +48,8 @@ jobs:
             shellcheck -s sh "$file"
           done
       # A withdrawal may leave no current pack, and a security fix may need a build that is soon
-      # deleted. `--build` asks the maintainer about both.
+      # deleted. `--build` asks the maintainer about both. A build whose time is over only gives a
+      # warning here, as a date must not fail a change that has nothing to do with it.
       - run: npm run engine:manifest -- --check --without-current --short-lived
       - run: npm run lint
       - run: npm run typecheck

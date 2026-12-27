@@ -312,7 +312,7 @@ Public GitHub Actions, on every push to `dev` or `main` and on pull requests:
 
 | Job | Runs on | Contains |
 |---|---|---|
-| `lint` | Linux | fmt, clippy, lint, typecheck, format check, i18n check, DESIGN.md lint, `design:check` and `design:contrast`, skills check, ShellCheck, `engine/manifest/build.mjs --check --without-current --short-lived`. Clippy runs once more on the app without `managed-downloads` |
+| `lint` | Linux | fmt, clippy, lint, typecheck, format check, i18n check, DESIGN.md lint, `design:check` and `design:contrast`, skills check, ShellCheck, `engine/manifest/build.mjs --check --without-current --short-lived` (an ffmpeg pin whose time is over gives a warning on the run, no failure: `--build` refuses it). Clippy runs once more on the app without `managed-downloads` |
 | `generated` | Linux | `npm run gen:types` and `npm run gen:commands`, then fail if a committed file differs ([19](19-stack.md#typed-ipc)) |
 | `supply-chain` | Linux | `cargo deny check`, `npm run licenses:check`, `npm audit --omit=dev` ([19](19-stack.md#dependencies-and-the-supply-chain)) |
 | `rust` | Linux, Windows, macOS | `cargo nextest run --workspace --all-features --locked` including the shell-fixture runs; `cargo nextest run -p moonreel-desktop --locked` without features |

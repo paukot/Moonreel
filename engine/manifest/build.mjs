@@ -50,11 +50,14 @@ const refuse = (problems) => {
   if (problems.length > 0) throw new Error(problems.join('\n'));
 };
 
-/** Reads the source of the list and refuses it with everything that is wrong. */
-export function check(root, { now = Date.now(), withoutCurrent, shortLived } = {}) {
+/**
+ * Reads the source of the list and refuses it with everything that is wrong. `withOver` is for
+ * CI: a build whose time is over is no reason to refuse a change that has nothing to do with it.
+ */
+export function check(root, { now = Date.now(), withoutCurrent, shortLived, withOver } = {}) {
   const source = readJson(root, SOURCE);
   const bundled = readJson(root, `${FOLDER}/bundled.json`);
-  refuse(sourceProblems(source, { bundled, root, now, withoutCurrent, shortLived }));
+  refuse(sourceProblems(source, { bundled, root, now, withoutCurrent, shortLived, withOver }));
   return source;
 }
 
@@ -256,10 +259,15 @@ export function joinSigned(root, { spare = false } = {}) {
 }
 
 function warnOfShortLived(source) {
-  for (const { at, until } of shortLivedBuilds(source, Date.now())) {
+  // Shown on the run itself: nobody reads the log of a job that passes.
+  const mark = process.env.GITHUB_ACTIONS ? `::warning file=${SOURCE}::` : 'WARNING: ';
+  for (const { at, until, isOver } of shortLivedBuilds(source, Date.now())) {
     console.warn(
-      `${at}: the address holds until about ${until}. Before that, pin the last build of the month ` +
-        'and publish a new list, or nobody can install it any more',
+      isOver
+        ? `${mark}${at}: this build is deleted about ${until}, and --build refuses it. Pin the last build of a ` +
+            'month that is over, or for a security fix a newer one of this month, and publish a list'
+        : `${mark}${at}: this build is deleted about ${until}. Before that, publish a list with a newer build of the ` +
+            'same month (again with --short-lived), or with the last one once the month is over',
     );
   }
 }
@@ -292,7 +300,7 @@ async function main(root) {
   }
   const allowed = { withoutCurrent: values['without-current'], shortLived: values['short-lived'] };
   if (values.check) {
-    const source = check(root, allowed);
+    const source = check(root, { ...allowed, withOver: allowed.shortLived });
     warnOfShortLived(source);
     console.log(`${SOURCE} agrees with bundled.json and the bridges`);
     if (values.online) console.log(`${await checkOnline(source)} addresses give the files of the list`);
