@@ -187,6 +187,9 @@ distribution; the build package is `libayatana-appindicator3-dev`).
   download page and README show the two clicks ("More info" → "Run anyway") and publish
   SHA-256 sums for every file.
 - No MSI is produced.
+- **Check:** a downloaded file whose whole path is longer than 260 characters. The parts of a name
+  are kept to 120 bytes ([06](06-downloads.md#naming)), but not the folder in front of them, and
+  whether the download tools and players open a longer path is not tried.
 - All subprocesses start without a console window ([03](03-architecture.md#process-and-threading-model)).
 
 ### macOS
