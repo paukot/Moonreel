@@ -59,7 +59,6 @@ fn an_image_counts_only_for_the_program_inside_it() {
     ];
     for (name, image, image_folder, program, expected) in cases {
         let installation = Installation {
-            os: "linux",
             program,
             image: image.map(OsStr::new),
             image_folder: image_folder.map(Path::as_os_str),
@@ -69,51 +68,4 @@ fn an_image_counts_only_for_the_program_inside_it() {
         let own = (expected == InstallKind::Appimage).then_some(Path::new(IMAGE));
         assert_eq!(installation.own_image(), own, "{name}");
     }
-}
-
-#[test]
-fn what_lies_beside_the_program_tells_the_kinds_of_windows() {
-    let cases: [(&[&str], InstallKind); 4] = [
-        (&[], InstallKind::System),
-        (&["uninstall.exe"], InstallKind::Nsis),
-        (&["moonreel.portable"], InstallKind::Portable),
-        // Copied out of an installation: the mark is what somebody put there on purpose.
-        (
-            &["moonreel.portable", "uninstall.exe"],
-            InstallKind::Portable,
-        ),
-    ];
-    for (files, expected) in cases {
-        let folder = tempfile::tempdir().unwrap();
-        for file in files {
-            fs::write(folder.path().join(file), "").unwrap();
-        }
-        let program = folder.path().join("moonreel.exe");
-        assert_eq!(of("windows", &program), expected, "{files:?}");
-        assert_eq!(of("linux", &program), InstallKind::System, "{files:?}");
-    }
-}
-
-#[test]
-fn a_program_in_a_bundle_came_from_the_disk_image() {
-    for (program, expected) in [
-        (
-            "/Applications/Moonreel.app/Contents/MacOS/moonreel",
-            InstallKind::Dmg,
-        ),
-        ("/opt/homebrew/bin/moonreel", InstallKind::System),
-        ("/src/MacOS/moonreel", InstallKind::System),
-        ("/src/Moonreel/Contents/MacOS/moonreel", InstallKind::System),
-    ] {
-        assert_eq!(of("macos", Path::new(program)), expected, "{program}");
-    }
-}
-
-fn of(os: &str, program: &Path) -> InstallKind {
-    InstallKind::of(&Installation {
-        os,
-        program,
-        image: None,
-        image_folder: None,
-    })
 }

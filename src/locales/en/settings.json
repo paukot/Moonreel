@@ -458,9 +458,6 @@
     },
     "kind": {
       "appimage": "AppImage",
-      "nsis": "Installed with the Windows installer",
-      "portable": "Portable copy",
-      "dmg": "Installed from a disk image",
       "system": "Installed from a system package or built from source"
     },
     "licence": {
@@ -479,7 +476,6 @@
       "check": "Check now",
       "skipped": "You skipped this version.",
       "system": "Update it the way you installed it.",
-      "portable": "Download the new version and replace the files in this folder.",
       "auto": "Check for new versions automatically",
       "channel": {
         "label": "Versions to look for",
