@@ -1856,7 +1856,15 @@ async fn the_sub_is_downloaded_for_a_dub_only_when_the_user_says_so() {
     stage.command(2, DownloadCommand::Cancel).await;
     stage.next_run().await.end(Outcome::Stopped);
 
+    changes(&mut stage);
     stage.command(1, DownloadCommand::UseSub).await;
+    advance(Duration::from_secs(1)).await;
+    stage.settle().await;
+    let told = changes(&mut stage);
+    let is_told = told.iter().any(|event| {
+        matches!(event, DownloadEvent::Changed(job) if job.id == 1 && job.patch.mode == Mode::Sub)
+    });
+    assert!(is_told, "{told:?}");
     let run = stage.next_run().await;
     assert_eq!((run.order.id, run.order.mode), (1, Mode::Sub));
 }

@@ -130,7 +130,6 @@ pub enum DownloadCommand {
 pub struct DownloadJob {
     pub id: i64,
     pub episode: EpisodeNumber,
-    pub mode: Mode,
     pub quality: QualityPref,
     pub subtitles: SubtitleHandling,
     #[serde(flatten)]
@@ -146,6 +145,8 @@ pub struct DownloadStatus {
     pub anilist_id: AnilistId,
     /// Of the show, in the language that was set when the job was added.
     pub title: String,
+    /// Changes when the sub is taken for a dub that failed.
+    pub mode: Mode,
     pub state: DownloadState,
     /// Known once it downloads. A job of ffmpeg starts over after a pause.
     pub tool: Option<DownloadTool>,
@@ -224,12 +225,12 @@ pub(crate) fn describe(
     DownloadJob {
         id: row.id,
         episode: row.episode.clone(),
-        mode: row.mode,
         quality: row.quality,
         subtitles: row.subtitles,
         status: DownloadStatus {
             anilist_id: row.anilist_id,
             title: row.title.clone(),
+            mode: row.mode,
             state: row.state,
             tool: row.tool,
             progress: if row.downloaded {

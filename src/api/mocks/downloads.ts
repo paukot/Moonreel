@@ -171,7 +171,7 @@ export function downloadsMock() {
   const change = (next: DownloadJob[]) => {
     const news = next.filter((job) => jobs.some((old) => old.id === job.id && old !== job));
     jobs = next;
-    for (const { id, episode: _1, mode: _2, quality: _3, subtitles: _4, ...patch } of news) {
+    for (const { id, episode: _1, quality: _2, subtitles: _3, ...patch } of news) {
       void emit('moonreel://downloads/changed', { id, patch });
     }
     const changed = list();
