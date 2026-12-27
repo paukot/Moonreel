@@ -70,8 +70,17 @@ The shell hides entirely on `/setup` and on `/watch` (fullscreen or not).
 
 ## First-run setup
 
-Shown when `setup.completed` is false. Four steps, one screen each, with Back and
-Continue. Nothing is downloaded without a click.
+Shown when `setup.completed` is false: every address of the app leads to `/setup`, and once
+it is finished `/setup` leads to Home. Where the stored data cannot be read, or cannot be
+changed, there is no setup, because nothing could record it. Four steps, one screen each, with
+no rail, top bar or banners. A step is no address of its own. Back, which is also `Escape`,
+`Alt+Left` and the mouse's back button, goes to the step before; no other shortcut leads out
+of the setup ([14](14-i18n-and-accessibility.md#keyboard-shortcuts)). Nothing is downloaded
+without a click, and the source is not asked before the notice was accepted and a button was
+pressed. Before the notice is accepted Moonreel itself contacts nobody: the check of the
+signed list and the questions to AniList about shows that are not described wait for it. A
+queue of downloads left from an earlier run waits until the setup is finished. Someone who
+used the app before there was a setup is treated the same.
 
 **1. Welcome**
 
@@ -79,58 +88,76 @@ Continue. Nothing is downloaded without a click.
             ☾ Moonreel
 
    Watch, track and download anime.
-   Moonreel is free. It hosts no video; it finds streams with ani-cli,
-   an open-source script, from a third-party site.
+   Moonreel hosts no video. It finds streams with ani-cli, an open-source
+   script, from a third-party site.
 
    Language   [ English            ▾ ]
 
    [x] I understand that the streams come from a third-party site that
-       Moonreel does not control.                     What does this mean?
-
+       Moonreel does not control.
+       What does this mean?
                                               [ Continue ]
 ```
 
-Continue is disabled until the box is ticked. "What does this mean?" opens the text in
+Continue is disabled until the box is ticked, and records the acceptance
+(`setup_accept_notice`). "What does this mean?" opens the text in
 [13](13-legal-and-distribution.md#in-app-notices).
 
-**2. Tools.** Runs `setup_status()` and lists what Moonreel needs on this OS.
+**2. Tools.** Runs `setup_status()` and lists what Moonreel needs on this OS, one card for
+each row.
 
 ```
    What Moonreel needs
 
-   ✓ Shell runtime         Git for Windows 2.47 found
-   ✓ Player                mpv 0.39 found
-   ! Download tools        yt-dlp missing, ffmpeg missing        [ Install (96 MB) ]
-   ○ Site protection help  curl-impersonate, optional            [ Install (11 MB) ]
+   [ Shell                    Ready     sh, sed, grep, curl found      ]
+   [ Video player             Ready     mpv found                      ]
+   [ Download tools           Missing                                  ]
+   [   yt-dlp   Not found     [ Install (42 MB) ] [ Choose a file… ]   ]
+   [   ffmpeg   Not found     [ Install (55 MB) ] [ Choose a file… ]   ]
+   [ Site protection help     Optional  [ Install (11 MB) ]            ]
 
-   Tools are downloaded from their official release pages into Moonreel's own
-   folder. Nothing is installed system-wide.          [ Choose a file instead… ]
+   Next, Moonreel checks that it works: it asks the source for one show.
 
-                                     [ Back ]   [ Install missing ]  [ Continue ]
+   [ Back ]          [ Check again ]  [ Install missing (96 MB) ]  [ Continue ]
 ```
 
-- Rows: required rows show ✓ or !; optional rows show ○. Each missing row offers Install
-  (managed download, [11](11-platforms-and-packaging.md#tools)) or "Choose a file
-  instead…" (OS file dialog, `setup_choose_path`).
-- Linux packages that the system should provide are shown as a copyable command for the
+- The rows and what each offers are those of the Tools page ([Settings](#settings)): a managed
+  download ([11](11-platforms-and-packaging.md#tools)) or "Choose a file…" (OS file dialog,
+  `setup_choose_path`).
+- Linux packages that the system should provide are shown as a command with a [Copy] button, for the
   detected distribution instead of an Install button.
-- Progress per row from `moonreel://setup/progress`: "Downloading 34 of 96 MB",
-  "Unpacking", "Testing". The checksum is taken while the bytes arrive, so checking it is no step of
-  its own.
+- What is said about downloads, about installing by hand and about the check that follows is
+  there only where it is true: something can be downloaded, something is missing, Continue starts
+  a check.
+- Progress per tool from `moonreel://setup/progress`: "Downloading 34 MB of 96 MB",
+  "Unpacking", "Testing". The checksum is taken while the bytes arrive, so checking it is no
+  step of its own.
 - A build without manifest keys offers no Install button: it says that it cannot install tools,
-  and shows the package command and "Choose a file instead…".
-- Continue is allowed when the shell runtime and at least one player are present.
-  Missing download tools only disable downloads (with a notice on the Downloads screen).
+  and shows the package command and "Choose a file…".
+- Continue is allowed when the shell runtime is present and an ordinary play would find a
+  player. Syncplay alone is none, since it plays through mpv or VLC; a custom command that is
+  set as the player counts, and is named. Missing download tools only disable downloads (with a
+  notice on the Downloads screen): without ffmpeg the step says that downloading is off, while
+  yt-dlp is only the better way ([06](06-downloads.md)).
+- The package command is for what is missing: it changes nothing where a copy is there. Without
+  a player, Linux gets the Flatpak command for mpv where the system's mpv is too old, where the
+  Flatpak is asked for and not there, and on a system whose root is read-only. Where it is asked
+  for, the player row also has the switch "Use the Flatpak of mpv".
 
-**3. Check.** Runs the engine self-test ([04](04-engine-ani-cli.md#health)) and shows its
-three steps turning green. On failure: the mapped error, Retry, and "Continue anyway".
+**3. Check.** Runs the engine self-test ([04](04-engine-ani-cli.md#health)), which the step
+says it does and which starts on arrival: the button before it was pressed below the sentence
+that announces it. Its three steps show their result when the test has ended. It can be left
+with "Skip the check" while it runs. On failure: the mapped error of the step that failed,
+"Check again" and "Continue anyway", and a way back to step 2 where a tool is the matter. A
+test that passed is not run again on coming back to the step.
 
-**4. Your library.** Offered only when something applies:
+**4. Your library.** Only where an import of ani-cli's history would add something: "Import
+14 shows from your ani-cli history? The file is …", with what would be skipped, [Skip]
+[Import 14 shows]. A history that cannot be read is said here, with Retry. Connecting a
+tracker is offered here once trackers exist.
 
-- ani-cli history found: "Import 14 shows from your ani-cli history?" [Import] [Skip]
-- "Connect a tracker" with three buttons (AniList, MyAnimeList, Kitsu) and "Later".
-
-Finish sets `setup.completed` and goes to Home.
+The last step's button is Finish: it records that the setup is done (`setup_finish`) and
+leads to Home.
 
 ## Home
 
@@ -475,7 +502,8 @@ Two tabs.
   a banner row with the free space, [Open settings] and [Resume].
 - Cancel asks first only when something has been downloaded that would be lost. [Replace]
   always asks, and says that the file is overwritten for good where there is no trash.
-- Missing download tools: the tab shows the explanation and [Install download tools].
+- Missing download tools: the tab shows the explanation and [Install download tools], which leads
+  to the download tools of the Tools page.
 - Empty: "No downloads. Use the Download button on a show page."
 
 **Library** (`/downloads/library`, F-DL-7)
@@ -568,7 +596,7 @@ setting that needs a restart says so beside it.
 | Trackers | One card per tracker: connect or account, last sync, pending count, Sync now, Sign out; open conflicts |
 | Notifications | Download finished, new episodes, Discord presence |
 | Engine | [Engine page](#engine-page) |
-| Tools | Same rows as setup step 2, with versions, paths, Update and Remove |
+| Tools | The rows of setup step 2, every tool listed with its version, where it is from and its path; Install, Update and Remove for Moonreel's own copies (no Update for one that is not used, as where the system has its own); "Choose a file…" and "Forget the chosen file"; "Check again"; the switch of "Site protection help" ([09](09-settings.md#advanced)) |
 | Privacy | The list of hosts Moonreel contacts and why; clear history |
 | Advanced | Proxy, image cache size, log level, log viewer, open logs folder, export diagnostics, clear image cache, clear metadata cache, reset settings, delete all data |
 | About | Version, "What's new" ([12](12-updates.md#changelog)), check for updates with channel and auto-check ([09](09-settings.md#updates)), licences, source link, the notices from [13](13-legal-and-distribution.md) |
@@ -601,6 +629,7 @@ beside it. "Reset this page" is on the pages with settings. The Library page's a
      Package   5.2.4-miruro-1
      Mode      Full
      Uses      /bin/sh · /usr/bin/curl
+     Site protection help   Not installed   Open Tools
      [ Test now ]
 
   Updates
@@ -744,7 +773,8 @@ Navigation rules and the full mapping: [14](14-i18n-and-accessibility.md#spatial
 |---|---|
 | Offline | Banner "You are offline". Home keeps Continue watching, the watchlist rail and what is cached from AniList; downloaded episodes play; Search explains that it needs a connection. Checked by failure of real requests, not by an OS "online" flag. Each service (the source, AniList) is judged by its own last request: the banner shows when none that has been asked was reached, and a dismissal lasts until one is reached and all are lost again. One service being away shows its own message where it matters. Retry asks AniList once, never the source, and loads what is on screen again when it gets through, except search results and episode lists from the source, which have a Retry of their own. |
 | Engine not working | Engine banner; search and streaming show the mapped error; downloaded episodes still play; library, history and settings work. |
-| No player found | Play buttons open the tools page with the player row highlighted. |
+| No player found | The playback that was asked for fails with its reason and [Open Tools], which leads to the player row. |
+| A tool is the matter | The error of a missing shell or program, of a missing player, and of a blocked request where the protection helper is not there, offers the way to its row of the Tools page. |
 | Data from a newer version | Blocking banner; the app is read-only ([07](07-data-and-storage.md#migrations)). |
 | Long lists | Virtualised; scroll position is restored on Back. |
 | Destructive actions | Always a confirmation naming the thing and what is kept. Delete uses the OS trash where it exists. |

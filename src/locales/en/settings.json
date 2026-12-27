@@ -236,6 +236,9 @@
     "title": "Notifications",
     "download_finished": "Tell me when downloads finish"
   },
+  "tools": {
+    "title": "Tools"
+  },
   "privacy": {
     "title": "Privacy",
     "intro": "No account, no telemetry and no crash reports. Moonreel goes online only as this table says, and each address sees your IP address.",
@@ -247,7 +250,7 @@
     "table": "Where Moonreel goes online",
     "source": {
       "host": "The source site and its video hosts",
-      "when": "Search, episode lists, playing and downloads. Also tests of an engine version: when you start one, take a new version or check for updates, and behind your own use of the source when a new version is waiting",
+      "when": "Search, episode lists, playing, downloads and the check in the first-run setup. Also tests of an engine version: when you start one, take a new version or check for updates, and behind your own use of the source when a new version is waiting",
       "learns": "What you search for, watch and download. A test always asks for the same well-known show"
     },
     "anilist": {

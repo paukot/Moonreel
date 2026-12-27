@@ -249,6 +249,7 @@ it.each([
   [{ reason: 'not_installed' }, 'Install mpv with your system’s software manager.'],
   [{ reason: 'too_old' }, 'The installed mpv is too old.'],
   [{ reason: 'not_started' }, 'The installed mpv did not start.'],
+  [{ reason: 'flatpak_missing' }, 'Moonreel is set to use the Flatpak of mpv, which is not installed.'],
 ])('says what is wrong when no player starts: %j', async (params, words) => {
   await open();
   await failure('player.no_backend', {}, params);

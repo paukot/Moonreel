@@ -9,7 +9,11 @@
     },
     "runtime_missing": { "title": "Shell runtime needed", "body": "Moonreel needs a shell runtime to find streams." },
     "dependency_missing": { "title": "Program missing", "body": "A program the engine needs is missing: {{program}}." },
-    "cloudflare_blocked": { "title": "Request blocked", "body": "The site's protection blocked the request." },
+    "cloudflare_blocked": {
+      "title": "Request blocked",
+      "body": "The site's protection blocked the request.",
+      "action": "Install protection helper"
+    },
     "network": { "title": "No connection", "body": "Could not reach the source. Check your connection." },
     "http_status": {
       "title": "The source answered with an error",
@@ -54,7 +58,12 @@
   },
   "downloads": {
     "generic": { "title": "Download problem", "body": "Something went wrong with the download." },
-    "tool_missing": { "title": "Tool needed", "body": "{{tool}} is needed for downloads." },
+    "tool_missing": {
+      "title": "Tool needed",
+      "body": "{{tool}} is needed for downloads.",
+      "body_too_old": "{{tool}} is too old for downloads; {{needed}} or newer is needed.",
+      "action": "Install download tools"
+    },
     "disk_full": {
       "title": "Not enough space",
       "body": "There is not enough free space. Downloads are paused."

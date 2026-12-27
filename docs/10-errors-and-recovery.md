@@ -59,8 +59,8 @@ are stable; never rename one, add a new one instead.
 | `engine.no_pack` | | The engine is missing. | [Repair] reinstalls the bundled pack |
 | `engine.pack_invalid` | `pack` | The engine files were changed or damaged. | [Repair]; the pack is not run |
 | `engine.pack_revoked` | `pack` | This engine was withdrawn, and there is no other one yet. | Opens the Engine page |
-| `engine.runtime_missing` | | Moonreel needs a shell runtime to find streams. | Opens Tools |
-| `engine.dependency_missing` | `program` | A program the engine needs is missing: {program}. | Opens Tools |
+| `engine.runtime_missing` | | Moonreel needs a shell runtime to find streams. | [Open Tools] |
+| `engine.dependency_missing` | `program` | A program the engine needs is missing: {program}. | [Open Tools] |
 | `engine.cloudflare_blocked` | | The site's protection blocked the request. | [Install protection helper] (curl-impersonate) if absent; otherwise "Try again later" and Retry |
 | `engine.network` | | Could not reach the source. Check your connection. | Retry |
 | `engine.http_status` | `status` | The source answered with an error ({status}). | Retry; counts toward the health banner, except 5xx, 408 and 429 |
@@ -85,7 +85,7 @@ the app itself stopped, such as a search replaced by a newer one.
 
 | Code | Params | Message | Action |
 |---|---|---|---|
-| `player.no_backend` | `reason`, `command`, `family` | No video player was found. | Opens Tools; [Play with…] |
+| `player.no_backend` | `reason`, `command`, `family` | No video player was found. | [Open Tools]; [Play with…] |
 | `player.backend_start_failed` | `backend`, `used` | {backend} did not start. | Automatic fallback; the toast adds "Using {used} instead." |
 | `player.embedded_init_failed` | | The built-in player could not start on this system. Moonreel will use {backend} instead. | [Try again] in Settings → Players |
 | `player.load_failed` | | The stream could not be loaded. | Retry; [Play with…] |
@@ -98,7 +98,7 @@ the app itself stopped, such as a search replaced by a newer one.
 
 | Code | Params | Message | Auto-retry | Action |
 |---|---|---|---|---|
-| `downloads.tool_missing` | `tool`; from `downloads_estimate` also `command` and `family`, where known | {tool} is needed for downloads. | no | [Install download tools] |
+| `downloads.tool_missing` | `tool`; from `downloads_estimate` also `command` and `family` where there is no copy at all and the command is known, or `reason` (`too_old`) and `needed` | {tool} is needed for downloads. With `too_old`: {tool} is too old for downloads; {needed} or newer is needed. | no | [Install download tools] |
 | `downloads.disk_full` | `free`, `needed` (bytes; missing when a tool ran into it) | There is not enough free space. Downloads are paused. | no | [Open settings], [Resume] |
 | `downloads.file_exists` | `path` | A file with this name already exists. | no | [Add to library], [Replace] |
 | `downloads.duplicate` | | Already downloaded or in the queue. | no | None |
@@ -141,12 +141,12 @@ the app itself stopped, such as a search replaced by a newer one.
 
 | Code | Params | Message | Action |
 |---|---|---|---|
-| `setup.download_failed` | `tool` | Could not download {tool}. | Retry; [Choose a file instead…] |
+| `setup.download_failed` | `tool` | Could not download {tool}. | Retry; [Choose a file…] |
 | `setup.checksum_mismatch` | `tool` | The downloaded {tool} did not pass its integrity check and was deleted. | Retry |
 | `setup.extract_failed` | `tool`, `reason` (`disk_full`, `archive` or `write`), with `disk_full` where known `free` and `needed` | Could not unpack {tool}. With `disk_full`: There is not enough free space to unpack {tool}. Free some and try again. | Retry |
 | `setup.not_working` | `tool` | The downloaded {tool} does not run on this system and was deleted. | Shows the command |
 | `setup.list_unavailable` | | Could not get the list of tools that Moonreel can install. | Retry |
-| `setup.no_list` | `tool` | This version of Moonreel cannot install tools itself. Install {tool} on your system, or choose its file. | Shows the command; [Choose a file instead…]. Given by a build without manifest keys |
+| `setup.no_list` | `tool` | This version of Moonreel cannot install tools itself. Install {tool} on your system, or choose its file. | Shows the command; [Choose a file…]. Given by a build without manifest keys |
 | `setup.in_use` | `tool` | Pause the downloads first, then remove {tool}. | None |
 | `setup.remove_failed` | `tool` | Moonreel's copy of {tool} could not be deleted and is still installed. Check that you may change the files in Moonreel's data folder. | Retry |
 | `setup.files_left` | `tool` | Moonreel's copy of {tool} is no longer used, but some of its files could not be deleted. Moonreel tries again at the next start. | None |

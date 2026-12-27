@@ -1,3 +1,125 @@
 {
-  "empty": "First-run setup appears here."
+  "back": "Back",
+  "continue": "Continue",
+  "finish": "Finish",
+  "welcome": {
+    "title": "Moonreel",
+    "lead": "Watch, track and download anime.",
+    "source": "Moonreel hosts no video. It finds streams with ani-cli, an open-source script, from a third-party site.",
+    "accept": "I understand that the streams come from a third-party site that Moonreel does not control.",
+    "what": "What does this mean?"
+  },
+  "notice": {
+    "title": "What this means",
+    "disclaimer": "Moonreel is a graphical front end for ani-cli. It does not host, store or distribute any video. Streams are found by ani-cli on third-party sites that Moonreel's authors do not control and are not affiliated with. Whether using such sites is lawful depends on where you live; you are responsible for how you use this software. Moonreel is not affiliated with ani-cli, AniList, MyAnimeList, Kitsu or any studio or streaming service. It is free software under the GPL-3.0-or-later, provided without warranty.",
+    "downloads": "A download is a copy saved on this computer.",
+    "contacts": "What Moonreel contacts, and when"
+  },
+  "needs": {
+    "title": "What Moonreel needs",
+    "required": "Continue needs a shell and a video player.",
+    "without_downloads": "Without ffmpeg, downloading is off. Everything else works.",
+    "next": "Next, Moonreel checks that it works: it asks the source for one show.",
+    "install_missing": "Install missing ({{size}})"
+  },
+  "check": {
+    "title": "Checking that it works",
+    "what": "Moonreel asks the source for one show: it searches, lists the episodes and finds a video link. This can take up to two and a half minutes.",
+    "running": "Checking…",
+    "works": "It works.",
+    "limited": "Moonreel runs in limited mode.",
+    "skip": "Skip the check",
+    "anyway": "Continue anyway",
+    "to_tools": "Go back to the tools",
+    "helper": "Install protection helper"
+  },
+  "library": {
+    "title": "Your library",
+    "offer_one": "Import {{count}} show from your ani-cli history? The file is {{file}}.",
+    "offer_other": "Import {{count}} shows from your ani-cli history? The file is {{file}}.",
+    "nothing": "There is nothing to import.",
+    "import_one": "Import {{count}} show",
+    "import_other": "Import {{count}} shows",
+    "done_one": "Imported {{count}} show.",
+    "done_other": "Imported {{count}} shows.",
+    "skip": "Skip"
+  },
+  "tools": {
+    "downloads_note": "Downloads of tools come from their official release pages and go into Moonreel's own folder. Nothing is installed system-wide.",
+    "check_again": "Check again",
+    "rows": {
+      "shell": {
+        "name": "Shell",
+        "help": "Runs ani-cli."
+      },
+      "player": {
+        "name": "Video player",
+        "help": "Plays the episodes. mpv or VLC is enough. Syncplay is an extra for watching together, and needs one of them."
+      },
+      "downloads": {
+        "name": "Download tools",
+        "help": "Needed only for downloads."
+      },
+      "protection": {
+        "name": "Site protection help",
+        "help": "Optional. Helps when the site blocks requests."
+      }
+    },
+    "state": {
+      "ready": "Ready",
+      "missing": "Missing",
+      "not_found": "Not found",
+      "too_old": "Too old",
+      "optional": "Optional",
+      "off": "Switched off",
+      "installing": "Installing",
+      "failed": "Failed"
+    },
+    "said": "{{name}}: {{state}}",
+    "found": "{{names}} found",
+    "custom_used": "{{name}} is used.",
+    "version": "Version {{version}}",
+    "origin": {
+      "user": "Chosen by you",
+      "system": "From your system",
+      "flatpak": "From a Flatpak",
+      "managed": "Installed by Moonreel"
+    },
+    "chosen_unused": "The file you chose is not used: {{path}}",
+    "own_unused": "Moonreel's copy, version {{version}}, is not used.",
+    "install": "Install ({{size}})",
+    "install_newer": "Install a newer copy ({{size}})",
+    "update": "Update to {{version}} ({{size}})",
+    "update_available": "Update available",
+    "choose": "Choose a file…",
+    "forget": "Forget the chosen file",
+    "installing": "Installing {{name}}",
+    "phase": {
+      "preparing": "Preparing",
+      "downloading": "Downloading {{received}} of {{total}}",
+      "unpacking": "Unpacking",
+      "testing": "Testing"
+    },
+    "remove": {
+      "open": "Remove",
+      "title": "Remove Moonreel's copy of {{name}}?",
+      "body": "Its folder is deleted. A copy on your system is not touched.",
+      "confirm": "Remove"
+    },
+    "advice": {
+      "shell": "Install the missing programs with your system's software tool.",
+      "software_tool": "Install what is missing with your system's software tool, or choose its file."
+    },
+    "list": {
+      "disabled": "This copy of Moonreel does not download tools.",
+      "untrusted": "This version of Moonreel cannot install tools itself.",
+      "loading": "Loading the list of downloads…",
+      "without": "Install the programs yourself, or choose their files.",
+      "unreachable": "Could not fetch the list of tools. Check your connection."
+    },
+    "use": {
+      "label": "Use it",
+      "help": "Off: Moonreel's copy and a file you chose are not used. A copy of your system stays in use, because ani-cli finds it by itself."
+    }
+  }
 }

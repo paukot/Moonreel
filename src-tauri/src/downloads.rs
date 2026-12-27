@@ -14,7 +14,7 @@ use moonreel_downloads::{
 use moonreel_engine::service::EngineService;
 use moonreel_storage::Database;
 use moonreel_storage::settings::SettingsStore;
-use moonreel_tools::discovery::Discovery;
+use moonreel_tools::discovery::{Discovery, Tool, ToolState};
 use moonreel_tools::distro;
 use moonreel_tools::process::Processes;
 use serde::Serialize;
@@ -52,7 +52,8 @@ pub struct DownloadEstimate {
     #[serde(flatten)]
     #[ts(flatten)]
     room: Estimate,
-    /// `downloads.tool_missing`, with the command that installs it where there is one.
+    /// `downloads.tool_missing`: with the command that installs it where there is none and the
+    /// system has one, or as too old.
     tools_missing: Option<CommandError>,
 }
 
@@ -61,18 +62,29 @@ pub async fn estimate(
     discovery: &Discovery,
     items: &[DownloadItem],
 ) -> DownloadEstimate {
-    let mut tools_missing = missing_tool(discovery).await.map(CommandError::from);
-    if tools_missing.is_some()
-        && let Some(install) = distro::install_command().await
-    {
-        tools_missing = tools_missing.map(|error| {
-            let error = error.with_param("command", install.command);
-            error.with_param("family", install.family)
-        });
-    }
+    let tools_missing = match missing_tool(discovery).await {
+        Some(error) => Some(way_out(error.into(), discovery.find(Tool::Ffmpeg).await).await),
+        None => None,
+    };
     DownloadEstimate {
         room: downloads.estimate(items).await,
         tools_missing,
+    }
+}
+
+/// With what can be done about an ffmpeg in the state it is in.
+async fn way_out(error: CommandError, ffmpeg: ToolState) -> CommandError {
+    // Installing changes nothing where a copy is there already.
+    if let ToolState::TooOld { minimum, .. } = ffmpeg {
+        return error
+            .with_param("reason", "too_old")
+            .with_param("needed", minimum.to_string());
+    }
+    match distro::install_command().await {
+        Some(install) => error
+            .with_param("command", install.command)
+            .with_param("family", install.family),
+        None => error,
     }
 }
 

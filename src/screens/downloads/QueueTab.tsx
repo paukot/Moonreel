@@ -7,7 +7,7 @@ import { Link } from 'react-router';
 import type { CommandError } from '../../api/bindings/CommandError';
 import { errorText } from '../../app/errorText';
 import { focusSearch } from '../../app/search';
-import { InstallCommand } from '../../components/InstallCommand';
+import { OpenTools } from '../../features/setup/OpenTools';
 import { LoadError } from '../../components/LoadError';
 import { useHeldError } from '../../components/useHeldError';
 import { VirtualRows } from '../../components/VirtualRows';
@@ -64,21 +64,13 @@ function Stopped({ error }: { error: CommandError }) {
 
 /** No download can start without the tools. */
 function ToolsMissing() {
-  const { t } = useTranslation(['downloads', 'errors']);
   const missing = useQuery(toolsQuery).data;
-  const [installing, setInstalling] = useState(false);
   if (!missing) return null;
-  const { command, family } = missing.params ?? {};
 
   return (
     <div className="flex flex-col items-start gap-2 rounded-md bg-surface-2 p-4 wrap-anywhere">
       <p>{errorText(missing).body}</p>
-      {command !== undefined && (
-        <Button aria-expanded={installing} onClick={() => setInstalling(!installing)}>
-          {t('action.install')}
-        </Button>
-      )}
-      {installing && command !== undefined && <InstallCommand command={String(command)} family={family} />}
+      <OpenTools error={missing} />
     </div>
   );
 }

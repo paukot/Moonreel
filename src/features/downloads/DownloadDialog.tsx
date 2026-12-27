@@ -16,6 +16,7 @@ import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
 import { useEngineStatus, useSettings } from '../../app/queries';
 import { InstallCommand } from '../../components/InstallCommand';
+import { OpenTools } from '../setup/OpenTools';
 import { LoadError } from '../../components/LoadError';
 import { Waiting } from '../../components/Waiting';
 import { Button } from '../../components/ui/Button';
@@ -196,6 +197,7 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
     const unmatched = failed.code === 'catalog.not_identified';
     body = (
       <LoadError
+        onLeave={close}
         error={failed}
         action={unmatched ? t('show:match_to_anilist') : undefined}
         onAction={() => {
@@ -212,6 +214,7 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
         <p>{scope === 'all' && mode === 'dub' ? t('show:no_dub') : errorText(failed).body}</p>
       ) : (
         <LoadError
+          onLeave={close}
           error={failed}
           busy={catalog.isFetching || episodes.isFetching}
           onAction={() => void (catalog.isError ? catalog.refetch() : episodes.refetch())}
@@ -221,6 +224,7 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
     // Without them nothing can be left out of the count.
     body = (
       <LoadError
+        onLeave={close}
         error={toIpcError(files.error ?? jobs.error)}
         busy={files.isFetching || jobs.isFetching}
         onAction={() => {
@@ -281,6 +285,9 @@ function Asked({ asked }: { asked: Ask & { serial: number } }) {
           {missing.params?.command !== undefined && (
             <InstallCommand command={String(missing.params.command)} family={missing.params.family} />
           )}
+          <div className="empty:hidden">
+            <OpenTools error={missing} onLeave={close} />
+          </div>
         </div>
       )}
       <RadioGroup label={t('dialog.episodes')} stacked options={choices} value={choice} onChange={setChoice} />

@@ -83,6 +83,9 @@ pub struct DownloadJob {
   alone: active jobs go back to `Queued`, and a job that was paused by itself stays `Paused`
   when the queue goes on. Reorder is drag and drop or
   "move to top".
+- The queue of the last run goes on by itself at the start of the app, once the first-run setup
+  is finished ([02](02-screens-and-flows.md#first-run-setup)); where nothing can be stored there
+  is no setup to wait for.
 - **When nothing can be stored** (a full disk, or a database of a newer version, which is
   read-only) the jobs are listed all the same, and none starts: at the first that would, the queue
   pauses with the `storage.*` error as its reason. When the jobs cannot even be read, every
@@ -532,7 +535,7 @@ app stays. Where nothing shows notifications, or they are off, it quits at once.
 
 | Code | Cause | Retried automatically |
 |---|---|---|
-| `downloads.tool_missing` (param `tool`, and from `downloads_estimate` the command that installs it, where known: `command`, `family`) | ffmpeg not found, or neither tool found | no |
+| `downloads.tool_missing` (param `tool`; from `downloads_estimate` also the command that installs it where there is no ffmpeg at all, `command` and `family`, or for one that is too old `reason` and `needed`) | ffmpeg not found, or neither tool found | no |
 | `downloads.disk_full` (params `free`, `needed`, in bytes, where known) | Below the free-space floor, or a write failed with "no space" | no; queue pauses |
 | `downloads.file_exists` (param `path`) | Target path occupied by an unknown file | no |
 | `downloads.duplicate` | Already queued or downloaded | no |

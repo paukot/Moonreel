@@ -240,11 +240,11 @@ The list is made and checked by `engine/manifest/build.mjs` from `engine/manifes
 
 | Trigger | Fetches the list | May install | May ask the source |
 |---|---|---|---|
-| Start, once the window is up | yes | yes | **no** |
+| Start, once the window is up and the [first-run notice](02-screens-and-flows.md#first-run-setup) is accepted | yes | yes | **no** |
 | Every `engine.manifest_interval_h` hours | yes | yes | **no** |
 | The source has answered [something the user started](#the-test-of-a-new-pack) | no | no | one test |
 | The health banner comes up | no | no | no, but the choice between the installed packs is made again |
-| `engine.auto_update` is turned on or off | no | yes | **no** |
+| `engine.auto_update` is turned on or off, or the first-run setup is finished | no | yes | **no** |
 | "Check now", the banner's button, "Install", or a pin taken away | yes, every location | yes | one test |
 
 The timer never reaches the source ([G40](17-decisions.md), [G61](17-decisions.md)): a test needs a value that only the user's own act
@@ -255,6 +255,10 @@ behind each use of the source. Offline, a check on the timer is quiet; one the u
 Installing a pack: download script and bridge to a temporary folder, trying the addresses in
 order, verify both checksums, write `pack.json` ([04](04-engine-ani-cli.md#the-engine-pack)), move the folder into place and check it
 again there. One pack is installed and one is tested in each run.
+
+Until the first-run setup is finished no pack installs by itself, as with `engine.auto_update` off:
+nothing is downloaded there without a click ([02](02-screens-and-flows.md#first-run-setup)). The list
+is still fetched.
 
 With `engine.auto_update` off, a new pack is only offered, and the user installs it. "Install"
 takes the candidate and nothing else (`updates.pack_not_newest`): an older pack is not needed and
@@ -314,7 +318,7 @@ that says nothing does not count.
 | Opening an episode list on the show page or in the download dialog, and its refresh | Asking for the list again after a play whose episode was not there |
 | A play, and going to another episode, also during the countdown | The next episode when the countdown ends, and the list a play asks for to know it |
 | Another quality during a play | Links asked for again after a stream has failed |
-| | Finding out which show a result is, and the self-test |
+| A self-test that the user starts: "Test now", and the check of the first-run setup | Finding out which show a result is |
 
 An answer that only says that the source is down or has had enough (HTTP 5xx, 408, 429) starts no test.
 

@@ -459,6 +459,13 @@ const engineScenes = {
     },
   },
   'engine-testing': { packs: { testing: ['0.0.0-fixture-1'] } },
+  /** A check that the protection of the source turned away. */
+  'engine-blocked': {
+    test: {
+      mode: 'bridge',
+      steps: [{ operation: 'search', duration_ms: 910, error: error('engine.cloudflare_blocked') }],
+    },
+  },
   'engine-one-failure': { status: { last_use: { at: 1_766_780_000, code: 'engine.no_valid_sources' } } },
   'engine-unused': { status: { last_use: null }, packs: { checked_at: null, checked_recently: false } },
   'engine-no-keys': {
@@ -633,6 +640,8 @@ export const scenarios = {
     },
   },
   'no-pictures': { pictures: false },
+  /** An installation that has not been through the first run. */
+  'setup-new': { setup: { record: { completed: false, notice_accepted: false, anicli_import_offered: false } } },
   'history-missing': {
     answers: {
       history_import_anicli: () => ({

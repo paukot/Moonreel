@@ -234,7 +234,8 @@ section at the bottom of the window.
 
 All shortcuts work in keyboard and pointer modes. They are not remappable in 1.0.
 While an input method composes text, the keys belong to it and no shortcut acts.
-`Ctrl` is `Cmd` on macOS.
+`Ctrl` is `Cmd` on macOS. In the first-run setup only `F11`, `Ctrl+Q` and Back act, and Back
+is that of the step ([02](02-screens-and-flows.md#first-run-setup)).
 
 **Everywhere**
 

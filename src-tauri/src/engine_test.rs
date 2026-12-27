@@ -25,6 +25,17 @@ use crate::state::{AppState, Told};
 
 const ID: &str = "5.2.4-e2e-1";
 
+/// A program that answers with `answer`, as one that is asked for its version does.
+#[cfg(unix)]
+pub(crate) fn program(path: PathBuf, answer: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, format!("#!/bin/sh\necho {answer}\n")).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
 fn engine_folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../engine")
 }
@@ -346,7 +357,10 @@ mod e2e {
             let numbers: Vec<_> = list.iter().map(|number| number.0.as_str()).collect();
             assert_eq!(numbers, ["1", "2", "3"]);
         }
+        let used = state.engine().unwrap().source_used();
         let report = serde_json::to_value(block_on(self_test(&state)).unwrap()).unwrap();
+        // It counts as the user's own use of the source.
+        assert!(used.has_changed().unwrap());
         assert_eq!(report["mode"], "bridge");
         let steps = report["steps"].as_array().unwrap();
         assert_eq!(steps.len(), 3);

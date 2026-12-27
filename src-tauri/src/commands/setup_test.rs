@@ -8,24 +8,15 @@ use moonreel_common::error::CommandError;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref};
 use moonreel_downloads::{DownloadCommand, DownloadItem, DownloadTarget};
 use moonreel_engine::EngineStatus;
-use moonreel_storage::settings::SubtitleHandling;
+use moonreel_storage::settings::{Backend, SubtitleHandling};
 use moonreel_tools::managed::ManagedTool;
 use moonreel_tools::setup::{SetupTool, ToolOrigin, ToolPlace, ToolStatus};
 use serde_json::json;
 use tauri::async_runtime::block_on;
 
-use super::{clear_path, remove, use_path};
-use crate::engine::engine_test::Host;
+use super::{SetupRecord, accept_notice, clear_path, finish, record, remove, use_path};
+use crate::engine::engine_test::{Host, program};
 use crate::state::AppState;
-
-fn program(path: PathBuf, answer: &str) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt;
-
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(&path, format!("#!/bin/sh\necho {answer}\n")).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    path
-}
 
 fn status(state: &AppState, id: SetupTool) -> ToolStatus {
     let status = block_on(state.setup().unwrap().status(false));
@@ -103,6 +94,27 @@ fn a_file_is_chosen_only_if_it_does_all_the_tool_is_for() {
     assert!(gone.user_path.is_some());
     block_on(clear_path(&state, SetupTool::YtDlp)).unwrap();
     assert_eq!(status(&state, SetupTool::YtDlp).user_path, None);
+    block_on(state.close());
+}
+
+/// The setup and the Tools page take the row of the player from this: Syncplay plays through
+/// another player, and a play does not fall back to it.
+#[test]
+fn syncplay_is_not_what_a_play_would_use_unless_it_was_picked() {
+    let host = Host::new();
+    let state = host.start_with_services();
+    let syncplay = program(host.path("own/syncplay"), "Syncplay 1.7");
+    choose(&state, SetupTool::Syncplay, &syncplay).unwrap();
+    let used = || {
+        let backends = block_on(state.player().unwrap().backends());
+        backends.iter().find(|one| one.used).map(|one| one.backend)
+    };
+
+    assert_eq!(used(), None);
+    let store = state.settings_store().unwrap();
+    let key = "playback.default_backend";
+    block_on(store.set_from_page(key, &json!("syncplay"))).unwrap();
+    assert_eq!(used(), Some(Backend::Syncplay));
     block_on(state.close());
 }
 
@@ -275,4 +287,27 @@ fn a_tool_comes_from_the_server_of_the_test_and_is_used_until_it_is_removed() {
     let left = std::fs::read_dir(host.path("data/tools/yt-dlp")).unwrap();
     assert_eq!(left.count(), 0);
     block_on(state.close());
+}
+
+#[test]
+fn the_first_run_is_recorded_and_no_reset_forgets_it() {
+    let host = Host::new();
+    let state = host.start_with_services();
+    assert_eq!(record(&state), SetupRecord::default());
+
+    let accepted = block_on(accept_notice(&state)).unwrap();
+    assert!(accepted.notice_accepted && !accepted.completed);
+    let store = state.settings_store().unwrap();
+    let when = store.internal().notice_accepted_at;
+    block_on(accept_notice(&state)).unwrap();
+    assert_eq!(store.internal().notice_accepted_at, when);
+
+    let done = block_on(finish(&state, true)).unwrap();
+    assert!(done.completed && done.anicli_import_offered);
+
+    block_on(store.reset(None)).unwrap();
+    assert_eq!(record(&state), done);
+    // The page's own way of writing settings reaches none of it.
+    let refused = block_on(store.set_from_page("setup.completed", &json!(false)));
+    assert!(refused.is_err());
 }

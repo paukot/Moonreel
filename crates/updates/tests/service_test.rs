@@ -156,6 +156,8 @@ impl World {
             .await
             .unwrap();
         let settings = Arc::new(settings);
+        // The first run is over: before that nothing installs by itself.
+        settings.set("setup.completed", &json!(true)).await.unwrap();
         let engine = Arc::new(FakeEngine {
             database: database.clone(),
             active: Mutex::default(),
@@ -472,6 +474,26 @@ async fn a_pack_whose_test_failed_works_once_it_has_given_a_stream() {
         NEW,
         "it is not left for one that was never tried"
     );
+}
+
+#[tokio::test]
+async fn nothing_is_installed_before_the_setup_is_finished() {
+    let mut world = World::new().await;
+    world.set("setup.completed", json!(false)).await;
+    let entry = world.entry(NEW, "2026-12-01T00:00:00Z");
+    world.publish_list(1, &[entry]);
+
+    world.updates.check(Asked::Timer).await.unwrap();
+
+    assert_eq!(world.active(), BUNDLED);
+    assert_eq!(world.requests(&format!("/{NEW}/ani-cli")).await, 0);
+    assert_eq!(world.told(), [format!("available {NEW}")]);
+
+    world.set("setup.completed", json!(true)).await;
+    world.updates.check(Asked::Timer).await.unwrap();
+
+    assert_eq!(world.requests(&format!("/{NEW}/ani-cli")).await, 1);
+    assert!(world.installed().await.contains(&NEW.to_owned()));
 }
 
 #[tokio::test]

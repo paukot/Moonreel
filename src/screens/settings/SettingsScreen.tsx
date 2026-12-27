@@ -18,6 +18,7 @@ import { PlaybackPage } from './PlaybackPage';
 import { PlayersPage } from './PlayersPage';
 import { PrivacyPage } from './PrivacyPage';
 import { ResetPage } from './ResetPage';
+import { ToolsPage } from './ToolsPage';
 
 /** The pages that have something to show, in the order of docs/02. */
 const PAGES = [
@@ -28,6 +29,8 @@ const PAGES = [
   { page: 'library', label: 'library.title', Content: LibraryPage, resets: 'library' },
   { page: 'notifications', label: 'notifications.title', Content: NotificationsPage, resets: 'notifications' },
   { page: 'engine', label: 'engine:title', Content: EnginePage, resets: 'engine' },
+  // Their switch is reset with the engine's settings.
+  { page: 'tools', label: 'tools.title', Content: ToolsPage, resets: null },
   // Holds no setting of its own.
   { page: 'privacy', label: 'privacy.title', Content: PrivacyPage, resets: null },
 ] as const;

@@ -13,6 +13,7 @@ use tauri::{AppHandle, State};
 use ts_rs::TS;
 
 use crate::background::CloseChoice;
+use crate::commands::setup::{self, SetupRecord};
 use crate::desktop::open_with_the_system;
 use crate::engine::health_banner;
 use crate::error::guarded;
@@ -35,6 +36,7 @@ pub struct Bootstrap {
     banner: Option<HealthBanner>,
     /// What the project has to say to this version of the app.
     messages: Vec<Message>,
+    setup: SetupRecord,
     /// Set when the data cannot be read, or can be read but not changed.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -51,6 +53,7 @@ pub fn bootstrap(state: &AppState) -> Bootstrap {
             .ok()
             .and_then(|engine| health_banner(*engine.banner().borrow())),
         messages: state.messages(),
+        setup: setup::record(state),
         storage_error: state.storage_error(),
     }
 }

@@ -5,6 +5,7 @@ import type { InstallKind } from '../bindings/InstallKind';
 import type { ManagedTool } from '../bindings/ManagedTool';
 import type { NoDownload } from '../bindings/NoDownload';
 import type { QueueSummary } from '../bindings/QueueSummary';
+import type { SetupRecord } from '../bindings/SetupRecord';
 import type { Settings } from '../bindings/Settings';
 import type { SetupProgress } from '../bindings/SetupProgress';
 import type { SetupStatus } from '../bindings/SetupStatus';
@@ -70,8 +71,13 @@ const nameOf = (tool: SetupTool) => NAMES[tool] ?? tool;
 
 const isManaged = (tool: SetupTool): tool is ManagedTool => tool in listFixture;
 
+/** An installation whose first run is long over, which most of the app is about. */
+const DONE: SetupRecord = { completed: true, notice_accepted: true, anicli_import_offered: true };
+
 /** How the tools are when the page comes to them, and what becomes of what the page asks for. */
 export interface SetupScene {
+  /** What the first run has recorded. */
+  record?: SetupRecord;
   kind?: InstallKind;
   /** The copies of the system. */
   system?: SystemCopies;
@@ -84,10 +90,21 @@ export interface SetupScene {
   offline?: CommandError;
   command?: SystemCommand | null;
   image_based?: boolean;
+  takes_flatpak?: boolean;
   /** How every installation ends, if badly. */
   ends?: CommandError;
   /** Installations that run already and never end. */
   installing?: SetupProgress[];
+}
+
+/** As `downloads_estimate` says it: a command only where there is no ffmpeg at all. */
+export function missingDownloadTool({ tools, command }: SetupStatus): CommandError | null {
+  const ffmpeg = tools.find((tool) => tool.id === 'ffmpeg');
+  if (!ffmpeg || ffmpeg.place === 'found') return null;
+  const params: Record<string, string> = { tool: 'ffmpeg' };
+  if (ffmpeg.place === 'too_old') Object.assign(params, { reason: 'too_old', needed: ffmpeg.minimum ?? '' });
+  else if (command) Object.assign(params, command);
+  return { code: 'downloads.tool_missing', params, retryable: false };
 }
 
 /** The tools of the host, which remember what was done as the host does. */
@@ -100,6 +117,7 @@ export function setupMock(
   const system = scene.system ?? systemCopiesFixture;
   let own = scene.own ?? {};
   let list: ToolList = scene.list ?? { state: 'ready' };
+  let record = scene.record ?? DONE;
   const running = new Map((scene.installing ?? []).map((progress) => [progress.tool, progress]));
   const failed = new Map<ManagedTool, CommandError>();
 
@@ -186,62 +204,74 @@ export function setupMock(
   const keyOf = (tool: unknown) => TOOLS.find(({ id }) => id === tool)?.key;
 
   return {
-    setup_status: (): SetupStatus => ({
-      install_kind: scene.kind ?? 'appimage',
-      list,
-      command:
-        scene.command === undefined
-          ? { family: 'arch', command: 'sudo pacman -S --needed mpv yt-dlp ffmpeg' }
-          : scene.command,
-      image_based: scene.image_based ?? false,
-      tools: TOOLS.map(statusOf),
-    }),
-    setup_load_list: () => {
-      if (list.state === 'untrusted') {
-        return Promise.reject({ code: 'updates.manifest_unreachable', retryable: true } satisfies CommandError);
-      }
-      if (scene.offline) {
-        // One that is there already stays.
-        if (list.state !== 'ready') list = { state: 'unavailable', error: scene.offline };
-        return Promise.reject(scene.offline);
-      }
-      list = { state: 'ready' };
-      return null;
-    },
-    setup_install: ({ tool }: Record<string, unknown>) => {
-      const wanted = tool as ManagedTool;
-      if (list.state === 'untrusted') return refuse('setup.no_list', wanted);
-      if (!running.has(wanted)) install(wanted);
-      return null;
-    },
-    setup_cancel: ({ tool }: Record<string, unknown>) => {
-      const progress = running.get(tool as ManagedTool);
-      if (progress) {
-        running.delete(progress.tool);
-        tell({ ...progress, phase: 'cancelled' });
-      }
-      return null;
-    },
-    setup_remove: ({ tool }: Record<string, unknown>) => {
-      const gone = tool as ManagedTool;
-      const { active, waiting, paused } = queue();
-      if (gone !== 'curl_impersonate' && (active > 0 || (waiting > 0 && !paused))) return refuse('setup.in_use', gone);
-      own = { ...own, [gone]: undefined };
-      failed.delete(gone);
-      return null;
-    },
-    setup_choose_path: ({ tool }: Record<string, unknown>) => {
-      const key = keyOf(tool);
-      const chosen = CHOSEN[tool as SetupTool];
-      if (!key || !chosen) return refuse('setup.path_invalid', tool as SetupTool);
-      set(key, chosen.path);
-      return chosen.path;
-    },
-    setup_clear_path: ({ tool }: Record<string, unknown>) => {
-      const key = keyOf(tool);
-      if (!key) return refuse('setup.path_invalid', tool as SetupTool);
-      set(key, '');
-      return null;
+    record: () => record,
+    commands: {
+      setup_status: (): SetupStatus => ({
+        install_kind: scene.kind ?? 'appimage',
+        list,
+        command:
+          scene.command === undefined
+            ? { family: 'arch', command: 'sudo pacman -S --needed mpv yt-dlp ffmpeg' }
+            : scene.command,
+        image_based: scene.image_based ?? false,
+        takes_flatpak: scene.takes_flatpak ?? true,
+        tools: TOOLS.map(statusOf),
+      }),
+      setup_load_list: () => {
+        if (list.state === 'untrusted') {
+          return Promise.reject({ code: 'updates.manifest_unreachable', retryable: true } satisfies CommandError);
+        }
+        if (scene.offline) {
+          // One that is there already stays.
+          if (list.state !== 'ready') list = { state: 'unavailable', error: scene.offline };
+          return Promise.reject(scene.offline);
+        }
+        list = { state: 'ready' };
+        return null;
+      },
+      setup_install: ({ tool }: Record<string, unknown>) => {
+        const wanted = tool as ManagedTool;
+        if (list.state === 'untrusted') return refuse('setup.no_list', wanted);
+        if (!running.has(wanted)) install(wanted);
+        return null;
+      },
+      setup_cancel: ({ tool }: Record<string, unknown>) => {
+        const progress = running.get(tool as ManagedTool);
+        if (progress) {
+          running.delete(progress.tool);
+          tell({ ...progress, phase: 'cancelled' });
+        }
+        return null;
+      },
+      setup_remove: ({ tool }: Record<string, unknown>) => {
+        const gone = tool as ManagedTool;
+        const { active, waiting, paused } = queue();
+        if (gone !== 'curl_impersonate' && (active > 0 || (waiting > 0 && !paused)))
+          return refuse('setup.in_use', gone);
+        own = { ...own, [gone]: undefined };
+        failed.delete(gone);
+        return null;
+      },
+      setup_choose_path: ({ tool }: Record<string, unknown>) => {
+        const key = keyOf(tool);
+        const chosen = CHOSEN[tool as SetupTool];
+        if (!key || !chosen) return refuse('setup.path_invalid', tool as SetupTool);
+        set(key, chosen.path);
+        return chosen.path;
+      },
+      setup_clear_path: ({ tool }: Record<string, unknown>) => {
+        const key = keyOf(tool);
+        if (!key) return refuse('setup.path_invalid', tool as SetupTool);
+        set(key, '');
+        return null;
+      },
+      setup_accept_notice: () => (record = { ...record, notice_accepted: true }),
+      setup_finish: ({ anicliOffered }: Record<string, unknown>) =>
+        (record = {
+          ...record,
+          completed: true,
+          anicli_import_offered: record.anicli_import_offered || anicliOffered === true,
+        }),
     },
   };
 }

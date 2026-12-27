@@ -119,7 +119,7 @@ fails to start, and at app start.
    the Tools page deletes the folder. yt-dlp and ffmpeg are not removed while downloads run,
    or wait in a queue that is not paused.
 6. A build without manifest keys trusts no list ([12](12-updates.md#keys)): it says that it
-   cannot install tools, and shows the package command and "Choose a file instead…".
+   cannot install tools, and shows the package command and "Choose a file…".
 7. A file chosen by hand is checked as a copy that is found is. Beside ffmpeg there has to be
    a working ffprobe, and a curl-impersonate has to have one of its names in a folder that can be
    part of `PATH`. The script looks for its first name in every folder of `PATH` before it
@@ -152,7 +152,7 @@ with its documented silent flags; spike S3 decides).
 ### Linux package commands
 
 Shown on the setup and Tools pages instead of an Install button when the system package
-manager is the right source. Detection reads `/etc/os-release` (`ID`, `ID_LIKE`)
+manager is the right source: for what is missing, not for a copy that is too old. Detection reads `/etc/os-release` (`ID`, `ID_LIKE`)
 and leaves out the systems with a read-only root named below.
 
 | Family | Command shown |
@@ -161,13 +161,17 @@ and leaves out the systems with a read-only root named below.
 | Debian, Ubuntu, Mint | `sudo apt install mpv yt-dlp ffmpeg` |
 | Fedora | `sudo dnf install mpv yt-dlp ffmpeg` (ffmpeg may need RPM Fusion; the page says so) |
 | openSUSE | `sudo zypper install mpv yt-dlp ffmpeg` |
-| Other | The three program names and a link to each project's install page |
+| Other | No command: one sentence that says to install what is missing with the system's software tool, or to choose its file |
 
 On SteamOS the root file system is read-only by default, so the AppImage and managed
 downloads are the supported path there; the pacman line is not shown. The same holds for every
 system that runs from an image: OSTree ones such as Fedora Silverblue and Bazzite
 (`/run/ostree-booted` exists, or `OSTREE_VERSION` is set) and transactional openSUSE
 (`opensuse-microos` in `ID` or `ID_LIKE`, or `VARIANT_ID=transactional`).
+
+For mpv, the pages give `flatpak install flathub io.mpv.Mpv` where no player is there and no
+package helps: on those systems, and on any Linux where the system's mpv is too old or the
+Flatpak is asked for (`players.mpv_flatpak`) and not there.
 
 ## Packages
 

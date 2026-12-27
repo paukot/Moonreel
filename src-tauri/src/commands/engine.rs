@@ -86,7 +86,8 @@ pub async fn self_test(state: &AppState) -> Result<SelfTest, CommandError> {
     let updates = state.updates()?;
     let pack = engine.active_pack();
     let _testing = pack.as_deref().map(|pack| updates.begin_test(pack));
-    let health = engine.self_test().await;
+    // Asked for by a click, or by going on to the step of the setup that says it does this.
+    let health = StartedBy::User.run(engine.self_test()).await;
     if let Some(pack) = &pack {
         updates.keep_test(pack, health.verdict()).await?;
     }

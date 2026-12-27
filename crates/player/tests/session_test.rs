@@ -1139,6 +1139,21 @@ async fn without_any_player_the_session_says_so() {
     assert_eq!(stage.error().as_deref(), Some("player.no_backend"));
 }
 
+/// With the Flatpak asked for, no other mpv is looked for: a package would change nothing.
+#[tokio::test(start_paused = true)]
+async fn a_flatpak_that_is_asked_for_and_not_there_comes_without_a_command() {
+    let stage = Stage::new();
+    stage.settings().mpv_flatpak = true;
+    stage.port().does_not_start = true;
+    stage.port().unavailable = Some(Unavailable::NotInstalled);
+    stage.player.play(request("1"));
+    stage.settle().await;
+
+    let params = stage.now().error.unwrap().params;
+    assert_eq!(params["reason"], ErrorParam::Text("flatpak_missing".into()));
+    assert!(!params.contains_key("command"));
+}
+
 /// A command to install mpv helps only where there is none.
 #[tokio::test(start_paused = true)]
 async fn only_a_missing_player_comes_with_a_way_to_install_it() {

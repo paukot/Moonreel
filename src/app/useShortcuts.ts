@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Back, the screens and quitting (docs/14-i18n-and-accessibility.md, Keyboard shortcuts). Layers
 // come first: they close themselves on Escape and keep the event, and while a dialog or a
-// menu is open nothing here acts on the screen under it.
+// menu is open nothing here acts on the screen under it. In the first-run setup only quitting
+// and full screen do anything, and Back, which is the step's own.
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router';
@@ -10,6 +11,7 @@ import { toggleFullscreen } from '../api/window';
 import { settingsWritten } from './queries';
 import { onRail } from './rail';
 import { focusSearch } from './search';
+import { SETUP_PAGE } from './SetupGate';
 
 const NOT_TEXT = new Set(['button', 'checkbox', 'radio', 'range', 'reset', 'submit']);
 
@@ -97,6 +99,12 @@ export function useShortcuts(): void {
       }
       // In a text field, Alt (Option) and the arrows move the caret.
       const step = event.altKey && !typing ? HISTORY_KEYS.get(event.key) : undefined;
+      // Nothing leads out of the setup. Back is the Escape that its step hears.
+      if (pathname === SETUP_PAGE) {
+        if (step !== undefined) event.preventDefault();
+        if (step === -1) dismissTopLayer();
+        return;
+      }
       // Caps Lock makes the key a capital.
       const searchKey =
         !event.altKey &&
@@ -134,6 +142,10 @@ export function useShortcuts(): void {
       const step = HISTORY_BUTTONS.get(event.button);
       if (step === undefined) return;
       event.preventDefault();
+      if (pathname === SETUP_PAGE) {
+        if (step === -1 && event.type === 'mouseup') dismissTopLayer();
+        return;
+      }
       const layered = layerIsOpen();
       if (event.type === 'mousedown') pressedOverLayer = layered;
       else if (layered) {

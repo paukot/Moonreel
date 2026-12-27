@@ -53,7 +53,6 @@
     "add_to_library": "Add to library",
     "replace": "Replace",
     "choose_folder": "Choose another folder",
-    "install": "Install download tools",
     "move": "Move {{title}}, episode {{episode}}",
     "move_up": "Move up",
     "move_down": "Move down"

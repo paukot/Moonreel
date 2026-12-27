@@ -4,16 +4,17 @@ import { useLocation, useNavigate } from 'react-router';
 import type { Settings } from '../api/bindings/Settings';
 
 /**
- * Opens the screen of `ui.start_screen`, once: when the settings first arrive, and only if the
- * app is still where it starts.
+ * Opens the screen of `ui.start_screen`, once: when the settings and the record of the first run
+ * are there, and only if the app is still where it starts. Where the setup is due that is where it
+ * goes, and it ends on Home.
  */
-export function useStartScreen(screen: Settings['ui.start_screen'] | undefined): void {
+export function useStartScreen(screen: Settings['ui.start_screen'] | undefined, setupDue: boolean | undefined): void {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const done = useRef(false);
   useEffect(() => {
-    if (done.current || screen === undefined) return;
+    if (done.current || screen === undefined || setupDue === undefined) return;
     done.current = true;
-    if (screen !== 'home' && pathname === '/') void navigate(`/${screen}`, { replace: true });
-  }, [screen, pathname, navigate]);
+    if (!setupDue && screen !== 'home' && pathname === '/') void navigate(`/${screen}`, { replace: true });
+  }, [screen, setupDue, pathname, navigate]);
 }

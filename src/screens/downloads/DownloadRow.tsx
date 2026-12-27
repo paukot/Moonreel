@@ -2,14 +2,14 @@
 // One job of the queue: what it is, how far it has come, and what can be done about it now.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleAlert, CircleCheck, Clock, Ellipsis, Pause, Play, TriangleAlert, X } from 'lucide-react';
-import { memo, useState, type KeyboardEvent } from 'react';
+import { memo, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import type { DownloadJob } from '../../api/bindings/DownloadJob';
 import { commands } from '../../api/commands';
 import { errorText } from '../../app/errorText';
 import { settingsQuery } from '../../app/queries';
-import { InstallCommand } from '../../components/InstallCommand';
+import { OpenTools } from '../../features/setup/OpenTools';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { ContextMenu } from '../../components/ui/ContextMenu';
@@ -19,7 +19,7 @@ import { ProgressBar } from '../../components/ui/ProgressBar';
 import { Spinner } from '../../components/ui/Spinner';
 import { useFocusAfter } from '../../components/useHeldFocus';
 import { toastFailure, useQueueCommand } from '../../features/downloads/commands';
-import { downloadedFilesQuery, downloadsQuery, toolsQuery } from '../../features/downloads/queries';
+import { downloadedFilesQuery, downloadsQuery } from '../../features/downloads/queries';
 import { qualityName } from '../../features/downloads/words';
 import { play } from '../../features/player/play';
 import { titleLang } from '../../features/show/facts';
@@ -99,11 +99,8 @@ function Answers({ job, onAsk }: { job: DownloadJob; onAsk: (question: Question)
   const { t } = useTranslation(['downloads']);
   const send = useQueueCommand();
   const client = useQueryClient();
-  const [installing, setInstalling] = useState(false);
   const code = job.error?.code;
   const target = { job: job.id };
-  const tools = useQuery({ ...toolsQuery, enabled: code === 'downloads.tool_missing' }).data;
-  const { command, family } = tools?.params ?? {};
 
   const chooseFolder = () =>
     void commands.settings_choose_path('downloads.folder').then((chosen) => {
@@ -127,11 +124,7 @@ function Answers({ job, onAsk }: { job: DownloadJob; onAsk: (question: Question)
             {code === 'downloads.permission_denied' && (
               <Button onClick={chooseFolder}>{t('action.choose_folder')}</Button>
             )}
-            {code === 'downloads.tool_missing' && command !== undefined && (
-              <Button aria-expanded={installing} onClick={() => setInstalling(!installing)}>
-                {t('action.install')}
-              </Button>
-            )}
+            {job.error && <OpenTools error={job.error} />}
             <Button onClick={() => send(target, 'retry')}>{t('action.retry')}</Button>
             {code === 'downloads.output_invalid' && job.error?.params?.found_s !== undefined && (
               <Button onClick={() => send(target, 'keep')}>{t('action.keep')}</Button>
@@ -147,7 +140,6 @@ function Answers({ job, onAsk }: { job: DownloadJob; onAsk: (question: Question)
           </>
         )}
       </div>
-      {installing && command !== undefined && <InstallCommand command={String(command)} family={family} />}
     </div>
   );
 }

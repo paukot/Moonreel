@@ -344,10 +344,12 @@ impl Updates {
         }
     }
 
-    /// Whether new packs are installed without being asked for. A condition besides the
-    /// setting belongs here; [`Updates::settings_changed`] makes [`Updates::run`] look again.
+    /// Whether new packs are installed without being asked for. Not before the first run is
+    /// over: nothing is downloaded there without a click (docs/02, First-run setup). A condition
+    /// besides these belongs here; [`Updates::settings_changed`] makes [`Updates::run`] look
+    /// again.
     fn installs_by_itself(&self) -> bool {
-        self.settings.current().engine_auto_update
+        self.settings.current().engine_auto_update && self.settings.internal().setup_completed
     }
 
     async fn check_quietly(&self) {

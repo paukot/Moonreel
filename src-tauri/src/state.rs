@@ -57,6 +57,8 @@ pub struct AppState {
     awake: watch::Sender<bool>,
     /// Whether the page listens to events. One sent before is lost.
     page_listens: watch::Sender<bool>,
+    /// Whether the notice of the first run has been accepted.
+    accepted: watch::Sender<bool>,
 }
 
 /// What needs the database.
@@ -111,6 +113,10 @@ impl AppState {
                 }
             }
         };
+        let accepted = match &storage {
+            Storage::Open { settings, .. } => settings.internal().notice_accepted_at.is_some(),
+            Storage::Failed { .. } => false,
+        };
         let state = Self {
             version,
             storage,
@@ -123,6 +129,7 @@ impl AppState {
             tray: Tray::default(),
             awake: watch::Sender::new(false),
             page_listens: watch::Sender::new(false),
+            accepted: watch::Sender::new(accepted),
         };
         state.apply_settings().await;
         state
@@ -282,6 +289,29 @@ impl AppState {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Resolves once the notice is accepted. Moonreel itself contacts nobody before that
+    /// (docs/02, First-run setup), also for someone who used it before there was a setup.
+    pub fn notice_accepted(&self) -> impl Future<Output = ()> + Send + use<> {
+        let mut accepted = self.accepted.subscribe();
+        async move {
+            // The state goes with the app, and then nothing is left to ask for.
+            if accepted.wait_for(|accepted| *accepted).await.is_err() {
+                std::future::pending::<()>().await;
+            }
+        }
+    }
+
+    /// The acceptance has been stored.
+    pub fn set_notice_accepted(&self) {
+        self.accepted.send_replace(true);
+    }
+
+    /// How many wait for the notice to be accepted.
+    #[cfg(all(test, feature = "e2e"))]
+    pub fn waiting_for_the_notice(&self) -> usize {
+        self.accepted.receiver_count()
+    }
+
     pub fn set_page_listens(&self, listens: bool) {
         self.page_listens.send_replace(listens);
     }
@@ -335,6 +365,12 @@ impl AppState {
 
     pub fn downloads(&self) -> Result<&Downloads, CommandError> {
         Ok(&self.running()?.downloads)
+    }
+
+    /// The catalog, for a task that goes on by itself.
+    pub fn shared_catalog(&self) -> Option<Arc<Catalog>> {
+        let listings = self.listings.as_ref()?;
+        Some(listings.catalog.clone())
     }
 
     /// The downloaded files.

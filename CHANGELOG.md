@@ -92,5 +92,14 @@ needs mpv. VLC works too, with fewer controls.
 - "Try newest ani-cli" gets the newest version straight from the ani-cli project at any time.
   Moonreel says that nobody has checked it, tests it and uses it only when the test passes. It
   runs in limited mode, until a newer checked version takes its place.
+- A first start walks through a short setup: a notice about where the streams come from, the
+  programs Moonreel needs, a check that it works, and importing what you watched before. Moonreel
+  goes online only after you have accepted the notice.
+- Settings has a page for the tools: which programs were found, where and in which version. What is
+  missing comes with the command that installs it on your system and a button to copy it, or you
+  choose the program's file yourself.
+- Moonreel can also install its own copies of yt-dlp and ffmpeg, and update or remove them, without
+  touching those of your system. It needs a list signed by the project for that. None has been
+  published yet, so for now the command is the way.
 - Ctrl+1 opens Home, Ctrl+2 Search, Ctrl+3 the Watchlist, Ctrl+4 Downloads and Ctrl+5 History.
   Ctrl+Tab goes through the lists of the Watchlist, and F11 switches full screen.

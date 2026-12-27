@@ -39,7 +39,11 @@
     "repair": "Repair",
     "repair_failed": "The repair did not help. Install Moonreel again to get its engine back.",
     "repair_revoked": "The repair did not help: this version was withdrawn, and there is no other one here. Check for updates, try the newest ani-cli, or get a newer Moonreel.",
-    "leave_untested": "Remove untested engine"
+    "leave_untested": "Remove untested engine",
+    "helper": {
+      "installed": "Installed",
+      "missing": "Not installed"
+    }
   },
   "test": {
     "open": "Test now",
@@ -49,7 +53,8 @@
     "failed": "The test failed",
     "step_passed": "Passed",
     "step_failed": "Failed",
-    "step_skipped": "Not run"
+    "step_skipped": "Not run",
+    "step_running": "Checking…"
   },
   "updates": {
     "heading": "Updates",
