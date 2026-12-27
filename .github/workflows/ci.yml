@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The jobs of docs/15-testing.md, CI. `e2e` arrives with what it tests.
+# The jobs of docs/15-testing.md, CI.
 # No job reaches anything but package registries and GitHub, and none holds a signing key.
 name: CI
 
@@ -148,3 +148,42 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # The driver, a window system without a screen and what makes the clip of the flows.
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev librsvg2-dev libudev-dev pkg-config webkit2gtk-driver kwin-wayland dbus ffmpeg
+      # The flows run in user namespaces, which leave them no network. Ubuntu keeps those from a
+      # program that has no AppArmor profile.
+      - name: Allow user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: rustup toolchain install
+      - run: npm ci
+      - run: npm run e2e:build
+      - run: npm run e2e
+      # What the runs wrote is of made-up shows and a made-up engine, and holds nothing secret.
+      - name: Keep what a failed run wrote
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e
+          path: |
+            target/e2e/*/*.png
+            target/e2e/*/*.log
+            target/e2e/*/output
+            target/e2e/*/data/logs
+          retention-days: 7
