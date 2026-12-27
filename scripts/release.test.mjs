@@ -318,17 +318,33 @@ describe('the beta channel', () => {
   });
 
   it.each([
-    ['another address', (list) => (list.platforms['linux-x86_64'].url = 'https://example.test/a.AppImage')],
-    ['an address that leads elsewhere', (list) => (list.platforms['linux-x86_64'].url += '/../../../x')],
-    ['another version of its file', (list) => (list.version = '0.2.1')],
-    ['no file', (list) => (list.platforms = {})],
-    ['the changes of another version', (list) => (list.changes.version = '0.1.0')],
-  ])('takes no list with %s', async (_, spoil) => {
+    [
+      'another address',
+      (list) => (list.platforms['linux-x86_64'].url = 'https://example.test/a.AppImage'),
+      'is not a file of this release',
+    ],
+    [
+      'an address that leads elsewhere',
+      (list) => (list.platforms['linux-x86_64'].url += '/../../../x'),
+      'is not a file of this release',
+    ],
+    ['another version of its file', (list) => (list.version = '0.2.1'), 'the list is of version 0.2.1'],
+    ['no file', (list) => (list.platforms = {}), 'the list names no file'],
+    [
+      'the changes of another version',
+      (list) => (list.changes.version = '0.1.0'),
+      'the changes in the list are not those of 0.2.0',
+    ],
+  ])('takes no list with %s', async (_, spoil, why) => {
     const list = JSON.parse(fs.readFileSync(file(), 'utf8'));
     spoil(list);
     write(file(), JSON.stringify(list));
 
-    await expect(moveChannel(root, file(), options([]))).rejects.toThrow();
+    const asked = [];
+
+    await expect(moveChannel(root, file(), options([], asked))).rejects.toThrow(why);
+
+    expect(asked).toEqual([]);
   });
 
   it('is only led to the version that was asked for', () => {
