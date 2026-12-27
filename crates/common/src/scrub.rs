@@ -216,7 +216,9 @@ impl Scrub {
         let mut before = None;
         for (at, c) in line.char_indices() {
             let previous = before.replace(c);
-            if at < copied || !starts_a_path(&line[at..], previous) || self.stays(&line[at..]) {
+            // Behind an escape a path begins as it does at the start of a line.
+            let opens = previous.filter(|_| !after_an_escape(line, at));
+            if at < copied || !starts_a_path(&line[at..], opens) || self.stays(&line[at..]) {
                 continue;
             }
             let end = match previous {
@@ -318,6 +320,23 @@ fn is_kept(host: &str) -> bool {
         })
 }
 
+/// Whether the letter before `at` is the log's escape for a line break, a tab or a carriage
+/// return: `n`, `t` or `r` behind an odd number of backslashes. It is no part of the word that
+/// follows. A Windows path that is written as it is looks the same, so this only ever adds a
+/// place to read from.
+fn after_an_escape(text: &str, at: usize) -> bool {
+    let Some([before @ .., b'n' | b't' | b'r']) = text.as_bytes().get(..at) else {
+        return false;
+    };
+    before
+        .iter()
+        .rev()
+        .take_while(|byte| **byte == b'\\')
+        .count()
+        % 2
+        == 1
+}
+
 /// Takes the name of every server but Moonreel's own out of the text: the source and the
 /// servers its streams come from are nobody's business, and a public report must not name them.
 fn hide_hosts(text: &str) -> String {
@@ -378,9 +397,18 @@ fn hide_hosts(text: &str) -> String {
             && (text[..from].ends_with('/') && !text[..from].ends_with("//")
                 || text[..from].ends_with('\\'));
         let joined = c == '_' || text[..from].ends_with('_');
-        let hidden = named.contains(&lower)
-            || !in_a_path && !joined && (is_server_name(&lower) || is_address(&lower));
-        if hidden && !is_kept(&lower) {
+        let hidden = |name: &str, in_a_path: bool| {
+            let looks = is_server_name(name) || is_address(name);
+            (named.contains(name) || !in_a_path && !joined && looks) && !is_kept(name)
+        };
+        let behind_an_escape =
+            || after_an_escape(text, from + 1) && lower.get(1..).is_some_and(|n| hidden(n, false));
+        let found = if hidden(&lower, in_a_path) {
+            Some(from)
+        } else {
+            behind_an_escape().then_some(from + 1)
+        };
+        if let Some(from) = found {
             out.push_str(&text[copied..from]);
             out.push_str("<host>");
             copied = end;
@@ -415,8 +443,9 @@ fn hide_ipv6(text: &str) -> String {
             from += 1;
         }
         let joins = |c: char| c.is_alphanumeric() || c == '_';
+        let goes_on = |at: usize| !after_an_escape(text, at) && text[..at].ends_with(joins);
         // The run has also taken the end of a word before it: "source:2606:4700::1".
-        if text[..from].ends_with(joins)
+        if goes_on(from)
             && let Some(colon) = first_single_colon(address)
         {
             address = &address[colon + 1..];
@@ -425,7 +454,7 @@ fn hide_ipv6(text: &str) -> String {
         let end = from + address.len();
         // Without a digit it is two words of a program: "add::be".
         if address.contains(|c: char| c.is_ascii_digit())
-            && !text[..from].ends_with(joins)
+            && !goes_on(from)
             && !text[end..].starts_with(joins)
             && address
                 .parse::<std::net::Ipv6Addr>()
@@ -523,18 +552,19 @@ impl Known {
             let Some(from) = start.take() else {
                 continue;
             };
-            let word = text[from..at].to_ascii_lowercase();
-            let Some(entries) = self.by_word.get(&word) else {
-                continue;
-            };
-            let found = entries.iter().find_map(|words| {
-                let begin = from.checked_sub(words.offset)?;
-                let end = begin + words.text.len();
-                let there = text.get(begin..end)?;
-                (begin >= copied
-                    && there.eq_ignore_ascii_case(&words.text)
-                    && stands_alone(text, begin, end))
-                .then_some((begin, end, words.instead))
+            // Also as it reads behind an escape: "\nFrieren".
+            let behind = after_an_escape(text, from + 1).then_some(from + 1);
+            let found = [Some(from), behind].into_iter().flatten().find_map(|from| {
+                let word = text[from..at].to_ascii_lowercase();
+                self.by_word.get(&word)?.iter().find_map(|words| {
+                    let begin = from.checked_sub(words.offset)?;
+                    let end = begin + words.text.len();
+                    let there = text.get(begin..end)?;
+                    (begin >= copied
+                        && there.eq_ignore_ascii_case(&words.text)
+                        && stands_alone(text, begin, end))
+                    .then_some((begin, end, words.instead))
+                })
             });
             if let Some((begin, end, instead)) = found {
                 out.push_str(&text[copied..begin]);
@@ -553,6 +583,7 @@ fn stands_alone(text: &str, begin: usize, end: usize) -> bool {
     let joined = |outside: Option<char>, inside: Option<char>| {
         outside.is_some_and(char::is_alphanumeric) && inside.is_some_and(char::is_alphanumeric)
     };
-    !joined(text[..begin].chars().next_back(), words.chars().next())
+    (after_an_escape(text, begin)
+        || !joined(text[..begin].chars().next_back(), words.chars().next()))
         && !joined(text[end..].chars().next(), words.chars().next_back())
 }

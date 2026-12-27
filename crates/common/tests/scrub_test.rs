@@ -254,3 +254,63 @@ fn an_ipv6_address_goes_wherever_it_stands() {
         ],
     );
 }
+
+/// A field of the log holds a line break, a tab and a carriage return as a backslash and a
+/// letter, which is no part of the word that follows.
+#[test]
+fn what_follows_an_escaped_line_break_is_found() {
+    let mut scrub = scrub(false);
+    scrub.query("one piece");
+    scrub.title("Frieren", None);
+    let field = |before: char, rest: &str| format!("detail={:?}", format!("bad{before}{rest}"));
+    // A path takes the rest of its line, the closing quote with it.
+    let cut = |before: char, path: &str| field(before, path).trim_end_matches('"').to_owned();
+    let mut kept = Vec::new();
+    for before in ['\n', '\t', '\r'] {
+        for (rest, expected) in [
+            ("Frieren", "<title>"),
+            ("one piece", "<query>"),
+            ("2606:4700::1111", "<host>"),
+            ("2001:db8:1:2:3:4:5:6", "<host>"),
+            ("93.184.216.34", "<host>"),
+            ("video.example.com", "<host>"),
+        ] {
+            let out = scrub.text(&field(before, rest));
+            if out != field(before, expected) {
+                kept.push(out);
+            }
+        }
+        for (path, expected) in [
+            ("/mnt/stick/Private/run.sh", "<path>"),
+            ("/home/al/Private/run.sh", "~/<path>"),
+        ] {
+            let out = scrub.text(&field(before, path));
+            if out != cut(before, expected) {
+                kept.push(out);
+            }
+        }
+    }
+    assert_eq!(kept, Vec::<String>::new());
+}
+
+/// A message that is not escaped has Windows paths as they are, `\n` and `\t` among them.
+#[test]
+fn a_windows_path_is_read_as_it_is_written() {
+    let mut scrub = scrub(false);
+    scrub.title("Naruto", None);
+    scrub.title("Toradora", None);
+    table(
+        &scrub,
+        &[
+            (
+                r"C:\Program Files\new\tools\run.exe",
+                r"C:\Program Files\new\tools\run.exe",
+            ),
+            (
+                r"C:\Program Files\naruto\toradora",
+                r"C:\Program Files\<title>\<title>",
+            ),
+            (r"no file D:\new\tools\naruto.mkv", "no file <path>"),
+        ],
+    );
+}
