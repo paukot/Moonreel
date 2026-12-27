@@ -10,7 +10,7 @@ one person's focused time. They are guesses.
 ```
 P0 spikes ─► P1 engine + mpv ─► P2 catalog + library ─► P3 downloads ─► P4 packs, updater, Linux packages ═► ALPHA
                                                                               │
-              P7 trackers ◄── P6 in-window player (a, b, c) ◄── P5 Windows + macOS ═► BETA
+              P7 trackers ◄── P6 in-window player ◄── P5 Linux beta ═► BETA
                   │
                   └─► P8 controller UI + Steam Deck ─► P9 hardening ═► 1.0
 ```
@@ -24,10 +24,10 @@ Throwaway experiments that answer the questions in
 
 | Must be answered before P1 | May wait |
 |---|---|
-| S1 bridge loading under each shell | S7, S8, S10 in-window player per OS (before P6) |
+| S1 bridge loading under each shell | S8 in-window player (before P6) |
 | S2 fallback mode's menu stand-in | S9, S11, S12 tracker sign-in details (before P7) |
-| S4 mpv control socket details | S3 Windows shell runtime (before P5) |
-| S22 the fallback-mode facts read from source | S6 yt-dlp resume (done) |
+| S4 mpv control socket details | S6 yt-dlp resume (done) |
+| S22 the fallback-mode facts read from source | S18 Steam Deck input (before P8) |
 | S17 DESIGN.md tooling | The rest: before the phase named in appendix B |
 
 S1, S2 and S22 touch the real source site and are run by hand, or by an agent only on an
@@ -36,9 +36,6 @@ at the start of the project.
 
 **Exit:** each "before P1" spike has a written result in appendix B. Any document that a
 result contradicts is corrected before code is written.
-
-The macOS and Windows runs of S1, S2 and S4 need machines this stage may not have. Linux
-must be answered before P1; the other two systems are answered at the start of P5.
 
 ## P1. Engine and external mpv, Linux (M)
 
@@ -80,8 +77,6 @@ in CI.
 and the exit's steps have been walked on Linux with a made-up engine pack and a real mpv.
 Open:
 
-- More green runs on Windows. Every CI job passed on 2026-12-26 (`bcf8fee`), after three runs in
-  which the shell tests failed there now and then because `/tmp` had gone (fixed in `d4e8a0f`).
 - The walk against the real source, by hand, with the engine pack of the app: search, pick a
   show, play, close, play again and resume, next and previous, one dub, one quality change,
   close the window while playing. Result: not yet run. Record the date and the versions of
@@ -188,38 +183,32 @@ Open, each needing a person:
 no terminal. A pack published through the real signing procedure reaches an installed app
 and activates. **Tag 0.1.0 (alpha), beta update channel.**
 
-## P5. Windows and macOS (M) → Beta
+## P5. Linux beta (S) → Beta
 
-- Windows: shell runtime discovery and managed install (S3), named-pipe mpv control,
-  managed mpv, job objects for subprocess trees, NSIS installer, portable zip, deep-link
-  registration (links are ignored until P7).
-- macOS: tool discovery without a login shell's `PATH`, IINA back end, managed mpv,
-  universal build, ad-hoc signing, `.dmg`.
-- Per-OS sleep inhibition, media controls, notifications, tray. The keychain comes with P7,
-  which is the first to use it.
-- The release checklist run on both.
+No new system and no new package: what P4 built, proven on more machines than the one it was
+made on.
 
-**Exit:** the P4 exit criterion holds on Windows 11, Windows 10 and macOS (Apple Silicon
-and Intel), with external mpv (or IINA). **Tag 0.5.0 (beta).**
+- The open walks of P1 to P4 are done: the real source by hand, a real desktop, the pages by eye.
+- Every package is installed, started, updated and removed on a distribution of its family:
+  the AppImage on at least two families, the `.deb`, the `.rpm` and both AUR packages.
+- What the alpha brought back is fixed.
 
-## P6. In-window player (L, in three independent parts)
+**Exit:** the P4 exit criterion holds with each package, on KDE Plasma and on GNOME, with
+external mpv, and the release checklist ([15](15-testing.md#release-checklist)) has passed on
+them, but for what later phases bring. **Tag 0.5.0 (beta).**
 
-| Part | OS | Approach | Risk |
-|---|---|---|---|
-| 6a | Windows | libmpv with a window handle under a transparent WebView2 | Low: proven elsewhere |
-| 6b | Linux | libmpv OpenGL render API into a GTK GL area under a transparent WebKitGTK view | Medium: known gotchas |
-| 6c | macOS | libmpv render API into a layer under WKWebView | High: no example found |
+## P6. In-window player (L)
 
-Each part: the surface, the React player UI (shared; built once in 6a), mini player,
-fullscreen, the start-up check and crash guard, bundling libmpv, making `embedded` the
-default on that OS.
+libmpv's OpenGL render API draws into a GTK GL area under a transparent WebKitGTK view. Risk:
+medium, with known gotchas ([S8](appendix-b-open-spikes.md#s8-in-window-player-on-linux)).
+
+It takes the surface, the React player UI, mini player, fullscreen, the start-up check and
+crash guard, bundling libmpv, and making `embedded` the default.
 
 - Features: F-PLAY-1, F-PLAY-9, F-PLAY-10.
 
-**Exit per part:** the in-window items of the release checklist pass on that OS, on at
-least two GPU vendors. **Cut line:** if 6c's spike fails or the part overruns, macOS
-ships 1.0 with external mpv and IINA only, as [01](01-product-scope.md#what-done-means-for-10)
-allows. If 6b proves unreliable on some setups, it ships with the automatic fallback and
+**Exit:** the in-window items of the release checklist pass on at least two GPU vendors.
+**Cut line:** if it proves unreliable on some setups, it ships with the automatic fallback and
 a setting, not as a blocker.
 
 ## P7. Trackers (M)
@@ -247,7 +236,7 @@ client ID in a test build degrades as designed.
 - Features: F-UI-3, and F-UI-2 completed.
 
 **Exit:** the controller-only and Steam Deck sections of the release checklist pass.
-If P8 comes before 6b, playback on the Deck is external mpv driven through controller
+If P8 comes before P6, playback on the Deck is external mpv driven through controller
 remote ([14](14-i18n-and-accessibility.md#input-modes)); P8 does not wait for the
 in-window player.
 
@@ -257,8 +246,9 @@ in-window player.
   least one complete community translation.
 - F-UI-5 new-episode notifications.
 - Performance budgets measured and met ([15](15-testing.md#performance-checks)).
-- End-to-end flows in CI; the full release checklist on all tier 1 platforms.
-- BSD build note; `CONTRIBUTING.md`; troubleshooting page.
+- End-to-end flows in CI; the full release checklist on a Linux desktop and on
+  a Steam Deck.
+- `CONTRIBUTING.md`; troubleshooting page.
 - A real upstream source switch handled through a pack alone, as
   [01](01-product-scope.md#what-done-means-for-10) requires. If none happens during the
   beta, simulate one with a deliberately changed fake upstream on a test manifest.
@@ -278,6 +268,5 @@ in-window player.
 ## What can be cut without breaking the product
 
 In the order to cut if time runs short: new-episode notifications;
-Kitsu; the portable zip; the `.rpm`; MyAnimeList; the in-window player on macOS; light
-theme; the in-window player on Linux. Never cut: engine packs and the escape hatch, the
+Kitsu; the `.rpm`; MyAnimeList; light theme; the in-window player. Never cut: engine packs and the escape hatch, the
 first-run setup, translations scaffolding, keyboard operation.
