@@ -43,6 +43,16 @@ it('names the settings, the page that is open and its three actions', async () =
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Settings');
   const pages = screen.getByRole('navigation', { name: 'Settings pages' });
   expect(within(pages).getByRole('link', { name: 'Library' }).getAttribute('aria-current')).toBe('page');
+  // The pages are in groups, each named by the word above it.
+  for (const [group, first] of [
+    ['App', 'General'],
+    ['Watching', 'Playback'],
+    ['Library', 'Library'],
+    ['System', 'Engine'],
+  ]) {
+    const list = within(pages).getByRole('list', { name: group });
+    expect(within(list).getAllByRole('link')[0].textContent).toBe(first);
+  }
   const bar = screen.getByRole('navigation', { name: 'Main' });
   expect(within(bar).getByRole('link', { name: 'Settings' }).getAttribute('aria-current')).toBe('page');
   for (const name of ['Import history…', 'Export…', 'Import…']) screen.getByRole('button', { name });

@@ -2,6 +2,7 @@
 import { useTranslation } from 'react-i18next';
 import type { Backend } from '../../api/bindings/Backend';
 import { useBackends } from '../../app/queries';
+import { SettingGroup } from '../../components/SettingGroup';
 import { SettingRow } from '../../components/SettingRow';
 import { Select } from '../../components/ui/Select';
 import { QUALITY_HEIGHTS } from '../../features/downloads/words';
@@ -47,97 +48,99 @@ export function PlaybackPage() {
   // One that was remembered from a player's own window need not be among the offered ones.
   const speeds = SPEEDS.includes(speed) ? SPEEDS : [...SPEEDS, speed].sort((a, b) => a - b);
   return (
-    <ul className="flex flex-col gap-2">
-      <PlayerRow />
-      <SelectRow
-        setting="playback.mode"
-        label={t('playback.mode.label')}
-        options={[
-          { value: 'sub', label: t('show:sub') },
-          { value: 'dub', label: t('show:dub') },
-        ]}
-      />
-      <SelectRow
-        setting="playback.quality"
-        label={t('playback.quality.label')}
-        help={t('playback.quality.help')}
-        options={[
-          { value: 'best', label: t('playback.quality.best') },
-          ...QUALITY_HEIGHTS.map((height) => ({ value: height, label: t('playback.quality.height', { height }) })),
-          { value: 'worst', label: t('playback.quality.worst') },
-        ]}
-      />
-      <SelectRow
-        setting="playback.resume"
-        label={t('playback.resume.label')}
-        help={t('playback.resume.help')}
-        options={[
-          { value: 'ask', label: t('playback.resume.ask') },
-          { value: 'always', label: t('playback.resume.always') },
-          { value: 'never', label: t('playback.resume.never') },
-        ]}
-      />
-      <SliderRow
-        setting="playback.watched_threshold"
-        label={t('playback.threshold.label')}
-        help={t('playback.threshold.help')}
-        min={50}
-        max={95}
-        format={(value) => percent(value / 100)}
-      />
-      <SwitchRow
-        setting="playback.auto_next"
-        label={t('playback.auto_next.label')}
-        help={t('playback.auto_next.help')}
-      />
-      <SliderRow
-        setting="playback.auto_next_seconds"
-        label={t('playback.countdown.label')}
-        min={0}
-        max={30}
-        format={(count) => (count ? t('playback.countdown.seconds', { count }) : t('playback.countdown.none'))}
-      />
-      <SwitchRow setting="playback.auto_skip_intro" label={t('playback.skip_intro.label')} />
-      <SwitchRow setting="playback.auto_skip_outro" label={t('playback.skip_outro.label')} />
-      <SwitchRow setting="playback.auto_skip_recap" label={t('playback.skip_recap.label')} />
-      <SwitchRow
-        setting="playback.skip_times"
-        label={t('playback.skip_times.label')}
-        help={t('playback.skip_times.help')}
-      />
-      <SwitchRow
-        setting="playback.subtitles"
-        label={t('playback.subtitles.label')}
-        help={t('playback.subtitles.help')}
-      />
-      <SliderRow
-        setting="playback.subtitle_scale"
-        label={t('playback.subtitle_size.label')}
-        help={t('playback.subtitle_size.help')}
-        min={0.5}
-        max={2}
-        step={0.25}
-        format={percent}
-      />
-      <SliderRow
-        setting="playback.volume"
-        label={t('playback.volume.label')}
-        help={t('playback.volume.help')}
-        min={0}
-        max={100}
-        format={(value) => percent(value / 100)}
-      />
-      <SelectRow
-        setting="playback.speed"
-        label={t('playback.speed.label')}
-        help={t('playback.speed.help')}
-        options={speeds.map((one) => ({ value: one, label: t('player:more.times', { speed: one }) }))}
-      />
-      <SwitchRow
-        setting="playback.remember_speed"
-        label={t('playback.remember_speed.label')}
-        help={t('playback.remember_speed.help')}
-      />
-    </ul>
+    <>
+      <SettingGroup title={t('playback.video')} note={t('playback.later')}>
+        <PlayerRow />
+        <SelectRow
+          setting="playback.quality"
+          label={t('playback.quality.label')}
+          help={t('playback.quality.help')}
+          options={[
+            { value: 'best', label: t('playback.quality.best') },
+            ...QUALITY_HEIGHTS.map((height) => ({ value: height, label: t('playback.quality.height', { height }) })),
+            { value: 'worst', label: t('playback.quality.worst') },
+          ]}
+        />
+        <SelectRow
+          setting="playback.speed"
+          label={t('playback.speed.label')}
+          options={speeds.map((one) => ({ value: one, label: t('player:more.times', { speed: one }) }))}
+        />
+        <SliderRow
+          setting="playback.volume"
+          label={t('playback.volume.label')}
+          min={0}
+          max={100}
+          format={(value) => percent(value / 100)}
+        />
+        <SwitchRow setting="playback.subtitles" label={t('playback.subtitles.label')} />
+        <SliderRow
+          setting="playback.subtitle_scale"
+          label={t('playback.subtitle_size.label')}
+          help={t('playback.subtitle_size.help')}
+          min={0.5}
+          max={2}
+          step={0.25}
+          format={percent}
+        />
+      </SettingGroup>
+      <SettingGroup title={t('playback.progress')}>
+        <SelectRow
+          setting="playback.mode"
+          label={t('playback.mode.label')}
+          options={[
+            { value: 'sub', label: t('show:sub') },
+            { value: 'dub', label: t('show:dub') },
+          ]}
+        />
+        <SelectRow
+          setting="playback.resume"
+          label={t('playback.resume.label')}
+          help={t('playback.resume.help')}
+          options={[
+            { value: 'ask', label: t('playback.resume.ask') },
+            { value: 'always', label: t('playback.resume.always') },
+            { value: 'never', label: t('playback.resume.never') },
+          ]}
+        />
+        <SliderRow
+          setting="playback.watched_threshold"
+          label={t('playback.threshold.label')}
+          help={t('playback.threshold.help')}
+          min={50}
+          max={95}
+          format={(value) => percent(value / 100)}
+        />
+        <SwitchRow
+          setting="playback.remember_speed"
+          label={t('playback.remember_speed.label')}
+          help={t('playback.remember_speed.help')}
+        />
+      </SettingGroup>
+      <SettingGroup title={t('playback.next_episode')}>
+        <SwitchRow
+          setting="playback.auto_next"
+          label={t('playback.auto_next.label')}
+          help={t('playback.auto_next.help')}
+        />
+        <SliderRow
+          setting="playback.auto_next_seconds"
+          label={t('playback.countdown.label')}
+          min={0}
+          max={30}
+          format={(count) => (count ? t('playback.countdown.seconds', { count }) : t('playback.countdown.none'))}
+        />
+      </SettingGroup>
+      <SettingGroup title={t('playback.skipping')}>
+        <SwitchRow setting="playback.auto_skip_intro" label={t('playback.skip_intro.label')} />
+        <SwitchRow setting="playback.auto_skip_outro" label={t('playback.skip_outro.label')} />
+        <SwitchRow setting="playback.auto_skip_recap" label={t('playback.skip_recap.label')} />
+        <SwitchRow
+          setting="playback.skip_times"
+          label={t('playback.skip_times.label')}
+          help={t('playback.skip_times.help')}
+        />
+      </SettingGroup>
+    </>
   );
 }

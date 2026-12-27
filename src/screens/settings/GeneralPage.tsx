@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useTranslation } from 'react-i18next';
+import { SettingGroup } from '../../components/SettingGroup';
 import languages from '../../locales/languages.json';
 import { percent } from './percent';
 import { SelectRow, SwitchRow } from './rows';
@@ -10,62 +11,66 @@ const TEXT_SIZES = [90, 100, 110, 120, 130, 140, 150];
 export function GeneralPage() {
   const { t } = useTranslation(['settings', 'nav']);
   return (
-    <ul className="flex flex-col gap-2">
-      <SelectRow
-        setting="ui.language"
-        label={t('general.language.label')}
-        options={[
-          { value: 'system', label: t('general.language.system') },
-          ...languages.map((language) => ({ value: language.tag, label: language.name })),
-          // Made up to show text that is not translated, and longer than English (docs/14).
-          ...(import.meta.env.DEV ? [{ value: 'en-XA', label: t('general.language.pseudo') }] : []),
-        ]}
-      />
-      <SelectRow
-        setting="ui.theme"
-        label={t('general.theme.label')}
-        options={[
-          { value: 'dark', label: t('general.theme.dark') },
-          { value: 'light', label: t('general.theme.light') },
-          { value: 'system', label: t('general.theme.system') },
-        ]}
-      />
-      <SelectRow
-        setting="ui.title_language"
-        label={t('general.titles.label')}
-        help={t('general.titles.help')}
-        options={[
-          { value: 'english', label: t('general.titles.english') },
-          { value: 'romaji', label: t('general.titles.romaji') },
-          { value: 'native', label: t('general.titles.native') },
-        ]}
-      />
-      <SelectRow
-        setting="ui.text_scale"
-        label={t('general.text_size.label')}
-        options={TEXT_SIZES.map((size) => ({ value: size, label: percent(size / 100) }))}
-      />
-      <SelectRow
-        setting="ui.reduce_motion"
-        label={t('general.motion.label')}
-        options={[
-          { value: 'system', label: t('general.motion.system') },
-          { value: 'on', label: t('general.motion.on') },
-          { value: 'off', label: t('general.motion.off') },
-        ]}
-      />
-      <SelectRow
-        setting="ui.start_screen"
-        label={t('general.start.label')}
-        help={t('general.start.help')}
-        options={[
-          { value: 'home', label: t('nav:home') },
-          { value: 'watchlist', label: t('nav:watchlist') },
-          { value: 'downloads', label: t('nav:downloads') },
-        ]}
-      />
-      <SwitchRow setting="search.exact" label={t('general.exact.label')} help={t('general.exact.help')} />
-      <SwitchRow setting="search.remember" label={t('general.remember.label')} help={t('general.remember.help')} />
-    </ul>
+    <>
+      <SettingGroup title={t('general.appearance')}>
+        <SelectRow
+          setting="ui.language"
+          label={t('general.language.label')}
+          options={[
+            { value: 'system', label: t('general.language.system') },
+            ...languages.map((language) => ({ value: language.tag, label: language.name })),
+            // Made up to show text that is not translated, and longer than English (docs/14).
+            ...(import.meta.env.DEV ? [{ value: 'en-XA', label: t('general.language.pseudo') }] : []),
+          ]}
+        />
+        <SelectRow
+          setting="ui.theme"
+          label={t('general.theme.label')}
+          options={[
+            { value: 'dark', label: t('general.theme.dark') },
+            { value: 'light', label: t('general.theme.light') },
+            { value: 'system', label: t('general.theme.system') },
+          ]}
+        />
+        <SelectRow
+          setting="ui.title_language"
+          label={t('general.titles.label')}
+          help={t('general.titles.help')}
+          options={[
+            { value: 'english', label: t('general.titles.english') },
+            { value: 'romaji', label: t('general.titles.romaji') },
+            { value: 'native', label: t('general.titles.native') },
+          ]}
+        />
+        <SelectRow
+          setting="ui.text_scale"
+          label={t('general.text_size.label')}
+          options={TEXT_SIZES.map((size) => ({ value: size, label: percent(size / 100) }))}
+        />
+        <SelectRow
+          setting="ui.reduce_motion"
+          label={t('general.motion.label')}
+          options={[
+            { value: 'system', label: t('general.motion.system') },
+            { value: 'on', label: t('general.motion.on') },
+            { value: 'off', label: t('general.motion.off') },
+          ]}
+        />
+      </SettingGroup>
+      <SettingGroup title={t('general.start_and_search')}>
+        <SelectRow
+          setting="ui.start_screen"
+          label={t('general.start.label')}
+          help={t('general.start.help')}
+          options={[
+            { value: 'home', label: t('nav:home') },
+            { value: 'watchlist', label: t('nav:watchlist') },
+            { value: 'downloads', label: t('nav:downloads') },
+          ]}
+        />
+        <SwitchRow setting="search.exact" label={t('general.exact.label')} help={t('general.exact.help')} />
+        <SwitchRow setting="search.remember" label={t('general.remember.label')} help={t('general.remember.help')} />
+      </SettingGroup>
+    </>
   );
 }

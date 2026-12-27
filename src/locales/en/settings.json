@@ -49,13 +49,15 @@
     "remember": {
       "label": "Remember searches",
       "help": "Searches already kept stay. Clear them on the Privacy page."
-    }
+    },
+    "appearance": "Appearance",
+    "start_and_search": "Start and search"
   },
   "playback": {
     "title": "Playback",
     "player": {
       "label": "Player",
-      "help": "Only players found on this computer can be chosen. From the next time you press play.",
+      "help": "Only players found on this computer can be chosen.",
       "none": "No video player was found.",
       "missing": "{{player}} is not available. {{used}} is used instead."
     },
@@ -64,7 +66,7 @@
     },
     "quality": {
       "label": "Quality",
-      "help": "The best one is used where a stream does not have it. From the next time you press play.",
+      "help": "The best one is used where a stream does not have it.",
       "best": "Best",
       "worst": "Worst",
       "height": "{{height}}p"
@@ -104,25 +106,27 @@
       "help": "Asks AniSkip where intros and outros are. Off hides the skip controls. Turned on, it counts from the next episode."
     },
     "subtitles": {
-      "label": "Show subtitles",
-      "help": "From the next time you press play."
+      "label": "Show subtitles"
     },
     "subtitle_size": {
       "label": "Subtitle size",
-      "help": "In mpv, from the next time you press play."
+      "help": "In mpv."
     },
     "volume": {
-      "label": "Volume",
-      "help": "From the next time you press play."
+      "label": "Volume"
     },
     "speed": {
-      "label": "Speed",
-      "help": "From the next time you press play."
+      "label": "Speed"
     },
     "remember_speed": {
       "label": "Remember the speed",
       "help": "Keeps the speed you play at for next time."
-    }
+    },
+    "video": "Video and sound",
+    "progress": "Version and progress",
+    "next_episode": "Next episode",
+    "skipping": "Skipping",
+    "later": "From the next time you press play."
   },
   "players": {
     "title": "Players",
@@ -130,8 +134,8 @@
     "missing": "Not found",
     "version": "Version {{version}}",
     "path": {
-      "help": "Empty uses the one that is found. From the next episode.",
-      "chosen": "From the next episode. Chosen: {{path}}",
+      "help": "Empty uses the one that is found.",
+      "chosen": "Chosen: {{path}}",
       "gone": "The chosen program is not there or does not work. {{path}}",
       "choose": "Choose…",
       "clear": "Use the one found",
@@ -142,11 +146,12 @@
     "syncplay": "Syncplay program",
     "flatpak": {
       "label": "Use the Flatpak of mpv",
-      "help": "Also where another mpv is installed. From the next episode."
+      "help": "Also where another mpv is installed. From the next episode.",
+      "also": "Also where another mpv is installed."
     },
     "args": {
       "label": "Extra mpv arguments",
-      "help": "One option in each field, such as --fs. What Moonreel needs wins over them. From the next episode.",
+      "help": "One option in each field, such as --fs. What Moonreel needs wins over them.",
       "add": "Add argument",
       "field": "Argument {{number}}",
       "remove": "Remove argument {{number}}",
@@ -168,7 +173,8 @@
     },
     "keys": {
       "help": "A key as mpv names it, such as TAB or Shift+n. From the next time you press play.",
-      "refused": "mpv has no key of that name."
+      "refused": "mpv has no key of that name.",
+      "title": "Keys in mpv"
     },
     "key_skip": {
       "label": "Key to skip"
@@ -178,7 +184,10 @@
     },
     "key_cancel": {
       "label": "Key to cancel the countdown"
-    }
+    },
+    "later": "From the next episode.",
+    "other": "VLC and Syncplay",
+    "own": "Your own player"
   },
   "library": {
     "title": "Library",
@@ -231,7 +240,8 @@
       "history_other": "{{count, number}} history entries",
       "hidden_one": "{{count, number}} show removed from Continue watching",
       "hidden_other": "{{count, number}} shows removed from Continue watching"
-    }
+    },
+    "progress": "Lists and progress"
   },
   "notifications": {
     "title": "Notifications",
@@ -366,7 +376,11 @@
     "awake": {
       "label": "Keep the computer awake while downloading",
       "help": "Suspend is refused while episodes download. The screen can still turn off and lock."
-    }
+    },
+    "files": "Files",
+    "video": "Quality and subtitles",
+    "queue": "Queue",
+    "running": "While downloading"
   },
   "advanced": {
     "title": "Advanced",
@@ -448,7 +462,10 @@
       "downloads": "Your downloaded files stay in {{folder}}.",
       "stays": "So do files you saved yourself, such as a library export, and ani-cli's history.",
       "confirm": "Delete all data"
-    }
+    },
+    "network": "Network and storage",
+    "logs": "Logs",
+    "remove": "Clear and delete"
   },
   "about": {
     "title": "About",
@@ -502,5 +519,11 @@
       "open": "Report a problem",
       "rules": "Rules of the issue tracker"
     }
+  },
+  "groups": {
+    "app": "App",
+    "watching": "Watching",
+    "library": "Library",
+    "system": "System"
   }
 }

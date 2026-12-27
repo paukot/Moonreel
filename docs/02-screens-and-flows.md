@@ -633,9 +633,13 @@ Two tabs.
 
 ## Settings
 
-Left column of pages, content on the right. Every setting, its default and range:
+Left column of pages in four groups (App: General, Notifications. Watching: Playback,
+Players. Library: Library, Downloads. System: Engine, Tools, Privacy, Advanced, About),
+content on the right: one card for each group of settings, its rows apart by a hairline.
+What takes something away stands last on Advanced. Every setting, its default and range:
 [09-settings.md](09-settings.md). Changes apply at once; there is no Save button. A
-setting that needs a restart says so beside it.
+setting that needs a restart says so beside it, and where that holds for a whole group, once
+for the group.
 
 | Page | Contents |
 |---|---|
@@ -653,8 +657,8 @@ setting that needs a restart says so beside it.
 | About | Version and install kind ([11](11-platforms-and-packaging.md#install-kinds)), "What's new" in a dialog ([12](12-updates.md#changelog)), "Updates": what the last check found and what can be done about it, or that a new version is installed and waits for a restart, "Check now", auto-check and channel ([09](09-settings.md#updates), [12](12-updates.md#the-app)); in a build that looks for no new version only that, with the page of the releases, the licences of Moonreel and of what it carries, the source (the tag of this version in a published build, else the repository), the notices from [13](13-legal-and-distribution.md), where to report a problem and under which rules. Opening it contacts nobody |
 
 A page, and a setting on it, is listed once it has something to show or to change; an
-address that names no page shows the first one. A setting that takes effect later says when
-beside it. "Reset this page" is on the pages with settings. The Library page's actions:
+address that names no page shows the first one. A setting that takes effect later says when:
+beside it, or once above its group. "Reset this page" is on the pages with settings. The Library page's actions:
 
 - **Import history…** opens a dialog with the preview of
   [07](07-data-and-storage.md#ani-cli-history-g7): where the file is, what will be added,
@@ -679,7 +683,7 @@ beside it. "Reset this page" is on the pages with settings. The Library page's a
      ani-cli   5.2.4
      Package   5.2.4-miruro-1
      Mode      Full
-     Uses      /bin/sh · /usr/bin/curl
+     Uses      /bin/sh  /usr/bin/curl
      Site protection help   Not installed   Open Tools
      [ Test now ]
 
@@ -693,7 +697,7 @@ beside it. "Reset this page" is on the pages with settings. The Library page's a
      [ Try newest ani-cli (untested) ]
 
   Versions
-     5.2.4-miruro-1    ✓ In use     Checked for Moonreel · Test passed
+     5.2.4-miruro-1    In use     Checked for Moonreel     Test passed
      5.2.3-hianime-2                Checked for Moonreel       [ Use ]  [ Remove ]
 ```
 

@@ -3,7 +3,7 @@
 // ani-cli, and the versions on this computer.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleAlert, CircleCheck, CircleDashed, CircleX, Pin, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { EnginePack } from '../../api/bindings/EnginePack';
@@ -13,7 +13,9 @@ import { commands } from '../../api/commands';
 import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
 import { useEngineStatus } from '../../app/queries';
+import { Facts } from '../../components/Facts';
 import { LoadError } from '../../components/LoadError';
+import { SettingGroup } from '../../components/SettingGroup';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
@@ -66,25 +68,9 @@ export function EnginePage() {
   );
 }
 
-function Section({ title, help, children }: { title: string; help?: string; children: ReactNode }) {
-  const id = useId();
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-2">
-      <h3 id={id} tabIndex={-1} className="rounded-sm text-heading">
-        {title}
-      </h3>
-      {help && <p className="text-text-secondary">{help}</p>}
-      {children}
-    </section>
-  );
-}
-
-function Card({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-4 rounded-lg bg-surface-2 p-4 wrap-anywhere light:border light:border-border">
-      {children}
-    </div>
-  );
+/** A row of a card that is not a setting. */
+function Block({ children }: { children: ReactNode }) {
+  return <li className="flex flex-col gap-4 p-4 wrap-anywhere">{children}</li>;
 }
 
 // Status
@@ -146,8 +132,8 @@ function Status({ status, packs }: { status: EngineStatus; packs: EnginePacks })
   const result = test.data?.pack === status.pack ? test.data : undefined;
 
   return (
-    <Section title={t('status.heading')}>
-      <Card>
+    <SettingGroup title={t('status.heading')}>
+      <Block>
         <div role="status" className="flex flex-col gap-1">
           <p ref={heading} tabIndex={-1} className="flex items-center gap-2 rounded-sm text-title">
             <Icon className={colour} />
@@ -169,7 +155,9 @@ function Status({ status, packs }: { status: EngineStatus; packs: EnginePacks })
             <Fact name={t('status.facts.mode')}>
               {status.mode === 'bridge' ? t('status.mode.bridge') : t('status.mode.fallback')}
             </Fact>
-            <Fact name={t('status.facts.runtime')}>{[status.shell, status.curl].filter(Boolean).join(' · ')}</Fact>
+            <Fact name={t('status.facts.runtime')}>
+              <Facts facts={[status.shell, status.curl].filter((path): path is string => Boolean(path))} />
+            </Fact>
             <Protection />
           </dl>
         )}
@@ -191,8 +179,8 @@ function Status({ status, packs }: { status: EngineStatus; packs: EnginePacks })
             </div>
           </div>
         )}
-      </Card>
-    </Section>
+      </Block>
+    </SettingGroup>
   );
 }
 
@@ -285,13 +273,11 @@ function Updates({ packs }: { packs: EnginePacks }) {
   const update = newer && !pinned && offerOf(newer);
 
   return (
-    <Section title={t('updates.heading')}>
+    <SettingGroup title={t('updates.heading')}>
       {packs.can_check && (
-        <ul>
-          <SwitchRow setting="engine.auto_update" label={t('updates.auto.label')} help={t('updates.auto.help')} />
-        </ul>
+        <SwitchRow setting="engine.auto_update" label={t('updates.auto.label')} help={t('updates.auto.help')} />
       )}
-      <Card>
+      <Block>
         <div ref={state} tabIndex={-1} role="status" className="flex flex-col gap-2 rounded-sm">
           <p className="max-w-prose">
             {!packs.can_check
@@ -334,8 +320,8 @@ function Updates({ packs }: { packs: EnginePacks }) {
             </Button>
           )}
         </div>
-      </Card>
-    </Section>
+      </Block>
+    </SettingGroup>
   );
 
   function offerOf({ id, installed, test, ani_cli_version: version }: EnginePack): { text: string; label?: string } {
@@ -352,15 +338,15 @@ function Updates({ packs }: { packs: EnginePacks }) {
 function Newest({ packs }: { packs: EnginePacks }) {
   const { t } = useTranslation('engine');
   return (
-    <Section title={t('newest.heading')}>
-      <Card>
+    <SettingGroup title={t('newest.heading')}>
+      <Block>
         <p className="max-w-prose">{t('newest.body')}</p>
         <LastTry packs={packs} />
         <div>
           <Button onClick={openUntested}>{t('newest.open')}</Button>
         </div>
-      </Card>
-    </Section>
+      </Block>
+    </SettingGroup>
   );
 }
 
@@ -400,31 +386,29 @@ function Versions({ packs }: { packs: EnginePacks }) {
   const holding = useFocusAfter(() => list.current);
 
   return (
-    <Section title={t('packs.heading')} help={t('packs.help')}>
-      <ul
+    // The line that says what was done stands with the list, and takes no room of its own.
+    <div>
+      <SettingGroup
+        title={t('packs.heading')}
+        note={t('packs.help')}
         ref={list}
         tabIndex={-1}
         aria-label={t('packs.heading')}
-        className="flex flex-col gap-2 rounded-lg"
         {...holding}
       >
         {packs.packs.map((pack) => (
-          <li
-            key={pack.id}
-            className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-surface-2 p-4 light:border light:border-border"
-          >
+          <li key={pack.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4">
             <div className="min-w-60 flex-1 wrap-anywhere">
               <p className="flex flex-wrap items-center gap-2">
                 <span className="text-body-lg">{pack.id}</span>
-                {pack.active && (
-                  <Badge icon={<CircleCheck className="size-4 text-success" />}>{t('packs.active')}</Badge>
-                )}
                 {pack.pinned && <Badge icon={<Pin className="size-4" />}>{t('packs.pinned')}</Badge>}
                 {pack.state === 'revoked' && (
                   <Badge icon={<CircleX className="size-4 text-danger" />}>{t('packs.revoked')}</Badge>
                 )}
               </p>
-              <p className="text-text-secondary">{aboutPack(pack).join(' · ')}</p>
+              <p className="text-text-secondary">
+                <Facts facts={aboutPack(pack)} />
+              </p>
             </div>
             {canUse(pack) && (
               <Button
@@ -445,11 +429,11 @@ function Versions({ packs }: { packs: EnginePacks }) {
             )}
           </li>
         ))}
-      </ul>
+      </SettingGroup>
       <p role="status" className="sr-only">
         {said}
       </p>
-    </Section>
+    </div>
   );
 
   /** An untested one is taken on its own way, which tests it first. */
@@ -457,7 +441,7 @@ function Versions({ packs }: { packs: EnginePacks }) {
     return !active && origin !== 'untested' && state !== 'revoked';
   }
 
-  function aboutPack({ id, origin, installed, test }: EnginePack): string[] {
+  function aboutPack({ id, active, origin, installed, test }: EnginePack): string[] {
     const from = {
       bundled: () => t('packs.origin.bundled'),
       signed: () => t('packs.origin.signed'),
@@ -471,7 +455,13 @@ function Versions({ packs }: { packs: EnginePacks }) {
           failed: () => t('packs.test.failed'),
           unclear: () => t('packs.test.unclear'),
         }[test]();
-    return [from, ...(installed ? [] : [t('packs.not_installed')]), ...(result ? [result] : [])];
+    // The one in use is the usual case of the list, so it is a fact and no badge.
+    return [
+      ...(active ? [t('packs.active')] : []),
+      from,
+      ...(installed ? [] : [t('packs.not_installed')]),
+      ...(result ? [result] : []),
+    ];
   }
 }
 

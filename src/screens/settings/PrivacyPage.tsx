@@ -4,6 +4,7 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ClearDialog } from '../history/ClearDialog';
+import { SettingGroup } from '../../components/SettingGroup';
 import { SettingRow } from '../../components/SettingRow';
 import { useContactedRows } from './contacted';
 
@@ -48,7 +49,7 @@ export function PrivacyPage() {
           </tbody>
         </table>
       </div>
-      <ul>
+      <SettingGroup>
         <SettingRow label={t('privacy.clear.label')} help={t('privacy.clear.help')}>
           {(tied) => (
             <ClearDialog
@@ -62,7 +63,7 @@ export function PrivacyPage() {
             />
           )}
         </SettingRow>
-      </ul>
+      </SettingGroup>
     </>
   );
 }

@@ -32,8 +32,9 @@ export function ToolsPage() {
         <LoadError error={error} busy={tools.isChecking} onAction={() => void tools.checkAgain()} />
       ) : (
         <Waiting on="computer">
-          <Skeleton className="h-32 w-full rounded-lg" />
-          <Skeleton className="h-32 w-full rounded-lg" />
+          {/* The line with "Check again", and the one card of the four rows. */}
+          <Skeleton className="h-9 w-32 self-end rounded-full controller:h-12" />
+          <Skeleton className="h-112 w-full rounded-lg" />
         </Waiting>
       ),
     );

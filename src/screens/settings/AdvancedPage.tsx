@@ -6,6 +6,7 @@ import { commands } from '../../api/commands';
 import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
 import { settingsQuery } from '../../app/queries';
+import { SettingGroup } from '../../components/SettingGroup';
 import { SettingRow } from '../../components/SettingRow';
 import { Button } from '../../components/ui/Button';
 import { showToast } from '../../components/ui/toasts';
@@ -33,59 +34,66 @@ export function AdvancedPage() {
   });
 
   return (
-    <ul className="flex flex-col gap-2">
-      <TextRow
-        key={`proxy ${resets}`}
-        setting="network.proxy"
-        label={t('advanced.proxy.label')}
-        help={t('advanced.proxy.help')}
-        refusal={t('advanced.proxy.refusal')}
-      />
-      <NumberRow
-        key={`images ${resets}`}
-        setting="storage.image_cache_mb"
-        label={t('advanced.image_cache.label')}
-        help={t('advanced.image_cache.help')}
-        max={5000}
-        refusal={t('advanced.image_cache.refusal')}
-      />
-      <SelectRow
-        setting="advanced.log_level"
-        label={t('advanced.log_level.label')}
-        help={t('advanced.log_level.help')}
-        options={LEVELS.map((value) => ({ value, label: t(LEVEL_NAMES[value]) }))}
-      />
-      <ActionRow label={t('advanced.log.label')} help={t('advanced.log.help')}>
-        {(named) => <LogDialog trigger={<Button {...named}>{t('advanced.log.open')}</Button>} />}
-      </ActionRow>
-      <ActionRow label={t('advanced.folder.label')} help={t('advanced.folder.help')}>
-        {(named) => (
-          <Button {...named} loading={openFolder.isPending} onClick={() => openFolder.mutate()}>
-            {t('advanced.folder.open')}
-          </Button>
-        )}
-      </ActionRow>
-      <ActionRow label={t('advanced.diagnostics.label')} help={t('advanced.diagnostics.help')}>
-        {(named) => <ExportDiagnosticsDialog trigger={<Button {...named}>{t('common:diagnostics.open')}</Button>} />}
-      </ActionRow>
-      <ActionRow label={t('advanced.clear_images.label')} help={t('advanced.clear_images.help')}>
-        {(named) => <ClearImages trigger={<Button {...named}>{t('advanced.clear_images.open')}</Button>} />}
-      </ActionRow>
-      <ActionRow label={t('advanced.clear_metadata.label')} help={t('advanced.clear_metadata.help')}>
-        {(named) => <ClearMetadata trigger={<Button {...named}>{t('advanced.clear_metadata.open')}</Button>} />}
-      </ActionRow>
-      <ActionRow label={t('advanced.reset_all.label')} help={t('advanced.reset_all.help')}>
-        {(named) => (
-          <ResetSettings
-            trigger={<Button {...named}>{t('advanced.reset_all.open')}</Button>}
-            onDone={() => setResets((count) => count + 1)}
-          />
-        )}
-      </ActionRow>
-      <ActionRow label={t('advanced.delete_all.label')} help={t('advanced.delete_all.help')}>
-        {(named) => <DeleteAllData trigger={<Button {...named}>{t('advanced.delete_all.open')}</Button>} />}
-      </ActionRow>
-    </ul>
+    <>
+      <SettingGroup title={t('advanced.network')}>
+        <TextRow
+          key={`proxy ${resets}`}
+          setting="network.proxy"
+          label={t('advanced.proxy.label')}
+          help={t('advanced.proxy.help')}
+          refusal={t('advanced.proxy.refusal')}
+        />
+        <NumberRow
+          key={`images ${resets}`}
+          setting="storage.image_cache_mb"
+          label={t('advanced.image_cache.label')}
+          help={t('advanced.image_cache.help')}
+          max={5000}
+          refusal={t('advanced.image_cache.refusal')}
+        />
+      </SettingGroup>
+      <SettingGroup title={t('advanced.logs')}>
+        <SelectRow
+          setting="advanced.log_level"
+          label={t('advanced.log_level.label')}
+          help={t('advanced.log_level.help')}
+          options={LEVELS.map((value) => ({ value, label: t(LEVEL_NAMES[value]) }))}
+        />
+        <ActionRow label={t('advanced.log.label')} help={t('advanced.log.help')}>
+          {(named) => <LogDialog trigger={<Button {...named}>{t('advanced.log.open')}</Button>} />}
+        </ActionRow>
+        <ActionRow label={t('advanced.folder.label')} help={t('advanced.folder.help')}>
+          {(named) => (
+            <Button {...named} loading={openFolder.isPending} onClick={() => openFolder.mutate()}>
+              {t('advanced.folder.open')}
+            </Button>
+          )}
+        </ActionRow>
+        <ActionRow label={t('advanced.diagnostics.label')} help={t('advanced.diagnostics.help')}>
+          {(named) => <ExportDiagnosticsDialog trigger={<Button {...named}>{t('common:diagnostics.open')}</Button>} />}
+        </ActionRow>
+      </SettingGroup>
+      {/* What takes something away stands last. */}
+      <SettingGroup title={t('advanced.remove')}>
+        <ActionRow label={t('advanced.clear_images.label')} help={t('advanced.clear_images.help')}>
+          {(named) => <ClearImages trigger={<Button {...named}>{t('advanced.clear_images.open')}</Button>} />}
+        </ActionRow>
+        <ActionRow label={t('advanced.clear_metadata.label')} help={t('advanced.clear_metadata.help')}>
+          {(named) => <ClearMetadata trigger={<Button {...named}>{t('advanced.clear_metadata.open')}</Button>} />}
+        </ActionRow>
+        <ActionRow label={t('advanced.reset_all.label')} help={t('advanced.reset_all.help')}>
+          {(named) => (
+            <ResetSettings
+              trigger={<Button {...named}>{t('advanced.reset_all.open')}</Button>}
+              onDone={() => setResets((count) => count + 1)}
+            />
+          )}
+        </ActionRow>
+        <ActionRow label={t('advanced.delete_all.label')} help={t('advanced.delete_all.help')}>
+          {(named) => <DeleteAllData trigger={<Button {...named}>{t('advanced.delete_all.open')}</Button>} />}
+        </ActionRow>
+      </SettingGroup>
+    </>
   );
 }
 

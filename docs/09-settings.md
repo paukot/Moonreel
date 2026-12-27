@@ -7,7 +7,7 @@ Unknown keys are ignored and kept, so a newer version's settings survive a downg
 Rules for all settings:
 
 - A change applies immediately. Where a restart or a new session is needed, the UI says
-  so next to the control.
+  so next to the control, or once for a group of settings it holds for.
 - `settings_set` validates type and range in Rust and rejects bad values with
   `app.setting_invalid`; the frontend never trusts its own validation alone.
 - Paths are chosen through the OS dialog (opened by Rust) and stored as absolute paths.

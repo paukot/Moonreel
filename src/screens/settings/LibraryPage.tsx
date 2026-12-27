@@ -9,6 +9,7 @@ import type { ImportSummary } from '../../api/bindings/ImportSummary';
 import { commands } from '../../api/commands';
 import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
+import { SettingGroup } from '../../components/SettingGroup';
 import { Button } from '../../components/ui/Button';
 import { showToast } from '../../components/ui/toasts';
 import { AnicliImportDialog } from './AnicliImportDialog';
@@ -17,7 +18,7 @@ import { SliderRow, SwitchRow } from './rows';
 
 function Row({ title, body, children }: { title: string; body: string; children: ReactNode }) {
   return (
-    <li className="flex flex-wrap items-center gap-4 rounded-lg bg-surface-2 p-4 light:border light:border-border">
+    <li className="flex flex-wrap items-center gap-4 p-4">
       <div className="min-w-60 flex-1 wrap-anywhere">
         <h4 className="text-body-lg">{title}</h4>
         <p className="text-text-secondary">{body}</p>
@@ -71,7 +72,7 @@ export function LibraryPage() {
 
   return (
     <>
-      <ul className="flex flex-col gap-2">
+      <SettingGroup title={t('library.progress')}>
         <SwitchRow setting="library.auto_add" label={t('library.auto_add.label')} help={t('library.auto_add.help')} />
         <SwitchRow
           setting="library.auto_complete"
@@ -92,9 +93,8 @@ export function LibraryPage() {
           step={5}
           format={(count) => t('library.continue_days.days', { count })}
         />
-      </ul>
-      <h3 className="text-heading">{t('library.actions')}</h3>
-      <ul className="flex flex-col gap-2">
+      </SettingGroup>
+      <SettingGroup title={t('library.actions')}>
         <Row title={t('library.anicli.title')} body={t('library.anicli.body')}>
           <AnicliImportDialog />
         </Row>
@@ -108,7 +108,7 @@ export function LibraryPage() {
             {t('library.import.open')}
           </Button>
         </Row>
-      </ul>
+      </SettingGroup>
     </>
   );
 }
