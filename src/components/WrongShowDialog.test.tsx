@@ -152,7 +152,11 @@ it('opens from the check mark, and says in the dialog what did not save', async 
   await user.click(await within(inside).findByRole('radio', { name: /Second Watch/ }));
   await user.click(within(inside).getByRole('button', { name: 'Save' }));
 
-  expect((await within(inside).findByRole('alert')).textContent).toBe("Could not read or write Moonreel's data.");
+  const problem = await within(inside).findByRole('alert');
+  expect(problem.textContent).toBe("Could not read or write Moonreel's data.");
+  // Not in the part that scrolls, where a long list of results would hide it.
+  const scrolls = document.getElementById(inside.getAttribute('aria-describedby')!)!;
+  expect(scrolls.contains(problem)).toBe(false);
   await user.click(within(inside).getByRole('button', { name: 'Cancel' }));
   await waitFor(() => expect(document.activeElement).toBe(mark));
 });
