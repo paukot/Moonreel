@@ -148,7 +148,7 @@ including the subtitle preference and the fallback flag.
   a UTF-8 character, is never empty, never equals a Windows reserved name, and is the
   same on every OS).
 - **Finish step:** subtitle embed, fall back to sidecar, verification failure keeps the
-  file, repeatable after a simulated crash.
+  file, repeatable after a simulated crash, and that a playback session finds what was put away.
 - **Disk-space check** against a fake free-space provider.
 
 ## Storage

@@ -2,7 +2,8 @@
 
 //! The way of a video from its job folder to its place.
 
-use moonreel_storage::{DownloadState, Incomplete};
+use moonreel_player::{Progress, SessionStore};
+use moonreel_storage::{AnicliHistory, DownloadState, Incomplete};
 use tokio::sync::oneshot;
 
 use super::*;
@@ -413,4 +414,48 @@ async fn a_video_gets_to_another_disk() {
     assert_eq!(fs::read(&target).unwrap(), embedded());
     let names = fs::read_dir(target.parent().unwrap()).unwrap();
     assert_eq!(names.count(), 1);
+}
+
+/// What the queue has put away is what a playback session finds, without asking the engine.
+#[tokio::test]
+async fn a_finished_download_is_there_for_the_player() {
+    let stage = Stage::new(&["yt-dlp", "ffmpeg", "ffprobe", "curl"]).await;
+    *stage.engine.curl.lock().unwrap() = Some(stage.root.path().join("bin/curl"));
+    let item = |episode: &str| DownloadItem {
+        anilist_id: AnilistId(7),
+        episode: EpisodeNumber(episode.into()),
+        mode: Mode::Dub,
+        quality: QualityPref::Best,
+        subtitles: SubtitleHandling::Sidecar,
+    };
+    for episode in ["1", "2"] {
+        stage.finds(episode, [with_subtitles("subs")]);
+    }
+    let mut opened = stage.open().await;
+    let items = vec![item("1"), item("2")];
+    opened.downloads.enqueue(items).await.unwrap();
+    opened.until_downloaded(2).await;
+    opened.downloads.close().await;
+    let resolves = stage.engine.resolves.load(Ordering::SeqCst);
+
+    let (database, settings) = (stage.database.clone(), stage.settings.clone());
+    // Never the history of the one who runs the tests.
+    let history = stage.root.path().join("ani-hsts");
+    let history = AnicliHistory::new(history, database.clone(), settings.clone());
+    let player = Progress {
+        database,
+        settings,
+        history: Arc::new(history),
+    };
+    let first = EpisodeNumber("1".into());
+    let found = async |mode| player.local_file(AnilistId(7), &first, mode).await;
+    let file = found(Mode::Dub).await.unwrap().unwrap();
+    assert_eq!(fs::read(&file.path).unwrap(), whole(10));
+    let sidecar = fs::read_to_string(file.sidecar.unwrap()).unwrap();
+    assert!(sidecar.starts_with("WEBVTT"), "{sidecar}");
+    assert_eq!(file.quality, "1080p");
+    assert_eq!(found(Mode::Sub).await, Ok(None));
+    let known = player.known_episodes(AnilistId(7), &first, Mode::Dub);
+    assert_eq!(known.await, ["1", "2"].map(|one| EpisodeNumber(one.into())));
+    assert_eq!(stage.engine.resolves.load(Ordering::SeqCst), resolves);
 }
