@@ -19,6 +19,7 @@ import type { EnginePacks } from '../../api/bindings/EnginePacks';
 import type { EngineStatus } from '../../api/bindings/EngineStatus';
 import type { SelfTest } from '../../api/bindings/SelfTest';
 import { commands } from '../../api/commands';
+import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
 import { useEngineStatus } from '../../app/queries';
 import { LoadError } from '../../components/LoadError';
@@ -128,7 +129,6 @@ function useReason(state: Standing, { limited_by, problem }: EngineStatus, packs
 
 function Status({ status, packs }: { status: EngineStatus; packs: EnginePacks }) {
   const { t } = useTranslation('engine');
-  const client = useQueryClient();
   const state = standing(status, packs);
   const { Icon, colour } = LOOKS[state];
   const reason = useReason(state, status, packs);
@@ -137,13 +137,6 @@ function Status({ status, packs }: { status: EngineStatus; packs: EnginePacks })
   const holding = useFocusAfter(() => heading.current);
 
   const test = useMutation({ mutationFn: commands.engine_self_test, onError: toastError });
-  const repair = useMutation({
-    mutationFn: commands.engine_repair,
-    onSuccess: (now) => {
-      client.setQueryData(['engine_status'], now);
-      void client.invalidateQueries({ queryKey: enginePacksQuery.queryKey });
-    },
-  });
   const active = packs.packs.find((pack) => pack.active);
   const words = {
     missing: () => t('status.missing'),
@@ -187,9 +180,7 @@ function Status({ status, packs }: { status: EngineStatus; packs: EnginePacks })
         )}
         <div className="flex flex-wrap items-center gap-2" {...holding}>
           {state === 'missing' ? (
-            <Button loading={repair.isPending} onClick={() => repair.mutate()}>
-              {t('status.repair')}
-            </Button>
+            <Repair />
           ) : (
             <Button loading={isTesting} onClick={() => test.mutate()}>
               {t('test.open')}
@@ -197,12 +188,6 @@ function Status({ status, packs }: { status: EngineStatus; packs: EnginePacks })
           )}
           {state === 'untested' && active && <RemovePack pack={active} label={t('status.leave_untested')} />}
         </div>
-        {repair.isError && (
-          <p role="alert" className="flex items-center gap-2">
-            <CircleAlert className="text-danger" />
-            {t('status.repair_failed')}
-          </p>
-        )}
         {state !== 'missing' && (
           <div>
             <p className="text-caption text-text-secondary">{t('test.help')}</p>
@@ -213,6 +198,37 @@ function Status({ status, packs }: { status: EngineStatus; packs: EnginePacks })
         )}
       </Card>
     </Section>
+  );
+}
+
+/**
+ * Only while the engine is missing, and with it goes what it said. The button beside it is another
+ * one: a second click must not start a test.
+ */
+function Repair() {
+  const { t } = useTranslation('engine');
+  const client = useQueryClient();
+  const repair = useMutation({
+    mutationFn: commands.engine_repair,
+    onSuccess: (now) => {
+      client.setQueryData(['engine_status'], now);
+      void client.invalidateQueries({ queryKey: enginePacksQuery.queryKey });
+    },
+  });
+  return (
+    <>
+      <Button loading={repair.isPending} onClick={() => repair.mutate()}>
+        {t('status.repair')}
+      </Button>
+      {repair.isError && (
+        <p role="alert" className="flex w-full items-start gap-2">
+          <CircleAlert className="text-danger" />
+          {toIpcError(repair.error).code === 'engine.pack_revoked'
+            ? t('status.repair_revoked')
+            : t('status.repair_failed')}
+        </p>
+      )}
+    </>
   );
 }
 

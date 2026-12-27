@@ -458,6 +458,27 @@ const engineScenes = {
   'engine-no-keys': {
     packs: { can_check: false, checked_at: null, checked_recently: false, list_date: null, packs: [installedPacks[0]] },
   },
+  'engine-no-keys-pinned': {
+    packs: {
+      can_check: false,
+      checked_at: null,
+      checked_recently: false,
+      list_date: null,
+      packs: [{ ...installedPacks[0], pinned: true }],
+    },
+  },
+  'engine-withdrawn': {
+    status: {
+      pack: null,
+      ani_cli_version: null,
+      origin: null,
+      mode: null,
+      last_use: null,
+      problem: error('engine.pack_revoked'),
+    },
+    packs: { packs: [{ ...installedPacks[0], active: false, state: 'revoked' }] },
+  },
+  'engine-install-fails': { check: error('updates.pack_install_failed', undefined, true) },
   'engine-check-fails': {
     packs: { checked_recently: false, check_error: error('updates.manifest_unreachable', undefined, true) },
     check: error('updates.manifest_unreachable', undefined, true),

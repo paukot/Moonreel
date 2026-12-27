@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { emit } from '@tauri-apps/api/event';
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../../api/mocks';
-import { enginePacksFixture as packsFixture } from '../../api/mocks/engine';
+import { enginePacksFixture as packsFixture, engineStatusFixture } from '../../api/mocks/engine';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
@@ -92,9 +93,10 @@ it('repairs an engine that is not there, and keeps the focus', async () => {
 
   await user.click(button('Repair'));
 
-  const next = await screen.findByRole('button', { name: 'Test now' });
-  screen.getByText('Not used yet');
-  expect(document.activeElement).toBe(next);
+  const heading = await screen.findByText('Not used yet');
+  button('Test now');
+  // And not the button that has taken its place: a second Enter would ask the source.
+  expect(document.activeElement).toBe(heading);
 });
 
 it('says what else there is to do when a repair did not help', async () => {
@@ -105,6 +107,17 @@ it('says what else there is to do when a repair did not help', async () => {
   await user.click(button('Repair'));
 
   await screen.findByText(/^The repair did not help/);
+});
+
+it('says of an engine that was withdrawn what can help, until there is one', async () => {
+  const user = await open(['engine-withdrawn']);
+  await user.click(button('Repair'));
+  await screen.findByText(/this version was withdrawn/);
+
+  await act(() => emit('moonreel://engine/status', engineStatusFixture));
+
+  await screen.findByText('Working');
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 it.each<[ScenarioName, string | RegExp, string | null]>([

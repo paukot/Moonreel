@@ -339,7 +339,7 @@ export function engineMock(scene: EngineScene, settings: () => Settings) {
       },
       engine_repair: () => {
         if (status.problem) {
-          const bundled = checked().find((pack) => pack.origin === 'bundled');
+          const bundled = checked().find((pack) => pack.origin === 'bundled' && pack.state !== 'revoked');
           if (!bundled) return Promise.reject(status.problem);
           activate(bundled);
         }
