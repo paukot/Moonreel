@@ -25,10 +25,10 @@ const TITLE: &str = "Planted Show Title";
 
 fn folders(root: &Path) -> Folders {
     let home = root.join("home/al");
-    let data = home.join(".local/share/dev.moonreel.app");
+    let data = home.join(".local/share/dev.moonreel.client");
     let paths = AppPaths::new(
         data.clone(),
-        home.join(".cache/dev.moonreel.app"),
+        home.join(".cache/dev.moonreel.client"),
         data.join("logs"),
         home.join("Videos"),
     );
@@ -36,7 +36,7 @@ fn folders(root: &Path) -> Folders {
     Folders {
         paths,
         home: Some(home),
-        identifier: "dev.moonreel.app".into(),
+        identifier: "dev.moonreel.client".into(),
     }
 }
 

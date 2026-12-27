@@ -16,4 +16,4 @@ pub mod time;
 pub mod toast;
 
 /// The application identifier (D1). It names the per-user data folders.
-pub const APP_ID: &str = "dev.moonreel.app";
+pub const APP_ID: &str = "dev.moonreel.client";

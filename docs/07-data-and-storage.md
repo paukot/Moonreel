@@ -2,14 +2,14 @@
 
 ## Where things live
 
-Paths come from Tauri's path API with the bundle identifier `dev.moonreel.app`
+Paths come from Tauri's path API with the bundle identifier `dev.moonreel.client`
 ([D1](17-decisions.md)).
 
 | Kind | Linux | Windows | macOS |
 |---|---|---|---|
-| Data | `~/.local/share/dev.moonreel.app/` | `%APPDATA%\dev.moonreel.app\` | `~/Library/Application Support/dev.moonreel.app/` |
-| Cache | `~/.cache/dev.moonreel.app/` | `%LOCALAPPDATA%\dev.moonreel.app\` | `~/Library/Caches/dev.moonreel.app/` |
-| Logs | `<data>/logs/` | `<data>\logs\` | `~/Library/Logs/dev.moonreel.app/` |
+| Data | `~/.local/share/dev.moonreel.client/` | `%APPDATA%\dev.moonreel.client\` | `~/Library/Application Support/dev.moonreel.client/` |
+| Cache | `~/.cache/dev.moonreel.client/` | `%LOCALAPPDATA%\dev.moonreel.client\` | `~/Library/Caches/dev.moonreel.client/` |
+| Logs | `<data>/logs/` | `<data>\logs\` | `~/Library/Logs/dev.moonreel.client/` |
 | Downloads (default) | `$XDG_VIDEOS_DIR/Moonreel` | `%USERPROFILE%\Videos\Moonreel` | `~/Movies/Moonreel` |
 
 ```
@@ -33,7 +33,7 @@ Nothing is written outside these folders and the download folder, with six excep
 
 - the window-state file of `tauri-plugin-window-state` ([19](19-stack.md#rust)), which
   the plugin keeps in the app's own config folder as `.window-state.json`
-  (`~/.config/dev.moonreel.app/` on Linux). "Delete all" has to include it;
+  (`~/.config/dev.moonreel.client/` on Linux). "Delete all" has to include it;
 - files saved through an OS dialog the user confirmed (library export, diagnostics);
 - the trash of the system, when the user deletes or replaces a downloaded file;
 - the control socket for external players on Linux and BSD, in
@@ -466,7 +466,7 @@ through the query cache after `settings_set`.
 
 Tracker access and refresh tokens are stored through the `keyring` crate: Secret Service
 (GNOME Keyring, KWallet) on Linux, Credential Manager on Windows, Keychain on macOS.
-Service name `dev.moonreel.app`, account `tracker:<name>`, value a JSON object
+Service name `dev.moonreel.client`, account `tracker:<name>`, value a JSON object
 `{access, refresh, expires_at}`.
 
 If the keychain is unavailable (no Secret Service running, as can happen in Steam Deck's

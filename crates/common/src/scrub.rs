@@ -29,7 +29,7 @@ const SERVER_ENDS: [&str; 63] = [
     "su", "to", "top", "tv", "uk", "us", "vip", "ws", "xyz",
 ];
 /// Names that end like a server and are Moonreel itself.
-const OWN_NAMES: [&str; 3] = ["moonreel.app", "dev.moonreel.app", "localhost"];
+const OWN_NAMES: [&str; 2] = ["moonreel.app", "localhost"];
 /// Where programs and libraries of the system lie. A path below one says nothing about its owner.
 const SYSTEM_FOLDERS: [&str; 13] = [
     "/usr/",

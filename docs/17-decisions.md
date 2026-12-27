@@ -15,8 +15,9 @@ npm, crates.io, PyPI and the AUR on 2026-12-25. Flathub was not checked.
 
 - Binary and package name: `moonreel`.
 - Deep-link scheme: `moonreel://`.
-- Bundle identifier: `dev.moonreel.app` (**Design**; a placeholder. Settle it before the
-  first public build, because changing it later moves the data folder on every platform).
+- Bundle identifier: `dev.moonreel.client` (**Design**). It names the per-user data folders,
+  so changing it after the first release moves them on every platform. It does not end in
+  `.app`, which Tauri warns about.
 
 ## D2. Audience and price: public, free (Settled)
 

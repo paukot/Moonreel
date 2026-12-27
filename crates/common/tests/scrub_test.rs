@@ -57,8 +57,8 @@ fn servers_that_are_not_moonreels_are_not_named() {
                 "https://graphql.anilist.co and https://api.github.com/x",
             ),
             (
-                "proxy at 127.0.0.1:8080, app dev.moonreel.app",
-                "proxy at 127.0.0.1:8080, app dev.moonreel.app",
+                "proxy at 127.0.0.1:8080, app dev.moonreel.client",
+                "proxy at 127.0.0.1:8080, app dev.moonreel.client",
             ),
             (
                 "moonreel_tools::process ran ani-cli.sh, wrote moonreel.db and a.mkv",
@@ -84,7 +84,7 @@ fn servers_that_are_not_moonreels_are_not_named() {
 #[test]
 fn paths_stay_only_below_the_system_and_moonreel() {
     let mut scrub = scrub(false);
-    scrub.keep_folder("/home/al/.local/share/dev.moonreel.app");
+    scrub.keep_folder("/home/al/.local/share/dev.moonreel.client");
     table(
         &scrub,
         &[
@@ -94,8 +94,8 @@ fn paths_stay_only_below_the_system_and_moonreel() {
                 "program=~/.local/bin/yt-dlp",
             ),
             (
-                "open /home/al/.local/share/dev.moonreel.app/engine",
-                "open ~/.local/share/dev.moonreel.app/engine",
+                "open /home/al/.local/share/dev.moonreel.client/engine",
+                "open ~/.local/share/dev.moonreel.client/engine",
             ),
             (
                 "path=/run/media/bob/Stick/Frieren (2023)/e 1.mkv",

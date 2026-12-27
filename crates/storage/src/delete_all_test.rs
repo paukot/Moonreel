@@ -12,7 +12,7 @@ use tempfile::TempDir;
 
 use super::{DeleteAll, MARKER};
 
-const ID: &str = "dev.moonreel.app";
+const ID: &str = "dev.moonreel.client";
 
 struct Computer {
     folder: TempDir,
@@ -221,7 +221,7 @@ fn a_folder_that_is_not_moonreels_own_is_left() {
         computer.base(),
         PathBuf::from("/"),
         computer.home.join("Videos"),
-        PathBuf::from("relative/dev.moonreel.app"),
+        PathBuf::from("relative/dev.moonreel.client"),
     ];
     for root in roots {
         let paths = AppPaths::new(

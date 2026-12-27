@@ -19,11 +19,11 @@ use crate::state::AppState;
 fn delete_all_asks_once_and_keeps_what_is_the_users() {
     let root = TempDir::new().unwrap();
     let home = fs::canonicalize(root.path()).unwrap();
-    let data = home.join(".local/share/dev.moonreel.app");
+    let data = home.join(".local/share/dev.moonreel.client");
     let downloads = data.join("my-videos");
     let paths = AppPaths::new(
         data.clone(),
-        home.join(".cache/dev.moonreel.app"),
+        home.join(".cache/dev.moonreel.client"),
         data.join("logs"),
         home.join("Videos"),
     );
@@ -31,7 +31,7 @@ fn delete_all_asks_once_and_keeps_what_is_the_users() {
     let folders = Folders {
         paths,
         home: Some(home.clone()),
-        identifier: "dev.moonreel.app".into(),
+        identifier: "dev.moonreel.client".into(),
     };
     let defaults = SettingsDefaults {
         downloads_folder: home.join("Videos/Moonreel").to_string_lossy().into_owned(),
@@ -59,6 +59,6 @@ fn delete_all_asks_once_and_keeps_what_is_the_users() {
 
     assert!(!database.exists());
     assert!(!folders.paths.logs().exists());
-    assert!(!home.join(".cache/dev.moonreel.app").exists());
+    assert!(!home.join(".cache/dev.moonreel.client").exists());
     assert!(downloads.join("Episode 1.mkv").exists());
 }

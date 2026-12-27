@@ -53,11 +53,11 @@ was built: it reads files that lie beside it.
 
 ## Your data
 
-| System  | Data folder                                       |
-| ------- | ------------------------------------------------- |
-| Linux   | `~/.local/share/dev.moonreel.app/`                |
-| Windows | `%APPDATA%\dev.moonreel.app\`                     |
-| macOS   | `~/Library/Application Support/dev.moonreel.app/` |
+| System  | Data folder                                          |
+| ------- | ---------------------------------------------------- |
+| Linux   | `~/.local/share/dev.moonreel.client/`                |
+| Windows | `%APPDATA%\dev.moonreel.client\`                     |
+| macOS   | `~/Library/Application Support/dev.moonreel.client/` |
 
 Moonreel also keeps a cache in your system's cache folder. Downloads go to a `Moonreel`
 folder in your videos folder, or where you choose.
@@ -177,5 +177,4 @@ After cloning, `node scripts/skills.mjs install` makes both sets available to an
 | Version, licence and upkeep of every package in [19](docs/19-stack.md), on the npm and crates.io registries                                                         | That packages not yet in use build and work together: only those in use have been compiled, on Linux |
 | Every pinned skill, read in full at its pinned commit                                                                                                               |                                                                                                      |
 
-The bundle identifier `dev.moonreel.app` is a placeholder to settle before the first
-release. Read [13](docs/13-legal-and-distribution.md) before publishing anything.
+Read [13](docs/13-legal-and-distribution.md) before publishing anything.
