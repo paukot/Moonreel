@@ -63,7 +63,8 @@ needs mpv. VLC works too, with fewer controls.
   Below it are what else you were watching, what airs this season day by day, what is trending and
   your watchlist. A show that waits for its next episode says when it airs.
 - The pages are in a bar at the top, with the search field beside it. Browse is the page for this
-  season and for what is trending.
+  season, all of it or one day of the week, and for what is trending. A show's page has its artwork
+  behind the title.
 - A right click on a show's card plays it, opens it, changes its watchlist status or removes it
   from Continue watching. Shift+F10 opens the same menu from the keyboard.
 - Without a connection a banner says so, and what is kept on your computer stays there to use.
