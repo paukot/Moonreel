@@ -150,11 +150,12 @@ any more.
 
 ## Options of `build.mjs`
 
-| Call                             | Does                                                                                                    |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `--check`                        | Offline: the source follows the rules and agrees with `bundled.json` and the bridges. CI runs it        |
-| `--check --online`               | Also fetches every address and compares                                                                 |
-| `--pin <id> <file>`              | Writes the checksums of a pack from the script on disk and the bridge in the repository                 |
-| `--build --previous <file>`      | Compares with the previous list and writes `out/manifest.json`                                          |
-| `--join`                         | Checks the signature against `keys/` and writes `out/engine-manifest.signed`                            |
-| `--drop <id>`, `--unrevoke <id>` | With `--build`: allow what is refused otherwise. A dropped pack is no longer used where it is installed |
+| Call                             | Does                                                                                                                               |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `--check`                        | Offline: the source follows the rules and agrees with `bundled.json` and the bridges                                               |
+| `--check --online`               | Also fetches every address and compares                                                                                            |
+| `--pin <id> <file>`              | Writes the checksums of a pack from the script on disk and the bridge in the repository                                            |
+| `--build --previous <file>`      | Compares with the previous list and writes `out/manifest.json`                                                                     |
+| `--join`                         | Checks the signature against `keys/` and writes `out/engine-manifest.signed`                                                       |
+| `--without-current`              | With `--check` or `--build`: allow app versions without a `current` pack. CI checks with it, so that a withdrawal can be committed |
+| `--drop <id>`, `--unrevoke <id>` | With `--build`: allow what is refused otherwise. A dropped pack is no longer used where it is installed                            |
