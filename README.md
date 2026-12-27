@@ -67,13 +67,8 @@ was built: it reads files that lie beside it.
 
 ## Your data
 
-| System  | Data folder                                          |
-| ------- | ---------------------------------------------------- |
-| Linux   | `~/.local/share/dev.moonreel.client/`                |
-| Windows | `%APPDATA%\dev.moonreel.client\`                     |
-| macOS   | `~/Library/Application Support/dev.moonreel.client/` |
-
-Moonreel also keeps a cache in your system's cache folder. Downloads go to a `Moonreel`
+Moonreel keeps its data in `~/.local/share/dev.moonreel.client/` and a cache in
+`~/.cache/dev.moonreel.client/`. Downloads go to a `Moonreel`
 folder in your videos folder, or where you choose.
 
 Deleting the program leaves your data. To remove the data too, first use Settings →
@@ -91,8 +86,7 @@ not from the project.
 
 ## Accessibility
 
-Screen reader support depends on the web view of your system; on Linux (WebKitGTK with
-Orca) it is the weakest. External players have their own accessibility. Right-to-left
+Screen reader support depends on WebKitGTK with Orca, which is known to be weak. External players have their own accessibility. Right-to-left
 languages are not supported.
 
 ## Disclaimer
