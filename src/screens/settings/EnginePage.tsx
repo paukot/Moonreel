@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleAlert, CircleCheck, CircleDashed, CircleX, Pin, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import type { EnginePack } from '../../api/bindings/EnginePack';
 import type { EnginePacks } from '../../api/bindings/EnginePacks';
 import type { EngineStatus } from '../../api/bindings/EngineStatus';
@@ -23,6 +24,8 @@ import { enginePacksQuery, toastError, usePackChange, useUpdateCheck } from '../
 import { newerPack, standing, triedPack, type Standing } from '../../features/engine/state';
 import { TestResult } from '../../features/engine/TestResult';
 import { openUntested } from '../../features/engine/untested';
+import { TOOLS_PAGE } from '../../features/setup/errorTool';
+import { setupStatusQuery } from '../../features/setup/queries';
 import { timeAgo } from '../../features/time';
 import { SwitchRow } from './rows';
 
@@ -165,6 +168,7 @@ function Status({ status, packs }: { status: EngineStatus; packs: EnginePacks })
               {status.mode === 'bridge' ? t('status.mode.bridge') : t('status.mode.fallback')}
             </Fact>
             <Fact name={t('status.facts.runtime')}>{[status.shell, status.curl].filter(Boolean).join(' · ')}</Fact>
+            <Protection />
           </dl>
         )}
         <div className="flex flex-wrap items-center gap-2" {...holding}>
@@ -227,6 +231,22 @@ function Fact({ name, children }: { name: string; children: ReactNode }) {
       <dt className="text-text-secondary">{name}</dt>
       <dd className="min-w-0 wrap-anywhere">{children}</dd>
     </>
+  );
+}
+
+/** Whether the optional helper against the source's protection is there. */
+function Protection() {
+  const { t } = useTranslation(['engine', 'setup', 'common']);
+  const status = useQuery({ ...setupStatusQuery, refetchOnMount: false }).data;
+  const helper = status?.tools.find((tool) => tool.id === 'curl_impersonate');
+  if (!helper) return null;
+  return (
+    <Fact name={t('setup:tools.rows.protection.name')}>
+      <span className="me-3">{t(helper.place === 'found' ? 'status.helper.installed' : 'status.helper.missing')}</span>
+      <Link to={TOOLS_PAGE} state={{ focus: 'tool-protection' }} className="text-label text-accent underline">
+        {t('common:open_tools')}
+      </Link>
+    </Fact>
   );
 }
 

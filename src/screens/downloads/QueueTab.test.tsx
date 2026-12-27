@@ -304,13 +304,14 @@ it('says that downloads are paused, then what the storage could not do', async (
   expect(await screen.findByText("Downloads are paused. Could not read or write Moonreel's data.")).toBeDefined();
 });
 
-it('shows the command that installs a missing tool', async () => {
+it('leads from a missing tool to the download tools of the Tools page', async () => {
   open('no-tools');
 
   const [explanation] = await screen.findAllByRole('button', { name: 'Install download tools' });
   await userEvent.click(explanation!);
 
-  expect(screen.getByText('sudo pacman -S yt-dlp ffmpeg')).toBeDefined();
+  const row = await screen.findByRole('heading', { level: 3, name: 'Download tools' });
+  await waitFor(() => expect(document.activeElement).toBe(row));
 });
 
 it('says that there are no downloads', async () => {

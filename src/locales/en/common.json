@@ -71,5 +71,6 @@
     "syncplay": "Syncplay",
     "custom": "Custom player",
     "unknown": "Unknown player"
-  }
+  },
+  "open_tools": "Open Tools"
 }

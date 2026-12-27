@@ -2,7 +2,7 @@
 // The whole interface of an external player (docs/02, External playback). It draws a session
 // and says what was asked for; whoever owns the session does it.
 import { CircleAlert, Ellipsis, Pause, Play, SkipBack, SkipForward, Square, Volume2, VolumeX, X } from 'lucide-react';
-import { useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react';
+import { useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SPEEDS } from '../features/player/speeds';
 import { Link } from 'react-router';
@@ -75,6 +75,8 @@ export interface NowPlayingBarProps {
   /** Where the downloaded file does not play. */
   onShowDownloads?: () => void;
   onSearchAgain?: () => void;
+  /** The way to where a tool that the error is about can be mended. */
+  toolsAction?: ReactNode;
 }
 
 export function NowPlayingBar(props: NowPlayingBarProps) {
@@ -391,7 +393,8 @@ const OTHER_VERSION = {
 
 function Failed(props: NowPlayingBarProps) {
   const { t } = useTranslation(['player', 'common', 'errors', 'a11y']);
-  const { snapshot, playWith, onRetry, onOtherMode, onStream, onShowDownloads, onSearchAgain, onCommand } = props;
+  const { snapshot, playWith, onRetry, onOtherMode, onStream, onShowDownloads, onSearchAgain, toolsAction, onCommand } =
+    props;
   if (!snapshot.error) return null;
   const { body, code } = errorText(snapshot.error);
   const { command, family, reason } = snapshot.error.params ?? {};
@@ -429,6 +432,7 @@ function Failed(props: NowPlayingBarProps) {
         {onShowDownloads && <Button onClick={onShowDownloads}>{t('bar.show_downloads')}</Button>}
         {onSearchAgain && <Button onClick={onSearchAgain}>{t('bar.search_again')}</Button>}
         {onRetry && <Button onClick={onRetry}>{t('common:retry')}</Button>}
+        {toolsAction}
         {playWith && playWith.length > 0 && (
           <Menu trigger={<Button>{t('play_with')}</Button>}>
             {playWith.map(({ backend, name, play }) => (

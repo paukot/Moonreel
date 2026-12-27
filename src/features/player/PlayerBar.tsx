@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
 import { useBackends, useSettings } from '../../app/queries';
+import { OpenTools } from '../setup/OpenTools';
 import { NowPlayingBar } from '../../components/NowPlayingBar';
 import { ResumePrompt } from '../../components/ResumePrompt';
 import { downloadedFilesQuery } from '../downloads/queries';
@@ -100,6 +101,7 @@ function Session({ snapshot }: { snapshot: PlayerSnapshot }) {
               }))
           : undefined
       }
+      toolsAction={snapshot.error && <OpenTools error={snapshot.error} />}
       onCommand={(command) => void sendPlayer(command)}
       onEpisodes={() => {
         if (path) void navigate(path, { state: { toEpisodes: true } });

@@ -36,7 +36,7 @@ ends this build has, and `custom` only while a command is set. For `too_old`, `p
 3. If that back end is unavailable or fails to start, fall back in this order:
    `embedded` → `mpv` → `iina` → `vlc`, each at most once. The first that starts is used, and
    a toast names it and the one that did not start; why is in the log. If none starts, the
-   error `player.no_backend` opens the tools setup.
+   error `player.no_backend` offers [Open Tools], which leads to the player row of the Tools page.
 
 Default value of `playback.default_backend`: `embedded` on a platform where the embedded
 back end has shipped and passes its start-up check; otherwise `mpv` (`iina` on macOS when
@@ -618,7 +618,7 @@ macOS are unproven.
 
 | Code | Cause | What the user sees |
 |---|---|---|
-| `player.no_backend` | Nothing playable is installed, or mpv does not start | Opens tools setup with the player row highlighted; "Play with…" where another player is there |
+| `player.no_backend` | Nothing playable is installed, or mpv does not start | [Open Tools], to the player row of the Tools page; "Play with…" where another player is there |
 | `player.backend_start_failed` | Process would not start, or socket never appeared | Toast with the back end name; falls back to the next one |
 | `player.embedded_init_failed` | libmpv or the surface failed | One-time explanation; default switches to external for this session |
 | `player.load_failed` | mpv reported an error loading the URL | Tries one re-resolve, then shows Retry and "Play with…" |

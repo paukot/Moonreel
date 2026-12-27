@@ -5,13 +5,14 @@ import { useTranslation } from 'react-i18next';
 import type { SelfTest } from '../../api/bindings/SelfTest';
 import { errorText } from '../../app/errorText';
 import { Spinner } from '../../components/ui/Spinner';
+import { OpenTools } from '../setup/OpenTools';
 import { secondsLong } from '../units';
 import { stepName, STEPS } from './steps';
 
 /** Without a `test` it is one that runs: the host answers for all three at once. */
 export function TestResult({ test }: { test?: SelfTest }) {
   const { t } = useTranslation(['engine', 'common', 'errors']);
-  const failed = test?.steps.some((step) => step.error);
+  const failed = test?.steps.find((step) => step.error)?.error;
   return (
     <div className="flex flex-col gap-2">
       {test && <p className="text-label">{failed ? t('test.failed') : t('test.passed')}</p>}
@@ -46,6 +47,11 @@ export function TestResult({ test }: { test?: SelfTest }) {
           );
         })}
       </ul>
+      {failed && (
+        <div className="empty:hidden">
+          <OpenTools error={failed} />
+        </div>
+      )}
     </div>
   );
 }

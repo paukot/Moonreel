@@ -59,8 +59,8 @@ are stable; never rename one, add a new one instead.
 | `engine.no_pack` | | The engine is missing. | [Repair] reinstalls the bundled pack |
 | `engine.pack_invalid` | `pack` | The engine files were changed or damaged. | [Repair]; the pack is not run |
 | `engine.pack_revoked` | `pack` | This engine was withdrawn, and there is no other one yet. | Opens the Engine page |
-| `engine.runtime_missing` | | Moonreel needs a shell runtime to find streams. | Opens Tools |
-| `engine.dependency_missing` | `program` | A program the engine needs is missing: {program}. | Opens Tools |
+| `engine.runtime_missing` | | Moonreel needs a shell runtime to find streams. | [Open Tools] |
+| `engine.dependency_missing` | `program` | A program the engine needs is missing: {program}. | [Open Tools] |
 | `engine.cloudflare_blocked` | | The site's protection blocked the request. | [Install protection helper] (curl-impersonate) if absent; otherwise "Try again later" and Retry |
 | `engine.network` | | Could not reach the source. Check your connection. | Retry |
 | `engine.http_status` | `status` | The source answered with an error ({status}). | Retry; counts toward the health banner, except 5xx, 408 and 429 |
@@ -85,7 +85,7 @@ the app itself stopped, such as a search replaced by a newer one.
 
 | Code | Params | Message | Action |
 |---|---|---|---|
-| `player.no_backend` | `reason`, `command`, `family` | No video player was found. | Opens Tools; [Play with…] |
+| `player.no_backend` | `reason`, `command`, `family` | No video player was found. | [Open Tools]; [Play with…] |
 | `player.backend_start_failed` | `backend`, `used` | {backend} did not start. | Automatic fallback; the toast adds "Using {used} instead." |
 | `player.embedded_init_failed` | | The built-in player could not start on this system. Moonreel will use {backend} instead. | [Try again] in Settings → Players |
 | `player.load_failed` | | The stream could not be loaded. | Retry; [Play with…] |

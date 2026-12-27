@@ -489,7 +489,8 @@ Two tabs.
   a banner row with the free space, [Open settings] and [Resume].
 - Cancel asks first only when something has been downloaded that would be lost. [Replace]
   always asks, and says that the file is overwritten for good where there is no trash.
-- Missing download tools: the tab shows the explanation and [Install download tools].
+- Missing download tools: the tab shows the explanation and [Install download tools], which leads
+  to the download tools of the Tools page.
 - Empty: "No downloads. Use the Download button on a show page."
 
 **Library** (`/downloads/library`, F-DL-7)
@@ -615,6 +616,7 @@ beside it. "Reset this page" is on the pages with settings. The Library page's a
      Package   5.2.4-miruro-1
      Mode      Full
      Uses      /bin/sh · /usr/bin/curl
+     Site protection help   Not installed   Open Tools
      [ Test now ]
 
   Updates
@@ -758,7 +760,8 @@ Navigation rules and the full mapping: [14](14-i18n-and-accessibility.md#spatial
 |---|---|
 | Offline | Banner "You are offline". Home keeps Continue watching, the watchlist rail and what is cached from AniList; downloaded episodes play; Search explains that it needs a connection. Checked by failure of real requests, not by an OS "online" flag. Each service (the source, AniList) is judged by its own last request: the banner shows when none that has been asked was reached, and a dismissal lasts until one is reached and all are lost again. One service being away shows its own message where it matters. Retry asks AniList once, never the source, and loads what is on screen again when it gets through, except search results and episode lists from the source, which have a Retry of their own. |
 | Engine not working | Engine banner; search and streaming show the mapped error; downloaded episodes still play; library, history and settings work. |
-| No player found | Play buttons open the tools page with the player row highlighted. |
+| No player found | The playback that was asked for fails with its reason and [Open Tools], which leads to the player row. |
+| A tool is the matter | The error of a missing shell or program, of a missing player, and of a blocked request where the protection helper is not there, offers the way to its row of the Tools page. |
 | Data from a newer version | Blocking banner; the app is read-only ([07](07-data-and-storage.md#migrations)). |
 | Long lists | Virtualised; scroll position is restored on Back. |
 | Destructive actions | Always a confirmation naming the thing and what is kept. Delete uses the OS trash where it exists. |
