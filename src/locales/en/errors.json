@@ -147,6 +147,16 @@
       "title": "Newer Moonreel needed",
       "body": "A newer engine needs Moonreel {{version}} or later."
     },
+    "manifest_unsupported": {
+      "title": "Newer Moonreel needed",
+      "body": "The engine update list needs a newer Moonreel."
+    },
+    "pack_install_failed": {
+      "title": "Update not installed",
+      "body": "An engine update could not be downloaded or saved."
+    },
+    "pack_unknown": { "title": "Not available", "body": "This engine version is not available any more." },
+    "pack_in_use": { "title": "Not removed", "body": "This engine version is needed and cannot be removed." },
     "untested_fetch_failed": { "title": "Download failed", "body": "Could not download the newest ani-cli." },
     "untested_rejected": {
       "title": "File not used",

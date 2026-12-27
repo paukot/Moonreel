@@ -157,6 +157,10 @@ the app itself stopped, such as a search replaced by a newer one.
 | `updates.manifest_rollback` | | An older engine update list was offered and ignored. | None; logged |
 | `updates.pack_checksum_mismatch` | `pack` | An engine update failed its integrity check and was not installed. | Retry |
 | `updates.pack_needs_newer_app` | `pack`, `version` | A newer engine needs Moonreel {version} or later. | [Update Moonreel] |
+| `updates.manifest_unsupported` | | The engine update list needs a newer Moonreel. | [Update Moonreel]; the last good list stays in use |
+| `updates.pack_install_failed` | `pack` | An engine update could not be downloaded or saved. | Retry |
+| `updates.pack_unknown` | `pack` | This engine version is not available any more. | None |
+| `updates.pack_in_use` | `pack` | This engine version is needed and cannot be removed. | None |
 | `updates.untested_fetch_failed` | | Could not download the newest ani-cli. | Retry |
 | `updates.untested_rejected` | | The downloaded file does not look like ani-cli and was not used. | None |
 | `updates.app_check_failed` | | Could not check for app updates. | Silent unless the user pressed "Check now" |

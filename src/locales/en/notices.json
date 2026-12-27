@@ -23,6 +23,20 @@
         "title": "Range ended",
         "body": "{{backend}} does not say when an episode is over, so the range ends with this one."
       }
+    },
+    "updates": {
+      "engine_updated": {
+        "title": "Engine updated",
+        "body": "Moonreel now uses ani-cli {{version}}."
+      },
+      "pack_withdrawn": {
+        "title": "Engine replaced",
+        "body": "ani-cli {{version}} was withdrawn. Moonreel uses another version now."
+      },
+      "pin_removed": {
+        "title": "Version no longer kept",
+        "body": "ani-cli {{version}} can no longer be used, so Moonreel chooses the version again."
+      }
     }
   }
 }

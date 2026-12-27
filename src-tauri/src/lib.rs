@@ -25,6 +25,7 @@ mod state;
 #[cfg(target_os = "linux")]
 mod test_bus;
 mod tray;
+mod updates;
 mod web_process;
 
 use std::time::Duration;
@@ -89,10 +90,15 @@ pub fn run() -> tauri::Result<()> {
             commands::downloads::downloads_rescan,
             commands::downloads::downloads_reveal_file,
             commands::downloads::downloads_template_example,
+            commands::engine::engine_check_updates,
             commands::engine::engine_episodes,
+            commands::engine::engine_install_pack,
+            commands::engine::engine_packs,
+            commands::engine::engine_remove_pack,
             commands::engine::engine_search,
             commands::engine::engine_self_test,
             commands::engine::engine_status,
+            commands::engine::engine_use_pack,
             commands::history::history_clear,
             commands::history::history_forget_search,
             commands::history::history_hide_continue,
@@ -207,6 +213,7 @@ fn start(app: &mut App) -> tauri::Result<()> {
         player::forward_events(app.handle(), player, told.player);
         identity::forward_events(app.handle(), told.changes);
         downloads::forward_events(app.handle(), told.downloads);
+        updates::forward_events(app.handle(), told.updates);
         lifecycle::follow_the_player(app.handle(), player);
     }
 
@@ -234,6 +241,9 @@ fn start(app: &mut App) -> tauri::Result<()> {
     if let Ok(files) = state.files() {
         let files = files.clone();
         tauri::async_runtime::spawn(async move { files.rescan_when_due().await });
+    }
+    if let Ok(updates) = state.updates() {
+        updates::begin(updates);
     }
     Ok(())
 }

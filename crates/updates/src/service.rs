@@ -840,7 +840,9 @@ impl Updates {
         }
         self.signed_list()
             .and_then(|list| Some(list.manifest.pack(id)?.ani_cli_version.clone()))
-            .unwrap_or_else(|| id.into())
+            // A withdrawn pack may be listed by its ID alone, which begins with the version. The
+            // rest of it is nothing for the user.
+            .unwrap_or_else(|| id.split('-').next().unwrap_or(id).into())
     }
 
     fn toast(&self, code: &str, level: ToastLevel, pack: &str) {

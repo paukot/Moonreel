@@ -98,6 +98,16 @@ pub enum Operation {
 }
 
 impl Operation {
+    /// As `engine_health.op` holds it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Selftest => "selftest",
+            Self::Search => "search",
+            Self::Episodes => "episodes",
+            Self::Resolve => "resolve",
+        }
+    }
+
     /// docs/04-engine-ani-cli.md, Timeouts and limits.
     pub fn timeout(self, mode: EngineMode) -> Duration {
         let seconds = match (self, mode) {

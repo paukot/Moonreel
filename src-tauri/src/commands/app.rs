@@ -6,6 +6,7 @@ use moonreel_common::error::CommandError;
 use moonreel_common::http::browser_link;
 use moonreel_engine::EngineStatus;
 use moonreel_storage::settings::{LogLevel, Settings};
+use moonreel_updates::Message;
 use serde::Serialize;
 use serde_json::json;
 use tauri::{AppHandle, State};
@@ -28,6 +29,8 @@ pub struct Bootstrap {
     settings: Settings,
     /// Without a pack, or before the data can be used, everything in it is empty.
     engine: EngineStatus,
+    /// What the project has to say to this version of the app.
+    messages: Vec<Message>,
     /// Set when the data cannot be read, or can be read but not changed.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -39,6 +42,7 @@ pub fn bootstrap(state: &AppState) -> Bootstrap {
         version: state.version().into(),
         settings: (*state.settings()).clone(),
         engine: state.engine_status(),
+        messages: state.messages(),
         storage_error: state.storage_error(),
     }
 }

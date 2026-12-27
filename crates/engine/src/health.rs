@@ -79,13 +79,7 @@ impl Health {
         }
         let row = HealthRow {
             at: unix_now(),
-            op: match entry.operation {
-                Operation::Selftest => "selftest",
-                Operation::Search => "search",
-                Operation::Episodes => "episodes",
-                Operation::Resolve => "resolve",
-            }
-            .into(),
+            op: entry.operation.name().into(),
             pack_id: entry.pack.into(),
             mode: match entry.mode {
                 EngineMode::Bridge => "bridge",

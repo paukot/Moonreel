@@ -12,7 +12,7 @@ import type { WantedShow } from '../bindings/WantedShow';
 import type { CommandName } from '../commands.generated';
 import { matchFixture, metadataFixture } from './catalog';
 import { downloadsMock } from './downloads';
-import { engineStatusFixture, episodesFixture, searchFixture, selfTestFixture } from './engine';
+import { enginePacksFixture, engineStatusFixture, episodesFixture, searchFixture, selfTestFixture } from './engine';
 import { libraryMock } from './library';
 import { backendsFixture, playerMock, type PlayerScene } from './player';
 import poster from './poster.svg';
@@ -36,7 +36,7 @@ export function installMocks(
   let settings = settingsFixture;
   let fullscreen = false;
   const host = {
-    app_bootstrap: (): Bootstrap => ({ version: '0.0.0-mock', settings, engine: engineStatusFixture }),
+    app_bootstrap: (): Bootstrap => ({ version: '0.0.0-mock', settings, engine: engineStatusFixture, messages: [] }),
     app_log: ({ level, message }) => {
       console.info(`app_log ${String(level)}: ${String(message)}`);
       return null;
@@ -60,8 +60,13 @@ export function installMocks(
       (show as { anilist?: number }).anilist === 3
         ? Promise.reject({ code: 'engine.no_episodes', retryable: false })
         : episodesFixture,
+    engine_check_updates: () => enginePacksFixture,
+    engine_install_pack: () => enginePacksFixture,
+    engine_packs: () => enginePacksFixture,
+    engine_remove_pack: () => enginePacksFixture,
     engine_self_test: () => selfTestFixture,
     engine_status: () => engineStatusFixture,
+    engine_use_pack: () => enginePacksFixture,
     ...downloadsMock(),
     ...libraryMock(() => settings),
     ...playerMock(player),

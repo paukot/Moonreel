@@ -29,9 +29,23 @@ fn engine_folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../engine")
 }
 
+/// A script of `engine/fixtures/fake-ani-cli/`, and the bridge of this build.
+pub(crate) fn scripts(name: &str) -> (String, String) {
+    let folder = engine_folder().join("fixtures/fake-ani-cli").join(name);
+    let script = fs::read_to_string(folder.join("ani-cli"))
+        .unwrap()
+        .replace("@CLIP@", "http://127.0.0.1:1/clip.mp4");
+    let pin = fs::read_to_string(engine_folder().join("manifest/bundled.json")).unwrap();
+    let pin: Value = serde_json::from_str(&pin).unwrap();
+    let bridge = engine_folder()
+        .join("..")
+        .join(pin["bridge"]["path"].as_str().unwrap());
+    (script, fs::read_to_string(bridge).unwrap())
+}
+
 /// Writes the test pack into `<root>/<ID>` and returns that folder. `edit` changes what
 /// `pack.json` says.
-fn fake_pack(root: &Path, edit: impl FnOnce(&mut Value)) -> PathBuf {
+pub(crate) fn fake_pack(root: &Path, edit: impl FnOnce(&mut Value)) -> PathBuf {
     fake_pack_of("e2e", root, edit)
 }
 
@@ -39,20 +53,7 @@ fn fake_pack(root: &Path, edit: impl FnOnce(&mut Value)) -> PathBuf {
 fn fake_pack_of(script: &str, root: &Path, edit: impl FnOnce(&mut Value)) -> PathBuf {
     let folder = root.join(ID);
     fs::create_dir_all(&folder).unwrap();
-    let scripts = engine_folder().join("fixtures/fake-ani-cli");
-    let script = fs::read_to_string(scripts.join(script).join("ani-cli"))
-        .unwrap()
-        .replace("@CLIP@", "http://127.0.0.1:1/clip.mp4");
-    let bundled: Value = serde_json::from_str(
-        &fs::read_to_string(engine_folder().join("manifest/bundled.json")).unwrap(),
-    )
-    .unwrap();
-    let bridge = fs::read_to_string(
-        engine_folder()
-            .join("..")
-            .join(bundled["bridge"]["path"].as_str().unwrap()),
-    )
-    .unwrap();
+    let (script, bridge) = scripts(script);
     let hash = |text: &str| hex::encode(Sha256::digest(text));
     let mut description = json!({
         "id": ID, "ani_cli_version": "5.2.4",
@@ -87,8 +88,7 @@ impl Host {
         Overrides {
             data: Some(self.path("data")),
             pack,
-            anilist: None,
-            search_path: None,
+            ..Overrides::default()
         }
     }
 
@@ -126,7 +126,7 @@ impl Host {
     }
 
     /// With what the services tell the page.
-    fn start_telling(&self, overrides: &Overrides) -> (AppState, Option<Told>) {
+    pub(crate) fn start_telling(&self, overrides: &Overrides) -> (AppState, Option<Told>) {
         let overrides = &Overrides {
             search_path: Some(self.search_path()),
             ..overrides.clone()

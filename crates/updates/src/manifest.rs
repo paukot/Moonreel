@@ -201,7 +201,7 @@ impl Manifest {
             .filter(|url| url.as_str().starts_with(UPSTREAM));
         Ok(Self {
             sequence: raw.sequence,
-            generated_at: time(&raw.generated_at).map_err(unsupported)?,
+            generated_at: read_time(&raw.generated_at).map_err(unsupported)?,
             packs,
             revoked,
             tools,
@@ -421,7 +421,7 @@ fn read_pack(entry: Value) -> Result<PackEntry, String> {
         }),
     };
     Ok(PackEntry {
-        released_at: time(&raw.released_at)?,
+        released_at: read_time(&raw.released_at)?,
         apps: AppRange::read(
             raw.min_app_version.as_deref(),
             raw.max_app_version.as_deref(),
@@ -491,7 +491,7 @@ fn read_message(entry: Value) -> Result<Message, String> {
         return Err("too long".into());
     }
     Ok(Message {
-        until: raw.until.as_deref().map(time).transpose()?,
+        until: raw.until.as_deref().map(read_time).transpose()?,
         apps: AppRange::read(
             raw.min_app_version.as_deref(),
             raw.max_app_version.as_deref(),
@@ -536,7 +536,8 @@ fn is_hex(text: &str) -> bool {
         .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-fn time(text: &str) -> Result<i64, String> {
+/// Unix seconds of a time as the list writes it: RFC 3339.
+pub fn read_time(text: &str) -> Result<i64, String> {
     text.parse::<Timestamp>()
         .map(Timestamp::as_second)
         .map_err(|error| format!("{text:?}: {error}"))

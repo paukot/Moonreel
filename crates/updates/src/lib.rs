@@ -22,7 +22,7 @@ mod version;
 pub use error::UpdatesError;
 pub use manifest::{
     AppRange, Archive, BridgeEntry, EntryState, Manifest, Message, MessageLevel, PackEntry,
-    Program, ToolEntry,
+    Program, ToolEntry, read_time,
 };
 pub use select::{Asked, Bundled};
 pub use service::{

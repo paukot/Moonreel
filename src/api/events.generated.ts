@@ -13,6 +13,8 @@ export const EVENT_NAMES = [
   'moonreel://player/next-offer',
   'moonreel://player/skip-offer',
   'moonreel://player/state',
+  'moonreel://updates/available',
+  'moonreel://updates/messages',
 ] as const;
 
 export type EventName = (typeof EVENT_NAMES)[number];
