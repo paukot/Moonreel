@@ -607,10 +607,12 @@ const updateScenarios = {
       },
     },
   },
-  'update-never': { update: { known: { checked_at: undefined } } },
+  'update-never': { update: { known: { checked_at: undefined, answered: false } } },
+  // After a start, before the first check of this run.
+  'update-not-yet': { update: { known: { answered: false } } },
   'update-check-fails': { update: { check: fails(error('updates.app_check_failed', undefined, true)) } },
   /** A build without a key. */
-  'update-off': { update: { known: { state: { kind: 'off' }, checked_at: undefined } } },
+  'update-off': { update: { known: { state: { kind: 'off' }, checked_at: undefined, answered: false } } },
 } satisfies Record<string, Scenario>;
 
 export const scenarios = {

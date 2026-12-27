@@ -11,6 +11,8 @@ pub enum FetchError {
     Cancelled,
     #[error("larger than {0} bytes")]
     TooLarge(u64),
+    #[error("HTTP 404")]
+    NotFound,
     #[error("{0}")]
     Unreachable(String),
 }
@@ -38,11 +40,10 @@ pub async fn fetch_bounded(
 ) -> Result<Fetched, FetchError> {
     let work = async {
         let mut response = http.get(url)?.send().await.map_err(HttpError::from)?;
-        if !response.status().is_success() {
-            return Err(FetchError::Unreachable(format!(
-                "HTTP {}",
-                response.status().as_u16()
-            )));
+        match response.status().as_u16() {
+            200..300 => {}
+            404 => return Err(FetchError::NotFound),
+            status => return Err(FetchError::Unreachable(format!("HTTP {status}"))),
         }
         if response.content_length().is_some_and(|size| size > largest) {
             return Err(FetchError::TooLarge(largest));

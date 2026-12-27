@@ -66,16 +66,12 @@ function Status({ update, kind }: { update: AppUpdate; kind: InstallKind }) {
     () => buttons.current?.querySelector('button') ?? document.querySelector<HTMLElement>('h1'),
   );
 
-  const { state, offer, checked_at: checkedAt } = update;
+  const { state, offer, checked_at: checkedAt, answered } = update;
   const stage = stageOf(update);
   return (
     <>
       <div role="status" className="flex max-w-prose flex-col">
-        {stage === 'none' ? (
-          checkedAt !== undefined && <p>{t('about.updates.current')}</p>
-        ) : (
-          <p className="wrap-anywhere">{text}</p>
-        )}
+        {stage === 'none' ? answered && <p>{t('about.updates.current')}</p> : <p className="wrap-anywhere">{text}</p>}
         {stage === 'offer' && offer?.skipped && <p className="text-text-secondary">{t('about.updates.skipped')}</p>}
         {stage === 'offer' && kind === 'system' && <p className="text-text-secondary">{t('about.updates.system')}</p>}
         {stage === 'offer' && kind === 'portable' && (

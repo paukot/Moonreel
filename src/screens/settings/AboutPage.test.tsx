@@ -56,6 +56,12 @@ it('says when it last looked for a new version, and looks again', async () => {
   updates().getByText('Last checked 1 minute ago');
 });
 
+it('says only when it last looked before a list has answered in this run', async () => {
+  await open({}, ['update-not-yet']);
+  updates().getByText('Last checked 3 hours ago');
+  expect(updates().queryByText('Moonreel is up to date.')).toBeNull();
+});
+
 it('says so when it could not look', async () => {
   const user = await open({}, ['update-check-fails']);
 
@@ -100,7 +106,7 @@ it.each([
       repository: 'https://github.com/paukot/Moonreel',
       published: true,
       settings: settingsFixture,
-      app_update: { state: { kind: 'idle' }, ...update.known },
+      app_update: { state: { kind: 'idle' }, answered: true, ...update.known },
       setup: { completed: true, notice_accepted: true, anicli_import_offered: true },
     }),
   });

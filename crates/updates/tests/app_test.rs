@@ -11,7 +11,7 @@ use moonreel_common::error::CommandError;
 use moonreel_common::http::HttpClient;
 use moonreel_storage::Database;
 use moonreel_storage::settings::{SettingsDefaults, SettingsStore};
-use moonreel_updates::{AppPlaces, AppUpdateState, AppUpdates, AppUpdatesParts};
+use moonreel_updates::{AppPlaces, AppUpdate, AppUpdateState, AppUpdates, AppUpdatesParts};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use wiremock::matchers::path;
@@ -147,7 +147,7 @@ async fn changes_that_cannot_be_shown_do_not_take_the_offer_away() {
 #[tokio::test]
 async fn a_list_that_is_none_is_an_error_and_leaves_what_was_known() {
     let answers = [
-        ResponseTemplate::new(404),
+        ResponseTemplate::new(500),
         ResponseTemplate::new(200).set_body_string("<html>"),
         ResponseTemplate::new(200).set_body_json(json!({ "version": "the newest" })),
         ResponseTemplate::new(200).set_body_json(list(&format!("0.2.0-{}", "a".repeat(60)))),
@@ -185,6 +185,123 @@ async fn another_channel_has_its_own_list() {
     assert_eq!(updates.status().offer, None, "that of the other channel");
     let offer = updates.check(NOW).await.unwrap().offer.unwrap();
     assert_eq!(offer.version, "0.3.0-beta.1");
+}
+
+/// What a click on "Check now" is for the user, this is for the app.
+struct Running(tokio::task::JoinHandle<()>);
+
+impl Running {
+    /// The first look is over once this is here.
+    async fn begin(updates: &Arc<AppUpdates>) -> Self {
+        tokio::time::pause();
+        let running = updates.clone();
+        let running = tokio::spawn(async move { running.run(|| NOW).await });
+        // It begins to wait before the clock moves.
+        tokio::task::yield_now().await;
+        tokio::time::advance(Duration::from_secs(31)).await;
+        // The server is no part of the paused clock.
+        tokio::time::resume();
+        Self(running)
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+async fn told(updates: &AppUpdates, is_it: impl FnMut(&AppUpdate) -> bool) -> AppUpdate {
+    updates.changes().wait_for(is_it).await.unwrap().clone()
+}
+
+#[tokio::test]
+async fn only_an_answer_of_this_run_and_channel_says_that_nothing_is_newer() {
+    let world = World::new().await;
+    world.serve("/stable.json", &list("0.1.0")).await;
+    let updates = world.updates();
+    assert!(!updates.status().answered);
+    let status = updates.check(NOW).await.unwrap();
+    assert!(status.answered && status.offer.is_none());
+
+    // The next start knows only when.
+    let status = world.updates().status();
+    assert_eq!((status.answered, status.checked_at), (false, Some(NOW)));
+
+    // The time goes with the channel, also for the next start.
+    world.set(&updates, "updates.channel", json!("beta")).await;
+    let status = updates.status();
+    assert_eq!((status.answered, status.checked_at), (false, None));
+    assert!(updates.check(NOW).await.is_err(), "there is no such list");
+    let status = updates.status();
+    assert_eq!((status.answered, status.checked_at), (false, None));
+    assert_eq!(world.updates().status().checked_at, None);
+}
+
+/// GitHub has no newest release while there are only test versions.
+#[tokio::test]
+async fn no_release_yet_is_an_answer_and_no_list_of_test_versions_is_none() {
+    let world = World::new().await;
+    let updates = world.updates();
+    let status = updates.check(NOW).await.unwrap();
+    assert!(status.answered && status.offer.is_none());
+    assert_eq!(status.checked_at, Some(NOW));
+
+    world.set(&updates, "updates.channel", json!("beta")).await;
+    let error = CommandError::from(updates.check(NOW).await.unwrap_err());
+    assert_eq!(error.code, "updates.app_check_failed");
+}
+
+#[tokio::test]
+async fn a_channel_chosen_during_a_download_is_asked_once_that_is_over() {
+    let world = World::new().await;
+    world.serve("/stable.json", &list("0.2.0")).await;
+    world.serve("/beta.json", &list("0.3.0")).await;
+    let updates = world.updates();
+    let _running = Running::begin(&updates).await;
+    told(&updates, |status| status.offer.is_some()).await;
+
+    let install = updates.begin_install().unwrap();
+    world.set(&updates, "updates.channel", json!("beta")).await;
+    // The schedule has its turn, and asks nobody.
+    updates.check(NOW).await.unwrap();
+    tokio::task::yield_now().await;
+    assert_eq!(updates.status().offer.unwrap().version, "0.2.0");
+    assert_eq!(world.asked().await, ["/stable.json"]);
+
+    // Cancelled.
+    drop(install);
+    let status = told(&updates, |status| status.answered).await;
+    assert_eq!(status.offer.unwrap().version, "0.3.0");
+    assert_eq!(world.asked().await, ["/stable.json", "/beta.json"]);
+}
+
+#[tokio::test]
+async fn why_an_installation_failed_stays_until_there_is_something_newer_or_a_click() {
+    let world = World::new().await;
+    world.serve("/stable.json", &list("0.2.0")).await;
+    Mock::given(path("/beta.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(list("0.1.0")))
+        .up_to_n_times(1)
+        .mount(&world.server)
+        .await;
+    world.serve("/beta.json", &list("0.3.0")).await;
+    let updates = world.updates();
+    let _running = Running::begin(&updates).await;
+    told(&updates, |status| status.offer.is_some()).await;
+    let has_failed = |status: &AppUpdate| matches!(status.state, AppUpdateState::Failed { .. });
+
+    let install = updates.begin_install().unwrap();
+    world.set(&updates, "updates.channel", json!("beta")).await;
+    install.has_failed(CommandError::new("updates.app_install_failed"));
+    let status = told(&updates, |status| status.answered).await;
+    assert!(has_failed(&status), "{status:?}");
+    assert_eq!(status.offer.unwrap().version, "0.2.0");
+
+    // The user asks.
+    let status = updates.check(NOW).await.unwrap();
+    assert_eq!(status.state, AppUpdateState::Idle);
+    assert_eq!(status.offer.unwrap().version, "0.3.0");
 }
 
 #[tokio::test]

@@ -1,48 +1,39 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use moonreel_storage::settings::{Settings, SettingsDefaults, UpdateChannel};
 use serde_json::{Value, json};
 
 use super::{AppChanges, Schedule};
 
 const HOUR: i64 = 60 * 60;
 
-fn settings(auto: bool, channel: UpdateChannel) -> Settings {
-    let defaults = SettingsDefaults {
-        downloads_folder: "/videos".into(),
-        pre_release: false,
-    };
-    Settings {
-        updates_app_auto_check: auto,
-        updates_channel: channel,
-        ..Settings::defaults(&defaults)
-    }
-}
-
 #[test]
 fn it_looks_once_a_day_and_an_hour_after_a_failure() {
-    let on = settings(true, UpdateChannel::Stable);
-    let mut schedule = Schedule::new(UpdateChannel::Stable);
-    assert!(schedule.is_due(&on, 1000));
+    let mut schedule = Schedule::default();
+    assert!(schedule.is_due(true, 1000));
 
-    schedule.has_checked(1000, true);
-    assert!(!schedule.is_due(&on, 1000 + 24 * HOUR - 1));
-    assert!(schedule.is_due(&on, 1000 + 24 * HOUR));
+    schedule.has_answered(1000);
+    assert!(!schedule.is_due(true, 1000 + 24 * HOUR - 1));
+    assert!(schedule.is_due(true, 1000 + 24 * HOUR));
 
-    schedule.has_checked(1000, false);
-    assert!(!schedule.is_due(&on, 1000 + HOUR - 1));
-    assert!(schedule.is_due(&on, 1000 + HOUR));
+    schedule.has_failed(1000);
+    assert!(!schedule.is_due(true, 1000 + HOUR - 1));
+    assert!(schedule.is_due(true, 1000 + HOUR));
 
-    schedule.has_checked(1000, true);
-    assert!(schedule.is_due(&on, 999), "the clock was set back");
+    schedule.has_answered(1000);
+    assert!(schedule.is_due(true, 999), "the clock was set back");
 }
 
 #[test]
-fn switched_off_it_looks_only_in_a_channel_that_was_just_chosen() {
-    let mut schedule = Schedule::new(UpdateChannel::Stable);
-    assert!(!schedule.is_due(&settings(false, UpdateChannel::Stable), 1000));
-    assert!(schedule.is_due(&settings(false, UpdateChannel::Beta), 1000));
-    assert!(!schedule.is_due(&settings(false, UpdateChannel::Beta), 1000));
+fn switched_off_it_looks_in_a_chosen_channel_until_that_has_answered() {
+    assert!(!Schedule::default().is_due(false, 1000));
+
+    let mut schedule = Schedule::of_a_chosen_channel();
+    assert!(schedule.is_due(false, 1000));
+    schedule.has_failed(1000);
+    assert!(!schedule.is_due(false, 1000 + HOUR - 1));
+    assert!(schedule.is_due(false, 1000 + HOUR));
+    schedule.has_answered(1000);
+    assert!(!schedule.is_due(false, 1000 + 24 * HOUR));
 }
 
 fn changes() -> Value {

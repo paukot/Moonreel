@@ -48,7 +48,10 @@ ever opened: the page of a release is put together from the checked version.
 | `stable` | `…/releases/latest/download/latest.json` | 1.0 and later, by default |
 | `beta` | `https://raw.githubusercontent.com/paukot/Moonreel/release-channels/beta.json` (a file on a branch) | All builds before 1.0; opt-in afterwards (`updates.channel`) |
 
-Both addresses are in `crates/updates/src/app.rs`. Choosing another channel asks its list at once.
+Both addresses are in `crates/updates/src/app.rs`. Choosing another channel asks its list at once,
+also with the automatic check off, and again after an hour until it has answered; during an
+installation, once that is over. What was offered in the other channel and the time of its last
+check go. A 404 from `stable` is an answer: there is no release yet, only test versions.
 
 **The key.** `plugins.updater.pubkey` in `src-tauri/tauri.conf.json` is the public key that every
 new version has to be signed with, as `tauri signer generate` writes it. While it is empty, a build
@@ -59,7 +62,8 @@ looks for no new version: it asks nobody, shows no banner, and About says so. Wi
 
 1. Check 30 s after start and then every 24 h by the wall clock while open, if
    `updates.app_auto_check` is on. A check that failed is made again an hour later and shows
-   nothing. "Check now" in Settings → About always works. Nobody is asked before the notice of the
+   nothing. "Check now" in Settings → About always works. About says "Moonreel is up to date" only
+   after an answer of this channel in this run, and otherwise only when it last asked. Nobody is asked before the notice of the
    first run is accepted. It also works with data that can only be read, such as that of a newer
    Moonreel.
 2. A newer version raises the banner "Moonreel 1.2.0 is available" with
@@ -67,7 +71,8 @@ looks for no new version: it asks nobody, shows no banner, and About says so. Wi
    release notes and the buttons [Later], [Skip this version] and [Install and restart]; it is
    left out when the list has no notes that can be shown. "Later" and a dismissal hold until the
    next start or a newer version. A skipped version is offered on About only. The same banner
-   shows the download, with [Cancel], and why an installation failed.
+   shows the download, with [Cancel], and why an installation failed. That reason stays until the
+   user asks for new versions or a check finds another one.
 3. An installation never begins without a click. When a download runs or something plays, the
    page asks first: both stop, and the downloads go on after the restart. They are not paused,
    because a pause is stored and would hold them after the restart too.

@@ -8,6 +8,10 @@ export type AppUpdate = { state: AppUpdateState,
  */
 offer?: AppOffer, 
 /**
- * The last check that got an answer, in Unix seconds.
+ * The last check of this channel that got an answer, in Unix seconds.
  */
-checked_at?: number, };
+checked_at?: number, 
+/**
+ * Whether that was in this run. Only then is no offer the same as no newer version.
+ */
+answered: boolean, };

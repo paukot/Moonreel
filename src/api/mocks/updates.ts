@@ -31,7 +31,12 @@ export interface AppUpdateScene {
 }
 
 export function updatesMock({ known, check, busy }: AppUpdateScene) {
-  let update: AppUpdate = { state: { kind: 'idle' }, checked_at: Math.floor(Date.now() / 1000) - 3 * 3600, ...known };
+  let update: AppUpdate = {
+    state: { kind: 'idle' },
+    checked_at: Math.floor(Date.now() / 1000) - 3 * 3600,
+    answered: true,
+    ...known,
+  };
   const tell = (change: Partial<AppUpdate>) => {
     update = { ...update, ...change };
     void emit('moonreel://updates/app', update);
@@ -42,7 +47,9 @@ export function updatesMock({ known, check, busy }: AppUpdateScene) {
     commands: {
       updates_check_app: () => {
         if (check) return check();
-        return update.state.kind === 'off' ? update : tell({ checked_at: Math.floor(Date.now() / 1000) });
+        return update.state.kind === 'off'
+          ? update
+          : tell({ checked_at: Math.floor(Date.now() / 1000), answered: true });
       },
       updates_install_app: ({ confirmed }: Record<string, unknown>) => {
         if (busy && confirmed !== true) {

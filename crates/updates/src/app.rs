@@ -11,7 +11,7 @@ use jiff::civil::Date;
 use moonreel_common::error::CommandError;
 use moonreel_common::http::{Connection, HttpClient};
 use moonreel_storage::StorageError;
-use moonreel_storage::settings::{Settings, SettingsStore, UpdateChannel};
+use moonreel_storage::settings::{SettingsStore, UpdateChannel};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -21,7 +21,7 @@ use tokio_util::sync::CancellationToken;
 use ts_rs::TS;
 
 use crate::error::UpdatesError;
-use crate::fetch::fetch_bounded;
+use crate::fetch::{FetchError, fetch_bounded};
 
 const LARGEST_LIST: u64 = 256 * 1024;
 const LONGEST_FETCH: Duration = Duration::from_secs(30);
@@ -76,10 +76,12 @@ pub struct AppUpdate {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub offer: Option<AppOffer>,
-    /// The last check that got an answer, in Unix seconds.
+    /// The last check of this channel that got an answer, in Unix seconds.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
     pub checked_at: Option<i64>,
+    /// Whether that was in this run. Only then is no offer the same as no newer version.
+    pub answered: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -112,6 +114,11 @@ impl AppUpdateState {
             self,
             Self::Downloading { .. } | Self::Installing | Self::Restarting
         )
+    }
+
+    /// Nothing is being installed, and nothing was that failed.
+    fn is_at_rest(&self) -> bool {
+        matches!(self, Self::Off | Self::Idle | Self::Checking)
     }
 }
 
@@ -184,45 +191,48 @@ fn is_a_text(text: &str) -> bool {
         && !text.chars().any(char::is_control)
 }
 
-/// When the list is asked for without a click.
+/// When the list of the channel is asked for without a click.
+#[derive(Default)]
 struct Schedule {
-    channel: UpdateChannel,
+    /// The channel was chosen in this run, and its list has not answered yet.
+    is_owed: bool,
     /// When it last was, and how long to wait from there.
     last: Option<(i64, i64)>,
 }
 
 impl Schedule {
-    fn new(channel: UpdateChannel) -> Self {
+    fn of_a_chosen_channel() -> Self {
         Self {
-            channel,
+            is_owed: true,
             last: None,
         }
     }
 
-    fn is_due(&mut self, settings: &Settings, now: i64) -> bool {
-        // Choosing a channel asks for what is in it.
-        let is_another =
-            std::mem::replace(&mut self.channel, settings.updates_channel) != self.channel;
+    fn is_due(&self, auto_check: bool, now: i64) -> bool {
         let is_time = self.last.is_none_or(|(at, wait)| {
             // A clock that was set back would keep it waiting.
             now < at || now - at >= wait
         });
-        is_another || (is_time && settings.updates_app_auto_check)
+        is_time && (auto_check || self.is_owed)
     }
 
-    fn has_checked(&mut self, now: i64, with_an_answer: bool) {
-        let wait = if with_an_answer {
-            BETWEEN_CHECKS
-        } else {
-            AFTER_A_FAILURE
-        };
-        self.last = Some((now, wait));
+    fn has_answered(&mut self, now: i64) {
+        self.is_owed = false;
+        self.last = Some((now, BETWEEN_CHECKS));
+    }
+
+    fn has_failed(&mut self, now: i64) {
+        self.last = Some((now, AFTER_A_FAILURE));
     }
 }
 
 /// What the last list said.
 struct Known {
+    /// The one the time of the last check and the schedule are of.
     channel: UpdateChannel,
+    schedule: Schedule,
+    /// The one the offer is of. It is another one while an offer is kept that was taken on.
+    offered_in: UpdateChannel,
     /// As it came, for the one that installs it.
     list: Option<Value>,
 }
@@ -235,6 +245,7 @@ pub struct AppUpdates {
     repository: String,
     http: Connection,
     status: watch::Sender<AppUpdate>,
+    /// Locked before the status, which is told from under it.
     known: Mutex<Known>,
     /// Of the download that runs.
     cancel: Mutex<CancellationToken>,
@@ -260,9 +271,12 @@ impl AppUpdates {
                 state,
                 offer: None,
                 checked_at,
+                answered: false,
             }),
             known: Mutex::new(Known {
                 channel,
+                schedule: Schedule::default(),
+                offered_in: channel,
                 list: None,
             }),
             settings: parts.settings,
@@ -286,22 +300,30 @@ impl AppUpdates {
 
     /// Takes a new channel and a version that is not skipped any more.
     pub fn settings_changed(&self) {
-        let settings = self.settings.current();
+        let channel = self.settings.current().updates_channel;
         {
             let mut known = self.known();
-            if known.channel != settings.updates_channel {
-                let changed = self.status.send_if_modified(|status| {
-                    if status.state.is_installing() {
-                        return false;
-                    }
-                    status.offer = None;
-                    true
+            if known.channel != channel {
+                known.channel = channel;
+                known.schedule = Schedule::of_a_chosen_channel();
+                self.status.send_modify(|status| {
+                    status.checked_at = None;
+                    status.answered = false;
                 });
-                // What is being installed stays: the channel is looked at again after it.
-                if changed {
-                    known.channel = settings.updates_channel;
-                    known.list = None;
-                }
+            }
+            // What is being installed stays, and so does the reason why it was not: this is
+            // called again after an installation.
+            let goes = known.offered_in != channel
+                && self.status.send_if_modified(|status| {
+                    let goes = status.state.is_at_rest();
+                    if goes {
+                        status.offer = None;
+                    }
+                    goes
+                });
+            if goes {
+                known.offered_in = channel;
+                known.list = None;
             }
         }
         self.look_at_skipped();
@@ -327,15 +349,12 @@ impl AppUpdates {
             tracing::info!("this build has no key for a new version and looks for none");
             return;
         }
-        let mut schedule = Schedule::new(self.settings.current().updates_channel);
         sleep(FIRST_CHECK).await;
         loop {
-            if schedule.is_due(&self.settings.current(), now()) {
-                let checked = self.check(now()).await;
-                schedule.has_checked(now(), checked.is_ok());
-                if let Err(error) = checked {
-                    tracing::warn!(%error, "no newer version of the app could be looked for");
-                }
+            let auto_check = self.settings.current().updates_app_auto_check;
+            let is_due = self.known().schedule.is_due(auto_check, now());
+            if is_due && let Err(error) = self.look(now(), By::Itself).await {
+                tracing::warn!(%error, "no newer version of the app could be looked for");
             }
             tokio::select! {
                 () = sleep(LOOK_AGAIN) => {}
@@ -344,22 +363,34 @@ impl AppUpdates {
         }
     }
 
-    /// Asks the list of the channel. While a version is being installed it asks nobody.
+    /// Asks the list of the channel, for the user. While a version is being installed it asks
+    /// nobody.
     pub async fn check(&self, now: i64) -> Result<AppUpdate, UpdatesError> {
+        self.look(now, By::TheUser).await?;
+        Ok(self.status())
+    }
+
+    async fn look(&self, now: i64, by: By) -> Result<(), UpdatesError> {
         let Some(places) = &self.places else {
-            return Ok(self.status());
+            return Ok(());
         };
         let _one_at_a_time = self.checking.lock().await;
-        let begun = self.status.send_if_modified(|status| {
-            let may_begin = !status.state.is_installing();
-            if may_begin {
+        // It was that of another channel.
+        let is_stale = self.status.borrow().checked_at.is_none();
+        if is_stale && self.settings.internal().last_app_check.is_some() {
+            self.keep_time(None).await;
+        }
+        if self.status.borrow().state.is_installing() {
+            return Ok(());
+        }
+        // Why an installation failed stays until there is an answer.
+        self.status.send_if_modified(|status| {
+            let begins = status.state == AppUpdateState::Idle;
+            if begins {
                 status.state = AppUpdateState::Checking;
             }
-            may_begin
+            begins
         });
-        if !begun {
-            return Ok(self.status());
-        }
         // Also when this is dropped halfway.
         let idle = Idle(&self.status);
         let channel = self.settings.current().updates_channel;
@@ -367,54 +398,94 @@ impl AppUpdates {
             UpdateChannel::Stable => &places.stable,
             UpdateChannel::Beta => &places.beta,
         };
-        let (offer, list) = self.ask(place).await?;
+        let answer = self.ask(place, channel).await;
         {
             let mut known = self.known();
-            // Another channel was chosen meanwhile, or this version is already on its way.
-            let is_wanted = self.settings.current().updates_channel == channel;
-            let taken = is_wanted
-                && self.status.send_if_modified(|status| {
-                    if status.state.is_installing() {
-                        return false;
-                    }
-                    status.offer = offer;
-                    status.checked_at = Some(now);
-                    true
-                });
-            if !taken {
-                return Ok(self.status());
+            // Another channel was chosen meanwhile: it is still to be asked.
+            if known.channel != channel || self.settings.current().updates_channel != channel {
+                return Ok(());
             }
-            *known = Known {
-                channel,
-                list: Some(list),
+            let (offer, list) = match answer {
+                Ok(answer) => answer,
+                Err(error) => {
+                    // A click that got no answer does not put off the next look.
+                    if by == By::Itself {
+                        known.schedule.has_failed(now);
+                    }
+                    return Err(error);
+                }
             };
+            let mut is_offered = false;
+            let taken = self.status.send_if_modified(|status| {
+                // A version is on its way since.
+                if status.state.is_installing() {
+                    return false;
+                }
+                status.checked_at = Some(now);
+                status.answered = true;
+                if matches!(status.state, AppUpdateState::Failed { .. }) {
+                    let failed = status.offer.as_ref().map(|offer| &offer.version);
+                    let is_news = offer
+                        .as_ref()
+                        .is_some_and(|new| Some(&new.version) != failed);
+                    // Without a click the user may not have seen yet why it failed.
+                    if by == By::TheUser || is_news {
+                        status.state = AppUpdateState::Idle;
+                    } else if offer.is_none() {
+                        return true;
+                    }
+                }
+                status.offer = offer;
+                is_offered = true;
+                true
+            });
+            if !taken {
+                return Ok(());
+            }
+            known.schedule.has_answered(now);
+            if is_offered {
+                known.offered_in = channel;
+                known.list = list;
+            }
         }
         self.look_at_skipped();
-        // A database that cannot be written, such as that of a newer Moonreel, is where a new
-        // version helps most.
-        if let Err(error) = self
-            .settings
-            .set("updates.last_app_check", &json!(now))
-            .await
-        {
-            tracing::warn!(%error, "the time of the check is not kept");
-        }
+        self.keep_time(Some(now)).await;
         drop(idle);
-        Ok(self.status())
+        Ok(())
     }
 
-    async fn ask(&self, place: &str) -> Result<(Option<AppOffer>, Value), UpdatesError> {
+    /// The time of the last check, for the next start.
+    async fn keep_time(&self, time: Option<i64>) {
+        let time = json!(time);
+        let kept = self.settings.set("updates.last_app_check", &time);
+        // A database that cannot be written, such as that of a newer Moonreel, is where a new
+        // version helps most.
+        if let Err(error) = kept.await {
+            tracing::warn!(%error, "the time of the check is not kept");
+        }
+    }
+
+    async fn ask(
+        &self,
+        place: &str,
+        channel: UpdateChannel,
+    ) -> Result<(Option<AppOffer>, Option<Value>), UpdatesError> {
         let failed = |why: String| UpdatesError::AppCheckFailed(why);
         let http = self.http.client();
         let http = http.ok_or_else(|| failed("the proxy setting cannot be used".into()))?;
         let never = CancellationToken::new();
-        let got = fetch_bounded(&http, place, LARGEST_LIST, LONGEST_FETCH, &never)
-            .await
-            .map_err(|error| failed(error.to_string()))?;
+        let got = match fetch_bounded(&http, place, LARGEST_LIST, LONGEST_FETCH, &never).await {
+            Ok(got) => got,
+            // GitHub's answer while there are only test versions.
+            Err(FetchError::NotFound) if channel == UpdateChannel::Stable => {
+                return Ok((None, None));
+            }
+            Err(error) => return Err(failed(error.to_string())),
+        };
         let list: Value = serde_json::from_slice(&got.bytes)
             .map_err(|error| failed(format!("not a list of versions: {error}")))?;
         let offer = self.decide(&list).map_err(|why| failed(why.into()))?;
-        Ok((offer, list))
+        Ok((offer, Some(list)))
     }
 
     /// What the list offers this copy: a newer version, or nothing.
@@ -529,6 +600,13 @@ impl AppUpdates {
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     // A panic while it was held leaves nothing half done.
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Who asks for a check.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum By {
+    Itself,
+    TheUser,
 }
 
 /// Ends a check, however it ends.

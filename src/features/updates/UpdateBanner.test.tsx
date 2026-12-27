@@ -30,7 +30,8 @@ async function open(names: ScenarioName[], more: { answers?: Answers; path?: str
 
 const press = async (user: ReturnType<typeof userEvent.setup>, name: string) =>
   user.click(await screen.findByRole('button', { name }));
-const tell = (update: AppUpdate) => act(() => emit('moonreel://updates/app', update));
+const tell = (update: Omit<AppUpdate, 'answered'>) =>
+  act(() => emit('moonreel://updates/app', { ...update, answered: true }));
 
 it('offers a new version, downloads it and can stop that', async () => {
   const user = await open(['update']);
