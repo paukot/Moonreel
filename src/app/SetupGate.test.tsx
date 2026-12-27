@@ -37,7 +37,7 @@ it('keeps the app open where nothing could record the setup', async () => {
   const router = open('/setup', ['setup-new'], {
     app_bootstrap: () => ({
       storage_error: { code: 'storage.newer_schema', retryable: false },
-      install_kind: 'deb',
+      install_kind: 'system',
       can_update: false,
       setup: { completed: false, notice_accepted: false, anicli_import_offered: false },
     }),
@@ -71,7 +71,7 @@ function held<T>(answer: T) {
 }
 
 const newInstallation = {
-  install_kind: 'deb',
+  install_kind: 'system',
   can_update: false,
   setup: { completed: false, notice_accepted: false, anicli_import_offered: false },
 };

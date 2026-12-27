@@ -88,7 +88,6 @@ used the app before there was a setup is treated the same.
 ```
             ☾ Moonreel
 
-   Watch, track and download anime.
    Moonreel hosts no video. It finds streams with ani-cli, an open-source
    script, from a third-party site.
 
@@ -435,7 +434,7 @@ The same for every back end, and shown **before** a session starts, on the scree
 Play was pressed:
 
 ```
-  Frieren · Episode 7
+  Frieren, episode 7
   Resume from 12:04?            [ Start over ]   [ Resume ]      (Resume in 10…)
 ```
 
@@ -482,7 +481,7 @@ or goes. The auto-next countdown turns the bar into "Next: Episode 8 in 7" [Play
 launch-only player exits without a clear result, the bar asks "Mark Episode 7 as
 watched?" [Yes] [No] for 30 s; the focus goes to the question, not to a button.
 
-During a range the line under the title reads "Episode 4 · range 3–8". Where a stream or a
+During a range the line under the title reads "Episode 4" and, apart from it, "Range 3–8". Where a stream or a
 player failed, "Play with…" offers the other available players.
 
 ## Watchlist
@@ -581,7 +580,7 @@ Two tabs.
 ### Download dialog
 
 ```
-  Download · Frieren: Beyond Journey's End
+  Download Frieren: Beyond Journey's End
 
   Episodes   ( ) Episode 8
              ( ) Selected (3)
@@ -593,7 +592,7 @@ Two tabs.
   Quality    [ Best ▾ ]
   Subtitles  [ Inside the video file ▾ ]
 
-  21 episodes · about 12 GB · 148 GB free in /home/…/Videos/Moonreel
+  21 episodes, about 12 GB. 148 GB free in /home/…/Videos/Moonreel.
 
                                                   [ Cancel ]  [ Download 21 ]
 ```

@@ -4,7 +4,7 @@
   "reload": "Reload",
   "host": {
     "mpv": {
-      "next_countdown": "Episode {{episode}} in {{seconds}} s · {{key}} to cancel",
+      "next_countdown": "Episode {{episode}} in {{seconds}} s. {{key}} to cancel",
       "skip_intro": "Press {{key}} to skip the intro",
       "skip_outro": "Press {{key}} to skip the outro",
       "skip_recap": "Press {{key}} to skip the recap",
@@ -17,7 +17,7 @@
     },
     "tray": {
       "open": "Open Moonreel",
-      "progress": "Downloaded {{done}} of {{total}} · {{percent}} %",
+      "progress": "Downloaded {{done}} of {{total}}, {{percent}} %",
       "paused": "Downloads paused",
       "pause_all": "Pause all",
       "resume_all": "Resume all",
@@ -29,7 +29,7 @@
     "notify": {
       "done_title": "Downloads finished",
       "done_body": "Downloaded: {{done}}",
-      "failed_body": "Downloaded: {{done}} · Failed: {{failed}}",
+      "failed_body": "Downloaded: {{done}}. Failed: {{failed}}",
       "stopped_title": "Downloads stopped",
       "stopped_disk_full": "The disk is full.",
       "stopped_errors": "Several downloads failed one after another.",

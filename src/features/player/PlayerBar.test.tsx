@@ -508,7 +508,7 @@ it('says which range is being played', async () => {
 
   await tell({ range: { first: '1', last: '3' } });
 
-  expect((await screen.findByRole('region', { name: 'Now playing' })).textContent).toContain('Episode 2 · range 1–3');
+  expect((await screen.findByRole('region', { name: 'Now playing' })).textContent).toContain('Episode 2 Range 1–3');
 });
 
 it('offers a player that was not tried where none started', async () => {

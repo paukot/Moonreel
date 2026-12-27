@@ -16,6 +16,7 @@ import { errorText } from '../app/errorText';
 import { ReportError } from '../features/diagnostics/ReportError';
 import { InstallCommand } from './InstallCommand';
 import { clockTime, spokenTime } from '../features/time';
+import { Facts } from './Facts';
 import { Button } from './ui/Button';
 import { Checkbox } from './ui/Checkbox';
 import { IconButton } from './ui/IconButton';
@@ -173,9 +174,12 @@ function Title({ snapshot, showPath }: NowPlayingBarProps) {
     <>
       <span className="truncate text-label">{snapshot.title}</span>
       <span className="truncate text-caption text-text-muted">
-        {range
-          ? t('player:bar.range', { episode: snapshot.episode, from: range.first, to: range.last })
-          : t('episode.number', { number: snapshot.episode })}
+        <Facts
+          facts={[
+            t('episode.number', { number: snapshot.episode }),
+            ...(range ? [t('player:bar.range', { from: range.first, to: range.last })] : []),
+          ]}
+        />
       </span>
     </>
   );
