@@ -43,6 +43,7 @@ export const routes: RouteObject[] = [
           screen('show/:anilistId', ShowScreen),
           screen('show/local/:localId', ShowScreen),
           screen('watchlist', WatchlistScreen),
+          { path: 'downloads', element: <Navigate to="/downloads/queue" replace /> },
           screen('downloads/queue', DownloadQueueScreen),
           screen('downloads/library', DownloadLibraryScreen),
           screen('history', HistoryScreen),

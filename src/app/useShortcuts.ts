@@ -42,6 +42,7 @@ const NUMBERED = new Map([
   ['1', '/'],
   ['2', '/search'],
   ['3', '/watchlist'],
+  ['4', '/downloads'],
   ['5', '/history'],
 ]);
 

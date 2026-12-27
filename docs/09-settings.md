@@ -43,7 +43,7 @@ Rules for all settings:
 | `ui.controller_remote` | `auto`, `on`, `off` | `auto` | Let the controller drive an external mpv or IINA session while Moonreel's window is not in front ([14](14-i18n-and-accessibility.md#input-modes)). `auto` means on only in Steam's Gaming Mode. |
 | `ui.gamepad_glyphs` | `auto`, `xbox`, `playstation`, `nintendo`, `steamdeck` | `auto` | Hint-bar button pictures. |
 | `ui.reduce_motion` | `system`, `on`, `off` | `system` | [14](14-i18n-and-accessibility.md#accessibility) |
-| `ui.start_screen` | `home`, `watchlist`, `downloads` | `home` | Read once, when the app starts. `downloads` is offered once there is a Downloads screen and until then opens Home. |
+| `ui.start_screen` | `home`, `watchlist`, `downloads` | `home` | Read once, when the app starts. `downloads` opens the queue. |
 | `search.exact` | bool | false | Default of the Exact match toggle. Moonreel applies ani-cli's own rule itself ([04](04-engine-ani-cli.md#exact-match)). |
 | `search.remember` | bool | true | Keep recent searches. |
 

@@ -294,12 +294,14 @@ it('reaches the rail, the search field and the action of the screen with Tab, in
   openApp('/downloads/queue');
   await heading('Downloads');
 
-  for (const name of ['Home', 'Search', 'Watchlist', 'History', 'Settings']) {
+  for (const name of ['Home', 'Search', 'Watchlist', 'Downloads', 'History', 'Settings']) {
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole('link', { name }));
   }
   await user.tab();
   expect(document.activeElement).toBe(search());
+  await user.tab();
+  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Downloads, 3 in progress' }));
   await user.tab();
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Search for a show' }));
 });

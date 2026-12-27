@@ -61,6 +61,7 @@ export function GeneralPage() {
         options={[
           { value: 'home', label: t('nav:home') },
           { value: 'watchlist', label: t('nav:watchlist') },
+          { value: 'downloads', label: t('nav:downloads') },
         ]}
       />
       <SwitchRow setting="search.exact" label={t('general.exact.label')} help={t('general.exact.help')} />

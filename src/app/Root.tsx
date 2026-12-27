@@ -2,6 +2,8 @@
 // What holds for the whole app, whatever the screen.
 import { Outlet } from 'react-router';
 import { Toaster } from '../components/ui/Toast';
+import { DownloadAnnouncer } from '../features/downloads/DownloadAnnouncer';
+import { useDownloadsMirror } from '../features/downloads/useDownloadsMirror';
 import { useSessionMirror } from '../features/player/useSessionMirror';
 import { useHostConnection } from './connection';
 import { useSettings } from './queries';
@@ -23,6 +25,7 @@ export function Root() {
   useHostConnection();
   useHostToasts();
   useSessionMirror();
+  useDownloadsMirror();
   useShortcuts();
   useHeadingFocus();
 
@@ -30,6 +33,7 @@ export function Root() {
     <>
       <Outlet />
       <Toaster />
+      <DownloadAnnouncer />
     </>
   );
 }
