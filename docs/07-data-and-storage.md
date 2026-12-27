@@ -607,9 +607,10 @@ does not give way to it. A sitting keeps its time, which is part of what names i
 
 After either import, what AniList knows of the new shows is fetched in pages of 50 IDs, at
 background priority. A failure, being offline included, does not fail the import. One task does
-this fetching, for every show the library or a download names that AniList has not described: at the start,
-after an import, and at the first answer AniList gives after a request that failed, whatever the
-request was and however it failed. It keeps to what [08](08-metadata-and-trackers.md#what-is-fetched) says of flagged and unknown IDs.
+this fetching, for every show the library or a download names that AniList has not described: at
+the start (once the notice of the first run is accepted), after an import, and at the first answer
+AniList gives after a request that failed, whatever the request was and however it failed. It keeps
+to what [08](08-metadata-and-trackers.md#what-is-fetched) says of flagged and unknown IDs.
 
 ## Reset and uninstall
 
