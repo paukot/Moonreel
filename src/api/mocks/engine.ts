@@ -172,6 +172,8 @@ function availableIn(packs: EnginePack[]): EnginePacks['available'] {
   const [newest] = packs
     .filter((pack) => pack.state === 'current' && pack.origin !== 'untested')
     .sort((a, b) => (b.released_at ?? 0) - (a.released_at ?? 0));
+  // Without an engine, the one that comes with the app is damaged, and only a repair brings it back.
+  if (!active && newest?.origin === 'bundled') return null;
   return newest && !newest.active ? { pack: newest.id, version: newest.ani_cli_version } : null;
 }
 
