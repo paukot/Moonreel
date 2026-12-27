@@ -26,7 +26,7 @@ impl Folders {
         }
     }
 
-    /// Refuses a place for an export that "Delete all data" would empty.
+    /// Refuses a place for an export inside a folder that Moonreel uses for its own files.
     pub fn check_export_place(&self, file: &Path) -> Result<(), CommandError> {
         if self.delete_all().holds(file) {
             return Err(CommandError::new("app.export_in_own_folder")

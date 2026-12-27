@@ -246,7 +246,7 @@
     "export_failed": { "title": "Not saved", "body": "Could not write {{path}}. Choose another place." },
     "export_in_own_folder": {
       "title": "Not saved",
-      "body": "{{path}} is in one of Moonreel's own folders, which “Delete all data” empties. Choose another place."
+      "body": "{{path}} is inside a folder that Moonreel uses for its own files. Choose another place."
     },
     "internal": { "title": "Problem", "body": "Something went wrong inside Moonreel." }
   }

@@ -686,5 +686,7 @@ folder has no shape, so that folder has a name that nothing else would give one;
 `secrets.json` is left in such a folder, since nothing writes it yet. Whoever adds the writing
 gives the file a mark to know it by, and this rule then takes the file that has it.
 
-A file saved through a dialog must not lie in a folder that this empties: the library export
-and the diagnostics bundle are refused there (`app.export_in_own_folder`).
+A file saved through a dialog must not lie in a folder that Moonreel uses for its own files, the
+data, cache, log and configuration folders, also everywhere below what such a link leads to,
+where "Delete all" would leave most files: the library export and the diagnostics bundle are
+refused there (`app.export_in_own_folder`).
