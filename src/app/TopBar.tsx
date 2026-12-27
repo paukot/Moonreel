@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { SearchField } from '../components/ui/SearchField';
 import { DownloadIndicator } from '../features/downloads/DownloadIndicator';
+import { UntestedChip } from '../features/engine/UntestedChip';
 import { recentSearchesQuery, searchFor, useKeepSearch } from '../features/search/recent';
 import { SEARCH_FIELD } from './search';
 
@@ -53,7 +54,10 @@ export function TopBar() {
           onPick={search}
         />
       </form>
-      <DownloadIndicator />
+      <div className="ms-auto flex shrink-0 items-center gap-2">
+        <UntestedChip />
+        <DownloadIndicator />
+      </div>
     </header>
   );
 }

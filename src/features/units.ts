@@ -30,3 +30,12 @@ export const percent = (share: number) =>
   new Intl.NumberFormat(i18next.language, { style: 'percent' }).format(Math.floor(share * 100) / 100);
 
 export const count = (value: number) => new Intl.NumberFormat(i18next.language).format(value);
+
+/** "1.8 seconds", in words also for a screen reader. */
+export const secondsLong = (seconds: number) =>
+  new Intl.NumberFormat(i18next.language, {
+    style: 'unit',
+    unit: 'second',
+    unitDisplay: 'long',
+    maximumFractionDigits: 1,
+  }).format(seconds);

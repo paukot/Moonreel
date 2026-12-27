@@ -590,30 +590,49 @@ beside it. "Reset this page" is on the pages with settings. The Library page's a
 ```
   Engine
 
-  Status        ● Working            last checked 2 minutes ago        [ Test now ]
-  ani-cli       5.2.4 (signed pack 5.2.4-miruro-1)
-  Mode          Full
-  Runtime       /bin/sh · curl 8.11 · curl-impersonate not installed
+  Status
+     ● Working
+     Moonreel finds shows, episodes and streams with it.
+     Last used 2 minutes ago
+     ani-cli   5.2.4
+     Package   5.2.4-miruro-1
+     Mode      Full
+     Uses      /bin/sh · /usr/bin/curl
+     [ Test now ]
 
-  Updates       [x] Install signed engine updates automatically
-                Last checked today 18:02 · up to date            [ Check now ]
+  Updates
+     Install engine updates automatically                              [x]
+     Last checked 3 hours ago · Up to date              [ Check now ]
 
-  Installed     ● 5.2.4-miruro-1    signed     active
-                ○ 5.2.3-hianime-2   signed     [ Use ]  [ Remove ]
+  Newest ani-cli
+     Gets the newest version straight from its authors, before anyone has
+     checked it for Moonreel. It is tested first.
+     [ Try newest ani-cli (untested) ]
 
-  Having trouble?
-     [ Try newest ani-cli (untested) ]   Downloads the newest script straight from
-                                         its authors, before it has been checked.
+  Versions
+     5.2.4-miruro-1    ✓ In use     Checked for Moonreel · Test passed
+     5.2.3-hianime-2                Checked for Moonreel       [ Use ]  [ Remove ]
 ```
 
-- Status values: Working, Limited (fallback mode, with the reason), Not working (last
-  error), Untested engine in use.
+- Status, the first that is true: Not working (no engine, with [Repair]), Untested engine in
+  use, Not working (the health banner is due, [04](04-engine-ani-cli.md#health)), Limited (fallback
+  mode, with the reason), Not used yet, Working. Under it is how the last use of the source ended.
 - "Test now" runs the self-test and expands a three-row result with durations.
-- "Use" pins a pack (`engine.pinned_pack`) and shows "Pinned: automatic updates will not
-  switch away" with [Unpin].
-- The untested button opens the warning dialog in
-  [12](12-updates.md#the-escape-hatch). While an untested pack is active, a persistent
-  "Untested engine" chip sits in the top bar and links here.
+- Updates offers the newest checked version only, with one button that fits: Install, Test and
+  use, or Test again. A test that got no answer is called unclear and not failed. An older
+  version is under Versions and has [Use], not Install.
+- "Use" pins a pack (`engine.pinned_pack`) and shows that automatic updates will not switch away
+  from it, with [Unpin]. "Reset this page" leaves the pin.
+- A build without manifest keys ([G63](17-decisions.md)) says that it gets no checked updates, and
+  has neither the switch nor "Check now".
+- The untested button is always there. It opens the dialog in
+  [12](12-updates.md#the-escape-hatch), whose safe button has the focus at each step. The test goes
+  on when the dialog is closed, and a toast tells how it ended. How the last try went stays on the
+  page. While an untested pack is active, a persistent "Untested engine" chip sits in the top
+  bar and links here.
+
+The toast "Engine update available" comes only where Moonreel does not install by
+itself, and not on this page.
 
 ## Tracker sign-in, first sync and conflicts
 
@@ -773,7 +792,7 @@ Download 21 → the queue trickles through → later, offline: Downloads → Lib
 **D. The source broke.** Plays fail on several shows → the engine banner appears →
 "Check for engine update" → a signed pack is found, installed, self-tested → banner
 clears with the toast "Engine updated". If no signed pack exists: the banner offers the
-untested path with its warning.
+newest ani-cli with its warning.
 
 **E. Connect AniList.** Settings → Trackers → Connect → browser → back in the app → first
 sync dialog → Merge → the watchlist fills in, posters load in the background.

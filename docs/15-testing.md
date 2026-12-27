@@ -208,6 +208,8 @@ With test keys generated in the test:
   signatures by a made-up pair. A Rust test reads `manifest.source.json` as the app would, and
   `engine/fixtures/manifest/names.json` holds the names that both sides have to judge alike.
 - Escape-hatch sanity checks; an untested pack replaced by a signed one.
+- **The engine page:** each state of the engine and of its updates, each step of the dialog and where
+  the focus is, and which banner is shown, against the mock that remembers what was done.
 
 ## Frontend
 

@@ -10,6 +10,7 @@ import { ScreenHeading } from '../../components/ScreenHeading';
 import { cn } from '../../components/ui/cn';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { DownloadsPage } from './DownloadsPage';
+import { EnginePage } from './EnginePage';
 import { GeneralPage } from './GeneralPage';
 import { LibraryPage } from './LibraryPage';
 import { NotificationsPage } from './NotificationsPage';
@@ -26,12 +27,13 @@ const PAGES = [
   { page: 'downloads', label: 'downloads.title', Content: DownloadsPage, resets: 'downloads' },
   { page: 'library', label: 'library.title', Content: LibraryPage, resets: 'library' },
   { page: 'notifications', label: 'notifications.title', Content: NotificationsPage, resets: 'notifications' },
+  { page: 'engine', label: 'engine:title', Content: EnginePage, resets: 'engine' },
   // Holds no setting of its own.
   { page: 'privacy', label: 'privacy.title', Content: PrivacyPage, resets: null },
 ] as const;
 
 export function SettingsScreen() {
-  const { t } = useTranslation(['settings', 'nav']);
+  const { t } = useTranslation(['settings', 'nav', 'engine']);
   const { page } = useParams();
   const settings = useSettings();
   const [resets, setResets] = useState(0);

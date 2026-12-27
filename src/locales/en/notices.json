@@ -38,5 +38,20 @@
         "body": "ani-cli {{version}} can no longer be used, so Moonreel chooses the version again."
       }
     }
+  },
+  "engine_available": {
+    "title": "Engine update available",
+    "body": "A checked version of ani-cli, {{version}}, can be installed.",
+    "open": "Show"
+  },
+  "untested": {
+    "chip": "Untested engine",
+    "used_title": "Untested engine in use",
+    "used": "The test of ani-cli {{version}} passed. Moonreel uses it now.",
+    "kept_title": "Engine not changed",
+    "none_title": "Still no engine",
+    "failed": "ani-cli {{version}} did not work.",
+    "unclear": "ani-cli {{version}} could not be tested.",
+    "not_used": "ani-cli {{version}} was installed, but it did not pass its test."
   }
 }

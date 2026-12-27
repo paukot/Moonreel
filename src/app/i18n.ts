@@ -6,6 +6,7 @@ import { initReactI18next } from 'react-i18next';
 import type a11y from '../locales/en/a11y.json';
 import type common from '../locales/en/common.json';
 import type downloads from '../locales/en/downloads.json';
+import type engine from '../locales/en/engine.json';
 import type errors from '../locales/en/errors.json';
 import type history from '../locales/en/history.json';
 import type home from '../locales/en/home.json';
@@ -26,6 +27,7 @@ declare module 'i18next' {
       a11y: typeof a11y;
       common: typeof common;
       downloads: typeof downloads;
+      engine: typeof engine;
       errors: typeof errors;
       history: typeof history;
       home: typeof home;
