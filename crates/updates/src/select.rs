@@ -20,14 +20,35 @@ pub struct Bundled {
 /// Why the packs are looked at.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Asked {
-    /// The start, the interval, or the health banner.
+    /// The start, the interval, or a changed setting.
     Timer,
+    /// The health banner has come up.
+    Banner,
     /// The source has just answered something the user did.
     SourceInUse,
     /// The user pressed a button.
     Click,
     /// The user wants this pack, also with automatic updates off.
     Install(String),
+}
+
+impl Asked {
+    /// Whether it lets Moonreel ask the source (docs/17-decisions.md, G40).
+    pub(crate) fn is_by_the_user(&self) -> bool {
+        match self {
+            Self::Timer | Self::Banner => false,
+            Self::SourceInUse | Self::Click | Self::Install(_) => true,
+        }
+    }
+
+    /// Whether it lets Moonreel download. Otherwise an installation that fails would be tried
+    /// again behind each use of the source.
+    fn may_install(&self) -> bool {
+        match self {
+            Self::SourceInUse | Self::Banner => false,
+            Self::Timer | Self::Click | Self::Install(_) => true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,9 +115,9 @@ pub(crate) enum Step {
     Test(String),
     /// It is there for the user to install.
     Offer(String),
+    /// The active pack may not run, and neither may another one that is installed.
+    Stop,
     Rest,
-    /// Nothing may run.
-    NoPack,
 }
 
 impl World {
@@ -123,8 +144,8 @@ impl World {
         };
         if let Some(pin) = &self.pin {
             // Pinned and damaged or not there. Without a list it waits for one.
-            return if self.listed.is_some() && !self.tried_install {
-                Step::Install(pin.clone())
+            return if self.listed.is_some() {
+                self.install(pin)
             } else {
                 Step::Rest
             };
@@ -182,12 +203,12 @@ impl World {
             return Step::Offer(id);
         }
         let Some(copy) = self.copy(&id) else {
-            return self.install_or(id, Step::Rest);
+            return self.install(&id);
         };
         if self.refused.contains(&id) {
             return Step::Rest;
         }
-        let may_test = self.asked != Asked::Timer && !self.tested;
+        let may_test = self.asked.is_by_the_user() && !self.tested;
         let behind_the_user = self.asked == Asked::SourceInUse;
         match copy.test {
             Some(Verdict::Passed) => Step::Update(id),
@@ -213,7 +234,7 @@ impl World {
         match self.candidate().filter(is_better) {
             None => Step::Rest,
             Some(new) if self.is_usable(&new.id) => Step::Update(new.id.clone()),
-            Some(new) => self.install_or(new.id.clone(), Step::Rest),
+            Some(new) => self.install(&new.id),
         }
     }
 
@@ -221,10 +242,14 @@ impl World {
         if let Some(id) = self.stand_in() {
             return Step::Activate(id.clone());
         }
+        // Before anything else: a download can take long, and the user can ignore an offer.
+        if self.active.is_some() {
+            return Step::Stop;
+        }
         match self.candidate() {
             Some(new) if !self.wants(&new.id) => Step::Offer(new.id.clone()),
-            Some(new) => self.install_or(new.id.clone(), Step::NoPack),
-            None => Step::NoPack,
+            Some(new) => self.install(&new.id),
+            None => Step::Rest,
         }
     }
 
@@ -244,11 +269,11 @@ impl World {
             .map(|entry| &entry.id)
     }
 
-    fn install_or(&self, id: String, otherwise: Step) -> Step {
-        if self.tried_install || id == self.bundled.id {
-            otherwise
+    fn install(&self, id: &str) -> Step {
+        if self.asked.may_install() && !self.tried_install && id != self.bundled.id {
+            Step::Install(id.into())
         } else {
-            Step::Install(id)
+            Step::Rest
         }
     }
 

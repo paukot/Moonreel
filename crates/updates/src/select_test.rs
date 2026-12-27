@@ -79,6 +79,15 @@ fn the_table() {
         pin: Some(NEW.into()),
         ..world
     };
+    // The bundled pack is revoked, and it was the only one.
+    let nothing_usable = || World {
+        listed: listed(Revoked, Current),
+        ..world()
+    };
+    let stopped = || World {
+        active: None,
+        ..nothing_usable()
+    };
     let rows: Vec<(&str, World, Step)> = vec![
         // The pin
         (
@@ -150,6 +159,14 @@ fn the_table() {
             }),
             install(),
         ),
+        (
+            "a pinned pack is missing, behind the user",
+            pinned(World {
+                asked: Asked::SourceInUse,
+                ..world()
+            }),
+            Step::Rest,
+        ),
         // The active pack may not run
         (
             "the first start without a list",
@@ -184,38 +201,66 @@ fn the_table() {
             activate(OLD),
         ),
         (
-            "nothing usable is installed",
-            World {
-                listed: listed(Revoked, Current),
-                ..world()
-            },
-            install(),
+            "nothing usable is installed, and the revoked pack still runs",
+            nothing_usable(),
+            Step::Stop,
         ),
+        (
+            "the same, with updates off",
+            World {
+                by_itself: false,
+                ..nothing_usable()
+            },
+            Step::Stop,
+        ),
+        (
+            "the same, behind the user",
+            World {
+                asked: Asked::SourceInUse,
+                ..nothing_usable()
+            },
+            Step::Stop,
+        ),
+        ("nothing usable is installed", stopped(), install()),
         (
             "nothing usable is installed, with updates off",
             World {
-                listed: listed(Revoked, Current),
                 by_itself: false,
-                ..world()
+                ..stopped()
             },
             offer(),
+        ),
+        (
+            "nothing usable is installed, behind the user",
+            World {
+                asked: Asked::SourceInUse,
+                ..stopped()
+            },
+            Step::Rest,
+        ),
+        (
+            "nothing usable is installed, and the banner comes up",
+            World {
+                asked: Asked::Banner,
+                ..stopped()
+            },
+            Step::Rest,
         ),
         (
             "everything is revoked",
             World {
                 listed: listed(Revoked, Revoked),
-                ..world()
+                ..stopped()
             },
-            Step::NoPack,
+            Step::Rest,
         ),
         (
             "the only successor could not be installed",
             World {
-                listed: listed(Revoked, Current),
                 tried_install: true,
-                ..world()
+                ..stopped()
             },
-            Step::NoPack,
+            Step::Rest,
         ),
         // A newer pack
         ("the active pack is the newest", new_is_active(), Step::Rest),
@@ -245,7 +290,33 @@ fn the_table() {
             },
             Step::Rest,
         ),
+        (
+            "a new pack, behind the user",
+            World {
+                asked: Asked::SourceInUse,
+                ..world()
+            },
+            Step::Rest,
+        ),
+        (
+            "a new pack, and the banner comes up",
+            World {
+                asked: Asked::Banner,
+                works: false,
+                ..world()
+            },
+            Step::Rest,
+        ),
         ("not tested, on the timer", with_new(None), Step::Rest),
+        (
+            "not tested, and the banner comes up",
+            World {
+                asked: Asked::Banner,
+                works: false,
+                ..with_new(None)
+            },
+            update(),
+        ),
         ("no result, on the timer", with_new(UNCLEAR), Step::Rest),
         (
             "not tested, on the timer, and the current one does not work",
@@ -479,7 +550,11 @@ fn after(world: &World, step: &Step) -> Vec<World> {
                 next
             })
             .collect(),
-        Step::Offer(_) | Step::Rest | Step::NoPack => Vec::new(),
+        Step::Stop => vec![World {
+            active: None,
+            ..world.clone()
+        }],
+        Step::Offer(_) | Step::Rest => Vec::new(),
     }
 }
 
@@ -496,6 +571,7 @@ fn check(world: &World, depth: usize) {
         .active
         .as_ref()
         .is_some_and(|active| is_sound(world, active) && !world.refused.contains(active));
+    let nothing_unsound_runs = active_is_sound || world.active.is_none();
     match &step {
         Step::Activate(id) | Step::Update(id) => {
             assert!(is_sound(world, id), "{}", place());
@@ -510,24 +586,29 @@ fn check(world: &World, depth: usize) {
         Step::Install(id) => {
             assert!(may_run(world, id) && wanted(id), "{}", place());
             assert!(!world.tried_install, "{}", place());
+            assert!(nothing_unsound_runs, "{}", place());
+            let may_download = ![Asked::SourceInUse, Asked::Banner].contains(&world.asked);
+            assert!(may_download, "{}", place());
         }
         Step::Test(id) => {
             assert!(is_sound(world, id), "{}", place());
-            assert!(world.asked != Asked::Timer && !world.tested, "{}", place());
+            let by_itself = [Asked::Timer, Asked::Banner].contains(&world.asked);
+            assert!(!by_itself && !world.tested, "{}", place());
         }
-        Step::NoPack | Step::Offer(_) | Step::Rest | Step::Unpin(_) => {}
+        Step::Offer(_) | Step::Rest => assert!(nothing_unsound_runs, "{}", place()),
+        Step::Stop => assert!(!active_is_sound && world.active.is_some(), "{}", place()),
+        Step::Unpin(_) => {}
     }
     let sound_and_taken =
         |copy: &Installed| is_sound(world, &copy.id) && !world.refused.contains(&copy.id);
-    if matches!(step, Step::NoPack) {
+    if step == Step::Stop || step == Step::Rest && world.active.is_none() {
         assert!(!world.installed.iter().any(sound_and_taken), "{}", place());
     }
-    if step == Step::Rest {
-        assert!(active_is_sound, "{}", place());
-        if let Some(pin) = world.pin.as_ref().filter(|pin| is_sound(world, pin)) {
-            let is_in_force = world.active.as_ref() == Some(pin) || world.refused.contains(pin);
-            assert!(is_in_force, "{}", place());
-        }
+    if step == Step::Rest
+        && let Some(pin) = world.pin.as_ref().filter(|pin| is_sound(world, pin))
+    {
+        let is_in_force = world.active.as_ref() == Some(pin) || world.refused.contains(pin);
+        assert!(is_in_force, "{}", place());
     }
     for id in world.obsolete() {
         let is_needed = [&world.active, &world.pin].contains(&&Some(id.clone())) || id == OLD;
@@ -565,6 +646,7 @@ fn every_small_world_ends_well() {
     }
     let asked = [
         Asked::Timer,
+        Asked::Banner,
         Asked::SourceInUse,
         Asked::Click,
         Asked::Install(NEW.into()),
@@ -597,5 +679,5 @@ fn every_small_world_ends_well() {
             }
         }
     }
-    assert_eq!(count, 21 * 10 * 3 * 3 * 4 * 4);
+    assert_eq!(count, 21 * 10 * 3 * 3 * 5 * 4);
 }

@@ -243,11 +243,13 @@ The list is made and checked by `engine/manifest/build.mjs` from `engine/manifes
 | Start, once the window is up | yes | yes | **no** |
 | Every `engine.manifest_interval_h` hours | yes | yes | **no** |
 | The source has answered a search, an episode list or a resolve of the user | no | no | one test |
-| The health banner comes up | no | no | no, but the choice between the packs is made again |
+| The health banner comes up | no | no | no, but the choice between the installed packs is made again |
+| `engine.auto_update` is turned on or off | no | yes | **no** |
 | "Check now", the banner's button, "Install", or a pin taken away | yes, every location | yes | one test |
 
 The timer never reaches the source ([G40](17-decisions.md), [G61](17-decisions.md)): a test needs a value that only the user's own act
-makes. Offline, a check on the timer is quiet; one the user asked for reports
+makes. The two rows that install nothing make sure that an installation that fails is not repeated
+behind each use of the source. Offline, a check on the timer is quiet; one the user asked for reports
 `updates.manifest_unreachable`.
 
 Installing a pack: download script and bridge to a temporary folder, trying the addresses in
@@ -270,7 +272,7 @@ One rule decides after every step; the first row that fits counts.
 | The pinned pack may run | It is used. Nothing else is installed or tested |
 | The pinned pack is missing or damaged | Another one runs meanwhile. It is installed again, also with automatic updates off; without any list the pin waits for one |
 | The active pack is revoked, damaged, unlisted or out of range | The best installed pack takes over at once, without a test and also with automatic updates off: one that did not fail its test, then `current`, then the newest |
-| Nothing that may run is installed | The candidate is installed and used without a test. With automatic updates off it is offered. Without one, the engine reports `engine.pack_revoked` or `engine.no_pack` |
+| Nothing that may run is installed | The active pack is stopped first; a play or a download that is already running goes on. Then the candidate is installed and used without a test, by the next check or a click. With automatic updates off it is offered. Without one, the engine reports `engine.pack_revoked` or `engine.no_pack` |
 | The active pack is the candidate | Nothing |
 | The candidate is not installed | It is installed, or offered with automatic updates off |
 | It passed its test | It becomes active. Toast "Engine updated" |

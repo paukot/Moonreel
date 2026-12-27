@@ -56,7 +56,7 @@ pub struct UserAct(());
 
 impl UserAct {
     fn of(asked: &Asked) -> Option<Self> {
-        (*asked != Asked::Timer).then_some(Self(()))
+        asked.is_by_the_user().then_some(Self(()))
     }
 }
 
@@ -262,7 +262,7 @@ impl Updates {
                     if !*banner.borrow_and_update() {
                         continue;
                     }
-                    Asked::Timer
+                    Asked::Banner
                 }
             };
             let _changing = self.changing.lock().await;
@@ -282,7 +282,7 @@ impl Updates {
 
     /// Gets the list and does what follows from it.
     pub async fn check(&self, asked: Asked) -> Result<(), UpdatesError> {
-        let refreshed = self.refresh(asked != Asked::Timer).await;
+        let refreshed = self.refresh(asked.is_by_the_user()).await;
         let _changing = self.changing.lock().await;
         // What an older list says still counts.
         let settled = self.settle(&asked).await;
@@ -576,12 +576,10 @@ impl Updates {
             let world = self.world(asked, run.clone()).await;
             match world.next() {
                 Step::Rest => break,
-                Step::NoPack => {
-                    if engine.active().is_some() {
-                        tracing::error!("no engine pack may run");
-                        engine.use_pack(None, false).await;
-                    }
-                    break;
+                Step::Stop => {
+                    tracing::error!("no installed engine pack may run");
+                    run.withdrawn = world.withdrawn().cloned();
+                    engine.use_pack(None, false).await;
                 }
                 Step::Offer(id) => {
                     self.offer(&id);
@@ -595,8 +593,9 @@ impl Updates {
                     engine.use_pack(Some(&id), false).await;
                     if engine.active().as_ref() != Some(&id) {
                         run.refused.insert(id);
-                    } else if let Some(withdrawn) = world.withdrawn() {
+                    } else if let Some(withdrawn) = world.withdrawn().or(run.withdrawn.as_ref()) {
                         self.toast("updates.pack_withdrawn", ToastLevel::Warning, withdrawn);
+                        run.withdrawn = None;
                     }
                 }
                 Step::Update(id) => {
@@ -873,6 +872,8 @@ struct Run {
     tested: bool,
     tried_install: bool,
     refused: std::collections::HashSet<String>,
+    /// The active pack that the list has taken back and that nothing has replaced yet.
+    withdrawn: Option<String>,
 }
 
 fn is_removable(world: &World, id: &str) -> bool {

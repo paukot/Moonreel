@@ -220,6 +220,12 @@ impl World {
         self.files.0.lock().unwrap().insert(place.into(), signed);
     }
 
+    /// The server has the files of this pack no longer, or again.
+    fn withhold(&self, id: &str) -> Vec<u8> {
+        let mut files = self.files.0.lock().unwrap();
+        files.remove(&format!("/{id}/ani-cli")).unwrap()
+    }
+
     fn publish_list(&self, sequence: u64, packs: &[Value]) {
         let signed = self.signing.sign(SignedBy::Current, &list(sequence, packs));
         self.publish("/first", signed);
@@ -410,6 +416,7 @@ async fn an_unclear_test_rests_for_an_hour() {
     let entry = world.entry(NEW, "2026-12-01T00:00:00Z");
     world.publish_list(1, &[entry]);
     world.will(Verdict::Unclear);
+    world.updates.check(Asked::Timer).await.unwrap();
 
     world.updates.check(Asked::SourceInUse).await.unwrap();
     world.updates.check(Asked::SourceInUse).await.unwrap();
@@ -487,6 +494,77 @@ async fn without_a_pack_that_may_run_there_is_none() {
     world.publish_list(1, &[json!({ "id": BUNDLED, "state": "revoked" })]);
     world.updates.check(Asked::Timer).await.unwrap();
     assert_eq!(world.engine.active(), None);
+}
+
+/// The bundled pack runs and is withdrawn, and the only other one is not installed.
+async fn with_a_withdrawn_pack_alone() -> World {
+    let world = World::new().await;
+    let entry = world.entry(NEW, "2026-12-01T00:00:00Z");
+    world.publish_list(1, &[json!({ "id": BUNDLED, "state": "revoked" }), entry]);
+    world
+}
+
+#[tokio::test]
+async fn a_withdrawn_pack_is_stopped_before_another_one_is_offered() {
+    let mut world = with_a_withdrawn_pack_alone().await;
+    world.set("engine.auto_update", json!(false)).await;
+
+    world.updates.check(Asked::Timer).await.unwrap();
+    assert_eq!(world.engine.active(), None);
+    assert_eq!(world.told(), [format!("available {NEW}")]);
+
+    world.updates.install(NEW).await.unwrap();
+    assert_eq!(world.active(), NEW);
+}
+
+#[tokio::test]
+async fn a_withdrawn_pack_is_stopped_before_another_one_is_downloaded() {
+    let mut world = with_a_withdrawn_pack_alone().await;
+    let script = world.withhold(NEW);
+
+    let failed = world.updates.check(Asked::Timer).await;
+    assert!(matches!(
+        failed,
+        Err(UpdatesError::PackInstallFailed { .. })
+    ));
+    assert_eq!(world.engine.active(), None);
+    assert!(world.told().is_empty());
+
+    world.publish(&format!("/{NEW}/ani-cli"), script);
+    // Nothing that is not a check gets a pack.
+    for asked in [Asked::SourceInUse, Asked::Banner] {
+        world.updates.check(asked).await.unwrap();
+        assert_eq!(world.engine.active(), None);
+    }
+    world.updates.check(Asked::Timer).await.unwrap();
+    assert_eq!(world.active(), NEW);
+}
+
+#[tokio::test]
+async fn the_user_hears_that_a_pack_was_withdrawn_also_after_a_download() {
+    let mut world = with_a_withdrawn_pack_alone().await;
+    world.updates.check(Asked::Timer).await.unwrap();
+    assert_eq!(world.active(), NEW);
+    assert_eq!(world.told(), ["updates.pack_withdrawn"]);
+}
+
+#[tokio::test]
+async fn an_installation_that_failed_is_not_repeated_behind_the_user() {
+    let world = World::new().await;
+    let entry = world.entry(NEW, "2026-12-01T00:00:00Z");
+    world.publish_list(1, &[entry]);
+    world.withhold(NEW);
+    let path = format!("/{NEW}/ani-cli");
+    world.updates.check(Asked::Timer).await.unwrap_err();
+    let before = world.requests(&path).await;
+
+    for asked in [Asked::SourceInUse, Asked::Banner, Asked::SourceInUse] {
+        world.updates.check(asked).await.unwrap();
+    }
+    assert_eq!(world.requests(&path).await, before);
+    // One click is one attempt.
+    world.updates.install(NEW).await.unwrap_err();
+    assert_eq!(world.requests(&path).await, 2 * before);
 }
 
 #[tokio::test]
@@ -924,6 +1002,9 @@ async fn the_task_tests_behind_the_user_and_follows_the_banner_and_the_setting()
     // With the setting on it is installed, and waits for the user.
     world.set("engine.auto_update", json!(true)).await;
     world.updates.settings_changed();
+    while !world.installed().await.contains(&NEW.to_owned()) {
+        tokio::task::yield_now().await;
+    }
     let mut tested = world.engine.tested.subscribe();
     world.engine.used.send_replace(());
     tested.changed().await.unwrap();
@@ -933,7 +1014,8 @@ async fn the_task_tests_behind_the_user_and_follows_the_banner_and_the_setting()
     // When nothing works any more, the next one takes over without a test.
     let second = world.entry(NEWER, "2026-12-02T00:00:00Z");
     world.publish_list(2, &[first, second]);
-    world.updates.refresh_list().await.unwrap();
+    world.updates.check(Asked::Timer).await.unwrap();
+    assert_eq!(world.active(), NEW);
     world.engine.banner.send_replace(true);
     assert_eq!(told(&mut world).await, "updates.engine_updated");
     assert_eq!((world.active().as_str(), world.tests().len()), (NEWER, 1));
