@@ -46,7 +46,7 @@ impl ToolEnv {
         env
     }
 
-    /// `proxy` is the setting `network.proxy`, here and below.
+    /// `proxy` is the setting `network.proxy`.
     pub fn for_ytdlp(&self, proxy: &str) -> Env {
         let mut env = self.base();
         if proxy.is_empty() {
@@ -62,12 +62,15 @@ impl ToolEnv {
     }
 
     /// ffmpeg takes a proxy from `http_proxy` alone, for every address, and only one that is
-    /// written `http://`.
-    pub fn for_ffmpeg(&self, proxy: &str) -> Result<Env, ProxyUnsupported> {
+    /// written `http://`. `setting` is `network.proxy`.
+    pub fn for_ffmpeg(&self, setting: &str) -> Result<Env, ProxyUnsupported> {
         let mut env = self.base();
-        if let Some(proxy) = self.proxy_in_force(proxy)? {
+        if let Some(proxy) = self.proxy_in_force(setting)? {
             env.push(("http_proxy".into(), proxy.into()));
-            if let Some(hosts) = self.no_proxy() {
+            // The setting replaces all variables of the system, this one too.
+            if setting.is_empty()
+                && let Some(hosts) = self.no_proxy()
+            {
                 env.push(("no_proxy".into(), hosts));
             }
         }

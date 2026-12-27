@@ -137,9 +137,11 @@ fn the_proxy_of_the_settings_comes_before_that_of_the_system() {
     );
     assert!(added(env.for_ytdlp("")).contains(&"https_proxy=http://system:1".into()));
     let ffmpeg = |proxy| added(env.for_ffmpeg(proxy).unwrap());
-    assert!(ffmpeg("http://own:2").contains(&"http_proxy=http://own:2".into()));
-    assert!(ffmpeg("").contains(&"http_proxy=http://system:1".into()));
-    assert!(ffmpeg("").contains(&"no_proxy=localhost".into()));
+    assert_eq!(ffmpeg("http://own:2"), ["http_proxy=http://own:2"]);
+    assert_eq!(
+        ffmpeg(""),
+        ["http_proxy=http://system:1", "no_proxy=localhost"]
+    );
 }
 
 #[test]

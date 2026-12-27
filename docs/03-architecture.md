@@ -267,8 +267,9 @@ and stored as text.
 - **The environment of a download tool** is: `PATH`, `SystemRoot` (Windows), `HOME`, `TMPDIR` and
   `TEMP` (both the scratch folder: the packaged yt-dlp unpacks itself there) and
   `LANG=C.UTF-8`, because their messages are read. yt-dlp also gets the proxy variables of the
-  system, or `all_proxy` alone when `network.proxy` is set. ffmpeg gets `http_proxy` and
-  `no_proxy`, and is not started with a proxy it cannot use
+  system, or `all_proxy` alone when `network.proxy` is set. ffmpeg gets `http_proxy`,
+  and `no_proxy` of the system unless `network.proxy` is set, and is not started with a proxy it
+  cannot use
   ([06](06-downloads.md#3-choose-the-tool)).
 - **Engine calls** are serialised per kind: at most one `search`, two `episodes` and two
   `resolve` calls run at once, with a 1-second minimum gap between process starts. This
