@@ -33,6 +33,7 @@ export function CloseQuestion() {
   useEffect(() => {
     const listening = onHostEvent('moonreel://app/close-requested', (request) => {
       if (request.kind === 'no_tray') setNoTray((count) => count + 1);
+      else if (request.kind === 'withdrawn') setAsked((before) => before && { ...before, open: false });
       else setAsked({ withPlayer: request.with_player, open: true, remember: false });
     });
     listening.catch((error: unknown) =>

@@ -101,11 +101,13 @@ fn closing_the_window() {
     }
 }
 
+/// An app that stays takes the question off the page, where it would otherwise be found later.
 #[test]
 fn a_second_close_does_not_wait_for_an_answer() {
+    let withdrawn = Step::Page(CloseRequest::Withdrawn);
     for (player, steps) in [
         (false, &[Step::Exit][..]),
-        (true, &[Step::Hide, Step::Hold]),
+        (true, &[withdrawn, Step::Hide, Step::Hold]),
     ] {
         let mut background = with(true, player);
         close(&mut background, Ask, true);

@@ -3,4 +3,4 @@
 /**
  * What the page says about a window that was asked to close and is still there.
  */
-export type CloseRequest = { "kind": "ask", with_player: boolean, } | { "kind": "no_tray" };
+export type CloseRequest = { "kind": "ask", with_player: boolean, } | { "kind": "withdrawn" } | { "kind": "no_tray" };

@@ -90,6 +90,16 @@ it('takes the question back when nothing is left to download', async () => {
   expect(calls).toEqual([]);
 });
 
+it('takes the question back when the host has decided without an answer', async () => {
+  const { calls } = await closeWindow({ kind: 'ask', with_player: true });
+  await dialog();
+
+  await act(() => emit('moonreel://app/close-requested', { kind: 'withdrawn' }));
+
+  await gone();
+  expect(calls).toEqual([]);
+});
+
 it('says why the window stays where there is no tray', async () => {
   await closeWindow({ kind: 'no_tray' });
 

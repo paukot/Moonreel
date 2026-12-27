@@ -411,7 +411,7 @@ types.
 | `moonreel://downloads/queue` | `QueueSummary` | Counts, order or the pause of the queue change, and why it paused itself. An ID in `order` that the page does not know is a new job |
 | `moonreel://library/changed` | `{ anilist_id }`, null when many shows changed at once | Entry or progress changed (local, imported or from a tracker), or a downloaded file was added or deleted, is gone, is back or has another size |
 | `moonreel://app/navigate` | `"downloads"` | A click in the tray or on a notification asks for that screen |
-| `moonreel://app/close-requested` | `{ kind: "ask", with_player }` or `{ kind: "no_tray" }` | The window was asked to close while downloads continue, and stays |
+| `moonreel://app/close-requested` | `{ kind: "ask", with_player }`, `{ kind: "withdrawn" }` or `{ kind: "no_tray" }` | The window was asked to close while downloads continue: the question, that it was decided without an answer, or that there is no tray to go to |
 | `moonreel://app/connection` | `{ service, online }`, with `service` `source` or `anilist` | A request to that service got there, or did not. An answer from a cache says nothing |
 | `moonreel://trackers/status` | `{ tracker, state, pending, last_error? }` | Sync starts, ends, fails |
 | `moonreel://trackers/conflict` | `Conflict` | A conflict needs the user |

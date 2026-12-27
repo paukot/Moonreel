@@ -729,9 +729,9 @@ Navigation rules and the full mapping: [14](14-i18n-and-accessibility.md#spatial
   | `pause` | Moonreel quits, and the jobs are queued for the next start | The window hides, and the downloads wait until it is there again |
 
   A second close while the question is on the screen counts as `pause`, so a page that
-  cannot answer never keeps the window. Without a window Moonreel stays only while a
-  controlled player or downloads need it, and up to a minute longer for a click on the
-  notification that says the downloads are over.
+  cannot answer never keeps the window; an app that stays takes the question off the page.
+  Without a window Moonreel stays only while a controlled player or downloads need it, and up
+  to a minute longer for a click on the notification that says the downloads are over.
 - **Close while an external player is running:**
 
   | Player | Closing the window | Quit (`Ctrl+Q`, tray Quit) |

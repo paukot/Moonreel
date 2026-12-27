@@ -26,6 +26,8 @@ pub enum CloseChoice {
 pub enum CloseRequest {
     /// It asks what is to become of the downloads.
     Ask { with_player: bool },
+    /// It has decided without an answer: the question is over.
+    Withdrawn,
     /// There is no tray to go to, so the window is only minimised.
     NoTray,
 }
@@ -126,12 +128,18 @@ impl Background {
         let mut steps = match input {
             Input::Close { on_close, has_tray } => {
                 // A page that does not answer must not keep the window for ever.
-                let on_close = if std::mem::take(&mut self.asking) {
+                let was_asking = std::mem::take(&mut self.asking);
+                let on_close = if was_asking {
                     CloseAction::Pause
                 } else {
                     on_close
                 };
-                self.close(on_close, has_tray)
+                let mut steps = self.close(on_close, has_tray);
+                // A page that lives on must not be found still asking.
+                if was_asking && !steps.contains(&Step::Exit) {
+                    steps.insert(0, Step::Page(CloseRequest::Withdrawn));
+                }
+                steps
             }
             Input::Answer { choice, has_tray } => {
                 let was_asking = std::mem::take(&mut self.asking);
