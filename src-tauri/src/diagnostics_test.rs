@@ -114,8 +114,11 @@ fn plant(folders: &Folders) {
     // As the engine and the download tools start programs: one that the system has, that takes
     // any arguments and ends at once.
     let (program, first): (PathBuf, &[&str]) = if cfg!(windows) {
-        let shell = std::env::var_os("ComSpec").unwrap();
-        (shell.into(), &["/D", "/C", "rem"])
+        // A copy in Moonreel's own folder, as its own tools are: the export keeps such a path,
+        // and with it the arguments that follow on the line.
+        let shell = folders.paths.data().join("cmd.exe");
+        std::fs::copy(std::env::var_os("ComSpec").unwrap(), &shell).unwrap();
+        (shell, &["/D", "/C", "rem"])
     } else {
         ("/bin/sh".into(), &["-c", "true"])
     };
@@ -256,6 +259,7 @@ fn nothing_private_is_in_any_file_of_the_bundle() {
             .collect();
         // What helps with a report is still there.
         assert!(log.contains("starting a program"), "{log}");
+        assert!(log.contains("args=["), "{log}");
         assert!(log.contains("<query>"), "{log}");
         assert!(log.contains("https://<host>/v"), "{log}");
         assert_eq!(log.contains(TITLE), !remove_titles, "{log}");
