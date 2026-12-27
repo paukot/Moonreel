@@ -17,7 +17,7 @@ import { enginePacksQuery } from '../features/engine/queries';
 import { advice, type Advice } from '../features/engine/state';
 import { useBannerStore } from '../features/engine/store';
 import { LOOK_AGAIN_MS } from '../features/time';
-import { ABOUT_PAGE, stageOf, topicOf } from '../features/updates/state';
+import { ABOUT_PAGE, isPutAway, stageOf, topicOf } from '../features/updates/state';
 import { UpdateBanner } from '../features/updates/UpdateBanner';
 import { offline, useConnectionStore } from './connection';
 import { errorText } from './errorText';
@@ -99,7 +99,7 @@ function useHealth(due: boolean) {
 function useAppUpdate(update: AppUpdate | null | undefined) {
   const putAway = useBannerStore((store) => store.update);
   const { pathname } = useLocation();
-  if (!update || pathname === ABOUT_PAGE || topicOf(update) === putAway) return undefined;
+  if (!update || pathname === ABOUT_PAGE || isPutAway(putAway, topicOf(update))) return undefined;
   const stage = stageOf(update);
   return stage === 'none' || (stage === 'offer' && update.offer?.skipped) ? undefined : update;
 }

@@ -103,6 +103,37 @@ it('stays away after "Later" until there is something else to tell', async () =>
   await screen.findByText('Moonreel 0.3.0 is available.');
 });
 
+it('stays away through an installation that was cancelled', async () => {
+  const user = await open(['update']);
+  await press(user, 'Dismiss');
+  await waitFor(() => expect(screen.queryByText(AVAILABLE)).toBeNull());
+
+  await tell({ state: { kind: 'downloading', received: 1, total: 2 }, offer: appOfferFixture });
+  await screen.findByText(/^Moonreel 0\.2\.0 is being downloaded/);
+  await tell({ state: { kind: 'idle' }, offer: appOfferFixture });
+
+  await waitFor(() => expect(screen.queryByText(/is being downloaded/)).toBeNull());
+  expect(screen.queryByText(AVAILABLE)).toBeNull();
+});
+
+it('stays away after a failure was put away, and tells of the next one', async () => {
+  const failed: AppUpdate['state'] = {
+    kind: 'failed',
+    error: { code: 'updates.app_install_failed', params: { reason: 'disk' }, retryable: true },
+  };
+  const user = await open(['update-failed']);
+  await press(user, 'Dismiss');
+  await waitFor(() => expect(screen.queryByText(/was not installed/)).toBeNull());
+
+  await tell({ state: { kind: 'checking' }, offer: appOfferFixture });
+  await tell({ state: { kind: 'idle' }, offer: appOfferFixture });
+  expect(screen.queryByText(AVAILABLE)).toBeNull();
+
+  await tell({ state: { kind: 'downloading', received: 1, total: 2 }, offer: appOfferFixture });
+  await tell({ state: failed, offer: appOfferFixture });
+  await screen.findByText(/was not installed/);
+});
+
 it('leads to the page of the version where this copy cannot install it', async () => {
   const external = vi.fn(() => null);
   const user = await open(['update-announce'], { answers: { app_open_external: external } });

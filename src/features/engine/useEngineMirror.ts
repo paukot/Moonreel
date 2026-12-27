@@ -10,7 +10,7 @@ import { commands } from '../../api/commands';
 import { onHostEvent } from '../../api/events';
 import { showToast } from '../../components/ui/toasts';
 import { isSetupDue } from '../../app/SetupGate';
-import { topicOf } from '../updates/state';
+import { stillAway, topicOf } from '../updates/state';
 import { enginePacksQuery } from './queries';
 import { useBannerStore } from './store';
 
@@ -52,8 +52,7 @@ export function useEngineMirror(): boolean {
       onHostEvent('moonreel://updates/messages', (messages) => keep({ messages })),
       onHostEvent('moonreel://updates/app', (update) => {
         keep({ app_update: update });
-        // What was put away comes back when there is something else to tell.
-        if (useBannerStore.getState().update !== topicOf(update)) useBannerStore.setState({ update: null });
+        useBannerStore.setState((store) => ({ update: stillAway(store.update, topicOf(update)) }));
       }),
       onHostEvent('moonreel://updates/available', ({ version }) => {
         // There it is on the page. And the setup leads nowhere else: asked of its record, because

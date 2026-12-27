@@ -21,5 +21,21 @@ export function stageOf({ state, offer }: AppUpdate): Stage {
   }
 }
 
-/** Another one when there is something else to tell, so that what was put away comes back. */
-export const topicOf = (update: AppUpdate) => `${stageOf(update)} ${update.offer?.version ?? ''}`;
+/** What the banner said of which version. */
+export interface Topic {
+  version: string | undefined;
+  stage: Stage;
+}
+
+export const topicOf = (update: AppUpdate): Topic => ({ version: update.offer?.version, stage: stageOf(update) });
+
+/** The offer of a version stays away with whatever was put away of it. */
+export const isPutAway = (away: Topic | null, { version, stage }: Topic) =>
+  away !== null && away.version === version && (stage === away.stage || stage === 'offer');
+
+/** What of it stays away now that there is this to tell: nothing once there is another version. */
+export function stillAway(away: Topic | null, now: Topic): Topic | null {
+  if (!away || now.stage === 'none' || isPutAway(away, now)) return away;
+  // The second failure is told like the first.
+  return away.version === now.version ? { ...away, stage: 'offer' } : null;
+}
