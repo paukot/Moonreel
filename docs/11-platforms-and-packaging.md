@@ -75,7 +75,7 @@ without it.
 A macOS app started from Finder does not inherit the shell's `PATH`, so the known places
 matter there.
 
-Version checks: run `<tool> --version` (5-second limit) and parse the first line. For mpv and
+Version checks: run `<tool> --version` (ffmpeg: `-version`; 5-second limit) and parse the first line. For mpv and
 VLC that line has to start with their name, in any case: a program chosen by hand may be
 another one that answers with a number. The
 environment holds only `PATH` and `HOME`, and `SystemRoot` on Windows. A copy that fails to

@@ -7,6 +7,7 @@ use std::time::Duration;
 use moonreel_catalog::Catalog;
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::AnilistId;
+use moonreel_downloads::Downloads;
 use moonreel_engine::service::EngineService;
 use moonreel_engine::{Engine, EngineError, EngineStatus};
 use moonreel_player::Player;
@@ -18,6 +19,7 @@ use moonreel_tools::process::Processes;
 use tokio::time::timeout;
 
 use crate::catalog::Listings;
+use crate::downloads;
 use crate::engine::{self, Places};
 use crate::identity::{Changes, Identity};
 use crate::lifecycle::Background;
@@ -49,6 +51,7 @@ struct Services {
     engine: Arc<EngineService>,
     discovery: Arc<Discovery>,
     player: Arc<Player>,
+    downloads: Arc<Downloads>,
     identity: Arc<Identity>,
 }
 
@@ -56,6 +59,7 @@ struct Services {
 pub struct Told {
     pub player: player::Events,
     pub changes: Changes,
+    pub downloads: downloads::Events,
     /// The player has it. The start gives it the window.
     pub media: Arc<SystemMedia>,
 }
@@ -153,6 +157,10 @@ impl AppState {
                 None => places.paths.sockets(),
             },
         };
+        let for_downloads = downloads::Places {
+            home: places.home.clone(),
+            scratch: places.paths.scratch(),
+        };
         let catalog = match &self.listings {
             Some(listings) => listings.catalog.clone(),
             None => return Err(CommandError::internal("the catalog has not started")),
@@ -172,6 +180,16 @@ impl AppState {
             overrides,
         )
         .await?;
+        let modules = downloads::Modules {
+            engine: engine.clone(),
+            discovery: discovery.clone(),
+            processes: processes.clone(),
+            database: database.clone(),
+            settings: settings.clone(),
+            names: identity.clone(),
+        };
+        let (downloads, downloads_told) = downloads::start(modules, for_downloads);
+        let downloads = Arc::new(downloads);
         let modules = player::Modules {
             engine: engine.clone(),
             discovery: discovery.clone(),
@@ -183,16 +201,18 @@ impl AppState {
         };
         let (player, events, media) = player::start(modules, for_player);
         let player = Arc::new(player);
-        identity.join(&engine, &player);
+        identity.join(&engine, &player, &downloads);
         let services = Services {
             engine,
             discovery,
             player,
+            downloads,
             identity,
         };
         let told = Told {
             player: events,
             changes,
+            downloads: downloads_told,
             media,
         };
         Ok((services, told))
@@ -212,6 +232,10 @@ impl AppState {
 
     pub fn player(&self) -> Result<&Player, CommandError> {
         Ok(&self.running()?.player)
+    }
+
+    pub fn downloads(&self) -> Result<&Downloads, CommandError> {
+        Ok(&self.running()?.downloads)
     }
 
     /// What was watched of `show`, or of every show, has been forgotten. A session that plays
@@ -298,13 +322,17 @@ impl AppState {
             services.engine.set_proxy(settings.proxy.clone());
             let paths = engine::user_paths(&settings);
             services.discovery.set_user_paths(paths).await;
+            services.downloads.settings_changed();
         }
     }
 
     /// The shutdown order of docs/03-architecture.md.
     pub async fn close(&self) {
         if let Ok(services) = self.running() {
-            in_time("the player", services.player.close()).await;
+            tokio::join!(
+                in_time("the player", services.player.close()),
+                in_time("the downloads", services.downloads.close()),
+            );
         }
         if let Storage::Open { database, .. } = &self.storage {
             in_time("the database", database.close()).await;

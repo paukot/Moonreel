@@ -47,11 +47,8 @@ pub async fn start(
 ) -> Result<(Arc<EngineService>, Arc<Discovery>), EngineError> {
     let (bundled, resources) = pack_of_this_run(places.resources, overrides).await?;
     let paths = places.paths;
-    let inherited: BTreeMap<String, OsString> = std::env::vars_os()
-        .filter_map(|(name, value)| Some((name.into_string().ok()?, value)))
-        .collect();
     let env = EngineEnv {
-        inherited,
+        inherited: inherited(),
         home: places.home,
         scratch: paths.scratch(),
         proxy: settings.proxy.clone(),
@@ -83,6 +80,13 @@ pub async fn start(
     })
     .await;
     Ok((Arc::new(engine), discovery))
+}
+
+/// The variables Moonreel was started with.
+pub fn inherited() -> BTreeMap<String, OsString> {
+    std::env::vars_os()
+        .filter_map(|(name, value)| Some((name.into_string().ok()?, value)))
+        .collect()
 }
 
 /// What a program is asked its version with: what an engine program gets, and what says where

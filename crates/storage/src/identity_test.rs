@@ -52,13 +52,20 @@ async fn everything_moves_to_an_id_that_has_nothing() {
          INSERT INTO source_episodes VALUES (1, 'p', 'any', '[\"1\"]', 9);
          INSERT INTO library_entries (anilist_id, status, progress, notes, created_at, updated_at)
            VALUES (1, 'watching', 1, 'mine', 50, 60);
-         INSERT INTO continue_hidden VALUES (1, 70);",
+         INSERT INTO continue_hidden VALUES (1, 70);
+         INSERT INTO downloads (anilist_id, title, episode, episode_sort, mode, quality_pref,
+                                subtitles, state, temp_dir, order_index, created_at, updated_at)
+           VALUES (1, 'T', '1', 1, 'sub', 'best', 'embed', 'paused', '/t', 1, 80, 80);",
     )
     .await;
 
     rekey(&database, WRONG, RIGHT, RULES, 200).await;
 
     for (sql, count) in [
+        (
+            "SELECT count(*) || '' FROM downloads WHERE anilist_id = 2 AND state = 'paused'",
+            "1",
+        ),
         (
             "SELECT count(*) || '' FROM watch_progress WHERE anilist_id = 2 AND watched",
             "1",
@@ -455,6 +462,28 @@ async fn what_was_recorded_before_a_guess_stays() {
         let address = database.source_of(RIGHT, "p").await.unwrap().unwrap();
         assert!(address.manual && address.leads_to(&result(1, "A").source_ref));
         assert_eq!(database.source_of(WRONG, "p").await.unwrap(), None);
+    }
+}
+
+#[tokio::test]
+async fn a_download_from_before_a_guess_stays_with_its_show() {
+    for (at, moves) in [(20, true), (5, false)] {
+        let (_folder, database, mut plain) = filled("").await;
+        guess(&database, &result(1, "A"), 10).await;
+        let sql = format!(
+            "INSERT INTO downloads (anilist_id, title, episode, episode_sort, mode, quality_pref,
+                                    subtitles, state, temp_dir, order_index, created_at, updated_at)
+             VALUES (1, 'T', '1', 1, 'sub', 'best', 'embed', 'queued', '/t', 1, {at}, {at})"
+        );
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+            .execute(&mut plain)
+            .await
+            .unwrap();
+
+        assert!(choose(&database, WRONG, RIGHT, 40).await);
+
+        let show = database.downloads().await.unwrap()[0].anilist_id;
+        assert_eq!(show, if moves { RIGHT } else { WRONG }, "added at {at}");
     }
 }
 

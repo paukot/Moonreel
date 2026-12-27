@@ -32,6 +32,12 @@ pub const SKIP_OFFER_EVENT: &str = "moonreel://player/skip-offer";
 /// Carries a [`LibraryChanged`].
 pub const LIBRARY_CHANGED_EVENT: &str = "moonreel://library/changed";
 
+/// Carries a `DownloadChanged`, at most twice a second for each job.
+pub const DOWNLOADS_CHANGED_EVENT: &str = "moonreel://downloads/changed";
+
+/// Carries a `QueueSummary`, when a job is added, moved or gone or changes its state.
+pub const DOWNLOADS_QUEUE_EVENT: &str = "moonreel://downloads/queue";
+
 /// Carries a [`ConnectionState`], after each request that says whether there is a connection.
 pub const CONNECTION_EVENT: &str = "moonreel://app/connection";
 

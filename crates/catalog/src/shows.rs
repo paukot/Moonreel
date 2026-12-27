@@ -121,6 +121,11 @@ impl Catalog {
         })
     }
 
+    /// The same for a show of which nothing is at hand. AniList is not asked.
+    pub async fn stored_title(&self, id: AnilistId) -> Result<String, CatalogError> {
+        Ok(self.home_show(id).await?.title)
+    }
+
     /// Asks AniList about a show, if what is cached is old or partial.
     pub async fn refresh_show(&self, id: AnilistId) -> Result<(), CatalogError> {
         self.refresh_show_from(&self.anilist, id).await

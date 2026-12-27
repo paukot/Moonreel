@@ -1,0 +1,21 @@
+---
+source: crates/downloads/tests/drivers_test.rs
+expression: "written(&ffmpeg::remux_args())"
+---
+"-nostdin"
+"-hide_banner"
+"-loglevel"
+"warning"
+"-progress"
+"pipe:1"
+"-nostats"
+"-i"
+"file:video.mp4"
+"-map"
+"0"
+"-dn"
+"-ignore_unknown"
+"-c"
+"copy"
+"-y"
+"unfinished.mp4"

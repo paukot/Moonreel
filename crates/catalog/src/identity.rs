@@ -35,6 +35,10 @@ pub trait Moves: Sync {
     ) -> impl Future<Output = ()> + Send;
     /// What is stored about these shows has changed.
     fn moved(&self, shows: &[AnilistId]);
+    /// The show has another address now, or none, because the old one was another show's: so said
+    /// the user, or else a resolve. Told after `moved`, and it is about what is still recorded
+    /// under this ID.
+    fn readdressed(&self, show: AnilistId, by_user: bool);
     /// A wrong guess was corrected without the user.
     fn corrected(&self, title: String);
 }
@@ -179,6 +183,7 @@ impl Catalog {
         // Until now `from` led to this address, so a play can have begun there since.
         moves.moving(wrong, to, title).await;
         moves.moved(&[from, to]);
+        moves.readdressed(from, matches!(word, Word::User));
         Ok(true)
     }
 
@@ -205,10 +210,14 @@ impl Catalog {
         let _one_at_a_time = self.moving.lock().await;
         match (show, to) {
             (WantedShow::Anilist(id), Rematch::Source(result)) => {
+                let old = self.database.latest_source(id).await?;
                 let chosen = StoredSource::chosen(id, &result, unix_now());
                 self.database.choose_source(id, &chosen).await?;
                 self.database.delete_unmatched(&result.source_ref).await?;
                 moves.moved(&[id]);
+                if old.is_some_and(|old| !old.leads_to(&result.source_ref)) {
+                    moves.readdressed(id, true);
+                }
                 Ok(show)
             }
             // Nothing is stored about a show without an ID, so another result is another show.
@@ -226,11 +235,15 @@ impl Catalog {
                 let address = self.database.unmatched_show(id).await?;
                 let result = unmatched_result(address.ok_or(CatalogError::ResultGone)?, id);
                 let title = name.or(Some(result.title.clone()).filter(|title| !title.is_empty()));
+                let old = self.database.latest_source(to).await?;
                 let chosen = StoredSource::chosen(to, &result, unix_now());
                 self.database.choose_source(to, &chosen).await?;
                 self.database.delete_unmatched(&result.source_ref).await?;
                 moves.moving(show, to, title).await;
                 moves.moved(&[to]);
+                if old.is_some_and(|old| !old.leads_to(&result.source_ref)) {
+                    moves.readdressed(to, true);
+                }
                 Ok(WantedShow::Anilist(to))
             }
         }

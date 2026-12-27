@@ -102,8 +102,8 @@ Rules for all settings:
 | `downloads.quality` | as `playback.quality` | `best` | |
 | `downloads.subtitles` | `embed`, `sidecar`, `none` | `embed` | |
 | `downloads.parallel` | 1–4 | 2 | |
-| `downloads.fragments` | 1–16 | 8 | yt-dlp `-N`: connections per job ([06](06-downloads.md#4-download)). |
-| `downloads.speed_limit` | 0 or KiB/s | 0 | 0 means unlimited. Applies per job. |
+| `downloads.fragments` | 1–16 | 8 | yt-dlp `-N`: connections per job. ffmpeg has one ([06](06-downloads.md#4-download)). |
+| `downloads.speed_limit` | 0 or KiB/s | 0 | 0 means unlimited. For each job as a whole: with `downloads.parallel` jobs at once the total can be that many times as much. yt-dlp limits each connection, so an HLS job gets the figure divided by `downloads.fragments`, and stays below it when fewer connections are busy. Jobs of ffmpeg are not limited ([06](06-downloads.md#4-download)). A change holds from the next start of a job |
 | `downloads.min_free_space` | 0–100 (GB) | 2 | |
 | `downloads.retries` | 0–10 | 3 | |
 | `downloads.on_close` | `ask`, `continue`, `pause` | `ask` | |
@@ -165,7 +165,7 @@ Shown on the About page, beside the version and "Check now".
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `network.proxy` | URL or empty | empty | `http://`, `https://` or `socks5://`. Used by Moonreel's own requests and exported to the engine and download tools as `all_proxy`. Empty means the environment's proxy variables, if any. |
+| `network.proxy` | URL or empty | empty | `http://`, `https://` or `socks5://`. Used by Moonreel's own requests and exported to the engine and download tools as `all_proxy`. Empty means the environment's proxy variables, if any. ffmpeg can use an `http://` proxy only: with another one a download that needs ffmpeg is refused ([06](06-downloads.md#3-choose-the-tool)). |
 | `storage.image_cache_mb` | 100–5000 | 500 | |
 | `advanced.log_level` | `error`, `warn`, `info`, `debug` | `info` | `debug` resets to `info` after 24 h. |
 

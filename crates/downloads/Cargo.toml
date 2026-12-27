@@ -1,0 +1,40 @@
+[package]
+name = "moonreel-downloads"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Builds src/bin/fake-download-tool.rs, which the tests run as yt-dlp and as ffmpeg.
+fake-tools = []
+
+[[bin]]
+name = "fake-download-tool"
+required-features = ["fake-tools"]
+
+[[test]]
+name = "worker_test"
+required-features = ["fake-tools"]
+
+[dependencies]
+async-trait.workspace = true
+moonreel-common = { path = "../common" }
+moonreel-engine = { path = "../engine" }
+moonreel-storage = { path = "../storage" }
+moonreel-tools = { path = "../tools" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+ts-rs.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["net", "rt-multi-thread", "test-util"] }
+
+[lints]
+workspace = true

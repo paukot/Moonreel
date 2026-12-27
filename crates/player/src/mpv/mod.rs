@@ -32,7 +32,7 @@ use self::client::{AskError, Client};
 use self::follower::{CANCEL_NEXT, NEXT, OBSERVED, SKIP};
 use self::keys::Binding;
 use crate::args::{mpv_command_line, mpv_options, mpv_play_command_line};
-use crate::launch_only::{self, Launched, SETTLES, look};
+use crate::launch_only::{self, Launched, SETTLES};
 use crate::port::{Media, PlayerPort, PortCommand, PortError, PortEvents};
 use crate::segments::{BySort, SkipSegment};
 use crate::types::{BackendInfo, Capabilities, NextOffer, Unavailable};
@@ -181,13 +181,13 @@ impl Mpv {
     async fn find(&self) -> (ToolState, bool) {
         let discovery = &self.parts.discovery;
         if (self.parts.settings)().flatpak {
-            return (look(discovery, Tool::FlatpakMpv).await, true);
+            return (discovery.look(Tool::FlatpakMpv).await, true);
         }
-        let own = look(discovery, Tool::Mpv).await;
+        let own = discovery.look(Tool::Mpv).await;
         if own.path().is_some() {
             return (own, false);
         }
-        let flatpak = look(discovery, Tool::FlatpakMpv).await;
+        let flatpak = discovery.look(Tool::FlatpakMpv).await;
         if flatpak.path().is_some() {
             (flatpak, true)
         } else {

@@ -12,7 +12,7 @@ document it contradicts.
 app can run them. Four touch the real source site: the live parts of S1 and S2, S22,
 and the last step of S3, which repeats S1 and S2 on Windows. Those are run by hand, or by a builder only on an
 explicit request for that run; each is a handful of page loads, done by hand, once. S1, S2 and
-S22 were run for Linux on 2026-12-26; the last step of S3 waits for P5.
+S22 were run for Linux on 2026-12-26, S6 on 2026-12-27; the last step of S3 waits for P5.
 
 | ID | Question | Needed before | Risk if wrong |
 |---|---|---|---|
@@ -268,9 +268,33 @@ folder continues from the fragments already on disk.
 
 **How:** a long HLS stream; kill at 40 %; resolve again; rerun; compare time and bytes.
 
-**If it fails:** pause for yt-dlp jobs restarts from zero like ffmpeg jobs, and the UI
-says so (`downloads.pause_restarts` applies to both tools). Consider an own HLS fragment
-downloader after 1.0.
+**Result (2026-12-27): pass with changes, closed for Linux.** yt-dlp 2026.12.12 (a distribution's
+package), ffmpeg n9.1, everything served from loopback: a stream of 600 s in 150 segments under two
+addresses, of which the first answered 403 from the stop on. The changes are in
+[06](06-downloads.md#resuming).
+
+| Point | Answer |
+|---|---|
+| Stopped at 40 % with SIGTERM or SIGKILL, then the second address | Goes on at segment 60. 75.6 MB fetched instead of 127.7 MB, and the decoded picture is the same as that of an unbroken run |
+| The same stream cut into 100 segments behind the second address | **Exit code 0 and a broken file** of 480 s or 476 s |
+| Stopped after 5 of 10 segments, then a playlist of 3 | **Exit code 0** without a fetch and without a progress line. Only "Total fragments: 3" tells |
+| AES-128, without pycryptodomex | Told where ffmpeg is, yt-dlp hands the stream on and prints no progress. Not told, it says that it decrypts slowly, which is where Moonreel's own ffmpeg takes over, also through an `http://` proxy. The words by which it is known were seen in this version only; they are matched without regard to case |
+| `video.mp4.part` without `video.mp4.ytdl` | **Exit code 0**, and the whole stream behind the old bytes |
+| Stopped while yt-dlp changes the container | The next run says "already downloaded" and does not repeat that step |
+| A single file | Goes on with a `Range` request, same result |
+| `--limit-rate 500K` with 1, 4 and 8 connections | 474, 1983 and 3964 KiB/s: it counts for each connection |
+| `-P` with `$HOME` in the folder's name | Written somewhere else. The working directory is taken as it is |
+| `all_proxy` | yt-dlp uses http, socks5 and socks5h. ffmpeg **ignores it and connects directly**; it takes `http_proxy` alone, and only `http://` |
+| One segment that is refused | yt-dlp: exit code 1 after 10 tries. ffmpeg: **exit code 0** and a hole of 4 s, with a warning only |
+| ffmpeg after SIGTERM | `progress=end`, exit code 255 and a playable file that is too short. While it hung on a segment it took a second SIGTERM |
+| Disk full; folder not writable | yt-dlp: 1, with `[Errno 28]` or `[Errno 13]` in its text. ffmpeg: 228 and 243 |
+| Output of both | Holds the full address |
+
+The driver was then run with both real tools ([15](15-testing.md#downloads)): stopped halfway,
+resumed, and the result decoded without an error. Not tested: the packaged yt-dlp, which is two
+processes (its place is taken by a stand-in in the tests), Windows and macOS, real hosts, other
+encryption than AES-128, fragmented-MP4 playlists, ffmpeg 5 to 8 (their libraries hold the warning
+about a segment that is missing), and whether two servers cut an episode the same way.
 
 ## S7. In-window player on Windows
 

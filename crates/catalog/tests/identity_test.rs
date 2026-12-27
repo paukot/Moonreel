@@ -62,6 +62,11 @@ impl Moves for Told {
         self.write(format!("changed {shows:?}"));
     }
 
+    fn readdressed(&self, show: AnilistId, by_user: bool) {
+        let by = if by_user { "the user" } else { "a resolve" };
+        self.write(format!("{} has lost its address by {by}", show.0));
+    }
+
     fn corrected(&self, title: String) {
         self.write(format!("matched to {title}"));
     }
@@ -169,6 +174,7 @@ async fn a_wrong_guess_takes_everything_along() {
             // For a play that began while everything was moved.
             "Anilist(AnilistId(5)) goes on as 9 Tou no Hi",
             "changed [5, 9]",
+            "5 has lost its address by a resolve",
             "matched to Tou no Hi",
         ]
     );
@@ -352,7 +358,9 @@ async fn another_entry_for_a_guess_takes_everything_along() {
     assert!(row.manual && !row.verified && row.fallback().is_some());
     assert_eq!(source(&world, WRONG).await, None);
     assert_eq!(position(&world, RIGHT, "1").await, Some(40.0));
-    assert_eq!(told.lines().last().unwrap(), "changed [5, 9]");
+    let lines = told.lines();
+    let last = ["changed [5, 9]", "5 has lost its address by the user"];
+    assert!(lines.ends_with(&last.map(String::from)), "{lines:?}");
 
     // Another change of mind takes it along again.
     let third = AnilistId(11);
@@ -462,6 +470,35 @@ async fn an_entry_for_a_show_without_an_id_makes_it_an_ordinary_one() {
 }
 
 #[tokio::test]
+async fn a_result_without_an_id_replaces_the_address_that_its_show_had() {
+    let world = World::new().await;
+    anilist_has(&world, 12).await;
+    let old = SourceShow {
+        source_ref: SourceRef {
+            provider: "made-up".into(),
+            kind: SourceRefKind::Bridge {
+                token: "token".into(),
+            },
+        },
+        anilist_id: Some(RIGHT),
+        ..result()
+    };
+    world.database.remember_shows(&[old], 10).await.unwrap();
+    let address = [result().source_ref];
+    let ids = world.database.remember_unmatched(&address, 1).await;
+    let local = WantedShow::Local(ids.unwrap()[0]);
+    let told = Told::new(&world);
+
+    rematch(&world, local, Rematch::Anilist(RIGHT), &told).await;
+
+    let row = source(&world, RIGHT).await.unwrap();
+    assert_eq!(row.fallback(), Some(result().source_ref));
+    let lines = told.lines();
+    let last = ["changed [9]", "9 has lost its address by the user"];
+    assert_eq!(lines[lines.len() - 2..], last);
+}
+
+#[tokio::test]
 async fn another_result_for_a_show_replaces_its_address_and_nothing_else() {
     let world = World::new().await;
     let database = &world.database;
@@ -486,6 +523,14 @@ async fn another_result_for_a_show_replaces_its_address_and_nothing_else() {
     assert!(row.manual && row.bridge().is_none());
     assert_eq!(row.fallback(), Some(result().source_ref));
     assert_eq!(position(&world, WRONG, "1").await, Some(40.0));
+    assert_eq!(
+        told.lines(),
+        ["changed [5]", "5 has lost its address by the user"]
+    );
+
+    // The same result once more is no other address.
+    let to = Rematch::Source(result());
+    rematch(&world, show, to, &told).await;
     assert_eq!(told.lines(), ["changed [5]"]);
 
     // For a show that nothing is stored about, the other result is the show.

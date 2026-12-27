@@ -5,10 +5,11 @@
 #![allow(clippy::unwrap_used)]
 
 use moonreel_common::ids::{
-    AnilistId, EpisodeNumber, MalId, Mode, SourceRef, SourceRefKind, SourceShow,
+    AnilistId, EpisodeNumber, MalId, Mode, QualityPref, SourceRef, SourceRefKind, SourceShow,
 };
+use moonreel_storage::settings::SubtitleHandling;
 use moonreel_storage::{
-    CachedImage, Database, LibraryStatus, Picture, Position, Relation, ShowData,
+    CachedImage, Database, LibraryStatus, NewDownload, Picture, Position, Relation, ShowData,
 };
 use tempfile::TempDir;
 
@@ -151,8 +152,8 @@ async fn anilist_replaces_a_stub_and_a_later_search_leaves_it() {
 #[tokio::test]
 async fn old_rows_go_except_stubs_and_shows_of_the_user() {
     let (_folder, database) = database().await;
-    let [old, watched, fresh, stub, listed] = [1, 2, 3, 4, 5].map(AnilistId);
-    for id in [old, watched, listed] {
+    let [old, watched, fresh, stub, listed, downloading] = [1, 2, 3, 4, 5, 6].map(AnilistId);
+    for id in [old, watched, listed, downloading] {
         database.put_show(&show(id), 100).await.unwrap();
     }
     database.put_show(&show(fresh), 900).await.unwrap();
@@ -182,10 +183,21 @@ async fn old_rows_go_except_stubs_and_shows_of_the_user() {
         .await
         .unwrap();
 
+    let queued = NewDownload {
+        anilist_id: downloading,
+        title: "Show".into(),
+        episode: EpisodeNumber("1".into()),
+        mode: Mode::Sub,
+        quality: QualityPref::Best,
+        subtitles: SubtitleHandling::Embed,
+        temp_dir: "/t".into(),
+    };
+    database.add_downloads(&[queued], 50).await.unwrap();
+
     assert_eq!(database.prune_shows(500).await.unwrap(), 1);
 
     assert_eq!(database.show(old).await.unwrap(), None);
-    for id in [watched, fresh, listed] {
+    for id in [watched, fresh, listed, downloading] {
         assert!(database.show(id).await.unwrap().is_some(), "{id:?}");
     }
     assert!(database.show_title(stub).await.unwrap().is_some());

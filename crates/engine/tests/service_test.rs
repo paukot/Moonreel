@@ -247,7 +247,9 @@ fn assert_only_stand_ins(process: &Process) {
 fn text(arg: &Arg) -> String {
     match arg {
         Arg::Plain(value) => value.to_string_lossy().into_owned(),
-        Arg::Query(value) | Arg::Title(value) | Arg::User(value) => value.clone(),
+        Arg::Query(value) | Arg::Title(value) | Arg::User(value) | Arg::Stream(value) => {
+            value.clone()
+        }
     }
 }
 

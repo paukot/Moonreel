@@ -162,7 +162,9 @@ the rest of the app sends it commands and watches its snapshots. Depends on: `en
 ### downloads (`crates/downloads`)
 
 The queue, its workers, the yt-dlp and ffmpeg drivers, naming and the offline file index.
-Detail: [06-downloads.md](06-downloads.md).
+One task owns the queue. What it asks about a show, its title and the usual length of an
+episode, comes through the trait `ShowNames`, which the host wires to `catalog`. Depends on:
+`engine`, `storage`, `tools`. Detail: [06-downloads.md](06-downloads.md).
 
 ### trackers (`crates/trackers`)
 
@@ -182,7 +184,8 @@ curl and curl-impersonate, mpv, yt-dlp, ffmpeg, and optionally VLC, IINA and Syn
 Owns discovery, version checks and the managed-install folders; the downloading itself
 goes through `updates`' verified download. It also holds the one owner of every program
 Moonreel starts, `Processes`: `engine` runs one to its end with a time and an output limit,
-`player` starts one that stays, and the host ends them all when the app ends. Depends on: `updates`, `storage`. Detail: [11-platforms-and-packaging.md](11-platforms-and-packaging.md#tools).
+`player` starts one that stays, `downloads` follows one line by line until it ends or is
+stopped, and the host ends them all when the app ends. Depends on: `updates`, `storage`. Detail: [11-platforms-and-packaging.md](11-platforms-and-packaging.md#tools).
 
 ### updates (`crates/updates`)
 
@@ -261,6 +264,13 @@ and stored as text.
   image added goes first: `APPDIR`, `APPIMAGE`, `ARGV0`, `OWD`, the `GTK_THEME` its GTK hook sets, and every path into the image in
   any other variable, so that the program does not load the image's libraries. Such a program is
   left running when Moonreel ends.
+- **The environment of a download tool** is: `PATH`, `SystemRoot` (Windows), `HOME`, `TMPDIR` and
+  `TEMP` (both the scratch folder: the packaged yt-dlp unpacks itself there) and
+  `LANG=C.UTF-8`, because their messages are read. yt-dlp also gets the proxy variables of the
+  system, or `all_proxy` alone when `network.proxy` is set. ffmpeg gets `http_proxy`,
+  and `no_proxy` of the system unless `network.proxy` is set, and is not started with a proxy it
+  cannot use
+  ([06](06-downloads.md#3-choose-the-tool)).
 - **Engine calls** are serialised per kind: at most one `search`, two `episodes` and two
   `resolve` calls run at once, with a 1-second minimum gap between process starts. This
   protects the source site and avoids tripping its rate limits.
@@ -273,8 +283,8 @@ and stored as text.
   the window itself (`"create": false` in `tauri.conf.json`), because Tauri makes the
   windows of its configuration before the setup function runs. A database that cannot be
   opened does not stop the start: `app_bootstrap` carries the storage error.
-- **Shutdown order:** stop accepting commands → pause downloads (or hand over to tray
-  mode) → persist the playback position and stop the in-window player or tell a
+- **Shutdown order:** stop accepting commands → at the same time, pause downloads (or hand over
+  to tray mode), and persist the playback position and stop the in-window player or tell a
   controlled external player to quit → flush storage → kill remaining subprocess groups.
   Each step has at most 10 seconds. From the last one on no program can be started, so
   nothing outlives the app. A crash or a kill of Moonreel skips all of it.
@@ -371,8 +381,8 @@ types.
 | `history_clear(scope)` | Clear `events`, `progress`, `searches` or `all` | 07 |
 | `library_export()` / `library_import()` | The library as one file. Rust opens the OS save or open dialog; null when the user closes it | 07 |
 | `history_import_anicli(preview)` | Take ani-cli's history into the library, or with `preview` only say what that would do | 07 |
-| `downloads_enqueue(items)` | Add jobs | 06 |
-| `downloads_list()` / `downloads_command(id \| all, cmd)` / `downloads_reorder(ids)` | Queue control | 06 |
+| `downloads_enqueue(items)` | Add jobs, for shows with an AniList ID; answers which were added and which refused | 06 |
+| `downloads_list()` / `downloads_command(target, command)` / `downloads_reorder(ids)` | Queue control. `target` is `"all"` or `{ job: id }`. Each answers with the jobs in order and a `QueueSummary` | 06 |
 | `downloads_files(anilist_id?)` / `downloads_delete_file(id)` / `downloads_rescan()` | Offline files | 06 |
 | `downloads_reveal_file(id)` | Show a downloaded file in the OS file manager. Rust finds the path from the ID | 06 |
 | `trackers_accounts()` / `trackers_begin_login(tracker)` / `trackers_finish_login(tracker, payload)` / `trackers_logout(tracker)` | Accounts | 08 |
@@ -388,8 +398,8 @@ types.
 | `moonreel://player/state` | `PlayerSnapshot` | Any state change; position at most once a second |
 | `moonreel://player/skip-offer` | `{ kind, start, end }` | Playback enters a skippable segment |
 | `moonreel://player/next-offer` | `{ episode, seconds }` | Auto-next countdown starts |
-| `moonreel://downloads/changed` | `{ id, patch }` | Job state or progress (throttled to 2 per second per job) |
-| `moonreel://downloads/queue` | `QueueSummary` | Counts or order change |
+| `moonreel://downloads/changed` | `{ id, patch }` | Job state or progress (throttled to 2 per second per job; the last state always comes). `patch` holds everything of a job that can change |
+| `moonreel://downloads/queue` | `QueueSummary` | Counts, order or the pause of the queue change, and why it paused itself. An ID in `order` that the page does not know is a new job |
 | `moonreel://library/changed` | `{ anilist_id }`, null when many shows changed at once | Entry or progress changed (local, imported or from a tracker) |
 | `moonreel://app/connection` | `{ service, online }`, with `service` `source` or `anilist` | A request to that service got there, or did not. An answer from a cache says nothing |
 | `moonreel://trackers/status` | `{ tracker, state, pending, last_error? }` | Sync starts, ends, fails |

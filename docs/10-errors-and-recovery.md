@@ -38,7 +38,7 @@
 | Stream fails to load, dies mid-play or ends [too early](05-player.md#when-a-stream-dies-mid-play) | Resolves again once and reloads at the same position |
 | Preferred back end will not start | Falls back embedded → mpv → IINA → VLC, with a toast |
 | In-window player crashed at start last time | Uses an external back end and explains once |
-| Download job fails | Retries per `downloads.retries` with growing waits, except for the codes marked "no" below |
+| Download job fails | Retries per `downloads.retries` with growing waits, except for the codes marked "no" below and the engine codes listed in [06](06-downloads.md#5-pause-resume-cancel-retry) |
 | Three download jobs in a row fail on engine errors | Pauses the queue. The engine banner follows only the health rule in [04](04-engine-ani-cli.md#health), which these failures count towards |
 | Tracker push fails | Retries after 1 min, 5 min, 30 min, 2 h, then daily for 7 days |
 | AniList or tracker answers 429 | Waits for `Retry-After`, then continues |
@@ -101,6 +101,7 @@ the app itself stopped, such as a search replaced by a newer one.
 | `downloads.file_exists` | `path` | A file with this name already exists. | no | [Add to library], [Replace] |
 | `downloads.duplicate` | | Already downloaded or in the queue. | no | None |
 | `downloads.permission_denied` | `path` | Moonreel cannot write to this folder. | no | [Choose another folder] |
+| `downloads.proxy_unsupported` | | This download cannot use the proxy that is set. It needs an http:// proxy. | no | [Open settings] |
 | `downloads.tool_failed` | `tool`, `exit_code` | The download stopped unexpectedly. | yes | Retry |
 | `downloads.stalled` | | The download stopped making progress. | yes | Retry |
 | `downloads.output_invalid` | | The downloaded file looks broken. | once | Retry |

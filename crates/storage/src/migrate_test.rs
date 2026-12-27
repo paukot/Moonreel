@@ -343,3 +343,28 @@ async fn a_sitting_from_before_the_version_was_kept_has_none() {
     let sql = "SELECT count(*) FROM history_events WHERE seconds_watched = 42.5 AND mode IS NULL";
     assert_eq!(db.number(sql).await, 1);
 }
+
+#[tokio::test]
+async fn downloads_are_added_beside_the_rows_of_the_version_before() {
+    let mut db = Fixture::new().await;
+    db.run(&MIGRATIONS[..6]).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO shows (anilist_id, title_romaji) VALUES (7, 'Show');
+         INSERT INTO source_refs (anilist_id, provider, kind, token, updated_at, imported)
+           VALUES (7, 'made-up', 'bridge', 't', 1, 1);",
+    )
+    .execute(&mut db.connection)
+    .await
+    .unwrap();
+
+    db.run(&MIGRATIONS[..7]).await.unwrap();
+
+    assert_eq!(db.backups(), ["test.db.bak-6"]);
+    for (sql, count) in [
+        ("SELECT count(*) FROM shows WHERE title_romaji = 'Show'", 1),
+        ("SELECT count(*) FROM source_refs WHERE imported", 1),
+        ("SELECT count(*) FROM downloads", 0),
+    ] {
+        assert_eq!(db.number(sql).await, count, "{sql}");
+    }
+}

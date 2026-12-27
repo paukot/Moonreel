@@ -249,12 +249,15 @@ CREATE TABLE downloads (
   quality_pref TEXT    NOT NULL,                   -- 'best' | 'worst' | '1080' …
   subtitles    TEXT    NOT NULL,                   -- 'embed' | 'sidecar' | 'none'
   state        TEXT    NOT NULL,
-  tool         TEXT,
+  tool         TEXT,                               -- 'yt_dlp' | 'ffmpeg'
   received_bytes INTEGER NOT NULL DEFAULT 0, total_bytes INTEGER,
   quality_actual TEXT,
-  attempts     INTEGER NOT NULL DEFAULT 0,
+  attempts     INTEGER NOT NULL DEFAULT 0,         -- failures since the user last asked for it
   error_code   TEXT, error_params TEXT,
-  target_path  TEXT    NOT NULL,
+  not_before   INTEGER,                            -- when a retry is due
+  downloaded   INTEGER NOT NULL DEFAULT 0,         -- the video in the job folder is whole
+  temp_dir     TEXT    NOT NULL,                   -- where the job folder is, whatever is set later
+  target_path  TEXT    NOT NULL DEFAULT '',        -- keeps {quality} until the finish; '' = not named yet
   order_index  INTEGER NOT NULL,
   created_at   INTEGER NOT NULL, updated_at INTEGER NOT NULL
 );
@@ -397,6 +400,7 @@ CREATE TABLE settings (
   | `source_episodes` | The lists of the address that stays |
   | `library_entries` | The status of the newest `updated_at`, but `completed` or `dropped` under the new ID survives a `watching` from the old one; the higher progress and rewatch count; the earlier start date; both notes; anything else from the newest that has it. Counts as a local change |
   | `continue_hidden` | The later time |
+  | `downloads` | Every job moves. Of two for the same episode and version the queue then cancels the one that is less far along ([06](06-downloads.md#the-queue)) |
 
   Whether the show is completed is judged again by the new ID's episodes, also when only the
   old ID had an entry. One that was completed when it reached the old show's last episode goes
@@ -579,7 +583,7 @@ does not give way to it. A sitting keeps its time, which is part of what names i
 
 After either import, what AniList knows of the new shows is fetched in pages of 50 IDs, at
 background priority. A failure, being offline included, does not fail the import. One task does
-this fetching, for every show the library names that AniList has not described: at the start,
+this fetching, for every show the library or a download names that AniList has not described: at the start,
 after an import, and at the first answer AniList gives after a request that failed, whatever the
 request was and however it failed. It keeps to what [08](08-metadata-and-trackers.md#what-is-fetched) says of flagged and unknown IDs.
 

@@ -210,7 +210,7 @@ fetched by ID.
    there the address is wrong, not the ID.
 
    What moves: `watch_progress`, `history_events`, `source_refs`, `source_episodes`,
-   `library_entries` and `continue_hidden`, in one transaction. Where both IDs have a row,
+   `library_entries`, `continue_hidden` and `downloads`, in one transaction. Where both IDs have a row,
    the newest `updated_at` wins, per episode for progress; a watched mark, a history row and
    the user's notes are never lost, and a show that is `completed` or `dropped` under the right
    ID stays so when the wrong one says `watching`. Whether the show is completed is judged
@@ -218,7 +218,7 @@ fetched by ID.
    [07](07-data-and-storage.md#rules-the-schema-cannot-express) ([G56](17-decisions.md)).
 
    What does not move: anything under an ID that the user knew before the guess. If a row in
-   the library, the history or the progress is older than the guess, the ID has a verified
+   the library, the history, the progress or the downloads is older than the guess, the ID has a verified
    address at any source or a chosen one at another source, or an import has brought rows
    under it (it names its shows by AniList ID, whatever their dates), it is a show in its own
    right, and only the address moves ([G57](17-decisions.md)).
@@ -262,8 +262,11 @@ The in-memory episode list moves with it.
 entry (search by title), or pick a different source result (engine search). Either sets
 `manual = 1` on the source ref, which stops automatic changes to it. Another AniList entry
 takes along what a correction would (step 5). Another source result leaves the show and what is
-recorded about it as they are, and changes only its address. For a show under a local ID
-"Match to AniList" gives it the chosen ID; another source result is simply another show there.
+recorded about it as they are, and changes only its address; its downloads that are not completed
+start over ([06](06-downloads.md#the-queue)). For a show under a local ID
+"Match to AniList" gives it the chosen ID. If the show with that ID had another address, this
+one replaces it, and its downloads start over in the same way. Another source result is simply
+another show there.
 Another AniList entry needs an address to keep the choice with. When the show has none, as after a
 correction that came first, the answer is `engine.result_shifted`, and the page asks for a new
 search.

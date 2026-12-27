@@ -45,6 +45,10 @@ impl Moves for Changed {
         self.0.lock().unwrap().extend(shows.iter().map(|id| id.0));
     }
 
+    fn readdressed(&self, _: AnilistId, _: bool) {
+        panic!("opening a result says nothing about an address");
+    }
+
     fn corrected(&self, _: String) {
         panic!("opening a result corrects nothing");
     }

@@ -20,6 +20,7 @@ e2e = ["moonreel-common/test-support"]
 [dependencies]
 moonreel-catalog = { path = "../crates/catalog" }
 moonreel-common = { path = "../crates/common" }
+moonreel-downloads = { path = "../crates/downloads" }
 moonreel-engine = { path = "../crates/engine" }
 moonreel-player = { path = "../crates/player" }
 moonreel-storage = { path = "../crates/storage" }

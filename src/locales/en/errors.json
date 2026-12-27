@@ -54,6 +54,10 @@
     "file_exists": { "title": "File already there", "body": "A file with this name already exists." },
     "duplicate": { "title": "Already there", "body": "Already downloaded or in the queue." },
     "permission_denied": { "title": "Folder not writable", "body": "Moonreel cannot write to this folder." },
+    "proxy_unsupported": {
+      "title": "Proxy not supported",
+      "body": "This download cannot use the proxy that is set. It needs an http:// proxy."
+    },
     "tool_failed": { "title": "Download stopped", "body": "The download stopped unexpectedly." },
     "stalled": { "title": "Download stalled", "body": "The download stopped making progress." },
     "output_invalid": { "title": "File looks broken", "body": "The downloaded file looks broken." },

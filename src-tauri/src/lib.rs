@@ -4,6 +4,7 @@ mod appearance;
 mod catalog;
 mod commands;
 mod dialog;
+mod downloads;
 mod engine;
 mod error;
 // Public: its names are the contract with the page, whether or not anything raises them yet.
@@ -63,6 +64,10 @@ pub fn run() -> tauri::Result<()> {
             commands::catalog::catalog_search_metadata,
             commands::catalog::catalog_check_connection,
             commands::catalog::catalog_show,
+            commands::downloads::downloads_command,
+            commands::downloads::downloads_enqueue,
+            commands::downloads::downloads_list,
+            commands::downloads::downloads_reorder,
             commands::engine::engine_episodes,
             commands::engine::engine_search,
             commands::engine::engine_self_test,
@@ -176,6 +181,7 @@ fn start(app: &mut App) -> tauri::Result<()> {
         engine::forward_events(app.handle(), engine);
         player::forward_events(app.handle(), player, told.player);
         identity::forward_events(app.handle(), told.changes);
+        downloads::forward_events(app.handle(), told.downloads);
         lifecycle::end_with_the_session(app.handle(), player);
     }
 
@@ -193,6 +199,10 @@ fn start(app: &mut App) -> tauri::Result<()> {
         if let Some(media) = &media {
             player::give_window(media, &window);
         }
+    }
+    // The last of the start-up order, so that the window is not kept waiting by it.
+    if let Ok(downloads) = state.downloads() {
+        downloads.begin();
     }
     Ok(())
 }
