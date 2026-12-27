@@ -32,6 +32,7 @@ colors:
   on-danger: "#2B0B0B"
   focus: "#E9D8A6"
   scrim: "#05070CB8"
+  wash: "#0C1018E6"
   video: "#000000"
   on-video: "#FFFFFF"
   light:
@@ -349,16 +350,18 @@ no copied layouts.
 | `success`, `warning`, `danger` | Status only, always with an icon and words |
 | `on-danger` | Text on a danger fill |
 | `focus` | The focus ring |
-| `scrim` | Dims the page behind a dialog; the gradient behind text on images |
+| `scrim` | Dims the page behind a dialog. Never under text: in the light theme it leaves white text at 2.5:1 over a white picture |
+| `wash` | The canvas at 90 % over artwork that has text on it. Dark in both themes, so the artwork reads the same in both |
 | `video` | Letterbox bars and the player backdrop; the disc behind a control that lies on art or video, at 40 % |
-| `on-video` | Icons on that disc, at 90 %. White in both themes, because what lies under it is never themed |
+| `on-video` | Icons on that disc, at 90 %, and text on the wash. White in both themes, because what lies under it is never themed |
 
 ### Measured contrast
 
 Ratios computed with the WCAG formula and rounded to one decimal. Only the pairs in these
 tables may be used for text or for the parts of a control a person must see.
 `npm run design:contrast` recomputes every one. "over" names what lies under a
-see-through token.
+see-through token; it has to be an opaque one. `on` the `wash` `over` `on-video` means
+over a white picture, the brightest there can be, so those ratios hold over any picture.
 
 | Pair (dark) | Ratio | Passes |
 |---|---|---|
@@ -372,6 +375,9 @@ see-through token.
 | `info` / `success` / `warning` / `danger` on `surface-2` | 8.3 / 10.1 / 10.3 / 7.6 | AA or better |
 | `info` / `success` / `warning` / `danger` on `surface-4` | 7.0 / 8.4 / 8.6 / 6.4 | AA or better |
 | `on-danger` on `danger` | 8.0 | AAA |
+| `on-video` on `wash` over `on-video` | 14.9 | AAA |
+| `text` / `accent` on `wash` over `on-video` | 12.3 / 10.5 | AAA |
+| `text-secondary` / `text-muted` on `wash` over `on-video` | 6.9 / 5.1 | AA |
 | `control-border` on `canvas` / `surface-1` / `surface-2` | 3.5 / 3.3 / 3.2 | 3:1 for control boundaries |
 | `track` on `canvas` / `surface-2` / `surface-4` | 4.2 / 3.8 / 3.1 | 3:1 for the parts of a control |
 | `border` and `border-strong` on any surface | under 3 | Decorative only; never the sole boundary of a control |
@@ -388,6 +394,7 @@ see-through token.
 | `info` / `success` / `warning` / `danger` on `surface-2` | 5.8 / 5.4 / 5.9 / 6.5 | AA |
 | `info` / `success` / `warning` / `danger` on `surface-4` | 5.8 / 5.4 / 5.9 / 6.5 | AA |
 | `on-danger` on `danger` | 6.5 | AA |
+| `on-video` on `wash` over `on-video` | 14.9 | AAA |
 | `control-border` on `canvas` / `surface-1` / `surface-2` | 3.4 / 3.2 / 3.6 | 3:1 for control boundaries |
 | `track` on `canvas` / `surface-2` / `surface-4` | 3.0 / 3.3 / 3.3 | 3:1 for the parts of a control |
 | `border` and `border-strong` on any surface | under 3 | Decorative only; never the sole boundary of a control |
@@ -402,8 +409,10 @@ is not allowed.
 
 - One primary (gold) button per view. A second important action is `button-secondary`.
 - Status colours never appear without an icon and text.
-- Text over an image sits on a `scrim` gradient (bottom third of banners, bottom of
-  poster cards when a label overlaps).
+- Text over artwork stands on the `wash` at its full strength, and is `on-video` in both
+  themes. The dark theme's `text`, `text-secondary`, `text-muted` and `accent` pass on the
+  wash as well; the light theme's text colours do not. A fade into `canvas` may begin below
+  the text, never under it.
 - Cover-art colour (AniList's `color` field) may tint a poster's loading placeholder and
   nothing else.
 
@@ -554,7 +563,7 @@ keyboard and controller, the states listed, and a controller size.
 | Progress bar, spinner, skeleton | | | On a picture the track of a progress bar is solid `surface-2`, so that the fill is seen whatever lies under it. Skeletons use `surface-3` on `surface-2` |
 | Nav rail item | | rest, hover, current, focus | Icon over a caption label; at least 56 px tall, 64 px wide so that the longest label fits |
 | Now-playing bar, mini player | | | Level 3 elevation |
-| Player controls | | visible, hidden | White on a bottom `scrim` gradient; the only place text sits directly on video |
+| Player controls | | visible, hidden | White on a bottom `wash` that fades out above them; the only place text sits on video |
 | Hint bar | | | Button glyph plus verb, `caption` style, on `surface-1` |
 | On-screen keyboard key | letter, wide, action | rest, focus, pressed | 48 px square minimum |
 | Empty state | | | Crescent mark, one sentence, one action |
@@ -580,7 +589,7 @@ keyboard and controller, the states listed, and a controller size.
   step apart, and never behind body text without the contrast pair still passing. Strong,
   multi-colour or animated gradients stay out.
 - Don't use blur.
-- Don't put text on an image without the scrim.
+- Don't put text on an image without the wash.
 - Don't rely on hover: everything a hover reveals must also be reachable by focus and by
   a menu.
 - Don't use colour alone to show a state.
