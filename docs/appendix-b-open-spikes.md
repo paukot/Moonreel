@@ -359,6 +359,22 @@ documentation and make one real call of each kind on a test account.
 Windows; whether the Windows build's wrappers are found by `command -v` under Git Bash;
 licence and checksums.
 
+**Result (2026-12-27): answered for Linux; Windows and macOS are open.** By reading the
+archives, without running them against any site.
+
+- The project is `lexiforest/curl-impersonate` (MIT), a fork that is kept up; the original had
+  its last release in March 2024. Version 2.4.2 is pinned for x86-64 and arm64.
+- Three of the four names are there: `curl_firefox135`, `curl_chrome136` and `curl_chrome116`.
+  `curl_ff117` is not. The script takes the first name it finds, so nothing is lost.
+- They are `sh` scripts that start the program beside them. A link to one from another folder
+  does not work, so the real folder goes on `PATH`.
+- Its answer to `--version` is the version of curl, not of the release.
+- It looks for certificates in `/etc/ssl/certs/ca-certificates.crt`. Where that is missing, as on
+  openSUSE, the engine gets `CURL_CA_BUNDLE` ([04](04-engine-ani-cli.md#environment)). That this
+  helps there is read from its source and not tried.
+- There are archives for Windows and macOS. Whether Git Bash finds the scripts of the one for Windows
+  is not known.
+
 **If Windows has no usable build:** the Cloudflare error on Windows offers no install
 button and says so.
 

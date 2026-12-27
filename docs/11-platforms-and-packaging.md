@@ -130,8 +130,8 @@ Moonreel never runs a tool's own self-updater (`yt-dlp -U` is never called).
 | Shell runtime | Git for Windows' portable build from its official releases (**check**: whether the smaller "MinGit" has everything ani-cli needs, spike S3) | not needed | not needed |
 | mpv | A build linked from mpv's own installation page (**check** which, and pin by checksum) | Same (**check**) | Not managed: package manager command shown; AppImage carries its own |
 | yt-dlp | `yt-dlp.exe` from yt-dlp's releases | `yt-dlp_macos` | `yt-dlp_linux` (and `yt-dlp_linux_aarch64`) |
-| ffmpeg + ffprobe | A static GPL build linked from ffmpeg.org's download page (**check** which) | Same (**check**) | Same (**check**), or the package manager |
-| curl-impersonate | Release archive of the fork that ships the names above (**check**) | Same | Same |
+| ffmpeg + ffprobe | A static GPL build linked from ffmpeg.org's download page (**check** which) | Same (**check**) | The GPL build "with shared parts" of `FFmpeg-Builds/FFmpeg-Builds`, which ffmpeg.org's download page links; or the package manager |
+| curl-impersonate | Release archive of `lexiforest/curl-impersonate` (**check**: whether Git Bash finds its scripts, spike S13) | Same (**check**) | Same. It has the first three of the names above |
 
 Archive handling: `.zip`, `.tar.gz` and `.tar.xz` are unpacked in-process with the crates
 in [19](19-stack.md#rust); `.7z` needs one more crate, which 19 adds when a pinned tool
