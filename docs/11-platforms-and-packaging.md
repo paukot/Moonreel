@@ -109,15 +109,19 @@ fails to start, and at app start.
 1. The signed engine manifest ([12](12-updates.md#the-manifest)) lists, per tool, OS and
    architecture: version, URLs, SHA-256, size, archive type, what of the archive is kept, its
    unpacked size, and the name and path of each program inside.
-2. Moonreel downloads to `<data>/tools/.partial/`, verifies the SHA-256 while it downloads,
+2. Moonreel downloads to a folder `<data>/tools/.partial/moonreel-…/`, verifies the SHA-256 while it downloads,
    unpacks there, marks files executable (Unix) and runs the version check of every program it
    needs. Only then `installed.json` is written beside the files and the folder is renamed to
    `<data>/tools/<tool>/<version>/`. A folder without that record is never used.
 3. A failed checksum deletes the file and tries the next URL.
 4. The copy installed last is the one in use. Older ones, and what was not finished, are deleted
-   at the next start: a download may still run with them.
+   at the next start: a download may still run with them. Only what Moonreel made is deleted, a
+   copy with its record or a folder of `.partial` with its prefix. Anything else under
+   `tools` stays.
 5. Nothing is installed system-wide, nothing needs administrator rights, and "Remove" on
-   the Tools page deletes the folder. yt-dlp and ffmpeg are not removed while downloads run,
+   the Tools page deletes the copies Moonreel installed. Their records are renamed to
+   `removed.json` first, so that a copy whose files cannot all go is still known at the next
+   start. yt-dlp and ffmpeg are not removed while downloads run,
    or wait in a queue that is not paused.
 6. A build without manifest keys trusts no list ([12](12-updates.md#keys)): it says that it
    cannot install tools, and shows the package command and "Choose a file…".

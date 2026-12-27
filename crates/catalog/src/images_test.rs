@@ -143,3 +143,59 @@ async fn a_request_that_waited_while_its_show_was_removed_stores_nothing() {
     assert_eq!(database.image(&route.key()).await.unwrap(), None);
     assert!(server.received_requests().await.unwrap().is_empty());
 }
+
+/// The cache folder can be a link to a folder with other things in it.
+#[cfg(unix)]
+#[tokio::test]
+async fn only_what_has_the_shape_of_a_picture_of_moonreels_is_swept() {
+    let folder = TempDir::new().unwrap();
+    let database = Database::open(&folder.path().join("moonreel.db"))
+        .await
+        .unwrap();
+    let defaults = SettingsDefaults {
+        downloads_folder: "/videos".into(),
+        pre_release: true,
+    };
+    let settings = SettingsStore::load(database.clone(), defaults)
+        .await
+        .unwrap();
+    let images = ImageCache::new(
+        database,
+        Arc::new(settings),
+        Connection::new(None),
+        folder.path().join("images"),
+    );
+    let at = |path: &str| folder.path().join(path);
+    let file = |path: &str| {
+        std::fs::create_dir_all(at(path).parent().unwrap()).unwrap();
+        std::fs::write(at(path), "a file").unwrap();
+    };
+    let zeros = "0".repeat(62);
+    let mine = [
+        "images/holiday.jpg".to_owned(),
+        "images/2024/photo.jpg".to_owned(),
+        "images/ab/holiday.jpg".to_owned(),
+        "images/ab/moonreel-notes.txt".to_owned(),
+        // Named as a picture of another folder.
+        format!("images/cd/ab{zeros}"),
+        // Behind a link, which leads out of the cache.
+        format!("outside/ef{zeros}"),
+    ];
+    let moonreels = [
+        format!("images/ab/ab{zeros}"),
+        "images/ab/moonreel-Ab12Cd".to_owned(),
+    ];
+    for path in mine.iter().chain(&moonreels) {
+        file(path);
+    }
+    std::os::unix::fs::symlink(at("outside"), at("images/ef")).unwrap();
+
+    images.sweep().await;
+    for path in &moonreels {
+        assert!(!at(path).exists(), "{path} is still there");
+    }
+    images.clear().await.unwrap();
+
+    let gone: Vec<&String> = mine.iter().filter(|path| !at(path).exists()).collect();
+    assert_eq!(gone, Vec::<&String>::new());
+}

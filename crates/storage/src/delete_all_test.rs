@@ -52,7 +52,7 @@ impl Computer {
         computer.data_folder(&format!("home/.local/share/{ID}"));
         computer.file(&data("localstorage/page.db"));
         computer.file(&format!("home/.cache/{ID}/{}", picture()));
-        computer.file(&format!("home/.cache/{ID}/scratch/left"));
+        computer.file(&format!("home/.cache/{ID}/moonreel-scratch/left"));
         computer.file(&format!("home/.config/{ID}/.window-state.json"));
         #[cfg(unix)]
         computer.socket("run/moonreel/mpv-12-0.sock");
@@ -105,7 +105,7 @@ impl Computer {
         )
         .unwrap();
         self.file(&format!(
-            "{root}/tools/.partial/.tmpAbc123/new/files/yt-dlp"
+            "{root}/tools/.partial/moonreel-Abc123/new/files/yt-dlp"
         ));
     }
 
@@ -269,6 +269,7 @@ fn inside_a_folder_that_is_shared_only_what_has_moonreels_shape_goes() {
         data("logs/other.log"),
         data("logs/moonreel.logo.png"),
         data("secrets.json"),
+        format!("{cache}/scratch/notes.txt"),
         format!("{cache}/images/holiday.jpg"),
         format!("{cache}/images/ab/holiday.jpg"),
         format!("{cache}/images/cd/ab{}", "0".repeat(62)),
@@ -276,6 +277,7 @@ fn inside_a_folder_that_is_shared_only_what_has_moonreels_shape_goes() {
     for file in &mine {
         computer.file(file);
     }
+    computer.file(&format!("{cache}/moonreel-scratch/run-1/capture"));
 
     delete(&computer, &computer.paths(), &["home"]);
 
@@ -289,8 +291,9 @@ fn inside_a_folder_that_is_shared_only_what_has_moonreels_shape_goes() {
         data("engine/packs/.new-abc"),
         data(TOOL),
         data("tools/yt-dlp"),
-        data("tools/.partial/.tmpAbc123"),
+        data("tools/.partial/moonreel-Abc123"),
         format!("{cache}/{picture}"),
+        format!("{cache}/moonreel-scratch"),
     ] {
         assert!(!computer.there(&gone), "{gone} is still there");
     }
@@ -381,8 +384,9 @@ mod links {
         symlink(computer.at("drive"), &cache).unwrap();
         computer.data_folder("drive");
         computer.file(&format!("drive/{picture}"));
-        fs::create_dir_all(computer.at("drive/scratch")).unwrap();
+        computer.file("drive/moonreel-scratch/run-1/capture");
         let mine = [
+            "drive/scratch/notes.txt",
             "drive/secrets.json",
             "drive/logs/moonreel.logo.png",
             "drive/holiday.jpg",
@@ -409,7 +413,7 @@ mod links {
             "drive/tools/yt-dlp",
             "drive/tools/.partial",
             "drive/logs/moonreel.log.2026-01-01",
-            "drive/scratch",
+            "drive/moonreel-scratch",
         ] {
             assert!(!computer.there(gone), "{gone} is still there");
         }

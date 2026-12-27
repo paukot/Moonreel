@@ -34,13 +34,13 @@ anything, where it would put the old one inside it: move the new one out of the 
     packs/<pack_id>/          ani-cli, moonreel-bridge.sh, pack.json
   tools/
     <tool>/<version>/         managed tools (see 11): files/ and installed.json
-    .partial/                 one that is being installed; emptied at startup
+    .partial/moonreel-…/      one that is being installed; removed at startup
   secrets.json                only when no OS keychain exists (0600)
   logs/moonreel.log.<date>    one file per day, the newest seven kept
   WebKitCache/, storage/, …   what the WebView keeps for itself (seen on Linux)
 <cache>/
   images/<2 hex>/<sha256>     posters and banners
-  scratch/                    engine scratch folder; emptied at startup
+  moonreel-scratch/           engine scratch folder; emptied at startup
   downloads-tmp/              only if the user points the temp folder here
 ```
 
@@ -502,7 +502,7 @@ Tokens never appear in the database, logs, events or diagnostics.
 | `shows` full detail | 6 h for `RELEASING`, 7 days otherwise | | |
 | AniList's answers for the titles of a search | 10 min, in memory | none | |
 | Home rails | 1 h (trending), 6 h (season); a new season is out of date at once | | `catalog.home_cache` in `settings`: the show IDs of each list and when it was fetched |
-| Images | No expiry | `storage.image_cache_mb` (in MiB), default 500; no single picture over 8 MiB | Least recently used. At start, files that no row names are deleted |
+| Images | No expiry | `storage.image_cache_mb` (in MiB), default 500; no single picture over 8 MiB | Least recently used. At start, pictures that no row names are deleted |
 | `skip_times` | 30 days when segments were found, 24 h when none | | |
 | `source_episodes` | 30 min fresh, shown stale while refreshing | | |
 
@@ -672,10 +672,16 @@ The guard (`moonreel_storage::DeleteAll`):
 
    | Folder | What goes |
    |---|---|
-   | Data | The files whose name starts with `moonreel.db`; of a pack in `engine/packs` that has a readable `pack.json` or is still being made, its three files; in `tools`, a copy that has its `installed.json`, and a copy that was being made; in `logs`, the log files, whose names start with `moonreel.log.` |
-   | Cache | In `images`, the files named by the hash of an address; the sockets; `scratch` once empty |
+   | Data | The files whose name starts with `moonreel.db`; of a pack in `engine/packs` that has a readable `pack.json` or is still being made, its three files; in `tools`, a copy that Moonreel installed, known by its record, and a folder that one was being made in; in `logs`, the log files, whose names start with `moonreel.log.` |
+   | Cache | In `images`, the files named by the hash of an address and what is left of one being written; the sockets; `moonreel-scratch` |
    | Logs, where the system has a place of its own for them | The log files |
    | Sockets | The sockets that have the name of a player's, and then the folder if empty |
+
+The start, "Clear image cache" and "Remove" on the Tools page delete by the same shapes, in
+every folder: a picture or a copy of a tool goes only if it is named or recorded as Moonreel's
+(`moonreel_common::picture`, `moonreel_common::tool`). What the engine leaves in its scratch
+folder has no shape, so that folder has a name that nothing else would give one; a folder named
+`scratch` is left alone.
 
 `secrets.json` is left in such a folder, since nothing writes it yet. Whoever adds the writing
 gives the file a mark to know it by, and this rule then takes the file that has it.

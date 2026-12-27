@@ -413,7 +413,7 @@ async fn the_start_removes_old_shows_and_files_that_nothing_names() {
     world.catalog.image(route("cover/7/large")).await.unwrap();
     let left = world.folder.path().join("images").join("aa");
     std::fs::create_dir_all(&left).unwrap();
-    std::fs::write(left.join(".tmp-left"), "half").unwrap();
+    std::fs::write(left.join("moonreel-Left01"), "half").unwrap();
     let stored = world.database.show(SHOW).await.unwrap().unwrap();
     let long_ago = unix_now() - 91 * 24 * 3600;
     let mut old = stored.data.clone();
@@ -423,7 +423,7 @@ async fn the_start_removes_old_shows_and_files_that_nothing_names() {
     world.catalog.tidy().await;
 
     assert_eq!(files(&world), 1);
-    assert!(!left.join(".tmp-left").exists());
+    assert!(!left.join("moonreel-Left01").exists());
     assert!(world.database.show(SHOW).await.unwrap().is_some());
     assert_eq!(world.database.show(AnilistId(8)).await.unwrap(), None);
 }

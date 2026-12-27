@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::fs::FileType;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -34,14 +35,16 @@ pub fn is_log_file(name: &str) -> bool {
         .is_some_and(|rest| rest.starts_with('.'))
 }
 
-/// What lies in a copy that Moonreel installed, `<data>/tools/<tool>/<version>/`: what was
-/// unpacked, and the record that is written only for a copy that works.
-pub const TOOL_FILES: &str = "files";
-/// In the temporary folder of a copy that is being made.
-pub const TOOL_STAGED: &str = "new";
-pub const TOOL_RECORD: &str = "installed.json";
-/// Beside the folders of the tools: copies that are being made.
-pub const TOOL_PARTIAL: &str = ".partial";
+/// The entries of a folder with their names and what they are, a link as a link. None for a
+/// folder that cannot be read. A name that is no text is none that Moonreel gives.
+pub fn entries(folder: &Path) -> impl Iterator<Item = (PathBuf, String, FileType)> + use<> {
+    let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+    entries.filter_map(|entry| {
+        let kind = entry.file_type().ok()?;
+        let name = entry.file_name().into_string().ok()?;
+        Some((entry.path(), name, kind))
+    })
+}
 
 /// The control socket of one player that the process `process` has started.
 pub fn player_socket(process: u32, number: u32) -> String {
@@ -134,9 +137,11 @@ impl AppPaths {
         self.cache.join("images")
     }
 
-    /// The engine's scratch folder, emptied at start.
+    /// The engine's scratch folder, emptied at start. What the engine leaves there has no shape
+    /// to know it by, so the folder has a name that nothing else would give one: the cache
+    /// folder can be a link to one with other things in it.
     pub fn scratch(&self) -> PathBuf {
-        self.cache.join("scratch")
+        self.cache.join("moonreel-scratch")
     }
 
     /// For the control sockets of players, on a system without a runtime folder.

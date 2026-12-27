@@ -15,9 +15,9 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use moonreel_common::pack::{BRIDGE, DESCRIPTION, PackInfo, SCRIPT, STAGING_PREFIX};
-use moonreel_common::paths::{
-    AppPaths, DATABASE_FILE, TOOL_PARTIAL, TOOL_RECORD, TOOL_STAGED, is_log_file, is_player_socket,
-};
+use moonreel_common::paths::{AppPaths, DATABASE_FILE, entries, is_log_file, is_player_socket};
+use moonreel_common::picture;
+use moonreel_common::tool;
 use serde::{Deserialize, Serialize};
 
 use crate::write_replacing;
@@ -216,7 +216,7 @@ impl DeleteAll<'_> {
 
     fn plan_own_data(&self, ground: &Ground, plan: &mut Plan) {
         let paths = self.paths;
-        for (path, name, kind) in inside(ground.real) {
+        for (path, name, kind) in entries(ground.real) {
             let is = |folder: &Path| folder == paths.data().join(&name);
             if kind.is_file() && name.starts_with(DATABASE_FILE) {
                 ground.remove(path, plan);
@@ -235,7 +235,7 @@ impl DeleteAll<'_> {
 
     fn plan_own_cache(&self, ground: &Ground, plan: &mut Plan) {
         let paths = self.paths;
-        for (path, name, kind) in inside(ground.real) {
+        for (path, name, kind) in entries(ground.real) {
             let is = |folder: PathBuf| folder == paths.cache().join(&name);
             if !kind.is_dir() {
                 continue;
@@ -245,8 +245,9 @@ impl DeleteAll<'_> {
                 plan_own_sockets(ground, &path, plan);
                 ground.empty(path, plan);
             } else if is(paths.scratch()) {
-                // What the engine leaves there has no shape to know it by.
-                ground.empty(path, plan);
+                // What the engine leaves there has no shape to know it by; the folder's name
+                // is Moonreel's own.
+                ground.remove(path, plan);
             }
         }
     }
@@ -298,17 +299,6 @@ impl Ground<'_> {
     }
 }
 
-/// The entries of a folder with their names and what they are, a link as a link. A name that is
-/// no text is none that Moonreel gives.
-fn inside(folder: &Path) -> impl Iterator<Item = (PathBuf, String, fs::FileType)> {
-    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
-    entries.filter_map(|entry| {
-        let kind = entry.file_type().ok()?;
-        let name = entry.file_name().into_string().ok()?;
-        Some((entry.path(), name, kind))
-    })
-}
-
 fn is_dir(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|found| found.is_dir())
 }
@@ -318,7 +308,7 @@ fn is_file(path: &Path) -> bool {
 }
 
 fn plan_own_logs(ground: &Ground, folder: &Path, plan: &mut Plan) {
-    for (path, name, kind) in inside(folder) {
+    for (path, name, kind) in entries(folder) {
         if kind.is_file() && is_log_file(&name) {
             ground.remove(path, plan);
         }
@@ -329,7 +319,7 @@ fn plan_own_logs(ground: &Ground, folder: &Path, plan: &mut Plan) {
 fn plan_own_engine(ground: &Ground, engine: &Path, plan: &mut Plan) {
     let packs = engine.join("packs");
     if is_dir(&packs) {
-        for (pack, name, kind) in inside(&packs) {
+        for (pack, name, kind) in entries(&packs) {
             let is_pack = || name.starts_with(STAGING_PREFIX) || is_described(&pack);
             if kind.is_dir() && is_pack() {
                 for file in [SCRIPT, BRIDGE, DESCRIPTION] {
@@ -352,70 +342,45 @@ fn is_described(pack: &Path) -> bool {
         && fs::read(description).is_ok_and(|text| serde_json::from_slice::<PackInfo>(&text).is_ok())
 }
 
-/// `tools/<tool>/<version>/` with its record, and the copies that were being made.
+/// The copies that were installed or being made, as `tools` knows them.
 fn plan_own_tools(ground: &Ground, tools: &Path, plan: &mut Plan) {
-    for (tool, name, kind) in inside(tools) {
+    for (folder, name, kind) in entries(tools) {
         if !kind.is_dir() {
             continue;
         }
-        let mut has_one = false;
-        for (copy, version, kind) in inside(&tool) {
-            let is_ours = || {
-                if name == TOOL_PARTIAL {
-                    version.starts_with(".tmp") && is_dir(&copy.join(TOOL_STAGED))
-                } else {
-                    is_installed(&copy, &version)
-                }
-            };
-            if kind.is_dir() && is_ours() {
-                ground.remove(copy, plan);
-                has_one = true;
-            }
+        let is_partial = name == tool::PARTIAL;
+        let copies = if is_partial {
+            tool::staging(&folder)
+        } else {
+            tool::copies(&folder)
+        };
+        let has_one = !copies.is_empty();
+        for copy in copies {
+            ground.remove(copy, plan);
         }
-        if has_one || name == TOOL_PARTIAL {
-            ground.empty(tool, plan);
+        if has_one || is_partial {
+            ground.empty(folder, plan);
         }
     }
     ground.empty(tools.to_owned(), plan);
 }
 
-/// Whether the folder has the record of a copy of this version.
-fn is_installed(copy: &Path, version: &str) -> bool {
-    let record = copy.join(TOOL_RECORD);
-    let read = is_file(&record)
-        .then(|| fs::read(record).ok())
-        .flatten()
-        .and_then(|text| serde_json::from_slice::<serde_json::Value>(&text).ok());
-    read.is_some_and(|record| {
-        record["version"] == version && record["sha256"].is_string() && record["bin"].is_array()
-    })
-}
-
-/// `images/<2 hex>/<64 hex>`, the name of a picture being the hash of its address.
+/// `images/<2 hex>/<64 hex>`, as the cache knows its files.
 fn plan_own_pictures(ground: &Ground, images: &Path, plan: &mut Plan) {
-    let is_hex = |name: &str, length: usize| {
-        name.len() == length && name.bytes().all(|byte| byte.is_ascii_hexdigit())
-    };
-    for (shard, first, kind) in inside(images) {
-        if !kind.is_dir() || !is_hex(&first, 2) {
-            continue;
-        }
-        let mut has_one = false;
-        for (picture, name, kind) in inside(&shard) {
-            if kind.is_file() && is_hex(&name, 64) && name.starts_with(&first) {
-                ground.remove(picture, plan);
-                has_one = true;
-            }
-        }
-        if has_one {
-            ground.empty(shard, plan);
+    let mut folder = None;
+    for file in picture::cached_files(images) {
+        ground.remove(file.path, plan);
+        // The files of one folder come one after another.
+        if folder.as_ref() != Some(&file.folder) {
+            ground.empty(file.folder.clone(), plan);
+            folder = Some(file.folder);
         }
     }
     ground.empty(images.to_owned(), plan);
 }
 
 fn plan_own_sockets(ground: &Ground, folder: &Path, plan: &mut Plan) {
-    for (path, name, kind) in inside(folder) {
+    for (path, name, kind) in entries(folder) {
         if is_socket(kind) && is_player_socket(&name) {
             ground.remove(path, plan);
         }
