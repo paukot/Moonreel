@@ -400,6 +400,7 @@ CREATE TABLE settings (
   | `source_episodes` | The lists of the address that stays |
   | `library_entries` | The status of the newest `updated_at`, but `completed` or `dropped` under the new ID survives a `watching` from the old one; the higher progress and rewatch count; the earlier start date; both notes; anything else from the newest that has it. Counts as a local change |
   | `continue_hidden` | The later time |
+  | `downloads` | Every job moves. Of two for the same episode and version the queue then cancels the one that is less far along ([06](06-downloads.md#the-queue)) |
 
   Whether the show is completed is judged again by the new ID's episodes, also when only the
   old ID had an entry. One that was completed when it reached the old show's last episode goes
@@ -582,7 +583,7 @@ does not give way to it. A sitting keeps its time, which is part of what names i
 
 After either import, what AniList knows of the new shows is fetched in pages of 50 IDs, at
 background priority. A failure, being offline included, does not fail the import. One task does
-this fetching, for every show the library names that AniList has not described: at the start,
+this fetching, for every show the library or a download names that AniList has not described: at the start,
 after an import, and at the first answer AniList gives after a request that failed, whatever the
 request was and however it failed. It keeps to what [08](08-metadata-and-trackers.md#what-is-fetched) says of flagged and unknown IDs.
 
