@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import prettier from 'prettier';
 import { isSignedBy, join, readKey, split } from './minisign.mjs';
-import { bridgeAt, changeProblems, LARGEST_LIST, pinOf, SCHEMA, sourceProblems } from './rules.mjs';
+import { bridgeAt, changeProblems, isFollowed, LARGEST_LIST, pinOf, SCHEMA, sourceProblems } from './rules.mjs';
 
 const FOLDER = 'engine/manifest';
 /** Ignored by Git. */
@@ -33,6 +33,8 @@ const LARGEST_PLAUSIBLE_SEQUENCE = 1_000_000;
 const ROOM_FOR_SIGNATURE = 4096;
 const SCRIPT_TIMEOUT_MS = 30_000;
 const TOOL_TIMEOUT_MS = 30 * 60_000;
+/** As the app. */
+const MOST_REDIRECTS = 10;
 
 const readJson = (root, file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
 const refuse = (problems) => {
@@ -47,12 +49,25 @@ export function check(root, { now = Date.now(), withoutCurrent } = {}) {
   return source;
 }
 
-async function compare({ url, sha256, size, isTool }, get) {
-  const response = await get(url, {
-    // Release files are on another host than their address.
-    redirect: isTool ? 'follow' : 'error',
-    signal: AbortSignal.timeout(isTool ? TOOL_TIMEOUT_MS : SCRIPT_TIMEOUT_MS),
-  });
+/** Release files are on another host than their address. Goes only where the app would. */
+async function fetchTool(url, urls, get) {
+  const signal = AbortSignal.timeout(TOOL_TIMEOUT_MS);
+  let next = new URL(url);
+  for (let redirects = 0; redirects <= MOST_REDIRECTS; redirects += 1) {
+    const response = await get(next.href, { redirect: 'manual', signal });
+    const location = response.headers.get('location');
+    if (response.status < 300 || response.status > 399 || !location) return response;
+    await response.body?.cancel();
+    next = new URL(location, next);
+    if (!isFollowed(next, urls)) throw new Error(`${url}: leads to ${next.origin}, where the app does not go`);
+  }
+  throw new Error(`${url}: more than ${MOST_REDIRECTS} redirects`);
+}
+
+async function compare({ url, urls, sha256, size, isTool }, get) {
+  const response = isTool
+    ? await fetchTool(url, urls, get)
+    : await get(url, { redirect: 'error', signal: AbortSignal.timeout(SCRIPT_TIMEOUT_MS) });
   if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
   const hash = createHash('sha256');
   let received = 0;
@@ -73,7 +88,7 @@ export async function checkOnline({ packs, tools }, get = fetch) {
     ...Object.values(tools)
       .flat()
       .map((file) => ({ file, isTool: true })),
-  ].flatMap(({ file: { urls, sha256, size }, isTool }) => urls.map((url) => ({ url, sha256, size, isTool })));
+  ].flatMap(({ file: { urls, sha256, size }, isTool }) => urls.map((url) => ({ url, urls, sha256, size, isTool })));
   const problems = [];
   for (const file of files) {
     try {

@@ -15,6 +15,21 @@ const UPSTREAM = 'https://raw.githubusercontent.com/pystardust/ani-cli/';
 const BRIDGE =
   /^https:\/\/raw\.githubusercontent\.com\/paukot\/Moonreel\/([0-9a-f]{40})\/(engine\/bridges\/[a-z0-9-]+\/moonreel-bridge\.sh)$/;
 
+/** `ALLOWED_HOSTS` of crates/common/src/http.rs. A test compares the two. */
+export const APP_HOSTS = [
+  'graphql.anilist.co',
+  's4.anilist.co',
+  'api.aniskip.com',
+  'myanimelist.net',
+  'api.myanimelist.net',
+  'kitsu.app',
+  'github.com',
+  'raw.githubusercontent.com',
+  'codeload.github.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
+];
+
 export const pinOf = (bytes) => ({
   sha256: createHash('sha256').update(bytes).digest('hex'),
   size: bytes.length,
@@ -85,11 +100,22 @@ const isTime = (value) =>
   // Date.parse makes 2 March of 30 February.
   new Date(value).toISOString().startsWith(value.slice(0, -1));
 const time = text(isTime, 'a time, as 2026-12-31T00:00:00Z');
+/** What the app may contact at all: `is_public_name` of crates/common/src/http.rs. */
+const isPublicName = (host) =>
+  host.includes('.') &&
+  !/^[\d.]+$/.test(host) &&
+  !['', 'localhost', 'local', 'internal'].includes(host.split('.').at(-1));
+/** A URL without a port has the one of its scheme. */
+const isReachable = (url) => url.protocol === 'https:' && url.port === '' && isPublicName(url.hostname);
 const isAddress = (value) => {
   const url = URL.canParse(value) ? new URL(value) : null;
-  return url?.protocol === 'https:' && url.href === value && !url.username && !url.password && !url.hash;
+  return url !== null && isReachable(url) && url.href === value && !url.username && !url.password && !url.hash;
 };
-const address = text(isAddress, 'an https address');
+const address = text(isAddress, 'an https address with a public name and no port');
+
+/** Whether the app follows a redirect to `url` while it fetches a file with these addresses. */
+export const isFollowed = (url, urls) =>
+  isReachable(url) && [...APP_HOSTS, ...urls.map((own) => new URL(own).hostname)].includes(url.hostname);
 
 const pinned = (largest) => ({
   urls: filled(address),
@@ -118,7 +144,8 @@ const tool = object({
   os: oneOf('linux', 'windows', 'macos'),
   arch: oneOf('x86_64', 'aarch64'),
   ...pinned(LARGEST_TOOL),
-  archive: oneOf('none', 'zip', 'tar.gz', 'tar.xz', '7z'),
+  // The app knows `7z` too, but cannot unpack it.
+  archive: oneOf('none', 'zip', 'tar.gz', 'tar.xz'),
   'keep?': filled(text((value) => isInnerPath(value.replace(/\/$/, '')), 'the beginning of a path in the archive')),
   'unpacked_size?': whole(LARGEST_TOOL),
   bin: filled(object({ name: innerPath, path: innerPath })),

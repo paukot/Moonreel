@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import names from '../fixtures/manifest/names.json';
 import { build, check, checkOnline, joinSigned, pin, pinTool } from './build.mjs';
 import { split } from './minisign.mjs';
-import { isFolderName, isInnerPath, pinOf } from './rules.mjs';
+import { APP_HOSTS, isFolderName, isInnerPath, pinOf } from './rules.mjs';
 
 const NOW = Date.parse('2027-01-10T00:00:00Z');
 const COMMIT = 'a'.repeat(40);
@@ -167,6 +167,11 @@ describe('--check', () => {
       { packs: [pack({ ani_cli: { ...pack().ani_cli, urls: [scriptAt(COMMIT).replace('https', 'http')] } })] },
       'an https address',
     ],
+    ['a port', { tools: { tool: [tool({ urls: ['https://example.com:8443/tool.tar.xz'] })] } }, 'no port'],
+    ['an IP address', { tools: { tool: [tool({ urls: ['https://10.0.0.1/tool.tar.xz'] })] } }, 'a public name'],
+    ['another IP address', { tools: { tool: [tool({ urls: ['https://[::1]/tool.tar.xz'] })] } }, 'a public name'],
+    ['a name of a network', { tools: { tool: [tool({ urls: ['https://nas.local/tool.tar.xz'] })] } }, 'a public name'],
+    ['an archive that the app cannot unpack', { tools: { tool: [tool({ archive: '7z' })] } }, 'one of none, zip'],
     [
       'a script from another commit',
       { packs: [pack({ ani_cli: { ...pack().ani_cli, urls: [scriptAt('b'.repeat(40))] } })] },
@@ -287,6 +292,41 @@ describe('--check --online', () => {
     const problems = await checkOnline(source(), get(changed)).catch((error) => error.message);
     expect(problems).toContain(`${scriptAt(COMMIT)}: 7 bytes`);
     expect(problems).toContain(`${bridgeAt(COMMIT)}: HTTP 404`);
+  });
+
+  describe('of a tool', () => {
+    const FILE = Buffer.from('made-up archive');
+    const FIRST = 'https://example.com/tool.tar.xz';
+    const online = (redirects) =>
+      checkOnline(source({ tools: { tool: [tool(pinOf(FILE))] } }), async (url) => {
+        if (redirects[url]) return new Response('moved', { status: 302, headers: { location: redirects[url] } });
+        const files = { ...served, 'https://example.com/moved': FILE, 'https://github.com/moved': FILE };
+        return get(files)(url);
+      });
+
+    it('follows a redirect where the app does', async () => {
+      await expect(online({ [FIRST]: '/moved' })).resolves.toBe(3);
+      await expect(
+        online({ [FIRST]: 'https://example.com/again', 'https://example.com/again': 'https://github.com/moved' }),
+      ).resolves.toBe(3);
+    });
+
+    it.each(['https://elsewhere.example.com/moved', 'http://example.com/moved', 'https://github.com:8443/moved'])(
+      'does not go to %s',
+      async (location) => {
+        await expect(online({ [FIRST]: location })).rejects.toThrow('where the app does not go');
+      },
+    );
+
+    it('ends a circle', async () => {
+      await expect(online({ [FIRST]: FIRST })).rejects.toThrow('more than 10 redirects');
+    });
+  });
+
+  it('knows the hosts of the app', () => {
+    const code = fs.readFileSync(new URL('../../crates/common/src/http.rs', import.meta.url), 'utf8');
+    const [, hosts] = /ALLOWED_HOSTS: &\[&str\] = &\[([^\]]*)\]/.exec(code);
+    expect(APP_HOSTS).toEqual([...hosts.matchAll(/"([^"]+)"/g)].map(([, host]) => host));
   });
 
   it('stops reading what is too long', async () => {

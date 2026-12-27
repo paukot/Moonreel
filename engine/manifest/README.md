@@ -184,7 +184,7 @@ any more.
 | Call                                   | Does                                                                                                                               |
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `--check`                              | Offline: the source follows the rules and agrees with `bundled.json` and the bridges                                               |
-| `--check --online`                     | Also fetches every address and compares                                                                                            |
+| `--check --online`                     | Also fetches every address, follows a redirect only where the app would, and compares                                              |
 | `--pin <id> <file>`                    | Writes the checksums of a pack from the script on disk and the bridge in the repository                                            |
 | `--pin-tool <tool> <os> <arch> <file>` | Writes the checksum of a tool from the downloaded file. Clears `unpacked_size` if it was another file                              |
 | `--build --previous <file>`            | Compares with the previous list and writes `out/manifest.json`                                                                     |

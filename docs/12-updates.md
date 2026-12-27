@@ -185,7 +185,7 @@ newest, so that one place that stands still cannot hide a newer list from somebo
 | `packs[].ani_cli.urls` | Upstream's own repository at a fixed commit ([G12](17-decisions.md)). The checksum pins the bytes. |
 | `packs[].bridge` | The first address is this repository at a commit, the others are mirrors. Absent for a pack that should run in fallback mode only. |
 | `packs[].mode_scope` | `links` or `all`: whether sub/dub changes search results and episode lists for this provider ([04](04-engine-ani-cli.md#the-engine-pack)). Copied into `pack.json`. |
-| `tools` | See [11](11-platforms-and-packaging.md#managed-installs). One entry for each tool, `os` and `arch`, named as Rust names them (`linux`, `windows`, `macos`; `x86_64`, `aarch64`). `archive` is `none`, `zip`, `tar.gz`, `tar.xz` or `7z`. `version` is also a folder name. |
+| `tools` | See [11](11-platforms-and-packaging.md#managed-installs). One entry for each tool, `os` and `arch`, named as Rust names them (`linux`, `windows`, `macos`; `x86_64`, `aarch64`). `archive` is `none`, `zip`, `tar.gz` or `tar.xz`. `7z` is kept for later: the app leaves such an entry out, and the builder refuses it. `version` is also a folder name. |
 | `tools[].bin` | The programs in it: the name each is known by and its path. Paths are relative, with `/` and without `..`. |
 | `tools[].keep` | Beginnings of paths in the archive. Only what begins with one of them is written. Absent: everything. |
 | `tools[].unpacked_size` | Exactly the bytes that are written: the limit while unpacking, and what has to be free on the disk. Needed for every archive. |
