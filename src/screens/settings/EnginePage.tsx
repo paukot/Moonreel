@@ -29,7 +29,7 @@ import { Dialog, DialogClose } from '../../components/ui/Dialog';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { useFocusAfter } from '../../components/useHeldFocus';
 import { Waiting } from '../../components/Waiting';
-import { enginePacksQuery, toastError, usePackChange } from '../../features/engine/queries';
+import { enginePacksQuery, toastError, usePackChange, useUpdateCheck } from '../../features/engine/queries';
 import { newerPack, standing, triedPack, type Standing } from '../../features/engine/state';
 import { stepName, STEPS } from '../../features/engine/steps';
 import { openUntested } from '../../features/engine/untested';
@@ -276,11 +276,7 @@ function TestResult({ test }: { test: SelfTest }) {
 
 function Updates({ packs }: { packs: EnginePacks }) {
   const { t } = useTranslation('engine');
-  const client = useQueryClient();
-  // Why it failed becomes a line of its own below.
-  const check = usePackChange(commands.engine_check_updates, {
-    onError: () => void client.invalidateQueries({ queryKey: enginePacksQuery.queryKey }),
-  });
+  const check = useUpdateCheck();
   const install = usePackChange(commands.engine_install_pack);
   const unpin = usePackChange(() => commands.engine_use_pack(null));
   const checkButton = useRef<HTMLButtonElement>(null);

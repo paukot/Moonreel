@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../../api/mocks';
 import { enginePacksFixture as packsFixture, engineStatusFixture } from '../../api/mocks/engine';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
+import { errorText } from '../../app/errorText';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 
@@ -176,6 +177,16 @@ it('keeps why a check failed on the page', async () => {
   await user.click(button('Check now'));
 
   await screen.findByText('Could not check for engine updates.');
+});
+
+it('says once that an update was found but not installed', async () => {
+  const user = await open(['engine-install-fails']);
+
+  await user.click(button('Check now'));
+
+  const { title } = errorText({ code: 'updates.pack_install_failed' });
+  await waitFor(() => expect(screen.getAllByText(title, { selector: 'h2' })).toHaveLength(1));
+  expect(within(await section('Updates')).queryByText(title)).toBeNull();
 });
 
 it('installs the newest checked version', async () => {

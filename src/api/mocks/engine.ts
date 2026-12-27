@@ -150,7 +150,7 @@ export interface EngineScene {
   /** The health banner is due. */
   due?: boolean;
   messages?: ProjectMessage[];
-  /** What a check finds: a newer pack, or why it fails. Left out, there is nothing newer. */
+  /** What a check finds: a newer pack, or why it or the installation after it fails. Left out, there is nothing newer. */
   check?: EnginePack | CommandError;
   /** What the newest ani-cli turns out to be. */
   found?: UntestedScript | CommandError;
@@ -274,11 +274,12 @@ export function engineMock(scene: EngineScene, settings: () => Settings) {
         if (scene.slow?.includes('check')) return never();
         if (!packs.can_check) return refused('updates.manifest_unreachable');
         const found = scene.check;
+        const answered = { checked_at: now(), checked_recently: true, check_error: null };
         if (found && isError(found)) {
-          change(packs.packs, { check_error: found, checked_recently: false });
+          const isListed = found.code === 'updates.pack_install_failed';
+          change(packs.packs, isListed ? answered : { check_error: found, checked_recently: false });
           return Promise.reject(found);
         }
-        const answered = { checked_at: now(), checked_recently: true, check_error: null };
         if (!found || find(found.id)?.active) return change(packs.packs, answered);
         const pinned = packs.packs.some((pack) => pack.pinned);
         if (pinned || !settings()['engine.auto_update']) {

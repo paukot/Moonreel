@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Plays fail on several shows (docs/04, Health): what there is to do about it now.
-import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { commands } from '../../api/commands';
 import { Banner } from '../../components/ui/Banner';
 import { Button } from '../../components/ui/Button';
-import { enginePacksQuery, usePackChange } from './queries';
+import { usePackChange, useUpdateCheck } from './queries';
 import type { Advice } from './state';
 import { useBannerStore } from './store';
 import { openUntested } from './untested';
@@ -14,16 +13,12 @@ import { ENGINE_PAGE } from './useEngineMirror';
 
 export function HealthBanner({ advice }: { advice: Advice }) {
   const { t } = useTranslation('notices');
-  const client = useQueryClient();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const onPage = pathname === ENGINE_PAGE;
   const openPage = () => void navigate(ENGINE_PAGE, { replace: pathname.startsWith('/settings/') });
 
-  // Why it failed becomes the text of the banner.
-  const check = usePackChange(commands.engine_check_updates, {
-    onError: () => void client.invalidateQueries({ queryKey: enginePacksQuery.queryKey }),
-  });
+  const check = useUpdateCheck();
   const install = usePackChange(commands.engine_install_pack);
   const remove = usePackChange(commands.engine_remove_pack);
 
