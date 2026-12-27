@@ -253,26 +253,51 @@ const PROGRAMS = {
 const FFMPEG_BUILD =
   /^https:\/\/github\.com\/FFmpeg-Builds\/FFmpeg-Builds\/releases\/download\/autobuild-(\d{4})-(\d\d)-(\d\d)-/;
 
-/** That project deletes its daily builds after two weeks and keeps the last one of each month. */
-function isKeptBuild(url) {
+const DAY_MS = 24 * 60 * 60_000;
+
+/**
+ * What becomes of a build: that project deletes its daily builds after two weeks and keeps the last
+ * one of each month. Which one that is cannot be seen before the month is over, and afterwards
+ * not from the address alone.
+ */
+function fateOf(url, now) {
   const [, year, month, day] = (FFMPEG_BUILD.exec(url) ?? []).map(Number);
+  if (!year) return 'unknown';
+  if (now < Date.UTC(year, month, 1)) return 'open';
   const daysOfMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  return day > daysOfMonth - 3;
+  return day > daysOfMonth - 3 ? 'kept' : 'deleted';
 }
 
-function addressProblems(key, urls) {
+/** The builds in the list that hold for two weeks only, with the last day of each. */
+export function shortLivedBuilds({ tools }, now) {
+  return (tools.ffmpeg ?? []).flatMap(({ os, arch, urls }) =>
+    urls
+      .filter((url) => fateOf(url, now) === 'open')
+      .map((url) => {
+        const [, year, month, day] = FFMPEG_BUILD.exec(url).map(Number);
+        const until = new Date(Date.UTC(year, month - 1, day) + 14 * DAY_MS).toISOString().slice(0, 10);
+        return { at: `tools.ffmpeg[${os} ${arch}]`, until };
+      }),
+  );
+}
+
+function addressProblems(key, urls, { now, shortLived }) {
+  const fates = key === 'ffmpeg' ? urls.map((url) => fateOf(url, now)) : [];
   const names = urls.map((url) => new URL(url).pathname);
   return [
     ...(urls.some((url) => /nonfree/i.test(url)) ? ['a nonfree build may not be passed on'] : []),
     // The file behind it changes, and every installation would fail its checksum.
     ...(names.some((path) => /(^|[/_-])latest([/_.-]|$)/i.test(path)) ? ['"latest" is another file every time'] : []),
-    ...(key === 'ffmpeg' && !urls.every(isKeptBuild)
+    ...(fates.some((fate) => fate === 'unknown' || fate === 'deleted')
       ? ['only the last build of a month at FFmpeg-Builds/FFmpeg-Builds is kept']
+      : []),
+    ...(fates.includes('open') && !shortLived
+      ? ['the month of this build is not over, so it may be deleted after two weeks (--short-lived)']
       : []),
   ];
 }
 
-function toolProblems(tools) {
+function toolProblems(tools, options) {
   const named = Object.entries(tools);
   const shape = named.flatMap(([key, entries]) => [
     ...name(key, `tools.${key}`),
@@ -287,7 +312,7 @@ function toolProblems(tools) {
       const programs = entry.bin.map(({ name: program }) => program);
       const isKept = (inner) => entry.keep == null || entry.keep.some((start) => inner.startsWith(start));
       return [
-        ...addressProblems(key, entry.urls).map((problem) => `${at}.urls: ${problem}`),
+        ...addressProblems(key, entry.urls, options).map((problem) => `${at}.urls: ${problem}`),
         ...(PROGRAMS[key] ?? [])
           .filter((program) => !programs.includes(program))
           .map((program) => `${at}.bin: ${program} is missing`),
@@ -339,7 +364,7 @@ function repositoryProblems(packs, root) {
 }
 
 /** What is wrong with the source of the list. Empty: nothing that can be seen offline. */
-export function sourceProblems(value, { bundled, root, now, withoutCurrent = false }) {
+export function sourceProblems(value, { bundled, root, now, withoutCurrent = false, shortLived = false }) {
   const shape = source(value, 'source');
   if (shape.length > 0) return shape;
 
@@ -360,7 +385,7 @@ export function sourceProblems(value, { bundled, root, now, withoutCurrent = fal
       (versions) => `packs: none is current for the app ${versions} (--without-current)`,
     ),
     ...overlapping,
-    ...toolProblems(tools),
+    ...toolProblems(tools, { now, shortLived }),
     ...bundledProblems(packs, bundled),
   ];
   return problems.length > 0 ? problems : repositoryProblems(packs, root);

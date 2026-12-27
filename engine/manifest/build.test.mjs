@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import names from '../fixtures/manifest/names.json';
 import { build, check, checkOnline, joinSigned, pin, pinTool } from './build.mjs';
 import { split } from './minisign.mjs';
-import { APP_HOSTS, isFolderName, isInnerPath, pinOf } from './rules.mjs';
+import { APP_HOSTS, isFolderName, isInnerPath, pinOf, shortLivedBuilds } from './rules.mjs';
 
 const NOW = Date.parse('2027-01-10T00:00:00Z');
 const COMMIT = 'a'.repeat(40);
@@ -232,6 +232,28 @@ describe('--check', () => {
     ],
   ])('refuses %s', (_, change, problem) => {
     expect(problemsOf(source(change))).toContain(problem);
+  });
+
+  it.each([
+    ['2026-12-31', NOW, false, ''],
+    ['2027-01-31', Date.parse('2027-01-31T23:59:59Z'), false, '--short-lived'],
+    ['2027-01-31', Date.parse('2027-02-01T00:00:00Z'), false, ''],
+    ['2027-01-09', NOW, false, '--short-lived'],
+    ['2027-01-09', NOW, true, ''],
+    ['2026-12-28', NOW, true, 'last build of a month'],
+  ])('takes a build of %s only if it lasts, or when told', (day, now, shortLived, problem) => {
+    const entry = ffmpeg(day);
+    const programs = ['ffmpeg', 'ffprobe'].map((name) => ({ name, path: 'top/bin/tool' }));
+    const problems = problemsOf(source({ tools: { ffmpeg: [{ ...entry, bin: programs }] } }), { now, shortLived });
+    if (problem) expect(problems).toContain(problem);
+    else expect(problems).toBe('');
+  });
+
+  it('says how long the address of a build holds', () => {
+    const tools = { ffmpeg: [ffmpeg('2027-01-09'), ffmpeg('2026-12-31')] };
+    expect(shortLivedBuilds(source({ tools }), NOW)).toEqual([
+      { at: 'tools.ffmpeg[linux x86_64]', until: '2027-01-23' },
+    ]);
   });
 
   it('names every problem at once', () => {

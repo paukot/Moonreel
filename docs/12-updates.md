@@ -519,5 +519,13 @@ the entries with new URLs and checksums, sign, push. Otherwise review pins every
 months. How is in [the builder's README](../engine/manifest/README.md).
 
 A pinned release is at least 14 days old, except for a security fix
-([G65](17-decisions.md)). The builder refuses addresses with `latest` in them, and ffmpeg
-builds other than the last one of a month: their project deletes the others.
+([G65](17-decisions.md)). The builder refuses addresses with `latest` in them. The
+project of the ffmpeg builds deletes each one after two weeks, except the last of a month. So
+the builder refuses
+
+- a build of a month that is not over, as nobody knows yet whether it is the last. For a security
+  fix `--short-lived` lets it pass and prints until when the address holds. The pin has to be
+  renewed before that, with the last build of the month. Once the month is over, the option no
+  longer helps;
+- a build of a month that is over, unless it is from the last three days of that month. Whether
+  a later one followed within them cannot be seen from the address: the maintainer looks.

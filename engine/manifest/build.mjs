@@ -16,7 +16,16 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import prettier from 'prettier';
 import { isSignedBy, join, readKey, split } from './minisign.mjs';
-import { bridgeAt, changeProblems, isFollowed, LARGEST_LIST, pinOf, SCHEMA, sourceProblems } from './rules.mjs';
+import {
+  bridgeAt,
+  changeProblems,
+  isFollowed,
+  LARGEST_LIST,
+  pinOf,
+  SCHEMA,
+  shortLivedBuilds,
+  sourceProblems,
+} from './rules.mjs';
 
 const FOLDER = 'engine/manifest';
 /** Ignored by Git. */
@@ -42,10 +51,10 @@ const refuse = (problems) => {
 };
 
 /** Reads the source of the list and refuses it with everything that is wrong. */
-export function check(root, { now = Date.now(), withoutCurrent } = {}) {
+export function check(root, { now = Date.now(), withoutCurrent, shortLived } = {}) {
   const source = readJson(root, SOURCE);
   const bundled = readJson(root, `${FOLDER}/bundled.json`);
-  refuse(sourceProblems(source, { bundled, root, now, withoutCurrent }));
+  refuse(sourceProblems(source, { bundled, root, now, withoutCurrent, shortLived }));
   return source;
 }
 
@@ -246,6 +255,15 @@ export function joinSigned(root, { spare = false } = {}) {
   return { by, sequence: JSON.parse(json).sequence };
 }
 
+function warnOfShortLived(source) {
+  for (const { at, until } of shortLivedBuilds(source, Date.now())) {
+    console.warn(
+      `${at}: the address holds until about ${until}. Before that, pin the last build of the month ` +
+        'and publish a new list, or nobody can install it any more',
+    );
+  }
+}
+
 async function main(root) {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -260,6 +278,7 @@ async function main(root) {
       drop: { type: 'string', multiple: true },
       unrevoke: { type: 'string', multiple: true },
       'without-current': { type: 'boolean' },
+      'short-lived': { type: 'boolean' },
       join: { type: 'boolean' },
       spare: { type: 'boolean' },
     },
@@ -271,9 +290,10 @@ async function main(root) {
       'one of --check, --pin <id> <file>, --pin-tool <tool> <os> <arch> <file>, --build and --join; see engine/manifest/README.md',
     );
   }
-  const withoutCurrent = values['without-current'];
+  const allowed = { withoutCurrent: values['without-current'], shortLived: values['short-lived'] };
   if (values.check) {
-    const source = check(root, { withoutCurrent });
+    const source = check(root, allowed);
+    warnOfShortLived(source);
     console.log(`${SOURCE} agrees with bundled.json and the bridges`);
     if (values.online) console.log(`${await checkOnline(source)} addresses give the files of the list`);
   } else if (values.pin) {
@@ -286,7 +306,8 @@ async function main(root) {
       console.log(`Its unpacked_size is missing: see "A new version of a tool" in ${FOLDER}/README.md`);
     }
   } else if (values.build) {
-    const { sequence, previousBy } = build(root, { ...values, withoutCurrent });
+    const { sequence, previousBy } = build(root, { ...values, ...allowed });
+    warnOfShortLived(readJson(root, SOURCE));
     if (values.previous) {
       if (!previousBy)
         console.warn('The previous list is signed by none of the keys here. Make sure that it is the real one.');
