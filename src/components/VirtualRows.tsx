@@ -11,7 +11,7 @@ import { cn } from './ui/cn';
 /** Rows drawn beyond the view in each direction, so that focus always has where to go. */
 const OVERSCAN = 3;
 
-/** What the rows of a list turned out to be, by what was guessed for them. */
+/** What the rows turned out to be, by what was guessed for them. */
 type Heights = ReadonlyMap<number, number>;
 const NONE: Heights = new Map();
 const median = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
@@ -33,7 +33,7 @@ export function VirtualRows<T>({
   children: (item: T) => ReactNode;
   /**
    * A first guess, for each item where rows differ, and so one for each kind of row. Once rows
-   * are drawn, they have the say for the others of their kind, as the drawn card does in a grid.
+   * are drawn, they have the say for the others of their kind.
    */
   rowHeight: number | ((item: T) => number);
   gap?: number;
@@ -49,13 +49,7 @@ export function VirtualRows<T>({
 }) {
   const list = useRef<HTMLDivElement>(null);
   const size = useContext(ListSize);
-  const [layout, setLayout] = useState({
-    width: size?.width ?? 0,
-    top: 0,
-    card: cardWidth ?? 0,
-    tall: 0,
-    rows: NONE,
-  });
+  const [layout, setLayout] = useState({ width: size?.width ?? 0, top: 0, card: cardWidth ?? 0, rows: NONE });
   const [focused, setFocused] = useState<string | undefined>(reveal?.key);
   // Kept mounted like a focused one, so that it is there to take the focus.
   const [asked, setAsked] = useState(reveal);
@@ -94,38 +88,31 @@ export function VirtualRows<T>({
     const element = list.current;
     const scroller = element?.closest('main');
     if (!element || !scroller) return;
-    let next = { width: size?.width ?? 0, top: 0, card: cardWidth ?? 0, tall: 0, rows: NONE };
+    let next = { width: size?.width ?? 0, top: 0, card: cardWidth ?? 0, rows: NONE };
     // A test names the room, which has no layout of its own to measure.
     if (!size) {
-      // A card is wider and taller in controller mode, so the drawn one has the say. All cards
-      // of a grid are as tall, and the rows that were never drawn are guessed by it, which is
-      // what brings Back to the same place in a long one.
+      // A card is wider and taller in controller mode, so the drawn one has the say.
       const drawn = cardWidth ? element.querySelector<HTMLElement>('[role="listitem"] > *') : null;
-      const card = cardWidth && (drawn?.offsetWidth || cardWidth);
+      const card = cardWidth ? drawn?.offsetWidth || cardWidth : 0;
       // Where the list begins in the scrolled content, whatever it is positioned against.
       const top = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
-      // The same holds for the rows of a list: a guess in pixels knows nothing of the text size,
-      // or of a row that took a second line. Each kind is learned once for a width, so that the
-      // list does not move while it is scrolled.
-      const rows = new Map(element.offsetWidth === layout.width ? layout.rows : NONE);
-      if (!cardWidth) {
-        const seen = new Map<number, number[]>();
-        for (const row of element.querySelectorAll<HTMLElement>(':scope > [data-index]')) {
-          const guess = guessOf(Number(row.dataset.index));
-          if (row.offsetHeight && !rows.has(guess)) seen.set(guess, [...(seen.get(guess) ?? []), row.offsetHeight]);
-        }
-        for (const [guess, tall] of seen) rows.set(guess, median(tall));
+      // A guess in pixels knows nothing of the text size, or of a row that took a second line, so
+      // the drawn rows have the say for the others of their kind, which is what brings Back to the
+      // same place in a long one. Each kind is learned once for a width and a size of card. Rows
+      // are not all as tall, and a guess that followed whichever of them is drawn first would
+      // change what is drawn, and so itself, without end.
+      const width = element.offsetWidth;
+      const rows = new Map(width === layout.width && card === layout.card ? layout.rows : NONE);
+      const seen = new Map<number, number[]>();
+      for (const row of element.querySelectorAll<HTMLElement>(':scope > [data-index]')) {
+        const guess = guessOf(Number(row.dataset.index));
+        if (row.offsetHeight && !rows.has(guess)) seen.set(guess, [...(seen.get(guess) ?? []), row.offsetHeight]);
       }
-      next = {
-        width: element.offsetWidth,
-        top: Math.round(top),
-        card: card ?? 0,
-        tall: drawn?.offsetHeight ?? 0,
-        rows,
-      };
+      for (const [guess, tall] of seen) rows.set(guess, median(tall));
+      next = { width, top: Math.round(top), card, rows };
     }
-    const { width, top, card, tall } = layout;
-    const same = width === next.width && top === next.top && card === next.card && tall === next.tall;
+    const { width, top, card } = layout;
+    const same = width === next.width && top === next.top && card === next.card;
     if (same && layout.rows.size === next.rows.size) return;
     setLayout(next);
   });
@@ -142,7 +129,7 @@ export function VirtualRows<T>({
   const virtualizer = useVirtualizer({
     count: Math.ceil(items.length / columns),
     getScrollElement: () => list.current?.closest('main') ?? null,
-    estimateSize: (row) => layout.tall || (layout.rows.get(guessOf(row)) ?? guessOf(row)),
+    estimateSize: (row) => layout.rows.get(guessOf(row)) ?? guessOf(row),
     gap,
     overscan: OVERSCAN,
     scrollMargin: layout.top,
@@ -163,7 +150,7 @@ export function VirtualRows<T>({
   });
 
   // It works the rows out anew for other things than another guess.
-  useLayoutEffect(() => virtualizer.measure({ keepMeasured: true }), [virtualizer, layout.tall, layout.rows]);
+  useLayoutEffect(() => virtualizer.measure({ keepMeasured: true }), [virtualizer, layout.rows]);
 
   // Working out what to draw brings the range in view up to date.
   const drawn = virtualizer.getVirtualItems();
