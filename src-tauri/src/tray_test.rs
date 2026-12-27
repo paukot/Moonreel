@@ -64,7 +64,6 @@ fn the_entry_offers_to_resume_only_what_waits() {
     }
 }
 
-#[cfg(target_os = "linux")]
 mod watcher {
     use super::super::has_host_on;
     use crate::test_bus::Bus;

@@ -172,7 +172,6 @@ pub fn on_menu_event(app: &AppHandle, event: MenuEvent) {
 
 /// Whether something on the desktop shows tray icons. One that nobody shows is "created" all
 /// the same, so the desktop is asked, at the moment the window would go.
-#[cfg(target_os = "linux")]
 pub async fn is_there() -> bool {
     /// A desktop that does not answer counts as one without a tray.
     const LONGEST_ANSWER: std::time::Duration = std::time::Duration::from_secs(2);
@@ -187,12 +186,6 @@ pub async fn is_there() -> bool {
         .unwrap_or(false)
 }
 
-#[cfg(not(target_os = "linux"))]
-pub async fn is_there() -> bool {
-    true
-}
-
-#[cfg(target_os = "linux")]
 async fn has_host_on(bus: &zbus::Connection) -> bool {
     const WATCHER: &str = "org.kde.StatusNotifierWatcher";
     let answer = bus

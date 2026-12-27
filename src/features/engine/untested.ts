@@ -48,7 +48,7 @@ let opener: Element | null = null;
 export const afterUntested = () =>
   opener instanceof HTMLElement && opener.isConnected ? opener : document.querySelector<HTMLElement>('h1');
 
-/** For a button's click, which in WebKit on macOS does not give the button the focus. */
+/** For a button's click. The event names the button, whatever has the focus. */
 export function openUntested(event: { currentTarget: Element }) {
   opener = event.currentTarget;
   const { phase } = useUntested.getState();

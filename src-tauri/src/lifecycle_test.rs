@@ -79,7 +79,6 @@ fn an_end_of_the_session_is_seen_by_one_of_the_two() {
 
 /// Each test of the runner has its own process, and after the first registration a signal only
 /// tells: none of these ends it.
-#[cfg(unix)]
 #[tokio::test]
 async fn the_signals_that_ask_the_app_to_end_are_heard() {
     for (flag, name) in [("-TERM", "SIGTERM"), ("-HUP", "SIGHUP"), ("-INT", "SIGINT")] {

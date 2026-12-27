@@ -15,7 +15,6 @@ use tauri::async_runtime::block_on;
 use tempfile::TempDir;
 
 use super::{ask_to_delete_everything, clear_metadata};
-#[cfg(unix)]
 use crate::engine::engine_test::Host;
 use crate::folders::Folders;
 use crate::logging::Logging;
@@ -153,7 +152,6 @@ async fn newer_than_this_version(file: &Path) {
     connection.close().await.unwrap();
 }
 
-#[cfg(unix)]
 #[test]
 fn downloads_stay_when_the_deletion_cannot_be_asked_for() {
     let host = Host::new();

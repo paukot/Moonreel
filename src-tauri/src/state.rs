@@ -14,7 +14,6 @@ use moonreel_downloads::{Downloads, Files, free_space};
 use moonreel_engine::service::EngineService;
 use moonreel_engine::{Engine, EngineError, EngineStatus};
 use moonreel_player::Player;
-use moonreel_player::media_controls::SystemMedia;
 use moonreel_storage::settings::{Settings, SettingsDefaults, SettingsStore};
 use moonreel_storage::{AnicliHistory, Database, StorageError};
 use moonreel_tools::discovery::Discovery;
@@ -87,8 +86,6 @@ pub struct Told {
     pub downloads: downloads::Events,
     pub updates: moonreel_updates::Changes,
     pub setup: SetupProgresses,
-    /// The player has it. The start gives it the window.
-    pub media: Arc<SystemMedia>,
 }
 
 enum Storage {
@@ -278,7 +275,7 @@ impl AppState {
             history,
             extras: identity.clone(),
         };
-        let (player, events, media) = player::start(modules, for_player);
+        let (player, events) = player::start(modules, for_player);
         let player = Arc::new(player);
         identity.join(&engine, &player, &downloads);
         let services = Services {
@@ -297,7 +294,6 @@ impl AppState {
             downloads: downloads_told,
             updates: updates_told,
             setup: setup_told,
-            media,
         };
         Ok((services, told))
     }
@@ -341,7 +337,6 @@ impl AppState {
         self.page_listens.subscribe()
     }
 
-    #[cfg(target_os = "linux")]
     pub fn awake(&self) -> watch::Receiver<bool> {
         self.awake.subscribe()
     }

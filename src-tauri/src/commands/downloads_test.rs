@@ -7,7 +7,6 @@ use moonreel_storage::settings::SubtitleHandling;
 use tauri::async_runtime::block_on;
 
 use crate::engine::engine_test::Host;
-#[cfg(unix)]
 use crate::engine::engine_test::program;
 
 /// The queue is never told to begin here, so that no program is started.
@@ -65,7 +64,6 @@ fn an_estimate_names_the_tool_without_which_nothing_works() {
 }
 
 /// The package that is there is the newest the system has, so its command changes nothing.
-#[cfg(unix)]
 #[test]
 fn an_estimate_gives_no_command_for_an_ffmpeg_that_is_too_old() {
     let host = Host::new();

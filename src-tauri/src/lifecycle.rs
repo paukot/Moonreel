@@ -36,29 +36,24 @@ fn tell(app: &AppHandle, news: impl FnOnce(&mut Background) -> Vec<Step>) {
 
 /// Holds the computer awake while the downloads ask for it.
 pub fn stay_awake(app: &AppHandle) {
-    #[cfg(target_os = "linux")]
-    {
-        let wanted = app.state::<AppState>().awake();
-        let app = app.clone();
-        tauri::async_runtime::spawn(crate::inhibit::keep_awake(
-            wanted,
-            || async {
-                let system = zbus::Connection::system().await.ok();
-                (system, zbus::Connection::session().await.ok())
-            },
-            move || {
-                let store = app.state::<AppState>();
-                let store = store.settings_store().ok();
-                let text = store.and_then(|store| {
-                    let texts = &store.internal().host_strings;
-                    texts.get("host.sleep.reason").cloned()
-                });
-                text.unwrap_or_default()
-            },
-        ));
-    }
-    #[cfg(not(target_os = "linux"))]
-    let _ = app;
+    let wanted = app.state::<AppState>().awake();
+    let app = app.clone();
+    tauri::async_runtime::spawn(crate::inhibit::keep_awake(
+        wanted,
+        || async {
+            let system = zbus::Connection::system().await.ok();
+            (system, zbus::Connection::session().await.ok())
+        },
+        move || {
+            let store = app.state::<AppState>();
+            let store = store.settings_store().ok();
+            let text = store.and_then(|store| {
+                let texts = &store.internal().host_strings;
+                texts.get("host.sleep.reason").cloned()
+            });
+            text.unwrap_or_default()
+        },
+    ));
 }
 
 /// The tray's "Pause all" and "Resume all".
@@ -184,7 +179,6 @@ pub fn follow_the_player(app: &AppHandle, player: &Player) {
 
 /// Registers for the signals by which a system asks the app to end, and gives the name of the
 /// first that comes. Without a handler each of them kills the process, and nothing is shut down.
-#[cfg(unix)]
 fn end_signal() -> std::io::Result<impl Future<Output = &'static str>> {
     use tokio::signal::unix::{SignalKind, signal};
     let mut terminate = signal(SignalKind::terminate())?;
@@ -202,22 +196,17 @@ fn end_signal() -> std::io::Result<impl Future<Output = &'static str>> {
 /// Ends the app in order when the system asks it to. Call it once the state is there: the end
 /// closes what is in it.
 pub fn end_on_signal(app: &AppHandle) {
-    #[cfg(unix)]
-    {
-        let app = app.clone();
-        tauri::async_runtime::spawn(async move {
-            match end_signal() {
-                Ok(told) => {
-                    let name = told.await;
-                    tracing::info!(name, "the system asks the app to end");
-                    quit(&app);
-                }
-                Err(error) => tracing::warn!(%error, "a signal would end the app at once"),
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        match end_signal() {
+            Ok(told) => {
+                let name = told.await;
+                tracing::info!(name, "the system asks the app to end");
+                quit(&app);
             }
-        });
-    }
-    #[cfg(not(unix))]
-    let _ = app;
+            Err(error) => tracing::warn!(%error, "a signal would end the app at once"),
+        }
+    });
 }
 
 /// Before anything is done that needs a restart.

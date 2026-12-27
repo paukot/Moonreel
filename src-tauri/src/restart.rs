@@ -44,7 +44,6 @@ impl ThisProgram {
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         // What ends this process from a terminal must not end the new one.
-        #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut command, 0);
         command.spawn().map(drop)
     }
@@ -65,14 +64,11 @@ impl ThisProgram {
 
 fn may_be_run(file: &Path) -> bool {
     std::fs::metadata(file).is_ok_and(|found| {
-        #[cfg(unix)]
         let may_be_run = std::os::unix::fs::PermissionsExt::mode(&found.permissions()) & 0o111 != 0;
-        #[cfg(not(unix))]
-        let may_be_run = true;
         found.is_file() && may_be_run
     })
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 #[path = "restart_test.rs"]
 mod restart_test;

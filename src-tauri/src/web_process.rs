@@ -13,8 +13,6 @@ fn load_again(last_death: Option<Instant>, now: Instant) -> bool {
     last_death.is_none_or(|last| now.duration_since(last) >= TOO_SOON)
 }
 
-/// Windows and macOS are not watched yet.
-#[cfg(target_os = "linux")]
 pub fn watch(window: &tauri::WebviewWindow) -> tauri::Result<()> {
     use tauri::Manager;
     use webkit2gtk::WebViewExt;

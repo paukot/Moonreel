@@ -61,15 +61,8 @@ fn send(app: &AppHandle, state: &AppState, notice: Notice, shown: oneshot::Sende
         .unwrap_or_default();
     let (title, body) = words(&texts, notice);
     let builder = app.notification().builder().title(title).body(body);
-    #[cfg(all(unix, not(target_os = "macos")))]
     let builder = builder.on_close(move || {
         let _ = shown.send(());
-    });
-    // Elsewhere nothing says when it closed, so it has its full time.
-    #[cfg(not(all(unix, not(target_os = "macos"))))]
-    tauri::async_runtime::spawn(async move {
-        let mut shown = shown;
-        shown.closed().await;
     });
     if let Err(error) = builder.show() {
         tracing::warn!(%error, "the notification could not be shown");

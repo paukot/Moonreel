@@ -3,7 +3,7 @@
 //! meet into a data folder and a log, build the archive, and search every file of it.
 
 use std::io::{Cursor, Read};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref};
@@ -22,15 +22,6 @@ use crate::logging::Logging;
 use crate::state::AppState;
 
 const TITLE: &str = "Planted Show Title";
-
-/// A full path as the system that runs the test writes it.
-fn full(path: &str) -> String {
-    if cfg!(windows) {
-        format!("C:{}", path.replace('/', "\\"))
-    } else {
-        path.to_owned()
-    }
-}
 
 fn folders(root: &Path) -> Folders {
     let home = root.join("home").join("al");
@@ -81,16 +72,10 @@ fn plant(folders: &Folders) {
         ),
         (
             "players.custom_command",
-            json!([full("/srv/tools/myplayer"), "--key=usersecret", "{url}"]),
+            json!(["/srv/tools/myplayer", "--key=usersecret", "{url}"]),
         ),
-        (
-            "players.mpv_path",
-            json!(full("/run/media/pat/Stick/bin/mpv")),
-        ),
-        (
-            "downloads.folder",
-            json!(full("/run/media/pat/Stick/Anime")),
-        ),
+        ("players.mpv_path", json!("/run/media/pat/Stick/bin/mpv")),
+        ("downloads.folder", json!("/run/media/pat/Stick/Anime")),
         ("trackers.mal_client_id", json!("plantedclientid")),
         ("advanced.log_level", json!("debug")),
     ] {
@@ -106,22 +91,13 @@ fn plant(folders: &Folders) {
         mode: Mode::Sub,
         quality: QualityPref::Best,
         subtitles: SubtitleHandling::Embed,
-        temp_dir: full("/run/media/pat/Stick/tmp"),
-        target_path: full(&format!("/run/media/pat/Stick/Anime/{TITLE}/1.mp4")),
+        temp_dir: "/run/media/pat/Stick/tmp".into(),
+        target_path: format!("/run/media/pat/Stick/Anime/{TITLE}/1.mp4"),
     };
     block_on(database.add_downloads(&[job], 100)).unwrap();
 
     // As the engine and the download tools start programs: one that the system has, that takes
     // any arguments and ends at once.
-    let (program, first): (PathBuf, &[&str]) = if cfg!(windows) {
-        // A copy in Moonreel's own folder, as its own tools are: the export keeps such a path,
-        // and with it the arguments that follow on the line.
-        let shell = folders.paths.data().join("cmd.exe");
-        std::fs::copy(std::env::var_os("ComSpec").unwrap(), &shell).unwrap();
-        (shell, &["/D", "/C", "rem"])
-    } else {
-        ("/bin/sh".into(), &["-c", "true"])
-    };
     let planted = [
         Arg::Query("hidden longing".into()),
         Arg::Title(TITLE.into()),
@@ -130,10 +106,10 @@ fn plant(folders: &Folders) {
         Arg::Stream("https://cdn.streamy.to/v/plantedpath.m3u8?sig=plantedsig".into()),
     ];
     let process = Process {
-        program,
-        args: first
-            .iter()
-            .map(|&one| Arg::plain(one))
+        program: "/bin/sh".into(),
+        args: ["-c", "true"]
+            .into_iter()
+            .map(Arg::plain)
             .chain(planted)
             .collect(),
         env: Vec::new(),
@@ -153,7 +129,7 @@ fn plant(folders: &Folders) {
     tracing::warn!("curl: (7) Failed to connect to proxy.corp.lan port 1080");
     tracing::warn!("Authorization: Bearer plantedbearer");
     tracing::warn!("cannot write '{}': denied", file.display());
-    tracing::warn!(path = ?Path::new(&full("/home/bob/secret-plan/a.mkv")), "a file stays");
+    tracing::warn!(path = ?Path::new("/home/bob/secret-plan/a.mkv"), "a file stays");
     tracing::warn!(title = TITLE, "a download keeps its old name");
     tracing::warn!("no results for hidden longing");
     block_on(state.close());
@@ -239,11 +215,8 @@ fn nothing_private_is_in_any_file_of_the_bundle() {
         assert_eq!(names.iter().filter(|n| n.starts_with("logs/")).count(), 2);
 
         for (name, text) in &files {
-            // Windows writes a path with `\`, which `Debug` and JSON double.
-            let slashed = text.replace("\\\\", "/").replace('\\', "/");
             for private in PRIVATE {
-                let found = text.contains(private) || slashed.contains(private);
-                assert!(!found, "{private} in {name}: {text}");
+                assert!(!text.contains(private), "{private} in {name}: {text}");
             }
             // Titles stay only where the user left them: in the logs.
             if remove_titles || !name.starts_with("logs/") {

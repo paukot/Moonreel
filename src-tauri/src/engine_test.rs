@@ -26,7 +26,6 @@ use crate::state::{AppState, Told};
 const ID: &str = "5.2.4-e2e-1";
 
 /// A program that answers with `answer`, as one that is asked for its version does.
-#[cfg(unix)]
 pub(crate) fn program(path: PathBuf, answer: &str) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
 
@@ -108,17 +107,14 @@ impl Host {
     fn search_path(&self) -> OsString {
         let folder = self.path("bin");
         fs::create_dir_all(&folder).unwrap();
-        #[cfg(unix)]
-        {
-            let machine = std::env::var_os("PATH").unwrap_or_default();
-            for name in ["sh", "sed", "grep", "curl"] {
-                let mut found = std::env::split_paths(&machine).map(|one| one.join(name));
-                let link = folder.join(name);
-                if let Some(program) = found.find(|program| program.is_file())
-                    && !link.exists()
-                {
-                    std::os::unix::fs::symlink(program, link).unwrap();
-                }
+        let machine = std::env::var_os("PATH").unwrap_or_default();
+        for name in ["sh", "sed", "grep", "curl"] {
+            let mut found = std::env::split_paths(&machine).map(|one| one.join(name));
+            let link = folder.join(name);
+            if let Some(program) = found.find(|program| program.is_file())
+                && !link.exists()
+            {
+                std::os::unix::fs::symlink(program, link).unwrap();
             }
         }
         folder.into()
@@ -184,7 +180,6 @@ fn code_of_a_search(state: &AppState) -> String {
     block_on(search(state, "one piece", opts)).unwrap_err().code
 }
 
-#[cfg(unix)]
 #[test]
 fn the_programs_of_an_image_are_none_of_the_system() {
     let vars = [
@@ -291,7 +286,6 @@ mod e2e {
     }
 
     /// Has a version, and ends at once when it should play.
-    #[cfg(unix)]
     fn fake_mpv(host: &Host) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
 
@@ -301,14 +295,12 @@ mod e2e {
         mpv
     }
 
-    #[cfg(unix)]
     fn choose_mpv(state: &AppState, mpv: &Path) {
         let store = state.settings_store().unwrap();
         block_on(store.set("players.mpv_path", &json!(mpv))).unwrap();
         block_on(state.apply_settings());
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_chosen_mpv_is_used_at_once() {
         let host = Host::new();
@@ -326,7 +318,6 @@ mod e2e {
         assert!(backends[1..].iter().all(|one| !one.available));
     }
 
-    #[cfg(unix)]
     #[test]
     fn nothing_starts_once_the_app_has_ended() {
         let host = Host::new();
@@ -338,8 +329,6 @@ mod e2e {
         assert_eq!(code_of_a_search(&state), "engine.cancelled");
     }
 
-    /// The script runs need a POSIX shell, which not every Windows machine has on its path.
-    #[cfg(unix)]
     #[test]
     fn the_test_pack_answers_search_episodes_and_the_self_test() {
         let host = Host::new();
@@ -437,7 +426,6 @@ mod e2e {
 
     /// Results without an AniList ID, and a pack whose runs name the true one: 41 for the
     /// first result of a search.
-    #[cfg(unix)]
     struct Unnamed {
         _host: Host,
         state: AppState,
@@ -445,7 +433,6 @@ mod e2e {
         shown: SourceShow,
     }
 
-    #[cfg(unix)]
     impl Unnamed {
         const TRUE_ID: AnilistId = AnilistId(41);
 
@@ -513,7 +500,6 @@ mod e2e {
         }
     }
 
-    #[cfg(unix)]
     #[test]
     fn playing_a_guessed_show_confirms_its_id() {
         let host = Unnamed::new();
@@ -526,7 +512,6 @@ mod e2e {
         assert!(host.source_of(Unnamed::TRUE_ID).unwrap().verified);
     }
 
-    #[cfg(unix)]
     #[test]
     fn playing_a_wrongly_guessed_show_corrects_it_everywhere() {
         let mut host = Unnamed::new();
@@ -557,7 +542,6 @@ mod e2e {
         assert_eq!(player.anilist_id, Some(Unnamed::TRUE_ID));
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_show_without_an_id_is_identified_by_one_resolve() {
         let host = Unnamed::new();
@@ -568,7 +552,6 @@ mod e2e {
         assert!(host.source_of(id).unwrap().verified);
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_match_chosen_by_hand_is_told_and_stays() {
         let mut host = Unnamed::new();

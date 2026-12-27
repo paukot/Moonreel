@@ -16,7 +16,7 @@ use moonreel_storage::{AnicliHistory, Database};
 use moonreel_tools::discovery::Discovery;
 use moonreel_tools::process::Processes;
 use moonreel_tools::users_env::users_env;
-use tauri::{AppHandle, Emitter, WebviewWindow};
+use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc;
 
 use crate::engine::forward;
@@ -48,7 +48,7 @@ pub struct Modules {
     pub extras: Arc<dyn ShowExtras>,
 }
 
-pub fn start(modules: Modules, places: Places) -> (Player, Events, Arc<SystemMedia>) {
+pub fn start(modules: Modules, places: Places) -> (Player, Events) {
     let Modules {
         engine,
         discovery,
@@ -81,7 +81,7 @@ pub fn start(modules: Modules, places: Places) -> (Player, Events, Arc<SystemMed
         sockets: places.sockets,
         settings: Box::new(move || MpvSettings::of(&for_mpv)),
     });
-    let (player, told) = Player::start(PlayerParts {
+    Player::start(PlayerParts {
         engine,
         ports: ports(mpv, &launch_only),
         store: Arc::new(Progress {
@@ -90,9 +90,8 @@ pub fn start(modules: Modules, places: Places) -> (Player, Events, Arc<SystemMed
             history,
         }),
         extras,
-        media: media.clone(),
-    });
-    (player, told, media)
+        media,
+    })
 }
 
 /// mpv, and the players that can only be started.
@@ -104,18 +103,6 @@ fn ports(mpv: Mpv, launch_only: &Arc<LaunchOnlyParts>) -> Vec<Arc<dyn PlayerPort
     std::iter::once(Arc::new(mpv) as _)
         .chain(launched)
         .collect()
-}
-
-/// Windows shows its media controls for a window, and wants to know which.
-pub fn give_window(media: &SystemMedia, window: &WebviewWindow) {
-    #[cfg(windows)]
-    match window.hwnd() {
-        Ok(handle) => media.set_window(handle.0 as isize),
-        Err(error) => tracing::warn!(%error, "the window has no handle"),
-    }
-    // Elsewhere they are tied to no window.
-    #[cfg(not(windows))]
-    let _ = (media, window);
 }
 
 /// The events of the player (docs/03-architecture.md, Events).
