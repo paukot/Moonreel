@@ -7,6 +7,7 @@ import { LoadError } from '../../components/LoadError';
 import { Button } from '../../components/ui/Button';
 import { TestResult } from '../../features/engine/TestResult';
 import { setupStatusQuery } from '../../features/setup/queries';
+import { useHelperOff } from '../../features/setup/useHelperOff';
 import { passed, setupTestQuery } from './queries';
 import { StepFrame } from './StepFrame';
 
@@ -39,6 +40,7 @@ export function CheckStep({
   const tools = useQuery({ ...setupStatusQuery, enabled: blocked, refetchOnMount: false });
   const helper = tools.data?.tools.find((tool) => tool.id === 'curl_impersonate');
   const helperMissing = blocked && helper !== undefined && helper.place !== 'found';
+  const helperOff = useHelperOff();
   // There once a run has ended without passing, and it stays while the next one runs, so that it
   // does not turn into "Skip" under the pointer.
   const asksAgain = test.isFetched && !ok;
@@ -79,7 +81,7 @@ export function CheckStep({
         {code && OF_THE_TOOLS.has(code) && <Button onClick={() => onTools()}>{t('check.to_tools')}</Button>}
         {helperMissing && (
           <Button onClick={() => onTools('protection')}>
-            {helper.download ? t('check.helper') : t('check.to_tools')}
+            {helper.download && !helperOff ? t('check.helper') : t('check.to_tools')}
           </Button>
         )}
       </div>

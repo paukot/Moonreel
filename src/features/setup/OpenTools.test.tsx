@@ -7,6 +7,7 @@ import { afterEach, expect, it } from 'vitest';
 import { installMocks, type Answers } from '../../api/mocks';
 import { playingFixture } from '../../api/mocks/player';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
+import { commands } from '../../api/commands';
 import { openApp } from '../../test/app';
 
 afterEach(clearMocks);
@@ -103,4 +104,32 @@ it('closes the download dialog on the way to the tools', async () => {
 
   await focused('Download tools');
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+/** Moonreel's copy of the helper is there, and "Use it" is off. */
+async function openWithHelperOff(path: string, more: Answers = {}) {
+  const { setup } = scenario([]);
+  installMocks(more, {}, true, {}, { ...setup, own: { curl_impersonate: '2.4.2' } });
+  await commands.settings_set('engine.use_curl_impersonate', 'off');
+  openApp(path);
+  return userEvent.setup();
+}
+
+it('leads to the switch, and offers no installation, where the helper is switched off', async () => {
+  const user = await openWithHelperOff('/search?q=lantern', failing('engine.cloudflare_blocked'));
+
+  await user.click(await screen.findByRole('button', { name: 'Open Tools' }));
+
+  await focused('Site protection help');
+  const row = screen.getByRole('heading', { level: 3, name: 'Site protection help' }).closest('li') as HTMLElement;
+  expect(within(row).getAllByText('Switched off')).not.toHaveLength(0);
+  expect(within(row).queryByRole('button', { name: /^Install/ })).toBeNull();
+  expect(within(row).getByRole('switch', { name: 'Use it' }).getAttribute('aria-checked')).toBe('false');
+});
+
+it('calls a helper that is switched off so on the Engine page', async () => {
+  await openWithHelperOff('/settings/engine');
+
+  expect(await screen.findByText('Switched off')).toBeTruthy();
+  expect(screen.queryByText('Not installed')).toBeNull();
 });

@@ -71,6 +71,7 @@
       "not_found": "Not found",
       "too_old": "Too old",
       "optional": "Optional",
+      "off": "Switched off",
       "installing": "Installing",
       "failed": "Failed"
     },

@@ -9,6 +9,7 @@ import { Button } from '../../components/ui/Button';
 import { rowOfError, TOOLS_PAGE } from './errorTool';
 import { setupStatusQuery } from './queries';
 import type { RowId } from './tools';
+import { useHelperOff } from './useHelperOff';
 
 interface Props {
   error: Pick<CommandError, 'code' | 'params'>;
@@ -29,13 +30,14 @@ function Way({ code, row, onLeave }: { code: string; row: RowId; onLeave?: () =>
   // Asked for this failure only: whether there is a helper to install.
   const status = useQuery({ ...setupStatusQuery, enabled: row === 'protection', refetchOnMount: false }).data;
   const helper = status?.tools.find((tool) => tool.id === 'curl_impersonate');
+  const helperOff = useHelperOff();
   // There is nowhere to go from the page itself, and no way out of the setup.
   if (pathname === TOOLS_PAGE || pathname === SETUP_PAGE) return null;
   // With the helper there, what is left is to try again later (docs/10).
   if (row === 'protection' && (!helper || helper.place === 'found')) return null;
 
   const label =
-    row === 'protection' && helper?.download
+    row === 'protection' && helper?.download && !helperOff
       ? t('errors:engine.cloudflare_blocked.action')
       : code === 'downloads.tool_missing'
         ? t('errors:downloads.tool_missing.action')

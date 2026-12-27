@@ -4,6 +4,7 @@ import { clearMocks } from '@tauri-apps/api/mocks';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
+import { commands } from '../../api/commands';
 import { installMocks, type Answers } from '../../api/mocks';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
 import { selfTestFixture } from '../../api/mocks/engine';
@@ -391,4 +392,21 @@ it('names the custom command that a play would use', async () => {
   expect(within(playerRow()).getByText('Custom is used.')).toBeTruthy();
   expect(within(playerRow()).queryByText(/found/)).toBeNull();
   expect(button('Continue').hasAttribute('disabled')).toBe(false);
+});
+
+it('says in step 2 that the helper is switched off, and can switch it on', async () => {
+  const { answers, player, pictures, engine, setup } = scenario(['setup-new']);
+  installMocks(answers, player, pictures, engine, { ...setup, own: { curl_impersonate: '2.4.2' } });
+  await commands.settings_set('engine.use_curl_impersonate', 'off');
+  openApp('/');
+  const user = userEvent.setup();
+  await toTools(user);
+  const row = screen.getByRole('heading', { level: 2, name: 'Site protection help' }).closest('li') as HTMLElement;
+  expect(within(row).getAllByText('Switched off')).not.toHaveLength(0);
+  expect(within(row).queryByRole('button', { name: /^Install/ })).toBeNull();
+
+  await user.click(within(row).getByRole('switch', { name: 'Use it' }));
+
+  await within(row).findByText('curl-impersonate 2.4.2 found');
+  expect(within(row).getByRole('switch', { name: 'Use it' })).toBeTruthy();
 });

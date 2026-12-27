@@ -24,10 +24,12 @@ import { useFocusAfter } from '../../components/useHeldFocus';
 import { playerName } from '../player/names';
 import { byteSize } from '../units';
 import { toolsChanged } from './queries';
+import { useHelperOff } from './useHelperOff';
 import {
   canChoose,
   commandWouldHelp,
   isManaged,
+  isSwitchedOff,
   rowStanding,
   TOOL_NAMES,
   TOOL_ROWS,
@@ -125,6 +127,7 @@ const ICONS: Record<RowStanding, ReactNode> = {
   too_old: <TriangleAlert className="size-4 shrink-0 text-warning" />,
   missing: <CircleAlert className="size-4 shrink-0 text-warning" />,
   optional: <CircleDashed className="size-4 shrink-0 text-text-secondary" />,
+  off: <CircleDashed className="size-4 shrink-0 text-text-secondary" />,
 };
 
 function Card({
@@ -143,7 +146,7 @@ function Card({
   more?: (row: RowId, tools: ToolStatus[]) => ReactNode;
 }) {
   const { t, i18n } = useTranslation('setup');
-  const standing = rowStanding(row, tools, hasPlayer);
+  const standing = rowStanding(row, tools, hasPlayer, useHelperOff());
   const customName = useSettings().data?.['players.custom_name'];
   const Heading = variant === 'setup' ? 'h2' : 'h3';
   const heading = useRef<HTMLHeadingElement>(null);
@@ -170,6 +173,7 @@ function Card({
     too_old: () => t('tools.state.too_old'),
     missing: () => t('tools.state.missing'),
     optional: () => t('tools.state.optional'),
+    off: () => t('tools.state.off'),
   }[standing]();
 
   const isSummary = variant === 'setup' && standing === 'ready';
@@ -234,6 +238,9 @@ function Entry({ tool, variant }: { tool: ToolStatus; variant: Variant }) {
 
   const { installing, download, managed, place } = tool;
   const isFound = place === 'found';
+  const helperOff = useHelperOff();
+  // With the helper switched off, what an installation brought would not be used either.
+  const canInstall = download && !isFound && !(helperOff && tool.id === 'curl_impersonate');
   // What an action here was refused for is over once something newer has happened to the tool: an
   // installation that starts or fails, or the tool being found.
   const { reset } = act;
@@ -297,7 +304,7 @@ function Entry({ tool, variant }: { tool: ToolStatus; variant: Variant }) {
           button('cancel', t('common:cancel'), true)
         ) : (
           <>
-            {download && !isFound && button('install', install, true)}
+            {canInstall && button('install', install, true)}
             {canUpdate && button('install', t('setup:tools.update', { version: download.version, size }), true)}
             {canChoose(tool.id) && button('choose', t('setup:tools.choose'))}
             {tool.user_path !== null && button('clear', t('setup:tools.forget'))}
@@ -313,13 +320,16 @@ function Entry({ tool, variant }: { tool: ToolStatus; variant: Variant }) {
 
 function State({ tool }: { tool: ToolStatus }) {
   const { t } = useTranslation('setup');
+  const helperOff = useHelperOff();
   const word = tool.installing
     ? t('tools.state.installing')
     : tool.place === 'found'
       ? t('tools.state.ready')
-      : tool.place === 'too_old'
-        ? t('tools.state.too_old')
-        : t('tools.state.not_found');
+      : isSwitchedOff(tool, helperOff)
+        ? t('tools.state.off')
+        : tool.place === 'too_old'
+          ? t('tools.state.too_old')
+          : t('tools.state.not_found');
   return <span className="text-caption text-text-secondary">{word}</span>;
 }
 

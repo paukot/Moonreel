@@ -2,6 +2,7 @@
 // Step 2: what Moonreel needs, and what there is to do about what is missing.
 import { useMutation } from '@tanstack/react-query';
 import { CircleAlert } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { commands } from '../../api/commands';
 import { toIpcError } from '../../api/ipc';
@@ -13,14 +14,19 @@ import { Waiting } from '../../components/Waiting';
 import { ListNotice } from '../../features/setup/ListNotice';
 import { ToolCards } from '../../features/setup/ToolCards';
 import { missingDownloads, rowStanding, toolsOf } from '../../features/setup/tools';
+import { useHelperOff } from '../../features/setup/useHelperOff';
 import { useTools } from '../../features/setup/useTools';
 import { byteSize } from '../../features/units';
+import { HelperSwitch } from '../settings/HelperSwitch';
 import { StepFrame } from './StepFrame';
 
 export function ToolsStep({ focus, onBack, onNext }: { focus?: string; onBack: () => void; onNext: () => void }) {
   const { t } = useTranslation(['setup', 'common', 'errors']);
   const tools = useTools();
   const { status, hasPlayer } = tools;
+  // The way to the switch for someone who turned it off before there was a setup. It stays once
+  // turned on again, so that it can be turned back.
+  const [hasSwitch] = useState(useHelperOff());
   const known = status !== undefined && hasPlayer !== undefined;
 
   const listed = status?.tools ?? [];
@@ -76,7 +82,13 @@ export function ToolsStep({ focus, onBack, onNext }: { focus?: string; onBack: (
       }
     >
       <ListNotice status={status} busy={tools.isLoadingList} onRetry={tools.loadList} />
-      <ToolCards status={status} hasPlayer={hasPlayer} usesCustom={tools.usesCustom} variant="setup" />
+      <ToolCards
+        status={status}
+        hasPlayer={hasPlayer}
+        usesCustom={tools.usesCustom}
+        variant="setup"
+        more={(row, listed) => hasSwitch && row === 'protection' && listed[0] && <HelperSwitch tool={listed[0]} />}
+      />
       <div className="flex flex-col gap-1 text-text-secondary">
         {missing.length > 0 && <p>{t('tools.downloads_note')}</p>}
         {!canGoOn && <p>{t('needs.required')}</p>}

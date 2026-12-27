@@ -26,6 +26,8 @@ import { TestResult } from '../../features/engine/TestResult';
 import { openUntested } from '../../features/engine/untested';
 import { TOOLS_PAGE } from '../../features/setup/errorTool';
 import { setupStatusQuery } from '../../features/setup/queries';
+import { isSwitchedOff } from '../../features/setup/tools';
+import { useHelperOff } from '../../features/setup/useHelperOff';
 import { timeAgo } from '../../features/time';
 import { SwitchRow } from './rows';
 
@@ -239,10 +241,17 @@ function Protection() {
   const { t } = useTranslation(['engine', 'setup', 'common']);
   const status = useQuery({ ...setupStatusQuery, refetchOnMount: false }).data;
   const helper = status?.tools.find((tool) => tool.id === 'curl_impersonate');
+  const helperOff = useHelperOff();
   if (!helper) return null;
   return (
     <Fact name={t('setup:tools.rows.protection.name')}>
-      <span className="me-3">{t(helper.place === 'found' ? 'status.helper.installed' : 'status.helper.missing')}</span>
+      <span className="me-3">
+        {helper.place === 'found'
+          ? t('status.helper.installed')
+          : isSwitchedOff(helper, helperOff)
+            ? t('setup:tools.state.off')
+            : t('status.helper.missing')}
+      </span>
       <Link to={TOOLS_PAGE} state={{ focus: 'tool-protection' }} className="text-label text-accent underline">
         {t('common:open_tools')}
       </Link>

@@ -39,13 +39,23 @@ export const toolsOf = (tools: readonly ToolStatus[], row: RowId): ToolStatus[] 
   return wanted.flatMap((id) => tools.find((tool) => tool.id === id) ?? []);
 };
 
-export type RowStanding = 'ready' | 'installing' | 'failed' | 'too_old' | 'missing' | 'optional';
+export type RowStanding = 'ready' | 'installing' | 'failed' | 'too_old' | 'missing' | 'optional' | 'off';
 
-/** `hasPlayer`: whether the host has a player it could start, also one that is no tool here. */
-export function rowStanding(row: RowId, tools: readonly ToolStatus[], hasPlayer: boolean): RowStanding {
+/** The helper is there, as Moonreel's copy or a chosen file, and its switch keeps it out of use. */
+export const isSwitchedOff = (tool: ToolStatus, helperOff: boolean) =>
+  helperOff && tool.id === 'curl_impersonate' && tool.place !== 'found' && (tool.managed ?? tool.user_path) !== null;
+
+/** `hasPlayer`: whether an ordinary play would find a player, also one that is no tool here. */
+export function rowStanding(
+  row: RowId,
+  tools: readonly ToolStatus[],
+  hasPlayer: boolean,
+  helperOff = false,
+): RowStanding {
   if (tools.some((tool) => tool.installing)) return 'installing';
   const isReady = row === 'player' ? hasPlayer : tools.every((tool) => tool.place === 'found');
   if (isReady) return 'ready';
+  if (tools.some((tool) => isSwitchedOff(tool, helperOff))) return 'off';
   if (tools.some((tool) => tool.failed)) return 'failed';
   if (row === 'protection') return 'optional';
   return tools.some((tool) => tool.place === 'too_old') ? 'too_old' : 'missing';
