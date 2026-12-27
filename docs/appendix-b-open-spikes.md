@@ -277,6 +277,8 @@ addresses, of which the first answered 403 from the stop on. The changes are in
 |---|---|
 | Stopped at 40 % with SIGTERM or SIGKILL, then the second address | Goes on at segment 60. 75.6 MB fetched instead of 127.7 MB, and the decoded picture is the same as that of an unbroken run |
 | The same stream cut into 100 segments behind the second address | **Exit code 0 and a broken file** of 480 s or 476 s |
+| Stopped after 5 of 10 segments, then a playlist of 3 | **Exit code 0** without a fetch and without a progress line. Only "Total fragments: 3" tells |
+| AES-128, without pycryptodomex | Told where ffmpeg is, yt-dlp hands the stream on and prints no progress. Not told, it says that it decrypts slowly, which is where Moonreel's own ffmpeg takes over, also through an `http://` proxy |
 | `video.mp4.part` without `video.mp4.ytdl` | **Exit code 0**, and the whole stream behind the old bytes |
 | Stopped while yt-dlp changes the container | The next run says "already downloaded" and does not repeat that step |
 | A single file | Goes on with a `Range` request, same result |
@@ -290,8 +292,9 @@ addresses, of which the first answered 403 from the stop on. The changes are in
 
 The driver was then run with both real tools ([15](15-testing.md#downloads)): stopped halfway,
 resumed, and the result decoded without an error. Not tested: the packaged yt-dlp, which is two
-processes (its place is taken by a stand-in in the tests), Windows and macOS, real hosts, encrypted
-and fragmented-MP4 playlists, and whether two servers cut an episode the same way.
+processes (its place is taken by a stand-in in the tests), Windows and macOS, real hosts, other
+encryption than AES-128, fragmented-MP4 playlists, ffmpeg 5 to 8 (their libraries hold the warning
+about a segment that is missing), and whether two servers cut an episode the same way.
 
 ## S7. In-window player on Windows
 
