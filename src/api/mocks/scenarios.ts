@@ -370,7 +370,16 @@ export const scenarios = {
   'no-pictures': { pictures: false },
   'history-missing': {
     answers: {
-      history_import_anicli: () => ({ ...anicliFixture, found: false, shows: 0, added: 0, updated: 0, skipped: [] }),
+      history_import_anicli: () => ({
+        ...anicliFixture,
+        found: false,
+        shows: 0,
+        added: 0,
+        updated: 0,
+        unchanged: 0,
+        episodes: 0,
+        skipped: [],
+      }),
     },
   },
   'history-known': {
