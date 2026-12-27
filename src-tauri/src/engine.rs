@@ -3,6 +3,7 @@
 //! changes to the page. The rules are the crate's.
 
 use std::collections::{BTreeMap, HashMap};
+use std::env::JoinPathsError;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -57,7 +58,7 @@ pub async fn start(
         ..EngineEnv::default()
     };
     // Fails only for a folder that cannot be part of a PATH, and none is added here.
-    let checks = env.build(None).map_err(|error| EngineError::Internal {
+    let checks = check_env(&env).map_err(|error| EngineError::Internal {
         detail: error.to_string(),
     })?;
     let discovery = Arc::new(Discovery::new(
@@ -81,6 +82,18 @@ pub async fn start(
     })
     .await;
     Ok((Arc::new(engine), discovery))
+}
+
+/// What a program is asked its version with: what an engine program gets, and what says where
+/// the user's Flatpak apps are, without which `flatpak` does not find one that was moved.
+fn check_env(env: &EngineEnv) -> Result<Vec<(OsString, OsString)>, JoinPathsError> {
+    let mut checks = env.build(None)?;
+    for name in ["FLATPAK_USER_DIR", "XDG_DATA_HOME"] {
+        if let Some(value) = env.inherited.get(name) {
+            checks.push((name.into(), value.clone()));
+        }
+    }
+    Ok(checks)
 }
 
 /// The programs the user has chosen by hand.

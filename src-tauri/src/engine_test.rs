@@ -2,10 +2,12 @@
 //! The engine as the host puts it together. The packs are made up: a script of
 //! `engine/fixtures/` beside the real bridge.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use moonreel_common::paths::AppPaths;
+use moonreel_engine::env::EngineEnv;
 use moonreel_storage::settings::SettingsDefaults;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -13,7 +15,7 @@ use tauri::async_runtime::block_on;
 use tempfile::TempDir;
 use tokio::sync::watch;
 
-use super::{Places, forward, health_banner};
+use super::{Places, check_env, forward, health_banner};
 use crate::commands::app::bootstrap;
 use crate::commands::engine::search;
 use crate::logging::Logging;
@@ -515,4 +517,21 @@ mod e2e {
         host.play(opened);
         assert!(host.source_of(chosen).unwrap().manual);
     }
+}
+
+#[test]
+fn a_version_check_is_told_where_the_users_flatpak_apps_are() {
+    let env = EngineEnv {
+        inherited: BTreeMap::from([
+            ("XDG_DATA_HOME".into(), "/elsewhere".into()),
+            ("OF_THE_USER".into(), "x".into()),
+        ]),
+        ..EngineEnv::default()
+    };
+
+    let checks = check_env(&env).unwrap();
+
+    assert!(checks.contains(&("XDG_DATA_HOME".into(), "/elsewhere".into())));
+    let passed = |wanted: &str| checks.iter().any(|(name, _)| name == wanted);
+    assert!(!passed("FLATPAK_USER_DIR") && !passed("OF_THE_USER"));
 }
