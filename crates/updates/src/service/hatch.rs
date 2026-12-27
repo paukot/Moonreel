@@ -7,8 +7,8 @@ use moonreel_common::pack::{PackInfo, PackOrigin};
 use sha2::{Digest, Sha256};
 
 use super::{
-    Asked, CancellationToken, Duration, EntryState, PackRow, Run, Tested, Updates, UpdatesError,
-    UserAct, Verdict, fetch_bounded, lock, or_default, row, unix_now,
+    Asked, CancellationToken, Duration, EntryState, PackRow, Run, StoredPack, Tested, Updates,
+    UpdatesError, UserAct, Verdict, fetch_bounded, lock, or_default, row, unix_now,
 };
 use crate::manifest::UNTESTED;
 use crate::script::{is_below, version_of};
@@ -153,16 +153,21 @@ impl Updates {
     /// A pack with this very script, so that there is nothing to take unchecked.
     async fn known(&self, sha256: &str) -> Result<Option<Fetched>, UpdatesError> {
         let rows = self.database.packs().await?;
-        let mut same = rows.iter().filter(|row| row.pack.ani_cli_sha256 == sha256);
+        let active = self.active();
+        let is_active = |row: &StoredPack| active.as_ref() == Some(&row.pack.id);
         let is_checked = |origin: &str| origin != PackOrigin::Untested.name();
-        let checked = same.clone().find(|row| is_checked(&row.pack.origin));
-        if let Some(row) = checked.or_else(|| same.next()) {
+        // Packs that differ only in their bridge have the same script.
+        let same = rows
+            .iter()
+            .filter(|row| row.pack.ani_cli_sha256 == sha256)
+            .max_by_key(|row| (is_active(row), is_checked(&row.pack.origin)));
+        if let Some(row) = same {
             return Ok(Some(Fetched::Installed {
                 pack: row.pack.id.clone(),
                 version: row.pack.ani_cli_version.clone(),
                 sha256: sha256.into(),
                 is_checked: is_checked(&row.pack.origin),
-                active: self.active().as_ref() == Some(&row.pack.id),
+                active: is_active(row),
             }));
         }
         let world = self.world(&Asked::Click, Run::default()).await;

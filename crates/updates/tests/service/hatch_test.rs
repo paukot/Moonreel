@@ -200,6 +200,34 @@ async fn a_script_that_is_known_is_not_offered_unchecked() {
 }
 
 #[tokio::test]
+async fn of_two_packs_with_the_script_the_one_in_use_is_named() {
+    let world = World::new().await;
+    let script = script("2.0.0");
+    let entry = |id: &str, released_at: &str| {
+        let mut entry = pack(id, &world.server.uri(), &script, None);
+        entry["released_at"] = json!(released_at);
+        world.publish(&format!("/{id}/ani-cli"), script.clone());
+        entry
+    };
+    let (old, new) = (
+        entry(NEW, "2026-12-01T00:00:00Z"),
+        entry(NEWER, "2026-12-02T00:00:00Z"),
+    );
+    world.publish(PLACE, script.clone());
+    world.publish_list(1, std::slice::from_ref(&old));
+    world.updates.check(Asked::Click).await.unwrap();
+    world.publish_list(2, &[old, new]);
+    world.updates.check(Asked::Click).await.unwrap();
+
+    for id in [NEWER, NEW] {
+        world.updates.use_pack(Some(id)).await.unwrap();
+        let found = world.updates.fetch_untested().await.unwrap();
+        let named = matches!(&found, Fetched::Installed { pack, active: true, .. } if pack == id);
+        assert!(named, "{found:?}");
+    }
+}
+
+#[tokio::test]
 async fn a_withdrawn_script_is_never_taken_and_is_left_when_it_is_in_use() {
     let mut world = World::new().await;
     let script = world.found("4.99.0").await;
