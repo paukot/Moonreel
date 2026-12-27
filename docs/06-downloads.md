@@ -482,7 +482,7 @@ default on), using the same OS mechanisms as the player.
 
 | Code | Cause | Retried automatically |
 |---|---|---|
-| `downloads.tool_missing` (param `tool`) | ffmpeg not found, or neither tool found | no |
+| `downloads.tool_missing` (param `tool`, and from `downloads_estimate` the command that installs it, where known: `command`, `family`) | ffmpeg not found, or neither tool found | no |
 | `downloads.disk_full` (params `free`, `needed`, in bytes, where known) | Below the free-space floor, or a write failed with "no space" | no; queue pauses |
 | `downloads.file_exists` (param `path`) | Target path occupied by an unknown file | no |
 | `downloads.duplicate` | Already queued or downloaded | no |

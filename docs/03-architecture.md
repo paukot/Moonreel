@@ -405,7 +405,7 @@ types.
 | `moonreel://player/next-offer` | `{ episode, seconds }` | Auto-next countdown starts |
 | `moonreel://downloads/changed` | `{ id, patch }` | Job state or progress (throttled to 2 per second per job; the last state always comes). `patch` holds everything of a job that can change |
 | `moonreel://downloads/queue` | `QueueSummary` | Counts, order or the pause of the queue change, and why it paused itself. An ID in `order` that the page does not know is a new job |
-| `moonreel://library/changed` | `{ anilist_id }`, null when many shows changed at once | Entry or progress changed (local, imported or from a tracker) |
+| `moonreel://library/changed` | `{ anilist_id }`, null when many shows changed at once | Entry or progress changed (local, imported or from a tracker), or a downloaded file was added or deleted, is gone, is back or has another size |
 | `moonreel://app/connection` | `{ service, online }`, with `service` `source` or `anilist` | A request to that service got there, or did not. An answer from a cache says nothing |
 | `moonreel://trackers/status` | `{ tracker, state, pending, last_error? }` | Sync starts, ends, fails |
 | `moonreel://trackers/conflict` | `Conflict` | A conflict needs the user |
