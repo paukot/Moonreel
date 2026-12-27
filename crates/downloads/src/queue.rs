@@ -1526,7 +1526,9 @@ impl Queue {
         match self.parts.store.files().await {
             Ok(files) => {
                 for file in &files {
-                    if is_whole(file).await {
+                    // What a job has just placed there itself, it only has to index.
+                    let is_own = self.jobs.iter().any(|job| has_placed(&job.row, file));
+                    if !is_own && is_whole(file).await {
                         known.insert(key_of(file));
                     }
                 }
@@ -1576,6 +1578,13 @@ fn key_of(known: &DownloadFile) -> Key {
 fn is_of(known: &DownloadFile, row: &DownloadRow) -> bool {
     let file = &known.file;
     (file.anilist_id, &file.episode, file.mode) == (row.anilist_id, &row.episode, row.mode)
+}
+
+/// Whether the file of a row in the index is the one that this very job was about to place.
+fn has_placed(row: &DownloadRow, known: &DownloadFile) -> bool {
+    row.placing.is_some()
+        && is_of(known, row)
+        && naming::key(&row.target_path) == naming::key(&known.file.path)
 }
 
 /// Whether the episode need not be downloaded. One that the user kept too short may be.

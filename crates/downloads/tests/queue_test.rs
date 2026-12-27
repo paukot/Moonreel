@@ -1510,6 +1510,44 @@ async fn what_a_killed_finish_has_left_goes_with_a_cancelled_job() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_job_is_not_doubled_by_the_video_it_has_just_placed() {
+    // The row is of an earlier file of the episode, which the user has deleted.
+    for missing in [true, false] {
+        let mut stage = Stage::with_episodes(1).await;
+        let ending = stage.finishing().await;
+        let video = ending.target();
+        stage.know("1", &video);
+        stage.store.files.lock().unwrap()[0].missing = missing;
+        let placing = ending.put().await;
+
+        let mut next = Stage::on(stage.store.clone(), stage.folder.clone());
+        // Another job for the episode is still one too many.
+        let twin = DownloadRow {
+            anilist_id: AnilistId(8),
+            episode: EpisodeNumber("1".into()),
+            ..stored_row(2, JobState::Paused)
+        };
+        next.store.rows.lock().unwrap().push(twin);
+        assert_eq!(next.list().await.jobs.len(), 2);
+        let again = next.next_finish().await;
+        assert_eq!(again.order.row.placing, Some(placing.clone()));
+        for row in next.store.rows.lock().unwrap().iter_mut() {
+            row.anilist_id = AnilistId(7);
+        }
+        next.downloads.moved(&[AnilistId(7)], None);
+        next.settle().await;
+        assert!(video.exists());
+        assert!(!again.stop.is_cancelled());
+        let jobs = next.list().await.jobs;
+        assert_eq!(jobs.iter().map(|job| job.id).collect::<Vec<_>>(), [1]);
+
+        again.end(Outcome::Placed(placing));
+        next.settle().await;
+        assert_eq!(next.state(1).await, JobState::Completed);
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_taken_name_is_found_before_anything_is_downloaded() {
     let mut stage = Stage::with(Vec::new());
     let target = stage.put_file("Show 7/Show 7 Episode 1.mp4");

@@ -92,7 +92,8 @@ pub struct DownloadJob {
   there, exists for the same show, episode and mode. A file that is gone does not count, nor does one
   that was kept although it is too short ([Finish](#6-finish)): that one stays until the new
   one takes its place. Enqueuing a duplicate is refused per item with
-  `downloads.duplicate`; a batch reports how many were skipped.
+  `downloads.duplicate`; a batch reports how many were skipped. A file that a job has just placed
+  itself, and that is not indexed yet, never counts against that job.
 - A job always has an AniList ID. The page asks `catalog_identify` first for a show without
   one ([08](08-metadata-and-trackers.md)).
 - When a wrong match is corrected, the jobs of the show move with it and get the new title. If
