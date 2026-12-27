@@ -94,18 +94,24 @@ async function serve(folder, clip) {
 
 /** Stops the process as soon as the file is there, and answers once every thread stands still. */
 async function stopAt(file, process_) {
-  await new Promise((resolve, reject) => {
-    const watcher = fs.watch(path.dirname(file), (_, name) => {
-      if (name !== path.basename(file)) return;
-      process.kill(process_, 'SIGSTOP');
-      watcher.close();
-      resolve();
-    });
-    watcher.once('error', reject);
+  let isStopped = false;
+  const watcher = fs.watch(path.dirname(file), (_, name) => {
+    if (isStopped || name !== path.basename(file)) return;
+    process.kill(process_, 'SIGSTOP');
+    isStopped = true;
   });
   const threads = `/proc/${process_}/task`;
   const stands = (id) => /^State:\s+T/m.test(fs.readFileSync(`${threads}/${id}/status`, 'utf8'));
-  await until('the stop of the app', () => fs.readdirSync(threads).every(stands));
+  try {
+    await until(path.basename(file), () => isStopped);
+    await until('the stop of the app', () => fs.readdirSync(threads).every(stands));
+  } catch (error) {
+    // It could not be ended otherwise.
+    if (isStopped) process.kill(process_, 'SIGCONT');
+    throw error;
+  } finally {
+    watcher.close();
+  }
 }
 
 async function trial([oldProgram, newProgram, folder]) {
