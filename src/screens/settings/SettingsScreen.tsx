@@ -8,6 +8,8 @@ import { useSettings } from '../../app/queries';
 import { LoadError } from '../../components/LoadError';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { cn } from '../../components/ui/cn';
+import { useFocusAfter } from '../../components/useHeldFocus';
+import { useHeldError } from '../../components/useHeldError';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { AboutPage } from './AboutPage';
 import { AdvancedPage } from './AdvancedPage';
@@ -66,6 +68,9 @@ export function SettingsScreen() {
   const { page } = useParams();
   const settings = useSettings();
   const [resets, setResets] = useState(0);
+  const error = useHeldError(settings);
+  // The box with Retry goes once the settings are read, and the page's title has the focus then.
+  const holding = useFocusAfter(() => document.getElementById('settings-page'));
   const open = PAGES.find((one) => one.page === page);
   // Also the address without a page, and that of a page that does not exist.
   if (!open) return <Navigate to={`/settings/${PAGES[0].page}`} replace />;
@@ -117,8 +122,10 @@ export function SettingsScreen() {
           </div>
           {settings.data ? (
             <open.Content key={resets} />
-          ) : settings.isError ? (
-            <LoadError error={settings.error} busy={settings.isFetching} onAction={() => void settings.refetch()} />
+          ) : error ? (
+            <div {...holding}>
+              <LoadError error={error} busy={settings.isFetching} onAction={() => void settings.refetch()} />
+            </div>
           ) : (
             <Skeleton className="h-64 w-full rounded-lg" />
           )}

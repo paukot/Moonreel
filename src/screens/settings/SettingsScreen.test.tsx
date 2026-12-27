@@ -5,7 +5,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../../api/mocks';
 import { anicliFixture } from '../../api/mocks/library';
+import { backendsFixture } from '../../api/mocks/player';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
+import { settingsFixture } from '../../api/mocks/settings';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 import { pressAndFail, unreadable } from '../../test/retry';
@@ -321,4 +323,21 @@ it.each([
   // A toast that is announced is in the page twice.
   await screen.findAllByText(title);
   await screen.findAllByText(message);
+});
+
+it.each([
+  ['the settings', '/settings/general', 'settings_get_all', () => settingsFixture],
+  ['the players', '/settings/players', 'player_list_backends', () => backendsFixture],
+])('puts the focus on the title of the page once Retry has read %s', async (_, path, command, value) => {
+  const read = unreadable();
+  open(undefined, { [command]: read.answer }, path);
+  const user = userEvent.setup();
+
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  await pressAndFail(user, read);
+  read.recover(value);
+  await user.click(retry);
+
+  await waitFor(() => expect(retry.isConnected).toBe(false));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2 })));
 });

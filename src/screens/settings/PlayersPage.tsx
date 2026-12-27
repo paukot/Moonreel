@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useTranslation } from 'react-i18next';
 import { useBackends } from '../../app/queries';
+import { useFocusAfter } from '../../components/useHeldFocus';
+import { useHeldError } from '../../components/useHeldError';
 import { LoadError } from '../../components/LoadError';
 import { SettingGroup } from '../../components/SettingGroup';
 import { Skeleton } from '../../components/ui/Skeleton';
@@ -15,6 +17,9 @@ function Found() {
   const { t } = useTranslation('settings');
   const backends = useBackends();
   const custom = usePageSettings()['players.custom_name'];
+  const error = useHeldError(backends);
+  // The box with Retry goes once the players are there, and the page's title has the focus then.
+  const holding = useFocusAfter(() => document.getElementById('settings-page'));
   if (backends.data) {
     return (
       <SettingGroup title={t('players.found')}>
@@ -31,12 +36,12 @@ function Found() {
     );
   }
   return (
-    <section aria-labelledby="players-found" className="flex flex-col gap-2">
+    <section aria-labelledby="players-found" className="flex flex-col gap-2" {...holding}>
       <h3 id="players-found" className="text-heading">
         {t('players.found')}
       </h3>
-      {backends.isError ? (
-        <LoadError error={backends.error} busy={backends.isFetching} onAction={() => void backends.refetch()} />
+      {error ? (
+        <LoadError error={error} busy={backends.isFetching} onAction={() => void backends.refetch()} />
       ) : (
         // As tall as the four that are listed, so that the settings below stay where they are.
         <Skeleton className="h-36 w-full rounded-lg" />
