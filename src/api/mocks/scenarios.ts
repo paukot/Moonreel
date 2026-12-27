@@ -59,7 +59,7 @@ interface Scenario {
 }
 
 /** What the start says about data that cannot be used. */
-export type StorageScene = Pick<Bootstrap, 'storage_error' | 'backup_date'>;
+export type StorageScene = Partial<Pick<Bootstrap, 'storage_error' | 'backup_date' | 'app_update'>>;
 
 /** The machine has what the engine needs and nothing else. */
 const { sh, sed, grep, curl } = systemCopiesFixture;
@@ -746,6 +746,8 @@ export const scenarios = {
       app_start_fresh: fails(error('storage.io', undefined, true)),
     },
   },
+  /** The app stays, and nothing looks for a newer version of it. */
+  'database-unreadable': { storage: { storage_error: error('storage.io'), app_update: null } },
   'database-damaged': { storage: { storage_error: error('storage.corrupt'), backup_date: 1_790_000_000 } },
   'database-damaged-no-backup': { storage: { storage_error: error('storage.corrupt') } },
   'database-not-updated': {

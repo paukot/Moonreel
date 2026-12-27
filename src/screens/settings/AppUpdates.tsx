@@ -25,7 +25,7 @@ import { useUpdateText } from '../../features/updates/useUpdateText';
 import { SelectRow, SwitchRow } from './rows';
 
 interface AppUpdatesProps {
-  /** Null where nothing is known, and then nothing is looked for either. */
+  /** Null without the data, and then nothing is looked for. */
   update: AppUpdate | null;
   kind: InstallKind;
   repository: string;
@@ -36,7 +36,9 @@ export function AppUpdates({ update, kind, repository }: AppUpdatesProps) {
   if (!update || update.state.kind === 'off') {
     return (
       <>
-        <p className="max-w-prose text-text-secondary">{t('about.updates.off')}</p>
+        <p className="max-w-prose text-text-secondary">
+          {t(update ? 'about.updates.off' : 'about.updates.unreadable')}
+        </p>
         <div className="flex">
           <PageButton address={`${repository}/releases`}>{t('about.updates.releases')}</PageButton>
         </div>

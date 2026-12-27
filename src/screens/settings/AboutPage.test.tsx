@@ -13,8 +13,9 @@ import { expectAccessible } from '../../test/axe';
 
 afterEach(clearMocks);
 
-async function open(answers: Answers = {}, update: ScenarioName[] = []) {
-  installMocks(answers, undefined, undefined, undefined, undefined, undefined, scenario(update).update);
+async function open(answers: Answers = {}, names: ScenarioName[] = []) {
+  const { storage, update } = scenario(names);
+  installMocks(answers, undefined, undefined, undefined, undefined, storage, update);
   openApp('/settings/about');
   await screen.findByRole('heading', { level: 2, name: 'Moonreel' });
   return userEvent.setup();
@@ -139,10 +140,13 @@ it('writes which versions to look for', async () => {
   );
 });
 
-it('has nothing to set in a build that looks for no new version', async () => {
+it.each<[ScenarioName, string]>([
+  ['update-off', 'This build does not check for new versions of Moonreel.'],
+  ['database-unreadable', 'Moonreel cannot look for new versions while its data cannot be read.'],
+])('has nothing to set and leads to the releases at %s', async (name, text) => {
   const external = vi.fn(() => null);
-  const user = await open({ app_open_external: external }, ['update-off']);
-  updates().getByText('This build does not check for new versions of Moonreel.');
+  const user = await open({ app_open_external: external }, [name]);
+  updates().getByText(text);
   expect(updates().queryByRole('switch')).toBeNull();
   expect(updates().queryByRole('button', { name: 'Check now' })).toBeNull();
 

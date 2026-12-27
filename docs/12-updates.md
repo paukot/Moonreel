@@ -65,7 +65,7 @@ looks for no new version: it asks nobody, shows no banner, and About says so. Wi
    nothing. "Check now" in Settings → About always works. About says "Moonreel is up to date" only
    after an answer of this channel in this run, and otherwise only when it last asked. Nobody is
    asked before the notice of the first run is accepted. It also works with data that can only be
-   read, such as that of a newer Moonreel.
+   read, such as that of a newer Moonreel. Without any data nobody is asked, and About says that.
 2. A newer version raises the banner "Moonreel 1.2.0 is available" with
    [Install and restart] and "What's new in 1.2.0". The latter opens a dialog with the
    release notes and the buttons [Later], [Skip this version] and [Install and restart]; it is

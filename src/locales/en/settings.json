@@ -487,6 +487,7 @@
         "beta": "Also test versions"
       },
       "off": "This build does not check for new versions of Moonreel.",
+      "unreadable": "Moonreel cannot look for new versions while its data cannot be read.",
       "releases": "Open releases"
     },
     "third_party": {
