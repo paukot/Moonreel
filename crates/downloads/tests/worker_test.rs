@@ -25,8 +25,8 @@ use moonreel_downloads::{
     DownloadsParts, News, Order, Outcome, Runner, ShowNames, StoredJobs, Tell, Worker, WorkerParts,
 };
 use moonreel_engine::{Engine, EngineError, EngineHealth, EngineStatus, Resolved, SearchOpts};
-use moonreel_storage::Database;
 use moonreel_storage::settings::{SettingsDefaults, SettingsStore, SubtitleHandling};
+use moonreel_storage::{Database, NewDownload};
 use moonreel_tools::discovery::{self, Discovery};
 use moonreel_tools::process::Processes;
 use serde_json::json;
@@ -44,6 +44,10 @@ const SECRET: &str = "secret-token";
 struct FakeEngine {
     scenarios: Mutex<HashMap<String, VecDeque<StreamLink>>>,
     resolves: AtomicUsize,
+    /// What the next resolves reveal about the show. None once they are used up.
+    named: Mutex<VecDeque<AnilistId>>,
+    /// The shows whose address was asked for.
+    asked: Mutex<Vec<WantedShow>>,
 }
 
 fn link(scenario: &str) -> StreamLink {
@@ -68,7 +72,8 @@ fn with_audio(scenario: &str) -> StreamLink {
 
 #[async_trait]
 impl Engine for FakeEngine {
-    async fn source_ref(&self, _: WantedShow, _: Mode) -> Result<SourceRef, EngineError> {
+    async fn source_ref(&self, show: WantedShow, _: Mode) -> Result<SourceRef, EngineError> {
+        self.asked.lock().unwrap().push(show);
         Ok(SourceRef {
             provider: "made-up".into(),
             kind: SourceRefKind::Bridge {
@@ -115,7 +120,7 @@ impl Engine for FakeEngine {
         };
         Ok(Resolved {
             links: vec![found],
-            anilist_id: None,
+            anilist_id: self.named.lock().unwrap().pop_front(),
             title: None,
         })
     }
@@ -200,6 +205,10 @@ impl Stage {
             processes: Processes::default(),
             settings: self.settings.clone(),
             env,
+            jobs: Arc::new(StoredJobs {
+                database: self.database.clone(),
+                settings: self.settings.clone(),
+            }),
         })
     }
 
@@ -347,6 +356,58 @@ async fn a_stopped_download_goes_on_where_it_was() {
     });
     assert_eq!(first, Some(5));
     assert_eq!(stage.engine.resolves.load(Ordering::Relaxed), 2);
+}
+
+/// The first job there is, for episode 1 of `show`.
+async fn store_job(stage: &Stage, show: u32) {
+    let job = NewDownload {
+        anilist_id: AnilistId(show),
+        title: "Show".into(),
+        episode: EpisodeNumber("1".into()),
+        mode: Mode::Sub,
+        quality: QualityPref::Best,
+        subtitles: SubtitleHandling::Embed,
+        temp_dir: String::new(),
+    };
+    let rows = stage.database.add_downloads(&[job], 5).await.unwrap();
+    assert_eq!(rows[0].id, stage.order("1").id);
+}
+
+#[tokio::test]
+async fn links_of_another_show_are_dropped_and_looked_for_once_more() {
+    let (own, other) = (AnilistId(7), AnilistId(8));
+    // What the job is stored for, what the resolves reveal, and which shows are asked for.
+    let cases = [
+        // The job stayed with its show, as the wrong address did not.
+        (7, vec![other, own], vec![own, own], true),
+        // It went along with the address.
+        (8, vec![other], vec![own], true),
+        // It had gone along before, and what was asked for is the other show now.
+        (8, vec![own, other], vec![own, other], true),
+        (7, vec![other, other], vec![own, own], false),
+    ];
+    for (stored, named, asked, is_found) in cases {
+        let stage = Stage::new(&["yt-dlp", "ffmpeg"]).await;
+        store_job(&stage, stored).await;
+        stage.finds("1", [link("forbidden"), link("ok")]);
+        if named.len() == 1 {
+            stage.finds("1", [link("ok")]);
+        }
+        stage.engine.named.lock().unwrap().extend(named);
+
+        let (outcome, news) = stage.run(&stage.worker().await).await;
+
+        let wanted: Vec<_> = asked.into_iter().map(WantedShow::Anilist).collect();
+        assert_eq!(*stage.engine.asked.lock().unwrap(), wanted);
+        if is_found {
+            assert!(matches!(outcome, Outcome::Downloaded { .. }), "{outcome:?}");
+            assert_eq!(stage.video(), whole(10));
+        } else {
+            assert_eq!(code(&outcome), "engine.result_shifted");
+            assert_eq!(news, []);
+            assert!(stage.calls().is_empty());
+        }
+    }
 }
 
 #[tokio::test]
@@ -560,9 +621,14 @@ async fn a_tool_that_gets_nowhere_is_ended() {
     let stage = Stage::new(&["yt-dlp", "ffmpeg"]).await;
     stage.finds("1", [link("silent")]);
     let worker = stage.worker().await;
-    // The two minutes then pass as soon as nothing else happens.
-    tokio::time::pause();
-    let (outcome, _) = stage.run(&worker).await;
+    let ((outcome, _), ()) = tokio::join!(stage.run(&worker), async {
+        while stage.starts_of_ytdlp() == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        // The two minutes then pass as soon as nothing else happens. Not sooner, since the
+        // database would run into its own time limit.
+        tokio::time::pause();
+    });
     assert_eq!(code(&outcome), "downloads.stalled");
     stage.assert_nothing_runs();
 }

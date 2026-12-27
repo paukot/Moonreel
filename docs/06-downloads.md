@@ -113,6 +113,12 @@ pub struct DownloadJob {
 [04](04-engine-ani-cli.md#choosing-a-link). Record `quality_actual`. Links are never
 stored; every start and every resume resolves again.
 
+A resolve can reveal that the address was another show's ([08](08-metadata-and-trackers.md)). The
+job then goes along to that show, or stays with its own when it was meant for it. In the second
+case the links are the other show's: they are dropped, and the episode is resolved once more for
+the show the job is of now. If those are of another show too, the job fails with
+`engine.result_shifted`.
+
 If the engine says `engine.no_sources` for dub, the job fails with that code; Moonreel
 does not silently download the sub version.
 

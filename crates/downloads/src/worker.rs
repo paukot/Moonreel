@@ -27,6 +27,7 @@ use crate::drivers::{Cause, Seen, Watched, ffmpeg, watch, ytdlp};
 use crate::job::Tool;
 use crate::parts::{Cut, Origin, Parts, VIDEO, folder_of};
 use crate::progress::{FfmpegBlocks, Meter, Progress, Reading, fragments_named, parse_ytdlp};
+use crate::store::JobStore;
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 const PROBE_OUTPUT: usize = 256 * 1024;
@@ -90,6 +91,8 @@ pub struct WorkerParts {
     pub processes: Processes,
     pub settings: Arc<SettingsStore>,
     pub env: ToolEnv,
+    /// Only read, to see which show a job is of.
+    pub jobs: Arc<dyn JobStore>,
 }
 
 pub struct Worker {
@@ -266,18 +269,39 @@ impl Worker {
     }
 
     /// Asks the engine, every time: an address is good for a while only.
+    ///
+    /// A resolve can reveal that the address was another show's. When the job was meant for its
+    /// show all the same, it stays with it, and the links are those of the other one. The wrong
+    /// address is gone then, so asking again leads elsewhere.
     async fn link(&self, order: &Order) -> Result<StreamLink, DownloadError> {
         let engine = &self.parts.engine;
-        let show = WantedShow::Anilist(order.anilist_id);
         let failed = DownloadError::Engine;
-        let address = engine.source_ref(show, order.mode).await.map_err(failed)?;
-        let resolved = engine
-            .resolve(Some(order.anilist_id), &address, &order.episode, order.mode)
-            .await
-            .map_err(failed)?;
-        link_choice::choose(&resolved.links, order.quality)
-            .map(|choice| choice.link.clone())
-            .ok_or(DownloadError::Engine(EngineError::NoValidSources))
+        let mut show = order.anilist_id;
+        for _ in 0..2 {
+            let wanted = WantedShow::Anilist(show);
+            let address = engine.source_ref(wanted, order.mode).await;
+            let address = address.map_err(failed)?;
+            let resolved = engine
+                .resolve(Some(show), &address, &order.episode, order.mode)
+                .await
+                .map_err(failed)?;
+            show = self.show_of(order).await?;
+            if resolved.anilist_id.is_none_or(|found| found == show) {
+                return link_choice::choose(&resolved.links, order.quality)
+                    .map(|choice| choice.link.clone())
+                    .ok_or(DownloadError::Engine(EngineError::NoValidSources));
+            }
+            tracing::info!(job = order.id, "the links are of another show");
+        }
+        Err(DownloadError::Engine(EngineError::ResultShifted))
+    }
+
+    /// The show of the job as it is stored now: a correction may have given it another one.
+    async fn show_of(&self, order: &Order) -> Result<AnilistId, DownloadError> {
+        let rows = self.parts.jobs.read().await?;
+        let row = rows.iter().find(|row| row.id == order.id);
+        // One that was cancelled meanwhile has no row.
+        Ok(row.map_or(order.anilist_id, |row| row.anilist_id))
     }
 
     async fn with_ytdlp(

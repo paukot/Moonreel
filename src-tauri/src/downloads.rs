@@ -47,11 +47,16 @@ pub fn start(modules: Modules, places: Places) -> (Downloads, Events) {
         settings,
         names,
     } = modules;
+    let store = Arc::new(StoredJobs {
+        database,
+        settings: settings.clone(),
+    });
     let runner = Arc::new(Worker::new(WorkerParts {
         engine,
         discovery,
         processes,
-        settings: settings.clone(),
+        settings,
+        jobs: store.clone(),
         env: ToolEnv {
             inherited: inherited(),
             home: places.home,
@@ -60,7 +65,7 @@ pub fn start(modules: Modules, places: Places) -> (Downloads, Events) {
     }));
     let (events, told) = mpsc::unbounded_channel();
     let downloads = Downloads::new(DownloadsParts {
-        store: Arc::new(StoredJobs { database, settings }),
+        store,
         runner,
         names,
         events,
