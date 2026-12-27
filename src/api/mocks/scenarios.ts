@@ -418,6 +418,13 @@ export const scenarios = {
   long: { answers: { engine_episodes: () => Array.from({ length: 1100 }, (_, at) => String(at + 1)) } },
   'dub-missing': { player: { noDub: true } },
   countdown: { player: { nearEnd: true } },
+  // Only the dub of the first episode is here, and the source cannot be reached.
+  'offline-sub': {
+    answers: downloadsMock([], { files: [downloadedFileFixture(1, { mode: 'dub' })] }),
+    player: { fails: error('engine.network', undefined, true) },
+  },
+  'file-missing': { player: { fails: error('player.file_missing') } },
+  'file-broken': { player: { fails: error('player.file_failed') } },
   'stream-error': { player: { fails: error('player.stream_failed', undefined, true) } },
   'no-player': {
     answers: {

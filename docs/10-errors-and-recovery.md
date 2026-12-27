@@ -90,7 +90,7 @@ the app itself stopped, such as a search replaced by a newer one.
 | `player.load_failed` | | The stream could not be loaded. | Retry; [Play with…] |
 | `player.stream_failed` | | The stream stopped. Your position is saved. | Retry; [Play with…] |
 | `player.file_missing` | | The downloaded file is gone. | [Stream instead]; marks the file missing |
-| `player.file_failed` | | The downloaded file could not be played to its end. It may be damaged. | [Play with…] |
+| `player.file_failed` | | The downloaded file could not be played to its end. It may be damaged. | [Play with…], [Show downloads] |
 | `player.ipc_lost` | | Lost the connection to the player. Controls are unavailable for this episode. | None; session continues as launch-only |
 
 ### downloads

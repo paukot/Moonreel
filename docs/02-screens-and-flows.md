@@ -280,6 +280,9 @@ Finish sets `setup.completed` and goes to Home.
   found)" for that show until the list is refreshed. When the pack's `mode_scope` is
   `all`, the switch reloads the list, and an empty dub list says "No dub available from
   the current source."
+- Where the source cannot give an episode and the other version of it is downloaded, the error
+  offers [Play downloaded sub] or [Play downloaded dub]. Nothing switches on its own, neither for
+  Next nor for auto-next or a range.
 - `⟳` refreshes the list from the source (it is otherwise cached for 30 minutes).
 
 **States**

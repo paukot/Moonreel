@@ -21,7 +21,11 @@
     "range": "Episode {{episode}} · range {{from}}–{{to}}",
     "mark_watched": "Mark Episode {{episode}} as watched?",
     "yes": "Yes",
-    "no": "No"
+    "no": "No",
+    "play_downloaded_sub": "Play downloaded sub",
+    "play_downloaded_dub": "Play downloaded dub",
+    "stream": "Stream instead",
+    "show_downloads": "Show downloads"
   },
   "more": {
     "label": "More controls",

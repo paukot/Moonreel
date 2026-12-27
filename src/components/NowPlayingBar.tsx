@@ -68,8 +68,12 @@ export interface NowPlayingBarProps {
   onEpisodes: () => void;
   /** Left out where trying again cannot help. */
   onRetry?: () => void;
-  /** The other version, where this one is not there. */
-  onOtherMode?: { mode: Mode; play: () => void };
+  /** The other version, where this one cannot be had. */
+  onOtherMode?: { mode: Mode; downloaded: boolean; play: () => void };
+  /** Where the downloaded file is gone. */
+  onStream?: () => void;
+  /** Where the downloaded file does not play. */
+  onShowDownloads?: () => void;
   onSearchAgain?: () => void;
 }
 
@@ -380,9 +384,14 @@ function More({ snapshot, onCommand, onEpisodes }: NowPlayingBarProps) {
   );
 }
 
+const OTHER_VERSION = {
+  streamed: { sub: 'bar.play_sub', dub: 'bar.play_dub' },
+  downloaded: { sub: 'bar.play_downloaded_sub', dub: 'bar.play_downloaded_dub' },
+} as const;
+
 function Failed(props: NowPlayingBarProps) {
   const { t } = useTranslation(['player', 'common', 'errors', 'a11y']);
-  const { snapshot, playWith, onRetry, onOtherMode, onSearchAgain, onCommand } = props;
+  const { snapshot, playWith, onRetry, onOtherMode, onStream, onShowDownloads, onSearchAgain, onCommand } = props;
   if (!snapshot.error) return null;
   const { body, code } = errorText(snapshot.error);
   const { command, family, reason } = snapshot.error.params ?? {};
@@ -412,8 +421,12 @@ function Failed(props: NowPlayingBarProps) {
       </div>
       <div className="ms-auto flex flex-wrap items-center gap-3">
         {onOtherMode && (
-          <Button onClick={onOtherMode.play}>{t(onOtherMode.mode === 'sub' ? 'bar.play_sub' : 'bar.play_dub')}</Button>
+          <Button onClick={onOtherMode.play}>
+            {t(OTHER_VERSION[onOtherMode.downloaded ? 'downloaded' : 'streamed'][onOtherMode.mode])}
+          </Button>
         )}
+        {onStream && <Button onClick={onStream}>{t('bar.stream')}</Button>}
+        {onShowDownloads && <Button onClick={onShowDownloads}>{t('bar.show_downloads')}</Button>}
         {onSearchAgain && <Button onClick={onSearchAgain}>{t('bar.search_again')}</Button>}
         {onRetry && <Button onClick={onRetry}>{t('common:retry')}</Button>}
         {playWith && playWith.length > 0 && (
