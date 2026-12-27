@@ -899,6 +899,32 @@ async fn a_corrected_show_takes_its_jobs_along() {
     assert_eq!(again.order.anilist_id, AnilistId(8));
 }
 
+#[tokio::test(start_paused = true)]
+async fn of_two_jobs_for_one_episode_the_one_that_is_further_stays() {
+    let far = DownloadRow {
+        anilist_id: AnilistId(8),
+        received_bytes: 900,
+        total_bytes: Some(1000),
+        ..stored_row(1, JobState::Paused)
+    };
+    let new = DownloadRow {
+        episode: EpisodeNumber("1".into()),
+        ..stored_row(2, JobState::Queued)
+    };
+    let mut stage = Stage::with(vec![far, new]);
+    let run = stage.next_run().await;
+    assert_eq!(run.order.id, 2);
+
+    for row in stage.store.rows.lock().unwrap().iter_mut() {
+        row.anilist_id = AnilistId(8);
+    }
+    stage.downloads.moved(&[AnilistId(7), AnilistId(8)]);
+
+    let jobs = stage.list().await.jobs;
+    assert_eq!(jobs.iter().map(|job| job.id).collect::<Vec<_>>(), [1]);
+    assert!(run.stop.is_cancelled());
+}
+
 /// What a run leaves behind, with the note of what it belongs to.
 fn put_parts(stage: &Stage, id: i64) {
     stage.put_video(id);

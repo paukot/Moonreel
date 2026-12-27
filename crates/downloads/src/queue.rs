@@ -958,8 +958,8 @@ impl Queue {
             Reverse((
                 job.row.state == JobState::Completed,
                 job.row.downloaded,
-                job.run.is_some(),
                 job.row.received_bytes,
+                job.run.is_some(),
             ))
         });
         let mut known = HashSet::new();
