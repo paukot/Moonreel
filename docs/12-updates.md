@@ -190,7 +190,7 @@ newest, so that one place that stands still cannot hide a newer list from somebo
 | `tools[].keep` | Beginnings of paths in the archive. Only what begins with one of them is written. Absent: everything. |
 | `tools[].unpacked_size` | Exactly the bytes that are written: the limit while unpacking, and what has to be free on the disk. Needed for every archive. |
 | `upstream.untested_url` | Where the escape hatch fetches from. The same URL is compiled into the app and used when no manifest can be read. Only `https://raw.githubusercontent.com/pystardust/ani-cli/` URLs are accepted; another one counts as none. |
-| `messages` | Short notices from the project, shown as a banner. Text only, no markup, no links. `level` is `info` or `warning`. At most 300 characters, and English is always there. Used for "the source is down, do nothing" so users stop reinstalling. |
+| `messages` | Short notices from the project, shown as a banner. Text only, no markup, no links. `level` is `info` or `warning`. At most 300 characters, and English is always there. Used for "the source is down, do nothing" so users stop reinstalling, which is why a `warning` goes before the engine's own banner ([G64](17-decisions.md)). A dismissed one comes back with the next start, until `until`. |
 
 Unknown fields are ignored, so fields can be added without a schema bump. An entry that this app
 cannot read, such as one with an archive type it does not know, is left out with a log line, and

@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useLayoutEffect } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import i18next from 'i18next';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { CommandError } from '../api/bindings/CommandError';
+import type { ProjectMessage } from '../api/bindings/ProjectMessage';
 import { commands } from '../api/commands';
 import { toIpcError } from '../api/ipc';
 import { Banner } from '../components/ui/Banner';
 import { Button } from '../components/ui/Button';
-import { useHeldFocus } from '../components/useHeldFocus';
+import { useFocusAfter } from '../components/useHeldFocus';
+import { HealthBanner } from '../features/engine/HealthBanner';
+import { enginePacksQuery } from '../features/engine/queries';
+import { advice } from '../features/engine/state';
+import { useBannerStore } from '../features/engine/store';
 import { offline, useConnectionStore } from './connection';
 import { errorText } from './errorText';
 import { useBootstrap } from './queries';
@@ -20,11 +27,48 @@ const ASKS_SOURCE = ['engine_search', 'engine_episodes'];
  */
 export function BannerSlot() {
   // Redraws the text when the language changes.
-  useTranslation('errors');
+  useTranslation(['errors', 'notices']);
+  // A banner's buttons go with it, however it went, and the focus one had goes to the heading.
+  const holding = useFocusAfter(() => document.querySelector<HTMLElement>('h1'));
+  return <div {...holding}>{useBanner()}</div>;
+}
+
+function useBanner(): ReactNode {
   const bootstrap = useBootstrap();
   const error = bootstrap.data?.storage_error ?? (bootstrap.error && toIpcError(bootstrap.error));
-  if (!error) return <Offline />;
+  const message = useMessage(bootstrap.data?.messages ?? []);
+  const health = useHealth(Boolean(bootstrap.data?.banner));
+  const isOffline = useConnectionStore((state) => offline(state) && !state.dismissed);
 
+  if (error) return <Unusable error={error} />;
+  // What the project knows is the better advice: the source can be down for everyone.
+  if (message?.level === 'warning') return <Message message={message} />;
+  if (health) return <HealthBanner advice={health} />;
+  if (message) return <Message message={message} />;
+  return isOffline ? <Offline /> : null;
+}
+
+/** The first message that was not put away, and a warning before the others. */
+function useMessage(messages: ProjectMessage[]) {
+  const putAway = useBannerStore((store) => store.messages);
+  const left = messages.filter((message) => !putAway.includes(message.id) && !isOver(message));
+  return left.find((message) => message.level === 'warning') ?? left[0];
+}
+
+/** The host leaves out what is over, but the page can stay open for days. */
+const isOver = ({ until }: ProjectMessage) => until !== null && until * 1000 <= Date.now();
+
+/** What to do about the engine, while there is a reason to and it was not put away. */
+function useHealth(due: boolean) {
+  const packs = useQuery({ ...enginePacksQuery, enabled: due });
+  const putAway = useBannerStore((store) => store.health);
+  if (!due || !packs.data) return undefined;
+  const now = advice(packs.data);
+  // One that was put away comes back when there is an update at last.
+  return putAway && (now.kind !== 'update' || putAway === 'update') ? undefined : now;
+}
+
+function Unusable({ error }: { error: CommandError }) {
   const { body, code } = errorText(error);
   return (
     <Banner level="blocking">
@@ -33,10 +77,19 @@ export function BannerSlot() {
   );
 }
 
+/** Written by the project, and drawn as text only: no markup, no links (docs/12). */
+function Message({ message: { id, level, text } }: { message: ProjectMessage }) {
+  const language = [i18next.language, i18next.language.split('-')[0] ?? '', 'en'].find((tag) => text[tag]) ?? 'en';
+  return (
+    <Banner level={level} onDismiss={() => useBannerStore.setState((store) => ({ messages: [...store.messages, id] }))}>
+      <span lang={language}>{text[language]}</span>
+    </Banner>
+  );
+}
+
 function Offline() {
   const { t } = useTranslation();
   const client = useQueryClient();
-  const shown = useConnectionStore((state) => offline(state) && !state.dismissed);
   // All on screen may be answered from this computer, so AniList is asked for itself. What it
   // finds ends the banner, and then what is on screen is asked for again, but for what would
   // ask the source: a search and an episode list have a Retry of their own.
@@ -49,28 +102,17 @@ function Offline() {
       }),
   });
 
-  // The banner's buttons go with it, however it went, and the focus one had goes to the heading.
-  const [held, holding] = useHeldFocus();
-  useLayoutEffect(() => {
-    if (!shown && held.current && document.activeElement === document.body) {
-      document.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
-    }
-  }, [shown, held]);
-  if (!shown) return null;
-
   return (
-    <div {...holding}>
-      <Banner
-        level="warning"
-        action={
-          <Button loading={check.isPending} onClick={() => check.mutate()}>
-            {t('retry')}
-          </Button>
-        }
-        onDismiss={() => useConnectionStore.setState({ dismissed: true })}
-      >
-        {t('offline')}
-      </Banner>
-    </div>
+    <Banner
+      level="warning"
+      action={
+        <Button loading={check.isPending} onClick={() => check.mutate()}>
+          {t('retry')}
+        </Button>
+      }
+      onDismiss={() => useConnectionStore.setState({ dismissed: true })}
+    >
+      {t('offline')}
+    </Banner>
   );
 }

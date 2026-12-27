@@ -61,7 +61,7 @@ from.
 |---|---|---|
 | Rail | Home, Search, Watchlist, Downloads, History; Settings at the bottom | 72 px wide with icons and labels under them. The current item has the accent mark. |
 | Top bar | Search field; sync indicator (only when a tracker is connected); downloads indicator (only while a job is unfinished) with the number that wait or run, and another icon when they are paused or need attention; the "Untested engine" chip while an untested script is active ([Engine page](#engine-page)); nothing else | Search field: Enter goes to `/search?q=`; focus shows recent searches. Sync indicator opens the sync status popover. Downloads indicator opens `/downloads/queue`. |
-| Banner slot | At most one banner, by priority: data written by a newer version → engine health → project notice ([12](12-updates.md#the-manifest)) → app update available → tracker needs sign-in → offline | Each has one primary action, at most one secondary text link and, unless it blocks use, a dismiss button. Dismissed banners return when the condition next changes. |
+| Banner slot | At most one banner, by priority: data that cannot be used, such as that of a newer version → a warning of the project ([12](12-updates.md#the-manifest)) → engine health → other notices of the project → app update available → tracker needs sign-in → offline | Each has one primary action, at most one secondary text link and, unless it blocks use, a dismiss button. Dismissed banners return when the condition next changes. |
 | Now-playing bar | Shown while a session exists on an **external** back end | See [External playback](#external-playback). |
 | Mini player | Shown instead of the now-playing bar for the **in-window** back end when the user leaves `/watch` while playing | 320×180 tile, bottom right, above content. Play/pause, close, expand. |
 | Toasts | Bottom centre, above the now-playing bar; at most three stacked | 5 s; 10 s when the toast carries an action; errors stay until dismissed. Each may carry one action. |
@@ -631,7 +631,21 @@ beside it. "Reset this page" is on the pages with settings. The Library page's a
   page. While an untested pack is active, a persistent "Untested engine" chip sits in the top
   bar and links here.
 
-The toast "Engine update available" comes only where Moonreel does not install by
+The health banner has one button, for the first of these that is true:
+
+| State | Button |
+|---|---|
+| An untested engine is in use | Use the checked engine |
+| A newer checked version is known, and a version is pinned | Unpin and update |
+| A newer checked version is known | Update engine |
+| The newest one needs a newer Moonreel | Open engine page |
+| The last check failed | Check again |
+| No check within the last hour | Check for engine update |
+| The newest ani-cli was tried and failed | Open engine page |
+| None of these | Try newest ani-cli (untested) |
+
+One that was dismissed comes back when an update is found, or when the engine has worked and
+breaks again. The toast "Engine update available" comes only where Moonreel does not install by
 itself, and not on this page.
 
 ## Tracker sign-in, first sync and conflicts
@@ -792,7 +806,8 @@ Download 21 → the queue trickles through → later, offline: Downloads → Lib
 **D. The source broke.** Plays fail on several shows → the engine banner appears →
 "Check for engine update" → a signed pack is found, installed, self-tested → banner
 clears with the toast "Engine updated". If no signed pack exists: the banner offers the
-newest ani-cli with its warning.
+newest ani-cli with its warning. If the project says that the source is down for everyone, that
+banner takes the place of this one.
 
 **E. Connect AniList.** Settings → Trackers → Connect → browser → back in the app → first
 sync dialog → Merge → the watchlist fills in, posters load in the background.

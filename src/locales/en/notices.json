@@ -44,6 +44,24 @@
     "body": "A checked version of ani-cli, {{version}}, can be installed.",
     "open": "Show"
   },
+  "health": {
+    "changed": "The source may have changed: playing fails for several shows.",
+    "check": "Check for engine update",
+    "check_failed": "The source may have changed, and the check for an engine update did not work.",
+    "check_again": "Check again",
+    "update": "The source may have changed. A newer checked engine is ready.",
+    "install": "Update engine",
+    "pinned": "The source may have changed. There is a newer checked engine, but Moonreel keeps the version you pinned.",
+    "unpin": "Unpin and update",
+    "needs_app": "The source may have changed. The newer engine needs a newer Moonreel.",
+    "untested": "The untested engine has problems: playing fails for several shows.",
+    "leave_untested": "Use the checked engine",
+    "nothing_newer": "The source may have changed, and there is no checked update yet.",
+    "try_newest": "Try newest ani-cli (untested)",
+    "nothing_works": "The source may have changed. There is no checked update yet, and the newest ani-cli did not work either.",
+    "open": "Open engine page",
+    "page": "Engine page"
+  },
   "untested": {
     "chip": "Untested engine",
     "used_title": "Untested engine in use",
