@@ -25,17 +25,22 @@ export function plan(
   const there = new Map(
     files.filter((file) => file.mode === mode && !file.missing).map((file) => [file.episode, file]),
   );
-  const state = new Map(jobs.filter((job) => job.mode === mode).map((job) => [job.episode, job.state]));
+  // A completed or cancelled job stands in nobody's way.
+  const open = new Map(
+    jobs
+      .filter((job) => job.mode === mode && job.state !== 'completed' && job.state !== 'cancelled')
+      .map((job) => [job.episode, job.state]),
+  );
   const result: Plan = { add: [], downloaded: [], incomplete: [], queued: [], failed: [] };
   for (const episode of chosen) {
     const file = there.get(episode);
-    const job = state.get(episode);
-    if (file) {
+    const job = open.get(episode);
+    // A possibly incomplete file with an open job is being fetched again, and the job speaks for it.
+    if (file && !(file.incomplete && job)) {
       result.downloaded.push(episode);
       if (file.incomplete) result.incomplete.push(episode);
     } else if (job === 'failed') result.failed.push(episode);
-    // A completed job whose file is gone stands in nobody's way.
-    else if (job && job !== 'completed' && job !== 'cancelled') result.queued.push(episode);
+    else if (job) result.queued.push(episode);
     else result.add.push(episode);
   }
   return result;

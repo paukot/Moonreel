@@ -51,7 +51,7 @@ import { nextUp } from '../../features/show/nextUp';
 import { catalogQuery, episodesKey, showKey } from '../../features/show/show';
 import { useShowStore } from '../../features/show/store';
 import { useDownloadDialog, type Ask } from '../../features/downloads/dialogStore';
-import { episodesHere, useEpisodeMarks } from '../../features/downloads/marks';
+import { useEpisodeMarks } from '../../features/downloads/marks';
 import { useShowActions } from '../../features/show/useShowActions';
 import { timeAgo } from '../../features/time';
 import { EpisodesSection } from './EpisodesSection';
@@ -191,11 +191,11 @@ function Show({ show }: { show: WantedShow }) {
   // The host answers with an error where there is no list. After a search of its own, a shifted
   // result is a show that the source does not have.
   const code = failed ? toIpcError(failed).code : undefined;
-  const marks = useEpisodeMarks(catalog.data?.anilist_id ?? undefined, mode);
+  const { marks, here: onDisk } = useEpisodeMarks(catalog.data?.anilist_id ?? undefined, mode);
   // Where the list cannot be loaded, what is on this computer can still be played. That the
   // source has no episode, or not the show, is an answer and is said as such.
   const unloaded = code !== undefined && code !== 'engine.no_episodes' && code !== 'engine.result_shifted';
-  const here = unloaded && !episodes.data ? episodesHere(marks) : [];
+  const here = unloaded && !episodes.data ? onDisk : [];
   const listed = here.length ? here : episodes.data;
   const retry = () => (notRefreshed ? refresh.mutate(mode) : void episodes.refetch());
   const dubless = code === 'engine.no_episodes' && scope === 'all' && mode === 'dub';

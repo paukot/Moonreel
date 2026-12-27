@@ -7,7 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { CatalogShow } from '../../api/bindings/CatalogShow';
 import { installMocks } from '../../api/mocks';
 import { catalogFixture } from '../../api/mocks/catalog';
-import { downloadsMock } from '../../api/mocks/downloads';
+import { downloadedFileFixture, downloadFixture, downloadsMock } from '../../api/mocks/downloads';
 import { episodesFixture } from '../../api/mocks/engine';
 import { backendsFixture, playingFixture } from '../../api/mocks/player';
 import { scenario } from '../../api/mocks/scenarios';
@@ -820,6 +820,19 @@ it('marks what is downloaded or waiting, and does not offer to download it again
   await user.click(within(first).getByRole('button', { name: 'Options for episode 1' }));
   const item = await screen.findByRole('menuitem', { name: 'Download…' });
   expect(item.getAttribute('aria-disabled')).toBe('true');
+});
+
+it('keeps a possibly incomplete episode in that list while it is fetched again', async () => {
+  const files = [downloadedFileFixture(1, { incomplete: { found_s: 60, expected_s: 1440 } })];
+  installMocks({
+    ...downloadsMock([downloadFixture(1, { state: 'queued' })], { files }),
+    engine_episodes: () => Promise.reject({ code: 'engine.network', retryable: true }),
+  });
+  openApp('/show/1');
+
+  await screen.findByText(/These are the downloaded episodes/);
+  await waitFor(async () => expect((await rows())[0]!.textContent).toContain('In the download queue'));
+  expect(await rows()).toHaveLength(1);
 });
 
 it('lists the downloaded episodes where the source cannot be reached', async () => {

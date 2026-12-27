@@ -14,17 +14,25 @@ export type Marks = Readonly<Record<EpisodeNumber, Mark>>;
 
 const ACTIVE = ['resolving', 'downloading', 'finishing'];
 
-/** A file beats a job. A failed job and a missing file leave no mark: the queue and the library tell of them. */
+/** A file beats a job, unless it is possibly incomplete: then the job is fetching it again. */
+function merged(jobs: Marks, files: Marks): Marks {
+  const marks = { ...jobs, ...files };
+  for (const [episode, mark] of Object.entries(jobs)) if (files[episode] === 'incomplete') marks[episode] = mark;
+  return marks;
+}
+
+/** A failed job and a missing file leave no mark: the queue and the library tell of them. */
 export function marksOf(jobs: readonly DownloadJob[], files: readonly DownloadedFile[], mode: Mode): Marks {
-  const marks: Record<EpisodeNumber, Mark> = {};
+  const queue: Record<EpisodeNumber, Mark> = {};
+  const here: Record<EpisodeNumber, Mark> = {};
   for (const job of jobs) {
     if (job.mode !== mode || job.state === 'completed' || job.state === 'failed' || job.state === 'cancelled') continue;
-    marks[job.episode] = ACTIVE.includes(job.state) ? 'downloading' : 'queued';
+    queue[job.episode] = ACTIVE.includes(job.state) ? 'downloading' : 'queued';
   }
   for (const file of files) {
-    if (file.mode === mode && !file.missing) marks[file.episode] = file.incomplete ? 'incomplete' : 'downloaded';
+    if (file.mode === mode && !file.missing) here[file.episode] = file.incomplete ? 'incomplete' : 'downloaded';
   }
-  return marks;
+  return merged(queue, here);
 }
 
 /** The episodes that have a file, in their order. */
@@ -34,7 +42,8 @@ export function episodesHere(marks: Marks): EpisodeNumber[] {
     .sort((one, other) => Number(one) - Number(other));
 }
 
-export function useEpisodeMarks(id: AnilistId | undefined, mode: Mode): Marks {
+/** The marks of a show's episodes, and those that have a file, which a mark of a job does not hide. */
+export function useEpisodeMarks(id: AnilistId | undefined, mode: Mode): { marks: Marks; here: EpisodeNumber[] } {
   // Kept to the states alone, so that progress does not draw the page again.
   const jobs = useQuery({
     ...downloadsQuery,
@@ -54,5 +63,5 @@ export function useEpisodeMarks(id: AnilistId | undefined, mode: Mode): Marks {
     enabled: id !== undefined,
     select: useCallback((list: DownloadedFile[]) => marksOf([], list, mode), [mode]),
   });
-  return { ...jobs.data, ...files.data };
+  return { marks: merged(jobs.data ?? {}, files.data ?? {}), here: episodesHere(files.data ?? {}) };
 }

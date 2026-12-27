@@ -22,3 +22,14 @@ it('marks what is here, what is being fetched and what waits', () => {
   expect(marks).toEqual({ '1': 'downloaded', '2': 'queued', '6': 'incomplete', '10': 'downloading' });
   expect(episodesHere(marks)).toEqual(['1', '6']);
 });
+
+it('shows the job that fetches a possibly incomplete episode again', () => {
+  const short = (id: number) =>
+    downloadedFileFixture(id, { episode: String(id), incomplete: { found_s: 1, expected_s: 2 } });
+  const jobs = [
+    downloadFixture(1, { episode: '1', state: 'downloading' }),
+    downloadFixture(2, { episode: '2', state: 'failed' }),
+  ];
+
+  expect(marksOf(jobs, [short(1), short(2)], 'sub')).toEqual({ '1': 'downloading', '2': 'incomplete' });
+});

@@ -42,6 +42,13 @@ describe('what the dialog adds', () => {
     expect(plan(['9', '12'], 'sub', short, [])).toMatchObject({ add: ['12'], incomplete: ['9'] });
   });
 
+  it('lets an open job speak for a possibly incomplete one, as it is being fetched again', () => {
+    const short = [downloadedFileFixture(9, { incomplete: { found_s: 60, expected_s: 1440 } })];
+
+    expect(counts(['9'], 'sub', short, [downloadFixture(9)])).toEqual([0, 0, 1, 0, 0]);
+    expect(counts(['9'], 'sub', short, [downloadFixture(9, { state: 'failed' })])).toEqual([0, 0, 0, 1, 0]);
+  });
+
   it('is not held back by a finished job whose file was deleted', () => {
     expect(counts(['5'], 'sub', [], [downloadFixture(5, { state: 'completed' })])).toEqual([1, 0, 0, 0, 0]);
   });
