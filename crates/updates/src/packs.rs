@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Signed packs on disk (docs/12-updates.md, Checking and installing).
+
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use jiff::Timestamp;
+use moonreel_common::http::HttpClient;
+use moonreel_common::pack::{BRIDGE, DESCRIPTION, PackInfo, PackOrigin, SCRIPT, STAGING_PREFIX};
+use tempfile::TempDir;
+use tokio_util::sync::CancellationToken;
+
+use crate::download::{DownloadError, Wanted, download};
+use crate::error::UpdatesError;
+use crate::manifest::PackEntry;
+
+/// For each address of a file. A pack is about 40 KB.
+const LONGEST: Duration = Duration::from_secs(60);
+
+/// `<data>/engine/packs`.
+#[derive(Debug, Clone)]
+pub(crate) struct Packs(pub PathBuf);
+
+impl Packs {
+    /// Removes what an installation left that was cut off.
+    pub async fn clear_staging(&self) -> io::Result<()> {
+        let folder = self.0.clone();
+        blocking(move || {
+            let entries = match std::fs::read_dir(folder) {
+                Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+                entries => entries?,
+            };
+            for entry in entries {
+                let entry = entry?;
+                let name = entry.file_name();
+                if name.to_string_lossy().starts_with(STAGING_PREFIX) && entry.file_type()?.is_dir()
+                {
+                    std::fs::remove_dir_all(entry.path())?;
+                }
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// Downloads a pack and puts it in its place, also over a damaged copy.
+    pub async fn install(
+        &self,
+        http: &HttpClient,
+        entry: &PackEntry,
+    ) -> Result<PackInfo, UpdatesError> {
+        let failed = |error: io::Error| UpdatesError::PackInstallFailed {
+            pack: entry.id.clone(),
+            detail: error.to_string(),
+        };
+        let packs = self.0.clone();
+        let staged = blocking(move || {
+            std::fs::create_dir_all(&packs)?;
+            tempfile::Builder::new()
+                .prefix(STAGING_PREFIX)
+                .tempdir_in(packs)
+        })
+        .await
+        .map_err(failed)?;
+
+        let bridge = entry.bridge.as_ref().map(|bridge| (BRIDGE, &bridge.file));
+        for (name, file) in std::iter::once((SCRIPT, &entry.script)).chain(bridge) {
+            get(http, file, staged.path(), name)
+                .await
+                .map_err(|error| match error {
+                    DownloadError::WrongFile(_) => {
+                        UpdatesError::PackChecksumMismatch(entry.id.clone())
+                    }
+                    error => UpdatesError::PackInstallFailed {
+                        pack: entry.id.clone(),
+                        detail: format!("{name}: {error}"),
+                    },
+                })?;
+        }
+
+        let info = describe(entry);
+        let (written, target) = (info.clone(), self.0.join(&entry.id));
+        blocking(move || {
+            let text = serde_json::to_vec_pretty(&written)?;
+            std::fs::write(staged.path().join(DESCRIPTION), text)?;
+            let check = |folder: &Path| written.check_files(folder).map_err(io::Error::other);
+            // Between the download and here, and once more under the name it will run by.
+            check(staged.path())?;
+            replace(staged, &target)?;
+            check(&target)
+        })
+        .await
+        .map_err(failed)?;
+        Ok(info)
+    }
+
+    /// Whether the files of an installed pack are the listed ones.
+    pub async fn is_intact(&self, entry: &PackEntry) -> bool {
+        let folder = self.0.join(&entry.id);
+        let expected = describe(entry);
+        let check = blocking(move || {
+            let text = std::fs::read(folder.join(DESCRIPTION))?;
+            let info: PackInfo = serde_json::from_slice(&text)?;
+            let is_the_same = info.id == expected.id
+                && info.ani_cli_sha256 == expected.ani_cli_sha256
+                && info.bridge_sha256 == expected.bridge_sha256;
+            Ok(is_the_same && info.check_files(&folder).is_ok())
+        });
+        check.await.unwrap_or(false)
+    }
+
+    pub async fn remove(&self, id: &str) -> io::Result<()> {
+        match tokio::fs::remove_dir_all(self.0.join(id)).await {
+            Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
+    }
+}
+
+async fn get(
+    http: &HttpClient,
+    file: &Wanted,
+    folder: &Path,
+    name: &str,
+) -> Result<(), DownloadError> {
+    // Nothing waits for it: whoever asks for a pack holds the lock on all of them.
+    let cancel = CancellationToken::new();
+    let verified = download(http, file, folder, Some(LONGEST), |_| {}, &cancel).await?;
+    Ok(verified.keep_as(&folder.join(name))?)
+}
+
+/// `pack.json` comes from the signed entry, never from the network.
+fn describe(entry: &PackEntry) -> PackInfo {
+    PackInfo {
+        id: entry.id.clone(),
+        ani_cli_version: entry.ani_cli_version.clone(),
+        ani_cli_commit: Some(entry.ani_cli_commit.clone()),
+        ani_cli_sha256: entry.script.sha256.clone(),
+        provider: entry.provider.clone(),
+        bridge_protocol: entry.bridge.as_ref().map(|bridge| bridge.protocol),
+        bridge_sha256: entry
+            .bridge
+            .as_ref()
+            .map(|bridge| bridge.file.sha256.clone()),
+        mode_scope: entry.mode_scope,
+        min_app_version: entry.apps.min.map(|version| version.to_string()),
+        origin: PackOrigin::Signed,
+        installed_at: Timestamp::now().to_string(),
+    }
+}
+
+fn replace(staged: TempDir, target: &Path) -> io::Result<()> {
+    match std::fs::remove_dir_all(target) {
+        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    std::fs::rename(staged.path(), target)?;
+    // Its old place is empty now.
+    let _ = staged.keep();
+    Ok(())
+}
+
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> io::Result<T> + Send + 'static,
+) -> io::Result<T> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(io::Error::other)?
+}

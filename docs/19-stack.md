@@ -91,7 +91,7 @@ Workspace dependencies. Crate versions are written as `major.minor`.
 | `reqwest` | 0.13 | common (the one client, with the host allow-list of [15](15-testing.md#network-allow-list)); catalog, trackers, updates and tools call it | Fixed | `default-features = false`, features `json`, `query`, `form`, `rustls`, `stream`, `socks`. One TLS stack, no system OpenSSL, which matters inside the AppImage. The crypto provider is aws-lc-rs ([G52](17-decisions.md)), which the `rustls` feature brings: it is the only one compiled in, so nothing is installed at start-up, `rustls` is not a direct dependency, and the post-quantum key exchange X25519MLKEM768 is offered first. It builds C code ([11](11-platforms-and-packaging.md#build)). `Cargo.lock` also lists ring and quinn, as optional dependencies that are never built; `cargo tree -i ring --target all` must find nothing. Certificates are checked against the system's own store. `socks` serves the `network.proxy` setting ([09](09-settings.md#advanced)) |
 | `url`, `semver`, `jiff` | 2.5, 1.0, 1.1 | several | Fixed | `jiff` with `default-features = false`, features `std`, `tz-system`, `tzdb-bundle-platform` (the time zone data inside the binary on Windows), `tzdb-zoneinfo` (the system's elsewhere). `chrono` is turned down: RustSec marks it unmaintained ([G55](17-decisions.md)) |
 | `sha2`, `hex` | 0.11, 0.4 | engine, updates, tools, catalog; host tests | Fixed | `hex` has had no release since 2021; it is a finished crate, so that is accepted |
-| `minisign-verify` | 0.3 | updates | Fixed | Verification only; signing happens on the maintainer's machine ([12](12-updates.md#keys)) |
+| `minisign-verify` | 0.3 | updates | Fixed | Verification only, also of the public keys at build time; signing happens on the maintainer's machine ([12](12-updates.md#keys)) |
 | `keyring` | 4.2 | trackers | Fixed | The default feature set: Keychain on macOS, Credential Manager on Windows, Secret Service on Linux. 4.x has no per-platform switches; if spike S15 ([appendix B](appendix-b-open-spikes.md)) shows another Linux store is needed, the crate is replaced |
 | `process-wrap` | 11.1 | tools (the runner `engine` uses), player, downloads | Fixed | Features `tokio1`, `process-group`, `job-object`, `kill-on-drop`, `creation-flags`. A timeout calls `kill()` on the wrapped child, which kills the process group on Linux and macOS and the job on Windows. Dropping the child kills the whole job on Windows but only the group leader on Unix, so timeout and shutdown paths call `kill()` themselves. Replaces `command-group`, which has had no release since 2023 |
 | `which` | 8.0 | tools | Fixed | Finding programs on `PATH` |
@@ -124,7 +124,9 @@ Tauri plugins (crates only):
 | `tauri-plugin-notification` | 2.8 | Download finished or stopped, new episode. Shown and heard from Rust only. `on_action` reports a click on Linux too, and `on_close`, Linux only, the end of one. It brings `notify-rust` 4.19, and with it a second `zbus` (6): `cargo-deny` warns about a duplicate and does not fail (**checked**) |
 | `tauri-plugin-window-state` | 2.5 | Remember window size and position |
 
-Development and test crates: `wiremock` 0.6 (fake HTTP servers), `insta` 1.49 (snapshots
+Development and test crates: `wiremock` 0.6 (fake HTTP servers), `minisign` 0.11
+(signs the lists of tests with keys made in the test; behind the feature `test-support` of
+`crates/updates`), `insta` 1.49 (snapshots
 of parsed engine output and generated command lines), `proptest` 1.12 (the title
 normaliser and the file-name sanitiser; `default-features = false`, feature `std`, and a
 fixed seed, so that every run tries the same cases), `tempfile` 3.27 (`crates/engine` also needs it in the
