@@ -27,9 +27,18 @@ const SHOWS: usize = 2;
 
 pub(crate) struct Health {
     database: Database,
-    /// Since the last success, oldest first. In memory: a new start begins anew.
-    failures: Mutex<VecDeque<(Instant, String)>>,
+    /// Those that no later success speaks against, oldest first. In memory: a new start begins
+    /// anew.
+    failures: Mutex<VecDeque<Failure>>,
     banner: watch::Sender<bool>,
+}
+
+struct Failure {
+    at: Instant,
+    /// A success says something about the steps up to its own. Searches can go on working while
+    /// no link does.
+    operation: Operation,
+    show: String,
 }
 
 /// One operation that has ended.
@@ -61,12 +70,12 @@ impl Health {
 
     /// The source has just worked with the pack that runs from now on.
     pub fn clear(&self) {
-        self.apply_rule("", None);
+        self.apply_rule(Operation::Resolve, "", None);
     }
 
     pub async fn record(&self, entry: Entry<'_>) {
         if !entry.repeats {
-            self.apply_rule(&show_key(entry.show), entry.error);
+            self.apply_rule(entry.operation, &show_key(entry.show), entry.error);
         }
         self.log(entry).await;
     }
@@ -93,20 +102,25 @@ impl Health {
         or_default(self.database.add_health(&row).await);
     }
 
-    fn apply_rule(&self, show: &str, error: Option<&EngineError>) {
+    fn apply_rule(&self, operation: Operation, show: &str, error: Option<&EngineError>) {
         let mut failures = self.failures.lock().unwrap_or_else(PoisonError::into_inner);
+        let was_due = *self.banner.borrow();
         let due = match error {
             // A show without episodes is an answer too.
             None | Some(EngineError::NoEpisodes) => {
-                failures.clear();
-                false
+                failures.retain(|failure| failure.operation > operation);
+                was_due && !failures.is_empty()
             }
             Some(error) if points_at_the_source(error) => {
-                failures.retain(|(at, _)| at.elapsed() <= WINDOW);
-                failures.push_back((Instant::now(), show.to_owned()));
-                let shows: HashSet<_> = failures.iter().map(|(_, show)| show).collect();
+                failures.retain(|failure| failure.at.elapsed() <= WINDOW);
+                failures.push_back(Failure {
+                    at: Instant::now(),
+                    operation,
+                    show: show.to_owned(),
+                });
+                let shows: HashSet<_> = failures.iter().map(|failure| &failure.show).collect();
                 // Once it is up, only a success takes it down.
-                *self.banner.borrow() || (failures.len() >= FAILURES && shows.len() >= SHOWS)
+                was_due || (failures.len() >= FAILURES && shows.len() >= SHOWS)
             }
             Some(_) => return,
         };
