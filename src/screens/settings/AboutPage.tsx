@@ -11,6 +11,7 @@ import { errorText } from '../../app/errorText';
 import { useBootstrap } from '../../app/queries';
 import { WhatsNew } from '../../components/WhatsNew';
 import { Button } from '../../components/ui/Button';
+import { Dialog, DialogClose } from '../../components/ui/Dialog';
 import { showToast } from '../../components/ui/toasts';
 import { OwnLicence, ThirdParty } from './Licences';
 
@@ -30,6 +31,21 @@ function Page({ address, children }: { address: string; children: ReactNode }) {
       showToast({ level: 'danger', title, message: body });
     });
   return <Button onClick={open}>{children}</Button>;
+}
+
+/** The changelog, in a dialog: on the page it would push everything else out of sight. */
+function Changes() {
+  const { t } = useTranslation(['settings', 'common']);
+  return (
+    <Dialog
+      long
+      trigger={<Button>{t('about.whats_new')}</Button>}
+      title={t('about.whats_new')}
+      actions={<DialogClose render={<Button />}>{t('common:close')}</DialogClose>}
+    >
+      <WhatsNew entries={changelog} />
+    </Dialog>
+  );
 }
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
@@ -61,10 +77,8 @@ export function AboutPage() {
         <div className="flex flex-wrap gap-2">
           <OwnLicence />
           <Page address={`${repository}/tree/v${version}`}>{t('about.source')}</Page>
+          <Changes />
         </div>
-      </Part>
-      <Part title={t('about.whats_new')}>
-        <WhatsNew entries={changelog} />
       </Part>
       <Part title={t('about.third_party.title')}>
         <ThirdParty />

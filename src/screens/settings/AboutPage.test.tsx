@@ -26,10 +26,19 @@ it('says what this copy is and what is in it', async () => {
   screen.getByText('Version 0.0.0-mock');
   screen.getByText('AppImage');
   screen.getByText('Free software under the GPL-3.0-or-later');
-  part("What's new").getByText(changelog[0]!.intro[0]!);
   part('Disclaimer').getByText(/^Moonreel is a graphical front end for ani-cli\./);
   await screen.findByRole('button', { name: 'Read the licence' });
   await expectAccessible();
+});
+
+it('shows what changed when asked', async () => {
+  const user = await open();
+  expect(screen.queryByText(changelog[0]!.intro[0]!)).toBeNull();
+
+  await user.click(screen.getByRole('button', { name: "What's new" }));
+
+  const dialog = within(await screen.findByRole('dialog', { name: "What's new" }));
+  dialog.getByText(changelog[0]!.intro[0]!);
 });
 
 it.each([

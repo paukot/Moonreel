@@ -599,7 +599,7 @@ setting that needs a restart says so beside it.
 | Tools | The rows of setup step 2, every tool listed with its version, where it is from and its path; Install, Update and Remove for Moonreel's own copies (no Update for one that is not used, as where the system has its own); "Choose a file…" and "Forget the chosen file"; "Check again"; the switch of "Site protection help" ([09](09-settings.md#advanced)) |
 | Privacy | The list of hosts Moonreel contacts and why; clear history |
 | Advanced | Proxy, image cache size, log level, log viewer, open logs folder, export diagnostics, clear image cache, clear metadata cache, reset settings, delete all data |
-| About | Version and install kind ([11](11-platforms-and-packaging.md#install-kinds)), "What's new" ([12](12-updates.md#changelog)), check for updates with channel and auto-check ([09](09-settings.md#updates)), the licences of Moonreel and of what it carries, the source of this version, the notices from [13](13-legal-and-distribution.md), where to report a problem and under which rules. Opening it contacts nobody |
+| About | Version and install kind ([11](11-platforms-and-packaging.md#install-kinds)), "What's new" in a dialog ([12](12-updates.md#changelog)), check for updates with channel and auto-check ([09](09-settings.md#updates)), the licences of Moonreel and of what it carries, the source of this version, the notices from [13](13-legal-and-distribution.md), where to report a problem and under which rules. Opening it contacts nobody |
 
 A page, and a setting on it, is listed once it has something to show or to change; an
 address that names no page shows the first one. A setting that takes effect later says when
