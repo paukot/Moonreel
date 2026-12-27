@@ -212,7 +212,7 @@ nothing at run time depends on the repository except update checks.
 | Item | Effect of a takedown | Mitigation built in |
 |---|---|---|
 | Installed apps | Keep running | None needed |
-| App updates | Stop (endpoint 404) | Update check fails quietly; a second endpoint can be added in a release beforehand |
+| App updates | Stop (endpoint 404) | On the beta channel the update check fails quietly. On the stable channel the 404 cannot be told from "no release yet", so About goes on saying that Moonreel is up to date. A second endpoint can be added in a release beforehand |
 | Engine manifest | Stops, if it is only on GitHub | The compiled-in mirror list ([12](12-updates.md#the-manifest)); because the manifest is signed, any static host works |
 | Bridge files referenced by the manifest | URLs break | Each file entry takes several URLs; mirror the bridge files with the manifest |
 | Upstream script URLs | Unaffected (they point at ani-cli's repository) | If *upstream* is taken down, packs can point to any mirror; the checksum pins the content. The builder takes only upstream's addresses today, so its rule has to change first |
