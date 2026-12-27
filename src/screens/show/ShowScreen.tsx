@@ -419,7 +419,8 @@ function Show({ show }: { show: WantedShow }) {
 
       {catalog.data?.library && scoring.openings > 0 && (
         <ScoreDatesDialog
-          key={scoring.openings}
+          // The two dialogs count their openings apart, and are siblings.
+          key={`score-${scoring.openings}`}
           open={scoring.open}
           onOpenChange={(open) => setScoring((before) => ({ ...before, open }))}
           title={title}
@@ -431,7 +432,7 @@ function Show({ show }: { show: WantedShow }) {
 
       {catalog.data && (
         <WrongShowDialog
-          key={openings}
+          key={`match-${openings}`}
           open={matching}
           onClose={() => setMatching(false)}
           show={show}

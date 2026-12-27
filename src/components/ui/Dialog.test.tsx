@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { expectAccessible } from '../../test/axe';
@@ -108,4 +108,24 @@ it('adds no tab stop for a text that fits', async () => {
   await user.click(opener());
 
   expect((await screen.findByText('Watched marks are kept.')).getAttribute('tabindex')).toBeNull();
+});
+
+it('shows the whole of a clamped title to the pointer, and is still named by it', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  const title = 'Download The Lighthouse at Low Tide, Season 3';
+  render(
+    <Dialog open clampTitle title={title} actions={<Button>Cancel</Button>}>
+      Two episodes.
+    </Dialog>,
+  );
+  const dialog = screen.getByRole('dialog', { name: title });
+  expect(screen.getAllByText(title)).toHaveLength(1);
+
+  await user.hover(screen.getByRole('heading', { name: title }));
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+
+  expect(screen.getAllByText(title)).toHaveLength(2);
+  expect(dialog).toBe(screen.getByRole('dialog', { name: title }));
+  vi.useRealTimers();
 });

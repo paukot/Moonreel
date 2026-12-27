@@ -30,7 +30,7 @@ one. The set-up is `src/app/i18n.ts`, the words for an error code come from
 | Path | Holds |
 |---|---|
 | `src/locales/languages.json` | The registry: tag, own name, English name, completeness |
-| `src/locales/en/<namespace>.json` | The source, one namespace per file: `common` (buttons, units, generic words), `nav`, `home`, `search`, `show`, `player`, `library`, `downloads`, `history`, `settings`, `setup`, `engine`, `trackers`, `notices`, `a11y`, `errors`. Loaded on demand per screen; `common` and `errors` are always loaded |
+| `src/locales/en/<namespace>.json` | The source, one namespace per file: `common` (buttons, units, generic words), `nav`, `home`, `search`, `show`, `player`, `library`, `downloads`, `history`, `settings`, `setup`, `engine`, `trackers`, `notices`, `a11y`, `errors`. All are loaded at start |
 | `src/locales/<tag>/` | The same files with the same keys. Tags are BCP 47 (`pl`, `pt-BR`, `zh-CN`). A missing key falls back to `en`, key by key |
 
 Source: [14](../../../docs/14-i18n-and-accessibility.md#where-strings-live). Its key

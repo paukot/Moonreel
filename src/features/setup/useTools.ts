@@ -24,6 +24,8 @@ export function useTools() {
     if (isLoading) load();
   }, [isLoading, load]);
 
+  // Both failures stay, with their Retry, while they are asked for again.
+  const held = useHeldError(backends);
   const listed = backends.data;
   // The one that an ordinary play would use, as the host says.
   const used = listed?.find((backend) => backend.used);
@@ -39,14 +41,14 @@ export function useTools() {
     hasPlayer: listed && Boolean(plays),
     /** A play would use the command the user has set. */
     usesCustom: used?.backend === 'custom',
-    error: useHeldError(status) ?? backends.error,
+    error: useHeldError(status) ?? held,
     /** A new look for every program. */
     checkAgain: async () => {
       await status.refetch();
       await client.invalidateQueries({ queryKey: backendsQuery.queryKey });
       void client.invalidateQueries({ queryKey: ['downloads_estimate'] });
     },
-    isChecking: status.isFetching,
+    isChecking: status.isFetching || backends.isFetching,
     loadList: () => load(),
     isLoadingList: list.isPending,
   };

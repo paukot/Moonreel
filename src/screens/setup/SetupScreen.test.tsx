@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { emit } from '@tauri-apps/api/event';
 import { clearMocks } from '@tauri-apps/api/mocks';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import i18next from 'i18next';
 import { afterEach, expect, it, vi } from 'vitest';
 import { commands } from '../../api/commands';
 import { installMocks, type Answers } from '../../api/mocks';
@@ -12,13 +13,17 @@ import { systemCopiesFixture, type SetupScene } from '../../api/mocks/setup';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 
-afterEach(clearMocks);
+afterEach(async () => {
+  clearMocks();
+  await i18next.changeLanguage('en');
+});
 
 /** The app of someone who has not been through the first run. */
-function open(names: ScenarioName[] = [], more: Answers = {}, scene: SetupScene = {}) {
+function open(names: ScenarioName[] = [], more: Answers = {}, scene: SetupScene = {}, beforeStart?: () => void) {
   const { answers, player, pictures, engine, setup } = scenario(['setup-new', ...names]);
   // The object of the test itself, so that it can change what the mock reads later.
   installMocks({ ...answers, ...more }, player, pictures, engine, Object.assign(scene, { ...setup, ...scene }));
+  beforeStart?.();
   const router = openApp('/');
   return { router, user: userEvent.setup() };
 }
@@ -59,6 +64,80 @@ it('starts every new installation at the notice, which has to be accepted', asyn
 
   await step('What Moonreel needs');
   expect(accept).toHaveBeenCalledOnce();
+});
+
+/** The queries tell their readers of an answer in a task of its own, which this lets run. */
+const told = () => act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+
+/** Holds back the host's answer to the `nth` ask of `command`, until `arrive` is called. */
+function holdAnswer(command: string, nth: number) {
+  type Invoke = (...args: unknown[]) => Promise<unknown>;
+  const host = (window as unknown as { __TAURI_INTERNALS__: { invoke: Invoke } }).__TAURI_INTERNALS__;
+  const invoke = host.invoke;
+  let asks = 0;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const answered = vi.fn();
+  host.invoke = async (...args) => {
+    if (args[0] !== command || ++asks !== nth) return invoke(...args);
+    await held;
+    const answer = await invoke(...args);
+    answered();
+    return answer;
+  };
+  return {
+    async arrive() {
+      release();
+      await waitFor(() => expect(answered).toHaveBeenCalled());
+      await told();
+    },
+  };
+}
+
+const ticked = (box: HTMLElement) => box.isConnected && box.getAttribute('aria-checked') === 'true';
+
+// Each is asked for as the first step comes up, and may answer after the box was ticked.
+it.each([
+  ['history_import_anicli', 1],
+  ['app_show_window', 1],
+  ['app_set_host_strings', 1],
+  ['app_bootstrap', 2],
+  ['settings_get_all', 2],
+])('keeps the tick when %s answers after it (ask %i)', async (command, nth) => {
+  let answer!: ReturnType<typeof holdAnswer>;
+  const { user } = open([], {}, {}, () => (answer = holdAnswer(command, nth)));
+  const box = await screen.findByRole('checkbox');
+  await user.click(box);
+
+  await answer.arrive();
+
+  expect(ticked(box)).toBe(true);
+  expect(button('Continue').hasAttribute('disabled')).toBe(false);
+});
+
+it.each(['app_bootstrap', 'settings_get_all'])('draws no box to tick before %s has answered', async (command) => {
+  let answer!: ReturnType<typeof holdAnswer>;
+  const { user } = open([], {}, {}, () => (answer = holdAnswer(command, 1)));
+  await told();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+
+  await answer.arrive();
+  const box = await screen.findByRole('checkbox');
+  await user.click(box);
+
+  expect(ticked(box)).toBe(true);
+});
+
+it('keeps the tick when the language is changed', async () => {
+  const { user } = open();
+  const box = await screen.findByRole('checkbox');
+  await user.click(box);
+
+  await user.click(screen.getByRole('combobox', { name: 'Language' }));
+  await user.click(await screen.findByRole('option', { name: 'Pseudo-locale' }));
+  await waitFor(() => expect(document.documentElement.lang).toBe('en-XA'));
+
+  expect(ticked(box)).toBe(true);
 });
 
 it('raises no toast about an engine update, which would lead out of the setup', async () => {

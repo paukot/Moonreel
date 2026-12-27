@@ -32,8 +32,12 @@ it('gives the host its texts, falling back to English key by key', async () => {
   i18next.removeResourceBundle('pl', 'common');
 });
 
-it('loads a namespace when it is first asked for', async () => {
-  await i18next.loadNamespaces('settings');
+it('has every namespace from the start, so that no screen waits for words later', () => {
+  const files = Object.keys(import.meta.glob(['../locales/en/*.json', '!../locales/en/_notes.json']));
+  const missing = files
+    .map((file) => file.replace(/^.*\/|\.json$/g, ''))
+    .filter((namespace) => !i18next.hasResourceBundle('en', namespace));
 
-  expect(i18next.t('settings:library.title')).toBe('Library');
+  expect(files.length).toBeGreaterThan(0);
+  expect(missing).toEqual([]);
 });

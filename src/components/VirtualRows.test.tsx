@@ -67,6 +67,38 @@ it('guesses the rows of a grid it has not drawn by the card it has drawn', () =>
   expect(list.style.height).toBe(`${67 * 350 + 66 * 16}px`);
 });
 
+it('does not take its guess for a grid from whichever card happens to be drawn first', () => {
+  // Cards of 294, and one of 310 first in its row, as a card with facts on two lines is.
+  const height = (element: HTMLElement) => (within(element).queryByText('Item 121') ? 310 : 294);
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.getAttribute('role') === 'list' ? 640 : 148;
+  });
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return height(this);
+  });
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400);
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const above = this.getAttribute('role') === 'list' ? (this.closest('main')?.scrollTop ?? 0) : 0;
+    return { top: -above } as DOMRect;
+  });
+  render(
+    <main>
+      <VirtualRows label="Items" items={items} keyOf={(item) => item} rowHeight={294} gap={16} cardWidth={148}>
+        {(item) => <button type="button">{item}</button>}
+      </VirtualRows>
+    </main>,
+  );
+
+  // Back, or a dragged scrollbar: past rows that were never drawn, to where the taller card is
+  // the first one drawn.
+  fireEvent.scroll(screen.getByRole('main'), { target: { scrollTop: 33 * 310 + 100 } });
+
+  expect(drawn().map((item) => item.textContent)).toContain('Item 121');
+  // Still guessed by the usual card, not by the one now drawn first. The taller row itself is
+  // left to a ResizeObserver to measure during a scroll, which this document does not have.
+  expect(screen.getByRole('list', { name: 'Items' }).style.height).toBe(`${50 * 294 + 49 * 16}px`);
+});
+
 it('guesses the rows of a list by those it has drawn, so that a place further down is found', () => {
   // As at a larger text size: every row is taller than was guessed, one in ten by more.
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(640);
