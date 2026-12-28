@@ -284,22 +284,34 @@ impl AnilistClient {
             }
             _ => vec!["TRENDING_DESC"],
         };
-        let search = filter
+        let mut vars = serde_json::Map::new();
+        vars.insert("page".into(), json!(filter.page.unwrap_or(1)));
+        vars.insert("perPage".into(), json!(24));
+        vars.insert("sort".into(), json!(sort));
+        if let Some(search) = filter
             .search
             .as_deref()
             .map(str::trim)
-            .filter(|s| !s.is_empty());
-        let variables = json!({
-            "page": filter.page.unwrap_or(1),
-            "perPage": 24,
-            "search": search,
-            "genre": filter.genre.as_deref().filter(|s| !s.is_empty()),
-            "season": filter.season.as_deref().filter(|s| !s.is_empty()),
-            "seasonYear": filter.year,
-            "format": filter.format.as_deref().filter(|s| !s.is_empty()),
-            "status": filter.status.as_deref().filter(|s| !s.is_empty()),
-            "sort": sort,
-        });
+            .filter(|s| !s.is_empty())
+        {
+            vars.insert("search".into(), json!(search));
+        }
+        if let Some(genre) = filter.genre.as_deref().filter(|s| !s.is_empty()) {
+            vars.insert("genre".into(), json!(genre));
+        }
+        if let Some(season) = filter.season.as_deref().filter(|s| !s.is_empty()) {
+            vars.insert("season".into(), json!(season));
+        }
+        if let Some(year) = filter.year {
+            vars.insert("seasonYear".into(), json!(year));
+        }
+        if let Some(format) = filter.format.as_deref().filter(|s| !s.is_empty()) {
+            vars.insert("format".into(), json!(format));
+        }
+        if let Some(status) = filter.status.as_deref().filter(|s| !s.is_empty()) {
+            vars.insert("status".into(), json!(status));
+        }
+        let variables = Value::Object(vars);
         let data: Data = self.ask(&queries::discover(), variables, priority).await?;
         let info = data.page.page_info;
         Ok(DiscoverShows {

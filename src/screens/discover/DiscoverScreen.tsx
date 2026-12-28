@@ -3,7 +3,7 @@
 // with instant On Disk local availability badges.
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DiscoverQuery } from '../../api/bindings/DiscoverQuery';
 import { CARD } from '../../components/card';
@@ -43,15 +43,23 @@ const GENRES = [
 export function DiscoverScreen() {
   const { t } = useTranslation(['local', 'nav', 'show']);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [genre, setGenre] = useState('');
   const [format, setFormat] = useState('');
   const [sort, setSort] = useState('trending');
   const [page, setPage] = useState(1);
   const [localOnly, setLocalOnly] = useState(false);
 
+  // Debounce search typing so we do not burn AniList's rate limit on every keystroke.
+  useEffect(() => {
+    const trimmed = search.trim();
+    const timer = setTimeout(() => setDebouncedSearch(trimmed), trimmed ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   const filter: DiscoverQuery = useMemo(
     () => ({
-      search: search.trim() || null,
+      search: debouncedSearch || null,
       genre: genre || null,
       season: null,
       year: null,
@@ -60,7 +68,7 @@ export function DiscoverScreen() {
       sort,
       page,
     }),
-    [format, genre, page, search, sort],
+    [debouncedSearch, format, genre, page, sort],
   );
 
   const result = useQuery(discoverQuery(filter));

@@ -74,7 +74,8 @@ pub fn home(trending: bool, season: bool) -> String {
     format!("query {variables}{{ {} }}", pages.join(" "))
 }
 
-/// Miruro-style filtered catalog discovery (AniList ignores null filter variables).
+/// Miruro-style filtered catalog discovery. Callers must omit unset variables rather than
+/// sending explicit `null`, which causes AniList to return zero results when `search` is set.
 pub fn discover() -> String {
     format!(
         "query ($page: Int, $perPage: Int, $search: String, $genre: String, \

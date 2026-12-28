@@ -395,3 +395,42 @@ async fn the_first_answer_after_a_failure_is_told_once_and_a_failure_never() {
     client.check().await.unwrap();
     assert!(!woken(&client).await);
 }
+
+#[tokio::test]
+async fn discover_omits_null_filter_variables() {
+    let world = World::new().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "data": {
+                "Page": {
+                    "pageInfo": { "currentPage": 1, "hasNextPage": false, "total": 0 },
+                    "media": []
+                }
+            }
+        })))
+        .expect(1)
+        .mount(&world.server)
+        .await;
+    let client = client(&world);
+
+    let filter = moonreel_catalog::anilist::DiscoverQuery {
+        search: Some("frieren".into()),
+        genre: None,
+        season: None,
+        year: None,
+        format: None,
+        status: None,
+        sort: Some("trending".into()),
+        page: Some(1),
+    };
+    client.discover(&filter, Priority::Visible).await.unwrap();
+
+    let requests = world.server.received_requests().await.unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&requests[0].body).unwrap();
+    let vars = body["variables"].as_object().unwrap();
+    assert_eq!(vars.get("search"), Some(&json!("frieren")));
+    assert_eq!(vars.get("sort"), Some(&json!(["SEARCH_MATCH"])));
+    for omitted in ["genre", "season", "seasonYear", "format", "status"] {
+        assert!(!vars.contains_key(omitted), "must omit null {omitted}");
+    }
+}
