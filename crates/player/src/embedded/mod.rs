@@ -18,7 +18,7 @@ use async_trait::async_trait;
 use libmpv2::events::{Event, PropertyData};
 use libmpv2::render::{OpenGLInitParams, RenderContext, RenderParam, RenderParamApiType};
 use libmpv2::{Format, Mpv, mpv_end_file_reason};
-use moonreel_storage::settings::Backend;
+use moonreel_storage::settings::{Backend, HardwareDecoding};
 use tokio::sync::mpsc;
 
 use crate::port::{Media, PlayerPort, PortCommand, PortError, PortEvent, PortEvents};
@@ -28,10 +28,25 @@ use crate::types::{BackendInfo, Capabilities, Unavailable};
 pub type GlProcLookup = fn(&str) -> *mut c_void;
 
 /// Settings read by the embedded player at start-up and load time.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct EmbeddedSettings {
     pub load_mpv_conf: bool,
     pub disabled_reason: Option<String>,
+    pub hardware_decoding: HardwareDecoding,
+    pub subtitle_color: String,
+    pub subtitle_outline: f64,
+}
+
+impl Default for EmbeddedSettings {
+    fn default() -> Self {
+        Self {
+            load_mpv_conf: false,
+            disabled_reason: None,
+            hardware_decoding: HardwareDecoding::Auto,
+            subtitle_color: "#FFFFFF".to_string(),
+            subtitle_outline: 2.0,
+        }
+    }
 }
 
 /// Host-implemented video surface that displays frames rendered by libmpv.
@@ -202,10 +217,14 @@ impl EmbeddedMpv {
         }
 
         reset_lc_numeric();
+        let hwdec = match settings.hardware_decoding {
+            HardwareDecoding::Auto => "auto-safe",
+            HardwareDecoding::Off => "no",
+        };
         let mpv = Arc::new(
             Mpv::with_initializer(|init| {
                 init.set_property("vo", "libmpv")?;
-                init.set_property("hwdec", "auto-safe")?;
+                init.set_property("hwdec", hwdec)?;
                 init.set_property("config", if settings.load_mpv_conf { "yes" } else { "no" })?;
                 init.set_property("osc", "no")?;
                 init.set_property("input-default-bindings", "no")?;
@@ -215,6 +234,8 @@ impl EmbeddedMpv {
                 init.set_property("idle", "yes")?;
                 init.set_property("ytdl", "no")?;
                 init.set_property("sub-auto", "no")?;
+                init.set_property("sub-color", settings.subtitle_color.as_str())?;
+                init.set_property("sub-border-size", settings.subtitle_outline)?;
                 init.set_property("audio-client-name", "Moonreel")?;
                 Ok(())
             })
@@ -426,7 +447,13 @@ impl PlayerPort for EmbeddedMpv {
             if let Ok(mut slot) = running.sender.lock() {
                 *slot = Some(tx);
             }
+            let settings = (self.settings)();
+            let hwdec = match settings.hardware_decoding {
+                HardwareDecoding::Auto => "auto-safe",
+                HardwareDecoding::Off => "no",
+            };
             let mpv = &running.mpv;
+            let _ = mpv.set_property("hwdec", hwdec);
             let _ = mpv.set_property("force-media-title", media.title.as_str());
             let _ = mpv.set_property("volume", f64::from(media.volume));
             let _ = mpv.set_property("mute", media.muted);
@@ -434,6 +461,8 @@ impl PlayerPort for EmbeddedMpv {
             let _ = mpv.set_property("pause", media.paused);
             let _ = mpv.set_property("sub-visibility", media.subtitles_visible);
             let _ = mpv.set_property("sub-scale", media.subtitle_scale);
+            let _ = mpv.set_property("sub-color", settings.subtitle_color.as_str());
+            let _ = mpv.set_property("sub-border-size", settings.subtitle_outline);
             let start_str = if media.start > 0.0 {
                 format!("{:.3}", media.start)
             } else {

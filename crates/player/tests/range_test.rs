@@ -9,6 +9,7 @@ use moonreel_common::error::ErrorParam;
 use moonreel_common::toast::{Toast, ToastLevel};
 use moonreel_player::port::PortEvent;
 use moonreel_player::{EpisodeRange, PlaybackRequest, PlayerCommand, PlayerEvent, PlayerState};
+use moonreel_storage::settings::Backend;
 use support::{Stage, episode, request};
 
 /// The list of the stage is 1, 2, 2.5 and 3.
@@ -150,6 +151,7 @@ async fn a_failure_in_the_middle_ends_the_session_and_says_which_range_it_was() 
 #[tokio::test(start_paused = true)]
 async fn a_player_that_cannot_be_controlled_ends_a_range_and_says_so_once() {
     let mut stage = Stage::new();
+    stage.settings().default_backend = Backend::Mpv;
     stage.port().launches = true;
     stage.player.play(range("1", &["1", "2"]));
     stage.settle().await;

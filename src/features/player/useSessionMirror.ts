@@ -83,6 +83,7 @@ export function useSessionMirror(): void {
     // The toast comes once for an episode.
     let toldQuality = '';
     let told = false;
+    let openedEmbeddedSession: number | null = null;
     const take = (snapshot: PlayerSnapshot) => {
       usePlayerStore.setState(({ offer }) => ({
         snapshot,
@@ -90,6 +91,16 @@ export function useSessionMirror(): void {
         offer: snapshot.state === 'ended' ? (offer ?? running(snapshot.next_offer)) : null,
       }));
       follow(client, snapshot, corrected);
+      if (snapshot.backend === 'embedded' && snapshot.state !== 'idle' && snapshot.state !== 'error') {
+        if (openedEmbeddedSession !== snapshot.session_id) {
+          openedEmbeddedSession = snapshot.session_id;
+          if (address.current !== '/watch') {
+            void navigate('/watch');
+          }
+        }
+      } else if (snapshot.state === 'idle' || snapshot.state === 'error') {
+        openedEmbeddedSession = null;
+      }
       // A session that is over has stored the volume and the speed it ended at.
       if (snapshot.state === 'idle' || snapshot.state === 'error') {
         void client.invalidateQueries({ queryKey: settingsQuery.queryKey });

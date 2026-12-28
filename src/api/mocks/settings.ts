@@ -17,7 +17,7 @@ export const settingsFixture: Settings = {
   'ui.start_screen': 'home',
   'search.exact': false,
   'search.remember': true,
-  'playback.default_backend': 'mpv',
+  'playback.default_backend': 'embedded',
   'playback.mode': 'sub',
   'playback.quality': 'best',
   'playback.resume': 'ask',

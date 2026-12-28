@@ -34,7 +34,7 @@ Actions on this page: Add library folder, Enable/Disable/Remove folder, Scan now
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
-| `playback.default_backend` | `embedded`, `mpv`, `vlc`, `syncplay`, `custom` | `mpv` | Only available back ends can be chosen. |
+| `playback.default_backend` | `embedded`, `mpv`, `vlc`, `syncplay`, `custom` | `embedded` | Only available back ends can be chosen. |
 | `playback.hardware_decoding` | `auto`, `off` | `auto` | Maps to mpv `hwdec=auto-safe` or `no`. In-window player. |
 | `playback.pause_on_minimise` | bool | false | Pause in-window playback when Moonreel is minimised. |
 | `playback.volume` | 0–100 | 100 | Remembered between sessions. |

@@ -261,9 +261,18 @@ impl VideoSurface for GtkVideoSurface {
         if !self.installed.load(Ordering::Acquire) {
             return;
         }
+        let pending = self.pending_binder.clone();
         glib::idle_add_once(move || {
             with_mounted(|mounted| {
                 mounted.gl_area.set_visible(visible);
+                if visible
+                    && mounted.renderer.borrow().is_none()
+                    && mounted.gl_area.is_realized()
+                    && let Ok(guard) = pending.lock()
+                    && let Some(binder) = guard.as_ref()
+                {
+                    bind_renderer(mounted, binder);
+                }
                 let bg = if visible {
                     gdk::RGBA::new(0.0, 0.0, 0.0, 0.0)
                 } else {
@@ -323,6 +332,14 @@ impl VideoSurface for GtkVideoSurface {
                 }
                 *mounted.renderer.borrow_mut() = None;
                 mounted.gl_area.set_visible(false);
+                let opaque = gdk::RGBA::new(
+                    0x0C as f64 / 255.0,
+                    0x10 as f64 / 255.0,
+                    0x18 as f64 / 255.0,
+                    1.0,
+                );
+                mounted.webview.set_background_color(&opaque);
+                mounted.overlay.queue_draw();
             });
         });
     }

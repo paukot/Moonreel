@@ -160,7 +160,7 @@ settings! {
             "search.remember" search_remember: bool = true, Page;
         }
         Playback {
-            "playback.default_backend" default_backend: Backend = Backend::Mpv, Page;
+            "playback.default_backend" default_backend: Backend = Backend::Embedded, Page;
             "playback.mode" mode: Mode = Mode::Sub, Page;
             "playback.quality" quality: QualityPref = QualityPref::Best, Page, is_offered_quality;
             "playback.resume" resume: ResumePolicy = ResumePolicy::Ask, Page;

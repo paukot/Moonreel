@@ -85,6 +85,9 @@ pub fn start(modules: Modules, places: Places) -> (Player, Events) {
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .map(str::to_string),
+                hardware_decoding: current.hardware_decoding,
+                subtitle_color: current.subtitle_color.clone(),
+                subtitle_outline: current.subtitle_outline,
             }
         }),
     );

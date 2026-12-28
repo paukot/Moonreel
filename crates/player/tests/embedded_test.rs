@@ -62,6 +62,7 @@ async fn reports_init_failed_when_disabled_by_crash_guard() {
         Box::new(|| EmbeddedSettings {
             load_mpv_conf: false,
             disabled_reason: Some("previous driver crash".to_string()),
+            ..EmbeddedSettings::default()
         }),
     );
 

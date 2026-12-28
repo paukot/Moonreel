@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { toggleFullscreen } from '../../api/window';
+import { useSettings } from '../../app/queries';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -41,6 +42,10 @@ const SKIP_LABEL = {
 export function WatchScreen() {
   const { t } = useTranslation(['player', 'nav', 'common']);
   const navigate = useNavigate();
+  const settings = useSettings().data;
+  const seekSmall = settings?.['playback.seek_small'] ?? 5;
+  const seekLarge = settings?.['playback.seek_large'] ?? 10;
+  const pauseOnMinimise = settings?.['playback.pause_on_minimise'] ?? false;
   const snapshot = usePlayerStore((state) => state.snapshot);
   const offer = usePlayerStore((state) => state.offer);
   const [controlsVisible, setControlsVisible] = useState(true);
@@ -49,17 +54,32 @@ export function WatchScreen() {
   const active = snapshot !== null && snapshot.state !== 'idle';
   const embedded = active && snapshot.backend === 'embedded';
 
-  // Full-window while on /watch; shrink to 320x180 mini-player on leave if still playing.
+  // Keep the document root transparent over GtkGLArea while on /watch, and shrink to
+  // 320x180 mini-player on leave if still playing.
   useEffect(() => {
     if (!embedded) return;
+    document.documentElement.dataset.videoActive = 'true';
     void sendPlayer({ set_mini_player: false });
     return () => {
+      delete document.documentElement.dataset.videoActive;
       const current = usePlayerStore.getState().snapshot;
       if (current && current.backend === 'embedded' && current.state !== 'idle') {
         void sendPlayer({ set_mini_player: true });
       }
     };
   }, [embedded]);
+
+  // Pause in-window playback when the window is minimised/hidden if enabled in Settings.
+  useEffect(() => {
+    if (!embedded || !pauseOnMinimise) return;
+    const onVisibility = () => {
+      if (document.hidden && usePlayerStore.getState().snapshot?.state === 'playing') {
+        void sendPlayer('pause');
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [embedded, pauseOnMinimise]);
 
   const revealControls = useCallback(() => {
     if (hideTimer.current) clearTimeout(hideTimer.current);
@@ -92,11 +112,21 @@ export function WatchScreen() {
           break;
         case 'ArrowLeft':
           event.preventDefault();
-          void sendPlayer({ seek_by: -10 });
+          void sendPlayer({ seek_by: -seekSmall });
           break;
         case 'ArrowRight':
           event.preventDefault();
-          void sendPlayer({ seek_by: 10 });
+          void sendPlayer({ seek_by: seekSmall });
+          break;
+        case 'j':
+        case 'J':
+          event.preventDefault();
+          void sendPlayer({ seek_by: -seekLarge });
+          break;
+        case 'l':
+        case 'L':
+          event.preventDefault();
+          void sendPlayer({ seek_by: seekLarge });
           break;
         case 'ArrowUp':
           event.preventDefault();
@@ -131,7 +161,7 @@ export function WatchScreen() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [active, navigate, revealControls, snapshot]);
+  }, [active, navigate, revealControls, seekLarge, seekSmall, snapshot]);
 
   if (!active) {
     return (
