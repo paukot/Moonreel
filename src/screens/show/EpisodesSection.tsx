@@ -22,6 +22,7 @@ import { useShowStore } from '../../features/show/store';
 import { clockTime } from '../../features/time';
 
 const ROW_HEIGHT = 44;
+const ROW_HEIGHT_THUMB = 64;
 const RANGE = 100;
 const itself = (episode: EpisodeNumber) => episode;
 
@@ -35,6 +36,7 @@ export function EpisodesSection({
   show,
   status,
   episodes,
+  thumbnails,
   instead,
   saved,
   settled,
@@ -46,6 +48,8 @@ export function EpisodesSection({
   show: string;
   status: ReactNode;
   episodes: EpisodeNumber[] | undefined;
+  /** Optional map of episode number to 16:9 frame preview URL. */
+  thumbnails?: ReadonlyMap<EpisodeNumber, string>;
   instead: ReactNode;
   saved: readonly CatalogEpisode[];
   settled: boolean;
@@ -100,6 +104,7 @@ export function EpisodesSection({
           <List
             show={show}
             episodes={listed}
+            thumbnails={thumbnails}
             saved={saved}
             settled={settled}
             chosen={chosen}
@@ -222,6 +227,7 @@ function Question({ text, onAccept, onDismiss }: { text: string; onAccept: () =>
 function List({
   show,
   episodes,
+  thumbnails,
   saved,
   settled,
   chosen,
@@ -231,6 +237,7 @@ function List({
 }: Actions & {
   show: string;
   episodes: EpisodeNumber[];
+  thumbnails?: ReadonlyMap<EpisodeNumber, string>;
   saved: readonly CatalogEpisode[];
   settled: boolean;
   chosen: ReadonlySet<EpisodeNumber> | null;
@@ -279,6 +286,7 @@ function List({
     return (
       <EpisodeRow
         number={episode}
+        thumbnail={thumbnails?.get(episode)}
         watched={kept?.watched}
         progress={stopped && stopped.position / stopped.duration!}
         facts={
@@ -314,8 +322,15 @@ function List({
     );
   };
 
+  const hasThumbs = (thumbnails?.size ?? 0) > 0;
   const list = (
-    <VirtualRows label={t('episodes')} items={group} keyOf={itself} rowHeight={ROW_HEIGHT} reveal={reveal}>
+    <VirtualRows
+      label={t('episodes')}
+      items={group}
+      keyOf={itself}
+      rowHeight={hasThumbs ? ROW_HEIGHT_THUMB : ROW_HEIGHT}
+      reveal={reveal}
+    >
       {row}
     </VirtualRows>
   );

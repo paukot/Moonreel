@@ -674,7 +674,7 @@ export function WatchScreen() {
               <img
                 src={poster}
                 alt={snapshot.title}
-                className="h-24 w-16 shrink-0 rounded-lg bg-surface-3 object-cover"
+                className="h-24 w-16 shrink-0 rounded-lg bg-surface-3 object-cover 2xl:h-30 2xl:w-20"
               />
             )}
             <div className="flex min-w-48 flex-1 flex-col gap-1">
@@ -698,7 +698,7 @@ export function WatchScreen() {
         </div>
 
         {/* Right Column: Rich Episodes Card + Related Shows Card */}
-        <aside className={cn('flex w-full shrink-0 flex-col gap-4 lg:w-96', dim)}>
+        <aside className={cn('flex w-full shrink-0 flex-col gap-4 min-[2000px]:w-120 lg:w-96 2xl:w-108', dim)}>
           {episodes.length > 0 && (
             <section
               aria-label={t('more.episodes')}
@@ -764,7 +764,7 @@ export function WatchScreen() {
                             current ? 'bg-accent-subtle ring-1 ring-accent' : 'bg-surface-1/60 hover:bg-surface-3',
                           )}
                         >
-                          <div className="relative h-16 w-28 shrink-0 overflow-hidden rounded-lg bg-surface-3">
+                          <div className="relative h-16 w-28 shrink-0 overflow-hidden rounded-lg bg-surface-3 min-[2000px]:h-24 min-[2000px]:w-42 2xl:h-20 2xl:w-36">
                             <EpisodeThumb fileId={ep.fileId} fallback={bgThumb} />
                             <span className="rounded absolute start-1.5 bottom-1.5 bg-canvas/85 px-1.5 py-0.5 text-[11px] font-semibold text-text tabular-nums">
                               {t('overlay.ep_badge', { episode: ep.episode })}

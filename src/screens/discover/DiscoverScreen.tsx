@@ -14,11 +14,10 @@ import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
-import { Switch } from '../../components/ui/Switch';
 import { VirtualRows } from '../../components/VirtualRows';
 import { Waiting } from '../../components/Waiting';
 import { ShowItem } from '../../features/home/cards';
-import { discoverQuery, useLocalAvailabilityMap } from '../../features/local/queries';
+import { discoverQuery } from '../../features/local/queries';
 import { cardFacts } from '../../features/show/facts';
 
 const GENRES = [
@@ -48,7 +47,6 @@ export function DiscoverScreen() {
   const [format, setFormat] = useState('');
   const [sort, setSort] = useState('trending');
   const [page, setPage] = useState(1);
-  const [localOnly, setLocalOnly] = useState(false);
 
   // Debounce search typing so we do not burn AniList's rate limit on every keystroke.
   useEffect(() => {
@@ -72,13 +70,7 @@ export function DiscoverScreen() {
   );
 
   const result = useQuery(discoverQuery(filter));
-  const localMap = useLocalAvailabilityMap();
-
-  const shows = useMemo(() => {
-    const raw = result.data?.shows ?? [];
-    if (!localOnly) return raw;
-    return raw.filter((show) => localMap.has(show.anilist_id));
-  }, [localMap, localOnly, result.data?.shows]);
+  const shows = result.data?.shows ?? [];
 
   return (
     <div className="flex flex-col gap-6">
@@ -151,12 +143,6 @@ export function DiscoverScreen() {
             ]}
           />
         </div>
-        <div className="flex items-center gap-2">
-          <Switch aria-labelledby="discover-local-only-label" checked={localOnly} onChange={setLocalOnly} />
-          <span id="discover-local-only-label" className="text-label text-text-secondary">
-            {t('discover.in_library_only')}
-          </span>
-        </div>
       </div>
 
       {result.error ? (
@@ -168,7 +154,7 @@ export function DiscoverScreen() {
       ) : shows.length > 0 ? (
         <>
           <VirtualRows
-            key={`${search}-${genre}-${format}-${sort}-${page}-${String(localOnly)}`}
+            key={`${search}-${genre}-${format}-${sort}-${page}`}
             label={t('nav:discover')}
             items={shows}
             keyOf={(info) => String(info.anilist_id)}
@@ -176,7 +162,14 @@ export function DiscoverScreen() {
             gap={CARD.gap}
             cardWidth={CARD.width}
           >
-            {(info) => <ShowItem id={info.anilist_id} info={info} facts={cardFacts(info).join(' · ') || undefined} />}
+            {(info) => (
+              <ShowItem
+                id={info.anilist_id}
+                info={info}
+                facts={cardFacts(info).join(' · ') || undefined}
+                emphasizeOnDisk
+              />
+            )}
           </VirtualRows>
 
           <div className="flex items-center justify-center gap-3 pt-2">
@@ -202,7 +195,6 @@ export function DiscoverScreen() {
                 setSearch('');
                 setGenre('');
                 setFormat('');
-                setLocalOnly(false);
                 setPage(1);
               }}
             >

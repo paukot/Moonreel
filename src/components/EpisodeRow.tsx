@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Check, Clock, HardDrive, TriangleAlert } from 'lucide-react';
-import type { ReactElement, ReactNode } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from './ui/Badge';
 import { cn } from './ui/cn';
@@ -19,6 +19,8 @@ export interface EpisodeRowProps {
   number: string;
   /** Data, never translated. */
   title?: string;
+  /** Optional 16:9 episode frame preview image URL. */
+  thumbnail?: string;
   /** Such as "12:04 of 23:40". */
   facts?: string;
   watched?: boolean;
@@ -39,6 +41,7 @@ export interface EpisodeRowProps {
 export function EpisodeRow({
   number,
   title,
+  thumbnail,
   facts,
   watched,
   progress,
@@ -50,7 +53,9 @@ export function EpisodeRow({
   wrap,
 }: EpisodeRowProps) {
   const { t } = useTranslation(['show', 'a11y']);
+  const [thumbFailed, setThumbFailed] = useState(false);
   const status = download && downloads[download];
+  const hasThumb = Boolean(thumbnail && !thumbFailed);
 
   const row = (
     <button
@@ -60,7 +65,12 @@ export function EpisodeRow({
       aria-checked={selected}
       className="flex min-w-0 flex-1 flex-col rounded-sm px-3 text-start text-text hover:bg-surface-3 aria-checked:bg-selected"
     >
-      <span className="flex h-11 w-full items-center gap-3 controller:h-14">
+      <span
+        className={cn(
+          'flex w-full items-center gap-3',
+          hasThumb ? 'min-h-14 py-1.5 2xl:min-h-18' : 'h-11 controller:h-14',
+        )}
+      >
         {selected !== undefined && (
           <span
             aria-hidden="true"
@@ -70,6 +80,20 @@ export function EpisodeRow({
             )}
           >
             {selected && <Check className="size-4" />}
+          </span>
+        )}
+        {hasThumb && thumbnail && (
+          <span
+            aria-hidden="true"
+            className="relative block h-11 w-20 shrink-0 overflow-hidden rounded-sm bg-surface-3 2xl:h-15 2xl:w-27"
+          >
+            <img
+              src={thumbnail}
+              alt=""
+              loading="lazy"
+              className="size-full object-cover"
+              onError={() => setThumbFailed(true)}
+            />
           </span>
         )}
         <span className="flex w-5 shrink-0 text-success">
@@ -113,7 +137,7 @@ export function EpisodeRow({
 
   const main = title ? <Tooltip label={title}>{row}</Tooltip> : row;
   return (
-    <div className="flex w-full items-start gap-1">
+    <div className="flex w-full items-center gap-1">
       {wrap ? wrap(main) : main}
       {actions && <span className="flex h-11 items-center controller:h-14">{actions}</span>}
     </div>

@@ -55,7 +55,30 @@
   "synopsis": "Synopsis",
   "show_more": "Show more",
   "show_less": "Show less",
-  "related": "Related",
+  "related": "Relations",
+  "meta": {
+    "title": "Details",
+    "format": "Format",
+    "episodes": "Episodes",
+    "duration": "Episode duration",
+    "status": "Status",
+    "start_date": "Start date",
+    "end_date": "End date",
+    "date_value": "{{date}}",
+    "season": "Season",
+    "average_score": "Average score",
+    "score_percent": "{{score}}%",
+    "romaji": "Romaji",
+    "english": "English",
+    "native": "Native",
+    "local_files": "On disk",
+    "seasons": {
+      "WINTER": "Winter",
+      "SPRING": "Spring",
+      "SUMMER": "Summer",
+      "FALL": "Fall"
+    }
+  },
   "relation": {
     "prequel": "Prequel",
     "sequel": "Sequel",

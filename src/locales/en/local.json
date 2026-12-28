@@ -23,7 +23,9 @@
   "badge": {
     "episodes": "{{count}} eps",
     "movie": "Movie",
-    "on_disk": "On disk"
+    "on_disk": "On disk",
+    "on_disk_episodes": "On disk · {{count}} eps",
+    "on_disk_movie": "On disk · Movie"
   },
   "scan_done": "Scanned {{files}} files across {{groups}} folders ({{matched}} matched).",
   "unmatched": {

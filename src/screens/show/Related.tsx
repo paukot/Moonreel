@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { HardDrive } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Relation } from '../../api/bindings/Relation';
 import type { TitleLanguage } from '../../api/bindings/TitleLanguage';
+import { coverUrl } from '../../api/images';
 import { Badge } from '../../components/ui/Badge';
 import { useLocalAvailabilityMap } from '../../features/local/queries';
 import { showTitle, titleLang } from '../../features/show/facts';
@@ -24,43 +26,78 @@ const RELATIONS = {
   OTHER: 'relation.other',
 } as const;
 
-/** The shows beside this one, each with what it is to it. */
+const FORMATS = {
+  TV: 'format.tv',
+  MOVIE: 'format.movie',
+  OVA: 'format.ova',
+  ONA: 'format.ona',
+  SPECIAL: 'format.special',
+  TV_SHORT: 'format.tv_short',
+} as const;
+
+function RelationCover({ anilistId }: { anilistId: number }) {
+  const [failed, setFailed] = useState(false);
+  let src: string | null = null;
+  if (!failed) {
+    try {
+      src = coverUrl(anilistId, 'large');
+    } catch {
+      src = null;
+    }
+  }
+  return (
+    <span aria-hidden="true" className="block h-24 w-16 shrink-0 overflow-hidden bg-surface-3 2xl:h-28 2xl:w-20">
+      {src && (
+        <img src={src} alt="" loading="lazy" className="size-full object-cover" onError={() => setFailed(true)} />
+      )}
+    </span>
+  );
+}
+
+/** The shows beside this one, each with cover art and what it is to it (AniList Relations grid). */
 export function Related({ relations, language }: { relations: Relation[]; language: TitleLanguage }) {
   const { t } = useTranslation(['show', 'local']);
   const localMap = useLocalAvailabilityMap();
 
   return (
-    <section aria-labelledby="related" className="flex flex-col gap-2">
+    <section aria-labelledby="related" className="flex flex-col gap-3">
       <h2 id="related" className="text-title">
         {t('related')}
       </h2>
-      <ul className="flex flex-wrap gap-2">
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
         {relations.map((related) => {
           const title = showTitle({ ...related, title_native: null }, language) ?? t('untitled');
           const avail = localMap.get(related.anilist_id)?.availability;
+          const formatKey = related.format ? FORMATS[related.format as keyof typeof FORMATS] : undefined;
           return (
             <li key={related.anilist_id}>
               <Link
                 to={showPath({ anilist: related.anilist_id })}
-                className="flex min-h-12 max-w-80 flex-col gap-1 rounded-lg bg-surface-2 px-3 py-2 wrap-anywhere text-text hover:bg-surface-3"
+                className="flex h-full overflow-hidden rounded-lg bg-surface-2 text-text transition-colors hover:bg-surface-3"
               >
-                <span lang={titleLang(title)} className="text-label">
-                  {title}
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-caption text-text-muted">
-                    {t(RELATIONS[related.relation as keyof typeof RELATIONS] ?? RELATIONS.OTHER)}
+                <RelationCover anilistId={related.anilist_id} />
+                <span className="flex min-w-0 flex-1 flex-col justify-between gap-1 p-3 wrap-anywhere">
+                  <span className="flex flex-col gap-0.5">
+                    <span className="text-caption font-medium text-accent">
+                      {t(RELATIONS[related.relation as keyof typeof RELATIONS] ?? RELATIONS.OTHER)}
+                    </span>
+                    <span lang={titleLang(title)} className="line-clamp-2 text-label">
+                      {title}
+                    </span>
                   </span>
-                  {avail?.has_files && (
-                    <Badge icon={<HardDrive />}>
-                      {avail.movie_count > 0 && avail.episode_count === 0
-                        ? t('local:badge.movie')
-                        : avail.episode_count > 0
-                          ? t('local:badge.episodes', { count: avail.episode_count })
-                          : t('local:badge.on_disk')}
-                    </Badge>
-                  )}
-                </div>
+                  <span className="flex flex-wrap items-center gap-2">
+                    {formatKey && <span className="text-caption text-text-muted">{t(formatKey)}</span>}
+                    {avail?.has_files && (
+                      <Badge icon={<HardDrive />} tone="accent">
+                        {avail.movie_count > 0 && avail.episode_count === 0
+                          ? t('local:badge.on_disk_movie')
+                          : avail.episode_count > 0
+                            ? t('local:badge.on_disk_episodes', { count: avail.episode_count })
+                            : t('local:badge.on_disk')}
+                      </Badge>
+                    )}
+                  </span>
+                </span>
               </Link>
             </li>
           );

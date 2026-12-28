@@ -387,7 +387,10 @@ it('says when a show that has not aired starts, in the place of the list', async
   expect(screen.queryByRole('list', { name: 'Episodes' })).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getByRole('button', { name: 'Play' }).hasAttribute('disabled')).toBe(true);
-  expect(screen.getByText('Not yet aired').closest('ul')!.textContent).toBe('OVA2027Not yet aired1 episode24 min');
+  const header = document.querySelector<HTMLElement>('main header')!;
+  expect(within(header).getByText('Not yet aired').closest('ul')!.textContent).toBe(
+    'OVA2027Not yet aired1 episode24 min',
+  );
   await expectAccessible();
 });
 
@@ -405,8 +408,9 @@ it('says what is known of a show, and leads to those beside it', async () => {
   const router = openApp('/show/1');
   await title('The Lantern Keeper');
 
-  expect(screen.getByText('Finished').closest('ul')!.textContent).toBe('TV2026Finished4 episodes24 min★ 8.1');
-  expect(screen.getByText('灯台守').getAttribute('lang')).toBe('ja');
+  const header = document.querySelector<HTMLElement>('main header')!;
+  expect(within(header).getByText('Finished').closest('ul')!.textContent).toBe('TV2026Finished4 episodes24 min★ 8.1');
+  expect(within(header).getByText('灯台守').getAttribute('lang')).toBe('ja');
   expect(screen.getByText(/^A keeper stays with the light/)).toBeTruthy();
   await user.click(screen.getByRole('link', { name: /Second Watch/ }));
 

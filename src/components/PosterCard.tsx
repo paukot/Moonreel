@@ -16,7 +16,10 @@ import { Tooltip } from './ui/Tooltip';
 const WORDS =
   'flex w-full flex-col gap-1 px-1 pt-2 pb-1 min-h-[calc(2lh+--spacing(8))] controller:min-h-[calc(2lh+--spacing(9))]';
 const titles = { default: 'text-label', large: 'text-body-lg' };
-const widths = { default: 'w-37 controller:w-46', large: 'w-46' };
+const widths = {
+  default: 'w-37 xl:w-44 2xl:w-52 min-[2000px]:w-58 controller:w-46 controller:2xl:w-56',
+  large: 'w-46 xl:w-52 2xl:w-60 min-[2000px]:w-66',
+};
 
 export interface PosterCardProps {
   /** The show's title: data, never translated. */
@@ -34,6 +37,7 @@ export interface PosterCardProps {
   badge?: {
     icon: ReactNode;
     label: string;
+    tone?: 'default' | 'accent';
     /** Makes it a control of its own, beside the card. `name` says which show's it is. */
     action?: { name: string; onClick: () => void };
   };
@@ -62,7 +66,11 @@ export function PosterCard({
   const described = [badge && `${id}-badge`, facts.length > 0 && `${id}-facts`].filter(Boolean).join(' ');
 
   const action = badge?.action;
-  const mark = badge && <Badge icon={badge.icon}>{badge.label}</Badge>;
+  const mark = badge && (
+    <Badge icon={badge.icon} tone={badge.tone}>
+      {badge.label}
+    </Badge>
+  );
   const card = (
     <Tooltip label={title}>
       <button
@@ -165,7 +173,7 @@ export function PosterCardSkeleton({ size = 'default' }: { size?: keyof typeof w
 export function PosterGridSkeleton() {
   return (
     <div
-      className="grid grid-cols-[repeat(auto-fill,--spacing(37))] justify-between controller:grid-cols-[repeat(auto-fill,--spacing(46))]"
+      className="grid grid-cols-[repeat(auto-fill,--spacing(37))] justify-between min-[2000px]:grid-cols-[repeat(auto-fill,--spacing(58))] xl:grid-cols-[repeat(auto-fill,--spacing(44))] 2xl:grid-cols-[repeat(auto-fill,--spacing(52))] controller:grid-cols-[repeat(auto-fill,--spacing(46))] controller:2xl:grid-cols-[repeat(auto-fill,--spacing(56))]"
       style={{ gap: CARD.gap }}
     >
       {Array.from({ length: 12 }, (_, at) => (

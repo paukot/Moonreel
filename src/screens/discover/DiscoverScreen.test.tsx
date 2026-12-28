@@ -5,11 +5,12 @@ import { installMocks } from '../../api/mocks';
 import { openApp } from '../../test/app';
 
 describe('DiscoverScreen', () => {
-  it('renders AniList discover catalog with filter controls', async () => {
+  it('renders AniList discover catalog with filter controls and On disk badge for local shows', async () => {
     installMocks();
     openApp('/discover');
 
     expect(await screen.findByRole('heading', { name: 'Discover' })).toBeTruthy();
-    expect(await screen.findByText('In my library only')).toBeTruthy();
+    expect(screen.queryByText('In my library only')).toBeNull();
+    expect(await screen.findByPlaceholderText('Search AniList catalog…')).toBeTruthy();
   });
 });

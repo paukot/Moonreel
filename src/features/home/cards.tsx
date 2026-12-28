@@ -48,11 +48,14 @@ export function ShowItem({
   info,
   stored = '',
   facts,
+  emphasizeOnDisk = false,
 }: {
   id: AnilistId;
   info: ShowInfo | null;
   stored?: string;
   facts?: string;
+  /** Shows an explicit "On disk" accent badge when the show is in the user's local library. */
+  emphasizeOnDisk?: boolean;
 }) {
   const { t } = useTranslation('local');
   const navigate = useNavigate();
@@ -62,8 +65,14 @@ export function ShowItem({
   const badge = avail?.has_files
     ? {
         icon: <HardDrive />,
-        label:
-          avail.movie_count > 0 && avail.episode_count === 0
+        tone: emphasizeOnDisk ? ('accent' as const) : ('default' as const),
+        label: emphasizeOnDisk
+          ? avail.movie_count > 0 && avail.episode_count === 0
+            ? t('badge.on_disk_movie')
+            : avail.episode_count > 0
+              ? t('badge.on_disk_episodes', { count: avail.episode_count })
+              : t('badge.on_disk')
+          : avail.movie_count > 0 && avail.episode_count === 0
             ? t('badge.movie')
             : avail.episode_count > 0
               ? t('badge.episodes', { count: avail.episode_count })
