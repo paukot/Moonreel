@@ -27,7 +27,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { commands } from '../../api/commands';
-import { bannerUrl, coverUrl } from '../../api/images';
+import { bannerUrl, coverUrl, episodeThumbUrl } from '../../api/images';
 import { toggleFullscreen } from '../../api/window';
 import { settingsQuery, useSettings } from '../../app/queries';
 import { ScreenHeading } from '../../components/ScreenHeading';
@@ -60,6 +60,24 @@ function safeImg(fn: () => string): string | null {
   } catch {
     return null;
   }
+}
+
+function EpisodeThumb({ fileId, fallback }: { fileId: number; fallback: string | null }) {
+  const [failed, setFailed] = useState(false);
+  const src = failed ? fallback : (safeImg(() => episodeThumbUrl(fileId)) ?? fallback);
+  if (!src) return null;
+  return (
+    <img
+      src={src}
+      alt=""
+      aria-hidden="true"
+      loading="lazy"
+      onError={() => {
+        if (!failed) setFailed(true);
+      }}
+      className="size-full object-cover"
+    />
+  );
 }
 
 export function WatchScreen() {
@@ -119,6 +137,7 @@ export function WatchScreen() {
   const episodes = useMemo(() => {
     const seen = new Set<string>();
     const list: {
+      fileId: number;
       episode: string;
       fileName: string;
       resolution: string | null;
@@ -132,6 +151,7 @@ export function WatchScreen() {
       if (!ep || seen.has(ep)) continue;
       seen.add(ep);
       list.push({
+        fileId: file.id,
         episode: ep,
         fileName: file.path.split('/').pop() ?? file.path,
         resolution: file.resolution,
@@ -745,14 +765,7 @@ export function WatchScreen() {
                           )}
                         >
                           <div className="relative h-16 w-28 shrink-0 overflow-hidden rounded-lg bg-surface-3">
-                            {bgThumb && (
-                              <img
-                                src={bgThumb}
-                                alt=""
-                                aria-hidden="true"
-                                className="size-full object-cover opacity-80"
-                              />
-                            )}
+                            <EpisodeThumb fileId={ep.fileId} fallback={bgThumb} />
                             <span className="rounded absolute start-1.5 bottom-1.5 bg-canvas/85 px-1.5 py-0.5 text-[11px] font-semibold text-text tabular-nums">
                               {t('overlay.ep_badge', { episode: ep.episode })}
                             </span>

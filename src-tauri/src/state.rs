@@ -66,6 +66,7 @@ pub struct AppState {
     replacing: AtomicBool,
     end: End,
     video_surface: Arc<crate::video_surface::GtkVideoSurface>,
+    thumb_limit: Arc<tokio::sync::Semaphore>,
 }
 
 /// What needs the database.
@@ -134,9 +135,15 @@ impl AppState {
             replacing: AtomicBool::new(false),
             end: End::default(),
             video_surface: Arc::new(crate::video_surface::GtkVideoSurface::new()),
+            thumb_limit: Arc::new(tokio::sync::Semaphore::new(3)),
         };
         state.apply_settings().await;
         state
+    }
+
+    /// Bounds concurrent local episode thumbnail extractions.
+    pub fn thumb_limit(&self) -> Arc<tokio::sync::Semaphore> {
+        self.thumb_limit.clone()
     }
 
     /// The catalog needs the database and the settings.
