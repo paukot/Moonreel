@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What holds for the whole app, whatever the screen.
+import { ControllerHintBar } from '../components/ControllerHintBar';
+import { OnScreenKeyboard } from '../components/OnScreenKeyboard';
 import { Toaster } from '../components/ui/Toast';
 import { useSessionMirror } from '../features/player/useSessionMirror';
 import { useSetupMirror } from '../features/setup/useSetupMirror';
 import { useAppUpdateMirror } from '../features/updates/useAppUpdateMirror';
+import { useGamepad } from '../nav/useGamepad';
 import { useHostConnection } from './connection';
 import { useBootstrap, useSettings } from './queries';
 import { isSetupDue, SetupGate } from './SetupGate';
@@ -32,11 +35,19 @@ export function Root() {
   useSetupMirror();
   useShortcuts();
   useHeadingFocus();
+  useGamepad(
+    settings.data?.['ui.controller_mode'],
+    bootstrap.data?.steam_gaming_mode,
+    settings.data?.['playback.seek_small'],
+    settings.data?.['playback.seek_large'],
+  );
 
   return (
     <>
       <SetupGate />
       <Toaster />
+      <ControllerHintBar />
+      <OnScreenKeyboard />
     </>
   );
 }

@@ -62,6 +62,7 @@ export function installMocks(
       install_kind: 'appimage',
       repository: 'https://github.com/paukot/Moonreel',
       published: false,
+      steam_gaming_mode: false,
       settings,
       messages: appScene.messages ?? [],
       app_update: updates.update(),

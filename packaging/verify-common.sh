@@ -29,30 +29,12 @@ check_program() {
   ! grep -aq MOONREEL_E2E_ "$root/usr/bin/moonreel" || fail "the program takes the overrides of a test build"
 }
 
-# The pack is the one that engine/manifest/bundled.json pins, byte for byte.
-check_pack() {
-  node - "$repo/engine/manifest/bundled.json" "$root/usr/lib/Moonreel/engine/bundled" <<'END' || fail "the engine pack is not the pinned one"
-const { createHash } = require('node:crypto');
-const fs = require('node:fs');
-const [pinned, bundled] = process.argv.slice(2);
-const pin = JSON.parse(fs.readFileSync(pinned, 'utf8'));
-const read = (name) => fs.readFileSync(`${bundled}/${pin.id}/${name}`);
-for (const [name, sha256] of [['ani-cli', pin.ani_cli.sha256], ['moonreel-bridge.sh', pin.bridge.sha256]]) {
-  if (createHash('sha256').update(read(name)).digest('hex') !== sha256) throw new Error(`${name} differs`);
-}
-if (JSON.parse(read('pack.json')).id !== pin.id) throw new Error('pack.json names another pack');
-const packs = fs.readdirSync(bundled, { withFileTypes: true }).filter((one) => one.isDirectory());
-if (packs.length !== 1) throw new Error('more than the one pack is bundled');
-END
-}
-
 # The licence texts that the About page shows.
 check_notices() {
   local notices=usr/lib/Moonreel/notices
   has_file $notices/LICENSE
   has_file $notices/THIRD-PARTY-LICENSES.txt
   has_file $notices/third-party.json
-  grep -q '^ani-cli ' "$root/$notices/THIRD-PARTY-LICENSES.txt" || fail "ani-cli is not in the third-party list"
 }
 
 # Tauri's bundler puts its GStreamer plugin into every .deb and .rpm, ready-built. The notices

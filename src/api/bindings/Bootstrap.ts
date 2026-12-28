@@ -17,7 +17,11 @@ repository: string,
 /**
  * Built to be published, so that its version has a tag in the repository.
  */
-published: boolean, settings: Settings, 
+published: boolean, 
+/**
+ * True when running under SteamOS Gaming Mode (`SteamDeck=1` or `SteamGamepadUI=1`).
+ */
+steam_gaming_mode: boolean, settings: Settings, 
 /**
  * What the project has to say to this version of the app.
  */

@@ -5,24 +5,18 @@
 pkgname=moonreel
 pkgver=0.1.0
 pkgrel=1
-pkgdesc='A desktop client for ani-cli'
+pkgdesc='A local-first desktop anime library and player wrapper'
 arch=('x86_64')
 url='https://github.com/paukot/Moonreel'
 license=('GPL-3.0-or-later')
-depends=('webkit2gtk-4.1' 'gtk3' 'mpv' 'curl')
+depends=('webkit2gtk-4.1' 'gtk3' 'mpv')
 makedepends=('cargo' 'nodejs' 'npm')
-optdepends=('yt-dlp: downloads'
-  'ffmpeg: downloads'
-  'syncplay: watching with others'
+optdepends=('syncplay: watching with others'
   'vlc: VLC as the player')
 # aws-lc-sys does not link with the LTO of makepkg.
 options=('!lto')
-# The upstream script, as engine/manifest/bundled.json of this version pins it.
-_commit=61606c9c73ef8bdee47fc35f47545d5e94914e48
-source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
-  "ani-cli-$_commit::https://raw.githubusercontent.com/pystardust/ani-cli/$_commit/ani-cli")
-sha256sums=('SKIP'
-  '5b53e84d811014e90d8990d496079a8987f845ad929d1f45313504ed32cf2275')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
 
 prepare() {
   cd "Moonreel-$pkgver"
@@ -36,7 +30,6 @@ build() {
   export CARGO_HOME="$srcdir/cargo-home" CARGO_TARGET_DIR="$srcdir/Moonreel-$pkgver/target"
   # As the release's own packages: with the keys of the project, or not at all.
   export MOONREEL_PUBLISH=1
-  node scripts/fetch-engine.mjs --ani-cli "$srcdir/ani-cli-$_commit"
   npm run tauri build -- --no-bundle -- --frozen
 }
 
@@ -44,13 +37,7 @@ package() {
   cd "Moonreel-$pkgver"
   local resources="$pkgdir/usr/lib/Moonreel"
   install -Dm755 target/release/moonreel "$pkgdir/usr/bin/moonreel"
-  local pack file size
-  for pack in engine/bundled/*/; do
-    pack=$(basename "$pack")
-    for file in ani-cli moonreel-bridge.sh pack.json; do
-      install -Dm644 "engine/bundled/$pack/$file" "$resources/engine/bundled/$pack/$file"
-    done
-  done
+  local file size
   for file in third-party.json THIRD-PARTY-LICENSES.txt; do
     install -Dm644 "src-tauri/notices/$file" "$resources/notices/$file"
   done

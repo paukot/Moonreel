@@ -43,6 +43,9 @@ pub const MESSAGES_EVENT: &str = "moonreel://updates/messages";
 /// Carries a `SetupProgress`, while a tool is installed. The last one says how it ended.
 pub const SETUP_PROGRESS_EVENT: &str = "moonreel://setup/progress";
 
+/// Carries a [`GamepadEvent`], when a gamepad button or stick direction fires.
+pub const GAMEPAD_EVENT: &str = "moonreel://input/gamepad";
+
 /// Forwards every change of a watch channel until the channel closes.
 pub(crate) async fn forward<T: Clone + Send + Sync + 'static>(
     mut channel: watch::Receiver<T>,
@@ -101,4 +104,37 @@ pub(crate) fn library_changed(app: &AppHandle, anilist_id: impl Into<Option<Anil
     let anilist_id = anilist_id.into();
     // An event that cannot be sent has no page to reach.
     let _ = app.emit(LIBRARY_CHANGED_EVENT, LibraryChanged { anilist_id });
+}
+
+/// A logical gamepad action using Xbox button names (docs/14-i18n-and-accessibility.md).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+pub enum GamepadAction {
+    Up,
+    Down,
+    Left,
+    Right,
+    A,
+    B,
+    X,
+    Y,
+    Lb,
+    Rb,
+    Lt,
+    Rt,
+    Start,
+    Select,
+    LeftStickClick,
+    ScrollUp,
+    ScrollDown,
+}
+
+/// Payload of [`GAMEPAD_EVENT`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct GamepadEvent {
+    pub action: GamepadAction,
+    pub pressed: bool,
+    pub repeat: bool,
 }

@@ -40,6 +40,8 @@ pub struct Bootstrap {
     repository: &'static str,
     /// Built to be published, so that its version has a tag in the repository.
     published: bool,
+    /// True when running under SteamOS Gaming Mode (`SteamDeck=1` or `SteamGamepadUI=1`).
+    steam_gaming_mode: bool,
     settings: Settings,
     /// What the project has to say to this version of the app.
     messages: Vec<Message>,
@@ -62,6 +64,7 @@ pub fn bootstrap(state: &AppState) -> Bootstrap {
         install_kind: InstallKind::of_this_program(),
         repository: env!("CARGO_PKG_REPOSITORY"),
         published: moonreel_updates::is_published_build(),
+        steam_gaming_mode: crate::gamepad::is_steam_gaming_mode(),
         settings: (*state.settings()).clone(),
         messages: state.messages(),
         app_update: state.updater().ok().map(|updater| updater.service.status()),

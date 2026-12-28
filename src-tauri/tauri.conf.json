@@ -58,14 +58,14 @@
     "longDescription": "Organize your local anime folders with AniList metadata and play them in mpv, VLC, Syncplay or a custom player.",
     "linux": {
       "deb": {
-        "depends": ["libc6 (>= 2.36)"],
+        "depends": ["libc6 (>= 2.36)", "libmpv2"],
         "recommends": ["mpv", "xdg-utils"],
         "files": {
           "/usr/share/doc/moonreel/copyright": "../LICENSE"
         }
       },
       "rpm": {
-        "depends": ["libc.so.6(GLIBC_2.36)(64bit)"],
+        "depends": ["libc.so.6(GLIBC_2.36)(64bit)", "libmpv.so.2()(64bit)"],
         "recommends": ["mpv", "xdg-utils"],
         "files": {
           "/usr/share/licenses/moonreel/LICENSE": "../LICENSE"

@@ -14,7 +14,6 @@ export LINUXDEPLOY_EXCLUDED_LIBRARIES='libva.so*;libva-*.so*;libvdpau.so*'
 export AWS_LC_SYS_USE_SYSTEM=0
 
 npm ci --no-audit --no-fund
-node scripts/fetch-engine.mjs
 rm -rf "$CARGO_TARGET_DIR/release/bundle"
 # The licence texts of the build image's packages go into the AppImage: `linuxdeploy` misses
 # those of the libraries it is told of by their folder before /usr was merged.

@@ -19,7 +19,7 @@ ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:/usr/local
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev librsvg2-dev libudev-dev pkg-config \
-        mpv \
+        mpv libmpv-dev \
         ca-certificates xz-utils git \
         rpm libarchive-tools \
     && rm -rf /var/lib/apt/lists/*

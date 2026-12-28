@@ -11,6 +11,7 @@ mod error;
 mod folders;
 // Public: its names are the contract with the page, whether or not anything raises them yet.
 pub mod events;
+mod gamepad;
 mod identity;
 mod image_protocol;
 mod licences;
@@ -304,6 +305,7 @@ fn start(app: &mut App) -> tauri::Result<()> {
         }
     }
     // The last of the start-up order, so that the window is not kept waiting by it.
+    gamepad::start(app.handle().clone());
     let handle = app.handle().clone();
     start::go_on(&state, move || events::library_changed(&handle, None));
     Ok(())

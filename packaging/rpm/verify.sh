@@ -15,7 +15,6 @@ rpm -K --nosignature "$package" >/dev/null || fail "its digests do not match"
 bsdtar -xf "$package" -C "$root"
 
 check_program
-check_pack
 check_notices
 check_desktop_entry
 check_glibc
@@ -24,11 +23,11 @@ has_file usr/share/licenses/moonreel/LICENSE
 [ ! -e "$root/usr/bin/mpv" ] || fail "it carries an mpv"
 
 requires=$(rpm -qp --requires "$package")
-for name in curl 'libc.so.6(GLIBC_2.36)(64bit)' 'libwebkit2gtk-4.1.so.0()(64bit)' 'libgtk-3.so.0()(64bit)'; do
+for name in 'libc.so.6(GLIBC_2.36)(64bit)' 'libwebkit2gtk-4.1.so.0()(64bit)' 'libgtk-3.so.0()(64bit)' 'libmpv.so.2()(64bit)'; do
   grep -qxF "$name" <<<"$requires" || fail "Requires lacks $name"
 done
 recommends=$(rpm -qp --recommends "$package")
-for name in mpv yt-dlp ffmpeg xdg-utils; do
+for name in mpv xdg-utils; do
   grep -qxF "$name" <<<"$recommends" || fail "Recommends lacks $name"
 done
 

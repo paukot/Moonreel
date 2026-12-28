@@ -33,6 +33,7 @@ moonreel-trackers = { path = "../crates/trackers" }
 moonreel-updates = { path = "../crates/updates" }
 async-trait.workspace = true
 gdk.workspace = true
+gilrs.workspace = true
 gio.workspace = true
 glib.workspace = true
 gtk.workspace = true

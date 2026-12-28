@@ -3,6 +3,7 @@
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { AppUpdate } from './bindings/AppUpdate';
 import type { ConnectionState } from './bindings/ConnectionState';
+import type { GamepadEvent } from './bindings/GamepadEvent';
 import type { LibraryChanged } from './bindings/LibraryChanged';
 import type { NextOffer } from './bindings/NextOffer';
 import type { PlayerSnapshot } from './bindings/PlayerSnapshot';
@@ -16,6 +17,7 @@ import type { EventName } from './events.generated';
 interface Payloads {
   'moonreel://app/close-requested': null;
   'moonreel://app/connection': ConnectionState;
+  'moonreel://input/gamepad': GamepadEvent;
   'moonreel://library/changed': LibraryChanged;
   'moonreel://library/scan-progress': ScanProgress;
   'moonreel://notify/toast': Toast;

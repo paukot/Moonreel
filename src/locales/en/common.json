@@ -99,5 +99,21 @@
     "new": "New",
     "improved": "Improved",
     "fixed": "Fixed"
+  },
+  "controller": {
+    "hints_label": "Controller hints",
+    "select": "Select",
+    "back": "Back",
+    "search": "Search",
+    "tabs": "Switch tab",
+    "settings": "Settings"
+  },
+  "osk": {
+    "title": "On-screen keyboard",
+    "empty": "Type with controller…",
+    "shift": "Shift",
+    "space": "Space",
+    "backspace": "Backspace",
+    "done": "Done"
   }
 }
