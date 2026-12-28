@@ -47,7 +47,9 @@ function ofWorkspace(root, name) {
   return value;
 }
 
-const updaterKeyOf = (root) => updaterKey(JSON.parse(reader(root)('src-tauri/tauri.conf.json')).plugins.updater.pubkey);
+const rawUpdaterKeyOf = (root) => JSON.parse(reader(root)('src-tauri/tauri.conf.json')).plugins.updater.pubkey ?? '';
+const hasUpdaterKey = (root) => rawUpdaterKeyOf(root).length > 0;
+const updaterKeyOf = (root) => updaterKey(rawUpdaterKeyOf(root));
 
 /** Everything that is wrong, so that one run is enough. */
 export function check(root, tag, git = gitOf(root)) {
@@ -67,7 +69,7 @@ export function check(root, tag, git = gitOf(root)) {
 
   attempt(() => versionNumbers(version));
   attempt(() => changesOf(read('CHANGELOG.md'), version));
-  attempt(() => updaterKeyOf(root));
+  if (hasUpdaterKey(root)) attempt(() => updaterKeyOf(root));
   for (const file of PKGBUILDS) {
     need(read(file).includes(`\npkgver=${version}\n`), `${file} is not of version ${version}`);
   }
@@ -122,9 +124,10 @@ export function prepare(root, version, { git = gitOf(root), lock = updateLock } 
 export function verify(root, folder) {
   const version = ofWorkspace(root, 'version');
   const files = releaseFiles(version);
+  const signed = hasUpdaterKey(root);
   const signatureFile = `${files.appimage}.sig`;
   const there = fs.readdirSync(folder).sort();
-  const wanted = [...Object.values(files), signatureFile].sort();
+  const wanted = [...Object.values(files), ...(signed ? [signatureFile] : [])].sort();
   if (there.join('\n') !== wanted.join('\n')) {
     throw new Error(`the files of the release are\n  ${wanted.join('\n  ')}\nand not\n  ${there.join('\n  ')}`);
   }
@@ -134,6 +137,7 @@ export function verify(root, folder) {
   if (bytes(files.sums).toString().trim().split('\n').sort().join('\n') !== sums.join('\n')) {
     throw new Error('SHA256SUMS is not of these packages');
   }
+  if (!signed) return { version, signature: null };
   const signature = bytes(signatureFile).toString().trim();
   checkSignature({ key: updaterKeyOf(root), signature, bytes: bytes(files.appimage), version });
   return { version, signature };
@@ -141,6 +145,7 @@ export function verify(root, folder) {
 
 export function feed(root, folder, now = new Date()) {
   const { version, signature } = verify(root, folder);
+  if (!signature) return;
   const list = makeFeed({
     version,
     repository: ofWorkspace(root, 'repository'),

@@ -44,16 +44,15 @@ fn key_file(line: &str) -> String {
 }
 
 #[test]
-fn a_published_build_needs_a_key_and_any_other_may_go_without() {
+fn an_empty_key_is_allowed_and_invalid_keys_are_refused() {
     let read = |key: serde_json::Value, publish| {
         let configuration = json!({ "plugins": { "updater": { "pubkey": key } } });
         updater_key::key(&configuration.to_string(), publish)
     };
     let real = key_file(&ThrowawayKeys::default().line(SignedBy::Current));
 
-    assert_eq!(read(json!(""), false), Ok(String::new()));
-    assert!(read(json!(""), true).unwrap_err().contains("needs the key"));
     for publish in [false, true] {
+        assert_eq!(read(json!(""), publish), Ok(String::new()));
         assert_eq!(read(json!(real), publish), Ok(real.clone()));
         for wrong in ["PLACEHOLDER".into(), key_file("RWnothing"), "%%".into()] {
             assert!(read(json!(wrong), publish).is_err(), "{wrong}");
