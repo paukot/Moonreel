@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Miruro-style in-window libmpv Watch theater screen (docs/05-player.md, Player UI).
-// Renders a transparent video stage cutout aligned to the native GtkGLArea via `set_video_rect`
-// alongside the show's local episode sidebar, with instant Full-window / Fullscreen and Mini-player modes.
-import { useQuery } from '@tanstack/react-query';
+// Miruro-style Watch Theater screen for the in-window libmpv player (docs/05-player.md).
+// Left column: rounded 16:9 transparent video stage (synced to GtkGLArea via `set_video_rect`),
+// quick action strip (Auto Skip, Auto Next, Lights off, Prev/Next), and Show Info card.
+// Right column: rich Episodes card (thumbnail list / number grid / reverse sort) and Related shows.
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
+  ArrowUpDown,
   Captions,
+  Check,
   FastForward,
-  ListVideo,
+  Info,
+  LayoutGrid,
+  LightbulbOff,
+  List,
   Maximize,
   Minimize2,
   Pause,
@@ -19,9 +25,11 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
+import { commands } from '../../api/commands';
+import { bannerUrl, coverUrl } from '../../api/images';
 import { toggleFullscreen } from '../../api/window';
-import { useSettings } from '../../app/queries';
+import { settingsQuery, useSettings } from '../../app/queries';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -31,6 +39,8 @@ import { cn } from '../../components/ui/cn';
 import { localShowFilesQuery } from '../../features/local/queries';
 import { sendPlayer } from '../../features/player/play';
 import { usePlayerStore } from '../../features/player/store';
+import { cardFacts } from '../../features/show/facts';
+import { catalogQuery } from '../../features/show/show';
 import { clockTime } from '../../features/time';
 
 const HIDE_AFTER_MS = 3000;
@@ -44,19 +54,37 @@ const SKIP_LABEL = {
   recap: 'skip.recap',
 } as const;
 
+function safeImg(fn: () => string): string | null {
+  try {
+    return fn();
+  } catch {
+    return null;
+  }
+}
+
 export function WatchScreen() {
-  const { t } = useTranslation(['player', 'nav', 'common']);
+  const { t } = useTranslation(['player', 'nav', 'common', 'show']);
   const navigate = useNavigate();
+  const client = useQueryClient();
   const settings = useSettings().data;
   const seekSmall = settings?.['playback.seek_small'] ?? 5;
   const seekLarge = settings?.['playback.seek_large'] ?? 10;
   const pauseOnMinimise = settings?.['playback.pause_on_minimise'] ?? false;
+  const autoSkip = Boolean(settings?.['playback.auto_skip_intro']);
+  const autoNext = Boolean(settings?.['playback.auto_next']);
+
   const snapshot = usePlayerStore((state) => state.snapshot);
   const offer = usePlayerStore((state) => state.offer);
+
   const [controlsVisible, setControlsVisible] = useState(true);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [fullWindow, setFullWindow] = useState(false);
+  const [lightsOff, setLightsOff] = useState(false);
+  const [reversed, setReversed] = useState(false);
+  const [gridView, setGridView] = useState(false);
+
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
 
   const active = snapshot !== null && snapshot.state !== 'idle';
   const embedded = active && snapshot.backend === 'embedded';
@@ -67,18 +95,58 @@ export function WatchScreen() {
     enabled: active && anilistId !== null,
   });
 
+  const catalog = useQuery({
+    ...catalogQuery({ anilist: anilistId ?? 0 }),
+    enabled: active && anilistId !== null,
+  });
+
+  const toggleSetting = useMutation({
+    mutationFn: ({ key, value }: { key: 'playback.auto_skip_intro' | 'playback.auto_next'; value: boolean }) =>
+      commands.settings_set(key, value),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: settingsQuery.queryKey });
+    },
+  });
+
+  const watchedSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const ep of catalog.data?.episodes ?? []) {
+      if (ep.watched) set.add(ep.episode);
+    }
+    return set;
+  }, [catalog.data?.episodes]);
+
   const episodes = useMemo(() => {
     const seen = new Set<string>();
-    const list: { episode: string; resolution: string | null }[] = [];
+    const list: {
+      episode: string;
+      fileName: string;
+      resolution: string | null;
+      codec: string | null;
+      audio: string | null;
+      watched: boolean;
+    }[] = [];
     for (const file of localFiles.data ?? []) {
       if (file.kind === 'extra') continue;
       const ep = file.episode ?? (file.kind === 'movie' ? '1' : null);
       if (!ep || seen.has(ep)) continue;
       seen.add(ep);
-      list.push({ episode: ep, resolution: file.resolution });
+      list.push({
+        episode: ep,
+        fileName: file.path.split('/').pop() ?? file.path,
+        resolution: file.resolution,
+        codec: file.video_codec,
+        audio: file.audio_tags,
+        watched: watchedSet.has(ep),
+      });
     }
-    return list;
-  }, [localFiles.data]);
+    return reversed ? [...list].reverse() : list;
+  }, [localFiles.data, reversed, watchedSet]);
+
+  const currentFile = useMemo(
+    () => episodes.find((e) => e.episode === snapshot?.episode) ?? null,
+    [episodes, snapshot?.episode],
+  );
 
   // Keep the document root transparent over GtkGLArea while on /watch, and shrink to
   // 320x180 mini-player on leave if still playing.
@@ -95,11 +163,11 @@ export function WatchScreen() {
     };
   }, [embedded]);
 
-  // Sync the native GtkGLArea rectangle to the video stage container whenever layout changes.
+  // Sync the native GtkGLArea rectangle to the 16:9 video stage container on layout/resize/scroll.
   useEffect(() => {
     if (!embedded) return;
     const syncRect = () => {
-      if (!sidebarOpen) {
+      if (fullWindow) {
         void sendPlayer({ set_video_rect: null });
         return;
       }
@@ -119,14 +187,17 @@ export function WatchScreen() {
     };
     syncRect();
     const el = stageRef.current;
+    const scroller = scrollerRef.current;
     const observer = typeof ResizeObserver !== 'undefined' && el ? new ResizeObserver(syncRect) : null;
     if (el && observer) observer.observe(el);
     window.addEventListener('resize', syncRect);
+    scroller?.addEventListener('scroll', syncRect, { passive: true });
     return () => {
       observer?.disconnect();
       window.removeEventListener('resize', syncRect);
+      scroller?.removeEventListener('scroll', syncRect);
     };
-  }, [embedded, sidebarOpen]);
+  }, [embedded, fullWindow]);
 
   // Pause in-window playback when the window is minimised/hidden if enabled in Settings.
   useEffect(() => {
@@ -205,7 +276,7 @@ export function WatchScreen() {
           break;
         case 'f':
         case 'F':
-          setSidebarOpen((open) => !open);
+          setFullWindow((fw) => !fw);
           void toggleFullscreen();
           break;
         case 'n':
@@ -213,7 +284,12 @@ export function WatchScreen() {
           if (snapshot?.has_next) void sendPlayer('next');
           break;
         case 'Escape':
-          void navigate(-1);
+          if (fullWindow) {
+            setFullWindow(false);
+            void toggleFullscreen();
+          } else {
+            void navigate(-1);
+          }
           break;
         default:
           break;
@@ -221,7 +297,7 @@ export function WatchScreen() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [active, navigate, revealControls, seekLarge, seekSmall, snapshot]);
+  }, [active, fullWindow, navigate, revealControls, seekLarge, seekSmall, snapshot]);
 
   if (!active) {
     return (
@@ -243,25 +319,28 @@ export function WatchScreen() {
   const paused = snapshot.paused || snapshot.state === 'paused';
   const showChrome = controlsVisible || paused || snapshot.state !== 'playing';
   const skipKey = snapshot.skip_offer ? SKIP_LABEL[snapshot.skip_offer.kind] : null;
+  const info = catalog.data?.info;
+  const poster = anilistId !== null ? safeImg(() => coverUrl(anilistId, 'large')) : null;
+  const thumb = anilistId !== null ? safeImg(() => bannerUrl(anilistId)) : null;
+  const relations = (info?.relations ?? []).slice(0, 6);
+  const facts = info ? cardFacts(info).join(' · ') : '';
 
-  return (
-    <main className="flex h-dvh flex-col overflow-hidden bg-transparent select-none">
-      {/* Compact top theater header when sidebar is open; floats over video when full-window */}
-      {sidebarOpen && (
-        <header className="flex shrink-0 items-center justify-between gap-4 border-b border-border/70 bg-canvas px-5 py-3">
+  const stageOverlay = (
+    <>
+      {fullWindow && (
+        <header
+          className={`duration-base flex items-center justify-between gap-4 bg-gradient-to-b from-scrim to-transparent px-6 py-4 text-on-video transition-opacity ${
+            showChrome ? 'opacity-100' : 'pointer-events-none invisible opacity-0'
+          }`}
+        >
           <div className="flex min-w-0 items-center gap-3">
-            <IconButton label={t('overlay.back')} icon={<ArrowLeft />} onClick={() => void navigate(-1)} />
+            <IconButton label={t('overlay.back')} icon={<ArrowLeft />} onClick={() => setFullWindow(false)} />
             <div className="min-w-0">
               <ScreenHeading>{snapshot.title}</ScreenHeading>
               <p className="text-caption text-text-secondary">{t('overlay.episode', { episode: snapshot.episode })}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <IconButton
-              label={t('more.episodes')}
-              icon={<ListVideo />}
-              onClick={() => setSidebarOpen((open) => !open)}
-            />
             {snapshot.capabilities.mini_player && (
               <IconButton
                 label={t('overlay.mini_player')}
@@ -276,7 +355,7 @@ export function WatchScreen() {
               label={t('overlay.fullscreen')}
               icon={<Maximize />}
               onClick={() => {
-                setSidebarOpen(false);
+                setFullWindow(false);
                 void toggleFullscreen();
               }}
             />
@@ -284,220 +363,461 @@ export function WatchScreen() {
         </header>
       )}
 
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        {/* Transparent Video Stage aligned with native GtkGLArea */}
-        <div
-          ref={stageRef}
-          onMouseMove={revealControls}
-          onClick={revealControls}
-          className={cn(
-            'relative flex min-h-0 flex-1 flex-col justify-between',
-            embedded ? 'bg-transparent' : 'bg-video',
-            showChrome ? '' : 'cursor-none',
-          )}
-        >
-          {!sidebarOpen && (
-            <header
-              className={`duration-base flex items-center justify-between gap-4 bg-gradient-to-b from-scrim to-transparent px-6 py-4 text-on-video transition-opacity ${
-                showChrome ? 'opacity-100' : 'pointer-events-none invisible opacity-0'
-              }`}
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <IconButton label={t('overlay.back')} icon={<ArrowLeft />} onClick={() => void navigate(-1)} />
-                <div className="min-w-0">
-                  <ScreenHeading>{snapshot.title}</ScreenHeading>
-                  <p className="text-caption text-text-secondary">
-                    {t('overlay.episode', { episode: snapshot.episode })}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <IconButton label={t('more.episodes')} icon={<ListVideo />} onClick={() => setSidebarOpen(true)} />
-                {snapshot.capabilities.mini_player && (
-                  <IconButton
-                    label={t('overlay.mini_player')}
-                    icon={<Minimize2 />}
-                    onClick={() => {
-                      void sendPlayer({ set_mini_player: true });
-                      void navigate(-1);
-                    }}
-                  />
-                )}
-                <IconButton
-                  label={t('overlay.fullscreen')}
-                  icon={<Maximize />}
-                  onClick={() => void toggleFullscreen()}
-                />
-              </div>
-            </header>
-          )}
-
-          {/* Center click target for play/pause */}
-          <div
-            className="flex-1"
-            onDoubleClick={() => void toggleFullscreen()}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (showChrome) void sendPlayer('toggle_pause');
-              else revealControls();
-            }}
-          />
-
-          {/* Skip segment & Next-episode floating prompts */}
-          <div className="pointer-events-none flex flex-col items-end gap-3 px-6 pb-3">
-            {skipKey && (
-              <div className="pointer-events-auto">
-                <Button variant="primary" icon={<FastForward />} onClick={() => void sendPlayer('skip_segment')}>
-                  {t(skipKey)}
-                </Button>
-              </div>
-            )}
-            {offer && (
-              <div
-                role="status"
-                className="shadow-lg pointer-events-auto flex items-center gap-3 rounded-lg border border-border bg-surface-2 px-4 py-3 text-text"
-              >
-                <span className="text-label">
-                  {t('bar.next_in', { episode: offer.episode, seconds: offer.seconds })}
-                </span>
-                <Button variant="primary" onClick={() => void sendPlayer('next')}>
-                  {t('bar.play_now')}
-                </Button>
-                <Button variant="ghost" onClick={() => void sendPlayer('cancel_auto_next')}>
-                  {t('common:cancel')}
-                </Button>
-              </div>
-            )}
-          </div>
-
-          {/* Bottom overlay controls */}
-          <footer
-            className={`duration-base flex flex-col gap-3 bg-gradient-to-t from-scrim to-transparent px-6 pt-4 pb-5 text-on-video transition-opacity ${
-              showChrome ? 'opacity-100' : 'pointer-events-none invisible opacity-0'
-            }`}
+      {/* Center click target + floating circular play button when paused */}
+      <div
+        className="relative flex flex-1 items-center justify-center"
+        onDoubleClick={() => {
+          setFullWindow((fw) => !fw);
+          void toggleFullscreen();
+        }}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (showChrome) void sendPlayer('toggle_pause');
+          else revealControls();
+        }}
+      >
+        {paused && (
+          <span
+            aria-hidden="true"
+            className="shadow-lg flex size-16 items-center justify-center rounded-full bg-text/90 text-canvas transition-transform hover:scale-105"
           >
-            {/* Seek bar with AniSkip segment markers */}
-            <div className="relative flex items-center">
-              {duration > 0 &&
-                snapshot.segments.map((seg, idx) => {
-                  const left = Math.max(0, Math.min(100, (seg.start / duration) * 100));
-                  const width = Math.max(0.5, Math.min(100 - left, ((seg.end - seg.start) / duration) * 100));
-                  return (
-                    <span
-                      key={`${seg.kind}-${idx}`}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-accent"
-                      style={{ left: `${left}%`, width: `${width}%` }}
-                    />
-                  );
-                })}
-              <input
-                type="range"
-                aria-label={t('bar.seek')}
-                min={0}
-                max={duration || 1}
-                step={0.5}
-                value={position}
-                disabled={!snapshot.capabilities.seek || duration <= 0}
-                onChange={(e) => void sendPlayer({ seek_to: Number(e.target.value) })}
-                className="relative z-10 h-2 w-full cursor-pointer accent-accent"
-              />
-            </div>
-
-            {/* Transport & secondary controls */}
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-2">
-                <IconButton
-                  label={t('bar.previous')}
-                  icon={<SkipBack />}
-                  disabled={!snapshot.has_previous}
-                  onClick={() => void sendPlayer('previous')}
-                />
-                <IconButton
-                  label={paused ? t('bar.play') : t('bar.pause')}
-                  icon={paused ? <Play /> : <Pause />}
-                  onClick={() => void sendPlayer('toggle_pause')}
-                />
-                <IconButton
-                  label={t('bar.next')}
-                  icon={<SkipForward />}
-                  disabled={!snapshot.has_next}
-                  onClick={() => void sendPlayer('next')}
-                />
-                <span className="ms-2 text-caption text-on-video tabular-nums">
-                  {clockTime(position)} {duration > 0 ? t('bar.duration', { duration: clockTime(duration) }) : ''}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <IconButton
-                  label={snapshot.muted ? t('more.unmute') : t('more.mute')}
-                  icon={snapshot.muted ? <VolumeX /> : <Volume2 />}
-                  onClick={() => void sendPlayer({ set_muted: !snapshot.muted })}
-                />
-                <input
-                  type="range"
-                  aria-label={t('more.volume')}
-                  min={0}
-                  max={100}
-                  value={snapshot.muted ? 0 : snapshot.volume}
-                  onChange={(e) => void sendPlayer({ set_volume: Number(e.target.value) })}
-                  className="h-1.5 w-24 cursor-pointer accent-accent"
-                />
-                <IconButton
-                  label={t('more.subtitles')}
-                  icon={<Captions />}
-                  disabled={!snapshot.capabilities.subtitles}
-                  onClick={() => void sendPlayer({ set_subtitles_visible: !snapshot.subtitles_visible })}
-                />
-                <Menu trigger={<Button variant="ghost">{t('more.times', { speed: snapshot.speed })}</Button>}>
-                  {SPEEDS.map((speed) => (
-                    <MenuItem key={speed} onClick={() => void sendPlayer({ set_speed: speed })}>
-                      {t('more.times', { speed })}
-                    </MenuItem>
-                  ))}
-                </Menu>
-              </div>
-            </div>
-          </footer>
-        </div>
-
-        {/* Miruro-style Episode Sidebar */}
-        {sidebarOpen && episodes.length > 0 && (
-          <aside
-            aria-label={t('more.episodes')}
-            className="flex max-h-56 w-full shrink-0 flex-col border-t border-border/70 bg-surface-1 lg:max-h-none lg:w-72 lg:border-s lg:border-t-0"
-          >
-            <div className="flex items-center justify-between border-b border-border/70 px-4 py-3">
-              <h2 className="text-heading">{t('more.episodes')}</h2>
-              <span className="text-caption text-text-muted tabular-nums">{episodes.length}</span>
-            </div>
-            <ul className="flex flex-1 flex-col gap-1 overflow-y-auto p-2">
-              {episodes.map((ep) => {
-                const current = ep.episode === snapshot.episode;
-                return (
-                  <li key={ep.episode}>
-                    <button
-                      type="button"
-                      aria-current={current ? 'true' : undefined}
-                      onClick={() => void sendPlayer({ play_episode: ep.episode })}
-                      className={cn(
-                        'flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-start text-label transition-colors',
-                        current
-                          ? 'bg-accent-subtle font-medium text-accent'
-                          : 'text-text-secondary hover:bg-surface-2 hover:text-text',
-                      )}
-                    >
-                      <span className="truncate">{t('overlay.episode', { episode: ep.episode })}</span>
-                      {ep.resolution && <span className="text-caption text-text-muted">{ep.resolution}</span>}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </aside>
+            <Play className="ms-1 size-7 fill-current" />
+          </span>
         )}
       </div>
-    </main>
+
+      {/* Skip segment & Next-episode floating prompts */}
+      <div className="pointer-events-none flex flex-col items-end gap-3 px-5 pb-2">
+        {skipKey && (
+          <div className="pointer-events-auto">
+            <Button variant="primary" icon={<FastForward />} onClick={() => void sendPlayer('skip_segment')}>
+              {t(skipKey)}
+            </Button>
+          </div>
+        )}
+        {offer && (
+          <div
+            role="status"
+            className="shadow-lg pointer-events-auto flex items-center gap-3 rounded-xl border border-border bg-surface-2 px-4 py-3 text-text"
+          >
+            <span className="text-label">{t('bar.next_in', { episode: offer.episode, seconds: offer.seconds })}</span>
+            <Button variant="primary" onClick={() => void sendPlayer('next')}>
+              {t('bar.play_now')}
+            </Button>
+            <Button variant="ghost" onClick={() => void sendPlayer('cancel_auto_next')}>
+              {t('common:cancel')}
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {/* Bottom overlay controls */}
+      <footer
+        className={`duration-base flex flex-col gap-2.5 bg-gradient-to-t from-scrim to-transparent px-5 pt-4 pb-4 text-on-video transition-opacity ${
+          showChrome ? 'opacity-100' : 'pointer-events-none invisible opacity-0'
+        }`}
+      >
+        <div className="relative flex items-center">
+          {duration > 0 &&
+            snapshot.segments.map((seg, idx) => {
+              const left = Math.max(0, Math.min(100, (seg.start / duration) * 100));
+              const width = Math.max(0.5, Math.min(100 - left, ((seg.end - seg.start) / duration) * 100));
+              return (
+                <span
+                  key={`${seg.kind}-${idx}`}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-accent"
+                  style={{ left: `${left}%`, width: `${width}%` }}
+                />
+              );
+            })}
+          <input
+            type="range"
+            aria-label={t('bar.seek')}
+            min={0}
+            max={duration || 1}
+            step={0.5}
+            value={position}
+            disabled={!snapshot.capabilities.seek || duration <= 0}
+            onChange={(e) => void sendPlayer({ seek_to: Number(e.target.value) })}
+            className="relative z-10 h-2 w-full cursor-pointer accent-accent"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5">
+            <IconButton
+              label={t('bar.previous')}
+              icon={<SkipBack />}
+              disabled={!snapshot.has_previous}
+              onClick={() => void sendPlayer('previous')}
+            />
+            <IconButton
+              label={paused ? t('bar.play') : t('bar.pause')}
+              icon={paused ? <Play /> : <Pause />}
+              onClick={() => void sendPlayer('toggle_pause')}
+            />
+            <IconButton
+              label={t('bar.next')}
+              icon={<SkipForward />}
+              disabled={!snapshot.has_next}
+              onClick={() => void sendPlayer('next')}
+            />
+            <span className="ms-2 text-caption text-on-video tabular-nums">
+              {clockTime(position)} {duration > 0 ? t('bar.duration', { duration: clockTime(duration) }) : ''}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <IconButton
+              label={snapshot.muted ? t('more.unmute') : t('more.mute')}
+              icon={snapshot.muted ? <VolumeX /> : <Volume2 />}
+              onClick={() => void sendPlayer({ set_muted: !snapshot.muted })}
+            />
+            <input
+              type="range"
+              aria-label={t('more.volume')}
+              min={0}
+              max={100}
+              value={snapshot.muted ? 0 : snapshot.volume}
+              onChange={(e) => void sendPlayer({ set_volume: Number(e.target.value) })}
+              className="h-1.5 w-20 cursor-pointer accent-accent"
+            />
+            <IconButton
+              label={t('more.subtitles')}
+              icon={<Captions />}
+              disabled={!snapshot.capabilities.subtitles}
+              onClick={() => void sendPlayer({ set_subtitles_visible: !snapshot.subtitles_visible })}
+            />
+            <Menu trigger={<Button variant="ghost">{t('more.times', { speed: snapshot.speed })}</Button>}>
+              {SPEEDS.map((speed) => (
+                <MenuItem key={speed} onClick={() => void sendPlayer({ set_speed: speed })}>
+                  {t('more.times', { speed })}
+                </MenuItem>
+              ))}
+            </Menu>
+            {snapshot.capabilities.mini_player && (
+              <IconButton
+                label={t('overlay.mini_player')}
+                icon={<Minimize2 />}
+                onClick={() => {
+                  void sendPlayer({ set_mini_player: true });
+                  void navigate(-1);
+                }}
+              />
+            )}
+            <IconButton
+              label={t('overlay.fullscreen')}
+              icon={<Maximize />}
+              onClick={() => {
+                setFullWindow((fw) => !fw);
+                void toggleFullscreen();
+              }}
+            />
+          </div>
+        </div>
+      </footer>
+    </>
+  );
+
+  // Fullscreen / Full-window mode: pure edge-to-edge video + floating overlay controls.
+  if (fullWindow) {
+    return (
+      <main
+        ref={stageRef}
+        onMouseMove={revealControls}
+        onClick={revealControls}
+        className={cn(
+          'relative flex h-dvh flex-col justify-between select-none',
+          embedded ? 'bg-transparent' : 'bg-video',
+          showChrome ? '' : 'cursor-none',
+        )}
+      >
+        {stageOverlay}
+      </main>
+    );
+  }
+
+  // Miruro-style two-column Theater layout.
+  const dim = lightsOff ? 'opacity-20 hover:opacity-100 transition-opacity duration-base' : 'transition-opacity';
+
+  return (
+    <div ref={scrollerRef} className="h-dvh overflow-y-auto bg-transparent select-none">
+      {/* Compact top navigation bar */}
+      <header className={cn('flex items-center justify-between gap-4 bg-canvas px-5 py-3', dim)}>
+        <div className="flex min-w-0 items-center gap-3">
+          <IconButton label={t('overlay.back')} icon={<ArrowLeft />} onClick={() => void navigate(-1)} />
+          <div className="min-w-0">
+            <ScreenHeading>{snapshot.title}</ScreenHeading>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto flex max-w-[1600px] flex-col gap-4 bg-transparent p-4 lg:flex-row lg:items-start">
+        {/* Left Column: 16:9 Video Card + Action Strip + Show Info Card */}
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          <section className="rounded-2xl overflow-hidden border border-border/70 bg-transparent">
+            {/* 16:9 Transparent Video Stage synced to GtkGLArea */}
+            <div
+              ref={stageRef}
+              onMouseMove={revealControls}
+              onClick={revealControls}
+              className={cn(
+                'relative flex aspect-video w-full flex-col justify-between overflow-hidden',
+                embedded ? 'bg-transparent' : 'bg-video',
+                showChrome ? '' : 'cursor-none',
+              )}
+            >
+              {stageOverlay}
+            </div>
+
+            {/* Miruro-style Quick Action Strip right below the video */}
+            <div
+              className={cn(
+                'flex flex-wrap items-center justify-between gap-3 border-t border-border/60 bg-surface-2 px-4 py-2.5 text-caption',
+                dim,
+              )}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => toggleSetting.mutate({ key: 'playback.auto_skip_intro', value: !autoSkip })}
+                  className={cn(
+                    'flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors',
+                    autoSkip
+                      ? 'bg-accent-subtle text-accent'
+                      : 'text-text-secondary hover:bg-surface-3 hover:text-text',
+                  )}
+                >
+                  <FastForward className="size-3.5" aria-hidden="true" />
+                  <span>{t('overlay.auto_skip')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleSetting.mutate({ key: 'playback.auto_next', value: !autoNext })}
+                  className={cn(
+                    'flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors',
+                    autoNext
+                      ? 'bg-accent-subtle text-accent'
+                      : 'text-text-secondary hover:bg-surface-3 hover:text-text',
+                  )}
+                >
+                  <SkipForward className="size-3.5" aria-hidden="true" />
+                  <span>{t('overlay.auto_next')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLightsOff((off) => !off)}
+                  className={cn(
+                    'flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors',
+                    lightsOff
+                      ? 'bg-accent-subtle text-accent'
+                      : 'text-text-secondary hover:bg-surface-3 hover:text-text',
+                  )}
+                >
+                  <LightbulbOff className="size-3.5" aria-hidden="true" />
+                  <span>{t('overlay.lights_off')}</span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={!snapshot.has_previous}
+                  onClick={() => void sendPlayer('previous')}
+                  className="flex items-center gap-1 rounded-full px-2.5 py-1 text-text-secondary transition-colors hover:bg-surface-3 hover:text-text disabled:pointer-events-none disabled:opacity-40"
+                >
+                  <SkipBack className="size-3.5" aria-hidden="true" />
+                  <span>{t('overlay.prev_short')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!snapshot.has_next}
+                  onClick={() => void sendPlayer('next')}
+                  className="flex items-center gap-1 rounded-full px-2.5 py-1 text-text-secondary transition-colors hover:bg-surface-3 hover:text-text disabled:pointer-events-none disabled:opacity-40"
+                >
+                  <span>{t('overlay.next_short')}</span>
+                  <SkipForward className="size-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {/* Show Info Card below the video */}
+          <section
+            className={cn(
+              'rounded-2xl flex flex-wrap items-center gap-4 border border-border/70 bg-surface-2 p-4',
+              dim,
+            )}
+          >
+            {poster && (
+              <img
+                src={poster}
+                alt={snapshot.title}
+                className="h-24 w-16 shrink-0 rounded-lg bg-surface-3 object-cover"
+              />
+            )}
+            <div className="flex min-w-48 flex-1 flex-col gap-1">
+              <h2 className="text-title text-text">{t('overlay.episode', { episode: snapshot.episode })}</h2>
+              <p className="text-body font-medium text-text-secondary">{snapshot.title}</p>
+              {facts && <p className="text-caption text-text-muted">{facts}</p>}
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                {anilistId !== null && (
+                  <Button variant="secondary" icon={<Info />} onClick={() => void navigate(`/show/${anilistId}`)}>
+                    {t('overlay.show_details')}
+                  </Button>
+                )}
+                {currentFile?.resolution && (
+                  <span className="rounded-full bg-surface-3 px-2.5 py-1 text-caption text-text-secondary">
+                    {[currentFile.resolution, currentFile.codec, currentFile.audio].filter(Boolean).join(' · ')}
+                  </span>
+                )}
+              </div>
+            </div>
+          </section>
+        </div>
+
+        {/* Right Column: Rich Episodes Card + Related Shows Card */}
+        <aside className={cn('flex w-full shrink-0 flex-col gap-4 lg:w-96', dim)}>
+          {episodes.length > 0 && (
+            <section
+              aria-label={t('more.episodes')}
+              className="rounded-2xl flex flex-col overflow-hidden border border-border/70 bg-surface-2"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-heading">{t('more.episodes')}</h2>
+                  <span className="text-caption text-text-muted tabular-nums">{episodes.length}</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <IconButton
+                    label={t('overlay.reverse_order')}
+                    icon={<ArrowUpDown />}
+                    onClick={() => setReversed((r) => !r)}
+                  />
+                  <IconButton
+                    label={gridView ? t('overlay.view_list') : t('overlay.view_grid')}
+                    icon={gridView ? <List /> : <LayoutGrid />}
+                    onClick={() => setGridView((g) => !g)}
+                  />
+                </div>
+              </div>
+
+              {gridView ? (
+                <ul className="grid max-h-[520px] grid-cols-5 gap-1.5 overflow-y-auto p-3">
+                  {episodes.map((ep) => {
+                    const current = ep.episode === snapshot.episode;
+                    return (
+                      <li key={ep.episode}>
+                        <button
+                          type="button"
+                          aria-current={current ? 'true' : undefined}
+                          onClick={() => void sendPlayer({ play_episode: ep.episode })}
+                          className={cn(
+                            'flex h-10 w-full items-center justify-center rounded-lg text-label tabular-nums transition-colors',
+                            current
+                              ? 'bg-accent font-semibold text-on-accent'
+                              : ep.watched
+                                ? 'bg-surface-3/60 text-text-muted hover:bg-surface-3 hover:text-text'
+                                : 'bg-surface-3 text-text hover:bg-accent-subtle hover:text-accent',
+                          )}
+                        >
+                          {ep.episode}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <ul className="flex max-h-[540px] flex-col gap-2 overflow-y-auto p-2.5">
+                  {episodes.map((ep) => {
+                    const current = ep.episode === snapshot.episode;
+                    const bgThumb = thumb ?? poster;
+                    return (
+                      <li key={ep.episode}>
+                        <button
+                          type="button"
+                          aria-current={current ? 'true' : undefined}
+                          onClick={() => void sendPlayer({ play_episode: ep.episode })}
+                          className={cn(
+                            'flex w-full items-center gap-3 rounded-xl p-2 text-start transition-colors',
+                            current ? 'bg-accent-subtle ring-1 ring-accent' : 'bg-surface-1/60 hover:bg-surface-3',
+                          )}
+                        >
+                          <div className="relative h-16 w-28 shrink-0 overflow-hidden rounded-lg bg-surface-3">
+                            {bgThumb && (
+                              <img
+                                src={bgThumb}
+                                alt=""
+                                aria-hidden="true"
+                                className="size-full object-cover opacity-80"
+                              />
+                            )}
+                            <span className="rounded absolute start-1.5 bottom-1.5 bg-canvas/85 px-1.5 py-0.5 text-[11px] font-semibold text-text tabular-nums">
+                              {t('overlay.ep_badge', { episode: ep.episode })}
+                            </span>
+                          </div>
+                          <div className="flex min-w-0 flex-1 flex-col gap-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className={cn('truncate text-body font-medium', current ? 'text-accent' : 'text-text')}
+                              >
+                                {t('overlay.episode', { episode: ep.episode })}
+                              </span>
+                              {ep.watched && <Check className="size-4 shrink-0 text-accent" aria-hidden="true" />}
+                            </div>
+                            <span className="truncate text-caption text-text-muted">{ep.fileName}</span>
+                            {ep.resolution && (
+                              <span className="text-caption text-text-secondary">
+                                {[ep.resolution, ep.codec].filter(Boolean).join(' · ')}
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {/* Related / Franchise Seasons Card */}
+          {relations.length > 0 && (
+            <section className="rounded-2xl flex flex-col gap-2 border border-border/70 bg-surface-2 p-4">
+              <h2 className="text-heading">{t('overlay.related')}</h2>
+              <ul className="flex flex-col gap-2">
+                {relations.map((rel) => {
+                  const relCover = safeImg(() => coverUrl(rel.anilist_id, 'large'));
+                  return (
+                    <li key={rel.anilist_id}>
+                      <Link
+                        to={`/show/${rel.anilist_id}`}
+                        className="flex items-center gap-3 rounded-xl p-1.5 transition-colors hover:bg-surface-3"
+                      >
+                        {relCover && (
+                          <img
+                            src={relCover}
+                            alt=""
+                            aria-hidden="true"
+                            className="h-14 w-10 shrink-0 rounded-md bg-surface-3 object-cover"
+                          />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-body font-medium text-text">
+                            {rel.title_english ?? rel.title_romaji}
+                          </p>
+                          <p className="text-caption text-text-muted">{rel.relation}</p>
+                        </div>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+        </aside>
+      </main>
+    </div>
   );
 }

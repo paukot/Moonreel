@@ -87,7 +87,7 @@ it('renders overlay controls, skip button, and sends commands for embedded playb
 
   expect(await screen.findByRole('heading', { level: 1, name: 'The Lantern Keeper' })).toBeTruthy();
   expect(document.documentElement.dataset.videoActive).toBe('true');
-  expect(screen.getByText('Episode 2')).toBeTruthy();
+  expect(screen.getAllByText('Episode 2').length).toBeGreaterThan(0);
   expect(screen.getByRole('button', { name: 'Skip intro' })).toBeTruthy();
   await expectAccessible();
 

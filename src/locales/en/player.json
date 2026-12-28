@@ -86,6 +86,17 @@
     "fullscreen": "Fullscreen",
     "mini_player": "Mini player",
     "expand": "Expand player",
-    "episode": "Episode {{episode}}"
+    "episode": "Episode {{episode}}",
+    "ep_badge": "EP {{episode}}",
+    "auto_skip": "Auto Skip",
+    "auto_next": "Auto Next",
+    "lights_off": "Lights off",
+    "prev_short": "Prev",
+    "next_short": "Next",
+    "show_details": "Show page",
+    "reverse_order": "Reverse episode order",
+    "view_grid": "Grid view",
+    "view_list": "List view",
+    "related": "Related"
   }
 }
