@@ -20,12 +20,14 @@ mod overrides;
 mod player;
 mod reset;
 mod restart;
+mod screensaver;
 mod setup;
 mod start;
 mod state;
 mod updater;
 #[cfg(test)]
 mod updater_key;
+mod video_surface;
 mod web_process;
 
 use std::sync::{Arc, OnceLock};
@@ -286,6 +288,9 @@ fn start(app: &mut App) -> tauri::Result<()> {
         let window = WebviewWindowBuilder::from_config(app.handle(), window)?;
         let window = appearance::prepare(window, &settings).build()?;
         web_process::watch(&window)?;
+        if let Err(error) = state.video_surface().install(&window) {
+            tracing::warn!(%error, "embedded video surface could not be installed");
+        }
         // Fails only on a window that is gone already.
         if let Err(error) = appearance::follow_the_system(&window, &settings) {
             tracing::warn!(%error, "the window kept its background");

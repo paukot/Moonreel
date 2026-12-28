@@ -145,6 +145,8 @@ pub enum PortCommand {
     Chapters(Vec<SkipSegment>),
     /// Stops the file. Another one follows, so the player stays.
     Unload,
+    /// Embedded back end only: toggles the 320x180 corner mini-player geometry.
+    SetMiniPlayer(bool),
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -31,8 +31,12 @@ moonreel-storage = { path = "../crates/storage" }
 moonreel-tools = { path = "../crates/tools" }
 moonreel-updates = { path = "../crates/updates" }
 async-trait.workspace = true
+gdk.workspace = true
 gio.workspace = true
+glib.workspace = true
+gtk.workspace = true
 jiff.workspace = true
+libc.workspace = true
 open.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -48,6 +52,7 @@ tracing-appender.workspace = true
 tracing-subscriber.workspace = true
 ts-rs.workspace = true
 webkit2gtk.workspace = true
+zbus.workspace = true
 # Writes the diagnostics bundle.
 zip.workspace = true
 

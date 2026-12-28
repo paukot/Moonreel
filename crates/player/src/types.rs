@@ -75,6 +75,8 @@ pub enum PlayerCommand {
     /// The answer to whether the episode was watched, which a player that cannot be controlled
     /// leaves open.
     AnswerWatched(bool),
+    /// Embedded back end only: shrinks the video surface to the 320x180 corner tile or expands it.
+    SetMiniPlayer(bool),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -200,6 +202,8 @@ pub enum Unavailable {
     NotInstalled,
     /// `path` and `version` name the copy that was found.
     TooOld,
+    /// Embedded `libmpv` or its OpenGL surface failed to initialize.
+    InitFailed,
 }
 
 /// The countdown to the next episode has started.

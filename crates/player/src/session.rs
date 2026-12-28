@@ -1452,6 +1452,7 @@ impl Stage {
                 PortCommand::SubtitleScale(scale)
             }
             PlayerCommand::SetAudioDelay(delay) => PortCommand::AudioDelay(delay),
+            PlayerCommand::SetMiniPlayer(mini) => PortCommand::SetMiniPlayer(mini),
             // Only a player that cannot be controlled leaves the question.
             PlayerCommand::AnswerWatched(_) => return,
         };
@@ -1836,6 +1837,7 @@ async fn start_first(
             Some(Unavailable::NotInstalled) if wants_flatpak => "flatpak_missing",
             Some(Unavailable::NotInstalled) => "not_installed",
             Some(Unavailable::TooOld) => "too_old",
+            Some(Unavailable::InitFailed) => "init_failed",
             None => "not_started",
         };
         error = error.with_param("reason", reason);

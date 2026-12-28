@@ -65,6 +65,7 @@ pub struct AppState {
     accepted: watch::Sender<bool>,
     replacing: AtomicBool,
     end: End,
+    video_surface: Arc<crate::video_surface::GtkVideoSurface>,
 }
 
 /// What needs the database.
@@ -132,6 +133,7 @@ impl AppState {
             accepted: watch::Sender::new(accepted),
             replacing: AtomicBool::new(false),
             end: End::default(),
+            video_surface: Arc::new(crate::video_surface::GtkVideoSurface::new()),
         };
         state.apply_settings().await;
         state
@@ -233,6 +235,7 @@ impl AppState {
             settings,
             history,
             extras: identity.clone(),
+            video_surface: self.video_surface.clone(),
         };
         let (player, events) = player::start(modules, for_player);
         let player = Arc::new(player);
@@ -350,6 +353,10 @@ impl AppState {
 
     pub fn version(&self) -> &str {
         &self.version
+    }
+
+    pub fn video_surface(&self) -> &Arc<crate::video_surface::GtkVideoSurface> {
+        &self.video_surface
     }
 
     /// Why the data cannot be used, or cannot be changed.

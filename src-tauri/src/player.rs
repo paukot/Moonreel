@@ -5,6 +5,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use moonreel_player::embedded::{EmbeddedMpv, EmbeddedSettings, VideoSurface};
 use moonreel_player::launch_only::{LaunchOnly, LaunchOnlyParts, SETTLES};
 use moonreel_player::media_controls::SystemMedia;
 use moonreel_player::mpv::{Mpv, MpvParts, MpvSettings};
@@ -43,6 +44,7 @@ pub struct Modules {
     pub settings: Arc<SettingsStore>,
     pub history: Arc<AnicliHistory>,
     pub extras: Arc<dyn ShowExtras>,
+    pub video_surface: Arc<dyn VideoSurface>,
 }
 
 pub fn start(modules: Modules, places: Places) -> (Player, Events) {
@@ -53,8 +55,10 @@ pub fn start(modules: Modules, places: Places) -> (Player, Events) {
         settings,
         history,
         extras,
+        video_surface,
     } = modules;
     let for_mpv = settings.clone();
+    let for_embedded = settings.clone();
     let for_command = settings.clone();
     let texts = settings.clone();
     let media = Arc::new(SystemMedia::new(move || {
@@ -69,6 +73,21 @@ pub fn start(modules: Modules, places: Places) -> (Player, Events) {
         custom_command: Box::new(move || for_command.current().custom_command.clone()),
         settles: SETTLES,
     });
+    let embedded = EmbeddedMpv::new(
+        video_surface,
+        Box::new(move || {
+            let current = for_embedded.current();
+            EmbeddedSettings {
+                load_mpv_conf: current.embedded_load_mpv_conf,
+                disabled_reason: current
+                    .embedded_disabled_reason
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string),
+            }
+        }),
+    );
     let mpv = Mpv::new(MpvParts {
         discovery,
         processes,
@@ -78,7 +97,7 @@ pub fn start(modules: Modules, places: Places) -> (Player, Events) {
         settings: Box::new(move || MpvSettings::of(&for_mpv)),
     });
     Player::start(PlayerParts {
-        ports: ports(mpv, &launch_only),
+        ports: ports(embedded, mpv, &launch_only),
         store: Arc::new(Progress {
             database,
             settings,
@@ -89,15 +108,23 @@ pub fn start(modules: Modules, places: Places) -> (Player, Events) {
     })
 }
 
-/// mpv, and the players that can only be started.
-fn ports(mpv: Mpv, launch_only: &Arc<LaunchOnlyParts>) -> Vec<Arc<dyn PlayerPort>> {
+/// Embedded libmpv, external mpv, and the players that can only be started.
+fn ports(
+    embedded: EmbeddedMpv,
+    mpv: Mpv,
+    launch_only: &Arc<LaunchOnlyParts>,
+) -> Vec<Arc<dyn PlayerPort>> {
     let launched = [Backend::Vlc, Backend::Syncplay, Backend::Custom].map(|backend| {
         let port = LaunchOnly::new(backend, launch_only.clone());
         Arc::new(port) as Arc<dyn PlayerPort>
     });
-    std::iter::once(Arc::new(mpv) as _)
-        .chain(launched)
-        .collect()
+    [
+        Arc::new(embedded) as Arc<dyn PlayerPort>,
+        Arc::new(mpv) as Arc<dyn PlayerPort>,
+    ]
+    .into_iter()
+    .chain(launched)
+    .collect()
 }
 
 /// The events of the player (docs/03-architecture.md, Events).
@@ -109,6 +136,7 @@ pub fn forward_events(app: &AppHandle, player: &Player, mut told: Events) {
             let _ = first.emit(PLAYER_STATE_EVENT, snapshot);
         }
     }));
+    tauri::async_runtime::spawn(crate::screensaver::watch(player.snapshots()));
     tauri::async_runtime::spawn(async move {
         while let Some(event) = told.recv().await {
             let _ = match event {

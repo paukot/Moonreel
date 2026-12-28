@@ -80,5 +80,12 @@
     "to": "Last episode",
     "backwards": "Choose episode {{number}} or a later one.",
     "play": "Play"
+  },
+  "overlay": {
+    "back": "Back",
+    "fullscreen": "Fullscreen",
+    "mini_player": "Mini player",
+    "expand": "Expand player",
+    "episode": "Episode {{episode}}"
   }
 }

@@ -643,6 +643,7 @@ impl PlayerPort for Mpv {
                 mpv.client.unload();
                 json!(["stop"])
             }
+            PortCommand::SetMiniPlayer(_) => return Ok(()),
         };
         mpv.client.ask(command).await?;
         Ok(())

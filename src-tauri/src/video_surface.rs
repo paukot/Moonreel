@@ -1,0 +1,329 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Unsafe code is required here solely for dynamic OpenGL symbol lookup (`dlopen`/`dlsym` across
+// libEGL/libGLESv2/libGL) and querying `glGetIntegerv(GL_FRAMEBUFFER_BINDING)` for `GtkGLArea`
+// rendering (docs/05-player.md, The video surface).
+#![allow(unsafe_code)]
+
+//! GTK3 `GtkOverlay` + `GtkGLArea` + transparent WebKitGTK video surface for the in-window
+//! `libmpv` back end.
+
+use std::cell::RefCell;
+use std::ffi::{CString, c_void};
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+
+use gtk::prelude::*;
+use moonreel_player::embedded::{EmbeddedRenderer, RenderBinder, VideoSurface, reset_lc_numeric};
+use webkit2gtk::WebViewExt;
+
+const GL_FRAMEBUFFER_BINDING: u32 = 0x8CA6;
+const MINI_WIDTH: i32 = 320;
+const MINI_HEIGHT: i32 = 180;
+const MINI_MARGIN: i32 = 16;
+
+type GlGetIntegervFn = unsafe extern "C" fn(u32, *mut i32);
+
+struct GlLibs {
+    handles: Vec<*mut c_void>,
+}
+
+// SAFETY: `dlopen` handles are process-global immutable pointers valid for the lifetime of the app.
+unsafe impl Send for GlLibs {}
+unsafe impl Sync for GlLibs {}
+
+static GL_LIBS: OnceLock<GlLibs> = OnceLock::new();
+
+fn gl_libs() -> &'static GlLibs {
+    GL_LIBS.get_or_init(|| {
+        let names = [
+            c"libEGL.so.1",
+            c"libGLESv2.so.2",
+            c"libGL.so.1",
+            c"libOpenGL.so.0",
+        ];
+        let mut handles = Vec::new();
+        for name in names {
+            // SAFETY: `name` is a static NUL-terminated library filename.
+            let handle = unsafe { libc::dlopen(name.as_ptr(), libc::RTLD_LAZY | libc::RTLD_LOCAL) };
+            if !handle.is_null() {
+                handles.push(handle);
+            }
+        }
+        GlLibs { handles }
+    })
+}
+
+fn lookup_gl_proc(name: &str) -> *mut c_void {
+    let Ok(c_name) = CString::new(name) else {
+        return std::ptr::null_mut();
+    };
+    for &handle in &gl_libs().handles {
+        // SAFETY: `handle` came from `dlopen` and `c_name` is NUL-terminated.
+        let sym = unsafe { libc::dlsym(handle, c_name.as_ptr()) };
+        if !sym.is_null() {
+            return sym;
+        }
+    }
+    // SAFETY: `RTLD_DEFAULT` searches already-loaded global symbols.
+    unsafe { libc::dlsym(libc::RTLD_DEFAULT, c_name.as_ptr()) }
+}
+
+fn current_framebuffer() -> i32 {
+    let sym = lookup_gl_proc("glGetIntegerv");
+    if sym.is_null() {
+        return 0;
+    }
+    // SAFETY: `glGetIntegerv` has standard C ABI `void (*)(GLenum, GLint*)`.
+    let get_int: GlGetIntegervFn = unsafe { std::mem::transmute(sym) };
+    let mut fbo = 0i32;
+    unsafe {
+        get_int(GL_FRAMEBUFFER_BINDING, &mut fbo);
+    }
+    fbo
+}
+
+/// GTK-thread-only handles for the mounted overlay.
+struct Mounted {
+    overlay: gtk::Overlay,
+    gl_area: gtk::GLArea,
+    webview: webkit2gtk::WebView,
+    renderer: RefCell<Option<EmbeddedRenderer>>,
+    redraw_queued: Arc<AtomicBool>,
+}
+
+thread_local! {
+    static MOUNTED: RefCell<Option<Rc<Mounted>>> = const { RefCell::new(None) };
+}
+
+fn with_mounted<F: FnOnce(&Rc<Mounted>)>(f: F) {
+    MOUNTED.with(|slot| {
+        if let Some(mounted) = slot.borrow().as_ref() {
+            f(mounted);
+        }
+    });
+}
+
+fn bind_renderer(mounted: &Rc<Mounted>, binder: &RenderBinder) {
+    mounted.gl_area.make_current();
+    if mounted.gl_area.error().is_some() {
+        tracing::warn!("GtkGLArea has an OpenGL context error; skipping libmpv bind");
+        return;
+    }
+    match binder.bind_opengl(lookup_gl_proc) {
+        Ok(mut renderer) => {
+            let queued = mounted.redraw_queued.clone();
+            renderer.set_update_callback(move || {
+                // Throttle redraws to at most one pending idle callback on the GTK main loop.
+                if !queued.swap(true, Ordering::AcqRel) {
+                    let queued_inner = queued.clone();
+                    glib::idle_add_once(move || {
+                        queued_inner.store(false, Ordering::Release);
+                        with_mounted(|m| {
+                            m.gl_area.queue_render();
+                            // Queue the overlay as well so X11 compositors do not show black frames.
+                            m.overlay.queue_draw();
+                        });
+                    });
+                }
+            });
+            *mounted.renderer.borrow_mut() = Some(renderer);
+            tracing::info!("attached libmpv OpenGL render context to GtkGLArea");
+        }
+        Err(err) => {
+            tracing::error!(%err, "failed to bind libmpv OpenGL render context");
+        }
+    }
+}
+
+/// Thread-safe handle shared between `EmbeddedMpv` and the Tauri window setup.
+#[derive(Default)]
+pub struct GtkVideoSurface {
+    pending_binder: Arc<Mutex<Option<RenderBinder>>>,
+    installed: AtomicBool,
+}
+
+impl GtkVideoSurface {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Reparents the Tauri window's `WebKitWebView` inside a `GtkOverlay` over a `GtkGLArea`.
+    pub fn install(&self, window: &tauri::WebviewWindow) -> tauri::Result<()> {
+        let pending = self.pending_binder.clone();
+        window.with_webview(move |webview| {
+            reset_lc_numeric();
+            let view = webview.inner();
+            let Some(parent) = view.parent() else {
+                tracing::warn!("webview has no GTK parent container; embedded surface skipped");
+                return;
+            };
+            let Ok(container) = parent.downcast::<gtk::Container>() else {
+                tracing::warn!("webview parent is not a GtkContainer; embedded surface skipped");
+                return;
+            };
+
+            let gl_area = gtk::GLArea::new();
+            gl_area.set_has_alpha(false);
+            gl_area.set_auto_render(false);
+            gl_area.set_hexpand(true);
+            gl_area.set_vexpand(true);
+            gl_area.set_visible(false);
+
+            let overlay = gtk::Overlay::new();
+            overlay.set_hexpand(true);
+            overlay.set_vexpand(true);
+
+            container.remove(&view);
+            overlay.add(&gl_area);
+            overlay.add_overlay(&view);
+            overlay.set_overlay_pass_through(&view, false);
+            container.add(&overlay);
+            overlay.show();
+            view.show();
+
+            let mounted = Rc::new(Mounted {
+                overlay: overlay.clone(),
+                gl_area: gl_area.clone(),
+                webview: view.clone(),
+                renderer: RefCell::new(None),
+                redraw_queued: Arc::new(AtomicBool::new(false)),
+            });
+
+            let realize_mounted = mounted.clone();
+            let realize_pending = pending.clone();
+            gl_area.connect_realize(move |_| {
+                reset_lc_numeric();
+                if let Ok(guard) = realize_pending.lock()
+                    && let Some(binder) = guard.as_ref()
+                {
+                    bind_renderer(&realize_mounted, binder);
+                }
+            });
+
+            let render_mounted = mounted.clone();
+            gl_area.connect_render(move |area, _ctx| {
+                let scale = area.scale_factor().max(1);
+                let width = area.allocated_width().max(1) * scale;
+                let height = area.allocated_height().max(1) * scale;
+                let fbo = current_framebuffer();
+                if let Some(renderer) = render_mounted.renderer.borrow().as_ref()
+                    && let Err(err) = renderer.render(fbo, width, height)
+                {
+                    tracing::warn!(%err, "libmpv frame render error");
+                }
+                glib::Propagation::Stop
+            });
+
+            let unrealize_mounted = mounted.clone();
+            gl_area.connect_unrealize(move |area| {
+                area.make_current();
+                *unrealize_mounted.renderer.borrow_mut() = None;
+            });
+
+            MOUNTED.with(|slot| {
+                *slot.borrow_mut() = Some(mounted);
+            });
+            tracing::info!("GTK3 GtkOverlay + GtkGLArea video surface installed");
+        })?;
+        self.installed.store(true, Ordering::Release);
+        Ok(())
+    }
+}
+
+impl VideoSurface for GtkVideoSurface {
+    fn attach(&self, binder: RenderBinder) -> Result<(), String> {
+        {
+            let mut guard = self
+                .pending_binder
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            *guard = Some(binder);
+        }
+        if !self.installed.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let pending = self.pending_binder.clone();
+        glib::idle_add_once(move || {
+            with_mounted(|mounted| {
+                if mounted.gl_area.is_realized()
+                    && let Ok(guard) = pending.lock()
+                    && let Some(binder) = guard.as_ref()
+                {
+                    bind_renderer(mounted, binder);
+                }
+            });
+        });
+        Ok(())
+    }
+
+    fn set_visible(&self, visible: bool) {
+        if !self.installed.load(Ordering::Acquire) {
+            return;
+        }
+        glib::idle_add_once(move || {
+            with_mounted(|mounted| {
+                mounted.gl_area.set_visible(visible);
+                let bg = if visible {
+                    gdk::RGBA::new(0.0, 0.0, 0.0, 0.0)
+                } else {
+                    gdk::RGBA::new(
+                        0x0C as f64 / 255.0,
+                        0x10 as f64 / 255.0,
+                        0x18 as f64 / 255.0,
+                        1.0,
+                    )
+                };
+                mounted.webview.set_background_color(&bg);
+                mounted.overlay.queue_draw();
+            });
+        });
+    }
+
+    fn set_mini_player(&self, mini: bool) {
+        if !self.installed.load(Ordering::Acquire) {
+            return;
+        }
+        glib::idle_add_once(move || {
+            with_mounted(|mounted| {
+                let area = &mounted.gl_area;
+                if mini {
+                    area.set_halign(gtk::Align::End);
+                    area.set_valign(gtk::Align::End);
+                    area.set_margin_end(MINI_MARGIN);
+                    area.set_margin_bottom(MINI_MARGIN);
+                    area.set_size_request(MINI_WIDTH, MINI_HEIGHT);
+                } else {
+                    area.set_halign(gtk::Align::Fill);
+                    area.set_valign(gtk::Align::Fill);
+                    area.set_margin_end(0);
+                    area.set_margin_bottom(0);
+                    area.set_size_request(-1, -1);
+                }
+                mounted.overlay.queue_draw();
+            });
+        });
+    }
+
+    fn detach(&self) {
+        {
+            let mut guard = self
+                .pending_binder
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            *guard = None;
+        }
+        if !self.installed.load(Ordering::Acquire) {
+            return;
+        }
+        glib::idle_add_once(|| {
+            with_mounted(|mounted| {
+                if mounted.gl_area.is_realized() {
+                    mounted.gl_area.make_current();
+                }
+                *mounted.renderer.borrow_mut() = None;
+                mounted.gl_area.set_visible(false);
+            });
+        });
+    }
+}

@@ -4,6 +4,7 @@
 //! (docs/05-player.md).
 
 pub mod args;
+pub mod embedded;
 mod error;
 mod extras;
 pub mod launch_only;

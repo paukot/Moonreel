@@ -282,6 +282,12 @@ gamescope, on Intel, AMD and Nvidia drivers; and each reported problem in
 **If it fails on some setups:** the start-up check reports `init_failed` there and the
 external player is used. That is an acceptable outcome.
 
+**Result (2026-12-28): initial build & probe passed on Wayland; multi-GPU/X11 matrix still open.**
+- System `libmpv 2.6.0` (`mpv 0.42.0`) linked via `libmpv2 7.0.1` (`render` feature).
+- `probe_libmpv()` (`LC_NUMERIC=C` + `vo=libmpv` + `config=no`) succeeds and returns the version string.
+- `GtkOverlay` + `GtkGLArea` + transparent `WebKitWebView` toggle + throttled `glib::idle_add_once` redraw (`gl_area.queue_render()` + `overlay.queue_draw()`) and 320×180 mini-player geometry compiled cleanly against `gtk 0.19` and `webkit2gtk 3.1`.
+- Still to verify interactively across X11, GNOME/KDE Wayland, gamescope, and Intel/AMD/Nvidia GPUs.
+
 ## S9. AniList sign-in
 
 **Confirm** ([08](08-metadata-and-trackers.md#service-details)): AniList accepts a

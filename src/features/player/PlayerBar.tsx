@@ -40,7 +40,9 @@ function useSecondsLeft(offer: { until: number; seconds: number } | null): numbe
 
 export function PlayerBar() {
   const snapshot = usePlayerStore((state) => state.snapshot);
-  return snapshot && snapshot.state !== 'idle' ? <Session snapshot={snapshot} /> : null;
+  return snapshot && snapshot.state !== 'idle' && snapshot.backend !== 'embedded' ? (
+    <Session snapshot={snapshot} />
+  ) : null;
 }
 
 function Session({ snapshot }: { snapshot: PlayerSnapshot }) {

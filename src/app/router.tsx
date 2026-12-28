@@ -7,11 +7,11 @@ import { HistoryScreen } from '../screens/history/HistoryScreen';
 import { HomeScreen } from '../screens/home/HomeScreen';
 import { LocalLibraryScreen } from '../screens/library/LocalLibraryScreen';
 import { ScheduleScreen } from '../screens/schedule/ScheduleScreen';
-import { PlayerScreen } from '../screens/placeholders';
 import { SetupScreen } from '../screens/setup/SetupScreen';
 import { SearchScreen } from '../screens/search/SearchScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { ShowScreen } from '../screens/show/ShowScreen';
+import { WatchScreen } from '../screens/watch/WatchScreen';
 import { WatchlistScreen } from '../screens/watchlist/WatchlistScreen';
 import { Root } from './Root';
 import { ScreenError } from './ScreenError';
@@ -59,7 +59,7 @@ export const routes: RouteObject[] = [
         ],
       },
       screen('setup', SetupScreen),
-      screen('watch', PlayerScreen),
+      screen('watch', WatchScreen),
     ],
   },
 ];

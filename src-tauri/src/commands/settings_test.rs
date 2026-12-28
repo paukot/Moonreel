@@ -39,10 +39,12 @@ fn only_a_player_that_can_be_used_is_made_the_default() {
     player(&host, "bin/vlc", "VLC version 3.0.24");
     let state = host.start_with_services();
 
-    for absent in ["mpv", "syncplay", "custom", "embedded"] {
+    for absent in ["mpv", "syncplay", "custom"] {
         let chosen = set(&state, "playback.default_backend", json!(absent));
         assert_eq!(chosen, refused(), "{absent}");
     }
+    set(&state, "playback.default_backend", json!("embedded")).unwrap();
+    assert_eq!(state.settings().default_backend, Backend::Embedded);
     set(&state, "playback.default_backend", json!("vlc")).unwrap();
     assert_eq!(state.settings().default_backend, Backend::Vlc);
 

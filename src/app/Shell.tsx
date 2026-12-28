@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Suspense, useLayoutEffect, useRef } from 'react';
 import { Outlet } from 'react-router';
+import { MiniPlayer } from '../features/player/MiniPlayer';
 import { PlayerBar, ResumeQuestion } from '../features/player/PlayerBar';
 import { BannerSlot } from './BannerSlot';
 import { TopNav } from './TopNav';
@@ -49,6 +50,7 @@ export function Shell() {
       </div>
       <Suspense>
         <PlayerBar />
+        <MiniPlayer />
         <ResumeQuestion />
       </Suspense>
     </div>
