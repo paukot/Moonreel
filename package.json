@@ -19,7 +19,7 @@
     "lint": "oxlint",
     "typecheck": "tsc -b",
     "test": "vitest run",
-    "e2e:build": "tauri build --debug --no-bundle --features e2e && cargo build --locked -p moonreel-player -p moonreel-downloads --features moonreel-player/fake-mpv,moonreel-downloads/fake-tools --bin fake-mpv --bin fake-download-tool",
+    "e2e:build": "tauri build --debug --no-bundle --features e2e && cargo build --locked -p moonreel-player --features moonreel-player/fake-mpv --bin fake-mpv",
     "e2e": "node scripts/e2e.mjs",
     "design:lint": "design.md lint DESIGN.md",
     "design:export": "node scripts/design-export.mjs",

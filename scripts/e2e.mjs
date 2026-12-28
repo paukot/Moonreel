@@ -26,7 +26,6 @@ const runs = path.join(root, 'target/e2e');
 const programs = {
   app: path.join(runs, 'bin/moonreel'),
   mpv: path.join(runs, 'bin/fake-mpv'),
-  tool: path.join(runs, 'bin/fake-download-tool'),
 };
 
 /** Takes the built programs aside, and refuses an app that would not listen to the flows. */

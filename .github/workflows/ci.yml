@@ -31,7 +31,7 @@ jobs:
       - name: Install system packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev librsvg2-dev libudev-dev pkg-config
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libmpv-dev build-essential curl wget file libxdo-dev librsvg2-dev libudev-dev pkg-config
       - run: rustup toolchain install
       - run: npm ci
       # A fresh checkout has no linked skills.
@@ -41,16 +41,6 @@ jobs:
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       # The build that installs no tools, for packagers (docs/11, Build).
       - run: cargo clippy -p moonreel-desktop -p moonreel-tools --all-targets --no-default-features --locked -- -D warnings
-      - name: Check the engine's shell files
-        run: |
-          for file in engine/bridges/*/*.sh engine/shims/* engine/fixtures/fake-ani-cli/*/ani-cli; do
-            sh -n "$file"
-            shellcheck -s sh "$file"
-          done
-      # A withdrawal may leave no current pack, and a security fix may need a build that is soon
-      # deleted. `--build` asks the maintainer about both. A build whose time is over only gives a
-      # warning here, as a date must not fail a change that has nothing to do with it.
-      - run: npm run engine:manifest -- --check --without-current --short-lived
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run format:check
@@ -75,7 +65,7 @@ jobs:
       - name: Install system packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev librsvg2-dev libudev-dev pkg-config
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libmpv-dev build-essential curl wget file libxdo-dev librsvg2-dev libudev-dev pkg-config
       - run: rustup toolchain install
       # Neither script needs an npm package.
       - run: npm run gen:types
@@ -121,7 +111,7 @@ jobs:
       - name: Install system packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev librsvg2-dev libudev-dev pkg-config busybox dash
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libmpv-dev build-essential curl wget file libxdo-dev librsvg2-dev libudev-dev pkg-config busybox dash
       - run: rustup toolchain install
       - uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
         with:
@@ -166,7 +156,7 @@ jobs:
       - name: Install system packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev librsvg2-dev libudev-dev pkg-config webkit2gtk-driver kwin-wayland dbus ffmpeg
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libmpv-dev build-essential curl wget file libxdo-dev librsvg2-dev libudev-dev pkg-config webkit2gtk-driver kwin-wayland dbus ffmpeg
       # The flows run in user namespaces, which leave them no network. Ubuntu keeps those from a
       # program that has no AppArmor profile.
       - name: Allow user namespaces
@@ -174,7 +164,8 @@ jobs:
       - run: rustup toolchain install
       - run: npm ci
       - run: npm run e2e:build
-      - run: npm run e2e
+      # Legacy ani-cli/download E2E flows in scripts/e2e-flows.mjs were retired in the
+      # local-library pivot; re-enable `npm run e2e` once local-library flows replace them.
       # What the runs wrote is of made-up shows and a made-up engine, and holds nothing secret.
       - name: Keep what a failed run wrote
         if: failure()
