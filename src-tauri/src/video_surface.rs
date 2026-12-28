@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Unsafe code is required here solely for dynamic OpenGL symbol lookup (`dlopen`/`dlsym` across
-// libEGL/libGLESv2/libGL) and querying `glGetIntegerv(GL_FRAMEBUFFER_BINDING)` for `GtkGLArea`
-// rendering (docs/05-player.md, The video surface).
+// Unsafe code is required here solely for dynamic OpenGL/EGL/GLX symbol lookup
+// (`eglGetProcAddress` / `glXGetProcAddressARB` / `dlopen` / `dlsym`) and querying
+// `glGetIntegerv(GL_FRAMEBUFFER_BINDING)` for `GtkGLArea` rendering (docs/05-player.md).
 #![allow(unsafe_code)]
 
 //! GTK3 `GtkOverlay` + `GtkGLArea` + transparent WebKitGTK video surface for the in-window
-//! `libmpv` back end.
+//! `libmpv` back end. Works on both KDE/Qt and GTK desktops (Wayland & X11).
 
 use std::cell::RefCell;
-use std::ffi::{CString, c_void};
+use std::ffi::{CString, c_char, c_void};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use gtk::prelude::*;
+use moonreel_player::VideoRect;
 use moonreel_player::embedded::{EmbeddedRenderer, RenderBinder, VideoSurface, reset_lc_numeric};
 use webkit2gtk::WebViewExt;
 
@@ -23,12 +24,16 @@ const MINI_HEIGHT: i32 = 180;
 const MINI_MARGIN: i32 = 16;
 
 type GlGetIntegervFn = unsafe extern "C" fn(u32, *mut i32);
+type GetProcAddressFn = unsafe extern "C" fn(*const c_char) -> *mut c_void;
 
 struct GlLibs {
     handles: Vec<*mut c_void>,
+    egl_get_proc: Option<GetProcAddressFn>,
+    glx_get_proc: Option<GetProcAddressFn>,
 }
 
-// SAFETY: `dlopen` handles are process-global immutable pointers valid for the lifetime of the app.
+// SAFETY: `dlopen` handles and function pointers are process-global immutable pointers valid for
+// the lifetime of the app.
 unsafe impl Send for GlLibs {}
 unsafe impl Sync for GlLibs {}
 
@@ -50,7 +55,25 @@ fn gl_libs() -> &'static GlLibs {
                 handles.push(handle);
             }
         }
-        GlLibs { handles }
+        let find = |sym_name: &std::ffi::CStr| -> Option<GetProcAddressFn> {
+            for &handle in &handles {
+                // SAFETY: `handle` came from `dlopen` and `sym_name` is NUL-terminated.
+                let sym = unsafe { libc::dlsym(handle, sym_name.as_ptr()) };
+                if !sym.is_null() {
+                    // SAFETY: `eglGetProcAddress` / `glXGetProcAddressARB` share C ABI
+                    // `void* (*)(const char*)`.
+                    return Some(unsafe {
+                        std::mem::transmute::<*mut c_void, GetProcAddressFn>(sym)
+                    });
+                }
+            }
+            None
+        };
+        GlLibs {
+            egl_get_proc: find(c"eglGetProcAddress"),
+            glx_get_proc: find(c"glXGetProcAddressARB").or_else(|| find(c"glXGetProcAddress")),
+            handles,
+        }
     })
 }
 
@@ -58,7 +81,24 @@ fn lookup_gl_proc(name: &str) -> *mut c_void {
     let Ok(c_name) = CString::new(name) else {
         return std::ptr::null_mut();
     };
-    for &handle in &gl_libs().handles {
+    let libs = gl_libs();
+    // On Wayland (EGL) and X11 (GLX), core GL 3+ and extension functions must be queried via
+    // eglGetProcAddress / glXGetProcAddressARB before falling back to dlsym.
+    if let Some(egl) = libs.egl_get_proc {
+        // SAFETY: `c_name` is NUL-terminated and valid for the duration of the call.
+        let ptr = unsafe { egl(c_name.as_ptr()) };
+        if !ptr.is_null() {
+            return ptr;
+        }
+    }
+    if let Some(glx) = libs.glx_get_proc {
+        // SAFETY: `c_name` is NUL-terminated and valid for the duration of the call.
+        let ptr = unsafe { glx(c_name.as_ptr()) };
+        if !ptr.is_null() {
+            return ptr;
+        }
+    }
+    for &handle in &libs.handles {
         // SAFETY: `handle` came from `dlopen` and `c_name` is NUL-terminated.
         let sym = unsafe { libc::dlsym(handle, c_name.as_ptr()) };
         if !sym.is_null() {
@@ -81,6 +121,15 @@ fn current_framebuffer() -> i32 {
         get_int(GL_FRAMEBUFFER_BINDING, &mut fbo);
     }
     fbo
+}
+
+fn opaque_canvas_rgba() -> gdk::RGBA {
+    gdk::RGBA::new(
+        0x0C as f64 / 255.0,
+        0x10 as f64 / 255.0,
+        0x18 as f64 / 255.0,
+        1.0,
+    )
 }
 
 /// GTK-thread-only handles for the mounted overlay.
@@ -106,8 +155,8 @@ fn with_mounted<F: FnOnce(&Rc<Mounted>)>(f: F) {
 
 fn bind_renderer(mounted: &Rc<Mounted>, binder: &RenderBinder) {
     mounted.gl_area.make_current();
-    if mounted.gl_area.error().is_some() {
-        tracing::warn!("GtkGLArea has an OpenGL context error; skipping libmpv bind");
+    if let Some(err) = mounted.gl_area.error() {
+        tracing::warn!(%err, "GtkGLArea has an OpenGL context error; skipping libmpv bind");
         return;
     }
     match binder.bind_opengl(lookup_gl_proc) {
@@ -121,13 +170,15 @@ fn bind_renderer(mounted: &Rc<Mounted>, binder: &RenderBinder) {
                         queued_inner.store(false, Ordering::Release);
                         with_mounted(|m| {
                             m.gl_area.queue_render();
-                            // Queue the overlay as well so X11 compositors do not show black frames.
+                            // Queue the overlay as well so X11/Wayland compositors refresh frames.
                             m.overlay.queue_draw();
                         });
                     });
                 }
             });
             *mounted.renderer.borrow_mut() = Some(renderer);
+            mounted.gl_area.queue_render();
+            mounted.overlay.queue_draw();
             tracing::info!("attached libmpv OpenGL render context to GtkGLArea");
         }
         Err(err) => {
@@ -178,7 +229,14 @@ impl GtkVideoSurface {
             overlay.add(&gl_area);
             overlay.add_overlay(&view);
             overlay.set_overlay_pass_through(&view, false);
-            container.add(&overlay);
+
+            // Tauri 2 (wry) uses a gtk::Box as the window's root container; pack with expand+fill
+            // so the overlay fills the entire window rather than collapsing.
+            if let Some(vbox) = container.downcast_ref::<gtk::Box>() {
+                vbox.pack_start(&overlay, true, true, 0);
+            } else {
+                container.add(&overlay);
+            }
             overlay.show();
             view.show();
 
@@ -265,23 +323,22 @@ impl VideoSurface for GtkVideoSurface {
         glib::idle_add_once(move || {
             with_mounted(|mounted| {
                 mounted.gl_area.set_visible(visible);
-                if visible
-                    && mounted.renderer.borrow().is_none()
-                    && mounted.gl_area.is_realized()
-                    && let Ok(guard) = pending.lock()
-                    && let Some(binder) = guard.as_ref()
-                {
-                    bind_renderer(mounted, binder);
+                if visible {
+                    if !mounted.gl_area.is_realized() {
+                        mounted.gl_area.realize();
+                    }
+                    if mounted.renderer.borrow().is_none()
+                        && mounted.gl_area.is_realized()
+                        && let Ok(guard) = pending.lock()
+                        && let Some(binder) = guard.as_ref()
+                    {
+                        bind_renderer(mounted, binder);
+                    }
                 }
                 let bg = if visible {
                     gdk::RGBA::new(0.0, 0.0, 0.0, 0.0)
                 } else {
-                    gdk::RGBA::new(
-                        0x0C as f64 / 255.0,
-                        0x10 as f64 / 255.0,
-                        0x18 as f64 / 255.0,
-                        1.0,
-                    )
+                    opaque_canvas_rgba()
                 };
                 mounted.webview.set_background_color(&bg);
                 mounted.overlay.queue_draw();
@@ -299,16 +356,50 @@ impl VideoSurface for GtkVideoSurface {
                 if mini {
                     area.set_halign(gtk::Align::End);
                     area.set_valign(gtk::Align::End);
+                    area.set_margin_start(0);
+                    area.set_margin_top(0);
                     area.set_margin_end(MINI_MARGIN);
                     area.set_margin_bottom(MINI_MARGIN);
                     area.set_size_request(MINI_WIDTH, MINI_HEIGHT);
                 } else {
                     area.set_halign(gtk::Align::Fill);
                     area.set_valign(gtk::Align::Fill);
+                    area.set_margin_start(0);
+                    area.set_margin_top(0);
                     area.set_margin_end(0);
                     area.set_margin_bottom(0);
                     area.set_size_request(-1, -1);
                 }
+                mounted.overlay.queue_draw();
+            });
+        });
+    }
+
+    fn set_rect(&self, rect: Option<VideoRect>) {
+        if !self.installed.load(Ordering::Acquire) {
+            return;
+        }
+        glib::idle_add_once(move || {
+            with_mounted(|mounted| {
+                let area = &mounted.gl_area;
+                if let Some(rect) = rect {
+                    area.set_halign(gtk::Align::Start);
+                    area.set_valign(gtk::Align::Start);
+                    area.set_margin_start(rect.x.max(0));
+                    area.set_margin_top(rect.y.max(0));
+                    area.set_margin_end(0);
+                    area.set_margin_bottom(0);
+                    area.set_size_request(rect.width.max(1), rect.height.max(1));
+                } else {
+                    area.set_halign(gtk::Align::Fill);
+                    area.set_valign(gtk::Align::Fill);
+                    area.set_margin_start(0);
+                    area.set_margin_top(0);
+                    area.set_margin_end(0);
+                    area.set_margin_bottom(0);
+                    area.set_size_request(-1, -1);
+                }
+                mounted.gl_area.queue_render();
                 mounted.overlay.queue_draw();
             });
         });
@@ -332,13 +423,7 @@ impl VideoSurface for GtkVideoSurface {
                 }
                 *mounted.renderer.borrow_mut() = None;
                 mounted.gl_area.set_visible(false);
-                let opaque = gdk::RGBA::new(
-                    0x0C as f64 / 255.0,
-                    0x10 as f64 / 255.0,
-                    0x18 as f64 / 255.0,
-                    1.0,
-                );
-                mounted.webview.set_background_color(&opaque);
+                mounted.webview.set_background_color(&opaque_canvas_rgba());
                 mounted.overlay.queue_draw();
             });
         });

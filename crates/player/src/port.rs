@@ -10,7 +10,7 @@ use tokio::sync::mpsc;
 
 use crate::progress::LocalFile;
 use crate::segments::SkipSegment;
-use crate::types::{BackendInfo, Capabilities, NextOffer};
+use crate::types::{BackendInfo, Capabilities, NextOffer, VideoRect};
 
 /// Why a back end did not start or did not do what it was asked. English, for the log.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -147,6 +147,8 @@ pub enum PortCommand {
     Unload,
     /// Embedded back end only: toggles the 320x180 corner mini-player geometry.
     SetMiniPlayer(bool),
+    /// Embedded back end only: positions the video surface inside a bounded DOM rect, or full-window if None.
+    SetVideoRect(Option<VideoRect>),
 }
 
 #[derive(Debug, Clone, PartialEq)]

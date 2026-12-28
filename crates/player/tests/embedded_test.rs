@@ -44,6 +44,8 @@ impl VideoSurface for SpySurface {
         self.mini.store(mini, Ordering::SeqCst);
     }
 
+    fn set_rect(&self, _rect: Option<moonreel_player::VideoRect>) {}
+
     fn detach(&self) {
         self.detached.store(true, Ordering::SeqCst);
     }

@@ -36,7 +36,52 @@ it('shows empty state when no session is active', async () => {
 
 it('renders overlay controls, skip button, and sends commands for embedded playback', async () => {
   const sent = vi.fn(() => null);
-  installMocks({ player_state: () => embeddedSnapshot, player_command: sent });
+  installMocks({
+    player_state: () => embeddedSnapshot,
+    player_command: sent,
+    local_show_files: () => [
+      {
+        id: 1,
+        root_id: 1,
+        group_id: 1,
+        path: '/media/Ep01.mkv',
+        file_name: 'Ep01.mkv',
+        size_bytes: 1000,
+        mtime: 0,
+        kind: 'episode',
+        episode: '1',
+        episode_end: null,
+        season: 1,
+        part: null,
+        variant: null,
+        resolution: '1080p',
+        video_codec: 'HEVC',
+        audio_info: null,
+        release_group: null,
+        subtitle_paths: [],
+      },
+      {
+        id: 2,
+        root_id: 1,
+        group_id: 1,
+        path: '/media/Ep02.mkv',
+        file_name: 'Ep02.mkv',
+        size_bytes: 1000,
+        mtime: 0,
+        kind: 'episode',
+        episode: '2',
+        episode_end: null,
+        season: 1,
+        part: null,
+        variant: null,
+        resolution: '1080p',
+        video_codec: 'HEVC',
+        audio_info: null,
+        release_group: null,
+        subtitle_paths: [],
+      },
+    ],
+  });
   const user = userEvent.setup();
   openApp('/watch');
 
@@ -57,6 +102,11 @@ it('renders overlay controls, skip button, and sends commands for embedded playb
 
   await user.keyboard('l');
   await waitFor(() => expect(sent).toHaveBeenCalledWith({ command: { seek_by: 10 } }));
+
+  // Episode sidebar lists local episodes and switches on click.
+  const ep1 = await screen.findByRole('button', { name: /Episode 1/ });
+  await user.click(ep1);
+  await waitFor(() => expect(sent).toHaveBeenCalledWith({ command: { play_episode: '1' } }));
 });
 
 it('auto-navigates to /watch on embedded start, shrinks to MiniPlayer on leave, and expands back', async () => {

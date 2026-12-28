@@ -47,6 +47,16 @@ pub enum StartAt {
     Seconds(f64),
 }
 
+/// Pixel rectangle of the embedded video stage inside the app window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct VideoRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
 #[derive(Debug, Clone, PartialEq, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "snake_case")]
@@ -77,6 +87,8 @@ pub enum PlayerCommand {
     AnswerWatched(bool),
     /// Embedded back end only: shrinks the video surface to the 320x180 corner tile or expands it.
     SetMiniPlayer(bool),
+    /// Embedded back end only: bounds the video surface to a DOM stage rectangle, or `None` for full-window.
+    SetVideoRect(Option<VideoRect>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]

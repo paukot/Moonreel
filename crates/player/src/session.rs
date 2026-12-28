@@ -1453,6 +1453,7 @@ impl Stage {
             }
             PlayerCommand::SetAudioDelay(delay) => PortCommand::AudioDelay(delay),
             PlayerCommand::SetMiniPlayer(mini) => PortCommand::SetMiniPlayer(mini),
+            PlayerCommand::SetVideoRect(rect) => PortCommand::SetVideoRect(rect),
             // Only a player that cannot be controlled leaves the question.
             PlayerCommand::AnswerWatched(_) => return,
         };

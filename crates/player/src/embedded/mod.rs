@@ -22,7 +22,7 @@ use moonreel_storage::settings::{Backend, HardwareDecoding};
 use tokio::sync::mpsc;
 
 use crate::port::{Media, PlayerPort, PortCommand, PortError, PortEvent, PortEvents};
-use crate::types::{BackendInfo, Capabilities, Unavailable};
+use crate::types::{BackendInfo, Capabilities, Unavailable, VideoRect};
 
 /// Function signature for resolving OpenGL / EGL / GLES symbols by name.
 pub type GlProcLookup = fn(&str) -> *mut c_void;
@@ -58,6 +58,8 @@ pub trait VideoSurface: Send + Sync {
     /// Switches between full-window video and the 320x180 corner mini-player without recreating
     /// the OpenGL context.
     fn set_mini_player(&self, mini: bool);
+    /// Positions the video surface inside a bounded DOM rectangle (`Some`) or full-window (`None`).
+    fn set_rect(&self, rect: Option<VideoRect>);
     /// Detaches and drops any active [`EmbeddedRenderer`] before the underlying `mpv_handle` is
     /// destroyed.
     fn detach(&self);
@@ -75,6 +77,8 @@ impl VideoSurface for NoopSurface {
     fn set_visible(&self, _visible: bool) {}
 
     fn set_mini_player(&self, _mini: bool) {}
+
+    fn set_rect(&self, _rect: Option<VideoRect>) {}
 
     fn detach(&self) {}
 }
@@ -434,6 +438,9 @@ impl PlayerPort for EmbeddedMpv {
     }
 
     async fn load(&self, media: Media) -> Result<PortEvents, PortError> {
+        // Show the native OpenGL surface before loading so GtkGLArea realizes and binds
+        // libmpv's RenderContext before the first video frame is decoded.
+        self.surface.set_visible(true);
         self.ensure_started()?;
         let (tx, rx) = mpsc::unbounded_channel();
         {
@@ -475,13 +482,16 @@ impl PlayerPort for EmbeddedMpv {
                 let _ = mpv.command("sub-add", &[sub, "select"]);
             }
         }
-        self.surface.set_visible(true);
         Ok(rx)
     }
 
     async fn command(&self, command: PortCommand) -> Result<(), PortError> {
         if let PortCommand::SetMiniPlayer(mini) = command {
             self.surface.set_mini_player(mini);
+            return Ok(());
+        }
+        if let PortCommand::SetVideoRect(rect) = command {
+            self.surface.set_rect(rect);
             return Ok(());
         }
         let guard = self
@@ -525,7 +535,7 @@ impl PlayerPort for EmbeddedMpv {
             PortCommand::Countdown(_) | PortCommand::SkipOffer(_) | PortCommand::Chapters(_) => {
                 Ok(())
             }
-            PortCommand::SetMiniPlayer(_) => Ok(()),
+            PortCommand::SetMiniPlayer(_) | PortCommand::SetVideoRect(_) => Ok(()),
         }
     }
 

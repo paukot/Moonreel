@@ -23,5 +23,5 @@ pub use progress::{LocalFile, Progress, SessionStore, Sitting};
 pub use session::{Player, PlayerParts};
 pub use types::{
     BackendInfo, Capabilities, EpisodeRange, NextOffer, PlaybackRequest, PlayerCommand,
-    PlayerEvent, PlayerSnapshot, PlayerState, StartAt, Unavailable, backend_name,
+    PlayerEvent, PlayerSnapshot, PlayerState, StartAt, Unavailable, VideoRect, backend_name,
 };
