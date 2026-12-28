@@ -1,6 +1,45 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Which input is in use, as `data-input` on the root element (docs/14, Input modes). The
-// page tells pointer from keyboard; `controller` is the host's to say.
+// page tells pointer from keyboard; `controller` is set by gamepad events, `ui.controller_mode = on`,
+// or SteamOS Gaming Mode.
+import { create } from 'zustand';
+
+export type InputMode = 'pointer' | 'keyboard' | 'controller';
+
+interface InputModeState {
+  mode: InputMode;
+  pinnedController: boolean;
+  hintBarVisible: boolean;
+  oskTarget: HTMLInputElement | HTMLTextAreaElement | null;
+  setMode: (mode: InputMode, root?: HTMLElement) => void;
+  setPinnedController: (pinned: boolean, root?: HTMLElement) => void;
+  toggleHintBar: () => void;
+  openOsk: (target: HTMLInputElement | HTMLTextAreaElement) => void;
+  closeOsk: () => void;
+}
+
+export const useInputModeStore = create<InputModeState>((set, get) => ({
+  mode: 'pointer',
+  pinnedController: false,
+  hintBarVisible: true,
+  oskTarget: null,
+  setMode: (mode, root = document.documentElement) => {
+    const next: InputMode = get().pinnedController ? 'controller' : mode;
+    root.dataset.input = next;
+    set({ mode: next });
+  },
+  setPinnedController: (pinned, root = document.documentElement) => {
+    if (pinned) {
+      root.dataset.input = 'controller';
+      set({ pinnedController: true, mode: 'controller' });
+    } else {
+      set({ pinnedController: false });
+    }
+  },
+  toggleHintBar: () => set((state) => ({ hintBarVisible: !state.hintBarVisible })),
+  openOsk: (oskTarget) => set({ oskTarget }),
+  closeOsk: () => set({ oskTarget: null }),
+}));
 
 /** A pointer that moves less than this was bumped, not used. */
 const MOVE_THRESHOLD = 4;
@@ -12,7 +51,7 @@ export function trackInputMode(root: HTMLElement = document.documentElement): ()
   // Where the pointer was last seen while it was in use, to measure how far it has moved.
   let rest: { x: number; y: number } | null = null;
   const set = (mode: 'pointer' | 'keyboard') => {
-    root.dataset.input = mode;
+    useInputModeStore.getState().setMode(mode, root);
   };
   set('pointer');
 

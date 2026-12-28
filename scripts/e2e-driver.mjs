@@ -12,6 +12,25 @@ const INSIDE = 'MOONREEL_E2E_OFF_SCREEN';
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, 100));
 
+/** The key codes of WebDriver for keys that write nothing. */
+export const KEY = {
+  tab: '\uE004',
+  enter: '\uE007',
+  shift: '\uE008',
+  control: '\uE009',
+  space: '\uE00D',
+  end: '\uE010',
+  right: '\uE014',
+};
+
+/** In the page: what an element is called, about as the accessibility tree has it. */
+export const NAME_OF = `const nameOf = (one) => (
+  one.ariaLabel
+  || (one.getAttribute('aria-labelledby') ?? '').split(' ').map((id) => document.getElementById(id)?.innerText ?? '').join(' ').trim()
+  || one.innerText
+  || [...(one.labels ?? [])].map((label) => label.innerText).join(' ')
+).trim();`;
+
 /** Asks until there is an answer. */
 export async function until(what, ask) {
   for (const end = Date.now() + LONGEST_WAIT_MS; Date.now() < end; await pause()) {
@@ -116,8 +135,42 @@ export async function openApp(program, env, folder) {
   const session = `/session/${sessionId}`;
 
   const js = (script, ...args) => ask('POST', `${session}/execute/sync`, { script, args });
+  /**
+   * Clicks what `script` returns, and waits for it to be there. A click only says that it was
+   * sent: the flow has to see on the page what it did. With `ends` the app may be gone before the
+   * driver has heard of the click.
+   */
+  const click = (what, script, args = [], { ends = false } = {}) =>
+    until(what, async () => {
+      const found = await js(script, ...args);
+      if (!found) return false;
+      // Refused while something is still moving or in front of it.
+      return ask('POST', `${session}/element/${Object.values(found)[0]}/click`, {}).then(
+        () => true,
+        (error) => {
+          if (ends && error.message.includes('Session terminated')) return true;
+          if (/^element (not interactable|click intercepted)|^stale element/.test(error.message)) return false;
+          throw error;
+        },
+      );
+    });
+
+  const sendKeys = (actions) =>
+    ask('POST', `${session}/actions`, { actions: [{ type: 'key', id: 'keyboard', actions }] });
+  const down = (value) => ({ type: 'keyDown', value });
+  const up = (value) => ({ type: 'keyUp', value });
+  /** Presses one key after the other, on what has the focus. */
+  const write = (...texts) =>
+    sendKeys(
+      texts
+        .join('')
+        .split('')
+        .flatMap((key) => [down(key), up(key)]),
+    );
+
   const app = {
     js,
+    click,
     /** A command of the host, for what a flow only needs to have been done. */
     invoke: async (command, args = {}) => {
       const [value, error] = await ask('POST', `${session}/execute/async`, {
@@ -130,28 +183,31 @@ export async function openApp(program, env, folder) {
     },
     go: (route) => js('location.hash = arguments[0]', route),
     sees: (text) => until(`"${text}"`, () => js('return document.body.innerText.includes(arguments[0])', text)),
-    /**
-     * Presses the last button or link of this name, which is the one of the dialog on top. With
-     * `ends` the app may be gone before the driver has heard that it was pressed.
-     */
-    press: (name, { ends = false } = {}) =>
-      until(`a button "${name}"`, async () => {
-        const found = await js(
-          `return [...document.querySelectorAll('button, a')].filter((one) =>
-            (one.ariaLabel ?? one.innerText).trim() === arguments[0] && !one.matches(':disabled, [data-disabled]')).pop() ?? null`,
-          name,
+    /** Presses the last control of this name, which is the one of the dialog on top. */
+    press: (name, options) =>
+      click(
+        `a control "${name}"`,
+        `${NAME_OF} return [...document.querySelectorAll('button, a, [role=checkbox], [role=radio], [role=tab], [role=menuitem]')]
+          .filter((one) => nameOf(one) === arguments[0] && !one.matches(':disabled, [data-disabled]')).pop() ?? null`,
+        [name],
+        options,
+      ),
+    write,
+    /** Writes `text` in the place of what the field that `selector` finds holds, then the keys after it. */
+    type: (selector, text, ...after) =>
+      until(`a field ${selector}`, async () => {
+        const isThere = await js(
+          'const field = document.querySelector(arguments[0]); field?.focus(); field?.select(); return document.activeElement === field && field !== null',
+          selector,
         );
-        if (!found) return false;
-        // Refused while something is still moving or in front of it.
-        return ask('POST', `${session}/element/${Object.values(found)[0]}/click`, {}).then(
-          () => true,
-          (error) => {
-            if (ends && error.message.includes('Session terminated')) return true;
-            if (/^element (not interactable|click intercepted)|^stale element/.test(error.message)) return false;
-            throw error;
-          },
-        );
+        if (!isThere) return false;
+        await write(text, ...after);
+        return true;
       }),
+    /** Presses these keys together, on what has the focus. */
+    keys: (...keys) => sendKeys([...keys.map(down), ...keys.toReversed().map(up)]),
+    /** The name of what has the focus, and an empty string for the page itself. */
+    focused: () => js(`${NAME_OF} const one = document.activeElement; return one === document.body ? '' : nameOf(one)`),
     picture: async (name) =>
       fs.writeFileSync(path.join(folder, `${name}.png`), await ask('GET', `${session}/screenshot`), 'base64'),
     reload: () => ask('POST', `${session}/refresh`, {}),
@@ -163,5 +219,8 @@ export async function openApp(program, env, folder) {
     },
   };
   await until('the page', () => js("return document.querySelector('h1') !== null"));
+  // A click is aimed by coordinates, which the driver divides by the scale of the text.
+  const scale = await js('return window.devicePixelRatio');
+  if (scale !== 1) throw new Error(`clicks are only exact at scale 1, and this one is ${scale}`);
   return app;
 }

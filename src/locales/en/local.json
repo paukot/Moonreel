@@ -1,0 +1,71 @@
+{
+  "title": "My Library",
+  "scan": "Scan folders",
+  "scanning": "Scanning…",
+  "add_folder": "Add folder",
+  "no_folders": "No media folders added yet. Point Moonreel at your anime folder to index it read-only.",
+  "empty_filtered": "No local anime match your current filter.",
+  "filter_placeholder": "Filter your library…",
+  "tabs": {
+    "all": "All",
+    "tv": "TV",
+    "movies": "Movies",
+    "ova": "OVA & Specials",
+    "unmatched": "Unmatched ({{count}})"
+  },
+  "sort": {
+    "label": "Sort by",
+    "title": "Title",
+    "score": "Score",
+    "year": "Year",
+    "episodes": "Episodes"
+  },
+  "badge": {
+    "episodes": "{{count}} eps",
+    "movie": "Movie",
+    "on_disk": "On disk",
+    "on_disk_episodes": "On disk · {{count}} eps",
+    "on_disk_movie": "On disk · Movie"
+  },
+  "scan_done": "Scanned {{files}} files across {{groups}} folders ({{matched}} matched).",
+  "unmatched": {
+    "empty": "Everything in your library is matched to AniList.",
+    "needs_review": "Needs review",
+    "unmatched": "Unmatched",
+    "match_action": "Match on AniList",
+    "search_placeholder": "Search AniList title…",
+    "pick": "Select",
+    "cancel": "Cancel"
+  },
+  "discover": {
+    "search_placeholder": "Search AniList catalog…",
+    "all_genres": "All genres",
+    "all_formats": "All formats",
+    "in_library_only": "In my library only",
+    "sort_trending": "Trending",
+    "sort_popularity": "Most popular",
+    "sort_score": "Highest rated",
+    "sort_newest": "Newest",
+    "prev_page": "Previous",
+    "next_page": "Next",
+    "page": "Page {{page}}",
+    "empty": "No anime found for these filters."
+  },
+  "roots": {
+    "title": "Library folders",
+    "description": "Moonreel scans these folders strictly read-only and never renames or moves your files.",
+    "remove": "Remove"
+  },
+  "show": {
+    "reveal_folder": "Reveal in folder",
+    "extras": "Extras & Specials",
+    "no_local_files": "No local video files matched to this show yet.",
+    "manage_folders": "Manage folders"
+  },
+  "setup": {
+    "title": "Your anime folders",
+    "body": "Choose the folders where you keep your downloaded anime. Moonreel scans them strictly read-only and never renames or moves your files.",
+    "skip_hint": "You can skip this for now and add folders anytime from My Library or Settings."
+  },
+  "spotlight_count": "{{current}} / {{total}}"
+}

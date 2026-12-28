@@ -6,8 +6,8 @@ import userEvent from '@testing-library/user-event';
 import { emit } from '@tauri-apps/api/event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { installMocks, type Answers } from '../api/mocks';
-import { catalogFixture, metadataFixture, rematchFixture } from '../api/mocks/catalog';
-import { episodesFixture, searchFixture } from '../api/mocks/engine';
+import type { LocalMediaFile } from '../api/bindings/LocalMediaFile';
+import { catalogFixture, episodesFixture, metadataFixture, rematchFixture } from '../api/mocks/catalog';
 import { playingFixture } from '../api/mocks/player';
 import { scenario, type ScenarioName } from '../api/mocks/scenarios';
 import type { Rematch } from '../api/bindings/Rematch';
@@ -15,8 +15,28 @@ import { usePlayerStore } from '../features/player/store';
 import type { WantedShow } from '../api/bindings/WantedShow';
 import { openApp } from '../test/app';
 import { expectAccessible } from '../test/axe';
-import { refreshShow } from '../test/refresh';
 import { pressAndFail, unreadable } from '../test/retry';
+
+const localFiles = (anilistId: number): LocalMediaFile[] =>
+  episodesFixture.map((episode, idx) => ({
+    id: idx + 1,
+    group_id: 1,
+    anilist_id: anilistId,
+    path: `/mnt/anime/Lantern/ep${episode}.mkv`,
+    size_bytes: 500_000_000,
+    mtime_unix: 1_735_000_000,
+    episode,
+    episode_sort: Number(episode),
+    kind: 'episode',
+    variant: null,
+    sidecar_path: null,
+    resolution: '1080p',
+    audio_tags: null,
+    video_codec: 'HEVC',
+    release_group: null,
+    missing: false,
+    added_at: 1_735_000_000,
+  }));
 
 afterEach(() => clearMocks());
 
@@ -66,25 +86,21 @@ it('says what the source calls the show and what it was matched to, and gives th
   await waitFor(async () => expect(document.activeElement).toBe(await more()));
 });
 
-it.each([
-  ['Title on AniList', 'catalog_search_metadata', () => metadataFixture, /Second Watch/],
-  ['Title at the source', 'engine_search', () => searchFixture, /Paper Harbour/],
-] as const)('keeps Retry while "%s" is searched again, and then goes on', async (field, command, found, one) => {
+it('keeps Retry while "Title on AniList" is searched again, and then goes on', async () => {
   const read = unreadable();
-  const { user } = open('/show/1', { [command]: read.answer });
+  const { user } = open('/show/1', { catalog_search_metadata: read.answer });
   const inside = await fromTheMenu(user);
-  if (command === 'engine_search') {
-    await user.click(within(inside).getByRole('radio', { name: 'Pick a different source result' }));
-  }
-  await look(user, inside, field, 'keeper');
+  await look(user, inside, 'Title on AniList', 'keeper');
 
   await pressAndFail(user, read);
-  read.recover(found);
+  read.recover(() => metadataFixture);
   await user.click(within(inside).getByRole('button', { name: 'Retry' }));
 
   // The button goes with the message, and the focus back to what was searched.
-  expect(await within(inside).findByRole('radio', { name: one })).toBeTruthy();
-  await waitFor(() => expect(document.activeElement).toBe(within(inside).getByRole('textbox', { name: field })));
+  expect(await within(inside).findByRole('radio', { name: /Second Watch/ })).toBeTruthy();
+  await waitFor(() =>
+    expect(document.activeElement).toBe(within(inside).getByRole('textbox', { name: 'Title on AniList' })),
+  );
 });
 
 it('searches AniList when asked to, and records no search', async () => {
@@ -128,22 +144,6 @@ it('asks before what was watched moves to another entry, and then moves to its p
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-it('takes another source result without a question, and stays on the page', async () => {
-  const { router, rematch, user } = open('/show/1');
-  const inside = await fromTheMenu(user);
-  await user.click(within(inside).getByRole('radio', { name: 'Pick a different source result' }));
-  await look(user, inside, 'Title at the source', 'harbour');
-  await user.click(await within(inside).findByRole('radio', { name: /Paper Harbour/ }));
-  await user.click(within(inside).getByRole('button', { name: 'Save' }));
-
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  expect(rematch.mock.calls[0][0]).toEqual({
-    show: { anilist: 1 },
-    to: { source: expect.objectContaining({ title: 'Paper Harbour', local_id: 7 }) },
-  });
-  expect(router.state.location.pathname).toBe('/show/1');
-});
-
 it('opens from the check mark, and says in the dialog what did not save', async () => {
   const { user } = open('/show/4', {}, 'rematch-fails');
   const mark = await screen.findByRole('button', { name: 'Check match' });
@@ -174,15 +174,6 @@ it('matches a show that has no entry yet, from its own button', async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe('/show/2'));
   await waitFor(() => expect(document.activeElement?.tagName).toBe('H1'));
   expect(screen.queryByRole('button', { name: 'Match to AniList' })).toBeNull();
-});
-
-it('keeps the entry of a show that no address leads to', async () => {
-  const { user } = open('/show/22');
-  const inside = await fromTheMenu(user);
-
-  const entry = within(inside).getByRole('radio', { name: 'Pick a different AniList entry' });
-  expect(entry.getAttribute('aria-disabled') ?? entry.getAttribute('data-disabled')).not.toBeNull();
-  expect(within(inside).getByRole('textbox', { name: 'Title at the source' })).toBeTruthy();
 });
 
 it('says that what was watched stays with the show when it would not go along', async () => {
@@ -253,19 +244,15 @@ it('tells a screen reader that it searches and how many it found', async () => {
 });
 
 it('loads the new page when the session moved there before the re-match answered', async () => {
-  let moved = false;
   let answer!: () => void;
   const rematch = () =>
     new Promise((resolve) => {
-      answer = () => {
-        moved = true;
-        resolve({ anilist: 2 });
-      };
+      answer = () => resolve({ anilist: 2 });
     });
-  // What the new page asks before the answer is never answered: its rows are still moving.
-  const episodes = ({ show }: Record<string, unknown>) =>
-    (show as { anilist: number }).anilist === 2 && !moved ? new Promise(() => {}) : episodesFixture;
-  const { user } = open('/show/1', { catalog_rematch: rematch, engine_episodes: episodes });
+  const { user } = open('/show/1', {
+    catalog_rematch: rematch,
+    local_show_files: ({ anilistId }) => localFiles(Number(anilistId)),
+  });
   const wish = { show: { anilist: 1 }, title: 'The Lantern Keeper', episode: '2', mode: 'sub' as const };
   usePlayerStore.setState({ asked: { session: 1, wish } });
   const inside = await chooseSecond(user);
@@ -279,29 +266,8 @@ it('loads the new page when the session moved there before the re-match answered
   expect(await screen.findByRole('list', { name: 'Episodes' })).toBeTruthy();
 });
 
-it('shows the list of the newly chosen result after a refresh that failed', async () => {
-  let matched = false;
-  const episodes = vi.fn(() =>
-    matched ? episodesFixture : Promise.reject({ code: 'engine.result_shifted', retryable: false }),
-  );
-  const rematch = () => {
-    matched = true;
-    return { anilist: 1 };
-  };
-  const { user } = open('/show/1', { engine_episodes: episodes, catalog_rematch: rematch });
-  await refreshShow(user);
-  await waitFor(() => expect(episodes).toHaveBeenCalledTimes(2));
-  const inside = await fromTheMenu(user);
-  await user.click(within(inside).getByRole('radio', { name: 'Pick a different source result' }));
-  await look(user, inside, 'Title at the source', 'harbour');
-  await user.click(await within(inside).findByRole('radio', { name: /Paper Harbour/ }));
-  await user.click(save(inside));
-
-  expect(await screen.findByRole('list', { name: 'Episodes' })).toBeTruthy();
-});
-
 it('moves what was watched along in the browser without a host', async () => {
-  installMocks();
+  installMocks({ local_show_files: ({ anilistId }) => localFiles(Number(anilistId)) });
   const router = openApp('/show/1');
   const user = userEvent.setup();
   const inside = await chooseSecond(user);
@@ -313,36 +279,4 @@ it('moves what was watched along in the browser without a host', async () => {
   expect(router.state.location.pathname).toBe('/show/2');
   const list = await screen.findByRole('list', { name: 'Episodes' });
   await waitFor(() => expect(within(list).getAllByRole('listitem')[0].textContent).toContain('Watched'));
-});
-
-/** The catalog answers for the first show, without an address the first `unaddressed` times. */
-function learning(unaddressed: number) {
-  const known = catalogFixture({ anilist: 1 });
-  const read = vi.fn(() =>
-    read.mock.calls.length > unaddressed ? known : { ...known, source_ref: null, source_title: null },
-  );
-  return read;
-}
-
-it('reads the show again once its episodes are listed, when no address was stored before', async () => {
-  const read = learning(1);
-  const { user } = open('/show/1', { catalog_show: read });
-  await screen.findByRole('list', { name: 'Episodes' });
-  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
-
-  const inside = await fromTheMenu(user);
-  expect(within(inside).getByText('The source calls it')).toBeTruthy();
-  const entry = within(inside).getByRole('radio', { name: 'Pick a different AniList entry' });
-  expect(entry.hasAttribute('disabled') || entry.getAttribute('aria-disabled') === 'true').toBe(false);
-});
-
-it('reads it only once more when there is still no address', async () => {
-  const read = learning(Infinity);
-  const { user } = open('/show/1', { catalog_show: read });
-  await screen.findByRole('list', { name: 'Episodes' });
-  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
-
-  // A loop of reads would go on while the dialog is opened.
-  await fromTheMenu(user);
-  expect(read).toHaveBeenCalledTimes(2);
 });

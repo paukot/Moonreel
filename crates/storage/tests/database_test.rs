@@ -61,12 +61,18 @@ async fn a_new_database_has_every_table() {
             "history_events",
             "images",
             "library_entries",
+            "library_roots",
+            "local_files",
+            "local_groups",
             "recent_searches",
             "settings",
             "shows",
             "skip_times",
             "source_episodes",
             "source_refs",
+            "sync_conflicts",
+            "tracker_accounts",
+            "tracker_links",
             "unmatched_shows",
             "watch_progress"
         ]

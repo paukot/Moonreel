@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import i18next from 'i18next';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,19 +12,13 @@ import { toIpcError } from '../api/ipc';
 import { Banner } from '../components/ui/Banner';
 import { Button } from '../components/ui/Button';
 import { useFocusAfter } from '../components/useHeldFocus';
-import { HealthBanner } from '../features/engine/HealthBanner';
-import { enginePacksQuery } from '../features/engine/queries';
-import { advice, type Advice } from '../features/engine/state';
-import { useBannerStore } from '../features/engine/store';
 import { LOOK_AGAIN_MS } from '../features/time';
 import { ABOUT_PAGE, isPutAway, stageOf, topicOf } from '../features/updates/state';
 import { UpdateBanner } from '../features/updates/UpdateBanner';
+import { useBannerStore } from './bannerStore';
 import { offline, useConnectionStore } from './connection';
 import { errorText } from './errorText';
 import { useBootstrap } from './queries';
-
-// The queries whose command runs the engine, and so asks the source.
-const ASKS_SOURCE = ['engine_search', 'engine_episodes'];
 
 /**
  * At most one banner. docs/02 (App shell) ranks them, and data that cannot be used comes
@@ -46,14 +40,11 @@ function useBanner(): ReactNode {
   const bootstrap = useBootstrap();
   const error = bootstrap.data?.storage_error ?? (bootstrap.error && toIpcError(bootstrap.error));
   const message = useMessage(bootstrap.data?.messages ?? []);
-  const health = useHealth(Boolean(bootstrap.data?.banner));
   const update = useAppUpdate(bootstrap.data?.app_update);
   const isOffline = useConnectionStore((state) => offline(state) && !state.dismissed);
 
   if (error) return <Unusable error={error} />;
-  // What the project knows is the better advice: the source can be down for everyone.
   if (message?.level === 'warning') return <Message message={message} />;
-  if (health) return <HealthBanner advice={health} />;
   if (message) return <Message message={message} />;
   if (update) return <UpdateBanner update={update} />;
   return isOffline ? <Offline /> : null;
@@ -70,9 +61,6 @@ function useMessage(messages: ProjectMessage[]) {
 /** The host leaves out what is over, but the page can stay open for days. */
 const isOver = ({ until }: ProjectMessage) => until !== null && until * 1000 <= Date.now();
 
-/** With a pin too, which only changes what the button is called. */
-const hasUpdate = (kind: Advice['kind']) => kind === 'update' || kind === 'unpin';
-
 /** Draws the component again at this time, in milliseconds. */
 function useRedrawAt(time: number) {
   const [, setRedraws] = useState(0);
@@ -87,16 +75,6 @@ function useRedrawAt(time: number) {
     wait();
     return () => clearTimeout(timer);
   }, [time]);
-}
-
-/** What to do about the engine, while there is a reason to and it was not put away. */
-function useHealth(due: boolean) {
-  const packs = useQuery({ ...enginePacksQuery, enabled: due });
-  const putAway = useBannerStore((store) => store.health);
-  if (!due || !packs.data) return undefined;
-  const now = advice(packs.data);
-  // One that was put away comes back when there is an update at last.
-  return putAway && (!hasUpdate(now.kind) || hasUpdate(putAway)) ? undefined : now;
 }
 
 /** A newer Moonreel, unless it was put away or skipped. The About page tells of it itself. */
@@ -130,16 +108,9 @@ function Message({ message: { id, level, text } }: { message: ProjectMessage }) 
 function Offline() {
   const { t } = useTranslation();
   const client = useQueryClient();
-  // All on screen may be answered from this computer, so AniList is asked for itself. What it
-  // finds ends the banner, and then what is on screen is asked for again, but for what would
-  // ask the source: a search and an episode list have a Retry of their own.
   const check = useMutation({
     mutationFn: () => commands.catalog_check_connection(),
-    onSuccess: () =>
-      client.refetchQueries({
-        type: 'active',
-        predicate: ({ queryKey }) => !ASKS_SOURCE.includes(String(queryKey[0])),
-      }),
+    onSuccess: () => client.refetchQueries({ type: 'active' }),
   });
 
   return (

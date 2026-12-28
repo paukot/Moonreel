@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { ContextMenu as BaseContextMenu } from '@base-ui/react/context-menu';
 import type { KeyboardEvent, ReactNode, SyntheticEvent } from 'react';
-import { menuBox } from './menuBox';
+import { menuBox, menuBoxInstant } from './menuBox';
 import { useMenuOpen, type Subject } from './useMenuOpen';
 
 /** Whether it comes from a menu or dialog of something within, which is drawn elsewhere. */
@@ -35,16 +35,20 @@ function openOnKeys(event: KeyboardEvent) {
 export function ContextMenu({
   menu,
   subject,
+  instant = false,
   className,
   children,
 }: {
   menu: ReactNode;
   /** What the menu acts on, where that can change while it is open. */
   subject?: Subject;
+  /** Opens and closes without any fade animation. */
+  instant?: boolean;
   /** Of the box around `children`. */
   className?: string;
   children: ReactNode;
 }) {
+  const popupProps = instant ? menuBoxInstant : menuBox;
   return (
     <BaseContextMenu.Root {...useMenuOpen(subject)}>
       <BaseContextMenu.Trigger
@@ -57,7 +61,7 @@ export function ContextMenu({
       </BaseContextMenu.Trigger>
       <BaseContextMenu.Portal>
         <BaseContextMenu.Positioner>
-          <BaseContextMenu.Popup {...menuBox}>{menu}</BaseContextMenu.Popup>
+          <BaseContextMenu.Popup {...popupProps}>{menu}</BaseContextMenu.Popup>
         </BaseContextMenu.Positioner>
       </BaseContextMenu.Portal>
     </BaseContextMenu.Root>

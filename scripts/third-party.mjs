@@ -227,21 +227,13 @@ export function asText({ packages, texts }) {
   return `Moonreel includes these components of other projects.\n\n${listed.join('\n')}\n\n${sections.join('\n')}`;
 }
 
-/** ani-cli and SQLite are no packages of either kind, and both are in the app. */
-function byHand(root, crates) {
-  const pin = JSON.parse(fs.readFileSync(path.join(root, 'engine/manifest/bundled.json'), 'utf8'));
+/** SQLite is bundled into the app via libsqlite3-sys. */
+function byHand(_root, crates) {
   const sqlite = crates.find((one) => one.name === 'libsqlite3-sys');
   const header = sqlite && path.join(sqlite.folder, 'sqlite3/sqlite3.h');
   const version = header && /#define SQLITE_VERSION\s+"([^"]+)"/.exec(fs.readFileSync(header, 'utf8'))?.[1];
   if (!version) throw new Error('the version of the bundled SQLite was not found');
   return [
-    {
-      name: 'ani-cli',
-      version: pin.ani_cli_version,
-      licence: 'GPL-3.0-or-later',
-      // The text of the licence is the one Moonreel itself is under.
-      texts: [fs.readFileSync(path.join(root, 'LICENSE'), 'utf8')],
-    },
     {
       name: 'SQLite',
       version,

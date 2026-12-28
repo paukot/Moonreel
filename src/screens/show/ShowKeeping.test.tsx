@@ -5,12 +5,13 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { commands } from '../../api/commands';
-import { installMocks } from '../../api/mocks';
+import type { LocalMediaFile } from '../../api/bindings/LocalMediaFile';
+import { installMocks, type Answers } from '../../api/mocks';
+import { episodesFixture } from '../../api/mocks/catalog';
 import { scenario } from '../../api/mocks/scenarios';
 import { useShowStore } from '../../features/show/store';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
-import { refreshShow } from '../../test/refresh';
 
 afterEach(() => {
   clearMocks();
@@ -21,8 +22,34 @@ const title = (name: string) => screen.findByRole('heading', { level: 1, name })
 const rows = async () => within(await screen.findByRole('list', { name: 'Episodes' })).getAllByRole('listitem');
 const row = async (at: number) => (await rows())[at];
 
+const localFiles = (episodes: readonly string[]): LocalMediaFile[] =>
+  episodes.map((episode, idx) => ({
+    id: idx + 1,
+    group_id: 1,
+    anilist_id: 1,
+    path: `/mnt/anime/Lantern/ep${episode}.mkv`,
+    size_bytes: 500_000_000,
+    mtime_unix: 1_735_000_000,
+    episode,
+    episode_sort: Number(episode),
+    kind: 'episode',
+    variant: null,
+    sidecar_path: null,
+    resolution: '1080p',
+    audio_tags: null,
+    video_codec: 'HEVC',
+    release_group: null,
+    missing: false,
+    added_at: 1_735_000_000,
+  }));
+
+const LONG_EPISODES = Array.from({ length: 1100 }, (_, i) => String(i + 1));
+
+const withEpisodes = (answers: Answers = {}, episodes: readonly string[] = episodesFixture) =>
+  installMocks({ local_show_files: () => localFiles(episodes), ...answers });
+
 it('marks an episode, and the row and the watchlist button follow', async () => {
-  installMocks();
+  withEpisodes();
   const user = userEvent.setup();
   openApp('/show/1');
   await title('The Lantern Keeper');
@@ -39,7 +66,7 @@ it('marks an episode, and the row and the watchlist button follow', async () => 
 
 it('marks all up to an episode in one call', async () => {
   const mark = vi.fn(() => null);
-  installMocks({ progress_set: mark });
+  withEpisodes({ progress_set: mark });
   const user = userEvent.setup();
   openApp('/show/1');
 
@@ -52,7 +79,7 @@ it('marks all up to an episode in one call', async () => {
 
 it('marks what was chosen in the select mode', async () => {
   const mark = vi.fn(() => null);
-  installMocks({ progress_set: mark });
+  withEpisodes({ progress_set: mark });
   const user = userEvent.setup();
   openApp('/show/1');
   await rows();
@@ -70,7 +97,7 @@ it('marks what was chosen in the select mode', async () => {
 });
 
 it('asks about earlier episodes once a later one is marked, and takes no for an answer', async () => {
-  installMocks();
+  withEpisodes();
   const user = userEvent.setup();
   openApp('/show/1');
   await rows();
@@ -109,7 +136,7 @@ function layout(top: (position: number) => number) {
 }
 
 it('gives the focus to a row in view when the one it was on has been scrolled away', async () => {
-  installMocks();
+  withEpisodes();
   await commands.progress_set(1, ['3'], true);
   const user = userEvent.setup();
   openApp('/show/1');
@@ -124,7 +151,7 @@ it('gives the focus to a row in view when the one it was on has been scrolled aw
 });
 
 it('does not count a row behind the bars as one in view', async () => {
-  installMocks();
+  withEpisodes();
   await commands.progress_set(1, ['3'], true);
   const user = userEvent.setup();
   openApp('/show/1');
@@ -142,7 +169,7 @@ it('does not count a row behind the bars as one in view', async () => {
 it.each(['the focus reaches it', 'the question comes over it'])(
   'brings a focused row out from under the question, when %s',
   async (when) => {
-    installMocks();
+    withEpisodes();
     if (when === 'the focus reaches it') await commands.progress_set(1, ['3'], true);
     openApp('/show/1');
     await rows();
@@ -159,8 +186,7 @@ it.each(['the focus reaches it', 'the question comes over it'])(
 );
 
 it('names how many it asks about where the range has a hole', async () => {
-  const { answers } = scenario(['long']);
-  installMocks(answers);
+  withEpisodes({}, LONG_EPISODES);
   await commands.progress_set(1, ['1', '2', '3', '9'], true);
   useShowStore.getState().decline('anilist-1', ['5']);
   openApp('/show/1');
@@ -169,8 +195,7 @@ it('names how many it asks about where the range has a hole', async () => {
 });
 
 it('takes the range from this visit’s own answer when a show is opened again', async () => {
-  const { answers } = scenario(['long']);
-  installMocks(answers);
+  withEpisodes({}, LONG_EPISODES);
   await commands.progress_set(
     1,
     Array.from({ length: 98 }, (_, at) => String(at + 1)),
@@ -190,8 +215,7 @@ it('takes the range from this visit’s own answer when a show is opened again',
 });
 
 it('does not ask again about what it was told to leave, nor offer back an episode marked unwatched', async () => {
-  const { answers } = scenario(['long']);
-  installMocks(answers);
+  withEpisodes({}, LONG_EPISODES);
   await commands.progress_set(1, ['1', '2', '3'], true);
   await commands.progress_set(1, ['9'], true);
   const user = userEvent.setup();
@@ -210,7 +234,7 @@ it('does not ask again about what it was told to leave, nor offer back an episod
 });
 
 it('gives the focus to Select when a mark ends the select mode', async () => {
-  installMocks();
+  withEpisodes();
   const user = userEvent.setup();
   openApp('/show/1');
   await rows();
@@ -223,8 +247,7 @@ it('gives the focus to Select when a mark ends the select mode', async () => {
 });
 
 it('keeps the range it began with while episodes are marked', async () => {
-  const { answers } = scenario(['long']);
-  installMocks(answers);
+  withEpisodes({}, LONG_EPISODES);
   openApp('/show/1');
   await rows();
 
@@ -234,25 +257,8 @@ it('keeps the range it began with while episodes are marked', async () => {
   expect(screen.getByRole('tab', { name: '1–100' }).getAttribute('aria-selected')).toBe('true');
 });
 
-it.each(['the list is there', 'the list is still loading'])('runs one refresh at a time, while %s', async (when) => {
-  const loading = when !== 'the list is there';
-  const asked = vi.fn(({ refresh }: Record<string, unknown>) =>
-    refresh || loading ? new Promise(() => {}) : ['1', '2'],
-  );
-  installMocks({ engine_episodes: asked });
-  const user = userEvent.setup();
-  openApp('/show/1');
-  await title('The Lantern Keeper');
-  if (!loading) await refreshShow(user);
-
-  await user.click(screen.getByRole('button', { name: 'More' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Refresh' }));
-
-  expect(asked).toHaveBeenCalledTimes(loading ? 1 : 2);
-});
-
 it('puts a show on a list, and takes it off after asking', async () => {
-  installMocks();
+  withEpisodes();
   const user = userEvent.setup();
   openApp('/show/1');
   await title('The Lantern Keeper');
@@ -381,7 +387,10 @@ it('says when a show that has not aired starts, in the place of the list', async
   expect(screen.queryByRole('list', { name: 'Episodes' })).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getByRole('button', { name: 'Play' }).hasAttribute('disabled')).toBe(true);
-  expect(screen.getByText('Not yet aired').closest('ul')!.textContent).toBe('OVA2027Not yet aired1 episode24 min');
+  const header = document.querySelector<HTMLElement>('main header')!;
+  expect(within(header).getByText('Not yet aired').closest('ul')!.textContent).toBe(
+    'OVA2027Not yet aired1 episode24 min',
+  );
   await expectAccessible();
 });
 
@@ -399,8 +408,9 @@ it('says what is known of a show, and leads to those beside it', async () => {
   const router = openApp('/show/1');
   await title('The Lantern Keeper');
 
-  expect(screen.getByText('Finished').closest('ul')!.textContent).toBe('TV2026Finished4 episodes24 min★ 8.1');
-  expect(screen.getByText('灯台守').getAttribute('lang')).toBe('ja');
+  const header = document.querySelector<HTMLElement>('main header')!;
+  expect(within(header).getByText('Finished').closest('ul')!.textContent).toBe('TV2026Finished4 episodes24 min★ 8.1');
+  expect(within(header).getByText('灯台守').getAttribute('lang')).toBe('ja');
   expect(screen.getByText(/^A keeper stays with the light/)).toBeTruthy();
   await user.click(screen.getByRole('link', { name: /Second Watch/ }));
 
@@ -453,8 +463,7 @@ it('marks a show whose entry was guessed', async () => {
 });
 
 it('cuts a long list into ranges, and jumps to an episode in another', async () => {
-  const { answers } = scenario(['long']);
-  installMocks(answers);
+  withEpisodes({}, LONG_EPISODES);
   const user = userEvent.setup();
   openApp('/show/1');
   await rows();
@@ -472,8 +481,7 @@ it('cuts a long list into ranges, and jumps to an episode in another', async () 
 });
 
 it('says that the list has no such episode', async () => {
-  const { answers } = scenario(['long']);
-  installMocks(answers);
+  withEpisodes({}, LONG_EPISODES);
   const user = userEvent.setup();
   openApp('/show/1');
   await rows();

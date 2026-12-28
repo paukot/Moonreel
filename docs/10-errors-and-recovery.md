@@ -1,3 +1,8 @@
+> **2026-12-28 Local-Library Pivot:** Error codes under `engine.*` and `downloads.*` are
+> retired. New error codes under `library.*` (`library.root_not_found`,
+> `library.root_duplicate`, `library.scan_failed`, `library.file_missing`) cover local
+> library scanning and playback.
+
 # 10. Errors and recovery
 
 ## Principles

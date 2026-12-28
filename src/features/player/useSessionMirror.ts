@@ -4,7 +4,6 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import type { AnilistId } from '../../api/bindings/AnilistId';
-import type { EngineStatus } from '../../api/bindings/EngineStatus';
 import type { NextOffer } from '../../api/bindings/NextOffer';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
 import { commands } from '../../api/commands';
@@ -13,7 +12,7 @@ import { settingsQuery } from '../../app/queries';
 import { noticeText } from '../../app/errorText';
 import { showToast } from '../../components/ui/toasts';
 import { adoptShow } from '../show/adopt';
-import { episodesKey, showKey, showPath } from '../show/show';
+import { showKey, showPath } from '../show/show';
 import { useShowStore } from '../show/store';
 import { usePlayerStore } from './store';
 
@@ -44,20 +43,12 @@ function follow(client: QueryClient, snapshot: PlayerSnapshot, corrected: (from:
 }
 
 /** What 10 asks of the page for an error of a play. */
-function recover(client: QueryClient, snapshot: PlayerSnapshot): void {
+function recover(_client: QueryClient, snapshot: PlayerSnapshot): void {
   const wish = wishOf(snapshot);
   const { error } = snapshot;
   if (!wish || !error) return;
   if (error.code === 'engine.no_sources' && error.params?.mode === 'dub') {
     useShowStore.getState().setDubMissing(showKey(wish.show), true);
-  }
-  if (error.code === 'engine.invalid_episode' || error.code === 'engine.episode_not_released') {
-    const scope = client.getQueryData<EngineStatus>(['engine_status']);
-    commands
-      .engine_episodes(wish.show, wish.mode, { refresh: true })
-      .then((episodes) => client.setQueryData(episodesKey(wish.show, wish.mode, scope?.mode_scope), episodes))
-      // The list on the show page stays, with its own Retry.
-      .catch(() => undefined);
   }
 }
 
@@ -92,6 +83,7 @@ export function useSessionMirror(): void {
     // The toast comes once for an episode.
     let toldQuality = '';
     let told = false;
+    let openedEmbeddedSession: number | null = null;
     const take = (snapshot: PlayerSnapshot) => {
       usePlayerStore.setState(({ offer }) => ({
         snapshot,
@@ -99,6 +91,16 @@ export function useSessionMirror(): void {
         offer: snapshot.state === 'ended' ? (offer ?? running(snapshot.next_offer)) : null,
       }));
       follow(client, snapshot, corrected);
+      if (snapshot.backend === 'embedded' && snapshot.state !== 'idle' && snapshot.state !== 'error') {
+        if (openedEmbeddedSession !== snapshot.session_id) {
+          openedEmbeddedSession = snapshot.session_id;
+          if (address.current !== '/watch') {
+            void navigate('/watch');
+          }
+        }
+      } else if (snapshot.state === 'idle' || snapshot.state === 'error') {
+        openedEmbeddedSession = null;
+      }
       // A session that is over has stored the volume and the speed it ended at.
       if (snapshot.state === 'idle' || snapshot.state === 'error') {
         void client.invalidateQueries({ queryKey: settingsQuery.queryKey });
@@ -126,8 +128,9 @@ export function useSessionMirror(): void {
         // And so are the lists and the history.
         void client.invalidateQueries({ queryKey: ['library_list'] });
         void client.invalidateQueries({ queryKey: ['history_list'] });
+        void client.invalidateQueries({ queryKey: ['local_availability'] });
+        void client.invalidateQueries({ queryKey: ['local_show_files'] });
       }),
-      onHostEvent('moonreel://engine/status', (status) => client.setQueryData(['engine_status'], status)),
     ];
     const failed = (error: unknown) =>
       commands.app_log('warn', `player events not heard: ${String(error)}`).catch(() => undefined);

@@ -1,0 +1,391 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! MyAnimeList OAuth2 (PKCE `plain`) tracker client (docs/08-metadata-and-trackers.md, MyAnimeList).
+//!
+//! No MAL client ID is ever committed to the repository; it comes from build-time
+//! `MOONREEL_MAL_CLIENT_ID` or the user's own client ID in Settings → Trackers.
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use moonreel_common::http::{HttpClient, StatusCode, header};
+use moonreel_common::ids::MalId;
+use moonreel_common::time::unix_now;
+use moonreel_storage::{TrackerAccount, TrackerAccountStatus, TrackerKind};
+use serde::Deserialize;
+use url::Url;
+
+use crate::secrets::{StoredTokens, TokenStore};
+use crate::sync::{from_mal_status, score_from_mal, score_to_mal, to_mal_status};
+use crate::{EntryPatch, LoginPayload, LoginStart, RemoteEntry, Tracker, TrackerError};
+
+const AUTHORIZE_BASE: &str = "https://myanimelist.net/v1/oauth2/authorize";
+const DEFAULT_TOKEN_URL: &str = "https://myanimelist.net/v1/oauth2/token";
+const DEFAULT_API_BASE: &str = "https://api.myanimelist.net/v2";
+const REDIRECT_URI: &str = "moonreel://auth/mal";
+
+pub struct MalTracker {
+    http: HttpClient,
+    tokens: Arc<dyn TokenStore>,
+    token_url: String,
+    api_base: String,
+    built_in_client_id: Option<String>,
+}
+
+impl MalTracker {
+    pub fn new(http: HttpClient, tokens: Arc<dyn TokenStore>) -> Self {
+        let built_in_client_id = option_env!("MOONREEL_MAL_CLIENT_ID")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        Self {
+            http,
+            tokens,
+            token_url: DEFAULT_TOKEN_URL.to_string(),
+            api_base: DEFAULT_API_BASE.to_string(),
+            built_in_client_id,
+        }
+    }
+
+    pub fn with_endpoints(
+        mut self,
+        token_url: impl Into<String>,
+        api_base: impl Into<String>,
+    ) -> Self {
+        self.token_url = token_url.into();
+        self.api_base = api_base.into();
+        self
+    }
+
+    fn effective_client_id(&self, override_id: Option<&str>) -> Result<String, TrackerError> {
+        override_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .or_else(|| self.built_in_client_id.clone())
+            .ok_or_else(|| {
+                TrackerError::NotConfigured(
+                    "Enter your MyAnimeList Client ID in Settings → Trackers.".to_string(),
+                )
+            })
+    }
+
+    fn bearer(&self) -> Result<String, TrackerError> {
+        self.tokens
+            .get(TrackerKind::Mal)?
+            .map(|t| t.access_token)
+            .ok_or_else(|| TrackerError::AuthExpired("not signed in to MyAnimeList".into()))
+    }
+
+    fn map_error_status(status: StatusCode, body: &str) -> TrackerError {
+        let lower = body.to_ascii_lowercase();
+        if (status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN)
+            && (lower.contains("invalid_client") || lower.contains("client_id"))
+        {
+            return TrackerError::ClientRevoked(format!("MAL rejected client ID: {body}"));
+        }
+        if status == StatusCode::UNAUTHORIZED {
+            return TrackerError::AuthExpired("MyAnimeList returned 401".into());
+        }
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            return TrackerError::RateLimited {
+                retry_after_s: Some(60),
+            };
+        }
+        if status.is_server_error() {
+            return TrackerError::Network(format!("MyAnimeList server error: {status}"));
+        }
+        TrackerError::Rejected(format!("MyAnimeList HTTP {status}: {body}"))
+    }
+}
+
+/// Generates a 64-character URL-safe PKCE `plain` verifier (43–128 chars required by MAL).
+fn make_pkce_verifier() -> String {
+    let now = unix_now();
+    let pid = std::process::id();
+    let seed = format!("moonreel-pkce-{now:016x}-{pid:08x}-a1b2c3d4e5f6g7h8i9j0k1l2m3n4");
+    seed.chars().take(64).collect()
+}
+
+#[async_trait]
+impl Tracker for MalTracker {
+    fn id(&self) -> TrackerKind {
+        TrackerKind::Mal
+    }
+
+    fn begin_login(&self, client_id_override: Option<&str>) -> Result<LoginStart, TrackerError> {
+        let client_id = self.effective_client_id(client_id_override)?;
+        let verifier = make_pkce_verifier();
+        let state = format!("mal-{}", unix_now());
+        let mut url =
+            Url::parse(AUTHORIZE_BASE).map_err(|err| TrackerError::Network(err.to_string()))?;
+        url.query_pairs_mut()
+            .append_pair("response_type", "code")
+            .append_pair("client_id", &client_id)
+            .append_pair("state", &state)
+            .append_pair("code_challenge", &verifier)
+            .append_pair("code_challenge_method", "plain")
+            .append_pair("redirect_uri", REDIRECT_URI);
+        Ok(LoginStart {
+            tracker: TrackerKind::Mal,
+            authorize_url: url.into(),
+            redirect_uri: REDIRECT_URI.to_string(),
+            state,
+            code_verifier: Some(verifier),
+        })
+    }
+
+    async fn finish_login(
+        &self,
+        payload: LoginPayload,
+        client_id_override: Option<&str>,
+    ) -> Result<TrackerAccount, TrackerError> {
+        let (code, code_verifier, payload_client_id) = match payload {
+            LoginPayload::Code {
+                code,
+                code_verifier,
+                client_id,
+            } => (code.trim().to_string(), code_verifier, client_id),
+            LoginPayload::Token { .. } => {
+                return Err(TrackerError::Rejected(
+                    "MyAnimeList requires an authorization code".into(),
+                ));
+            }
+        };
+        let effective_override = payload_client_id.as_deref().or(client_id_override);
+        let client_id = self.effective_client_id(effective_override)?;
+
+        let resp = self
+            .http
+            .post(&self.token_url)
+            .map_err(|err| TrackerError::Network(err.to_string()))?
+            .form(&[
+                ("grant_type", "authorization_code"),
+                ("client_id", client_id.as_str()),
+                ("code", code.as_str()),
+                ("code_verifier", code_verifier.as_str()),
+                ("redirect_uri", REDIRECT_URI),
+            ])
+            .send()
+            .await
+            .map_err(|err| TrackerError::Network(err.to_string()))?;
+        let status = resp.status();
+        if !status.is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            return Err(Self::map_error_status(status, &body));
+        }
+
+        #[derive(Deserialize)]
+        struct TokenResponse {
+            access_token: String,
+            refresh_token: Option<String>,
+            expires_in: Option<i64>,
+        }
+        let tokens: TokenResponse = resp
+            .json()
+            .await
+            .map_err(|err| TrackerError::Network(format!("MAL token decode: {err}")))?;
+        let expires_at = tokens.expires_in.map(|secs| unix_now() + secs);
+
+        // Fetch @me profile to record username and user_id.
+        let me_url = format!("{}/users/@me", self.api_base);
+        let me_resp = self
+            .http
+            .get(&me_url)
+            .map_err(|err| TrackerError::Network(err.to_string()))?
+            .header(
+                header::AUTHORIZATION,
+                format!("Bearer {}", tokens.access_token),
+            )
+            .send()
+            .await
+            .map_err(|err| TrackerError::Network(err.to_string()))?;
+        let me_status = me_resp.status();
+        if !me_status.is_success() {
+            let body = me_resp.text().await.unwrap_or_default();
+            return Err(Self::map_error_status(me_status, &body));
+        }
+
+        #[derive(Deserialize)]
+        struct Me {
+            id: i64,
+            name: String,
+        }
+        let me: Me = me_resp
+            .json()
+            .await
+            .map_err(|err| TrackerError::Network(format!("MAL @me decode: {err}")))?;
+
+        self.tokens.set(
+            TrackerKind::Mal,
+            &StoredTokens {
+                access_token: tokens.access_token,
+                refresh_token: tokens.refresh_token,
+                expires_at,
+            },
+        )?;
+
+        Ok(TrackerAccount {
+            tracker: TrackerKind::Mal,
+            username: me.name,
+            user_id: me.id.to_string(),
+            client_id: Some(client_id),
+            status: TrackerAccountStatus::Connected,
+            last_synced_at: None,
+            created_at: unix_now(),
+        })
+    }
+
+    async fn fetch_list(
+        &self,
+        _account: &TrackerAccount,
+    ) -> Result<Vec<RemoteEntry>, TrackerError> {
+        let token = self.bearer()?;
+        let mut next_url = Some(format!(
+            "{}/users/@me/animelist?fields=list_status&limit=1000&nsfw=true",
+            self.api_base
+        ));
+        let mut out = Vec::new();
+
+        #[derive(Deserialize)]
+        struct Page {
+            data: Vec<Item>,
+            paging: Option<Paging>,
+        }
+        #[derive(Deserialize)]
+        struct Paging {
+            next: Option<String>,
+        }
+        #[derive(Deserialize)]
+        struct Item {
+            node: Node,
+            list_status: ListStatus,
+        }
+        #[derive(Deserialize)]
+        struct Node {
+            id: u32,
+        }
+        #[derive(Deserialize)]
+        struct ListStatus {
+            status: String,
+            score: Option<u8>,
+            num_episodes_watched: Option<u32>,
+            is_rewatching: Option<bool>,
+        }
+
+        while let Some(url) = next_url.take() {
+            let resp = self
+                .http
+                .get(&url)
+                .map_err(|err| TrackerError::Network(err.to_string()))?
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .send()
+                .await
+                .map_err(|err| TrackerError::Network(err.to_string()))?;
+            let status = resp.status();
+            if !status.is_success() {
+                let body = resp.text().await.unwrap_or_default();
+                return Err(Self::map_error_status(status, &body));
+            }
+            let page: Page = resp
+                .json()
+                .await
+                .map_err(|err| TrackerError::Network(format!("MAL list decode: {err}")))?;
+            for item in page.data {
+                let ls = item.list_status;
+                out.push(RemoteEntry {
+                    media_id: item.node.id.to_string(),
+                    entry_id: None,
+                    anilist_id: None,
+                    mal_id: Some(MalId(item.node.id)),
+                    status: from_mal_status(&ls.status),
+                    progress: ls.num_episodes_watched.unwrap_or(0),
+                    score: score_from_mal(ls.score.unwrap_or(0)),
+                    started_on: None,
+                    finished_on: None,
+                    rewatches: 0,
+                    rewatching: ls.is_rewatching.unwrap_or(false),
+                    updated_at: None,
+                });
+            }
+            next_url = page.paging.and_then(|p| p.next);
+        }
+
+        Ok(out)
+    }
+
+    async fn upsert(
+        &self,
+        _account: &TrackerAccount,
+        media_id: &str,
+        patch: &EntryPatch,
+    ) -> Result<RemoteEntry, TrackerError> {
+        let token = self.bearer()?;
+        let mal_id: u32 = media_id.parse().map_err(|_| TrackerError::NotOnService)?;
+        let url = format!("{}/anime/{mal_id}/my_list_status", self.api_base);
+        let score_str = score_to_mal(patch.score).to_string();
+        let progress_str = patch.progress.to_string();
+        let rewatches_str = patch.rewatches.to_string();
+        let rewatching_str = if patch.rewatching { "true" } else { "false" };
+
+        let resp = self
+            .http
+            .put(&url)
+            .map_err(|err| TrackerError::Network(err.to_string()))?
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .form(&[
+                ("status", to_mal_status(patch.status)),
+                ("score", score_str.as_str()),
+                ("num_watched_episodes", progress_str.as_str()),
+                ("num_times_rewatched", rewatches_str.as_str()),
+                ("is_rewatching", rewatching_str),
+            ])
+            .send()
+            .await
+            .map_err(|err| TrackerError::Network(err.to_string()))?;
+        let status = resp.status();
+        if !status.is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            return Err(Self::map_error_status(status, &body));
+        }
+
+        Ok(RemoteEntry {
+            media_id: media_id.to_string(),
+            entry_id: None,
+            anilist_id: None,
+            mal_id: Some(MalId(mal_id)),
+            status: patch.status,
+            progress: patch.progress,
+            score: score_from_mal(score_to_mal(patch.score)),
+            started_on: patch.started_on.clone(),
+            finished_on: patch.finished_on.clone(),
+            rewatches: patch.rewatches,
+            rewatching: patch.rewatching,
+            updated_at: Some(unix_now()),
+        })
+    }
+
+    async fn delete(
+        &self,
+        _account: &TrackerAccount,
+        media_id: &str,
+        _entry_id: Option<&str>,
+    ) -> Result<(), TrackerError> {
+        let token = self.bearer()?;
+        let url = format!("{}/anime/{media_id}/my_list_status", self.api_base);
+        let resp = self
+            .http
+            .delete(&url)
+            .map_err(|err| TrackerError::Network(err.to_string()))?
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .send()
+            .await
+            .map_err(|err| TrackerError::Network(err.to_string()))?;
+        let status = resp.status();
+        if status == StatusCode::NOT_FOUND || status.is_success() {
+            return Ok(());
+        }
+        let body = resp.text().await.unwrap_or_default();
+        Err(Self::map_error_status(status, &body))
+    }
+}

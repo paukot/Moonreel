@@ -3,9 +3,8 @@
 use std::path::Path;
 
 use moonreel_common::ids::{
-    AnilistId, EpisodeNumber, LocalId, Mode, SourceRef, SourceRefKind, SourceShow,
+    AnilistId, EpisodeNumber, LocalId, Mode, SourceRef, SourceRefKind, SourceShow, WantedShow,
 };
-use moonreel_engine::WantedShow;
 use moonreel_storage::settings::SettingsDefaults;
 use moonreel_storage::{Guess, LibraryRules, LibraryStatus, Position, ShowData, StoredSource};
 use serde_json::json;
@@ -158,7 +157,7 @@ fn a_local_id_that_is_gone_says_that_the_results_moved() {
 
     let shown = block_on(super::show(&state, WantedShow::Local(LocalId(99)), false));
 
-    assert_eq!(shown.unwrap_err().code, "engine.result_shifted");
+    assert_eq!(shown.unwrap_err().code, "catalog.not_found");
 }
 
 #[test]

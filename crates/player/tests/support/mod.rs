@@ -1,22 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![allow(clippy::unwrap_used, clippy::panic, dead_code)]
 
-//! A session on a stage: an engine, players and a store that do what a test tells them, and
-//! write down what they were asked.
+//! A session on a stage: players and a store that do what a test tells them, and write down what
+//! they were asked.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use moonreel_common::ids::{
-    AnilistId, EpisodeNumber, LocalId, Mode, QualityPref, SourceRef, SourceRefKind, SourceShow,
-    StreamLink,
-};
-use moonreel_engine::{
-    Engine, EngineError, EngineHealth, EngineStatus, Resolved, SearchOpts, StartedBy, WantedShow,
-};
+use moonreel_common::ids::{AnilistId, EpisodeNumber, LocalId, Mode, QualityPref, WantedShow};
 use moonreel_player::media_controls::{MediaKey, MediaKeys, MediaPort, NowPlaying};
 use moonreel_player::port::{Media, PlayerPort, PortCommand, PortError, PortEvent, PortEvents};
 use moonreel_player::{
@@ -48,146 +42,13 @@ pub fn request(number: &str) -> PlaybackRequest {
     }
 }
 
-pub fn link(quality: &str, run: usize) -> StreamLink {
-    StreamLink {
-        quality: quality.into(),
-        server: "secret-server".into(),
-        url: format!("https://example.invalid/{run}/{quality}"),
-        referer: None,
-        origin: None,
-        hls: true,
-        audio_url: None,
-        subtitle_url: None,
-    }
-}
-
-pub struct EngineState {
-    /// Each resolve, as "7 episode mode" or "local 3 …".
-    pub resolves: Vec<String>,
-    /// Who started each of them.
-    pub started_by: Vec<StartedBy>,
-    pub lists: usize,
-    /// Nothing is reached: every question is an error.
-    pub is_offline: bool,
-    /// Answers in place of the usual one, in order.
-    pub failures: VecDeque<EngineError>,
-    pub names_the_show: Option<AnilistId>,
-    /// Resolves wait until this is false.
-    pub hangs: watch::Sender<bool>,
-    pub list_hangs: watch::Sender<bool>,
-    /// Runs that were dropped before they ended.
-    pub cancelled: usize,
-    pub panics: bool,
-    pub gives_no_links: bool,
-    pub episodes: Result<Vec<EpisodeNumber>, EngineError>,
-}
-
-pub struct FakeEngine(pub Mutex<EngineState>);
-
-struct Running<'a>(&'a FakeEngine, bool);
-
-impl Drop for Running<'_> {
-    fn drop(&mut self) {
-        if !self.1 {
-            self.0.0.lock().unwrap().cancelled += 1;
-        }
-    }
-}
-
-#[async_trait]
-impl Engine for FakeEngine {
-    async fn source_ref(&self, show: WantedShow, _: Mode) -> Result<SourceRef, EngineError> {
-        if self.0.lock().unwrap().is_offline {
-            let detail = "for the test".into();
-            return Err(EngineError::Network { detail });
-        }
-        let token = match show {
-            WantedShow::Anilist(id) => id.0.to_string(),
-            WantedShow::Local(id) => format!("local {}", id.0),
-        };
-        Ok(SourceRef {
-            provider: "made-up".into(),
-            kind: SourceRefKind::Bridge { token },
-        })
-    }
-
-    async fn search(&self, _: &str, _: SearchOpts) -> Result<Vec<SourceShow>, EngineError> {
-        panic!("a session never searches");
-    }
-
-    async fn episodes(
-        &self,
-        _: Option<AnilistId>,
-        _: &SourceRef,
-        _: Mode,
-    ) -> Result<Vec<EpisodeNumber>, EngineError> {
-        // It only looks for what comes after the episode.
-        assert_eq!(StartedBy::of_this_work(), StartedBy::Moonreel);
-        let mut hangs = {
-            let mut state = self.0.lock().unwrap();
-            state.lists += 1;
-            state.list_hangs.subscribe()
-        };
-        hangs.wait_for(|hangs| !hangs).await.unwrap();
-        self.0.lock().unwrap().episodes.clone()
-    }
-
-    async fn refresh_episodes(
-        &self,
-        _: Option<AnilistId>,
-        _: &SourceRef,
-        _: Mode,
-    ) -> Result<Vec<EpisodeNumber>, EngineError> {
-        panic!("a session is content with the kept list");
-    }
-
-    async fn resolve(
-        &self,
-        wanted: Option<AnilistId>,
-        show: &SourceRef,
-        episode: &EpisodeNumber,
-        mode: Mode,
-    ) -> Result<Resolved, EngineError> {
-        let SourceRefKind::Bridge { token } = &show.kind else {
-            panic!("not an address of this engine");
-        };
-        let known = Some(token).filter(|token| !token.starts_with("local"));
-        assert_eq!(wanted.map(|id| id.0.to_string()).as_ref(), known);
-        let mut hangs = {
-            let mut state = self.0.lock().unwrap();
-            state.started_by.push(StartedBy::of_this_work());
-            state
-                .resolves
-                .push(format!("{token} {} {mode:?}", episode.0));
-            state.hangs.subscribe()
-        };
-        let mut running = Running(self, false);
-        hangs.wait_for(|hangs| !hangs).await.unwrap();
-        running.1 = true;
-        let mut state = self.0.lock().unwrap();
-        if state.panics {
-            drop(state);
-            panic!("for the test");
-        }
-        if let Some(error) = state.failures.pop_front() {
-            return Err(error);
-        }
-        let run = state.resolves.len();
-        let mut links = vec![link("1080p", run), link("720p", run)];
-        links.retain(|_| !state.gives_no_links);
-        Ok(Resolved {
-            links,
-            anilist_id: state.names_the_show,
-            title: None,
-        })
-    }
-
-    async fn self_test(&self) -> EngineHealth {
-        panic!("a session never tests the engine");
-    }
-
-    fn status(&self) -> EngineStatus {
-        EngineStatus::default()
+pub fn local_file(number: &str) -> LocalFile {
+    LocalFile {
+        path: format!("/videos/Big Show #{number}.mkv"),
+        sidecar: None,
+        has_subtitles: true,
+        quality: "1080p".into(),
+        ..LocalFile::default()
     }
 }
 
@@ -468,7 +329,6 @@ pub struct Stage {
     pub extras: Arc<FakeExtras>,
     pub media: Arc<FakeMedia>,
     pub player: Player,
-    pub engine: Arc<FakeEngine>,
     pub ports: Vec<Arc<FakePort>>,
     pub store: Arc<FakeStore>,
     pub told: mpsc::UnboundedReceiver<PlayerEvent>,
@@ -480,20 +340,6 @@ impl Stage {
     }
 
     pub fn with(backends: &[Backend]) -> Self {
-        let engine = Arc::new(FakeEngine(Mutex::new(EngineState {
-            resolves: Vec::new(),
-            started_by: Vec::new(),
-            lists: 0,
-            is_offline: false,
-            failures: VecDeque::new(),
-            names_the_show: None,
-            hangs: watch::Sender::new(false),
-            list_hangs: watch::Sender::new(false),
-            cancelled: 0,
-            panics: false,
-            gives_no_links: false,
-            episodes: Ok(["1", "2", "2.5", "3"].map(episode).to_vec()),
-        })));
         let ports: Vec<_> = backends
             .iter()
             .map(|backend| {
@@ -507,18 +353,22 @@ impl Stage {
             downloads_folder: Path::new("videos").display().to_string(),
             pre_release: true,
         };
+        let mut files = HashMap::new();
+        for number in ["1", "2", "2.5", "3"] {
+            files.insert(format!("{number} Sub"), Some(local_file(number)));
+        }
+        let known = ["1", "2", "2.5", "3"].map(episode).to_vec();
         let store = Arc::new(FakeStore {
             settings: Mutex::new(Settings::defaults(&defaults)),
             progress: Mutex::default(),
-            files: Mutex::default(),
-            known: Mutex::default(),
+            files: Mutex::new(files),
+            known: Mutex::new(known),
             refuses_a_mark: Mutex::default(),
             written: Mutex::default(),
         });
         let extras = Arc::new(FakeExtras::default());
         let media = Arc::new(FakeMedia::default());
         let (player, told) = Player::start(PlayerParts {
-            engine: engine.clone(),
             ports: ports.iter().map(|port| port.clone() as _).collect(),
             store: store.clone(),
             extras: extras.clone(),
@@ -528,7 +378,6 @@ impl Stage {
             extras,
             media,
             player,
-            engine,
             ports,
             store,
             told,
@@ -561,10 +410,6 @@ impl Stage {
     pub async fn command(&self, command: PlayerCommand) {
         self.player.command(command);
         self.settle().await;
-    }
-
-    pub fn engine(&self) -> MutexGuard<'_, EngineState> {
-        self.engine.0.lock().unwrap()
     }
 
     pub fn port(&self) -> MutexGuard<'_, PortState> {

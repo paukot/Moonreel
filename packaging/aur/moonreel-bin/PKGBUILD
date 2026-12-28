@@ -5,14 +5,12 @@
 pkgname=moonreel-bin
 pkgver=0.1.0
 pkgrel=1
-pkgdesc='A desktop client for ani-cli (the release build)'
+pkgdesc='A local-first desktop anime library and player wrapper (the release build)'
 arch=('x86_64')
 url='https://github.com/paukot/Moonreel'
 license=('GPL-3.0-or-later')
-depends=('webkit2gtk-4.1' 'gtk3' 'mpv' 'curl')
-optdepends=('yt-dlp: downloads'
-  'ffmpeg: downloads'
-  'syncplay: watching with others'
+depends=('webkit2gtk-4.1' 'gtk3' 'mpv')
+optdepends=('syncplay: watching with others'
   'vlc: VLC as the player')
 provides=("moonreel=$pkgver")
 conflicts=('moonreel')

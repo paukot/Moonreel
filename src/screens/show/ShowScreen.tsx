@@ -1,30 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A show and its episodes (docs/02, Show page).
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ChevronDown,
   CircleHelp,
   Copy,
-  Download,
   Ellipsis,
   ExternalLink,
+  FolderOpen,
+  HardDrive,
   ListVideo,
   Play,
   RefreshCw,
   RotateCcw,
+  Star,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation, useNavigate, useNavigationType, useParams } from 'react-router';
 import type { CatalogShow } from '../../api/bindings/CatalogShow';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
-import type { Mode } from '../../api/bindings/Mode';
+import type { LocalMediaFile } from '../../api/bindings/LocalMediaFile';
+import type { ShowInfo } from '../../api/bindings/ShowInfo';
 import type { WantedShow } from '../../api/bindings/WantedShow';
 import { commands } from '../../api/commands';
-import { bannerUrl, coverUrl } from '../../api/images';
+import { bannerUrl, coverUrl, episodeThumbUrl } from '../../api/images';
 import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
-import { useBackends, useEngineStatus, useSettings } from '../../app/queries';
+import { useBackends, useSettings } from '../../app/queries';
 import { LoadError } from '../../components/LoadError';
 import { useHeldError } from '../../components/useHeldError';
 import { useFocusAfter } from '../../components/useHeldFocus';
@@ -35,7 +38,6 @@ import { cn } from '../../components/ui/cn';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { IconButton } from '../../components/ui/IconButton';
 import { Menu, MenuItem } from '../../components/ui/Menu';
-import { Segmented } from '../../components/ui/Segmented';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { showToast } from '../../components/ui/toasts';
 import { Waiting } from '../../components/Waiting';
@@ -49,10 +51,9 @@ import { PlayWith } from '../../features/player/PlayWith';
 import { usePlayerStore } from '../../features/player/store';
 import { nextAiring, pageFacts, showTitle, startsOn, titleLang } from '../../features/show/facts';
 import { nextUp } from '../../features/show/nextUp';
-import { catalogQuery, episodesKey, showKey } from '../../features/show/show';
+import { catalogQuery, showKey } from '../../features/show/show';
 import { useShowStore } from '../../features/show/store';
-import { useDownloadDialog, type Ask } from '../../features/downloads/dialogStore';
-import { useEpisodeMarks } from '../../features/downloads/marks';
+import { localShowFilesQuery } from '../../features/local/queries';
 import { useShowActions } from '../../features/show/useShowActions';
 import { timeAgo } from '../../features/time';
 import { EpisodesSection } from './EpisodesSection';
@@ -90,15 +91,12 @@ export function ShowScreen() {
 }
 
 function Show({ show }: { show: WantedShow }) {
-  const { t } = useTranslation(['show', 'common', 'search', 'nav']);
+  const { t } = useTranslation(['show', 'common', 'search', 'nav', 'local']);
   const client = useQueryClient();
   const navigate = useNavigate();
   const settings = useSettings();
-  const status = useEngineStatus();
-  const scope = status.data?.mode_scope;
   const id = showKey(show);
   const mode = useShowStore((state) => state.modes[id]) ?? settings.data?.['playback.mode'] ?? 'sub';
-  const dubMissing = useShowStore((state) => state.dubMissing[id]);
   const catalog = useQuery(catalogQuery(show));
   const unread = useHeldError(catalog, id);
   const listing = useCatalogRefresh({
@@ -107,21 +105,16 @@ function Show({ show }: { show: WantedShow }) {
     ask: () => commands.catalog_show(show, true),
     cached: catalogQuery(show).queryKey,
   });
-  const key = episodesKey(show, mode, scope);
-  const episodes = useQuery({
-    queryKey: key,
-    queryFn: () => commands.engine_episodes(show, mode, { byUser: true }),
-    // Both say which list this is: asked before them, the source would be asked twice.
-    enabled: !settings.isPending && !status.isPending,
+  const anilistId = 'anilist' in show ? show.anilist : undefined;
+  const localFiles = useQuery({
+    ...localShowFilesQuery(anilistId ?? 0),
+    enabled: anilistId !== undefined,
   });
-  // The version is the call's own: the page may show the other by the time it ends.
-  const refresh = useMutation({
-    mutationFn: (asked: Mode) => commands.engine_episodes(show, asked, { refresh: true, byUser: true }),
-    onSuccess: (list, asked) => {
-      client.setQueryData(episodesKey(show, asked, scope), list);
-      useShowStore.getState().setDubMissing(id, false);
-    },
-  });
+  const localEpisodeNumbers = (localFiles.data ?? [])
+    .filter((f) => f.kind !== 'extra')
+    .map((f) => f.episode ?? (f.kind === 'movie' ? '1' : null))
+    .filter((ep): ep is string => ep !== null)
+    .filter((ep, idx, arr) => arr.indexOf(ep) === idx);
   const list = useRef<HTMLElement>(null);
   const { state: arrival, key: visit } = useLocation();
   const { toEpisodes, checkMatch } = (arrival as { toEpisodes?: boolean; checkMatch?: boolean } | null) ?? {};
@@ -149,16 +142,7 @@ function Show({ show }: { show: WantedShow }) {
   // Each opening is a form of its own, with nothing left of an earlier one.
   const [scoring, setScoring] = useState({ open: false, openings: 0 });
   const watchlist = useRef<HTMLButtonElement>(null);
-  const loaded = episodes.data !== undefined;
-  // Listing them may have needed a search for the show's address, which nothing tells of. The
-  // show is read again for it once, as one may have none.
-  const unaddressed = loaded && catalog.data?.source_ref === null;
-  const reread = useRef(false);
-  useEffect(() => {
-    if (!unaddressed || reread.current) return;
-    reread.current = true;
-    void client.invalidateQueries({ queryKey: ['catalog_show', id] });
-  }, [unaddressed, client, id]);
+  const loaded = !localFiles.isPending;
   // "Episodes" of the player's menu leads here, and each press is a visit of its own.
   useEffect(() => {
     if (toEpisodes && loaded) list.current?.scrollIntoView?.({ block: 'start' });
@@ -167,96 +151,62 @@ function Show({ show }: { show: WantedShow }) {
   const info = catalog.data?.info;
   const language = settings.data?.['ui.title_language'] ?? 'english';
   const title = (info && showTitle(info, language)) || catalog.data?.title || t('untitled');
-  const download = (ask: Pick<Ask, 'choice' | 'episode' | 'selected' | 'returnFocus'>) =>
-    useDownloadDialog.getState().ask({ show, title, ...ask });
-  // What is cached is shown where there is any, and then only its age is told.
   const unrefreshed = catalog.data?.stale ? listing.failed : null;
   const unlisted = info ? null : unrefreshed;
   const updated = info && unrefreshed ? catalog.data?.fetched_at : null;
-  // AniList no longer has the show, or is asked again without anyone having to.
   const withoutRetry = unlisted?.code === 'catalog.not_found' || unlisted?.code === 'catalog.rate_limited';
-  // A show that neither a search nor AniList has named yet, such as a related one.
   const unnamed = catalog.data && !info && !catalog.data.title && catalog.data.stale && !listing.isFetchedAfterMount;
-  // Whether what was asked for anew is the list on the screen.
-  const ofThis = scope !== 'all' || refresh.variables === mode;
-  const refreshing = refresh.isPending && ofThis;
-  const notRefreshed = ofThis ? refresh.error : null;
-  const asked = JSON.stringify(key);
-  const heldRefresh = useHeldError({ error: notRefreshed, data: refresh.data, isFetching: refresh.isPending }, asked);
-  const heldList = useHeldError(episodes, asked);
-  const failed = heldRefresh ?? (episodes.data ? null : heldList);
-  const holdingRetry = useFocusAfter(() => list.current?.querySelector<HTMLElement>('#episodes'));
-  // One run against the source at a time, whichever control asks.
-  const refreshList = () => {
-    if (!refresh.isPending && !episodes.isFetching) refresh.mutate(mode);
-  };
   const start = (episode: EpisodeNumber, intent: Intent, how?: How) =>
     void play(client, { show, title, episode, mode, ...how }, intent);
-  // The host answers with an error where there is no list. After a search of its own, a shifted
-  // result is a show that the source does not have.
-  const code = failed ? toIpcError(failed).code : undefined;
-  const { marks, incomplete, here: onDisk } = useEpisodeMarks(catalog.data?.anilist_id ?? undefined, mode);
-  // Where the list cannot be loaded, what is on this computer can still be played. That the
-  // source has no episode, or not the show, is an answer and is said as such.
-  const unloaded = code !== undefined && code !== 'engine.no_episodes' && code !== 'engine.result_shifted';
-  const here = unloaded && !episodes.data ? onDisk : [];
-  const listed = here.length ? here : episodes.data;
-  const retry = () => (notRefreshed ? refresh.mutate(mode) : void episodes.refetch());
-  const dubless = code === 'engine.no_episodes' && scope === 'all' && mode === 'dub';
-  // AniList says when, and the source has nothing yet: no episode of it, or not the show.
-  const unaired =
-    info?.status === 'NOT_YET_RELEASED' &&
-    (code === 'engine.no_episodes' || code === 'engine.result_shifted' || episodes.data?.length === 0);
-  // The catalog is asked without the source, so it is told apart.
-  const gone = unread && toIpcError(unread).code === 'engine.result_shifted';
+  const listed = localEpisodeNumbers;
+  const unaired = info?.status === 'NOT_YET_RELEASED' && localEpisodeNumbers.length === 0;
   const page = useRef<HTMLDivElement>(null);
   const holdingUnread = useFocusAfter(() => page.current?.querySelector<HTMLElement>('h1'));
-  const searchAgain = () => void navigate(`/search?${new URLSearchParams({ q: catalog.data?.title ?? '' })}`);
 
-  if (gone) {
-    return (
-      <div className="flex flex-col gap-4">
-        <ScreenHeading>{t('nav:show')}</ScreenHeading>
-        <LoadError error={unread} action={t('search_again')} onAction={() => void navigate(-1)} />
-      </div>
-    );
-  }
-
-  const instead = here.length ? null : unaired ? (
-    <p className="text-text-secondary">{startsOn(info)}</p>
-  ) : code === 'engine.result_shifted' ? (
-    <EmptyState
-      size="sm"
-      message={t('not_available')}
-      action={<Button onClick={searchAgain}>{t('search_by_hand')}</Button>}
-    />
-  ) : dubless ? (
-    <p className="text-text-secondary">{t('no_dub')}</p>
-  ) : code === 'engine.no_episodes' ? (
-    // Nothing has failed: there is nothing yet.
-    <p className="text-text-secondary">{errorText(toIpcError(failed)).body}</p>
-  ) : failed ? (
-    <div {...holdingRetry}>
-      <LoadError
-        error={failed}
-        busy={refresh.isPending || episodes.isFetching}
-        // What failed is what is done again, a refresh past the cache too.
-        onAction={retry}
-      />
-    </div>
-  ) : !episodes.data ? (
+  const instead = localFiles.isPending ? (
     <Waiting>
       {Array.from({ length: 5 }, (_, at) => (
         <Skeleton key={at} className="h-11 w-full rounded-sm" />
       ))}
     </Waiting>
+  ) : unaired ? (
+    <p className="text-text-secondary">{startsOn(info)}</p>
+  ) : localEpisodeNumbers.length === 0 ? (
+    <EmptyState
+      size="sm"
+      message={t('local:show.no_local_files')}
+      action={<Button onClick={() => void navigate('/library')}>{t('local:show.manage_folders')}</Button>}
+    />
   ) : null;
 
   const native = info?.title_native && info.title_native !== title ? info.title_native : undefined;
   const airing = info && nextAiring(info);
 
+  const localExtras = (localFiles.data ?? []).filter((f) => f.kind === 'extra');
+  const firstLocal = (localFiles.data ?? [])[0];
+  const localTags = firstLocal
+    ? [firstLocal.resolution, firstLocal.video_codec, firstLocal.audio_tags, firstLocal.release_group].filter(
+        (tag): tag is string => Boolean(tag),
+      )
+    : [];
+  const episodeThumbnails = useMemo(() => {
+    const map = new Map<EpisodeNumber, string>();
+    for (const file of localFiles.data ?? []) {
+      if (file.kind === 'extra') continue;
+      const ep = file.episode ?? (file.kind === 'movie' ? '1' : null);
+      if (ep && !map.has(ep)) {
+        try {
+          map.set(ep, episodeThumbUrl(file.id));
+        } catch {
+          // Image protocol may be unavailable in non-Tauri test environments.
+        }
+      }
+    }
+    return map;
+  }, [localFiles.data]);
+
   return (
-    <div ref={page} className="flex flex-col gap-8">
+    <div ref={page} className="flex flex-col gap-6 2xl:gap-8">
       {(catalog.isPending && !unread) || unnamed ? (
         <Waiting on="anilist">
           <Header
@@ -275,21 +225,28 @@ function Show({ show }: { show: WantedShow }) {
           banner={info?.banner ? bannerUrl(info.anilist_id) : undefined}
           poster={info?.poster ? coverUrl(info.anilist_id, 'extra_large') : undefined}
           color={info?.cover_color ?? undefined}
-          // Over a picture all of them are white.
+          synopsis={info?.synopsis ? <Synopsis text={info.synopsis} /> : undefined}
           words={(onPicture) => (
             <>
-              <ScreenHeading display>
-                <span lang={titleLang(title)}>{title}</span>
-              </ScreenHeading>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <ScreenHeading display>
+                  <span lang={titleLang(title)}>{title}</span>
+                </ScreenHeading>
+                {firstLocal && (
+                  <Badge icon={<HardDrive />} tone="accent">
+                    {localEpisodeNumbers.length > 0
+                      ? t('local:badge.on_disk_episodes', { count: localEpisodeNumbers.length })
+                      : t('local:badge.on_disk')}
+                  </Badge>
+                )}
+              </div>
               {native && (
                 <p lang={titleLang(native)} className={onPicture ? undefined : 'text-text-secondary'}>
                   {native}
                 </p>
               )}
               {info && <Line items={pageFacts(info)} onPicture={onPicture} />}
-              {/* AniList writes them in English. */}
-              {info && <Line label={t('genres')} lang="en" items={info.genres} onPicture={onPicture} />}
-              {airing && <p>{airing}</p>}
+              {airing && <p className="text-caption text-accent">{airing}</p>}
               {updated != null && (
                 <p className={cn('text-caption', !onPicture && 'text-text-muted')}>
                   {t('last_updated', { when: timeAgo(updated) })}
@@ -324,16 +281,6 @@ function Show({ show }: { show: WantedShow }) {
                 onStatus={actions.setStatus}
                 onRemove={actions.remove}
               />
-              <Button
-                icon={<Download />}
-                disabled={!episodes.data?.length}
-                onClick={(event) => {
-                  const opener = event.currentTarget;
-                  download({ choice: 'unwatched', returnFocus: () => opener });
-                }}
-              >
-                {t('download')}
-              </Button>
               <ShowMenu
                 trigger={more}
                 onPicture={onPicture}
@@ -342,7 +289,7 @@ function Show({ show }: { show: WantedShow }) {
                 anilist={catalog.data?.anilist_id ?? null}
                 onRefresh={() => {
                   if ('anilist' in show) void listing.refetch();
-                  refreshList();
+                  void localFiles.refetch();
                 }}
               />
             </>
@@ -364,58 +311,73 @@ function Show({ show }: { show: WantedShow }) {
         />
       )}
 
-      {info?.synopsis && <Synopsis text={info.synopsis} />}
+      {/* AniList-style two-column overview: left metadata sidebar + right main content */}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[15.5rem_minmax(0,1fr)] 2xl:grid-cols-[17.5rem_minmax(0,1fr)] 2xl:gap-8">
+        <MetadataSidebar
+          info={info ?? null}
+          firstLocal={firstLocal}
+          localCount={localEpisodeNumbers.length}
+          localTags={localTags}
+        />
 
-      <EpisodesSection
-        ref={list}
-        show={id}
-        version={
-          <Segmented
-            label={t('version')}
-            hideLabel
-            options={[
-              { value: 'sub', label: t('sub') },
-              { value: 'dub', label: t(dubMissing && scope !== 'all' ? 'dub_not_found' : 'dub') },
-            ]}
-            value={mode}
-            onChange={(next) => useShowStore.getState().setMode(id, next)}
+        <div className="flex min-w-0 flex-col gap-8">
+          {info && info.relations.length > 0 && <Related relations={info.relations} language={language} />}
+
+          <EpisodesSection
+            ref={list}
+            show={id}
+            status={
+              <p role="status" className="ms-auto text-text-muted">
+                {localEpisodeNumbers.length > 0 &&
+                  localEpisodeNumbers.length !== info?.episodes_total &&
+                  t('available', { count: localEpisodeNumbers.length })}
+              </p>
+            }
+            episodes={listed}
+            thumbnails={episodeThumbnails}
+            instead={instead}
+            saved={catalog.data?.episodes ?? []}
+            // What is left over from an earlier visit may be out of date.
+            settled={catalog.isFetchedAfterMount}
+            progress={catalog.data?.library?.progress}
+            onPlay={start}
+            onMark={actions.mark}
           />
-        }
-        status={
-          <p role="status" className="ms-auto text-text-muted">
-            {refreshing
-              ? t('common:asking_source')
-              : // As many as the show has go without saying.
-                episodes.data &&
-                !instead &&
-                episodes.data.length !== info?.episodes_total &&
-                t('available', { count: episodes.data.length })}
-          </p>
-        }
-        episodes={listed}
-        instead={instead}
-        notice={
-          here.length > 0 && (
-            <div {...holdingRetry} className="flex flex-wrap items-center gap-2">
-              <p className="text-text-secondary">{t('only_downloaded')}</p>
-              <Button loading={refresh.isPending || episodes.isFetching} onClick={retry}>
-                {t('common:retry')}
-              </Button>
-            </div>
-          )
-        }
-        marks={marks}
-        incomplete={incomplete}
-        saved={catalog.data?.episodes ?? []}
-        // What is left over from an earlier visit may be out of date.
-        settled={catalog.isFetchedAfterMount}
-        progress={catalog.data?.library?.progress}
-        onPlay={start}
-        onMark={actions.mark}
-        onDownload={download}
-      />
 
-      {info && info.relations.length > 0 && <Related relations={info.relations} language={language} />}
+          {localExtras.length > 0 && (
+            <section aria-labelledby="local-extras" className="flex flex-col gap-2">
+              <h2 id="local-extras" className="text-title">
+                {t('local:show.extras')}
+              </h2>
+              <ul className="flex flex-col gap-2">
+                {localExtras.map((extra) => {
+                  const fileName = extra.path.split('/').pop() ?? extra.path;
+                  return (
+                    <li
+                      key={extra.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-2 px-4 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-label text-text">{fileName}</p>
+                        <p className="text-caption text-text-muted">
+                          {[extra.resolution, extra.video_codec, extra.audio_tags].filter(Boolean).join(' · ')}
+                        </p>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        icon={<FolderOpen />}
+                        onClick={() => void commands.local_reveal_file(extra.id)}
+                      >
+                        {t('local:show.reveal_folder')}
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+        </div>
+      </div>
 
       {catalog.data?.library && scoring.openings > 0 && (
         <ScoreDatesDialog
@@ -437,7 +399,7 @@ function Show({ show }: { show: WantedShow }) {
           onClose={() => setMatching(false)}
           show={show}
           catalog={catalog.data}
-          onNewAddress={refresh.reset}
+          onNewAddress={() => void localFiles.refetch()}
           // What opened it may be gone by now, and then the heading has the focus.
           returnFocus={() => (opener.current?.isConnected ? opener.current : document.querySelector('h1'))}
         />
@@ -622,5 +584,150 @@ function ShowMenu({
         {t('copy_title')}
       </MenuItem>
     </Menu>
+  );
+}
+
+const SIDEBAR_FORMATS = {
+  TV: 'format.tv',
+  MOVIE: 'format.movie',
+  OVA: 'format.ova',
+  ONA: 'format.ona',
+  SPECIAL: 'format.special',
+  TV_SHORT: 'format.tv_short',
+} as const;
+
+const SIDEBAR_STATUSES = {
+  FINISHED: 'status.finished',
+  RELEASING: 'status.releasing',
+  NOT_YET_RELEASED: 'status.not_yet_released',
+  CANCELLED: 'status.cancelled',
+  HIATUS: 'status.hiatus',
+} as const;
+
+const SIDEBAR_SEASONS = {
+  WINTER: 'meta.seasons.WINTER',
+  SPRING: 'meta.seasons.SPRING',
+  SUMMER: 'meta.seasons.SUMMER',
+  FALL: 'meta.seasons.FALL',
+} as const;
+
+function formatIsoDate(iso: string | null, lang: string): string | null {
+  if (!iso) return null;
+  const [year, month, day] = iso.split('-').map(Number);
+  if (!year) return null;
+  const date = new Date(Date.UTC(year, (month || 1) - 1, day || 1));
+  return new Intl.DateTimeFormat(lang, {
+    year: 'numeric',
+    month: month ? 'short' : undefined,
+    day: day ? 'numeric' : undefined,
+    timeZone: 'UTC',
+  }).format(date);
+}
+
+/** AniList-style left metadata sidebar with score pill, local files card, and show specs. */
+function MetadataSidebar({
+  info,
+  firstLocal,
+  localCount,
+  localTags,
+}: {
+  info: ShowInfo | null;
+  firstLocal: LocalMediaFile | undefined;
+  localCount: number;
+  localTags: string[];
+}) {
+  const { t, i18n } = useTranslation(['show', 'local']);
+
+  const formatKey = info?.format ? SIDEBAR_FORMATS[info.format as keyof typeof SIDEBAR_FORMATS] : undefined;
+  const statusKey = info?.status ? SIDEBAR_STATUSES[info.status as keyof typeof SIDEBAR_STATUSES] : undefined;
+  const seasonKey = info?.season ? SIDEBAR_SEASONS[info.season as keyof typeof SIDEBAR_SEASONS] : undefined;
+  const seasonLabel =
+    seasonKey && info?.season_year
+      ? `${t(seasonKey)} ${info.season_year}`
+      : seasonKey
+        ? t(seasonKey)
+        : info?.season_year
+          ? String(info.season_year)
+          : null;
+  const startDate = formatIsoDate(info?.start_date ?? null, i18n.language);
+  const endDate = formatIsoDate(info?.end_date ?? null, i18n.language);
+
+  const rows: Array<{ label: string; value: string; lang?: string }> = [];
+  if (formatKey) rows.push({ label: t('meta.format'), value: t(formatKey) });
+  if (info?.episodes_total != null) rows.push({ label: t('meta.episodes'), value: String(info.episodes_total) });
+  if (info?.duration_min != null) {
+    rows.push({ label: t('meta.duration'), value: t('minutes', { number: info.duration_min }) });
+  }
+  if (statusKey) rows.push({ label: t('meta.status'), value: t(statusKey) });
+  if (startDate) rows.push({ label: t('meta.start_date'), value: t('meta.date_value', { date: startDate }) });
+  if (endDate) rows.push({ label: t('meta.end_date'), value: t('meta.date_value', { date: endDate }) });
+  if (seasonLabel) rows.push({ label: t('meta.season'), value: seasonLabel });
+  if (info?.score != null) {
+    rows.push({ label: t('meta.average_score'), value: t('meta.score_percent', { score: info.score }) });
+  }
+  if (info?.title_romaji) rows.push({ label: t('meta.romaji'), value: info.title_romaji });
+  if (info?.title_english) rows.push({ label: t('meta.english'), value: info.title_english });
+  if (info?.title_native) {
+    rows.push({ label: t('meta.native'), value: info.title_native, lang: titleLang(info.title_native) });
+  }
+
+  return (
+    <aside aria-label={t('meta.title')} className="flex flex-col gap-3">
+      {info?.score != null && (
+        <div className="flex items-center gap-2.5 rounded-lg bg-surface-2 px-3.5 py-2.5">
+          <Star className="size-4 shrink-0 text-accent" aria-hidden="true" />
+          <span className="text-label text-text">{t('meta.score_percent', { score: info.score })}</span>
+          <span className="text-caption text-text-muted">{t('meta.average_score')}</span>
+        </div>
+      )}
+
+      {firstLocal && (
+        <div className="flex flex-col gap-2.5 rounded-lg border border-border/70 bg-surface-2 p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-caption font-medium text-text-secondary">{t('meta.local_files')}</span>
+            <Badge icon={<HardDrive />}>
+              {localCount > 0 ? t('local:badge.episodes', { count: localCount }) : t('local:badge.on_disk')}
+            </Badge>
+          </div>
+          {localTags.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {localTags.map((tag) => (
+                <span key={tag} className="rounded-full bg-surface-3 px-2 py-0.5 text-caption text-text-secondary">
+                  {tag}
+                </span>
+              ))}
+            </div>
+          )}
+          <Button variant="ghost" icon={<FolderOpen />} onClick={() => void commands.local_reveal_file(firstLocal.id)}>
+            {t('local:show.reveal_folder')}
+          </Button>
+        </div>
+      )}
+
+      {(rows.length > 0 || (info && info.genres.length > 0)) && (
+        <dl className="flex flex-col gap-3 rounded-lg bg-surface-2 p-4">
+          {rows.map((row) => (
+            <div key={row.label} className="flex flex-col gap-0.5">
+              <dt className="text-caption font-medium text-text-secondary">{row.label}</dt>
+              <dd lang={row.lang} className="text-caption wrap-anywhere text-text-muted">
+                {row.value}
+              </dd>
+            </div>
+          ))}
+          {info && info.genres.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <dt className="text-caption font-medium text-text-secondary">{t('genres')}</dt>
+              <dd lang="en" className="flex flex-wrap gap-1.5">
+                {info.genres.map((genre) => (
+                  <span key={genre} className="rounded-full bg-surface-3 px-2 py-0.5 text-caption text-text-secondary">
+                    {genre}
+                  </span>
+                ))}
+              </dd>
+            </div>
+          )}
+        </dl>
+      )}
+    </aside>
   );
 }

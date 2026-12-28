@@ -1,3 +1,9 @@
+> **2026-12-28 Local-Library Pivot:** `engine/` shell-fixture tests, `e2e-pack` and the
+> live source canary are retired. Automated tests cover `crates/library` (filename/folder
+> parser, read-only scanner, `wiremock` AniList matcher), `crates/catalog`,
+> `crates/player` (local-file `mpv`/launch-only tests), `crates/storage` migrations, and
+> frontend screen tests with mock IPC fixtures.
+
 # 15. Test strategy
 
 What must be tested, how, and what cannot be automated. Conventions: Rust tests in each crate's `tests/` folder or a `_test.rs`
@@ -26,7 +32,7 @@ companion file, never inline modules; frontend tests beside their source as
 | Shell checks for the bridge and stand-ins | `sh -n`, ShellCheck, runs under each shell | Yes |
 | Frontend unit and component tests | Vitest, Testing Library, axe | Yes |
 | Static checks | `cargo fmt --check`, `cargo clippy -D warnings`, oxlint, `tsc`, `npm run format:check`, `npm run i18n:check`, DESIGN.md lint and `npm run design:check`, generated IPC types and command names unchanged, `cargo deny check`, `npm run licenses:check`, `npm run skills:check` ([19](19-stack.md#checks-before-a-change-is-done)) | Yes |
-| End-to-end on a built app | `tauri-driver` with WebDriver | Linux |
+| End-to-end on a built app | `scripts/e2e.mjs`, with `WebKitWebDriver` | Linux |
 | Live engine check | `npm run canary` | **No.** By hand only |
 | Manual release checklist | People | Per release |
 
@@ -256,8 +262,8 @@ host's tests once without `--all-features`.
 `node scripts/e2e-pack.mjs <scenario> [folder]` writes such a pack and prints how to start
 the app with it. `ok` runs in bridge mode: every query finds one show with three episodes,
 and it makes a 90-second clip and a poster with ffmpeg and serves them on 127.0.0.1 until
-stopped, together with a mock AniList that answers the query of the show page and, as AniSkip, an
-intro from 0:10 to 0:40 in every episode.
+stopped, together with a mock AniList that answers the queries the app sends with one made-up show
+and, as AniSkip, an intro from 0:10 to 0:40 in every episode.
 `renamed-function` fails the bridge's self-test and can search in fallback mode. Any other
 folder of `engine/fixtures/fake-ani-cli/` gives a pack with that script.
 
@@ -270,21 +276,43 @@ Quit while the file is written ends the app for good, with the new version in it
 "Restore backup" starts the app again, and changes nothing once the program was renamed. The programs are plain ones with the
 mark of an AppImage, so the mount of a real one and its environment are only tried with packages.
 `scripts/e2e-driver.mjs`, which it uses, knows nothing of updates: it starts an app in a window system
-of its own without a network, and presses and reads through `WebKitWebDriver`.
+of its own without a network, and presses, types and reads through `WebKitWebDriver`.
 
+### The flows
+
+```bash
+npm run e2e:build               # the app with the feature `e2e`, the fake player, the fake tools
+npm run e2e                     # every flow, several side by side
+npm run e2e -- --times 10 watch # one flow, over and over
+```
+
+They need `WebKitWebDriver`, KWin, `dbus-run-session`, `unshare` with user namespaces and ffmpeg, and no
+package: the scripts ask the driver with `fetch`. Each flow has a window system, a session bus,
+processes, a home folder with its XDG folders and ports of its own, and no network but 127.0.0.0/8.
+So it reaches no service and no other flow, and finds no settings, keyring or trash of the user. It
+runs the made-up engine pack with the mock AniList above, and in the place of
+mpv and of yt-dlp, ffmpeg and ffprobe the programs that the tests of the player and of the downloads
+use (`fake-mpv`, `fake-download-tool`). The engine's shell, sed, grep and curl are the machine's. A
+signed list of engine packs is made with a key pair of the run. What a run wrote stays in
+`target/e2e/<flow>-<number>/`: the app's log, what the player was told, and a picture of the screen
+where a step failed.
 
 | Flow | Asserts |
 |---|---|
-| First run | Setup completes with fakes; Home renders |
-| Search → show → play | Fake mpv receives the right load sequence; the episode becomes watched; the library entry appears |
-| Resume | Second play starts at the saved position |
-| Download two episodes | Files exist with the expected names; Library tab lists them; offline play uses the file |
-| Engine failure and pack update | Banner appears after scripted failures; a pack from a locally signed test manifest installs and clears it |
-| Tracker connect and sync | Mock AniList receives the expected mutations |
-| Keyboard-only walk | Every item of the top bar reachable; player controls operable |
+| `first-run` | Setup completes with fakes; Home renders with its featured show |
+| `watch`: search, show, play | The player gets its keys and then the clip, from the beginning; a seek to the end makes the episode watched; the show is in the watchlist and in the history |
+| `resume` | Home's "Continue" and, after its question, a row of the show page start at the saved position |
+| `download` two episodes | Both files are there, named after the show; the Library tab lists them; with the servers closed, the player is given the file |
+| `engine`: failure and pack update | The banner appears after failed searches; a pack from a signed list on this machine installs, takes the banner away and finds shows again |
+| `keyboard` | Every item of the top bar is reached and opened by key, Ctrl+2 opens Browse, and an episode is found, played, paused, sought, followed by the next and stopped |
 
-Whether `tauri-driver` is stable enough on CI is spike S23; if not, these become scripted
-manual checks and the same flows are covered at the Rust integration level in `src-tauri/tests/`.
+Tracker connect and sync, where a mock AniList is to receive the expected mutations, comes with the
+trackers.
+
+A step says what has to be seen after it: that a click was sent proves nothing. A step waits for what
+it has to see, never for a length of time, and no run is repeated until it passes. The driver aims a
+click by coordinates and divides them by the text scale, so it is exact at scale 1 alone, and the
+flows refuse to run at another. A flow that fails now and then is a fault to find.
 
 ## Network allow-list
 
@@ -324,7 +352,7 @@ Public GitHub Actions, on every push to `dev` or `main` and on pull requests:
 | `supply-chain` | Linux | `cargo deny check`, `npm run licenses:check`, `npm audit --omit=dev` ([19](19-stack.md#dependencies-and-the-supply-chain)) |
 | `rust` | Linux | `cargo nextest run --workspace --all-features --locked` including the shell-fixture runs; `cargo nextest run -p moonreel-desktop --locked` without features |
 | `frontend` | Linux | Vitest |
-| `e2e` | Linux | Build with fakes, run the flows |
+| `e2e` | Linux | `npm run e2e:build`, `npm run e2e` ([End-to-end](#end-to-end)); what a failed run wrote is kept for a week |
 
 A tag starts another workflow, which builds the packages, signs the AppImage for the updater and makes a
 draft release ([12](12-updates.md#releasing-the-app)). It cannot be tried without a tag.

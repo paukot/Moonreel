@@ -326,8 +326,8 @@ async fn each_key_of_the_screen_takes_its_values_and_refuses_others() {
         (
             "ui.start_screen",
             (
-                choice(&["home", "watchlist", "downloads"]),
-                choice(&["search"]),
+                choice(&["home", "library", "discover", "watchlist"]),
+                choice(&["search", "downloads"]),
             ),
         ),
         ("search.exact", switch()),

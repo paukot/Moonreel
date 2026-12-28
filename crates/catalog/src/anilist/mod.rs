@@ -7,7 +7,7 @@ mod limiter;
 mod model;
 mod queries;
 
-pub use client::{AnilistClient, HomeShows, ShowsById};
+pub use client::{AnilistClient, DiscoverQuery, DiscoverShows, HomeShows, ShowsById};
 pub use limiter::{Limiter, Priority};
 pub(crate) use queries::{PAGE, TITLES_AT_ONCE};
 

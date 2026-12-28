@@ -15,9 +15,6 @@ import { readAgain, usePageSettings, WRITES } from './useSetting';
 /** Whether a reset of the page loses something that is hard to type or to find again. */
 function useLoses(page: Page): boolean {
   const settings = usePageSettings();
-  // Where downloads go and what they are called: the page cannot tell the defaults apart.
-  if (page === 'downloads') return true;
-  if (page === 'engine') return settings['engine.curl_impersonate_path'] !== '';
   if (page === 'advanced') return settings['network.proxy'] !== '';
   return (
     page === 'players' &&
@@ -30,8 +27,6 @@ function useLoses(page: Page): boolean {
 /** What is lost, on the pages that ask. */
 const LOST = {
   players: 'reset.players',
-  downloads: 'reset.downloads',
-  engine: 'reset.engine',
   advanced: 'reset.advanced',
 } as const;
 const asks = (page: Page): page is keyof typeof LOST => page in LOST;
@@ -44,13 +39,10 @@ export function ResetPage({ page, onReset }: { page: Page; onReset: () => void }
   const loses = useLoses(page);
   const reset = useMutation({
     mutationFn: () => commands.settings_reset(page),
-    // After the writes that are still on their way.
     scope: WRITES,
     onSuccess: async () => {
-      // Whatever a page can change that the host fills in.
       await readAgain(client, ['players.mpv_path', 'library.continue_days', 'ui.title_language']);
       setAsking(false);
-      // The page is drawn anew, without what was typed or refused.
       onReset();
     },
     onError: (error) => {

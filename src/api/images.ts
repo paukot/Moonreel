@@ -10,3 +10,6 @@ export const coverUrl = (show: AnilistId, size: 'large' | 'extra_large') =>
 
 /** The wide picture above a show page. */
 export const bannerUrl = (show: AnilistId) => convertFileSrc(`banner/${show}`, 'moonreel-img');
+
+/** A cached video frame thumbnail extracted read-only from a local episode file. */
+export const episodeThumbUrl = (fileId: number) => convertFileSrc(`episode-thumb/${fileId}`, 'moonreel-img');

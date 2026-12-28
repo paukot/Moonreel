@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Bookmark, Compass, Download, History, House, Settings } from 'lucide-react';
+import { Bookmark, Calendar, Compass, HardDrive, History, House, Settings } from 'lucide-react';
 
 /** The pages of the top bar, in the order of docs/02. */
 export const PAGES = [
   { path: '/', label: 'home', Icon: House },
-  { path: '/browse', label: 'browse', Icon: Compass },
+  { path: '/library', label: 'library', Icon: HardDrive },
+  { path: '/discover', label: 'discover', Icon: Compass },
+  { path: '/schedule', label: 'schedule', Icon: Calendar },
   { path: '/watchlist', label: 'watchlist', Icon: Bookmark },
-  { path: '/downloads', label: 'downloads', Icon: Download },
   { path: '/history', label: 'history', Icon: History },
 ] as const;
 
@@ -21,8 +22,8 @@ const WITH_PAGES = new Set<string>(['/downloads', '/settings']);
 /** Whether the address is that of a page, or of something that belongs to it. */
 export const isCurrent = ({ path }: Page, pathname: string) =>
   pathname === path ||
-  // What was searched for is a part of browsing: it has no item of its own.
-  (path === '/browse' && pathname === '/search') ||
+  // What was searched for is a part of discovering: it has no item of its own.
+  (path === '/discover' && (pathname === '/search' || pathname === '/browse')) ||
   (WITH_PAGES.has(path) && pathname.startsWith(`${path}/`));
 
 /** Whether the address belongs to a page of the bar, where Back has nowhere further to go. */

@@ -68,7 +68,7 @@ pub struct SetupProgress {
 pub type SetupProgresses = mpsc::UnboundedReceiver<SetupProgress>;
 
 pub struct SetupParts {
-    pub updates: Arc<Updates>,
+    pub updates: Option<Arc<Updates>>,
     /// Has to look into the same store.
     pub discovery: Arc<Discovery>,
     pub store: Store,
@@ -135,7 +135,12 @@ impl Setup {
         return Err(SetupError::Unsupported(tool));
         #[cfg(feature = "managed")]
         {
-            if !self.parts.updates.trusts_a_list() {
+            if !self
+                .parts
+                .updates
+                .as_ref()
+                .is_some_and(|updates| updates.trusts_a_list())
+            {
                 return Err(SetupError::NoList(tool));
             }
             let mut runs = lock(&self.runs);

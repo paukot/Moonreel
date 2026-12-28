@@ -5,11 +5,11 @@
 
 pub mod app;
 pub mod catalog;
-pub mod downloads;
-pub mod engine;
 pub mod history;
 pub mod library;
+pub mod local_library;
 pub mod player;
 pub mod settings;
 pub mod setup;
+pub mod trackers;
 pub mod updates;

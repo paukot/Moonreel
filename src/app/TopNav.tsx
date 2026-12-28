@@ -7,8 +7,6 @@ import { cn } from '../components/ui/cn';
 import { Mark } from '../components/ui/Mark';
 import { SearchField } from '../components/ui/SearchField';
 import { Tooltip } from '../components/ui/Tooltip';
-import { DownloadIndicator } from '../features/downloads/DownloadIndicator';
-import { UntestedChip } from '../features/engine/UntestedChip';
 import { recentSearchesQuery, searchFor, useKeepSearch } from '../features/search/recent';
 import { isCurrent, PAGES, SETTINGS, type Page } from './pages';
 import { SEARCH_FIELD } from './search';
@@ -45,8 +43,6 @@ export function TopNav() {
         </div>
         <div className={cn(BAR, 'min-w-0 gap-1')}>
           <Search form={field} />
-          <DownloadIndicator />
-          <UntestedChip iconOnly={form === 'short' || form === 'icons'} />
           <Item page={SETTINGS} iconOnly />
         </div>
       </nav>

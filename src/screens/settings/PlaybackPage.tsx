@@ -1,16 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Settings → Playback: default player, hardware decoding, subtitles, progress, seeking,
+// auto-next, and AniSkip (docs/09-settings.md).
 import { useTranslation } from 'react-i18next';
 import type { Backend } from '../../api/bindings/Backend';
 import { useBackends } from '../../app/queries';
 import { SettingGroup } from '../../components/SettingGroup';
 import { SettingRow } from '../../components/SettingRow';
 import { Select } from '../../components/ui/Select';
-import { QUALITY_HEIGHTS } from '../../features/downloads/words';
+import { cn } from '../../components/ui/cn';
 import { playerName } from '../../features/player/names';
 import { SPEEDS } from '../../features/player/speeds';
 import { percent } from './percent';
 import { SelectRow, SliderRow, SwitchRow } from './rows';
 import { usePageSettings, useSetting } from './useSetting';
+
+const SUBTITLE_PRESETS = [
+  { value: '#FFFFFF', labelKey: 'playback.subtitle_color.white', swatch: 'bg-[#FFFFFF]' },
+  { value: '#FFE4B5', labelKey: 'playback.subtitle_color.warm', swatch: 'bg-[#FFE4B5]' },
+  { value: '#FACC15', labelKey: 'playback.subtitle_color.yellow', swatch: 'bg-[#FACC15]' },
+  { value: '#67E8F9', labelKey: 'playback.subtitle_color.cyan', swatch: 'bg-[#67E8F9]' },
+] as const;
 
 /** The player a play uses. Only one that can be used here can be chosen. */
 function PlayerRow() {
@@ -31,7 +40,6 @@ function PlayerRow() {
     label: name(one.backend),
     disabled: !one.available,
   }));
-  // One that this build does not list is still shown as what is chosen.
   if (!options.some((option) => option.value === value)) {
     options.push({ value, label: name(value), disabled: true });
   }
@@ -42,29 +50,61 @@ function PlayerRow() {
   );
 }
 
+function SubtitleColorRow() {
+  const { t } = useTranslation('settings');
+  const { value, write, error } = useSetting('playback.subtitle_color');
+  return (
+    <SettingRow label={t('playback.subtitle_color.label')} help={t('playback.subtitle_color.help')} error={error}>
+      {() => (
+        <div role="radiogroup" aria-label={t('playback.subtitle_color.label')} className="flex items-center gap-2">
+          {SUBTITLE_PRESETS.map((preset) => {
+            const active = value.toUpperCase() === preset.value;
+            return (
+              <button
+                key={preset.value}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                aria-label={t(preset.labelKey)}
+                onClick={() => write(preset.value)}
+                className={cn(
+                  'size-7 rounded-full border-2 transition-transform',
+                  preset.swatch,
+                  active ? 'scale-110 border-accent ring-2 ring-accent/40' : 'border-border hover:scale-105',
+                )}
+              />
+            );
+          })}
+        </div>
+      )}
+    </SettingRow>
+  );
+}
+
 export function PlaybackPage() {
-  const { t } = useTranslation(['settings', 'show', 'player']);
-  const speed = usePageSettings()['playback.speed'];
-  // One that was remembered from a player's own window need not be among the offered ones.
+  const { t } = useTranslation(['settings', 'player']);
+  const settings = usePageSettings();
+  const speed = settings['playback.speed'];
+  const skipTimes = settings['playback.skip_times'];
   const speeds = SPEEDS.includes(speed) ? SPEEDS : [...SPEEDS, speed].sort((a, b) => a - b);
+
   return (
     <>
       <SettingGroup title={t('playback.video')} note={t('playback.later')}>
         <PlayerRow />
         <SelectRow
-          setting="playback.quality"
-          label={t('playback.quality.label')}
-          help={t('playback.quality.help')}
+          setting="playback.hardware_decoding"
+          label={t('playback.hwdec.label')}
+          help={t('playback.hwdec.help')}
           options={[
-            { value: 'best', label: t('playback.quality.best') },
-            ...QUALITY_HEIGHTS.map((height) => ({ value: height, label: t('playback.quality.height', { height }) })),
-            { value: 'worst', label: t('playback.quality.worst') },
+            { value: 'auto', label: t('playback.hwdec.auto') },
+            { value: 'off', label: t('playback.hwdec.off') },
           ]}
         />
-        <SelectRow
-          setting="playback.speed"
-          label={t('playback.speed.label')}
-          options={speeds.map((one) => ({ value: one, label: t('player:more.times', { speed: one }) }))}
+        <SwitchRow
+          setting="playback.pause_on_minimise"
+          label={t('playback.pause_minimise.label')}
+          help={t('playback.pause_minimise.help')}
         />
         <SliderRow
           setting="playback.volume"
@@ -73,6 +113,19 @@ export function PlaybackPage() {
           max={100}
           format={(value) => percent(value / 100)}
         />
+        <SelectRow
+          setting="playback.speed"
+          label={t('playback.speed.label')}
+          options={speeds.map((one) => ({ value: one, label: t('player:more.times', { speed: one }) }))}
+        />
+        <SwitchRow
+          setting="playback.remember_speed"
+          label={t('playback.remember_speed.label')}
+          help={t('playback.remember_speed.help')}
+        />
+      </SettingGroup>
+
+      <SettingGroup title={t('playback.subtitles_group')}>
         <SwitchRow setting="playback.subtitles" label={t('playback.subtitles.label')} />
         <SliderRow
           setting="playback.subtitle_scale"
@@ -83,16 +136,19 @@ export function PlaybackPage() {
           step={0.25}
           format={percent}
         />
-      </SettingGroup>
-      <SettingGroup title={t('playback.progress')}>
-        <SelectRow
-          setting="playback.mode"
-          label={t('playback.mode.label')}
-          options={[
-            { value: 'sub', label: t('show:sub') },
-            { value: 'dub', label: t('show:dub') },
-          ]}
+        <SubtitleColorRow />
+        <SliderRow
+          setting="playback.subtitle_outline"
+          label={t('playback.subtitle_outline.label')}
+          help={t('playback.subtitle_outline.help')}
+          min={0}
+          max={4}
+          step={0.5}
+          format={(value) => String(value)}
         />
+      </SettingGroup>
+
+      <SettingGroup title={t('playback.progress')}>
         <SelectRow
           setting="playback.resume"
           label={t('playback.resume.label')}
@@ -111,12 +167,25 @@ export function PlaybackPage() {
           max={95}
           format={(value) => percent(value / 100)}
         />
-        <SwitchRow
-          setting="playback.remember_speed"
-          label={t('playback.remember_speed.label')}
-          help={t('playback.remember_speed.help')}
+        <SliderRow
+          setting="playback.seek_small"
+          label={t('playback.seek_small.label')}
+          help={t('playback.seek_small.help')}
+          min={1}
+          max={30}
+          format={(count) => t('playback.countdown.seconds', { count })}
+        />
+        <SliderRow
+          setting="playback.seek_large"
+          label={t('playback.seek_large.label')}
+          help={t('playback.seek_large.help')}
+          min={5}
+          max={120}
+          step={5}
+          format={(count) => t('playback.countdown.seconds', { count })}
         />
       </SettingGroup>
+
       <SettingGroup title={t('playback.next_episode')}>
         <SwitchRow
           setting="playback.auto_next"
@@ -131,15 +200,16 @@ export function PlaybackPage() {
           format={(count) => (count ? t('playback.countdown.seconds', { count }) : t('playback.countdown.none'))}
         />
       </SettingGroup>
+
       <SettingGroup title={t('playback.skipping')}>
-        <SwitchRow setting="playback.auto_skip_intro" label={t('playback.skip_intro.label')} />
-        <SwitchRow setting="playback.auto_skip_outro" label={t('playback.skip_outro.label')} />
-        <SwitchRow setting="playback.auto_skip_recap" label={t('playback.skip_recap.label')} />
         <SwitchRow
           setting="playback.skip_times"
           label={t('playback.skip_times.label')}
           help={t('playback.skip_times.help')}
         />
+        <SwitchRow setting="playback.auto_skip_intro" label={t('playback.skip_intro.label')} disabled={!skipTimes} />
+        <SwitchRow setting="playback.auto_skip_outro" label={t('playback.skip_outro.label')} disabled={!skipTimes} />
+        <SwitchRow setting="playback.auto_skip_recap" label={t('playback.skip_recap.label')} disabled={!skipTimes} />
       </SettingGroup>
     </>
   );

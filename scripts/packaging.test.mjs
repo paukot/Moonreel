@@ -25,13 +25,6 @@ describe('the AUR packages', () => {
     expect(line(binary, 'pkgver=')).toBe(`pkgver=${version}`);
   });
 
-  it('fetch the upstream script that the build of this version pins', () => {
-    const pin = json('engine/manifest/bundled.json');
-
-    expect(line(source, '_commit=')).toBe(`_commit=${pin.ani_cli_commit}`);
-    expect(source).toContain(`'${pin.ani_cli.sha256}'`);
-  });
-
   it('need the same programs to run', () => {
     expect(line(binary, 'depends=')).toBe(line(source, 'depends='));
   });

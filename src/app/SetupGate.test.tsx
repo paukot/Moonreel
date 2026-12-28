@@ -10,8 +10,8 @@ import { openApp } from '../test/app';
 afterEach(clearMocks);
 
 function open(path: string, names: ScenarioName[] = [], more: Answers = {}) {
-  const { answers, player, pictures, engine, setup } = scenario(names);
-  installMocks({ ...answers, ...more }, player, pictures, engine, setup);
+  const { answers, player, pictures, app, setup } = scenario(names);
+  installMocks({ ...answers, ...more }, player, pictures, app, setup);
   return openApp(path);
 }
 

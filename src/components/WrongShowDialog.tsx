@@ -12,11 +12,8 @@ import { commands } from '../api/commands';
 import { coverUrl } from '../api/images';
 import { toIpcError } from '../api/ipc';
 import { errorText } from '../app/errorText';
-import { useEngineStatus, useSettings } from '../app/queries';
-import { useMatches } from '../features/search/useMatches';
+import { useSettings } from '../app/queries';
 import { cardFacts, showTitle, titleLang } from '../features/show/facts';
-import { showKey } from '../features/show/show';
-import { useShowStore } from '../features/show/store';
 import { useRematch } from '../features/show/useRematch';
 import { Facts } from './Facts';
 import { LoadError } from './LoadError';
@@ -364,55 +361,7 @@ function Entries({ show, catalog, pick, onPick, onSearch }: Side) {
   );
 }
 
-/** A result of the source as a row. A search made here is not one to remember. */
-function Results({ show, catalog, pick, onPick, onSearch }: Side) {
-  const { t } = useTranslation('show');
-  const settings = useSettings().data;
-  const chosen = useShowStore((state) => state.modes[showKey(show)]);
-  const mode = chosen ?? settings?.['playback.mode'] ?? 'sub';
-  const perMode = useEngineStatus().data?.mode_scope === 'all';
-  const form = useSubmitted(catalog.source_title ?? catalog.title, onSearch);
-  const found = useQuery({
-    queryKey: ['engine_search', form.term, perMode ? mode : 'any'],
-    queryFn: () => commands.engine_search(form.term!, { mode, exact: false }),
-    enabled: form.term !== undefined,
-  });
-  const error = useHeldError(found, form.term);
-  const { side, holdingRetry } = useBackToField();
-  // Which of them AniList flags as adult is known only from their match (G9).
-  const matched = useMatches(found.data);
-  const current = JSON.stringify(catalog.source_ref);
-  const choices = (found.data ?? [])
-    .map((result, at) => ({ result, match: matched?.[at] }))
-    .filter(({ match }) => match?.outcome !== 'hidden')
-    .map(({ result }) => ({
-      value: JSON.stringify(result.source_ref),
-      title: result.title || t('untitled'),
-      current: JSON.stringify(result.source_ref) === current,
-      pick: { source: result },
-    }));
-  const searching = found.isFetching || (found.data !== undefined && found.data.length > 0 && !matched);
-
-  return (
-    <div ref={side} className="flex flex-col gap-2">
-      <SearchForm
-        label={t('wrong_show.source_field')}
-        value={form.typed}
-        onChange={form.setTyped}
-        onSubmit={(event) => form.submit(event, found)}
-      />
-      <Announced searching={searching} count={found.isError ? 0 : choices.length} />
-      {error ? (
-        <div {...holdingRetry}>
-          <LoadError error={error} busy={found.isFetching} onAction={() => void found.refetch()} />
-        </div>
-      ) : searching ? (
-        <Searching on="source" />
-      ) : choices.length > 0 ? (
-        <Choices label={t('wrong_show.results')} choices={choices} pick={pick} onPick={onPick} />
-      ) : (
-        found.data && <p role="status">{t('wrong_show.none', { query: form.term })}</p>
-      )}
-    </div>
-  );
+/** Source result search is retired in local-library mode. */
+function Results(_side: Side) {
+  return null;
 }

@@ -35,7 +35,7 @@ S22 were run on 2026-12-26, S6 on 2026-12-27.
 | [S19](#s19-mpv-inside-the-appimage) | Can the AppImage carry a working mpv? | P4 | Medium |
 | [S21](#s21-small-api-facts) | AniSkip response shape; AniList token lifetime | P2, P7 | Low |
 | [S22](#s22-fallback-mode-facts) | Are the fallback-mode behaviours read from source right? | P1 | High |
-| [S23](#s23-end-to-end-driver) | Is `tauri-driver` usable in CI? | P4 | Low |
+| [S23](#s23-end-to-end-driver) | Can the built app be driven end to end in CI? | P4 | Low |
 | [S24](#s24-a-floating-bar-and-artwork) | Does a bar floating over the content leave focus clear, and does a picture behind a long grid scroll evenly? | The top bar | Medium |
 
 ---
@@ -282,6 +282,12 @@ gamescope, on Intel, AMD and Nvidia drivers; and each reported problem in
 **If it fails on some setups:** the start-up check reports `init_failed` there and the
 external player is used. That is an acceptable outcome.
 
+**Result (2026-12-28): initial build & probe passed on Wayland; multi-GPU/X11 matrix still open.**
+- System `libmpv 2.6.0` (`mpv 0.42.0`) linked via `libmpv2 7.0.1` (`render` feature).
+- `probe_libmpv()` (`LC_NUMERIC=C` + `vo=libmpv` + `config=no`) succeeds and returns the version string.
+- `GtkOverlay` + `GtkGLArea` + transparent `WebKitWebView` toggle + throttled `glib::idle_add_once` redraw (`gl_area.queue_render()` + `overlay.queue_draw()`) and 320×180 mini-player geometry compiled cleanly against `gtk 0.19` and `webkit2gtk 3.1`.
+- Still to verify interactively across X11, GNOME/KDE Wayland, gamescope, and Intel/AMD/Nvidia GPUs.
+
 ## S9. AniList sign-in
 
 **Confirm** ([08](08-metadata-and-trackers.md#service-details)): AniList accepts a
@@ -474,10 +480,23 @@ one episode, which the made-up site of S1 covered.
 
 ## S23. End-to-end driver
 
-Start the built app under `tauri-driver` on a Linux CI runner with a virtual display; run one flow ten times.
+Drive the built app on a Linux CI runner with a virtual display; run one flow ten times.
 
 **If it is flaky:** end-to-end flows become scripted manual checks
 ([15](15-testing.md#end-to-end)).
+
+### Result: 2026-12-27, passes on a desktop; no CI runner tried
+
+`tauri-driver` is not needed: `WebKitWebDriver`, the program behind it, drives the app directly, with
+`fetch` as the client. The window system is KWin without a screen, in a network namespace of the
+flow's own ([15](15-testing.md#the-flows)). WebKitGTK 2.54.6, KWin 6.8.4, Node 26.
+
+- The flow `watch`, ten times in a row, one at a time: 10 of 10, 4.5 s each.
+- All six flows eight times, four side by side: 48 of 48 in 79 s.
+- All six flows five times, eight side by side, to press on the waits: 30 of 30 in 32 s.
+
+Not tried: a CI runner. The job `e2e` has not run: its packages, KWin on a runner without a graphics
+card and the setting that allows user namespaces on Ubuntu 24.04 are unproven there.
 
 ## S24. A floating bar and artwork
 

@@ -1120,9 +1120,9 @@ dependencies = [
 
 [[package]]
 name = "field-offset"
-version = "0.3.7"
+version = "0.3.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3b0a5cff589680ff103df1735af675a35ebc6c8cf4e380414febcd1d08c7e26a"
+checksum = "ad8997c5852f91b33ca373ba3682ce7bb3f17e42f92b801a138cd9ecec0b596c"
 dependencies = [
  "memoffset",
 ]
@@ -1211,16 +1211,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
-]
-
-[[package]]
-name = "fs4"
-version = "1.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "77ef21c1191fc66f6f0b6d38ce4b22d589e42980abb4e27bb6c94e4ff4076d5a"
-dependencies = [
- "rustix",
- "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -1471,6 +1461,40 @@ dependencies = [
  "r-efi 7.2.0",
  "rand_core",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "gilrs"
+version = "0.11.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "902fb00d3f6398e635be22e5c837b303c501835cca7ac11a47bba138f7aafdd8"
+dependencies = [
+ "fnv",
+ "gilrs-core",
+ "log",
+ "uuid",
+ "vec_map",
+]
+
+[[package]]
+name = "gilrs-core"
+version = "0.6.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc7f0ce6237abcc0523f2a5502b1e3fe5802daaae47ac14e166fe49551301ea9"
+dependencies = [
+ "inotify",
+ "js-sys",
+ "libc",
+ "libudev-sys",
+ "log",
+ "nix 0.31.4",
+ "objc2-core-foundation",
+ "objc2-io-kit",
+ "uuid",
+ "vec_map",
+ "wasm-bindgen",
+ "web-sys",
+ "windows",
 ]
 
 [[package]]
@@ -1970,6 +1994,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "inotify"
+version = "0.11.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4cc00ea907cab49550b7da656f80ebb97be1b997d931fbcd28d39734e17ce592"
+dependencies = [
+ "bitflags",
+ "inotify-sys",
+ "libc",
+]
+
+[[package]]
+name = "inotify-sys"
+version = "0.1.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c033f80b2c113cdf91ab7a33faa9cbc014726dcad99880c8609af2a370edf37d"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "inout"
 version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2299,6 +2343,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "libmpv2"
+version = "7.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f5e0af058d13863e58383df4a2b4f5242815afada24506cba24ea049683b9c80"
+dependencies = [
+ "libmpv2-sys",
+]
+
+[[package]]
+name = "libmpv2-sys"
+version = "4.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "edb32cabe7176b7d270b0dca6ff418b75187ae8d3854423e3d06fbff376841e4"
+
+[[package]]
 name = "libredox"
 version = "0.1.25"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2316,6 +2375,16 @@ dependencies = [
  "cc",
  "pkg-config",
  "vcpkg",
+]
+
+[[package]]
+name = "libudev-sys"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c8469b4a23b962c1396b9b451dda50ef5b283e8dd309d69033475fa9b334324"
+dependencies = [
+ "libc",
+ "pkg-config",
 ]
 
 [[package]]
@@ -2509,17 +2578,22 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
+ "gdk",
+ "gilrs",
  "gio",
+ "glib",
+ "gtk",
  "hex",
  "jiff",
+ "libc",
  "minisign-verify",
  "moonreel-catalog",
  "moonreel-common",
- "moonreel-downloads",
- "moonreel-engine",
+ "moonreel-library",
  "moonreel-player",
  "moonreel-storage",
  "moonreel-tools",
+ "moonreel-trackers",
  "moonreel-updates",
  "open",
  "serde",
@@ -2546,49 +2620,20 @@ dependencies = [
 ]
 
 [[package]]
-name = "moonreel-downloads"
+name = "moonreel-library"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "fs4",
- "insta",
  "moonreel-common",
- "moonreel-engine",
- "moonreel-player",
  "moonreel-storage",
- "moonreel-tools",
- "proptest",
  "serde",
- "serde_json",
+ "strsim",
  "tempfile",
  "thiserror 2.0.24",
  "tokio",
- "tokio-util",
  "tracing",
  "ts-rs",
  "unicode-normalization",
-]
-
-[[package]]
-name = "moonreel-engine"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "hex",
- "insta",
- "moonreel-common",
- "moonreel-storage",
- "moonreel-tools",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "thiserror 2.0.24",
- "tokio",
- "tokio-util",
- "tracing",
- "ts-rs",
- "which",
 ]
 
 [[package]]
@@ -2597,8 +2642,9 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "insta",
+ "libc",
+ "libmpv2",
  "moonreel-common",
- "moonreel-engine",
  "moonreel-storage",
  "moonreel-tools",
  "serde",
@@ -2653,6 +2699,24 @@ dependencies = [
  "ts-rs",
  "which",
  "zip",
+]
+
+[[package]]
+name = "moonreel-trackers"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "moonreel-common",
+ "moonreel-storage",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+ "tokio",
+ "tracing",
+ "ts-rs",
+ "url",
+ "wiremock",
 ]
 
 [[package]]
@@ -2739,6 +2803,18 @@ name = "new_debug_unreachable"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
+
+[[package]]
+name = "nix"
+version = "0.31.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2bc81ce8148d3b4f3274da811f11cdd824ae661ee4ef732cdb229825cf5be7f7"
+dependencies = [
+ "bitflags",
+ "cfg-if",
+ "cfg_aliases",
+ "libc",
+]
 
 [[package]]
 name = "nix"
@@ -2958,6 +3034,17 @@ dependencies = [
  "block2",
  "libc",
  "objc2",
+ "objc2-core-foundation",
+]
+
+[[package]]
+name = "objc2-io-kit"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "33fafba39597d6dc1fb709123dfa8289d39406734be322956a69f0931c73bb15"
+dependencies = [
+ "bitflags",
+ "libc",
  "objc2-core-foundation",
 ]
 
@@ -3361,7 +3448,7 @@ checksum = "4a09c5e166b18572c1a5a18ba88b6626bb6c869fb63f1f20da7246b173e9e140"
 dependencies = [
  "futures",
  "indexmap 2.15.0",
- "nix",
+ "nix 0.32.0",
  "tokio",
 ]
 
@@ -5397,6 +5484,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
+name = "vec_map"
+version = "0.8.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1bddf1187be692e79c5ffeab891132dfb0f236ed36a43c7ed39f1165ee20191"
+
+[[package]]
 name = "version-compare"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6351,7 +6444,7 @@ dependencies = [
  "indexmap 2.15.0",
  "libc",
  "memchr",
- "nix",
+ "nix 0.32.0",
  "typed-path",
  "windows-sys 0.101.0",
  "zeroize",

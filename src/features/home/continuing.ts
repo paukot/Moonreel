@@ -4,7 +4,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { ContinueCard } from '../../api/bindings/ContinueCard';
 import { useSettings } from '../../app/queries';
-import { useDownloadDialog } from '../downloads/dialogStore';
 import { play } from '../player/play';
 import { useNaming } from '../show/named';
 import { showKey } from '../show/show';
@@ -39,14 +38,7 @@ export function useContinuingShow(card: ContinueCard) {
       : card.new
         ? t('new_episode', { episode })
         : t('episode', { episode });
-  // An episode that is only known to have aired is not played: the page asks the source.
   const start = episode && card.listed ? () => void play(client, { show, title, episode, mode }, 'resume') : undefined;
-  // Offered where playing is: the source was seen to have the episode.
-  // The menu is gone by the time the dialog closes: the focus goes to `returnFocus`.
-  const download =
-    start &&
-    ((returnFocus: () => HTMLElement | null) =>
-      useDownloadDialog.getState().ask({ show, title, choice: 'unwatched', returnFocus }));
 
-  return { id, info, title, episode, left, facts, start, download };
+  return { id, info, title, episode, left, facts, start, download: undefined };
 }

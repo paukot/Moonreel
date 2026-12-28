@@ -1,7 +1,10 @@
 # AI agent instructions
 
-Moonreel is a desktop anime client that drives ani-cli: Tauri 2, React 19 and TypeScript
-in front, Rust behind. Do not write application code that was not explicitly asked for.
+Moonreel is a local-first desktop anime library and player wrapper: Tauri 2, React 19 and
+TypeScript in front, Rust behind. Users bring their own local video files; Moonreel scans
+and recognizes them (read-only), fetches metadata from AniList, and plays them via `mpv`,
+VLC, Syncplay or a custom player. Do not write application code that was not explicitly
+asked for.
 
 ## Where the rules are
 
@@ -10,36 +13,23 @@ in front, Rust behind. Do not write application code that was not explicitly ask
 | What was decided, and why                         | [docs/17-decisions.md](docs/17-decisions.md). It wins over every other document                          |
 | What to build                                     | [docs/README.md](docs/README.md) lists the documents in reading order                                    |
 | Which library, which version, which checks to run | [docs/19-stack.md](docs/19-stack.md). It wins over every other document on libraries                     |
+| Local library scanning, parsing and matching      | [docs/04-local-library.md](docs/04-local-library.md)                                                     |
 | How UI must look and behave                       | [`DESIGN.md`](DESIGN.md) and the skill [`skills/design/moonreel-ui`](skills/design/moonreel-ui/SKILL.md) |
 | What is still unproven                            | [docs/appendix-b-open-spikes.md](docs/appendix-b-open-spikes.md)                                         |
 
 ## Rules that hold for every task
 
 - **Settled decisions stay settled.** Items marked Settled (D1–D18) are not reopened by
-  an agent. Items marked Design (G-numbers) may be changed only by saying so and updating
-  17-decisions.md in the same change.
-- **Unverified means unverified.** If a document says "check", "from memory" or points
-  at a spike, do not build on it as fact. Run the spike, write its result into appendix
-  B, correct the documents, then build.
-- **Never contact the source site from automation.** No test, CI job or script touches
-  it. Engine tests use the fixtures in `engine/fixtures/`. The one live check is run by
-  hand ([docs/15-testing.md](docs/15-testing.md)).
-- **The real source site is contacted by hand.** Anything that touches it (the live parts
-  of spikes S1, S2 and S22, recording fixtures, the canary) is never run by an agent on
-  its own, only on an explicit request for that specific run.
-- **Keys, client registration and publishing are the maintainer's.** The maintainer
-  generates and holds every signing key, registers the tracker clients, and publishes.
-- **Never link the source site, and never name it in anything a user or the public
-  reads:** UI strings, the README, release notes, issue replies, commit subjects. The one
-  exception is the provider key (the word upstream uses in its function names), which
-  appears in bridge files, engine pack IDs and the engine documents because the code
-  requires it.
-- **The upstream ani-cli script is not committed** to this repository. It is fetched by
-  commit and checksum.
-- **Never commit secrets:** the MyAnimeList client ID, updater keys, manifest keys. (The
-  AniList client ID is a public identifier and is committed.)
-- **Nothing is published by an agent.** No pushes, releases, tags or manifest signatures
-  without explicit instruction.
+  an agent unless explicitly approved by the user. Items marked Design (G-numbers) may be
+  changed only by saying so and updating `docs/17-decisions.md` in the same change.
+- **Strictly read-only on user media folders.** Moonreel never renames, moves, modifies or
+  deletes files in a user's configured library roots during scanning or playback.
+- **No scraping or streaming engines.** Moonreel has no `ani-cli`, no stream scrapers, and
+  no download manager. It talks only to documented metadata/skip/tracker APIs (AniList,
+  AniSkip, and later optional trackers).
+- **Never commit secrets:** updater keys or confidential tracker client IDs.
+- **Nothing is published by an agent.** No pushes, releases or tags without explicit
+  instruction.
 - **Look a library up before using it.** The versions in
   [docs/19-stack.md](docs/19-stack.md) are newer than most written material about them.
   Use the live documentation tool (Context7) with the version from the lock file. Memory
@@ -66,15 +56,14 @@ in front, Rust behind. Do not write application code that was not explicitly ask
 
 Load the matching skill before you start. Project skills are in `skills/<area>/<name>/`.
 
-| Skill                | Use when                                                                                 |
-| -------------------- | ---------------------------------------------------------------------------------------- |
-| `moonreel-ui`        | Writing a `className`, a style, a component, a screen or any UI text                     |
-| `frontend-screen`    | Wiring a screen to data: a route, a query, a store, a `src/api` wrapper, its tests       |
-| `tauri-ipc-feature`  | Adding, renaming or removing a command, a host event, a setting or a database migration  |
-| `rust-host-work`     | Other Rust in `crates/` or `src-tauri/`: async work, subprocesses, HTTP, errors, logging |
-| `engine-pack-change` | Touching `engine/`: bridges, shims, packs, the manifest, fixtures                        |
-| `i18n-strings`       | Adding or changing a user-visible string, or adding a language                           |
-| `dependency-change`  | Adding, upgrading or removing a package, crate, CI action, managed tool or pinned skill  |
+| Skill               | Use when                                                                                 |
+| ------------------- | ---------------------------------------------------------------------------------------- |
+| `moonreel-ui`       | Writing a `className`, a style, a component, a screen or any UI text                     |
+| `frontend-screen`   | Wiring a screen to data: a route, a query, a store, a `src/api` wrapper, its tests       |
+| `tauri-ipc-feature` | Adding, renaming or removing a command, a host event, a setting or a database migration  |
+| `rust-host-work`    | Other Rust in `crates/` or `src-tauri/`: async work, subprocesses, HTTP, errors, logging |
+| `i18n-strings`      | Adding or changing a user-visible string, or adding a language                           |
+| `dependency-change` | Adding, upgrading or removing a package, crate, CI action, managed tool or pinned skill  |
 
 Seven more are pinned from outside in `skills-lock.json`: `break-ui`,
 `review-animations`, `deslop-ui`, `vercel-composition-patterns`, `react-router`,
@@ -90,11 +79,6 @@ node scripts/skills.mjs check     # offline: all present, pinned ones unchanged
 Edit a project skill only in `skills/`. `.agents/skills/` and `.claude/skills/` are
 generated. Never edit a pinned skill: the check fails when one changes.
 
-Of all agent files, Git tracks only `AGENTS.md`, `skills/` and `skills-lock.json`. Every
-hidden folder and every tool-specific file (`CLAUDE.md`, `.kiro/`, `.cursor/` and the
-like) is ignored: put shared instructions here, never there. A hidden folder the project
-itself needs is allowed by name in `.gitignore`.
-
 ## Commands
 
 On Linux, install the build packages of
@@ -106,7 +90,6 @@ npm run tauri dev                              # the app, with hot reload
 npm run dev:mock                               # the interface in a browser, no host
 npm run gen:types && npm run gen:commands      # after a change to what crosses IPC
 npm run tauri build -- --debug --no-bundle     # the shipped CSP, with dev tools
-node scripts/e2e-pack.mjs ok                   # try the real app on a made-up engine (docs/15)
 npm run lint && npm run typecheck && npm test
 npm run format:check                           # `npm run format` writes
 npm run i18n:check                             # after a change to src/locales/
@@ -114,7 +97,7 @@ npm run design:lint && npm run design:check && npm run design:contrast   # after
 cargo fmt --all
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo nextest run --workspace --all-features --locked
-cargo nextest run -p moonreel-desktop --locked   # a normal build ignores the test overrides
+cargo nextest run -p moonreel-desktop --locked
 cargo deny check && npm run licenses:check
 npm run skills:check                           # `skills:install` after cloning
 ```
@@ -150,19 +133,15 @@ npm run skills:check                           # `skills:install` after cloning
 - No user-visible literal strings: everything goes through `src/locales/`
   ([docs/14-i18n-and-accessibility.md](docs/14-i18n-and-accessibility.md)).
 - No raw colours, sizes or durations in components: tokens only.
-- Shell files (`engine/bridges/`, `engine/shims/`) are POSIX `sh`, pass ShellCheck, and
-  are tested under dash, bash and BusyBox.
 - No deprecated functions, options or packages where a supported way exists. If none
   exists, a comment gives the reason.
 - Files are written impersonally: they do not name or describe a person.
 - Code, comments, documents and commit messages are in English. Conventional Commits
-  with a scope: `feat(engine): …`, `docs(player): …`.
-- Work on `dev`. `main` is the default branch and takes `dev` as one merge commit each time a
-  version is finished, never single changes, and each has its entry in
-  [CHANGELOG.md](CHANGELOG.md) ([docs/12](docs/12-updates.md#changelog)). Never merge into
-  it, push, tag or publish without an explicit request.
-- Stage files by path, never `git add .` or `-A`. One commit does one thing and leaves the
-  project working. No agent credit lines in commits or pull requests.
+  with a scope: `feat(library): …`, `docs(player): …`.
+- Work on `dev`. Never merge into `main`, push, tag or publish without an explicit
+  request.
+- Stage files by path, never `git add .` or `-A`. One commit does one thing and leaves
+  the project working. No agent credit lines in commits or pull requests.
 
 ### Generated files
 

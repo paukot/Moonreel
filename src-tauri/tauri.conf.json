@@ -47,7 +47,6 @@
   "bundle": {
     "active": true,
     "resources": {
-      "../engine/bundled": "engine/bundled",
       "notices": "notices",
       "../LICENSE": "notices/LICENSE"
     },
@@ -55,19 +54,19 @@
     "publisher": "Moonreel",
     "homepage": "https://github.com/paukot/Moonreel",
     "category": "Video",
-    "shortDescription": "A desktop client for ani-cli",
-    "longDescription": "Search, watch, keep a watchlist and download, without a terminal.",
+    "shortDescription": "A local-first desktop anime library and player wrapper",
+    "longDescription": "Organize your local anime folders with AniList metadata and play them in mpv, VLC, Syncplay or a custom player.",
     "linux": {
       "deb": {
-        "depends": ["curl", "libc6 (>= 2.36)"],
-        "recommends": ["mpv", "yt-dlp", "ffmpeg", "xdg-utils"],
+        "depends": ["libc6 (>= 2.36)", "libmpv2"],
+        "recommends": ["mpv", "xdg-utils"],
         "files": {
           "/usr/share/doc/moonreel/copyright": "../LICENSE"
         }
       },
       "rpm": {
-        "depends": ["curl", "libc.so.6(GLIBC_2.36)(64bit)"],
-        "recommends": ["mpv", "yt-dlp", "ffmpeg", "xdg-utils"],
+        "depends": ["libc.so.6(GLIBC_2.36)(64bit)", "libmpv.so.2()(64bit)"],
+        "recommends": ["mpv", "xdg-utils"],
         "files": {
           "/usr/share/licenses/moonreel/LICENSE": "../LICENSE"
         }

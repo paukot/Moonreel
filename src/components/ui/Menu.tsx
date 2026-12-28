@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Menu as BaseMenu } from '@base-ui/react/menu';
-import { Check } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import { useId, type ReactElement, type ReactNode } from 'react';
-import { menuBox } from './menuBox';
+import { menuBox, menuBoxInstant } from './menuBox';
 import { useMenuOpen, type Subject } from './useMenuOpen';
 
 const item =
@@ -88,5 +88,70 @@ export function MenuRadioItem({ value, children }: { value: string; children: Re
         <Check />
       </BaseMenu.RadioItemIndicator>
     </BaseMenu.RadioItem>
+  );
+}
+
+/** A toggleable checkbox row inside a menu or context menu. */
+export function MenuCheckboxItem({
+  checked,
+  onCheckedChange,
+  icon,
+  disabled,
+  children,
+}: {
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  icon?: ReactNode;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <BaseMenu.CheckboxItem
+      checked={checked}
+      onCheckedChange={onCheckedChange}
+      disabled={disabled}
+      className={`${item} data-checked:text-accent`}
+    >
+      {icon}
+      <span className="min-w-0 flex-1">{children}</span>
+      <BaseMenu.CheckboxItemIndicator>
+        <Check />
+      </BaseMenu.CheckboxItemIndicator>
+    </BaseMenu.CheckboxItem>
+  );
+}
+
+/** A horizontal divider between sections of a menu. */
+export function MenuSeparator() {
+  return <BaseMenu.Separator className="my-1 h-px bg-border" />;
+}
+
+/** A cascading submenu inside a Menu or ContextMenu (opens immediately with zero hover delay or fade). */
+export function MenuSubmenu({
+  label,
+  icon,
+  disabled,
+  children,
+}: {
+  label: string;
+  icon?: ReactNode;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <BaseMenu.SubmenuRoot>
+      <BaseMenu.SubmenuTrigger disabled={disabled} delay={0} closeDelay={0} className={item}>
+        {icon}
+        <span className="min-w-0 flex-1">{label}</span>
+        <ChevronRight className="size-4 text-text-muted" aria-hidden="true" />
+      </BaseMenu.SubmenuTrigger>
+      <BaseMenu.Portal>
+        <BaseMenu.Positioner sideOffset={4} alignOffset={-4}>
+          <BaseMenu.Popup {...menuBoxInstant} className={`${menuBoxInstant.className} max-h-96 overflow-y-auto`}>
+            {children}
+          </BaseMenu.Popup>
+        </BaseMenu.Positioner>
+      </BaseMenu.Portal>
+    </BaseMenu.SubmenuRoot>
   );
 }

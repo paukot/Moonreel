@@ -20,8 +20,8 @@ afterEach(() => {
 
 /** What is on each page once its settings are there. */
 const DRAWN = {
-  general: () => screen.findByRole('switch', { name: 'Exact match' }),
-  playback: () => screen.findByRole('switch', { name: 'Show subtitles' }),
+  general: () => screen.findByRole('switch', { name: 'Remember searches' }),
+  playback: () => screen.findByRole('switch', { name: 'Show subtitles by default' }),
   players: () => screen.findByText('/usr/bin/mpv'),
   library: () => screen.findByRole('switch', { name: 'Add shows to Watching' }),
   privacy: () => screen.findByRole('table'),
@@ -76,13 +76,13 @@ it('writes a change at once, and theme and text size show at once', async () => 
   await waitFor(() => expect(document.documentElement.dataset.theme).toBe('light'));
   await pick(user, 'Text size', '150%');
   await waitFor(() => expect(document.documentElement.style.fontSize).toBe('150%'));
-  await user.click(screen.getByRole('switch', { name: 'Exact match' }));
+  await user.click(screen.getByRole('switch', { name: 'Remember searches' }));
 
-  await waitFor(() => expect(checked('Exact match')).toBe('true'));
+  await waitFor(() => expect(checked('Remember searches')).toBe('false'));
   expect(written).toEqual([
     ['ui.theme', 'light'],
     ['ui.text_scale', 150],
-    ['search.exact', true],
+    ['search.remember', false],
   ]);
 });
 
@@ -112,12 +112,12 @@ it('follows the system while the theme is its own', async () => {
 it('keeps the stored value and says why when a value is refused', async () => {
   const { user } = await open('general', {}, { settings_set: refuse });
 
-  await user.click(screen.getByRole('switch', { name: 'Exact match' }));
+  await user.click(screen.getByRole('switch', { name: 'Remember searches' }));
 
   const alert = await screen.findByRole('alert');
   expect(alert.textContent).toBe('That value is not allowed.');
-  expect(checked('Exact match')).toBe('false');
-  const described = screen.getByRole('switch', { name: 'Exact match' }).getAttribute('aria-describedby');
+  expect(checked('Remember searches')).toBe('true');
+  const described = screen.getByRole('switch', { name: 'Remember searches' }).getAttribute('aria-describedby');
   expect(described).toContain(alert.id);
 });
 
@@ -136,20 +136,17 @@ it('writes one change after the other, also from another page', async () => {
       },
     },
   );
-  const exact = screen.getByRole('switch', { name: 'Exact match' });
-  await user.click(exact);
+  const remember = screen.getByRole('switch', { name: 'Remember searches' });
+  await user.click(remember);
   // The control shows what was asked for while it is written.
-  await waitFor(() => expect(exact.getAttribute('aria-checked')).toBe('true'));
-  await user.click(screen.getByRole('switch', { name: 'Remember searches' }));
+  await waitFor(() => expect(remember.getAttribute('aria-checked')).toBe('false'));
   await user.click(screen.getByRole('link', { name: 'Library' }));
   await DRAWN.library();
-  await user.click(screen.getByRole('switch', { name: 'Write to the history of ani-cli' }));
-  expect(asked).toEqual([true]);
+  await user.click(screen.getByRole('switch', { name: 'Add shows to Watching' }));
+  expect(asked).toEqual([false]);
 
   await act(async () => answer());
-  await waitFor(() => expect(asked).toEqual([true, false]));
-  await act(async () => answer());
-  await waitFor(() => expect(asked).toEqual([true, false, true]));
+  await waitFor(() => expect(asked).toEqual([false, false]));
 });
 
 const full = () => Promise.reject({ code: 'storage.io', retryable: false });
@@ -484,7 +481,7 @@ it('offers only the players that can be used, and names the one that stands in',
   const { user } = await open('playback', { 'playback.default_backend': 'syncplay' });
   await screen.findByText('Syncplay is not available. mpv is used instead.');
 
-  await user.click(screen.getByRole('combobox', { name: 'Player' }));
+  await user.click(screen.getByRole('combobox', { name: 'Default player' }));
 
   await screen.findAllByRole('option');
   const option = (name: string) => screen.getByRole('option', { name }).getAttribute('aria-disabled');
@@ -556,7 +553,6 @@ it('names exactly the hosts the host allows, and no other', async () => {
 it.each([
   ['home', '/', 'Home'],
   ['watchlist', '/watchlist', 'Watchlist'],
-  ['downloads', '/downloads/queue', 'Downloads'],
 ] as const)('starts on %s', async (screenName, path, name) => {
   installMocks({ settings_get_all: () => ({ ...settingsFixture, 'ui.start_screen': screenName }) });
   const router = openApp('/');
@@ -580,6 +576,6 @@ it('names the page it opens to the focus, and leaves the screen’s heading to t
 
   await act(() => router.navigate('/history'));
   await act(() => router.navigate('/settings'));
-  await DRAWN.general();
+  await DRAWN.library();
   expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Settings' }));
 });

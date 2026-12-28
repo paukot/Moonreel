@@ -25,15 +25,20 @@ e2e = ["moonreel-common/test-support"]
 [dependencies]
 moonreel-catalog = { path = "../crates/catalog" }
 moonreel-common = { path = "../crates/common" }
-moonreel-downloads = { path = "../crates/downloads" }
-moonreel-engine = { path = "../crates/engine" }
+moonreel-library = { path = "../crates/library" }
 moonreel-player = { path = "../crates/player" }
 moonreel-storage = { path = "../crates/storage" }
 moonreel-tools = { path = "../crates/tools" }
+moonreel-trackers = { path = "../crates/trackers" }
 moonreel-updates = { path = "../crates/updates" }
 async-trait.workspace = true
+gdk.workspace = true
+gilrs.workspace = true
 gio.workspace = true
+glib.workspace = true
+gtk.workspace = true
 jiff.workspace = true
+libc.workspace = true
 open.workspace = true
 serde.workspace = true
 serde_json.workspace = true

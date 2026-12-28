@@ -14,7 +14,6 @@ unpack_beside "$package"
 dpkg-deb -x "$package" "$root"
 
 check_program
-check_pack
 check_notices
 check_desktop_entry
 check_glibc
@@ -25,10 +24,10 @@ has_file usr/share/doc/moonreel/copyright
 names() { # <field>: one name per line
   dpkg-deb -f "$package" "$1" | tr ',' '\n' | sed 's/^ *//; s/ *$//'
 }
-for name in curl 'libc6 (>= 2.36)' libwebkit2gtk-4.1-0 libgtk-3-0; do
+for name in 'libc6 (>= 2.36)' libwebkit2gtk-4.1-0 libgtk-3-0 libmpv2; do
   grep -qxF "$name" < <(names Depends) || fail "Depends lacks $name"
 done
-for name in mpv yt-dlp ffmpeg xdg-utils; do
+for name in mpv xdg-utils; do
   grep -qxF "$name" < <(names Recommends) || fail "Recommends lacks $name"
 done
 

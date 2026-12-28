@@ -20,10 +20,10 @@ fn file(number: &str) -> LocalFile {
     }
 }
 
-/// Without a connection, and with these episodes downloaded in this version.
+/// With these local episodes present in this version.
 fn offline(mode: Mode, downloaded: &[&str]) -> Stage {
     let stage = Stage::new();
-    stage.engine().is_offline = true;
+    stage.store.files.lock().unwrap().clear();
     for number in downloaded {
         let key = format!("{number} {mode:?}");
         let mut files = stage.store.files.lock().unwrap();
@@ -69,7 +69,6 @@ async fn a_downloaded_episode_plays_without_the_engine() {
         written,
         ["7 ep 1 at 45", "7 ep 1 sat 5 s in mpv from a file"]
     );
-    assert_eq!(stage.engine().resolves.len(), 0);
 }
 
 #[tokio::test(start_paused = true)]
@@ -87,38 +86,7 @@ async fn the_next_downloaded_episode_follows_without_a_connection() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_end_of_a_downloaded_episode_does_not_wait_for_the_list() {
-    let stage = offline(Mode::Sub, &["1", "2"]);
-    stage.engine().is_offline = false;
-    stage.engine().list_hangs.send_replace(true);
-    stage.play(request("1")).await;
-    assert_eq!(stage.engine().lists, 1);
-    stage.ends().await;
-    assert_eq!(stage.now().next_offer.unwrap().episode, episode("2"));
-}
-
-#[tokio::test(start_paused = true)]
-async fn the_list_of_the_engine_takes_the_place_of_the_known_one() {
-    let stage = offline(Mode::Sub, &["1"]);
-    stage.engine().is_offline = false;
-    stage.play(request("1")).await;
-    assert!(stage.now().has_next);
-    // Not downloaded, so it is streamed.
-    stage.command(PlayerCommand::Next).await;
-    stage.loaded().await;
-    assert_eq!(stage.engine().resolves, ["7 2 Sub"]);
-    assert!(!stage.now().is_local_file);
-    assert_eq!(stage.now().quality, "1080p");
-    // And back again.
-    stage.command(PlayerCommand::Previous).await;
-    stage.loaded().await;
-    assert!(stage.now().is_local_file);
-    assert_eq!(loaded(&stage).last(), Some(&file("1").path));
-    assert_eq!(stage.engine().lists, 1);
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_file_that_is_gone_is_said_once_and_then_streamed() {
+async fn a_file_that_is_gone_reports_file_missing() {
     let mut stage = Stage::new();
     let gone = ("1 Sub".to_owned(), None);
     stage.store.files.lock().unwrap().extend([gone]);
@@ -126,10 +94,6 @@ async fn a_file_that_is_gone_is_said_once_and_then_streamed() {
     stage.settle().await;
     assert_eq!(stage.error().as_deref(), Some("player.file_missing"));
     assert_eq!(stage.library_changes(), 1);
-    assert_eq!(stage.engine().resolves.len(), 0);
-
-    stage.play(request("1")).await;
-    assert_eq!(stage.engine().resolves, ["7 1 Sub"]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -206,20 +170,13 @@ async fn a_start_behind_the_end_of_the_file_is_the_beginning() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn another_quality_is_for_the_next_stream() {
+async fn setting_quality_does_not_reload_a_local_file() {
     let stage = offline(Mode::Sub, &["1"]);
-    stage.engine().is_offline = false;
     stage.play(request("1")).await;
-    // Long enough for the links of a stream to be too old.
-    stage.pass(700.0).await;
     let quality = QualityPref::Height(720);
     stage.command(PlayerCommand::SetQuality(quality)).await;
     assert_eq!(stage.port().loads.len(), 1);
-    assert_eq!(stage.engine().resolves.len(), 0);
     assert_eq!(stage.now().quality_wanted, quality);
-    stage.command(PlayerCommand::Next).await;
-    stage.loaded().await;
-    assert_eq!(stage.now().quality, "720p");
 }
 
 #[tokio::test(start_paused = true)]
@@ -233,7 +190,7 @@ async fn the_other_version_is_never_taken_unasked() {
     };
     stage.player.play(dub("1"));
     stage.settle().await;
-    assert_eq!(stage.error().as_deref(), Some("engine.network"));
+    assert_eq!(stage.error().as_deref(), Some("player.file_missing"));
 
     // And in a range whose first episode is there in the dub.
     let first = ("1 Dub".to_owned(), Some(file("1 dub")));
@@ -241,7 +198,7 @@ async fn the_other_version_is_never_taken_unasked() {
     stage.play(dub("1")).await;
     stage.ends().await;
     stage.pass(10.0).await;
-    assert_eq!(stage.error().as_deref(), Some("engine.network"));
+    assert_eq!(stage.error().as_deref(), Some("player.file_missing"));
     assert_eq!(stage.now().mode, Mode::Dub);
     assert!(stage.now().range.is_some());
     assert_eq!(loaded(&stage), [file("1 dub").path]);

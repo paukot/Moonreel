@@ -2,15 +2,18 @@
 import type { AnilistId } from "./AnilistId";
 import type { Backend } from "./Backend";
 import type { Capabilities } from "./Capabilities";
+import type { ChapterInfo } from "./ChapterInfo";
 import type { CommandError } from "./CommandError";
 import type { EpisodeNumber } from "./EpisodeNumber";
 import type { EpisodeRange } from "./EpisodeRange";
+import type { MediaStats } from "./MediaStats";
 import type { Mode } from "./Mode";
 import type { NextOffer } from "./NextOffer";
 import type { PlayerState } from "./PlayerState";
 import type { QualityPref } from "./QualityPref";
 import type { SkipSegment } from "./SkipSegment";
 import type { StartAt } from "./StartAt";
+import type { TrackInfo } from "./TrackInfo";
 
 /**
  * The session as the page sees it. The last one stays, as `Idle` or `Error`, until another
@@ -57,4 +60,12 @@ skip_offer: SkipSegment | null, has_next: boolean, has_previous: boolean, range:
 /**
  * Why the session ended. With another state than `Error`: what does not work any more.
  */
-error: CommandError | null, };
+error: CommandError | null, 
+/**
+ * Tracks reported by the embedded player (audio, subtitle, video).
+ */
+tracks: Array<TrackInfo>, 
+/**
+ * Chapters embedded in the media file.
+ */
+chapters: Array<ChapterInfo>, audio_delay: number, subtitle_delay: number, subtitle_scale: number, loop_file: boolean, deinterlace: boolean, hwdec_active: boolean, aspect_ratio: string, video_zoom: number, video_rotate: number, stats: MediaStats | null, };

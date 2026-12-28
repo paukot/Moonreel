@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use moonreel_common::paths::AppPaths;
 use moonreel_storage::settings::{SettingsDefaults, Theme};
 use moonreel_storage::{restore_backup, start_fresh};
 use serde_json::json;
@@ -10,8 +11,73 @@ use tempfile::TempDir;
 
 use crate::commands::app::bootstrap;
 use crate::logging::Logging;
+use crate::overrides::Overrides;
 use crate::reset::replace_damaged;
-use crate::state::{AppState, End};
+use crate::state::{AppState, End, Places};
+
+pub struct Host {
+    root: TempDir,
+}
+
+impl Host {
+    pub fn new() -> Self {
+        Self {
+            root: TempDir::new().unwrap(),
+        }
+    }
+
+    pub fn path(&self, name: &str) -> PathBuf {
+        self.root.path().join(name)
+    }
+
+    pub fn start_with_services(&self) -> AppState {
+        self.start(&Overrides::default())
+    }
+
+    #[cfg(feature = "e2e")]
+    pub fn overrides(&self, _bundled: Option<PathBuf>) -> Overrides {
+        Overrides {
+            data: Some(self.path("data")),
+            ..Overrides::default()
+        }
+    }
+
+    pub fn start(&self, overrides: &Overrides) -> AppState {
+        let paths = AppPaths::new(
+            self.path("data"),
+            self.path("cache"),
+            self.path("logs"),
+            self.path("videos"),
+        )
+        .for_testing();
+        paths.create().unwrap();
+        let defaults = SettingsDefaults {
+            downloads_folder: paths.default_downloads().to_string_lossy().into_owned(),
+            pre_release: true,
+        };
+        let logging = Logging::start(paths.logs(), None);
+        let mut state = block_on(AppState::open(
+            &paths.database(),
+            defaults,
+            "1.2.3".into(),
+            logging,
+        ));
+        state.start_catalog(paths.images(), overrides);
+        if let Ok(catalog) = state.catalog() {
+            catalog.set_http(None);
+        }
+        state.start_updater(overrides);
+        state.start_history(self.path("ani-hsts"));
+        let places = Places {
+            home: self.path("home"),
+            runtime: None,
+            paths,
+            search_path: Some(self.path("bin").into_os_string()),
+        };
+        block_on(state.start_services(places));
+        state
+    }
+}
 
 fn open(folder: &Path) -> AppState {
     let defaults = SettingsDefaults {

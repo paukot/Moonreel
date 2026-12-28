@@ -28,6 +28,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+    outputs:
+      signed: ${{ steps.pubkey.outputs.signed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,6 +41,13 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: node scripts/release.mjs check "$GITHUB_REF_NAME"
+      - id: pubkey
+        run: |
+          if node -e 'const c = require("./src-tauri/tauri.conf.json"); process.exit(c.plugins?.updater?.pubkey ? 0 : 1)'; then
+            echo "signed=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >>"$GITHUB_OUTPUT"
+          fi
 
   build:
     needs: check
@@ -62,7 +71,8 @@ jobs:
           compression-level: 0
 
   sign:
-    needs: build
+    needs: [check, build]
+    if: needs.check.outputs.signed == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # Waits for the maintainer, and only a tag gets its secrets.
@@ -100,6 +110,7 @@ jobs:
 
   draft:
     needs: [build, sign]
+    if: always() && needs.build.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -158,9 +169,12 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - run: gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir "$RUNNER_TEMP"
+      - run: |
+          if gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir "$RUNNER_TEMP"; then
+            node scripts/release.mjs channel "$RUNNER_TEMP/latest.json"
+          else
+            echo "No latest.json attached (unsigned release); skipping beta channel update."
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
-      - run: node scripts/release.mjs channel "$RUNNER_TEMP/latest.json"
-        env:
           GITHUB_TOKEN: ${{ github.token }}

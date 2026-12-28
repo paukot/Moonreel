@@ -1,35 +1,62 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Settings → Players: detected backends with re-scan, in-window libmpv config,
+// external mpv, keybindings, VLC, Syncplay, and custom player (docs/09-settings.md).
+import { Check, CircleAlert, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useBackends } from '../../app/queries';
-import { useFocusAfter } from '../../components/useHeldFocus';
-import { useHeldError } from '../../components/useHeldError';
 import { LoadError } from '../../components/LoadError';
 import { SettingGroup } from '../../components/SettingGroup';
+import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
 import { Skeleton } from '../../components/ui/Skeleton';
+import { useFocusAfter } from '../../components/useHeldFocus';
+import { useHeldError } from '../../components/useHeldError';
 import { playerName } from '../../features/player/names';
 import { ArgumentsRow } from './ArgumentsRow';
 import { PathRow } from './PathRow';
 import { SwitchRow, TextRow } from './rows';
 import { usePageSettings } from './useSetting';
 
-/** What could play here, with where it is. */
+/** What could play here, with status pills and a Re-scan action. */
 function Found() {
   const { t } = useTranslation('settings');
   const backends = useBackends();
   const custom = usePageSettings()['players.custom_name'];
   const error = useHeldError(backends);
-  // The box with Retry goes once the players are there, and the page's title has the focus then.
   const holding = useFocusAfter(() => document.getElementById('settings-page'));
+
   if (backends.data) {
     return (
-      <SettingGroup title={t('players.found')}>
+      <SettingGroup
+        title={t('players.found')}
+        action={
+          <Button
+            variant="ghost"
+            icon={<RefreshCw />}
+            loading={backends.isFetching}
+            onClick={() => void backends.refetch()}
+          >
+            {t('players.rescan')}
+          </Button>
+        }
+      >
         {backends.data.map((one) => (
-          <li key={one.backend} className="flex flex-wrap gap-x-4 px-4 py-2 wrap-anywhere">
-            <span className="min-w-32 text-label">{playerName(one.backend, custom)}</span>
-            <span className="min-w-0 grow basis-48 text-text-secondary">{one.path ?? t('players.missing')}</span>
+          <li key={one.backend} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 wrap-anywhere">
+            <span className="min-w-32 text-body font-medium text-text">{playerName(one.backend, custom)}</span>
+            <span className="min-w-0 grow basis-48 text-caption text-text-secondary">
+              {one.path ?? t('players.missing')}
+            </span>
             {one.version && (
-              <span className="text-numeric text-text-secondary">{t('players.version', { version: one.version })}</span>
+              <span className="text-numeric text-caption text-text-secondary">
+                {t('players.version', { version: one.version })}
+              </span>
             )}
+            <Badge
+              icon={one.available ? <Check /> : <CircleAlert />}
+              className={one.available ? 'text-accent' : 'text-text-muted'}
+            >
+              {t(one.available ? 'players.ready' : 'players.missing')}
+            </Badge>
           </li>
         ))}
       </SettingGroup>
@@ -43,8 +70,7 @@ function Found() {
       {error ? (
         <LoadError error={error} busy={backends.isFetching} onAction={() => void backends.refetch()} />
       ) : (
-        // As tall as the four that are listed, so that the settings below stay where they are.
-        <Skeleton className="h-36 w-full rounded-lg" />
+        <Skeleton className="h-40 w-full rounded-xl" />
       )}
     </section>
   );
@@ -52,9 +78,26 @@ function Found() {
 
 export function PlayersPage() {
   const { t } = useTranslation(['settings', 'common']);
+  const disabledReason = usePageSettings()['playback.embedded_disabled_reason'];
+
   return (
     <>
       <Found />
+
+      <SettingGroup title={t('players.embedded.title')} note={t('players.later')}>
+        {disabledReason && (
+          <li className="flex items-start gap-2.5 bg-danger/10 px-5 py-3.5 text-caption text-danger">
+            <CircleAlert className="mt-0.5 size-4 shrink-0" />
+            <span>{t('players.embedded.disabled', { reason: disabledReason })}</span>
+          </li>
+        )}
+        <SwitchRow
+          setting="playback.embedded_load_mpv_conf"
+          label={t('players.embedded.load_conf.label')}
+          help={t('players.embedded.load_conf.help')}
+        />
+      </SettingGroup>
+
       <SettingGroup title={t('common:backend.mpv')} note={t('players.later')}>
         <PathRow setting="players.mpv_path" backend="mpv" label={t('players.mpv')} />
         <SwitchRow setting="players.mpv_flatpak" label={t('players.flatpak.label')} help={t('players.flatpak.also')} />
@@ -69,6 +112,7 @@ export function PlayersPage() {
           written={(fields) => fields.filter((field) => field !== '')}
         />
       </SettingGroup>
+
       <SettingGroup title={t('players.keys.title')} note={t('players.keys.help')}>
         <TextRow
           setting="players.mpv_key_skip"
@@ -86,10 +130,12 @@ export function PlayersPage() {
           refusal={t('players.keys.refused')}
         />
       </SettingGroup>
+
       <SettingGroup title={t('players.other')} note={t('players.later')}>
         <PathRow setting="players.vlc_path" backend="vlc" label={t('players.vlc')} />
         <PathRow setting="players.syncplay_path" backend="syncplay" label={t('players.syncplay')} />
       </SettingGroup>
+
       <SettingGroup title={t('players.own')}>
         <TextRow setting="players.custom_name" label={t('players.name.label')} help={t('players.name.help')} />
         <ArgumentsRow
@@ -99,11 +145,9 @@ export function PlayersPage() {
           refusal={t('players.command.refused')}
           add={t('players.command.add')}
           field={(index) => (index ? t('players.command.field', { number: index }) : t('players.command.program'))}
-          // Each button names the field beside it.
           remove={(index) =>
             index ? t('players.command.remove', { number: index }) : t('players.command.remove_program')
           }
-          // An argument left empty at the end is none. One before it may be meant.
           written={(fields) => fields.slice(0, fields.findLastIndex((field) => field !== '') + 1)}
         />
       </SettingGroup>

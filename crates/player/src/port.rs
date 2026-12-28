@@ -10,7 +10,9 @@ use tokio::sync::mpsc;
 
 use crate::progress::LocalFile;
 use crate::segments::SkipSegment;
-use crate::types::{BackendInfo, Capabilities, NextOffer};
+use crate::types::{
+    BackendInfo, Capabilities, ChapterInfo, MediaStats, NextOffer, TrackInfo, VideoRect,
+};
 
 /// Why a back end did not start or did not do what it was asked. English, for the log.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -145,6 +147,22 @@ pub enum PortCommand {
     Chapters(Vec<SkipSegment>),
     /// Stops the file. Another one follows, so the player stays.
     Unload,
+    /// Embedded back end only: toggles the 320x180 corner mini-player geometry.
+    SetMiniPlayer(bool),
+    /// Embedded back end only: positions the video surface inside a bounded DOM rect, or full-window if None.
+    SetVideoRect(Option<VideoRect>),
+    SetAudioTrack(Option<i64>),
+    SetSubtitleTrack(Option<i64>),
+    FrameStep,
+    FrameBackStep,
+    SetLoopFile(bool),
+    AbLoop,
+    SetAspectRatio(String),
+    SetVideoZoom(f64),
+    SetVideoRotate(i64),
+    SetDeinterlace(bool),
+    SetHardwareDecoding(bool),
+    Screenshot,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -165,6 +183,19 @@ pub enum PortEvent {
     Muted(bool),
     Speed(f64),
     SubtitlesVisible(bool),
+    TracksChanged(Vec<TrackInfo>),
+    ChaptersChanged(Vec<ChapterInfo>),
+    StatsUpdated(MediaStats),
+    AudioDelay(f64),
+    SubtitleDelay(f64),
+    SubtitleScale(f64),
+    LoopFile(bool),
+    Deinterlace(bool),
+    AspectRatio(String),
+    VideoZoom(f64),
+    VideoRotate(i64),
+    HwdecActive(bool),
+    ScreenshotSaved(String),
     /// A jump has begun, whoever asked for it.
     Seeking,
     /// A jump has ended, here.

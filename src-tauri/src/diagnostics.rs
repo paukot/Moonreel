@@ -11,30 +11,21 @@ use std::io::{Cursor, Write};
 use std::path::PathBuf;
 
 use moonreel_common::error::CommandError;
-use moonreel_common::ids::Mode;
 use moonreel_common::install_kind::InstallKind;
-use moonreel_common::pack::{PackOrigin, Verdict};
 use moonreel_common::redact::Redactor;
 use moonreel_common::scrub::Scrub;
-use moonreel_downloads::as_a_file_name;
-use moonreel_engine::{EngineMode, LimitedBy, ModeScope};
 use moonreel_player::{BackendInfo, Unavailable};
 use moonreel_storage::settings::{Backend, Settings, SettingsDefaults};
-use moonreel_storage::{DownloadRow, HealthRow};
 use moonreel_tools::setup::{SetupTool, ToolOrigin, ToolPlace, ToolStatus};
-use moonreel_updates::{EnginePack, PackState};
 use serde::Serialize;
 use serde_json::json;
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
-use crate::engine::health_banner;
-use crate::events::BannerLevel;
 use crate::folders::Folders;
 use crate::logging;
 use crate::state::AppState;
 
-const HEALTH_ROWS: u32 = 100;
 const PROXY_VARIABLES: [&str; 6] = [
     "all_proxy",
     "ALL_PROXY",
@@ -43,57 +34,6 @@ const PROXY_VARIABLES: [&str; 6] = [
     "https_proxy",
     "HTTPS_PROXY",
 ];
-
-#[derive(Serialize)]
-struct EngineFile {
-    pack: Option<String>,
-    ani_cli_version: Option<String>,
-    origin: Option<PackOrigin>,
-    mode: Option<EngineMode>,
-    limited_by: Option<LimitedBy>,
-    mode_scope: ModeScope,
-    problem: Option<String>,
-    shell: Option<String>,
-    curl: Option<String>,
-    banner: Option<Banner>,
-    list_date: Option<i64>,
-    checked_at: Option<i64>,
-    check_error: Option<String>,
-    packs: Vec<Pack>,
-    health: Vec<Health>,
-}
-
-#[derive(Serialize)]
-struct Banner {
-    level: BannerLevel,
-    code: String,
-}
-
-#[derive(Serialize)]
-struct Pack {
-    id: String,
-    ani_cli_version: String,
-    origin: PackOrigin,
-    state: PackState,
-    released_at: Option<i64>,
-    installed: bool,
-    active: bool,
-    pinned: bool,
-    test: Option<Verdict>,
-    tested_at: Option<i64>,
-    activated_at: Option<i64>,
-}
-
-/// Without the key of the show, which is a hash that a guessed search or ID would match.
-#[derive(Serialize)]
-struct Health {
-    at: i64,
-    op: String,
-    pack: String,
-    mode: String,
-    outcome: String,
-    duration_ms: i64,
-}
 
 #[derive(Serialize)]
 struct Tool {
@@ -114,33 +54,6 @@ struct Player {
     version: Option<String>,
     control: bool,
     path: Option<String>,
-}
-
-#[derive(Serialize)]
-struct DownloadsFile {
-    paused: bool,
-    parallel: u8,
-    finished_files: usize,
-    jobs: Vec<Job>,
-}
-
-/// Without the show, the episode and every folder.
-#[derive(Serialize)]
-struct Job {
-    id: i64,
-    state: String,
-    tool: Option<String>,
-    mode: Mode,
-    quality: String,
-    quality_actual: Option<String>,
-    subtitles: String,
-    received_bytes: u64,
-    total_bytes: Option<u64>,
-    attempts: u32,
-    error_code: Option<String>,
-    downloaded: bool,
-    conflict: bool,
-    created_at: i64,
 }
 
 /// The bundle as a zip archive. It also works when the database could not be opened.
@@ -168,10 +81,6 @@ pub async fn bundle(
                 .text(&summary(state, &settings, names_known, variable).await)
                 .into_bytes(),
         ),
-        (
-            "engine.json".into(),
-            json_file(engine(state, &scrub).await)?,
-        ),
         ("tools.json".into(), json_file(tools(state, &scrub).await)?),
         (
             "players.json".into(),
@@ -182,10 +91,6 @@ pub async fn bundle(
             json_file(Ok(
                 settings.for_diagnostics(&defaults, folders.home.as_deref())
             ))?,
-        ),
-        (
-            "downloads.json".into(),
-            json_file(downloads(state, &scrub).await)?,
         ),
         // No tracker can be connected yet.
         ("trackers.json".into(), json_file(Ok(json!([])))?),
@@ -240,7 +145,6 @@ async fn scrub(
     if remove_titles {
         for (id, title) in &words.titles {
             scrub.title(title, *id);
-            scrub.title(&as_a_file_name(title), *id);
         }
     }
     (scrub, true)
@@ -328,64 +232,6 @@ fn system_name() -> Option<String> {
     pretty.or_else(|| Some(std::env::consts::OS.to_owned()))
 }
 
-async fn engine(state: &AppState, scrub: &Scrub) -> Result<EngineFile, CommandError> {
-    let status = state.engine_status();
-    let database = state.database()?;
-    let listed = state.updates()?.packs().await?;
-    let health = database.health(HEALTH_ROWS).await?;
-    let banner = state
-        .engine()
-        .ok()
-        .and_then(|engine| health_banner(*engine.banner().borrow()));
-    Ok(EngineFile {
-        pack: status.pack,
-        ani_cli_version: status.ani_cli_version,
-        origin: status.origin,
-        mode: status.mode,
-        limited_by: status.limited_by,
-        mode_scope: status.mode_scope,
-        problem: status.problem.map(|error| error.code),
-        shell: status.shell.map(|path| scrub.text(&path.to_string_lossy())),
-        curl: status.curl.map(|path| scrub.text(&path.to_string_lossy())),
-        banner: banner.map(|banner| Banner {
-            level: banner.level,
-            code: banner.code,
-        }),
-        list_date: listed.list_date,
-        checked_at: listed.checked_at,
-        check_error: listed.check_error.map(|error| error.code),
-        packs: listed.packs.into_iter().map(pack).collect(),
-        health: health.into_iter().map(row).collect(),
-    })
-}
-
-fn pack(pack: EnginePack) -> Pack {
-    Pack {
-        id: pack.id,
-        ani_cli_version: pack.ani_cli_version,
-        origin: pack.origin,
-        state: pack.state,
-        released_at: pack.released_at,
-        installed: pack.installed,
-        active: pack.active,
-        pinned: pack.pinned,
-        test: pack.test,
-        tested_at: pack.tested_at,
-        activated_at: pack.activated_at,
-    }
-}
-
-fn row(row: HealthRow) -> Health {
-    Health {
-        at: row.at,
-        op: row.op,
-        pack: row.pack_id,
-        mode: row.mode,
-        outcome: row.outcome,
-        duration_ms: row.duration_ms,
-    }
-}
-
 async fn tools(state: &AppState, scrub: &Scrub) -> Result<Vec<Tool>, CommandError> {
     let status = state.setup()?.status(false).await;
     let tool = |tool: ToolStatus| Tool {
@@ -411,35 +257,6 @@ async fn players(state: &AppState, scrub: &Scrub) -> Result<Vec<Player>, Command
     };
     let backends = state.player()?.backends().await;
     Ok(backends.into_iter().map(player).collect())
-}
-
-async fn downloads(state: &AppState, scrub: &Scrub) -> Result<DownloadsFile, CommandError> {
-    let database = state.database()?;
-    let paused = state.settings_store()?.internal().queue_paused;
-    let jobs = database.downloads().await?;
-    let files = database.download_files(None).await?;
-    let job = |job: DownloadRow| Job {
-        id: job.id,
-        state: name_of(&job.state),
-        tool: job.tool.map(|tool| name_of(&tool)),
-        mode: job.mode,
-        quality: name_of(&job.quality),
-        quality_actual: job.quality_actual.map(|quality| scrub.text(&quality)),
-        subtitles: name_of(&job.subtitles),
-        received_bytes: job.received_bytes,
-        total_bytes: job.total_bytes,
-        attempts: job.attempts,
-        error_code: job.error_code,
-        downloaded: job.downloaded,
-        conflict: job.conflict.is_some(),
-        created_at: job.created_at,
-    };
-    Ok(DownloadsFile {
-        paused,
-        parallel: state.settings().downloads_parallel,
-        finished_files: files.len(),
-        jobs: jobs.into_iter().map(job).collect(),
-    })
 }
 
 /// What could not be read is named by its code, so that a damaged installation still gives a

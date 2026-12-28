@@ -7,7 +7,6 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
 import { installMocks, type Answers } from '../../api/mocks';
-import { downloadsMock } from '../../api/mocks/downloads';
 import { backendsFixture, playingFixture } from '../../api/mocks/player';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
@@ -122,7 +121,6 @@ it('closes the menu and brings the episodes into view on each press of Episodes'
     delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
   });
   const { user } = await open();
-  await screen.findByRole('button', { name: 'Continue Ep 2' });
   await tell();
 
   for (const times of [1, 2]) {
@@ -201,39 +199,6 @@ it('counts down to the next episode', async () => {
   expect(sent()).toEqual(['next', 'cancel_auto_next']);
 });
 
-it.each(['beginning', 'resume', { seconds: 1320 }] as const)('tries again with the start %j', async (start) => {
-  const { user, play } = await open();
-  await user.click(await screen.findByRole('button', { name: 'Continue Ep 2' }));
-  await failure('player.stream_failed', { start });
-
-  await user.click(press('Retry'));
-
-  await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
-  expect(play.mock.calls[1][0].request).toMatchObject({ episode: '2', start });
-});
-
-it('moves to the show’s AniList address once a play has named it', async () => {
-  const { user, router } = await open({}, '/show/local/7');
-  await user.click(await screen.findByRole('button', { name: 'Play Ep 1' }));
-
-  await tell({ anilist_id: 1, episode: '1' });
-
-  await waitFor(() => expect(router.state.location.pathname).toBe('/show/1'));
-});
-
-it('offers the other version where one is missing', async () => {
-  // Nothing of the show is on this computer.
-  const { user, play } = await open(downloadsMock([], { files: [] }));
-  await user.click(await screen.findByRole('button', { name: 'Continue Ep 2' }));
-  await failure('engine.no_sources', { mode: 'dub', start: 'beginning' }, { mode: 'dub' });
-
-  expect(within(bar()).queryByRole('button', { name: 'Retry' })).toBeNull();
-  await user.click(press('Play sub'));
-
-  await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
-  expect(play.mock.calls[1][0].request).toMatchObject({ mode: 'sub', start: 'beginning' });
-});
-
 it('leads back to search when the results have moved', async () => {
   const { user, router, sent } = await open();
   await failure('engine.result_shifted');
@@ -266,21 +231,6 @@ it('can be dismissed after an error', async () => {
 
   expect(sent()).toEqual(['stop']);
 });
-
-it.each(['engine.invalid_episode', 'engine.episode_not_released'])(
-  'asks for the episodes again after %s',
-  async (code) => {
-    const episodes = vi.fn<(args: Record<string, unknown>) => string[]>(() => ['1', '2']);
-    const { user } = await open({ engine_episodes: episodes });
-    await user.click(await screen.findByRole('button', { name: 'Continue Ep 2' }));
-
-    await failure(code);
-
-    await waitFor(() => expect(episodes.mock.calls.at(-1)?.[0]).toMatchObject({ refresh: true }));
-    // Nobody has asked for it, so no new engine is tested behind it.
-    expect(episodes.mock.calls.at(-1)?.[0]).not.toHaveProperty('byUser');
-  },
-);
 
 it('says once per episode that it plays another quality than the session wants', async () => {
   // The setting says best: the user has picked another for this session.
@@ -429,7 +379,7 @@ it('leaves the focus where the user has taken it', async () => {
   press('Next episode').focus();
   // Nothing in this state takes the focus, so the bar still waits to give it back.
   await tell({ state: 'error', error: { code: 'player.stream_failed', retryable: true } });
-  const elsewhere = screen.getByRole('link', { name: 'Browse' });
+  const elsewhere = screen.getByRole('link', { name: 'Discover' });
   elsewhere.focus();
   elsewhere.blur();
 
@@ -536,37 +486,11 @@ it('offers another player where one failed', async () => {
   expect(play.mock.calls[0][0].request).toMatchObject({ episode: '2', backend: 'vlc' });
 });
 
-it('offers the downloaded other version, and plays it only when told to', async () => {
-  const { user, play } = await open();
-  await user.click(await screen.findByRole('button', { name: 'Continue Ep 2' }));
-  await failure('engine.network', { mode: 'dub', episode: '2', start: 'beginning' });
-
-  // The source is at fault, not the version, and yet the sub of this episode is here.
-  await waitFor(() => expect(press('Play downloaded sub')).toBeTruthy());
-  expect(press('Retry')).toBeTruthy();
-  expect(play).toHaveBeenCalledTimes(1);
-  await user.click(press('Play downloaded sub'));
-
-  await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
-  expect(play.mock.calls[1][0].request).toMatchObject({ mode: 'sub', episode: '2' });
-});
-
-it('streams instead of a file that is gone', async () => {
-  const { user, play } = await open();
-  await user.click(await screen.findByRole('button', { name: 'Continue Ep 2' }));
-  await failure('player.file_missing', { start: 'resume' });
-
-  await user.click(press('Stream instead'));
-
-  await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
-  expect(play.mock.calls[1][0].request).toEqual(play.mock.calls[0][0].request);
-});
-
 it('leads to the library where a file does not play', async () => {
   const { user, router } = await open();
   await failure('player.file_failed');
 
   await user.click(press('Show downloads'));
 
-  expect(router.state.location.pathname).toBe('/downloads/library');
+  expect(router.state.location.pathname).toBe('/library');
 });

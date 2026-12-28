@@ -643,6 +643,20 @@ impl PlayerPort for Mpv {
                 mpv.client.unload();
                 json!(["stop"])
             }
+            PortCommand::SetMiniPlayer(_)
+            | PortCommand::SetVideoRect(_)
+            | PortCommand::SetAudioTrack(_)
+            | PortCommand::SetSubtitleTrack(_)
+            | PortCommand::FrameStep
+            | PortCommand::FrameBackStep
+            | PortCommand::SetLoopFile(_)
+            | PortCommand::AbLoop
+            | PortCommand::SetAspectRatio(_)
+            | PortCommand::SetVideoZoom(_)
+            | PortCommand::SetVideoRotate(_)
+            | PortCommand::SetDeinterlace(_)
+            | PortCommand::SetHardwareDecoding(_)
+            | PortCommand::Screenshot => return Ok(()),
         };
         mpv.client.ask(command).await?;
         Ok(())

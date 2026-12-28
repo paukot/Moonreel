@@ -1,9 +1,11 @@
 {
   "home": "Home",
+  "library": "My Library",
+  "discover": "Discover",
+  "schedule": "Schedule",
   "browse": "Browse",
   "search": "Search",
   "watchlist": "Watchlist",
-  "downloads": "Downloads",
   "history": "History",
   "settings": "Settings",
   "show": "Show",

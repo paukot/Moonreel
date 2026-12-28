@@ -7,6 +7,8 @@ import { cn } from './ui/cn';
 export function SettingGroup({
   title,
   note,
+  action,
+  tone = 'default',
   className,
   children,
   ...list
@@ -14,18 +16,26 @@ export function SettingGroup({
   title?: string;
   /** What holds for every row, said once, such as from when a change counts. */
   note?: ReactNode;
+  /** Optional button or status pill aligned to the right of the group title. */
+  action?: ReactNode;
+  tone?: 'default' | 'danger';
   children: ReactNode;
 }) {
   const id = useId();
   return (
-    <section aria-labelledby={title ? `${id}title` : undefined} className="flex flex-col gap-2">
-      {title && (
-        <h3 id={`${id}title`} className="text-heading wrap-anywhere">
-          {title}
-        </h3>
+    <section aria-labelledby={title ? `${id}title` : undefined} className="flex flex-col gap-2.5">
+      {(title || action) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+          {title && (
+            <h3 id={`${id}title`} className={cn('text-heading wrap-anywhere', tone === 'danger' && 'text-danger')}>
+              {title}
+            </h3>
+          )}
+          {action}
+        </div>
       )}
       {note && (
-        <p id={`${id}note`} className="wrap-anywhere text-text-secondary">
+        <p id={`${id}note`} className="px-0.5 text-caption wrap-anywhere text-text-secondary">
           {note}
         </p>
       )}
@@ -33,7 +43,8 @@ export function SettingGroup({
         <ul
           {...list}
           className={cn(
-            'flex flex-col divide-y divide-border rounded-lg bg-surface-2 light:border light:border-border',
+            'flex flex-col divide-y divide-border/70 rounded-xl border bg-surface-2',
+            tone === 'danger' ? 'border-danger/35' : 'border-border/70',
             className,
           )}
         >

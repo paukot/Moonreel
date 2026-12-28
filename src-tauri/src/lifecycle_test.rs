@@ -2,7 +2,7 @@
 
 use moonreel_common::ids::{EpisodeNumber, Mode, QualityPref};
 use moonreel_player::{Capabilities, PlayerSnapshot, PlayerState, StartAt};
-use moonreel_storage::settings::{Backend, CloseAction};
+use moonreel_storage::settings::Backend;
 use tokio::sync::watch;
 
 use super::{close_window, goes_on};
@@ -46,6 +46,18 @@ fn session(state: PlayerState) -> Option<PlayerSnapshot> {
         has_previous: false,
         range: None,
         error: None,
+        tracks: Vec::new(),
+        chapters: Vec::new(),
+        audio_delay: 0.0,
+        subtitle_delay: 0.0,
+        subtitle_scale: 1.0,
+        loop_file: false,
+        deinterlace: false,
+        hwdec_active: false,
+        aspect_ratio: "-1".into(),
+        video_zoom: 0.0,
+        video_rotate: 0,
+        stats: None,
     })
 }
 
@@ -54,9 +66,7 @@ fn session(state: PlayerState) -> Option<PlayerSnapshot> {
 #[test]
 fn an_end_of_the_session_is_seen_by_one_of_the_two() {
     let playing = || watch::channel(session(PlayerState::Playing));
-    let close = |background: &mut Background, snapshots| {
-        close_window(background, snapshots, CloseAction::Ask, true)
-    };
+    let close = |background: &mut Background, snapshots| close_window(background, snapshots);
 
     // It ends while the tray is asked.
     let (changes, snapshots) = playing();

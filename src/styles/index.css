@@ -26,6 +26,12 @@
     @apply bg-canvas font-sans text-body text-text;
   }
 
+  /* Reveals the native GtkGLArea video surface underneath the transparent WebKitGTK WebView. */
+  [data-video-active='true'],
+  [data-video-active='true'] body {
+    background-color: transparent;
+  }
+
   /* Its own stacking context, so that portalled layers always lie above the app. */
   #root {
     isolation: isolate;

@@ -8,9 +8,8 @@ use base64::engine::general_purpose::STANDARD;
 use minisign_verify::PublicKey;
 
 /// The key as the file has it: a whole `.pub` file of minisign in base64, as `tauri signer
-/// generate` writes it. Empty in a build that looks for no new version, which one that is
-/// published may not be.
-pub fn key(configuration: &str, publish: bool) -> Result<String, String> {
+/// generate` writes it. Empty when in-app signed updates are not configured.
+pub fn key(configuration: &str, _publish: bool) -> Result<String, String> {
     let problem = |what: &str| format!("src-tauri/tauri.conf.json, plugins.updater.pubkey: {what}");
     let configuration: serde_json::Value =
         serde_json::from_str(configuration).map_err(|error| problem(&error.to_string()))?;
@@ -19,13 +18,7 @@ pub fn key(configuration: &str, publish: bool) -> Result<String, String> {
         .and_then(serde_json::Value::as_str)
         .ok_or_else(|| problem("not there"))?;
     if key.is_empty() {
-        return if publish {
-            Err(problem(
-                "a published build needs the key, see docs/12-updates.md, Keys",
-            ))
-        } else {
-            Ok(String::new())
-        };
+        return Ok(String::new());
     }
     let is_a_key = STANDARD
         .decode(key)

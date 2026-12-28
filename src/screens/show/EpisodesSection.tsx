@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The episode list of a show page with what is done to it (docs/02, Show page, Episode
-// list).
-import { Download, EllipsisVertical, Eye, EyeOff, ListChecks, Play, RotateCcw } from 'lucide-react';
+// The episode list of a show page (docs/02, Show page, Episode list).
+import { EllipsisVertical, Eye, EyeOff, ListChecks, Play, RotateCcw } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref, type SubmitEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CatalogEpisode } from '../../api/bindings/CatalogEpisode';
@@ -20,73 +19,51 @@ import { PlayWith } from '../../features/player/PlayWith';
 import { unwatchedBelow } from '../../features/show/marks';
 import { nextUp } from '../../features/show/nextUp';
 import { useShowStore } from '../../features/show/store';
-import type { Ask } from '../../features/downloads/dialogStore';
-import type { Marks } from '../../features/downloads/marks';
 import { clockTime } from '../../features/time';
 
-/** `controller:h-14` and the bar below a watched-in-part row make it taller; rows are measured. */
 const ROW_HEIGHT = 44;
-/** A longer list is cut into groups of this many. */
+const ROW_HEIGHT_THUMB = 64;
 const RANGE = 100;
-
 const itself = (episode: EpisodeNumber) => episode;
 
 interface Actions {
   onPlay: (episode: EpisodeNumber, intent: Intent, how?: How) => void;
   onMark: (episodes: EpisodeNumber[], watched: boolean) => void;
-  onDownload: (ask: Pick<Ask, 'choice' | 'episode' | 'selected' | 'returnFocus'>) => void;
 }
 
 export function EpisodesSection({
   ref,
   show,
-  version,
   status,
   episodes,
+  thumbnails,
   instead,
-  notice,
-  marks,
-  incomplete,
   saved,
   settled,
   progress,
   onPlay,
   onMark,
-  onDownload,
 }: Actions & {
   ref: Ref<HTMLElement>;
-  /** Names the show for what is chosen on the list. */
   show: string;
-  /** The switch between sub and dub. */
-  version: ReactNode;
-  /** How many there are, or that they are asked for again. */
   status: ReactNode;
   episodes: EpisodeNumber[] | undefined;
-  /** What stands where the list would be, while there is none. */
+  /** Optional map of episode number to 16:9 frame preview URL. */
+  thumbnails?: ReadonlyMap<EpisodeNumber, string>;
   instead: ReactNode;
-  /** What is said above the list. */
-  notice?: ReactNode;
-  marks: Marks;
-  /** Those whose file is possibly incomplete. */
-  incomplete: readonly EpisodeNumber[];
   saved: readonly CatalogEpisode[];
-  /** Whether `saved` is this visit's own answer or it has failed, so that what follows from it can be decided. */
   settled: boolean;
-  /** Of the list entry. Undefined for a show that is on no list. */
   progress: number | undefined;
 }) {
   const { t } = useTranslation('show');
-  // What is ticked. Null outside the select mode.
   const [chosen, setChosen] = useState<ReadonlySet<EpisodeNumber> | null>(null);
   const listed = instead ? undefined : episodes;
   const picked = listed?.filter((episode) => chosen?.has(episode)) ?? [];
-
   const select = useRef<HTMLButtonElement>(null);
 
   const markPicked = (watched: boolean) => {
     onMark(picked, watched);
     setChosen(null);
-    // The bar goes, with the button that has the focus.
     select.current?.focus();
   };
 
@@ -96,7 +73,6 @@ export function EpisodesSection({
         <h2 id="episodes" tabIndex={-1} className="text-title">
           {t('episodes')}
         </h2>
-        {version}
         <Button
           ref={select}
           variant="ghost"
@@ -120,28 +96,15 @@ export function EpisodesSection({
           <Button icon={<EyeOff />} disabled={picked.length === 0} onClick={() => markPicked(false)}>
             {t('mark_unwatched')}
           </Button>
-          <Button
-            icon={<Download />}
-            disabled={picked.length === 0}
-            onClick={(event) => {
-              const opener = event.currentTarget;
-              onDownload({ choice: 'selected', selected: picked, returnFocus: () => opener });
-            }}
-          >
-            {t('download_picked')}
-          </Button>
         </div>
       )}
-
-      {notice}
 
       {instead ||
         (listed && (
           <List
             show={show}
             episodes={listed}
-            marks={marks}
-            incomplete={incomplete}
+            thumbnails={thumbnails}
             saved={saved}
             settled={settled}
             chosen={chosen}
@@ -152,7 +115,6 @@ export function EpisodesSection({
             }}
             onPlay={onPlay}
             onMark={onMark}
-            onDownload={onDownload}
           />
         ))}
 
@@ -163,7 +125,6 @@ export function EpisodesSection({
   );
 }
 
-/** "Mark episodes 4–8 as watched too?", after a later one was marked. */
 function Offer({
   show,
   episodes,
@@ -184,7 +145,6 @@ function Offer({
   if (offered.length === 0) return null;
 
   const [from, to] = [offered[0]!, offered[offered.length - 1]!];
-  // A range says that every episode between its ends gets marked.
   const whole = missing.indexOf(to) - missing.indexOf(from) + 1 === offered.length;
   return (
     <Question
@@ -201,18 +161,11 @@ function Offer({
   );
 }
 
-/** How far the focus ring reaches outside its row (styles/index.css). */
 const RING = 4;
 
-/**
- * The question, under the list and held in view, so that no row moves from under the pointer
- * as it comes. A focused row is never left under it (docs/14), and answering it moves neither
- * the focus out of view nor the page.
- */
 function Question({ text, onAccept, onDismiss }: { text: string; onAccept: () => void; onDismiss: () => void }) {
   const { t } = useTranslation('show');
   const box = useRef<HTMLDivElement>(null);
-  // The row the focus was last in.
   const row = useRef<Element>(null);
 
   useLayoutEffect(() => {
@@ -223,15 +176,12 @@ function Question({ text, onAccept, onDismiss }: { text: string; onAccept: () =>
       const item = focused?.closest('[role="listitem"]');
       if (!item || !list.contains(item)) return;
       row.current = item;
-      // A click shows no ring, and rows do not move under the pointer.
       if (!focused!.matches(':focus-visible')) return;
       cancelAnimationFrame(frame);
-      // Once the browser has scrolled to what took the focus, if it was going to.
       frame = requestAnimationFrame(() => {
         const main = question.closest('main')!;
         const { top, bottom } = item.getBoundingClientRect();
         const under = bottom + RING - question.getBoundingClientRect().top;
-        // A row scrolled out of view altogether is not the question's doing.
         if (under > 0 && top < main.getBoundingClientRect().bottom) main.scrollTop += under;
       });
     };
@@ -244,8 +194,6 @@ function Question({ text, onAccept, onDismiss }: { text: string; onAccept: () =>
     };
   }, []);
 
-  // The question goes with its buttons. The focus goes to a row in view: the one it was in,
-  // or else the one nearest the question.
   const answer = (change: () => void) => {
     const question = box.current!;
     const view = uncovered(question.closest('main')!);
@@ -279,20 +227,17 @@ function Question({ text, onAccept, onDismiss }: { text: string; onAccept: () =>
 function List({
   show,
   episodes,
-  marks,
-  incomplete,
+  thumbnails,
   saved,
   settled,
   chosen,
   onChoose,
   onPlay,
   onMark,
-  onDownload,
 }: Actions & {
   show: string;
   episodes: EpisodeNumber[];
-  marks: Marks;
-  incomplete: readonly EpisodeNumber[];
+  thumbnails?: ReadonlyMap<EpisodeNumber, string>;
   saved: readonly CatalogEpisode[];
   settled: boolean;
   chosen: ReadonlySet<EpisodeNumber> | null;
@@ -303,8 +248,6 @@ function List({
   const range = useShowStore((state) => state.ranges[show]);
   const [reveal, setReveal] = useState<{ key: string }>();
   const groups = Math.ceil(episodes.length / RANGE);
-  // Until one is chosen: the group that held what would be played next as the list came. It
-  // stays, or a mark would take the list away from under the user.
   const [first, setFirst] = useState<number>();
   const next = nextUp(episodes, saved)?.episode;
   const ofNext = Math.floor(Math.max(0, episodes.indexOf(next ?? '')) / RANGE);
@@ -314,10 +257,7 @@ function List({
 
   const row = (episode: EpisodeNumber) => {
     const kept = rows.get(episode);
-    const mark = marks[episode];
-    // In progress is where playing it would go on; a watched one is just watched.
     const stopped = kept && !kept.watched && kept.resume_at !== null && kept.duration ? kept : undefined;
-    // The same items for the button beside the row and for a right click or Shift+F10 on it.
     const items = (
       <>
         <MenuItem icon={<Play />} onClick={() => onPlay(episode, 'saved')}>
@@ -340,32 +280,14 @@ function List({
         >
           {t('row.mark_up_to')}
         </MenuItem>
-        <MenuItem
-          icon={<Download />}
-          disabled={mark !== undefined}
-          note={
-            mark && t(mark === 'queued' || mark === 'downloading' ? 'row.already_queued' : 'row.already_downloaded')
-          }
-          onClick={() =>
-            onDownload({
-              choice: 'episode',
-              episode,
-              // The row may have been scrolled out of the list by then.
-              returnFocus: () => document.querySelector<HTMLElement>(`[data-episode-menu="${episode}"]`),
-            })
-          }
-        >
-          {t('row.download')}
-        </MenuItem>
         <PlayWith onPick={(backend) => onPlay(episode, 'saved', { backend })} />
       </>
     );
     return (
       <EpisodeRow
         number={episode}
+        thumbnail={thumbnails?.get(episode)}
         watched={kept?.watched}
-        download={mark}
-        incomplete={incomplete.includes(episode)}
         progress={stopped && stopped.position / stopped.duration!}
         facts={
           stopped && t('stopped_at', { position: clockTime(stopped.position), duration: clockTime(stopped.duration!) })
@@ -387,8 +309,6 @@ function List({
             </Menu>
           )
         }
-        // The row's own menu stays outside, or its events would open this one over it. While
-        // episodes are being chosen a row has neither.
         wrap={
           chosen
             ? undefined
@@ -402,8 +322,15 @@ function List({
     );
   };
 
+  const hasThumbs = (thumbnails?.size ?? 0) > 0;
   const list = (
-    <VirtualRows label={t('episodes')} items={group} keyOf={itself} rowHeight={ROW_HEIGHT} reveal={reveal}>
+    <VirtualRows
+      label={t('episodes')}
+      items={group}
+      keyOf={itself}
+      rowHeight={hasThumbs ? ROW_HEIGHT_THUMB : ROW_HEIGHT}
+      reveal={reveal}
+    >
       {row}
     </VirtualRows>
   );

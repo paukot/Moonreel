@@ -2,7 +2,7 @@
 // The one show at the top of Home (docs/02, Home): the first that can be gone on with, else the
 // first of this season that is not in Continue watching.
 import { useQuery } from '@tanstack/react-query';
-import { EllipsisVertical, Play } from 'lucide-react';
+import { ChevronLeft, ChevronRight, EllipsisVertical, HardDrive, Play } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -12,6 +12,7 @@ import type { ShowInfo } from '../../api/bindings/ShowInfo';
 import { commands } from '../../api/commands';
 import { bannerUrl, coverUrl } from '../../api/images';
 import { ArtBackdrop } from '../../components/ArtBackdrop';
+import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { cn } from '../../components/ui/cn';
 import { ContextMenu } from '../../components/ui/ContextMenu';
@@ -21,6 +22,7 @@ import { Skeleton } from '../../components/ui/Skeleton';
 import { Tooltip } from '../../components/ui/Tooltip';
 import { Waiting } from '../../components/Waiting';
 import { useCatalogRefresh } from '../catalog/useCatalogRefresh';
+import { useLocalAvailabilityMap } from '../local/queries';
 import { titleLang } from '../show/facts';
 import { useNaming } from '../show/named';
 import { catalogQuery, showKey, showPath } from '../show/show';
@@ -45,7 +47,7 @@ export function FeaturedContinuing({ card }: { card: ContinueCard }) {
   const { t } = useTranslation('home');
   const navigate = useNavigate();
   const button = useRef<HTMLButtonElement>(null);
-  const { id, info, title, episode, left, facts, start, download } = useContinuingShow(card);
+  const { id, info, title, episode, left, facts, start } = useContinuingShow(card);
   // The button names the episode where it plays it, and is not repeated.
   const note = !start
     ? facts
@@ -63,20 +65,12 @@ export function FeaturedContinuing({ card }: { card: ContinueCard }) {
       icon={start && <Play />}
       note={note || undefined}
       onAction={start ?? (() => void navigate(showPath({ anilist: id })))}
-      menu={
-        <CardMenu
-          show={id}
-          episode={episode}
-          onPlay={start}
-          onDownload={download && (() => download(() => button.current))}
-          continuing
-        />
-      }
+      menu={<CardMenu show={id} episode={episode} onPlay={start} continuing />}
     />
   );
 }
 
-export function FeaturedShow({ info }: { info: ShowInfo }) {
+export function FeaturedShow({ info, controls }: { info: ShowInfo; controls?: ReactNode }) {
   const { t } = useTranslation('home');
   const navigate = useNavigate();
   const button = useRef<HTMLButtonElement>(null);
@@ -91,7 +85,33 @@ export function FeaturedShow({ info }: { info: ShowInfo }) {
       action={t('menu.open')}
       onAction={() => void navigate(showPath({ anilist: id }))}
       menu={<CardMenu show={id} />}
+      controls={controls}
     />
+  );
+}
+
+/** Manual previous/next switcher for the Miruro-inspired Spotlight Hero (G69). */
+export function SpotlightSwitcher({
+  index,
+  total,
+  onPrev,
+  onNext,
+}: {
+  index: number;
+  total: number;
+  onPrev: () => void;
+  onNext: () => void;
+}) {
+  const { t } = useTranslation('local');
+  if (total <= 1) return null;
+  return (
+    <div className="flex items-center gap-1">
+      <IconButton label={t('discover.prev_page')} icon={<ChevronLeft />} variant="on-video" onClick={onPrev} />
+      <span className="px-1 text-caption text-text-secondary tabular-nums">
+        {t('spotlight_count', { current: index + 1, total })}
+      </span>
+      <IconButton label={t('discover.next_page')} icon={<ChevronRight />} variant="on-video" onClick={onNext} />
+    </div>
   );
 }
 
@@ -123,6 +143,7 @@ function Spotlight({
   note,
   onAction,
   menu,
+  controls,
 }: {
   id: AnilistId;
   info: ShowInfo | null;
@@ -134,10 +155,12 @@ function Spotlight({
   note?: string;
   onAction: () => void;
   menu: ReactNode;
+  controls?: ReactNode;
 }) {
-  const { t } = useTranslation(['home', 'show']);
+  const { t } = useTranslation(['home', 'show', 'local']);
   const heading = useId();
   const info = useDetails(id, listed);
+  const avail = useLocalAvailabilityMap().get(id)?.availability;
   // The addresses that failed, so that a new one is tried and no old one again.
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
   const fail = (address: string) => setFailed((before) => new Set(before).add(address));
@@ -154,6 +177,17 @@ function Spotlight({
             <div className={ROW}>
               <div className={cn(WORDS, 'wrap-anywhere')}>
                 <div className="flex flex-col gap-2">
+                  {avail?.has_files && (
+                    <div className="w-fit">
+                      <Badge icon={<HardDrive />}>
+                        {avail.movie_count > 0 && avail.episode_count === 0
+                          ? t('local:badge.movie')
+                          : avail.episode_count > 0
+                            ? t('local:badge.episodes', { count: avail.episode_count })
+                            : t('local:badge.on_disk')}
+                      </Badge>
+                    </div>
+                  )}
                   <Tooltip label={title}>
                     <h2 id={heading} lang={titleLang(title)} className="line-clamp-2 text-display">
                       {title}
@@ -183,6 +217,7 @@ function Spotlight({
                     {menu}
                   </Menu>
                   {note && <p>{note}</p>}
+                  {controls && <div className="ms-auto">{controls}</div>}
                 </div>
               </div>
               {!banner && poster && (

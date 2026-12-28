@@ -1,3 +1,8 @@
+> **2026-12-28 Local-Library Pivot:** `crates/engine` and `crates/downloads` are replaced
+> by `crates/library` (no new external dependencies required—pure Rust + `tokio` + `sqlx` +
+> `strsim` + `unicode-normalization`). Managed tool unpacking (`zip`/`tar`/`flate2`/`liblzma`
+> in `crates/tools`), `fs4`, and `minisign` engine manifest signing are retired.
+
 # 19. Stack
 
 The other documents say what each part of Moonreel does. This one says exactly what it is
@@ -68,11 +73,13 @@ Development packages:
 | `@tauri-apps/cli` | `^2.13` | `tauri dev`, `tauri build` | Fixed | |
 | `@google/design.md` | `~0.5.0` | `design:lint` | Default | Alpha, so held to its minor version. It lints only; the theme export is the project's own script ([18](18-design-workflow.md#from-designmd-to-code)). Its package states no licence ([13](13-legal-and-distribution.md#licence-exceptions)) |
 | `yaml` | `^2.9` | Reads the front matter of `DESIGN.md` in the design scripts | Default | ISC, no dependencies |
-| `webdriverio` (with the `tauri-driver` crate, 2.2) | `^10.2` | End-to-end runs on a built app | Default | Only if spike S23 passes ([15](15-testing.md)). On Linux it may not be needed: `WebKitWebDriver`, the program behind `tauri-driver`, has driven the built app directly, with `fetch` as the client. It needs Node 24.22.1 or newer |
 
 Deliberately absent: a component workshop (Storybook, Ladle), because the gallery is a
 route in the app ([15](15-testing.md)); an animation library; a form library; a date
-library (`Intl` is enough); any HTTP client, because the WebView makes no network calls.
+library (`Intl` is enough); any HTTP client, because the WebView makes no network calls; a
+WebDriver client and `tauri-driver`, because the end-to-end scripts speak to `WebKitWebDriver` with
+`fetch` ([S23](appendix-b-open-spikes.md#s23-end-to-end-driver)). Those runs need programs of the system
+instead ([15](15-testing.md#the-flows)).
 
 ## Rust
 
@@ -97,7 +104,7 @@ Workspace dependencies. Crate versions are written as `major.minor`.
 | `process-wrap` | 11.1 | tools (the runner `engine` uses), player, downloads | Fixed | Features `tokio1`, `process-group`, `kill-on-drop`. A timeout calls `kill()` on the wrapped child, which kills the process group. Dropping the child kills only the group's leader, so timeout and shutdown paths call `kill()` themselves. Replaces `command-group`, which has had no release since 2023 |
 | `which` | 8.0 | tools | Fixed | Finding programs on `PATH` |
 | `zip`, `tar`, `flate2`, `liblzma` | 9.10, 0.4, 1.1, 0.4 | tools, with its feature `managed`; `zip` also the host | Default, **checked** | The host writes the diagnostics bundle with `zip`. Unpacking managed tools, entry by entry ([11](11-platforms-and-packaging.md#managed-installs)); their own functions that unpack everything are never called. `zip` with `default-features = false` and `deflate-flate2`, the only method the pinned archives need: its default set pulls in bzip2, whose licence is not on the allowed list. `tar` without its extended attributes. `liblzma` replaces `xz2` (no release since 2022); with `static` it compiles its own copy of the C library. Not below `zip` 9.0.5 and `tar` 0.4.46, which fixed what a crafted archive could do. |
-| `libmpv2` | 7.0 | player | Fixed | Feature `render` for the in-window back end. The crate links libmpv at build time and bundles nothing: every build machine needs the libmpv link library, and a missing library at run time is prevented by packaging, not by the start-up check. LGPL-2.1, compatible with GPL-3.0-or-later. The only crate that needs `unsafe` at its edge |
+| `libmpv2` | 7.0 | player | Fixed, **checked** | Feature `render` for the in-window back end. The crate links libmpv at build time and bundles nothing: every build machine needs the libmpv link library, and a missing library at run time is prevented by packaging, not by the start-up check. LGPL-2.1, compatible with GPL-3.0-or-later. The only crate that needs `unsafe` at its edge |
 | `souvlaki` | 0.9 | player | Fixed | OS media keys and now-playing data. `default-features = false`, feature `use_zbus`, the D-Bus library the single-instance plugin already brings |
 | `zbus` | 5.19 | player and host | Default, **checked** | Asking for the session bus before `souvlaki` is started, and in the host whether something shows tray icons, and logind or the portal to keep the computer awake. `default-features = false`, features `async-io` and `blocking-api`. Its `tokio` feature must stay off for the whole build: `souvlaki` runs zbus on a thread of its own with no Tokio runtime |
 | `open` | 5.4 | host | Default, **checked** | Opening a web page, later a folder, in the OS. `tauri-plugin-opener` was turned down: it starts the launchers with the app's own environment, and a program of the user's gets theirs ([03](03-architecture.md#process-and-threading-model)) |
@@ -203,6 +210,7 @@ Each is run once, after the last edit, for the areas the change touched.
 | `src-tauri/` | Also `cargo nextest run -p moonreel-desktop`: without features, which `--all-features` cannot test ([15](15-testing.md#end-to-end)). `cargo clippy -p moonreel-desktop --all-targets --no-default-features -- -D warnings` after a change to the tool installs |
 | Types that cross IPC, or a command | `npm run gen:types`, `npm run gen:commands` |
 | `src/`, scripts, frontend configuration | `npm run lint`, `npm run typecheck`, `npm test`, `npm run format:check` |
+| `scripts/e2e*`, or a screen, control or text that an end-to-end flow goes through | `npm run e2e:build`, then `npm run e2e` ([15](15-testing.md#the-flows)) |
 | `engine/` shell files | `sh -n`, ShellCheck, the shell-fixture tests ([15](15-testing.md)) |
 | `engine/manifest/` | `npm run engine:manifest -- --check`, `npm test`, the tests of `crates/updates` |
 | `src/locales/` | `npm run i18n:check` |

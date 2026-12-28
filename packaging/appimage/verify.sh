@@ -18,7 +18,6 @@ root=$folder/squashfs-root
 trap 'chmod -R u+w "$folder" && rm -rf "$folder"' EXIT
 
 check_program
-check_pack
 check_notices
 check_desktop_entry
 check_glibc

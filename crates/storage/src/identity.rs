@@ -181,6 +181,12 @@ pub(crate) async fn rekey_show(
              ON CONFLICT (anilist_id) DO UPDATE SET
                hidden_at = max(hidden_at, excluded.hidden_at)",
             "DELETE FROM continue_hidden WHERE anilist_id = ?1",
+            "UPDATE local_groups SET anilist_id = ?2 WHERE anilist_id = ?1",
+            "UPDATE local_files SET anilist_id = ?2 WHERE anilist_id = ?1",
+            "UPDATE OR IGNORE tracker_links SET anilist_id = ?2 WHERE anilist_id = ?1",
+            "DELETE FROM tracker_links WHERE anilist_id = ?1",
+            "UPDATE OR IGNORE sync_conflicts SET anilist_id = ?2 WHERE anilist_id = ?1",
+            "DELETE FROM sync_conflicts WHERE anilist_id = ?1",
         ],
         from,
         to,

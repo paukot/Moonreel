@@ -16,6 +16,7 @@ mod identity;
 mod images;
 mod import;
 mod library;
+mod local_library;
 mod migrate;
 mod packs;
 mod progress;
@@ -26,6 +27,7 @@ pub mod settings;
 mod shows;
 mod skip_times;
 mod sources;
+mod trackers;
 
 pub use anicli_history::{AnicliHistory, AnicliImport, SkipReason, SkippedLine, history_file};
 pub use continue_watching::{Airing, ContinueEpisode, ContinueShow, UpNext};
@@ -45,6 +47,10 @@ pub use library::{
     LibraryCounts, LibraryEntry, LibraryPatch, LibraryRows, LibraryRules, LibraryStatus,
     ListedEntry,
 };
+pub use local_library::{
+    GroupKind, LibraryRoot, LocalAvailability, LocalGroup, LocalMediaFile, MatchStatus,
+    MediaFileKind, NewLocalGroup, NewLocalMediaFile,
+};
 pub use packs::{HealthRow, ManifestRow, PackRow, StoredPack};
 pub use progress::{
     EpisodeProgress, HistoryCursor, HistoryEvent, HistoryRow, HistoryScope, Position,
@@ -54,6 +60,10 @@ pub use replace::{make_beside, put_in_place, remove_beside, write_replacing};
 pub use shows::{Picture, Relation, ShowData, StoredShow};
 pub use skip_times::{SegmentKind, StoredSegment};
 pub use sources::{Guess, GuessOutcome, StoredSource};
+pub use trackers::{
+    SyncConflictKind, SyncConflictRow, TrackerAccount, TrackerAccountStatus, TrackerKind,
+    TrackerLink,
+};
 
 #[cfg(test)]
 #[path = "identity_test.rs"]

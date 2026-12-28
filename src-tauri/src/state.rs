@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -9,36 +10,38 @@ use moonreel_catalog::Catalog;
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::AnilistId;
 use moonreel_common::install_kind::InstallKind;
-use moonreel_common::paths::player_sockets_in;
-use moonreel_downloads::{Downloads, Files, free_space};
-use moonreel_engine::service::EngineService;
-use moonreel_engine::{Engine, EngineError, EngineStatus};
+use moonreel_common::paths::{AppPaths, player_sockets_in};
 use moonreel_player::Player;
 use moonreel_storage::settings::{Settings, SettingsDefaults, SettingsStore};
 use moonreel_storage::{AnicliHistory, Database, StorageError};
-use moonreel_tools::discovery::Discovery;
+use moonreel_tools::discovery::{Discovery, Tool};
 use moonreel_tools::managed::Store;
 use moonreel_tools::process::Processes;
 use moonreel_tools::setup::{Setup, SetupParts, SetupProgresses};
-use moonreel_updates::{Message, Updates};
+use moonreel_updates::Message;
 use tokio::sync::watch;
 use tokio::time::timeout;
 
 use crate::background::Background;
 use crate::catalog::Listings;
-use crate::downloads;
-use crate::engine::{self, Packs, Places};
 use crate::identity::{Changes, Identity};
 use crate::logging::Logging;
 use crate::overrides::Overrides;
 use crate::player;
-use crate::setup;
-use crate::tray::Tray;
 use crate::updater::Updater;
-use crate::updates::PackUpdates;
 
 /// A database or a player that hangs must not keep the app, and the programs it started, alive.
 const LONGEST_STEP_OF_THE_END: Duration = Duration::from_secs(10);
+
+/// Folders the host gives to the services at startup.
+#[derive(Clone)]
+pub struct Places {
+    pub home: PathBuf,
+    pub runtime: Option<PathBuf>,
+    pub paths: AppPaths,
+    #[cfg(test)]
+    pub search_path: Option<std::ffi::OsString>,
+}
 
 /// Everything the commands work on. Made once at start and never replaced.
 pub struct AppState {
@@ -56,26 +59,21 @@ pub struct AppState {
     /// None without a database, and before `start_history`.
     history: Option<Arc<AnicliHistory>>,
     background: Mutex<Background>,
-    pub tray: Tray,
-    /// Whether the computer is to be held awake.
-    awake: watch::Sender<bool>,
     /// Whether the page listens to events. One sent before is lost.
     page_listens: watch::Sender<bool>,
     /// Whether the notice of the first run has been accepted.
     accepted: watch::Sender<bool>,
     replacing: AtomicBool,
     end: End,
+    video_surface: Arc<crate::video_surface::GtkVideoSurface>,
+    thumb_limit: Arc<tokio::sync::Semaphore>,
 }
 
 /// What needs the database.
 struct Services {
-    engine: Arc<EngineService>,
-    updates: PackUpdates,
     discovery: Arc<Discovery>,
     setup: Arc<Setup>,
     player: Arc<Player>,
-    downloads: Arc<Downloads>,
-    files: Arc<Files>,
     identity: Arc<Identity>,
 }
 
@@ -83,8 +81,6 @@ struct Services {
 pub struct Told {
     pub player: player::Events,
     pub changes: Changes,
-    pub downloads: downloads::Events,
-    pub updates: moonreel_updates::Changes,
     pub setup: SetupProgresses,
 }
 
@@ -129,23 +125,28 @@ impl AppState {
             storage,
             logging,
             processes: Processes::default(),
-            services: Err(EngineError::NoPack.into()),
+            services: Err(CommandError::internal("services have not started")),
             listings: None,
             updater: None,
             history: None,
             background: Mutex::default(),
-            tray: Tray::default(),
-            awake: watch::Sender::new(false),
             page_listens: watch::Sender::new(false),
             accepted: watch::Sender::new(accepted),
             replacing: AtomicBool::new(false),
             end: End::default(),
+            video_surface: Arc::new(crate::video_surface::GtkVideoSurface::new()),
+            thumb_limit: Arc::new(tokio::sync::Semaphore::new(3)),
         };
         state.apply_settings().await;
         state
     }
 
-    /// The catalog needs the database and the settings, not the engine.
+    /// Bounds concurrent local episode thumbnail extractions.
+    pub fn thumb_limit(&self) -> Arc<tokio::sync::Semaphore> {
+        self.thumb_limit.clone()
+    }
+
+    /// The catalog needs the database and the settings.
     pub fn start_catalog(&mut self, images: PathBuf, overrides: &Overrides) {
         if let Storage::Open { database, settings } = &self.storage {
             self.listings = Some(Listings::start(
@@ -158,16 +159,13 @@ impl AppState {
         }
     }
 
-    /// The updates of the app itself need the database and the settings, and nothing else: a
-    /// newer version may be what mends the rest.
+    /// The updates of the app itself need the database and the settings.
     pub fn start_updater(&mut self, overrides: &Overrides) {
         if let Storage::Open { settings, .. } = &self.storage {
             self.updater = Some(Updater::new(settings.clone(), &self.version, overrides));
         }
     }
 
-    /// ani-cli's history file, which the library reads and may write. It needs the database
-    /// and the settings, not the engine.
     pub fn start_history(&mut self, file: PathBuf) {
         if let Storage::Open { database, settings } = &self.storage {
             let history = AnicliHistory::new(file, database.clone(), settings.clone());
@@ -175,11 +173,9 @@ impl AppState {
         }
     }
 
-    /// The place of the engine and the player in the start-up order: after the settings,
-    /// before the window, and after the catalog, which knows the shows. Gives what they tell, if
-    /// they run.
-    pub async fn start_services(&mut self, places: Places, overrides: &Overrides) -> Option<Told> {
-        let (services, told) = match self.services(places, overrides).await {
+    /// Starts tool discovery, setup, identity, and the local player.
+    pub async fn start_services(&mut self, places: Places) -> Option<Told> {
+        let (services, told) = match self.services(places).await {
             Ok((services, told)) => (Ok(services), Some(told)),
             Err(error) => (Err(error), None),
         };
@@ -187,11 +183,7 @@ impl AppState {
         told
     }
 
-    async fn services(
-        &self,
-        places: Places,
-        overrides: &Overrides,
-    ) -> Result<(Services, Told), CommandError> {
+    async fn services(&self, places: Places) -> Result<(Services, Told), CommandError> {
         let (database, settings) = match &self.storage {
             Storage::Open { database, settings } => (database.clone(), settings.clone()),
             Storage::Failed { error, .. } => return Err(error.clone()),
@@ -203,10 +195,6 @@ impl AppState {
                 None => places.paths.sockets(),
             },
         };
-        let for_downloads = downloads::Places {
-            home: places.home.clone(),
-            scratch: places.paths.scratch(),
-        };
         let catalog = match &self.listings {
             Some(listings) => listings.catalog.clone(),
             None => return Err(CommandError::internal("the catalog has not started")),
@@ -217,82 +205,57 @@ impl AppState {
         };
         let (identity, changes) = Identity::new(catalog);
         let processes = self.processes.clone();
-        let brought = engine::pack_of_this_run(places.resources.clone(), overrides).await?;
-        let (bundled, resources) = brought;
-        let (updates, updates_told) = PackUpdates::open(
-            database.clone(),
-            settings.clone(),
-            &places.paths,
-            &bundled,
-            &self.version,
-            overrides,
-        )
-        .await?;
         let tools = Store::new(places.paths.tools());
-        let packs = Packs {
-            bundled,
-            resources,
-            listed: updates.service.for_engine(),
+        let search_path = {
+            #[cfg(test)]
+            {
+                places
+                    .search_path
+                    .unwrap_or_else(|| std::env::var_os("PATH").unwrap_or_default())
+            }
+            #[cfg(not(test))]
+            {
+                std::env::var_os("PATH").unwrap_or_default()
+            }
         };
-        let (engine, discovery) = engine::start(
-            database.clone(),
-            places,
-            packs,
-            &settings.current(),
+        let discovery = Arc::new(Discovery::new(
             processes.clone(),
-            identity.clone(),
-            overrides,
-        )
-        .await?;
-        updates.join(engine.clone());
+            search_path,
+            std::env::vars_os().collect(),
+            places.paths.scratch(),
+            user_paths(&settings.current()),
+        ));
         let for_setup = settings.clone();
         let (setup, setup_told) = Setup::open(SetupParts {
-            updates: updates.service.clone(),
+            updates: None,
             discovery: discovery.clone(),
             store: tools,
             kind: InstallKind::of_this_program(),
             wants_flatpak: Box::new(move || for_setup.current().mpv_flatpak),
-            free_space,
+            free_space: |_| Ok(u64::MAX),
         })
         .await;
-        setup::tell_the_engine(&setup, engine.clone());
-        let modules = downloads::Modules {
-            engine: engine.clone(),
-            discovery: discovery.clone(),
-            processes: processes.clone(),
-            database: database.clone(),
-            settings: settings.clone(),
-            names: identity.clone(),
-        };
-        let (downloads, files, downloads_told) = downloads::start(modules, for_downloads);
-        let downloads = Arc::new(downloads);
         let modules = player::Modules {
-            engine: engine.clone(),
             discovery: discovery.clone(),
             processes,
             database,
             settings,
             history,
             extras: identity.clone(),
+            video_surface: self.video_surface.clone(),
         };
         let (player, events) = player::start(modules, for_player);
         let player = Arc::new(player);
-        identity.join(&engine, &player, &downloads);
+        identity.join(&player);
         let services = Services {
-            engine,
-            updates,
             discovery,
             setup,
             player,
-            downloads,
-            files: Arc::new(files),
             identity,
         };
         let told = Told {
             player: events,
             changes,
-            downloads: downloads_told,
-            updates: updates_told,
             setup: setup_told,
         };
         Ok((services, told))
@@ -323,41 +286,12 @@ impl AppState {
         self.accepted.send_replace(true);
     }
 
-    /// How many wait for the notice to be accepted.
-    #[cfg(all(test, feature = "e2e"))]
-    pub fn waiting_for_the_notice(&self) -> usize {
-        self.accepted.receiver_count()
-    }
-
     pub fn set_page_listens(&self, listens: bool) {
         self.page_listens.send_replace(listens);
     }
 
-    pub fn page_listens(&self) -> watch::Receiver<bool> {
-        self.page_listens.subscribe()
-    }
-
-    pub fn awake(&self) -> watch::Receiver<bool> {
-        self.awake.subscribe()
-    }
-
-    /// After a change to the downloads or to the settings.
-    pub fn update_awake(&self) {
-        let wanted = self.settings().downloads_prevent_sleep && self.background().keeps_awake();
-        self.awake
-            .send_if_modified(|held| std::mem::replace(held, wanted) != wanted);
-    }
-
     fn running(&self) -> Result<&Services, CommandError> {
         self.services.as_ref().map_err(Clone::clone)
-    }
-
-    pub fn engine(&self) -> Result<&EngineService, CommandError> {
-        Ok(&self.running()?.engine)
-    }
-
-    pub fn updates(&self) -> Result<&Arc<Updates>, CommandError> {
-        Ok(&self.running()?.updates.service)
     }
 
     /// The updates of the app itself.
@@ -370,11 +304,9 @@ impl AppState {
         }
     }
 
-    /// The messages of the project. None without an engine.
+    /// The messages of the project.
     pub fn messages(&self) -> Vec<Message> {
-        self.updates()
-            .map(|updates| updates.messages())
-            .unwrap_or_default()
+        Vec::new()
     }
 
     pub fn discovery(&self) -> Result<&Discovery, CommandError> {
@@ -389,25 +321,15 @@ impl AppState {
         Ok(&self.running()?.player)
     }
 
-    pub fn downloads(&self) -> Result<&Downloads, CommandError> {
-        Ok(&self.running()?.downloads)
-    }
-
     /// The catalog, for a task that goes on by itself.
     pub fn shared_catalog(&self) -> Option<Arc<Catalog>> {
         let listings = self.listings.as_ref()?;
         Some(listings.catalog.clone())
     }
 
-    /// The downloaded files.
-    pub fn files(&self) -> Result<&Arc<Files>, CommandError> {
-        Ok(&self.running()?.files)
-    }
-
     /// What was watched of `show`, or of every show, has been forgotten. A session that plays
     /// has to hear it, or it takes its mark for stored.
     pub fn marks_cleared(&self, show: Option<AnilistId>) {
-        // Without services nothing plays.
         if let Ok(player) = self.player() {
             player.marks_cleared(show);
         }
@@ -436,19 +358,12 @@ impl AppState {
         }
     }
 
-    /// Without an engine it says no more than why.
-    pub fn engine_status(&self) -> EngineStatus {
-        match self.engine() {
-            Ok(engine) => engine.status(),
-            Err(problem) => EngineStatus {
-                problem: Some(problem),
-                ..EngineStatus::default()
-            },
-        }
-    }
-
     pub fn version(&self) -> &str {
         &self.version
+    }
+
+    pub fn video_surface(&self) -> &Arc<crate::video_surface::GtkVideoSurface> {
+        &self.video_surface
     }
 
     /// Why the data cannot be used, or cannot be changed.
@@ -516,16 +431,9 @@ impl AppState {
             updater.service.settings_changed();
         }
         if let Ok(services) = self.running() {
-            services.engine.set_proxy(settings.proxy.clone());
-            let paths = engine::user_paths(&settings);
+            let paths = user_paths(&settings);
             services.discovery.set_user_paths(paths).await;
-            engine::set_impersonation(&services.discovery, &settings).await;
-            services.engine.tools_changed().await;
-            services.downloads.settings_changed();
-            services.updates.set_proxy(&self.version, &settings.proxy);
-            services.updates.service.settings_changed();
         }
-        self.update_awake();
     }
 
     /// The shutdown order of docs/03-architecture.md.
@@ -537,7 +445,6 @@ impl AppState {
         if let Ok(services) = self.running() {
             tokio::join!(
                 in_time("the player", services.player.close()),
-                in_time("the downloads", services.downloads.close()),
                 in_time("the installations", services.setup.close()),
             );
         }
@@ -548,6 +455,21 @@ impl AppState {
         tracing::info!("Moonreel stopped");
         self.logging.stop();
     }
+}
+
+pub fn user_paths(settings: &Settings) -> HashMap<Tool, PathBuf> {
+    let mut paths = HashMap::new();
+    let pairs = [
+        (Tool::Mpv, &settings.mpv_path),
+        (Tool::Vlc, &settings.vlc_path),
+        (Tool::Syncplay, &settings.syncplay_path),
+    ];
+    for (tool, value) in pairs {
+        if !value.is_empty() {
+            paths.insert(tool, PathBuf::from(value));
+        }
+    }
+    paths
 }
 
 /// Whether the app is ending, and whether it starts again then.
@@ -622,4 +544,4 @@ impl Storage {
 
 #[cfg(test)]
 #[path = "state_test.rs"]
-mod state_test;
+pub(crate) mod state_test;

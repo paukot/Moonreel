@@ -14,7 +14,6 @@ use ts_rs::TS;
 use crate::commands::settings::store_program;
 use crate::dialog;
 use crate::error::guarded;
-use crate::start;
 use crate::state::AppState;
 
 /// What the first run has recorded.
@@ -62,9 +61,7 @@ pub(crate) async fn finish(
         store.set(key, &json!(true)).await?;
     }
     store.set("setup.completed", &json!(true)).await?;
-    // Packs of the engine may install by themselves from now on, and a queue of before goes on.
     state.apply_settings().await;
-    start::begin_queue(state);
     Ok(record(state))
 }
 
@@ -101,8 +98,7 @@ pub(crate) async fn clear_path(state: &AppState, tool: SetupTool) -> Result<(), 
 }
 
 pub(crate) async fn remove(state: &AppState, tool: ManagedTool) -> Result<(), CommandError> {
-    let queue = state.downloads()?.list().await?.queue;
-    Ok(state.setup()?.remove(tool, queue.continues()).await?)
+    Ok(state.setup()?.remove(tool, false).await?)
 }
 
 /// The notice about where the streams come from was accepted.
@@ -129,10 +125,10 @@ pub async fn setup_status(
     guarded(async { Ok(state.setup()?.status(refresh.unwrap_or(false)).await) }).await
 }
 
-/// Gets the signed list, which says what can be installed. Never contacts the source.
+/// No-op: managed tool lists are no longer fetched from an engine manifest.
 #[tauri::command]
-pub async fn setup_load_list(state: State<'_, AppState>) -> Result<(), CommandError> {
-    guarded(async { Ok(state.updates()?.refresh_list().await?) }).await
+pub async fn setup_load_list(_state: State<'_, AppState>) -> Result<(), CommandError> {
+    Ok(())
 }
 
 /// Only begins. How it goes on is told as `moonreel://setup/progress`, and by `setup_status`.
@@ -191,7 +187,3 @@ pub async fn setup_remove(
 ) -> Result<(), CommandError> {
     guarded(remove(&state, tool)).await
 }
-
-#[cfg(test)]
-#[path = "setup_test.rs"]
-mod setup_test;

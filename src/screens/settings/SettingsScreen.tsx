@@ -1,62 +1,134 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The frame of the settings: the pages on the left, one of them on the right (docs/02,
-// Settings).
-import { useState } from 'react';
+// The frame of the settings: a sticky sidebar with icons and quick filter on the left,
+// and the active page with its header and cards on the right (docs/02, Settings).
+import {
+  FolderHeart,
+  Info,
+  MonitorPlay,
+  PlayCircle,
+  RefreshCw,
+  Search,
+  Shield,
+  SlidersHorizontal,
+  Wrench,
+} from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, NavLink, useParams } from 'react-router';
 import { useSettings } from '../../app/queries';
 import { LoadError } from '../../components/LoadError';
 import { ScreenHeading } from '../../components/ScreenHeading';
+import { Input } from '../../components/ui/Input';
+import { Skeleton } from '../../components/ui/Skeleton';
 import { cn } from '../../components/ui/cn';
 import { useFocusAfter } from '../../components/useHeldFocus';
 import { useHeldError } from '../../components/useHeldError';
-import { Skeleton } from '../../components/ui/Skeleton';
 import { AboutPage } from './AboutPage';
 import { AdvancedPage } from './AdvancedPage';
-import { DownloadsPage } from './DownloadsPage';
-import { EnginePage } from './EnginePage';
 import { GeneralPage } from './GeneralPage';
 import { LibraryPage } from './LibraryPage';
-import { NotificationsPage } from './NotificationsPage';
 import { PlaybackPage } from './PlaybackPage';
 import { PlayersPage } from './PlayersPage';
 import { PrivacyPage } from './PrivacyPage';
 import { ResetPage } from './ResetPage';
-import { ToolsPage } from './ToolsPage';
+import { TrackersPage } from './TrackersPage';
 
-/** The pages that have something to show, grouped as the list beside them shows them. */
+/** Retired routes redirected cleanly to their new home. */
+const REDIRECTS: Readonly<Record<string, string>> = {
+  tools: 'players',
+  notifications: 'library',
+  downloads: 'library',
+  engine: 'players',
+};
+
+/** The 8 focused settings pages, grouped into 3 categories. */
 const GROUPS = [
-  {
-    group: 'groups.app',
-    pages: [
-      { page: 'general', label: 'general.title', Content: GeneralPage, resets: 'general' },
-      { page: 'notifications', label: 'notifications.title', Content: NotificationsPage, resets: 'notifications' },
-    ],
-  },
   {
     group: 'groups.watching',
     pages: [
-      { page: 'playback', label: 'playback.title', Content: PlaybackPage, resets: 'playback' },
-      { page: 'players', label: 'players.title', Content: PlayersPage, resets: 'players' },
+      {
+        page: 'library',
+        label: 'library.title',
+        subtitle: 'library.subtitle',
+        keywords: 'folders scan roots unmatched watchlist export import notifications airing',
+        Icon: FolderHeart,
+        Content: LibraryPage,
+        resets: 'library',
+      },
+      {
+        page: 'playback',
+        label: 'playback.title',
+        subtitle: 'playback.subtitle',
+        keywords: 'video audio volume speed subtitles color outline hwdec hardware seek skip aniskip auto next resume',
+        Icon: PlayCircle,
+        Content: PlaybackPage,
+        resets: 'playback',
+      },
+      {
+        page: 'players',
+        label: 'players.title',
+        subtitle: 'players.subtitle',
+        keywords: 'libmpv in-window mpv flatpak vlc syncplay custom command keybindings mpv.conf',
+        Icon: MonitorPlay,
+        Content: PlayersPage,
+        resets: 'players',
+      },
+      {
+        page: 'trackers',
+        label: 'trackers.title',
+        subtitle: 'trackers.subtitle',
+        keywords: 'anilist myanimelist mal oauth sync scores conflicts interval',
+        Icon: RefreshCw,
+        Content: TrackersPage,
+        resets: 'trackers',
+      },
     ],
   },
   {
-    group: 'groups.library',
+    group: 'groups.app',
     pages: [
-      { page: 'library', label: 'library.title', Content: LibraryPage, resets: 'library' },
-      { page: 'downloads', label: 'downloads.title', Content: DownloadsPage, resets: 'downloads' },
+      {
+        page: 'general',
+        label: 'general.title',
+        subtitle: 'general.subtitle',
+        keywords:
+          'language theme dark light titles text scale motion start screen search controller gamepad steam deck glyphs',
+        Icon: SlidersHorizontal,
+        Content: GeneralPage,
+        resets: 'general',
+      },
     ],
   },
   {
     group: 'groups.system',
     pages: [
-      { page: 'engine', label: 'engine:title', Content: EnginePage, resets: 'engine' },
-      // Their switch is reset with the engine's settings.
-      { page: 'tools', label: 'tools.title', Content: ToolsPage, resets: null },
-      // Holds no setting of its own.
-      { page: 'privacy', label: 'privacy.title', Content: PrivacyPage, resets: null },
-      { page: 'advanced', label: 'advanced.title', Content: AdvancedPage, resets: 'advanced' },
-      { page: 'about', label: 'about.title', Content: AboutPage, resets: null },
+      {
+        page: 'privacy',
+        label: 'privacy.title',
+        subtitle: 'privacy.subtitle',
+        keywords: 'network hosts endpoints history clear',
+        Icon: Shield,
+        Content: PrivacyPage,
+        resets: null,
+      },
+      {
+        page: 'advanced',
+        label: 'advanced.title',
+        subtitle: 'advanced.subtitle',
+        keywords: 'proxy image cache logs diagnostics reset delete data',
+        Icon: Wrench,
+        Content: AdvancedPage,
+        resets: 'advanced',
+      },
+      {
+        page: 'about',
+        label: 'about.title',
+        subtitle: 'about.subtitle',
+        keywords: 'version updates changelog licences third-party report issue',
+        Icon: Info,
+        Content: AboutPage,
+        resets: null,
+      },
     ],
   },
 ] as const;
@@ -64,65 +136,109 @@ const GROUPS = [
 const PAGES = GROUPS.flatMap((one) => [...one.pages]);
 
 export function SettingsScreen() {
-  const { t } = useTranslation(['settings', 'nav', 'engine']);
+  const { t } = useTranslation(['settings', 'nav']);
   const { page } = useParams();
   const settings = useSettings();
   const [resets, setResets] = useState(0);
+  const [filter, setFilter] = useState('');
   const error = useHeldError(settings);
-  // The box with Retry goes once the settings are read, and the page's title has the focus then.
   const holding = useFocusAfter(() => document.getElementById('settings-page'));
+
+  const filteredGroups = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    if (!q) return GROUPS;
+    return GROUPS.map((group) => ({
+      ...group,
+      pages: group.pages.filter(
+        (one) =>
+          t(one.label).toLowerCase().includes(q) ||
+          t(one.subtitle).toLowerCase().includes(q) ||
+          one.keywords.includes(q),
+      ),
+    })).filter((group) => group.pages.length > 0);
+  }, [filter, t]);
+
+  if (page && page in REDIRECTS) {
+    return <Navigate to={`/settings/${REDIRECTS[page]}`} replace />;
+  }
+
   const open = PAGES.find((one) => one.page === page);
-  // Also the address without a page, and that of a page that does not exist.
   if (!open) return <Navigate to={`/settings/${PAGES[0].page}`} replace />;
+
+  const PageIcon = open.Icon;
 
   return (
     <div className="flex flex-col gap-6">
       <ScreenHeading>{t('nav:settings')}</ScreenHeading>
       <div className="flex items-start gap-8">
-        <nav aria-label={t('pages')} className="flex w-44 shrink-0 flex-col gap-4">
-          {GROUPS.map(({ group, pages }) => (
-            <div key={group} className="flex flex-col gap-1">
-              <p id={`settings-${group}`} className="px-3 text-caption wrap-anywhere text-text-muted">
-                {t(group)}
-              </p>
-              <ul aria-labelledby={`settings-${group}`} className="flex flex-col gap-1">
-                {pages.map((one) => (
-                  <li key={one.page}>
-                    <NavLink
-                      to={`/settings/${one.page}`}
-                      // The pages take each other's place: Back leaves the settings.
-                      replace
-                      // The screen stays, so the focus goes to the heading of the page.
-                      state={{ heading: 'settings-page' }}
-                      className={({ isActive }) =>
-                        cn(
-                          'flex min-h-9 items-center rounded-full px-3 py-1.5 text-label wrap-anywhere controller:min-h-12',
-                          isActive
-                            ? 'bg-accent-subtle text-accent'
-                            : 'text-text-secondary hover:bg-surface-3 hover:text-text',
-                        )
-                      }
-                    >
-                      {t(one.label)}
-                    </NavLink>
-                  </li>
-                ))}
-              </ul>
+        <aside className="sticky top-6 flex w-56 shrink-0 flex-col gap-4">
+          <Input
+            label={t('filter_placeholder')}
+            hideLabel
+            icon={<Search className="size-4" />}
+            placeholder={t('filter_placeholder')}
+            value={filter}
+            onValueChange={setFilter}
+            className="w-full"
+          />
+          <nav aria-label={t('pages')} className="flex flex-col gap-5">
+            {filteredGroups.map(({ group, pages }) => (
+              <div key={group} className="flex flex-col gap-1">
+                <p
+                  id={`settings-${group}`}
+                  className="px-3 text-caption font-semibold tracking-wider text-text-muted uppercase"
+                >
+                  {t(group)}
+                </p>
+                <ul aria-labelledby={`settings-${group}`} className="flex flex-col gap-0.5">
+                  {pages.map((one) => {
+                    const Icon = one.Icon;
+                    return (
+                      <li key={one.page}>
+                        <NavLink
+                          to={`/settings/${one.page}`}
+                          replace
+                          state={{ heading: 'settings-page' }}
+                          className={({ isActive }) =>
+                            cn(
+                              'flex min-h-9 items-center gap-2.5 rounded-lg px-3 py-1.5 text-label wrap-anywhere transition-colors controller:min-h-12',
+                              isActive
+                                ? 'bg-accent-subtle font-medium text-accent'
+                                : 'text-text-secondary hover:bg-surface-3 hover:text-text',
+                            )
+                          }
+                        >
+                          <Icon aria-hidden="true" className="size-4 shrink-0" />
+                          <span>{t(one.label)}</span>
+                        </NavLink>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+            {filteredGroups.length === 0 && <p className="px-3 text-caption text-text-muted">{t('filter_empty')}</p>}
+          </nav>
+        </aside>
+        <section aria-labelledby="settings-page" className="flex max-w-3xl min-w-0 flex-1 flex-col gap-6">
+          <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-4">
+            <div className="flex items-start gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-subtle text-accent">
+                <PageIcon aria-hidden="true" className="size-5" />
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <h2 id="settings-page" tabIndex={-1} className="rounded-sm text-title wrap-anywhere">
+                  {t(open.label)}
+                </h2>
+                <p className="text-body text-text-secondary">{t(open.subtitle)}</p>
+              </div>
             </div>
-          ))}
-        </nav>
-        <section aria-labelledby="settings-page" className="flex max-w-3xl min-w-0 flex-1 flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="settings-page" tabIndex={-1} className="rounded-sm text-title wrap-anywhere">
-              {t(open.label)}
-            </h2>
             {open.resets && settings.data && (
               <ResetPage page={open.resets} onReset={() => setResets((count) => count + 1)} />
             )}
-          </div>
+          </header>
           {settings.data ? (
-            // Further apart than a heading is from its card (DESIGN.md, Layout).
-            <div className="flex flex-col gap-8">
+            <div className="flex flex-col gap-7">
               <open.Content key={resets} />
             </div>
           ) : error ? (
@@ -130,7 +246,7 @@ export function SettingsScreen() {
               <LoadError error={error} busy={settings.isFetching} onAction={() => void settings.refetch()} />
             </div>
           ) : (
-            <Skeleton className="h-64 w-full rounded-lg" />
+            <Skeleton className="h-64 w-full rounded-xl" />
           )}
         </section>
       </div>

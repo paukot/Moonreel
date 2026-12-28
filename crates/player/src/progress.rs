@@ -10,8 +10,8 @@ use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use moonreel_common::time::unix_now;
 use moonreel_storage::settings::{Backend, Settings, SettingsStore};
 use moonreel_storage::{
-    AnicliHistory, Database, EpisodeProgress, FileSubtitles, HistoryEvent, LibraryRules, Position,
-    StorageError,
+    AnicliHistory, Database, EpisodeProgress, FileSubtitles, HistoryEvent, LibraryRules,
+    MediaFileKind, Position, StorageError,
 };
 use serde_json::{Value, json};
 
@@ -133,6 +133,35 @@ impl SessionStore for Progress {
         episode: &EpisodeNumber,
         mode: Mode,
     ) -> Result<Option<LocalFile>, PlayerError> {
+        // Check local-first scanned library files first (docs/04-local-library.md).
+        if let Some(files) = stored(self.database.local_files_for_show(id).await)
+            && let Some(matched) = files.into_iter().find(|f| {
+                f.episode.as_ref() == Some(episode)
+                    || (f.kind == MediaFileKind::Movie && episode.0 == "1")
+            })
+        {
+            let path = Path::new(&matched.path);
+            if size_of(path).await.is_some() {
+                let sidecar = match &matched.sidecar_path {
+                    Some(sub) if size_of(Path::new(sub)).await.is_some() => Some(sub.clone()),
+                    _ => None,
+                };
+                return Ok(Some(LocalFile {
+                    path: matched.path,
+                    has_subtitles: true,
+                    sidecar,
+                    quality: matched.resolution.unwrap_or_default(),
+                    length: None,
+                    is_back: false,
+                }));
+            }
+            let _ = self
+                .database
+                .mark_local_file_missing(matched.id, true)
+                .await;
+            return Err(PlayerError::FileMissing);
+        }
+
         let known = self.database.downloaded_file(id, episode, mode).await;
         let Some(known) = stored(known).flatten() else {
             return Ok(None);
@@ -178,6 +207,21 @@ impl SessionStore for Progress {
         episode: &EpisodeNumber,
         mode: Mode,
     ) -> Vec<EpisodeNumber> {
+        if let Some(local) = stored(self.database.local_files_for_show(id).await) {
+            let mut eps: Vec<EpisodeNumber> = local
+                .into_iter()
+                .filter(|f| f.kind != MediaFileKind::Extra)
+                .filter_map(|f| {
+                    f.episode.or_else(|| {
+                        (f.kind == MediaFileKind::Movie).then(|| EpisodeNumber("1".into()))
+                    })
+                })
+                .collect();
+            eps.dedup();
+            if !eps.is_empty() {
+                return eps;
+            }
+        }
         let list = stored(self.database.last_known_episodes(id, mode).await).unwrap_or_default();
         if list.contains(episode) {
             return list;

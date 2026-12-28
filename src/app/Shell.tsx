@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Suspense, useLayoutEffect, useRef } from 'react';
 import { Outlet } from 'react-router';
-import { DownloadDialog } from '../features/downloads/DownloadDialog';
-import { UntestedDialog } from '../features/engine/UntestedDialog';
+import { MiniPlayer } from '../features/player/MiniPlayer';
 import { PlayerBar, ResumeQuestion } from '../features/player/PlayerBar';
 import { BannerSlot } from './BannerSlot';
 import { TopNav } from './TopNav';
@@ -40,10 +39,6 @@ export function Shell() {
           <TopNav />
           <BannerSlot />
         </div>
-        {/* Positioned, so that what a screen places absolutely (the sr-only words) scrolls with
-            it and does not stretch the document. Isolated, so that artwork can lie behind a screen
-            and nothing of it over the bars. What takes the focus stops below the bars, with the
-            room under them for its ring. */}
         <main
           ref={screen}
           className="relative isolate min-h-0 flex-1 scroll-pt-(--shell-top) overflow-auto p-6 pt-[calc(var(--shell-top)+(--spacing(3)))] min-[100rem]:p-8 min-[100rem]:pt-[calc(var(--shell-top)+(--spacing(5)))]"
@@ -55,13 +50,8 @@ export function Shell() {
       </div>
       <Suspense>
         <PlayerBar />
+        <MiniPlayer />
         <ResumeQuestion />
-      </Suspense>
-      <Suspense>
-        <DownloadDialog />
-      </Suspense>
-      <Suspense>
-        <UntestedDialog />
       </Suspense>
     </div>
   );

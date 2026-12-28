@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The list of a release, `latest.json`, from which Moonreel learns of a new version and which
 // becomes `beta.json` (docs/12-updates.md, The app). What the app would refuse is refused here.
-import { isSignedBy, readKey, trustedComment } from '../engine/manifest/minisign.mjs';
+import { isSignedBy, readKey, trustedComment } from './minisign.mjs';
 import { parseChangelog } from './changelog.mjs';
 
 /** Of crates/updates/src/app.rs. */

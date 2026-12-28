@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Moonreel
-Comment=A desktop client for ani-cli
+Comment=A local-first desktop anime library and player wrapper
 Exec=moonreel
 Icon=moonreel
 Terminal=false

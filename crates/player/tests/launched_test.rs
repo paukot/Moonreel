@@ -6,7 +6,6 @@
 
 mod support;
 
-use moonreel_common::ids::QualityPref;
 use moonreel_player::port::PortEvent;
 use moonreel_player::{Capabilities, PlayerCommand, PlayerState, StartAt};
 use moonreel_storage::settings::Backend;
@@ -65,8 +64,6 @@ async fn nothing_is_offered_for_a_player_that_cannot_be_controlled() {
         (stage.state(), &*stage.now().episode.0),
         (PlayerState::Playing, "1")
     );
-    // Nothing goes on from it, so the list of episodes is not asked for.
-    assert_eq!(stage.engine().lists, 0);
 }
 
 #[tokio::test(start_paused = true)]
@@ -76,7 +73,7 @@ async fn a_player_that_ran_long_enough_marks_the_episode_by_itself() {
 
     assert_eq!(
         stage.written(),
-        ["7 ep 1 watched", "7 ep 1 sat 70 s in mpv"]
+        ["7 ep 1 watched", "7 ep 1 sat 70 s in mpv from a file"]
     );
     assert_eq!(stage.state(), PlayerState::Idle);
     assert!(!asks(&stage));
@@ -91,7 +88,7 @@ async fn one_that_ran_shorter_leaves_a_question_and_no_position() {
 
     assert_eq!(stage.state(), PlayerState::Ended);
     assert!(asks(&stage));
-    assert_eq!(stage.written(), ["7 ep 1 sat 13 s in mpv"]);
+    assert_eq!(stage.written(), ["7 ep 1 sat 13 s in mpv from a file"]);
 
     stage.command(PlayerCommand::AnswerWatched(true)).await;
 
@@ -146,7 +143,7 @@ async fn stop_ends_the_player_and_then_goes_by_the_time_it_ran() {
     assert_eq!(stage.asked()[0], "stop");
     assert_eq!(
         stage.written(),
-        ["7 ep 1 watched", "7 ep 1 sat 70 s in mpv"]
+        ["7 ep 1 watched", "7 ep 1 sat 70 s in mpv from a file"]
     );
     assert_eq!(stage.state(), PlayerState::Idle);
 
@@ -158,7 +155,7 @@ async fn stop_ends_the_player_and_then_goes_by_the_time_it_ran() {
     assert!(asks(&stage));
     stage.command(PlayerCommand::Stop).await;
     assert_eq!(stage.state(), PlayerState::Idle);
-    assert_eq!(stage.written(), ["7 ep 2 sat 0 s in mpv"]);
+    assert_eq!(stage.written(), ["7 ep 2 sat 0 s in mpv from a file"]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -169,7 +166,7 @@ async fn a_second_play_and_quitting_go_by_the_time_and_ask_nothing() {
 
     assert_eq!(
         stage.written(),
-        ["7 ep 1 watched", "7 ep 1 sat 70 s in mpv"]
+        ["7 ep 1 watched", "7 ep 1 sat 70 s in mpv from a file"]
     );
     // The player of the first one is ended.
     assert_eq!(stage.asked(), ["stop"]);
@@ -177,7 +174,7 @@ async fn a_second_play_and_quitting_go_by_the_time_and_ask_nothing() {
     stage.pass(1.0).await;
     stage.player.close().await;
 
-    assert_eq!(stage.written(), ["7 ep 2 sat 1 s in mpv"]);
+    assert_eq!(stage.written(), ["7 ep 2 sat 1 s in mpv from a file"]);
     // It stays open.
     assert_eq!(stage.asked(), ["quit"]);
     assert_eq!(stage.state(), PlayerState::Idle);
@@ -216,15 +213,14 @@ async fn one_that_takes_over_from_a_paused_player_is_not_paused() {
     stage.ports[0].state.lock().unwrap().does_not_start = true;
     stage.ports[1].state.lock().unwrap().launches = true;
 
-    let quality = PlayerCommand::SetQuality(QualityPref::Height(720));
-    stage.command(quality).await;
+    stage.command(PlayerCommand::Next).await;
 
     assert_eq!(stage.state(), PlayerState::Playing);
     stage.pass(70.0).await;
     let events = stage.ports[1].state.lock().unwrap().events.clone();
     events.unwrap().send(PortEvent::Closed).unwrap();
     stage.settle().await;
-    assert!(stage.written().contains(&"7 ep 1 watched".into()));
+    assert!(stage.written().contains(&"7 ep 2 watched".into()));
 }
 
 #[tokio::test(start_paused = true)]

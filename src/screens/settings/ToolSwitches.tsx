@@ -67,7 +67,7 @@ export function FlatpakSwitch({ mpv }: { mpv: ToolStatus }) {
   return (
     <ToolSwitch
       label={t('players.flatpak.label')}
-      help={t('players.flatpak.help')}
+      help={t('players.flatpak.also')}
       error={error}
       checked={value}
       onChange={write}

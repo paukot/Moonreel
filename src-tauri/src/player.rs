@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use moonreel_engine::service::EngineService;
+use moonreel_player::embedded::{EmbeddedMpv, EmbeddedSettings, VideoSurface};
 use moonreel_player::launch_only::{LaunchOnly, LaunchOnlyParts, SETTLES};
 use moonreel_player::media_controls::SystemMedia;
 use moonreel_player::mpv::{Mpv, MpvParts, MpvSettings};
@@ -19,10 +19,9 @@ use moonreel_tools::users_env::users_env;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc;
 
-use crate::engine::forward;
 use crate::events::{
     LIBRARY_CHANGED_EVENT, LibraryChanged, NEXT_OFFER_EVENT, PLAYER_STATE_EVENT, SKIP_OFFER_EVENT,
-    TOAST_EVENT,
+    TOAST_EVENT, forward,
 };
 
 /// The key of the episode's line in the media controls of the system.
@@ -39,26 +38,27 @@ pub struct Places {
 
 /// The modules that the player stands on.
 pub struct Modules {
-    pub engine: Arc<EngineService>,
     pub discovery: Arc<Discovery>,
     pub processes: Processes,
     pub database: Database,
     pub settings: Arc<SettingsStore>,
     pub history: Arc<AnicliHistory>,
     pub extras: Arc<dyn ShowExtras>,
+    pub video_surface: Arc<dyn VideoSurface>,
 }
 
 pub fn start(modules: Modules, places: Places) -> (Player, Events) {
     let Modules {
-        engine,
         discovery,
         processes,
         database,
         settings,
         history,
         extras,
+        video_surface,
     } = modules;
     let for_mpv = settings.clone();
+    let for_embedded = settings.clone();
     let for_command = settings.clone();
     let texts = settings.clone();
     let media = Arc::new(SystemMedia::new(move || {
@@ -73,6 +73,24 @@ pub fn start(modules: Modules, places: Places) -> (Player, Events) {
         custom_command: Box::new(move || for_command.current().custom_command.clone()),
         settles: SETTLES,
     });
+    let embedded = EmbeddedMpv::new(
+        video_surface,
+        Box::new(move || {
+            let current = for_embedded.current();
+            EmbeddedSettings {
+                load_mpv_conf: current.embedded_load_mpv_conf,
+                disabled_reason: current
+                    .embedded_disabled_reason
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string),
+                hardware_decoding: current.hardware_decoding,
+                subtitle_color: current.subtitle_color.clone(),
+                subtitle_outline: current.subtitle_outline,
+            }
+        }),
+    );
     let mpv = Mpv::new(MpvParts {
         discovery,
         processes,
@@ -82,8 +100,7 @@ pub fn start(modules: Modules, places: Places) -> (Player, Events) {
         settings: Box::new(move || MpvSettings::of(&for_mpv)),
     });
     Player::start(PlayerParts {
-        engine,
-        ports: ports(mpv, &launch_only),
+        ports: ports(embedded, mpv, &launch_only),
         store: Arc::new(Progress {
             database,
             settings,
@@ -94,15 +111,23 @@ pub fn start(modules: Modules, places: Places) -> (Player, Events) {
     })
 }
 
-/// mpv, and the players that can only be started.
-fn ports(mpv: Mpv, launch_only: &Arc<LaunchOnlyParts>) -> Vec<Arc<dyn PlayerPort>> {
+/// Embedded libmpv, external mpv, and the players that can only be started.
+fn ports(
+    embedded: EmbeddedMpv,
+    mpv: Mpv,
+    launch_only: &Arc<LaunchOnlyParts>,
+) -> Vec<Arc<dyn PlayerPort>> {
     let launched = [Backend::Vlc, Backend::Syncplay, Backend::Custom].map(|backend| {
         let port = LaunchOnly::new(backend, launch_only.clone());
         Arc::new(port) as Arc<dyn PlayerPort>
     });
-    std::iter::once(Arc::new(mpv) as _)
-        .chain(launched)
-        .collect()
+    [
+        Arc::new(embedded) as Arc<dyn PlayerPort>,
+        Arc::new(mpv) as Arc<dyn PlayerPort>,
+    ]
+    .into_iter()
+    .chain(launched)
+    .collect()
 }
 
 /// The events of the player (docs/03-architecture.md, Events).
@@ -114,6 +139,7 @@ pub fn forward_events(app: &AppHandle, player: &Player, mut told: Events) {
             let _ = first.emit(PLAYER_STATE_EVENT, snapshot);
         }
     }));
+    tauri::async_runtime::spawn(crate::screensaver::watch(player.snapshots()));
     tauri::async_runtime::spawn(async move {
         while let Some(event) = told.recv().await {
             let _ = match event {

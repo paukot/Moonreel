@@ -11,7 +11,7 @@ import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
 import { appOfferFixture } from '../../api/mocks/updates';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
-import { useBannerStore } from '../engine/store';
+import { useBannerStore } from '../../app/bannerStore';
 
 afterEach(() => {
   clearMocks();
@@ -21,8 +21,8 @@ afterEach(() => {
 const AVAILABLE = 'Moonreel 0.2.0 is available.';
 
 async function open(names: ScenarioName[], more: { answers?: Answers; path?: string } = {}) {
-  const { answers, player, pictures, engine, update } = scenario(names);
-  installMocks({ ...answers, ...more.answers }, player, pictures, engine, undefined, undefined, update);
+  const { answers, player, pictures, app, update } = scenario(names);
+  installMocks({ ...answers, ...more.answers }, player, pictures, app, undefined, undefined, update);
   openApp(more.path ?? '/history');
   await screen.findByRole('heading', { level: 1 });
   return userEvent.setup();
@@ -192,13 +192,3 @@ it.each<[ScenarioName[], string?]>([[['update-off']], [[]], [['update'], '/setti
     expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
   },
 );
-
-it('comes after the engine', async () => {
-  const user = await open(['banner', 'update']);
-  await screen.findByText(/^The source may have changed/);
-  expect(screen.queryByText(AVAILABLE)).toBeNull();
-
-  await press(user, 'Dismiss');
-
-  await screen.findByText(AVAILABLE);
-});

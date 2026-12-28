@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Settings → General: appearance, startup screen, search memory, and controller / Steam Deck
+// settings (docs/09-settings.md).
 import { useTranslation } from 'react-i18next';
 import { SettingGroup } from '../../components/SettingGroup';
 import languages from '../../locales/languages.json';
@@ -19,7 +21,6 @@ export function GeneralPage() {
           options={[
             { value: 'system', label: t('general.language.system') },
             ...languages.map((language) => ({ value: language.tag, label: language.name })),
-            // Made up to show text that is not translated, and longer than English (docs/14).
             ...(import.meta.env.DEV ? [{ value: 'en-XA', label: t('general.language.pseudo') }] : []),
           ]}
         />
@@ -57,6 +58,7 @@ export function GeneralPage() {
           ]}
         />
       </SettingGroup>
+
       <SettingGroup title={t('general.start_and_search')}>
         <SelectRow
           setting="ui.start_screen"
@@ -64,12 +66,47 @@ export function GeneralPage() {
           help={t('general.start.help')}
           options={[
             { value: 'home', label: t('nav:home') },
+            { value: 'library', label: t('nav:library') },
+            { value: 'discover', label: t('nav:discover') },
             { value: 'watchlist', label: t('nav:watchlist') },
-            { value: 'downloads', label: t('nav:downloads') },
           ]}
         />
-        <SwitchRow setting="search.exact" label={t('general.exact.label')} help={t('general.exact.help')} />
         <SwitchRow setting="search.remember" label={t('general.remember.label')} help={t('general.remember.help')} />
+      </SettingGroup>
+
+      <SettingGroup title={t('general.controller.title')}>
+        <SelectRow
+          setting="ui.controller_mode"
+          label={t('general.controller.mode.label')}
+          help={t('general.controller.mode.help')}
+          options={[
+            { value: 'auto', label: t('general.controller.auto') },
+            { value: 'on', label: t('general.motion.on') },
+            { value: 'off', label: t('general.motion.off') },
+          ]}
+        />
+        <SelectRow
+          setting="ui.controller_remote"
+          label={t('general.controller.remote.label')}
+          help={t('general.controller.remote.help')}
+          options={[
+            { value: 'auto', label: t('general.controller.remote.auto') },
+            { value: 'on', label: t('general.motion.on') },
+            { value: 'off', label: t('general.motion.off') },
+          ]}
+        />
+        <SelectRow
+          setting="ui.gamepad_glyphs"
+          label={t('general.controller.glyphs.label')}
+          help={t('general.controller.glyphs.help')}
+          options={[
+            { value: 'auto', label: t('general.controller.auto') },
+            { value: 'xbox', label: t('general.controller.glyphs.xbox') },
+            { value: 'playstation', label: t('general.controller.glyphs.playstation') },
+            { value: 'nintendo', label: t('general.controller.glyphs.nintendo') },
+            { value: 'steamdeck', label: t('general.controller.glyphs.steamdeck') },
+          ]}
+        />
       </SettingGroup>
     </>
   );

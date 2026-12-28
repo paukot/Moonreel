@@ -2,6 +2,41 @@
 
 What changed for people who use Moonreel, newest first. The technical side is in the commits.
 
+## 0.1.0 (2026-12-28)
+
+First alpha release of Moonreel as a local-first desktop anime library and player wrapper for
+Linux x86-64. Bring your own downloaded video files: Moonreel indexes them read-only, fetches
+metadata from AniList, and plays them in-window with libmpv or in external players.
+
+### New
+
+- Local library scanner (strictly read-only): point Moonreel at your anime folders to recognize
+  TV seasons, multi-cour splits, movies, OVAs, specials and Extras without ever renaming or
+  modifying your files.
+- Built-in in-window libmpv player with a theater layout, mini-player mode, per-episode video
+  frame thumbnails, AniSkip intro/outro skipping, and automatic resume.
+- Right-click context menu on the built-in player with cascading submenus for playback,
+  chapters, audio and subtitle tracks, sync delays, subtitle sizing, aspect ratio, zoom,
+  rotation, deinterlacing, hardware decoding, screenshots and a Shift+I media info overlay.
+- AniList-style show overview page with a full-width banner, overlapping cover art, left
+  metadata sidebar, visual Relations cards, and local episode previews.
+- AniList Discover catalog with search, genre, format and sort filters plus highlighted
+  "On disk" badges for anime already in your local library.
+- Optional two-way progress and watchlist sync with AniList and MyAnimeList via OAuth, with
+  conflict review.
+- Full gamepad and Steam Deck Gaming Mode support with spatial navigation, on-screen keyboard,
+  and controller button hints.
+- Redesigned Settings screen with sidebar navigation and keyword filtering across Library,
+  Playback, Players, Trackers, General, Privacy, Advanced and About.
+- Responsive poster, thumbnail and player theater scaling for 2K and larger displays.
+
+### Improved
+
+- External player integrations (mpv, VLC, Syncplay and custom commands) now work directly with
+  local library files alongside the built-in libmpv player.
+- Removed all streaming scrapers, ani-cli integration and download managers so Moonreel stays
+  strictly local-first.
+
 ## 2026-12-26
 
 The first version that plays something. It runs on Linux on x86-64, has to be built from source and

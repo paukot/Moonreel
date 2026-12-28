@@ -42,12 +42,12 @@ export function WideCard({
         aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-facts`}
         lang={lang}
-        className="flex h-full min-h-30 w-80 items-stretch overflow-hidden rounded-lg bg-surface-2 text-start text-text transition-[scale] duration-(--duration-base) ease-standard hover:bg-surface-3 focus-visible:scale-(--focus-scale)"
+        className="flex h-full min-h-30 w-80 items-stretch overflow-hidden rounded-lg bg-surface-2 text-start text-text transition-[scale] duration-(--duration-base) ease-standard hover:bg-surface-3 focus-visible:scale-(--focus-scale) min-[2000px]:w-104 2xl:w-96"
       >
         {/* The title stands beside it, so neither the poster nor its place is read. */}
         <span
           aria-hidden="true"
-          className="relative block w-20 shrink-0 bg-surface-3"
+          className="relative block w-20 shrink-0 bg-surface-3 2xl:w-24"
           style={shown ? { backgroundColor: color } : undefined}
         >
           {shown && (
@@ -79,5 +79,5 @@ export function WideCard({
 }
 
 export function WideCardSkeleton() {
-  return <Skeleton className="h-30 w-80 shrink-0 rounded-lg" />;
+  return <Skeleton className="h-30 w-80 shrink-0 rounded-lg min-[2000px]:w-104 2xl:w-96" />;
 }

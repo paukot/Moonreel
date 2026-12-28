@@ -3,20 +3,15 @@
 export const EVENT_NAMES = [
   'moonreel://app/close-requested',
   'moonreel://app/connection',
-  'moonreel://app/navigate',
-  'moonreel://downloads/changed',
-  'moonreel://downloads/queue',
-  'moonreel://engine/health-banner',
-  'moonreel://engine/packs',
-  'moonreel://engine/status',
+  'moonreel://input/gamepad',
   'moonreel://library/changed',
+  'moonreel://library/scan-progress',
   'moonreel://notify/toast',
   'moonreel://player/next-offer',
   'moonreel://player/skip-offer',
   'moonreel://player/state',
   'moonreel://setup/progress',
   'moonreel://updates/app',
-  'moonreel://updates/available',
   'moonreel://updates/messages',
 ] as const;
 

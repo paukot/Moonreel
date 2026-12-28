@@ -57,13 +57,15 @@ first release. Android was rejected because the ani-cli script cannot run inside
 Android app without bundling a shell toolchain, which pushes toward rewriting the
 scraping natively (see D8).
 
-## D5. Product shape: a full anime client (Settled)
+## D5. Product shape: a local-first anime library & player wrapper (Settled)
 
-Home (continue watching, this season, trending), search with posters, show pages, a
-watchlist, a downloads library and history. Metadata comes from AniList's public API.
-
-Alternatives considered: ani-cli's flow with posters only; strict ani-cli parity as text
-lists.
+Changed, with approval, on 2026-12-28. Moonreel pivoted from an `ani-cli` streaming front
+end into a local-first anime library and player wrapper ("bring your own files"). Users
+point Moonreel at their downloaded anime folders; Moonreel scans and recognizes seasons,
+movies, OVAs and extras read-only, fetches rich metadata from AniList's public GraphQL
+API, and presents a Miruro-inspired discovery and library interface (Spotlight Hero,
+Continue Watching, My Library, Discover, Schedule, Show page with franchise/season
+switcher, Watchlist and History).
 
 ## D6. Player: in-window and external, both (Settled)
 
@@ -76,38 +78,21 @@ Changed, with approval, on 2026-12-27: IINA, a player for macOS, went with that 
 Alternatives considered: external only; in-window only (drops Syncplay and VLC, which
 ani-cli supports).
 
-## D7. Tracking: AniList, MyAnimeList and Kitsu (Settled)
+## D7. Tracking: local first; optional AniList, MyAnimeList and Kitsu later (Settled)
 
-Local history and resume always exist. Optional two-way sync with all three services
-behind one tracker interface. The widest option was chosen against the
-recommendation (AniList only), knowing that MyAnimeList can revoke a shared client ID.
-The fallback for that is in [08-metadata-and-trackers.md](08-metadata-and-trackers.md).
+Updated, with approval, on 2026-12-28. Local watch progress, history and watchlist are
+implemented first alongside the local library. Optional two-way OAuth sync with AniList,
+MyAnimeList and Kitsu remains a follow-up phase behind one tracker interface.
 
-## D8. Integration: bridge with outside-in fallback (Settled)
+## D8. Media source: strictly read-only local folders, no ani-cli (Settled)
 
-Moonreel ships a small shell file of its own, the **bridge**, which loads the untouched
-ani-cli script's functions and calls search, episodes and link resolution directly. When
-no bridge matches the installed script, Moonreel falls back to driving the script from
-outside through its flags and hooks.
+Changed, with approval, on 2026-12-28. All `ani-cli` integration (bridge scripts,
+fallback mode, shims, signed engine packs and stream scraping) was removed. Users bring
+their own local video files. `crates/library` scans user-configured root folders
+strictly read-only (never renaming, moving or modifying files), parses real-world anime
+release naming conventions, and matches groups to AniList via `crates/catalog`.
 
-| | A. Drive from outside | B. Bridge + fallback (chosen) | C. Port to Rust |
-|---|---|---|---|
-| Uses | `-S`, `-e`, `-q`, `--dub`, menu stand-in, `debug` player | The script's internal functions | No script at all |
-| IDs for each search result | None, titles only | AniList and MAL IDs | Whatever is ported |
-| Requests per action | Search + episodes + links every time | One | One |
-| When upstream switches source | Usually nothing to do | New bridge file, no app release | Re-port the scraper, ship an app release |
-| Needs a shell on Windows | Yes | Yes | No |
-
-Why B: a full client (D5) and trackers (D7) need reliable AniList IDs, and only B gives
-them while upstream keeps doing the scraping work. Upstream switched source three times
-between August and November 2026, so C would mean maintaining scrapers; one existing
-front end did that and stayed pinned to a scraper upstream had dropped.
-
-Also considered and dropped: building on ani-cli-rs (a maintainer's independent Rust port
-with JSON output; it scrapes different sites, so it is not ani-cli), and a Rust port with
-the script as backup (double work).
-
-Detail: [04-engine-ani-cli.md](04-engine-ani-cli.md).
+Detail: [04-local-library.md](04-local-library.md).
 
 ## D9. Toolkit: Tauri 2, React, TypeScript, Rust (Settled)
 
@@ -129,41 +114,30 @@ Dropped: Electron with a browser video element (no mpv, so referers, separate au
 subtitles need re-engineering; about 90 MB installs), and pure-Rust GUI toolkits (too
 immature for a poster-heavy UI).
 
-## D10. Downloads: full manager, no unattended auto-download (Settled)
+## D10. Downloads: none — user brings their own files (Settled)
 
-Queue with a parallel limit, pause, resume, cancel, retry, whole-season and range batches,
-per-show folders with a naming template, quality and sub/dub per item, subtitles embedded
-or beside the file, speed limit, disk-space check, offline playback from the show page.
+Changed, with approval, on 2026-12-28. The built-in `yt-dlp`/`ffmpeg` download queue was
+removed along with `ani-cli` ([D8](#d8-media-source-strictly-read-only-local-folders-no-ani-cli-settled)).
+Moonreel indexes files the user already downloaded instead of downloading streams itself.
 
-Automatic download of newly aired episodes was offered and not chosen.
+## D11. Updates: app releases only (Settled)
 
-## D11. Engine updates: signed packs automatically, untested by button (Settled)
-
-Engine packs (a specific ani-cli version plus its matching bridge) are listed in a manifest
-the maintainer signs. Signed packs install automatically. If playback is broken and no
-signed pack fixes it, a button fetches the newest upstream script, marked untested, and
-runs it in fallback mode.
-
-Alternatives considered: signed packs only (users wait until a pack is signed);
-always follow upstream (runs unreviewed shell code from the network); use the system's
-ani-cli (no control over version, hand setup on Windows and macOS).
+Changed, with approval, on 2026-12-28. Signed engine packs and the untested script escape
+hatch were removed with `ani-cli`. Only optional app updates from GitHub Releases remain.
 
 ## D12. Licence: GPL-3.0-or-later (Settled)
 
-Same as ani-cli. It lets Moonreel bundle the script, ship the bridge (which is a combined
-work with ani-cli) and link ordinary GPL builds of libmpv.
+Kept as GPL-3.0-or-later, compatible with linking ordinary GPL builds of `libmpv` for the
+planned in-window player.
 
-Alternatives considered: GPL-3.0-only; a permissive app with a GPL bridge (needs
-self-built LGPL libmpv on every OS).
+## D13. Visual direction: Moonlit palette in a Miruro-inspired layout (Settled)
 
-## D13. Visual direction: Moonlit (Settled)
-
-Blue-black night background, pale moon-gold accent, soft corners, Manrope (pill-shaped
-controls and larger corners on cards, [G67](#design-decisions-changeable); this change was
-approved on 2026-12-27). Chosen
-over "Ink" (near-black, vermilion, sharp corners, condensed headings) and "Projector"
-(warm charcoal, amber, serif headings). The design system is Moonreel's own, written in
-the DESIGN.md format; see [`DESIGN.md`](../DESIGN.md) and
+Updated, with approval, on 2026-12-28. Keeps the Moonlit palette (blue-black night
+background, pale moon-gold accent, soft corners, pill-shaped controls, Manrope typography)
+while adopting a Miruro-inspired layout and subsite structure: full-bleed Spotlight Hero,
+dedicated **My Library**, **Discover**, **Schedule**, **Watchlist** and **History**
+subsites, instant local-availability badges on catalog cards, and a franchise/season
+switcher on the Show page. See [`DESIGN.md`](../DESIGN.md) and
 [18-design-workflow.md](18-design-workflow.md).
 
 ## D14. Translations: translatable from day one (Settled)
@@ -319,4 +293,8 @@ wrong for this stack, or only repeats live documentation. How one is added is in
 | G66 | Navigation is two solid bars that float over the content at the top, in place of a rail: the pages in one; search, downloads and Settings in the other | Posters and artwork get the whole width, and search stands beside the pages. Solid, because blur is slow on a Steam Deck and breaks the transparent player region | DESIGN.md, appendix B (S24) |
 | G67 | Controls of one line are pills; cards, posters, menus and dialogs have larger corners; fields of several lines do not become pills | The shape tells what can be pressed from what only holds things, and needs no colour for it | DESIGN.md |
 | G68 | Facts about one thing stand apart by spacing, not by dots or other separator characters | Spacing separates as well and adds nothing to read | DESIGN.md, 02, 14 |
-| G69 | Home begins with one featured show: the first that can be gone on with, else the first of this season that is not in Continue watching. There is no carousel | Going on watching is what is wanted most often, and it is one button away. A carousel moves by itself and hides most of what it holds | DESIGN.md |
+| G69 | Home begins with a Miruro-inspired Spotlight Hero (with manual spotlight switcher across Continue Watching and top trending/airing shows with high-res banners). Auto-advancing carousels remain avoided | Surfaces what is ready to watch or trending with cinematic artwork while keeping user control | DESIGN.md, 02 |
+| G70 | Local library folders are strictly read-only: scanning and playback never rename, move, create or delete files in user media roots | Preserves torrent seeding and personal folder organization | 04, 01 |
+| G71 | AniList GraphQL is the primary metadata API (with `idMal` included for AniSkip) | Public read access with no secret keys, GraphQL batching, wide banner art, and first-class franchise relations | 04, 08 |
+| G72 | Multiple local files may exist for the same `(anilist_id, episode)` (e.g. alternate cuts such as `S01E10.mkv` and `S01E10 - color.mkv`) | Real-world anime releases ship alternate cuts and revisions; a unique constraint on `(anilist_id, episode)` would drop valid files | 04, 07 |
+| G73 | `crates/engine`, `crates/downloads`, `engine/`, managed tool downloads and `ani-cli` history sync are retired (2026-12-28 pivot); earlier G-entries referring to them (G1, G2, G7, G8, G11–G13, G16, G25, G27–G29, G31, G32, G38, G40, G58–G65) are superseded | Simplifies architecture, supply chain and maintenance around local media playback | 03, 04 |

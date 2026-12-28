@@ -29,12 +29,12 @@ import type { WantedShow } from '../bindings/WantedShow';
 import {
   catalogFixture,
   continueFixture,
+  episodesFixture,
   homeShowFixture,
   listingsFixture,
   progressFixture,
   rematchFixture,
 } from './catalog';
-import { episodesFixture } from './engine';
 
 export const recentSearchesFixture = ['lantern', 'paper harbour'];
 

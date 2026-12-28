@@ -1,16 +1,17 @@
 {
   "pages": "Settings pages",
+  "filter_placeholder": "Filter settings…",
+  "filter_empty": "No matching settings pages.",
   "reset": {
     "open": "Reset this page",
     "title": "Reset this page?",
     "players": "The players go back to their defaults. Your extra mpv arguments, your own command and the programs you chose are lost.",
     "confirm": "Reset",
-    "downloads": "The download settings go back to their defaults, the folders, the file names and the programs you chose among them. No file is moved or deleted.",
-    "engine": "The engine settings go back to their defaults, and the curl-impersonate program you chose is no longer used. No file is deleted.",
     "advanced": "The settings on this page go back to their defaults, the proxy address among them."
   },
   "general": {
     "title": "General",
+    "subtitle": "Appearance, startup screen, search history, and controller input.",
     "language": {
       "label": "Language",
       "system": "Same as the system",
@@ -42,34 +43,52 @@
       "label": "Start screen",
       "help": "Shown from the next start."
     },
-    "exact": {
-      "label": "Exact match",
-      "help": "Show only titles that are the words you searched for. Each search can change it."
-    },
     "remember": {
       "label": "Remember searches",
       "help": "Searches already kept stay. Clear them on the Privacy page."
     },
     "appearance": "Appearance",
-    "start_and_search": "Start and search"
+    "start_and_search": "Start and search",
+    "controller": {
+      "title": "Controller & Steam Deck",
+      "auto": "Automatic",
+      "mode": {
+        "label": "Controller mode",
+        "help": "Enable spatial navigation, button hints, and the on-screen keyboard."
+      },
+      "remote": {
+        "label": "Control external mpv with gamepad",
+        "help": "Let your controller seek, pause, and stop mpv while its window is in front.",
+        "auto": "Automatic (Steam Gaming Mode only)"
+      },
+      "glyphs": {
+        "label": "Button glyphs",
+        "help": "Icons shown in the controller hint bar.",
+        "xbox": "Xbox",
+        "playstation": "PlayStation",
+        "nintendo": "Nintendo",
+        "steamdeck": "Steam Deck"
+      }
+    }
   },
   "playback": {
     "title": "Playback",
+    "subtitle": "Default player, hardware decoding, subtitles, seeking, and skipping.",
     "player": {
-      "label": "Player",
+      "label": "Default player",
       "help": "Only players found on this computer can be chosen.",
       "none": "No video player was found.",
       "missing": "{{player}} is not available. {{used}} is used instead."
     },
-    "mode": {
-      "label": "Version"
+    "hwdec": {
+      "label": "Hardware decoding",
+      "help": "Uses GPU decoding in the in-window player when supported.",
+      "auto": "Automatic (safe)",
+      "off": "Off"
     },
-    "quality": {
-      "label": "Quality",
-      "help": "The best one is used where a stream does not have it.",
-      "best": "Best",
-      "worst": "Worst",
-      "height": "{{height}}p"
+    "pause_minimise": {
+      "label": "Pause when minimised",
+      "help": "Pauses in-window playback when the Moonreel window is minimised."
     },
     "resume": {
       "label": "Resume",
@@ -82,6 +101,14 @@
       "label": "Watched after",
       "help": "How much of an episode marks it as watched."
     },
+    "seek_small": {
+      "label": "Short seek step",
+      "help": "Used by arrow keys and the controller D-pad."
+    },
+    "seek_large": {
+      "label": "Long seek step",
+      "help": "Used by J/L keys and controller triggers."
+    },
     "auto_next": {
       "label": "Play the next episode",
       "help": "Counts down when an episode ends."
@@ -93,24 +120,37 @@
       "none": "No countdown"
     },
     "skip_intro": {
-      "label": "Skip intros by themselves"
+      "label": "Skip intros automatically"
     },
     "skip_outro": {
-      "label": "Skip outros by themselves"
+      "label": "Skip outros automatically"
     },
     "skip_recap": {
-      "label": "Skip recaps by themselves"
+      "label": "Skip recaps automatically"
     },
     "skip_times": {
       "label": "Look up skip times",
-      "help": "Asks AniSkip where intros and outros are. Off hides the skip controls. Turned on, it counts from the next episode."
+      "help": "Asks AniSkip where intros and outros are. Off hides skip controls."
     },
+    "subtitles_group": "Subtitles",
     "subtitles": {
-      "label": "Show subtitles"
+      "label": "Show subtitles by default"
     },
     "subtitle_size": {
       "label": "Subtitle size",
-      "help": "In mpv."
+      "help": "Applies to the in-window player and external mpv."
+    },
+    "subtitle_color": {
+      "label": "Subtitle colour",
+      "help": "In-window player text colour.",
+      "white": "White",
+      "warm": "Warm cream",
+      "yellow": "Yellow",
+      "cyan": "Cyan"
+    },
+    "subtitle_outline": {
+      "label": "Subtitle outline",
+      "help": "Border thickness in the in-window player."
     },
     "volume": {
       "label": "Volume"
@@ -119,20 +159,31 @@
       "label": "Speed"
     },
     "remember_speed": {
-      "label": "Remember the speed",
+      "label": "Remember playback speed",
       "help": "Keeps the speed you play at for next time."
     },
-    "video": "Video and sound",
-    "progress": "Version and progress",
+    "video": "Video and audio",
+    "progress": "Progress and seeking",
     "next_episode": "Next episode",
     "skipping": "Skipping",
-    "later": "From the next time you press play."
+    "later": "Applies from the next time you press play."
   },
   "players": {
     "title": "Players",
+    "subtitle": "Detected backends, in-window libmpv options, external mpv, and custom commands.",
     "found": "Players on this computer",
+    "rescan": "Re-scan players",
+    "ready": "Ready",
     "missing": "Not found",
     "version": "Version {{version}}",
+    "embedded": {
+      "title": "In-window player (libmpv)",
+      "disabled": "In-window playback was disabled after an error: {{reason}}",
+      "load_conf": {
+        "label": "Load user mpv.conf",
+        "help": "Reads your system mpv config inside the embedded player. Incompatible options can break playback."
+      }
+    },
     "path": {
       "help": "Empty uses the one that is found.",
       "chosen": "Chosen: {{path}}",
@@ -146,7 +197,6 @@
     "syncplay": "Syncplay program",
     "flatpak": {
       "label": "Use the Flatpak of mpv",
-      "help": "Also where another mpv is installed. From the next episode.",
       "also": "Also where another mpv is installed."
     },
     "args": {
@@ -163,7 +213,7 @@
     },
     "command": {
       "label": "Your own command",
-      "help": "The program first, then one argument in each field. {url}, {referer}, {origin}, {audio}, {subtitle}, {title} and {episode} are filled in. Empty hides it. From the next episode.",
+      "help": "The program first, then one argument in each field. {url}, {subtitle}, {title} and {episode} are filled in. Empty hides it. From the next episode.",
       "add": "Add field",
       "program": "Program",
       "field": "Argument {{number}}",
@@ -174,7 +224,7 @@
     "keys": {
       "help": "A key as mpv names it, such as TAB or Shift+n. From the next time you press play.",
       "refused": "mpv has no key of that name.",
-      "title": "Keys in mpv"
+      "title": "Keys in external mpv"
     },
     "key_skip": {
       "label": "Key to skip"
@@ -191,6 +241,12 @@
   },
   "library": {
     "title": "Library",
+    "subtitle": "Local anime folders, startup scanning, watchlist automation, and backups.",
+    "root_toggle": "Enable {{name}}",
+    "auto_scan": {
+      "label": "Scan folders on startup",
+      "help": "Automatically checks configured library folders for new or moved files when Moonreel opens."
+    },
     "auto_add": {
       "label": "Add shows to Watching",
       "help": "When you first finish an episode."
@@ -199,22 +255,17 @@
       "label": "Move finished shows to Completed",
       "help": "When you watch the last episode of a show that has ended."
     },
-    "writeback": {
-      "label": "Write to the history of ani-cli",
-      "help": "Edits ani-cli's own history file, so that ani-cli knows what you watched here."
-    },
     "continue_days": {
       "label": "Continue watching looks back",
       "help": "Shows left longer ago are not offered there.",
       "days_one": "{{count, number}} day",
       "days_other": "{{count, number}} days"
     },
-    "actions": "Import and export",
-    "anicli": {
-      "title": "ani-cli history",
-      "body": "Take what ani-cli has played on this computer into your watchlist.",
-      "open": "Import history…"
+    "new_episodes": {
+      "label": "Notify when Watching shows air",
+      "help": "Shows an OS notification when a new episode airs on AniList."
     },
+    "actions": "Import and export",
     "export": {
       "title": "Export library",
       "body": "Save your watchlist, watched episodes and history as one file.",
@@ -241,17 +292,55 @@
       "hidden_one": "{{count, number}} show removed from Continue watching",
       "hidden_other": "{{count, number}} shows removed from Continue watching"
     },
-    "progress": "Lists and progress"
+    "progress": "Scanning, progress & notifications"
   },
-  "notifications": {
-    "title": "Notifications",
-    "download_finished": "Tell me when downloads finish"
-  },
-  "tools": {
-    "title": "Tools"
+  "trackers": {
+    "title": "Trackers",
+    "subtitle": "Optional two-way list and score sync with AniList and MyAnimeList.",
+    "intro": "Optionally sync your watchlist, watched episodes, and scores with AniList or MyAnimeList. Per-episode playback positions stay on this computer.",
+    "anilist": "AniList",
+    "mal": "MyAnimeList",
+    "connected_as": "Signed in as {{username}}",
+    "not_connected": "Not connected",
+    "needs_auth": "Sign in again to resume syncing.",
+    "client_revoked": "Client ID was rejected by MyAnimeList. Enter your own client ID below.",
+    "last_synced": "Last synced {{when}}",
+    "never_synced": "Not synced yet",
+    "client_id": "Client ID",
+    "client_id_placeholder": "Enter your OAuth client ID",
+    "redirect_hint": "Redirect URI: {{uri}}",
+    "sign_in": "Sign in with {{service}}",
+    "paste_token": "Paste access token",
+    "paste_code": "Paste authorization code",
+    "complete_sign_in": "Complete sign-in",
+    "sync_now": "Sync now",
+    "disconnect": "Disconnect",
+    "synced_toast": "Synced {{service}}: {{pulled}} pulled, {{pushed}} pushed, {{merged}} merged.",
+    "conflicts_title": "Sync conflicts",
+    "conflict_show": "AniList #{{id}} ({{service}})",
+    "keep_local": "Keep mine",
+    "keep_remote": "Keep remote",
+    "preferences": {
+      "title": "Sync preferences",
+      "push_on_watch": {
+        "label": "Push progress after watching",
+        "help": "Automatically sends completed episodes to connected trackers."
+      },
+      "sync_scores": {
+        "label": "Sync show scores",
+        "help": "Includes ratings when pulling and pushing list entries."
+      },
+      "pull_interval": {
+        "label": "Background pull interval",
+        "help": "How often Moonreel checks connected trackers for remote updates.",
+        "minutes_one": "{{count, number}} minute",
+        "minutes_other": "{{count, number}} minutes"
+      }
+    }
   },
   "privacy": {
     "title": "Privacy",
+    "subtitle": "Every network endpoint Moonreel contacts and local history controls.",
     "intro": "No account, no telemetry and no crash reports. Moonreel goes online only as this table says, and each address sees your IP address.",
     "columns": {
       "host": "Where",
@@ -259,17 +348,12 @@
       "learns": "What it learns"
     },
     "table": "Where Moonreel goes online",
-    "source": {
-      "host": "The source site and its video hosts",
-      "when": "Search, episode lists, playing, downloads and the check in the first-run setup. Also tests of an engine version: when you start one, take a new version or check for updates, and behind your own use of the source when a new version is waiting",
-      "learns": "What you search for, watch and download. A test always asks for the same well-known show"
-    },
     "anilist": {
-      "when": "Home, show pages, matching, shows in your library that have no details yet, Retry while offline, and your list once you connect it",
+      "when": "Home, Discover, Schedule, show pages, matching local folders, and your list once you connect it",
       "learns": "The titles and IDs looked up, and once connected, changes to your list"
     },
     "images": {
-      "when": "Posters and banners, which are then kept",
+      "when": "Posters and banners, which are then cached locally",
       "learns": "Which pictures"
     },
     "aniskip": {
@@ -281,22 +365,12 @@
       "learns": "Changes to your list"
     },
     "github": {
-      "when": "Update checks and downloads, also of the newest ani-cli when you look for it",
-      "learns": "That a copy of Moonreel asked"
-    },
-    "tools": {
-      "host": "Other download hosts, named by the signed list",
-      "when": "When you install a tool, and when an engine version cannot be had from GitHub. Newer versions install by themselves unless you turn that off. A pinned version with missing or damaged files is still downloaded again, and an untested one still replaced",
-      "learns": "That a file was downloaded"
-    },
-    "mirror": {
-      "host": "A mirror, if one is built in",
-      "when": "When the first address for updates fails, and when you check for updates, install an engine version or go back to the newest one",
-      "learns": "The same as GitHub"
+      "when": "App update checks and downloads",
+      "learns": "That a copy of Moonreel checked for updates"
     },
     "browser": {
       "host": "Your browser",
-      "when": "When you open a show’s page there, sign in, look at the changes of ani-cli, or open the page of a new version or another of Moonreel’s own pages",
+      "when": "When you open a show’s page there, sign in to a tracker, or open a release page",
       "learns": "Which page, and what you enter there"
     },
     "clear": {
@@ -304,94 +378,17 @@
       "help": "Forget what was played, the watched marks or your searches."
     }
   },
-  "anicli": {
-    "title": "Import ani-cli history",
-    "reading": "Reading the history…",
-    "missing": "There is no ani-cli history at {{file}}.",
-    "empty": "The history at {{file}} has nothing in it.",
-    "nothing_one": "This show is here already.",
-    "nothing_other": "These shows are all here already.",
-    "unusable": "Nothing in {{file}} could be imported.",
-    "done_title": "History imported",
-    "none_title": "Nothing was imported",
-    "found_one": "{{count, number}} show in {{file}}.",
-    "found_other": "{{count, number}} shows in {{file}}.",
-    "added_one": "{{count, number}} show will be added to your watchlist.",
-    "added_other": "{{count, number}} shows will be added to your watchlist.",
-    "updated_one": "{{count, number}} show on your lists will get more watched episodes.",
-    "updated_other": "{{count, number}} shows on your lists will get more watched episodes.",
-    "unchanged_one": "{{count, number}} show is here already.",
-    "unchanged_other": "{{count, number}} shows are here already.",
-    "episodes_one": "{{count, number}} episode will be marked as watched.",
-    "episodes_other": "{{count, number}} episodes will be marked as watched.",
-    "skipped_one": "{{count, number}} line cannot be imported:",
-    "skipped_other": "{{count, number}} lines cannot be imported:",
-    "more_one": "And {{count, number}} more line.",
-    "more_other": "And {{count, number}} more lines.",
-    "confirm_one": "Import {{count, number}} show",
-    "confirm_other": "Import {{count, number}} shows",
-    "reason": {
-      "legacy_id": "From another source",
-      "episode": "The episode number cannot be read",
-      "malformed": "Not a line of the history"
-    }
-  },
-  "downloads": {
-    "title": "Downloads",
-    "folder": {
-      "label": "Download folder",
-      "choose": "Change…",
-      "refused": "This folder cannot be used."
-    },
-    "temp": {
-      "label": "Folder for unfinished files",
-      "inside": "Inside the download folder",
-      "clear": "Use the download folder"
-    },
-    "template": {
-      "label": "File names",
-      "help": "These are filled in: {title}, {title_romaji}, {title_english}, {episode}, {episode:02}, {episode:03}, {mode}, {quality}, {year}, {anilist_id}.",
-      "example": "Example: {{name}}",
-      "refused": "This name cannot be used. It must contain {episode}, end in .mp4, have at most five parts and use only the listed words."
-    },
-    "parallel": "Downloads at the same time",
-    "fragments": "Connections per download",
-    "speed": {
-      "label": "Speed limit (KiB/s)",
-      "help": "For each download on its own, and 0 means no limit. Not every download can be limited.",
-      "refused": "Enter 0 or a whole number of KiB per second."
-    },
-    "free": {
-      "label": "Free space to keep (GB)",
-      "help": "No download starts that would leave less than this free.",
-      "refused": "Enter a whole number from 0 to 100."
-    },
-    "retries": "Retries after a failure",
-    "close": {
-      "label": "When the window is closed during downloads",
-      "ask": "Ask",
-      "continue": "Keep downloading",
-      "pause": "Pause and quit"
-    },
-    "awake": {
-      "label": "Keep the computer awake while downloading",
-      "help": "Suspend is refused while episodes download. The screen can still turn off and lock."
-    },
-    "files": "Files",
-    "video": "Quality and subtitles",
-    "queue": "Queue",
-    "running": "While downloading"
-  },
   "advanced": {
     "title": "Advanced",
+    "subtitle": "Network proxy, cache budget, diagnostics, and full reset.",
     "proxy": {
       "label": "Proxy",
-      "help": "An http, https or socks5 address for Moonreel, ani-cli and downloads. Empty follows the system. Downloads that need ffmpeg work with http only.",
+      "help": "An http, https or socks5 address for AniList, AniSkip, trackers and updates. Empty follows the system.",
       "refusal": "Type an address such as socks5://127.0.0.1:9050, or leave it empty."
     },
     "image_cache": {
       "label": "Picture cache",
-      "help": "The most space, in MB, that downloaded pictures take.",
+      "help": "The most space, in MB, that cached artwork takes.",
       "refusal": "Type a number from 100 to 5000."
     },
     "log_level": {
@@ -437,10 +434,10 @@
     },
     "clear_metadata": {
       "label": "Fetched details",
-      "help": "What was fetched about shows, such as details and episode lists.",
+      "help": "Cached show metadata, schedules, and skip times.",
       "open": "Clear metadata cache",
       "title": "Clear the metadata cache?",
-      "body": "Details of shows that are not in your library, history or downloads are forgotten, and so are the lists on Home, the episode lists and the times of openings. Episode lists need a connection again.",
+      "body": "Cached show details, schedules, and skip times are cleared and fetched again when needed. Your local files and lists stay.",
       "confirm": "Clear",
       "done": "Metadata cache cleared."
     },
@@ -449,7 +446,7 @@
       "help": "Every page back to its defaults.",
       "open": "Reset all settings",
       "title": "Reset all settings?",
-      "body": "Every setting goes back to its default, the download folder, the file names, the proxy, your own player command and the programs you chose among them. A pinned engine version is not kept: Moonreel picks the version by itself again. Your library, history and files stay.",
+      "body": "Every setting goes back to its default, including the proxy, your custom player command and chosen player paths. Your library folders, watchlist, history and local files stay.",
       "confirm": "Reset all",
       "done": "Settings reset."
     },
@@ -458,17 +455,18 @@
       "help": "Everything Moonreel keeps on this computer.",
       "open": "Delete all data",
       "title": "Delete all Moonreel data?",
-      "goes": "The library, history, settings, caches, logs, engine versions and the tools Moonreel installed are deleted, and unfinished downloads are cancelled. Moonreel then closes. This cannot be undone.",
-      "downloads": "Your downloaded files stay in {{folder}}.",
-      "stays": "So do files you saved yourself, such as a library export, and ani-cli's history.",
+      "goes": "The watchlist, history, settings, caches and logs are deleted, and Moonreel closes. This cannot be undone.",
+      "downloads": "Your local media folders stay untouched on disk ({{folder}}).",
+      "stays": "Files you saved yourself, such as a library export, also stay.",
       "confirm": "Delete all data"
     },
     "network": "Network and storage",
-    "logs": "Logs",
-    "remove": "Clear and delete"
+    "logs": "Logs and diagnostics",
+    "remove": "Clear and reset"
   },
   "about": {
     "title": "About",
+    "subtitle": "App version, updates, third-party licences, and issue reporting.",
     "app": {
       "title": "Moonreel",
       "version": "Version {{version}}"
@@ -521,9 +519,8 @@
     }
   },
   "groups": {
-    "app": "App",
-    "watching": "Watching",
-    "library": "Library",
+    "app": "Interface",
+    "watching": "Library & Watching",
     "system": "System"
   }
 }

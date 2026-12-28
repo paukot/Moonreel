@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { AppUpdate } from '../../api/bindings/AppUpdate';
 import { Banner } from '../../components/ui/Banner';
-import { useBannerStore } from '../engine/store';
+import { useBannerStore } from '../../app/bannerStore';
 import { ChangesDialog, DownloadPageButton, DownloadProgress, GetButton, RestartButton } from './actions';
 import { stageOf, topicOf } from './state';
 import { useUpdateText } from './useUpdateText';
