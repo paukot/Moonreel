@@ -573,7 +573,7 @@ export function WatchScreen() {
         </div>
       </header>
 
-      <main className="mx-auto flex max-w-[1600px] flex-col gap-4 bg-transparent p-4 lg:flex-row lg:items-start">
+      <main className="mx-auto flex w-full max-w-[2400px] flex-col gap-4 bg-transparent p-4 lg:flex-row lg:items-start 2xl:gap-6 2xl:p-6">
         {/* Left Column: 16:9 Video Card + Action Strip + Show Info Card */}
         <div className="flex min-w-0 flex-1 flex-col gap-4">
           <section className="rounded-2xl overflow-hidden border border-border/70 bg-transparent">
@@ -724,7 +724,7 @@ export function WatchScreen() {
               </div>
 
               {gridView ? (
-                <ul className="grid max-h-[520px] grid-cols-5 gap-1.5 overflow-y-auto p-3">
+                <ul className="grid max-h-[520px] grid-cols-5 gap-1.5 overflow-y-auto p-3 min-[2000px]:max-h-[940px] 2xl:max-h-[740px]">
                   {episodes.map((ep) => {
                     const current = ep.episode === snapshot.episode;
                     return (
@@ -749,7 +749,7 @@ export function WatchScreen() {
                   })}
                 </ul>
               ) : (
-                <ul className="flex max-h-[540px] flex-col gap-2 overflow-y-auto p-2.5">
+                <ul className="flex max-h-[540px] flex-col gap-2 overflow-y-auto p-2.5 min-[2000px]:max-h-[960px] 2xl:max-h-[760px]">
                   {episodes.map((ep) => {
                     const current = ep.episode === snapshot.episode;
                     const bgThumb = thumb ?? poster;
