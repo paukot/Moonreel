@@ -70,6 +70,9 @@ async fn a_new_database_has_every_table() {
             "skip_times",
             "source_episodes",
             "source_refs",
+            "sync_conflicts",
+            "tracker_accounts",
+            "tracker_links",
             "unmatched_shows",
             "watch_progress"
         ]

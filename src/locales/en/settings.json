@@ -234,6 +234,32 @@
     },
     "progress": "Lists and progress"
   },
+  "trackers": {
+    "title": "Trackers",
+    "intro": "Optionally sync your watchlist, watched episodes, and scores with AniList or MyAnimeList. Per-episode playback positions stay on this computer.",
+    "anilist": "AniList",
+    "mal": "MyAnimeList",
+    "connected_as": "Signed in as {{username}}",
+    "not_connected": "Not connected",
+    "needs_auth": "Sign in again to resume syncing.",
+    "client_revoked": "Client ID was rejected by MyAnimeList. Enter your own client ID below.",
+    "last_synced": "Last synced {{when}}",
+    "never_synced": "Not synced yet",
+    "client_id": "Client ID",
+    "client_id_placeholder": "Enter your OAuth client ID",
+    "redirect_hint": "Redirect URI: {{uri}}",
+    "sign_in": "Sign in with {{service}}",
+    "paste_token": "Paste access token",
+    "paste_code": "Paste authorization code",
+    "complete_sign_in": "Complete sign-in",
+    "sync_now": "Sync now",
+    "disconnect": "Disconnect",
+    "synced_toast": "Synced {{service}}: {{pulled}} pulled, {{pushed}} pushed, {{merged}} merged.",
+    "conflicts_title": "Sync conflicts",
+    "conflict_show": "AniList #{{id}} ({{service}})",
+    "keep_local": "Keep mine",
+    "keep_remote": "Keep remote"
+  },
   "notifications": {
     "title": "Notifications",
     "download_finished": "Tell me when downloads finish"

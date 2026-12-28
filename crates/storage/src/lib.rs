@@ -27,6 +27,7 @@ pub mod settings;
 mod shows;
 mod skip_times;
 mod sources;
+mod trackers;
 
 pub use anicli_history::{AnicliHistory, AnicliImport, SkipReason, SkippedLine, history_file};
 pub use continue_watching::{Airing, ContinueEpisode, ContinueShow, UpNext};
@@ -59,6 +60,10 @@ pub use replace::{make_beside, put_in_place, remove_beside, write_replacing};
 pub use shows::{Picture, Relation, ShowData, StoredShow};
 pub use skip_times::{SegmentKind, StoredSegment};
 pub use sources::{Guess, GuessOutcome, StoredSource};
+pub use trackers::{
+    SyncConflictKind, SyncConflictRow, TrackerAccount, TrackerAccountStatus, TrackerKind,
+    TrackerLink,
+};
 
 #[cfg(test)]
 #[path = "identity_test.rs"]

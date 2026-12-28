@@ -29,6 +29,7 @@ moonreel-library = { path = "../crates/library" }
 moonreel-player = { path = "../crates/player" }
 moonreel-storage = { path = "../crates/storage" }
 moonreel-tools = { path = "../crates/tools" }
+moonreel-trackers = { path = "../crates/trackers" }
 moonreel-updates = { path = "../crates/updates" }
 async-trait.workspace = true
 gdk.workspace = true

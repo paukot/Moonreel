@@ -11,4 +11,5 @@ pub mod local_library;
 pub mod player;
 pub mod settings;
 pub mod setup;
+pub mod trackers;
 pub mod updates;

@@ -2528,6 +2528,7 @@ dependencies = [
  "moonreel-player",
  "moonreel-storage",
  "moonreel-tools",
+ "moonreel-trackers",
  "moonreel-updates",
  "open",
  "serde",
@@ -2633,6 +2634,24 @@ dependencies = [
  "ts-rs",
  "which",
  "zip",
+]
+
+[[package]]
+name = "moonreel-trackers"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "moonreel-common",
+ "moonreel-storage",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+ "tokio",
+ "tracing",
+ "ts-rs",
+ "url",
+ "wiremock",
 ]
 
 [[package]]

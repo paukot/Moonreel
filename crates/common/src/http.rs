@@ -234,6 +234,14 @@ impl HttpClient {
         Ok(self.client.post(self.checked(url)?))
     }
 
+    pub fn put(&self, url: &str) -> Result<RequestBuilder, HttpError> {
+        Ok(self.client.put(self.checked(url)?))
+    }
+
+    pub fn delete(&self, url: &str) -> Result<RequestBuilder, HttpError> {
+        Ok(self.client.delete(self.checked(url)?))
+    }
+
     fn checked(&self, url: &str) -> Result<Url, HttpError> {
         let url = Url::parse(url).map_err(|_| HttpError::InvalidUrl)?;
         self.allowed.check(&url).map_err(HttpError::NotAllowed)?;

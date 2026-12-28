@@ -21,6 +21,7 @@ import { PlayersPage } from './PlayersPage';
 import { PrivacyPage } from './PrivacyPage';
 import { ResetPage } from './ResetPage';
 import { ToolsPage } from './ToolsPage';
+import { TrackersPage } from './TrackersPage';
 
 /** The pages that have something to show, grouped as the list beside them shows them. */
 const GROUPS = [
@@ -40,7 +41,10 @@ const GROUPS = [
   },
   {
     group: 'groups.library',
-    pages: [{ page: 'library', label: 'library.title', Content: LibraryPage, resets: 'library' }],
+    pages: [
+      { page: 'library', label: 'library.title', Content: LibraryPage, resets: 'library' },
+      { page: 'trackers', label: 'trackers.title', Content: TrackersPage, resets: null },
+    ],
   },
   {
     group: 'groups.system',

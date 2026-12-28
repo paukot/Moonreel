@@ -20,6 +20,7 @@ import poster from './poster.svg';
 import { licencesFixture, logFixture, resetPage, settingsFixture } from './settings';
 import type { StorageScene } from './scenarios';
 import { setupMock, type SetupScene } from './setup';
+import { trackersMock } from './trackers';
 import { updatesMock, type AppUpdateScene } from './updates';
 
 /** The commands of the window that src/api/window.ts uses. */
@@ -100,6 +101,7 @@ export function installMocks(
     ...localLibraryMock(),
     ...playerMock(player),
     ...setup.commands,
+    ...trackersMock(),
     ...updates.commands,
     // A player is what the tools found of it, and a command of the user's own is one more.
     player_list_backends: (): BackendInfo[] => {
