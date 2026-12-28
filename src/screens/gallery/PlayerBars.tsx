@@ -54,6 +54,18 @@ export function PlayerBars({ data }: { data: (typeof DATA)['demo'] }) {
     asks_if_watched: false,
     range: null,
     error: null,
+    tracks: [],
+    chapters: [],
+    audio_delay: 0,
+    subtitle_delay: 0,
+    subtitle_scale: 1,
+    loop_file: false,
+    deinterlace: false,
+    hwdec_active: true,
+    aspect_ratio: '-1',
+    video_zoom: 0,
+    video_rotate: 0,
+    stats: null,
   };
   const failed = (code: string, params?: Record<string, string>): PlayerSnapshot => ({
     ...playing,

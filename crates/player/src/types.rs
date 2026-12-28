@@ -57,6 +57,41 @@ pub struct VideoRect {
     pub height: i32,
 }
 
+/// An audio, video, or subtitle track reported by the embedded player.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TrackInfo {
+    pub id: i64,
+    /// `"video"`, `"audio"`, or `"sub"`.
+    pub kind: String,
+    pub title: Option<String>,
+    pub lang: Option<String>,
+    pub codec: Option<String>,
+    pub selected: bool,
+}
+
+/// A chapter marker embedded in the media file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ChapterInfo {
+    pub index: usize,
+    pub title: String,
+    pub time: f64,
+}
+
+/// Live technical playback metrics reported by the embedded player.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct MediaStats {
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+    pub video_codec: Option<String>,
+    pub audio_codec: Option<String>,
+    pub fps: Option<f64>,
+    pub hwdec: Option<String>,
+    pub dropped_frames: Option<i64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "snake_case")]
@@ -89,6 +124,30 @@ pub enum PlayerCommand {
     SetMiniPlayer(bool),
     /// Embedded back end only: bounds the video surface to a DOM stage rectangle, or `None` for full-window.
     SetVideoRect(Option<VideoRect>),
+    /// Embedded back end only: selects an audio track by mpv track id, or `None` to disable audio.
+    SetAudioTrack(Option<i64>),
+    /// Embedded back end only: selects a subtitle track by mpv track id, or `None` to disable subtitles.
+    SetSubtitleTrack(Option<i64>),
+    /// Embedded back end only: advances playback by one video frame and pauses.
+    FrameStep,
+    /// Embedded back end only: steps playback backward by one video frame and pauses.
+    FrameBackStep,
+    /// Embedded back end only: loops the current file indefinitely when enabled.
+    SetLoopFile(bool),
+    /// Embedded back end only: cycles mpv's A-B loop points (set A -> set B -> clear).
+    AbLoop,
+    /// Embedded back end only: overrides aspect ratio (`"-1"` for Auto, `"16:9"`, `"4:3"`, `"21:9"`, `"1:1"`).
+    SetAspectRatio(String),
+    /// Embedded back end only: sets `video-zoom` (0.0 = default).
+    SetVideoZoom(f64),
+    /// Embedded back end only: sets `video-rotate` in degrees (0, 90, 180, 270).
+    SetVideoRotate(i64),
+    /// Embedded back end only: toggles software/hardware deinterlacing.
+    SetDeinterlace(bool),
+    /// Embedded back end only: toggles hardware video decoding at runtime.
+    SetHardwareDecoding(bool),
+    /// Embedded back end only: saves a PNG screenshot with subtitles to Pictures/Moonreel.
+    Screenshot,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -172,6 +231,20 @@ pub struct PlayerSnapshot {
     pub range: Option<EpisodeRange>,
     /// Why the session ended. With another state than `Error`: what does not work any more.
     pub error: Option<CommandError>,
+    /// Tracks reported by the embedded player (audio, subtitle, video).
+    pub tracks: Vec<TrackInfo>,
+    /// Chapters embedded in the media file.
+    pub chapters: Vec<ChapterInfo>,
+    pub audio_delay: f64,
+    pub subtitle_delay: f64,
+    pub subtitle_scale: f64,
+    pub loop_file: bool,
+    pub deinterlace: bool,
+    pub hwdec_active: bool,
+    pub aspect_ratio: String,
+    pub video_zoom: f64,
+    pub video_rotate: i64,
+    pub stats: Option<MediaStats>,
 }
 
 impl PlayerSnapshot {

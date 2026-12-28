@@ -33,8 +33,9 @@ use crate::progress::{LocalFile, SessionStore, Sitting};
 use crate::rules;
 use crate::segments::{self, SkipSegment};
 use crate::types::{
-    BackendInfo, Capabilities, EpisodeRange, NextOffer, PlaybackRequest, PlayerCommand,
-    PlayerEvent, PlayerSnapshot, PlayerState, StartAt, Unavailable, backend_name,
+    BackendInfo, Capabilities, ChapterInfo, EpisodeRange, MediaStats, NextOffer, PlaybackRequest,
+    PlayerCommand, PlayerEvent, PlayerSnapshot, PlayerState, StartAt, TrackInfo, Unavailable,
+    backend_name,
 };
 
 const SAVE_EVERY: Duration = Duration::from_secs(5);
@@ -276,6 +277,14 @@ struct Session {
     began_with: (u8, f64),
     subtitles_visible: bool,
     subtitle_scale: f64,
+    audio_delay: f64,
+    subtitle_delay: f64,
+    loop_file: bool,
+    deinterlace: bool,
+    hwdec_active: bool,
+    aspect_ratio: String,
+    video_zoom: f64,
+    video_rotate: i64,
     /// The episodes to play one after the other, the one on screen among them. Empty without
     /// a range.
     range: Vec<EpisodeNumber>,
@@ -313,6 +322,9 @@ struct File {
     forgotten: bool,
     save_at: Instant,
     skips: Skips,
+    tracks: Vec<TrackInfo>,
+    chapters: Vec<ChapterInfo>,
+    stats: Option<MediaStats>,
 }
 
 /// The show's picture, for the system's media panel.
@@ -416,6 +428,9 @@ impl File {
             forgotten: false,
             save_at: now + SAVE_EVERY,
             skips: Skips::default(),
+            tracks: Vec::new(),
+            chapters: Vec::new(),
+            stats: None,
         }
     }
 
@@ -448,6 +463,17 @@ impl Session {
             began_with: (settings.volume, settings.speed),
             subtitles_visible: settings.subtitles,
             subtitle_scale: settings.subtitle_scale,
+            audio_delay: 0.0,
+            subtitle_delay: 0.0,
+            loop_file: false,
+            deinterlace: false,
+            hwdec_active: matches!(
+                settings.hardware_decoding,
+                moonreel_storage::settings::HardwareDecoding::Auto
+            ),
+            aspect_ratio: "-1".to_string(),
+            video_zoom: 0.0,
+            video_rotate: 0,
             range: Some(request.queue)
                 .filter(|queue| queue.contains(&request.episode))
                 .unwrap_or_default(),
@@ -540,6 +566,18 @@ impl Session {
                     last: last.clone(),
                 }),
             error: self.control_lost.then(|| PlayerError::IpcLost.into()),
+            tracks: file.tracks.clone(),
+            chapters: file.chapters.clone(),
+            audio_delay: self.audio_delay,
+            subtitle_delay: self.subtitle_delay,
+            subtitle_scale: self.subtitle_scale,
+            loop_file: self.loop_file,
+            deinterlace: self.deinterlace,
+            hwdec_active: self.hwdec_active,
+            aspect_ratio: self.aspect_ratio.clone(),
+            video_zoom: self.video_zoom,
+            video_rotate: self.video_rotate,
+            stats: file.stats.clone(),
         }
     }
 
@@ -1003,6 +1041,16 @@ impl Stage {
                 | PortEvent::Muted(_)
                 | PortEvent::Speed(_)
                 | PortEvent::SubtitlesVisible(_)
+                | PortEvent::AudioDelay(_)
+                | PortEvent::SubtitleDelay(_)
+                | PortEvent::SubtitleScale(_)
+                | PortEvent::LoopFile(_)
+                | PortEvent::Deinterlace(_)
+                | PortEvent::AspectRatio(_)
+                | PortEvent::VideoZoom(_)
+                | PortEvent::VideoRotate(_)
+                | PortEvent::HwdecActive(_)
+                | PortEvent::ScreenshotSaved(_)
         );
         if session.events_are_old && !is_of_the_player {
             return;
@@ -1101,6 +1149,26 @@ impl Stage {
             PortEvent::Muted(muted) => session.muted = muted,
             PortEvent::Speed(speed) => session.speed = speed,
             PortEvent::SubtitlesVisible(visible) => session.subtitles_visible = visible,
+            PortEvent::TracksChanged(tracks) => file.tracks = tracks,
+            PortEvent::ChaptersChanged(chapters) => file.chapters = chapters,
+            PortEvent::StatsUpdated(stats) => file.stats = Some(stats),
+            PortEvent::AudioDelay(delay) => session.audio_delay = delay,
+            PortEvent::SubtitleDelay(delay) => session.subtitle_delay = delay,
+            PortEvent::SubtitleScale(scale) => session.subtitle_scale = scale,
+            PortEvent::LoopFile(on) => session.loop_file = on,
+            PortEvent::Deinterlace(on) => session.deinterlace = on,
+            PortEvent::AspectRatio(ratio) => session.aspect_ratio = ratio,
+            PortEvent::VideoZoom(zoom) => session.video_zoom = zoom,
+            PortEvent::VideoRotate(deg) => session.video_rotate = deg,
+            PortEvent::HwdecActive(active) => session.hwdec_active = active,
+            PortEvent::ScreenshotSaved(file_name) => {
+                self.tell(PlayerEvent::Toast(Toast {
+                    code: "player.screenshot_saved".into(),
+                    params: [("file".into(), ErrorParam::Text(file_name))].into(),
+                    level: ToastLevel::Info,
+                }));
+                return;
+            }
             PortEvent::ControlLost => {
                 tracing::warn!(
                     session = session.id,
@@ -1444,16 +1512,57 @@ impl Stage {
             PlayerCommand::SetMuted(muted) => PortCommand::Muted(muted),
             PlayerCommand::SetSpeed(speed) => PortCommand::Speed(in_range(speed)),
             PlayerCommand::SetSubtitlesVisible(visible) => PortCommand::SubtitlesVisible(visible),
-            PlayerCommand::SetSubtitleDelay(delay) => PortCommand::SubtitleDelay(delay),
+            PlayerCommand::SetSubtitleDelay(delay) => {
+                session.subtitle_delay = delay;
+                PortCommand::SubtitleDelay(delay)
+            }
             PlayerCommand::SetSubtitleScale(scale) => {
                 let scale = scale.clamp(0.5, 2.0);
                 // No event tells it, and the next file needs it.
                 session.subtitle_scale = scale;
                 PortCommand::SubtitleScale(scale)
             }
-            PlayerCommand::SetAudioDelay(delay) => PortCommand::AudioDelay(delay),
+            PlayerCommand::SetAudioDelay(delay) => {
+                session.audio_delay = delay;
+                PortCommand::AudioDelay(delay)
+            }
             PlayerCommand::SetMiniPlayer(mini) => PortCommand::SetMiniPlayer(mini),
             PlayerCommand::SetVideoRect(rect) => PortCommand::SetVideoRect(rect),
+            PlayerCommand::SetAudioTrack(id) => PortCommand::SetAudioTrack(id),
+            PlayerCommand::SetSubtitleTrack(id) => PortCommand::SetSubtitleTrack(id),
+            PlayerCommand::FrameStep if is_playing => PortCommand::FrameStep,
+            PlayerCommand::FrameBackStep if is_playing => PortCommand::FrameBackStep,
+            PlayerCommand::FrameStep | PlayerCommand::FrameBackStep => return,
+            PlayerCommand::SetLoopFile(on) => {
+                session.loop_file = on;
+                PortCommand::SetLoopFile(on)
+            }
+            PlayerCommand::AbLoop if is_playing => PortCommand::AbLoop,
+            PlayerCommand::AbLoop => return,
+            PlayerCommand::SetAspectRatio(ratio) => {
+                session.aspect_ratio = ratio.clone();
+                PortCommand::SetAspectRatio(ratio)
+            }
+            PlayerCommand::SetVideoZoom(zoom) => {
+                let zoom = zoom.clamp(-1.0, 2.0);
+                session.video_zoom = zoom;
+                PortCommand::SetVideoZoom(zoom)
+            }
+            PlayerCommand::SetVideoRotate(deg) => {
+                let deg = deg.rem_euclid(360);
+                session.video_rotate = deg;
+                PortCommand::SetVideoRotate(deg)
+            }
+            PlayerCommand::SetDeinterlace(on) => {
+                session.deinterlace = on;
+                PortCommand::SetDeinterlace(on)
+            }
+            PlayerCommand::SetHardwareDecoding(on) => {
+                session.hwdec_active = on;
+                PortCommand::SetHardwareDecoding(on)
+            }
+            PlayerCommand::Screenshot if is_playing => PortCommand::Screenshot,
+            PlayerCommand::Screenshot => return,
             // Only a player that cannot be controlled leaves the question.
             PlayerCommand::AnswerWatched(_) => return,
         };

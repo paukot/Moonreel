@@ -22,6 +22,10 @@
       "range_ended": {
         "title": "Range ended",
         "body": "{{backend}} does not say when an episode is over, so the range ends with this one."
+      },
+      "screenshot_saved": {
+        "title": "Screenshot saved",
+        "body": "Saved {{file}} to Pictures/Moonreel."
       }
     },
     "updates": {

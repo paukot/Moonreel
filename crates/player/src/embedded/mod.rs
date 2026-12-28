@@ -22,7 +22,9 @@ use moonreel_storage::settings::{Backend, HardwareDecoding};
 use tokio::sync::mpsc;
 
 use crate::port::{Media, PlayerPort, PortCommand, PortError, PortEvent, PortEvents};
-use crate::types::{BackendInfo, Capabilities, Unavailable, VideoRect};
+use crate::types::{
+    BackendInfo, Capabilities, ChapterInfo, MediaStats, TrackInfo, Unavailable, VideoRect,
+};
 
 /// Function signature for resolving OpenGL / EGL / GLES symbols by name.
 pub type GlProcLookup = fn(&str) -> *mut c_void;
@@ -269,6 +271,16 @@ impl EmbeddedMpv {
         observe("mute", Format::Flag, 6);
         observe("speed", Format::Double, 7);
         observe("sub-visibility", Format::Flag, 8);
+        observe("aid", Format::String, 9);
+        observe("sid", Format::String, 10);
+        observe("sub-delay", Format::Double, 11);
+        observe("sub-scale", Format::Double, 12);
+        observe("audio-delay", Format::Double, 13);
+        observe("loop-file", Format::String, 14);
+        observe("deinterlace", Format::Flag, 15);
+        observe("video-zoom", Format::Double, 16);
+        observe("video-rotate", Format::Int64, 17);
+        observe("hwdec-current", Format::String, 18);
 
         let sender: Arc<Mutex<Option<mpsc::UnboundedSender<PortEvent>>>> =
             Arc::new(Mutex::new(None));
@@ -327,6 +339,105 @@ fn emit(sender: &Arc<Mutex<Option<mpsc::UnboundedSender<PortEvent>>>>, event: Po
     }
 }
 
+fn read_tracks(mpv: &Mpv) -> Vec<TrackInfo> {
+    let count = mpv.get_property::<i64>("track-list/count").unwrap_or(0);
+    let mut tracks = Vec::new();
+    for i in 0..count.max(0) {
+        let Ok(kind) = mpv.get_property::<String>(&format!("track-list/{i}/type")) else {
+            continue;
+        };
+        let Ok(id) = mpv.get_property::<i64>(&format!("track-list/{i}/id")) else {
+            continue;
+        };
+        let title = mpv
+            .get_property::<String>(&format!("track-list/{i}/title"))
+            .ok()
+            .filter(|s| !s.is_empty());
+        let lang = mpv
+            .get_property::<String>(&format!("track-list/{i}/lang"))
+            .ok()
+            .filter(|s| !s.is_empty());
+        let codec = mpv
+            .get_property::<String>(&format!("track-list/{i}/codec"))
+            .ok()
+            .filter(|s| !s.is_empty());
+        let selected = mpv
+            .get_property::<bool>(&format!("track-list/{i}/selected"))
+            .unwrap_or(false);
+        tracks.push(TrackInfo {
+            id,
+            kind,
+            title,
+            lang,
+            codec,
+            selected,
+        });
+    }
+    tracks
+}
+
+fn read_chapters(mpv: &Mpv) -> Vec<ChapterInfo> {
+    let count = mpv.get_property::<i64>("chapter-list/count").unwrap_or(0);
+    let mut chapters = Vec::new();
+    for i in 0..count.max(0) {
+        let time = mpv
+            .get_property::<f64>(&format!("chapter-list/{i}/time"))
+            .unwrap_or(0.0);
+        let title = mpv
+            .get_property::<String>(&format!("chapter-list/{i}/title"))
+            .ok()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| format!("Chapter {}", i + 1));
+        chapters.push(ChapterInfo {
+            index: i as usize,
+            title,
+            time,
+        });
+    }
+    chapters
+}
+
+fn read_stats(mpv: &Mpv) -> MediaStats {
+    MediaStats {
+        width: mpv.get_property::<i64>("video-params/w").ok(),
+        height: mpv.get_property::<i64>("video-params/h").ok(),
+        video_codec: mpv
+            .get_property::<String>("video-codec")
+            .ok()
+            .filter(|s| !s.is_empty()),
+        audio_codec: mpv
+            .get_property::<String>("audio-codec-name")
+            .ok()
+            .filter(|s| !s.is_empty()),
+        fps: mpv
+            .get_property::<f64>("estimated-vf-fps")
+            .ok()
+            .filter(|f| *f > 0.0),
+        hwdec: mpv
+            .get_property::<String>("hwdec-current")
+            .ok()
+            .filter(|s| !s.is_empty() && s != "no"),
+        dropped_frames: mpv.get_property::<i64>("frame-drop-count").ok(),
+    }
+}
+
+fn next_screenshot_path() -> std::path::PathBuf {
+    let base = std::env::var_os("XDG_PICTURES_DIR")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .map(std::path::PathBuf::from)
+                .map(|h| h.join("Pictures"))
+        })
+        .unwrap_or_else(std::env::temp_dir)
+        .join("Moonreel");
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    base.join(format!("moonreel-{ts}.png"))
+}
+
 fn drain_events(
     client: Mpv,
     sender: Arc<Mutex<Option<mpsc::UnboundedSender<PortEvent>>>>,
@@ -341,12 +452,18 @@ fn drain_events(
                 emit(&sender, PortEvent::Closed);
                 break;
             }
-            Ok(Event::FileLoaded) => emit(&sender, PortEvent::Loaded),
+            Ok(Event::FileLoaded) => {
+                emit(&sender, PortEvent::Loaded);
+                emit(&sender, PortEvent::TracksChanged(read_tracks(&client)));
+                emit(&sender, PortEvent::ChaptersChanged(read_chapters(&client)));
+                emit(&sender, PortEvent::StatsUpdated(read_stats(&client)));
+            }
             Ok(Event::Seek) => emit(&sender, PortEvent::Seeking),
             Ok(Event::PlaybackRestart) => {
                 if let Ok(pos) = client.get_property::<f64>("time-pos") {
                     emit(&sender, PortEvent::Seeked(pos));
                 }
+                emit(&sender, PortEvent::StatsUpdated(read_stats(&client)));
             }
             Ok(Event::EndFile(mpv_end_file_reason::Eof)) => emit(&sender, PortEvent::EndOfFile),
             Ok(Event::EndFile(mpv_end_file_reason::Error)) => {
@@ -371,6 +488,37 @@ fn drain_events(
                 ("speed", PropertyData::Double(speed)) => emit(&sender, PortEvent::Speed(speed)),
                 ("sub-visibility", PropertyData::Flag(vis)) => {
                     emit(&sender, PortEvent::SubtitlesVisible(vis));
+                }
+                ("aid" | "sid", _) => {
+                    emit(&sender, PortEvent::TracksChanged(read_tracks(&client)));
+                }
+                ("sub-delay", PropertyData::Double(delay)) => {
+                    emit(&sender, PortEvent::SubtitleDelay(delay));
+                }
+                ("sub-scale", PropertyData::Double(scale)) => {
+                    emit(&sender, PortEvent::SubtitleScale(scale));
+                }
+                ("audio-delay", PropertyData::Double(delay)) => {
+                    emit(&sender, PortEvent::AudioDelay(delay));
+                }
+                ("loop-file", PropertyData::Str(val)) => {
+                    emit(&sender, PortEvent::LoopFile(val == "inf" || val == "yes"));
+                }
+                ("deinterlace", PropertyData::Flag(on)) => {
+                    emit(&sender, PortEvent::Deinterlace(on));
+                }
+                ("video-zoom", PropertyData::Double(zoom)) => {
+                    emit(&sender, PortEvent::VideoZoom(zoom));
+                }
+                ("video-rotate", PropertyData::Int64(deg)) => {
+                    emit(&sender, PortEvent::VideoRotate(deg));
+                }
+                ("hwdec-current", PropertyData::Str(val)) => {
+                    emit(
+                        &sender,
+                        PortEvent::HwdecActive(!val.is_empty() && val != "no"),
+                    );
+                    emit(&sender, PortEvent::StatsUpdated(read_stats(&client)));
                 }
                 _ => {}
             },
@@ -533,6 +681,59 @@ impl PlayerPort for EmbeddedMpv {
             }
             PortCommand::AudioDelay(delay) => {
                 mpv.set_property("audio-delay", delay).map_err(map_err)
+            }
+            PortCommand::SetAudioTrack(id) => match id {
+                Some(id) => mpv.set_property("aid", id).map_err(map_err),
+                None => mpv.set_property("aid", "no").map_err(map_err),
+            },
+            PortCommand::SetSubtitleTrack(id) => match id {
+                Some(id) => {
+                    let _ = mpv.set_property("sub-visibility", true);
+                    mpv.set_property("sid", id).map_err(map_err)
+                }
+                None => mpv.set_property("sid", "no").map_err(map_err),
+            },
+            PortCommand::FrameStep => mpv.command("frame-step", &[]).map_err(map_err),
+            PortCommand::FrameBackStep => mpv.command("frame-back-step", &[]).map_err(map_err),
+            PortCommand::SetLoopFile(on) => mpv
+                .set_property("loop-file", if on { "inf" } else { "no" })
+                .map_err(map_err),
+            PortCommand::AbLoop => mpv.command("ab-loop", &[]).map_err(map_err),
+            PortCommand::SetAspectRatio(ratio) => {
+                mpv.set_property("video-aspect-override", ratio.as_str())
+                    .map_err(map_err)?;
+                emit(&running.sender, PortEvent::AspectRatio(ratio));
+                Ok(())
+            }
+            PortCommand::SetVideoZoom(zoom) => mpv
+                .set_property("video-zoom", zoom.clamp(-1.0, 2.0))
+                .map_err(map_err),
+            PortCommand::SetVideoRotate(deg) => {
+                let normalized = deg.rem_euclid(360);
+                mpv.set_property("video-rotate", normalized)
+                    .map_err(map_err)
+            }
+            PortCommand::SetDeinterlace(on) => mpv
+                .set_property("deinterlace", if on { "yes" } else { "no" })
+                .map_err(map_err),
+            PortCommand::SetHardwareDecoding(on) => mpv
+                .set_property("hwdec", if on { "auto-safe" } else { "no" })
+                .map_err(map_err),
+            PortCommand::Screenshot => {
+                let path = next_screenshot_path();
+                if let Some(parent) = path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let path_str = path.to_string_lossy().into_owned();
+                mpv.command("screenshot-to-file", &[path_str.as_str(), "subtitles"])
+                    .map_err(map_err)?;
+                let name = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(&path_str)
+                    .to_string();
+                emit(&running.sender, PortEvent::ScreenshotSaved(name));
+                Ok(())
             }
             PortCommand::Unload => mpv.command("stop", &[]).map_err(map_err),
             // Overlay UI in React draws skip offers, countdowns, and seek-bar segment markers.

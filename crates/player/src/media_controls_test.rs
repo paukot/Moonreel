@@ -47,6 +47,18 @@ fn snapshot() -> PlayerSnapshot {
         has_previous: false,
         range: None,
         error: None,
+        tracks: Vec::new(),
+        chapters: Vec::new(),
+        audio_delay: 0.0,
+        subtitle_delay: 0.0,
+        subtitle_scale: 1.0,
+        loop_file: false,
+        deinterlace: false,
+        hwdec_active: false,
+        aspect_ratio: "-1".into(),
+        video_zoom: 0.0,
+        video_rotate: 0,
+        stats: None,
     }
 }
 

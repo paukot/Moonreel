@@ -88,6 +88,18 @@ export const playingFixture: PlayerSnapshot = {
   asks_if_watched: false,
   range: null,
   error: null,
+  tracks: [],
+  chapters: [],
+  audio_delay: 0,
+  subtitle_delay: 0,
+  subtitle_scale: 1,
+  loop_file: false,
+  deinterlace: false,
+  hwdec_active: true,
+  aspect_ratio: '-1',
+  video_zoom: 0,
+  video_rotate: 0,
+  stats: null,
 };
 
 const DURATION = 90;
@@ -291,6 +303,10 @@ export function playerMock(scene: PlayerScene = {}) {
         cancel_auto_next: () => {
           if (session?.state === 'ended') stop();
         },
+        frame_step: () => pause(true),
+        frame_back_step: () => pause(true),
+        ab_loop: () => undefined,
+        screenshot: () => undefined,
         stop,
       } satisfies Record<Extract<PlayerCommand, string>, () => void>;
       plain[wanted]();
@@ -343,6 +359,18 @@ export function playerMock(scene: PlayerScene = {}) {
         asks_if_watched: false,
         range: queue.length > 0 ? { first: queue[0]!, last: queue.at(-1)! } : null,
         error: null,
+        tracks: [],
+        chapters: [],
+        audio_delay: 0,
+        subtitle_delay: 0,
+        subtitle_scale: 1,
+        loop_file: false,
+        deinterlace: false,
+        hwdec_active: true,
+        aspect_ratio: '-1',
+        video_zoom: 0,
+        video_rotate: 0,
+        stats: null,
       };
       const saved = catalogFixture(show).episodes.find((row) => row.episode === episode)?.resume_at;
       const wanted = typeof start === 'object' ? start.seconds : start === 'resume' ? (saved ?? 0) : 0;

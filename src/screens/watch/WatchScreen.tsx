@@ -32,6 +32,7 @@ import { toggleFullscreen } from '../../api/window';
 import { settingsQuery, useSettings } from '../../app/queries';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Button } from '../../components/ui/Button';
+import { ContextMenu } from '../../components/ui/ContextMenu';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { IconButton } from '../../components/ui/IconButton';
 import { Menu, MenuItem } from '../../components/ui/Menu';
@@ -42,8 +43,11 @@ import { usePlayerStore } from '../../features/player/store';
 import { cardFacts } from '../../features/show/facts';
 import { catalogQuery } from '../../features/show/show';
 import { clockTime } from '../../features/time';
+import { PlayerContextMenu } from './PlayerContextMenu';
+import { StatsOverlay } from './StatsOverlay';
 
 const HIDE_AFTER_MS = 3000;
+const SINGLE_CLICK_DELAY_MS = 220;
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
 
 const SKIP_LABEL = {
@@ -97,12 +101,20 @@ export function WatchScreen() {
   const [controlsVisible, setControlsVisible] = useState(true);
   const [fullWindow, setFullWindow] = useState(false);
   const [lightsOff, setLightsOff] = useState(false);
+  const [showStats, setShowStats] = useState(false);
   const [reversed, setReversed] = useState(false);
   const [gridView, setGridView] = useState(false);
 
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (clickTimer.current) clearTimeout(clickTimer.current);
+    };
+  }, []);
 
   const active = snapshot !== null && snapshot.state !== 'idle';
   const embedded = active && snapshot.backend === 'embedded';
@@ -303,6 +315,15 @@ export function WatchScreen() {
         case 'N':
           if (snapshot?.has_next) void sendPlayer('next');
           break;
+        case 'I':
+          setShowStats((s) => !s);
+          break;
+        case '.':
+          void sendPlayer('frame_step');
+          break;
+        case ',':
+          void sendPlayer('frame_back_step');
+          break;
         case 'Escape':
           if (fullWindow) {
             setFullWindow(false);
@@ -383,28 +404,78 @@ export function WatchScreen() {
         </header>
       )}
 
-      {/* Center click target + floating circular play button when paused */}
-      <div
-        className="relative flex flex-1 items-center justify-center"
-        onDoubleClick={() => {
-          setFullWindow((fw) => !fw);
-          void toggleFullscreen();
-        }}
-        onClick={(e) => {
-          e.stopPropagation();
-          if (showChrome) void sendPlayer('toggle_pause');
-          else revealControls();
-        }}
+      {/* Center click target + right-click context menu + stats overlay + circular play button */}
+      <ContextMenu
+        className="relative flex flex-1"
+        menu={
+          <PlayerContextMenu
+            snapshot={snapshot}
+            paused={paused}
+            fullWindow={fullWindow}
+            lightsOff={lightsOff}
+            showStats={showStats}
+            canOpenShow={anilistId !== null}
+            canRevealFile={currentFile !== null}
+            onToggleFullscreen={() => {
+              setFullWindow((fw) => !fw);
+              void toggleFullscreen();
+            }}
+            onMiniPlayer={() => {
+              void sendPlayer({ set_mini_player: true });
+              void navigate(-1);
+            }}
+            onToggleLightsOff={() => setLightsOff((off) => !off)}
+            onToggleStats={() => setShowStats((s) => !s)}
+            onOpenShow={() => {
+              if (anilistId !== null) void navigate(`/show/${anilistId}`);
+            }}
+            onRevealFile={() => {
+              if (currentFile) void commands.local_reveal_file(currentFile.fileId);
+            }}
+          />
+        }
       >
-        {paused && (
-          <span
-            aria-hidden="true"
-            className="shadow-lg flex size-16 items-center justify-center rounded-full bg-text/90 text-canvas transition-transform hover:scale-105"
-          >
-            <Play className="ms-1 size-7 fill-current" />
-          </span>
-        )}
-      </div>
+        <div
+          data-testid="video-stage-surface"
+          className="relative flex flex-1 items-center justify-center"
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            if (clickTimer.current) {
+              clearTimeout(clickTimer.current);
+              clickTimer.current = null;
+            }
+            setFullWindow((fw) => !fw);
+            void toggleFullscreen();
+          }}
+          onClick={(e) => {
+            if (e.button !== 0) return;
+            e.stopPropagation();
+            if (e.detail > 1) {
+              if (clickTimer.current) {
+                clearTimeout(clickTimer.current);
+                clickTimer.current = null;
+              }
+              return;
+            }
+            revealControls();
+            if (clickTimer.current) clearTimeout(clickTimer.current);
+            clickTimer.current = setTimeout(() => {
+              clickTimer.current = null;
+              void sendPlayer('toggle_pause');
+            }, SINGLE_CLICK_DELAY_MS);
+          }}
+        >
+          {showStats && <StatsOverlay snapshot={snapshot} fileName={currentFile?.fileName} />}
+          {paused && (
+            <span
+              aria-hidden="true"
+              className="shadow-lg flex size-16 items-center justify-center rounded-full bg-text/90 text-canvas transition-transform hover:scale-105"
+            >
+              <Play className="ms-1 size-7 fill-current" />
+            </span>
+          )}
+        </div>
+      </ContextMenu>
 
       {/* Skip segment & Next-episode floating prompts */}
       <div className="pointer-events-none flex flex-col items-end gap-3 px-5 pb-2">
