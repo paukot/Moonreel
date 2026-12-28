@@ -17,6 +17,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { showToast } from '../../components/ui/toasts';
 import { timeAgo } from '../../features/time';
+import { SliderRow, SwitchRow } from './rows';
 
 const SERVICES: readonly { kind: TrackerKind; labelKey: 'trackers.anilist' | 'trackers.mal'; redirect: string }[] = [
   { kind: 'anilist', labelKey: 'trackers.anilist', redirect: 'moonreel://auth/anilist' },
@@ -63,6 +64,28 @@ export function TrackersPage() {
           account={accounts.find((a) => a.tracker === kind)}
         />
       ))}
+
+      <SettingGroup title={t('trackers.preferences.title')}>
+        <SwitchRow
+          setting="trackers.push_on_watch"
+          label={t('trackers.preferences.push_on_watch.label')}
+          help={t('trackers.preferences.push_on_watch.help')}
+        />
+        <SwitchRow
+          setting="trackers.sync_scores"
+          label={t('trackers.preferences.sync_scores.label')}
+          help={t('trackers.preferences.sync_scores.help')}
+        />
+        <SliderRow
+          setting="trackers.pull_interval_min"
+          label={t('trackers.preferences.pull_interval.label')}
+          help={t('trackers.preferences.pull_interval.help')}
+          min={15}
+          max={240}
+          step={15}
+          format={(count) => t('trackers.preferences.pull_interval.minutes', { count })}
+        />
+      </SettingGroup>
 
       {conflictList.length > 0 && (
         <SettingGroup title={t('trackers.conflicts_title')}>

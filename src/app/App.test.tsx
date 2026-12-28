@@ -581,12 +581,12 @@ it('adds nothing to the history for a click in the bar at a page of that screen'
   await heading('Home');
   const bar = screen.getByRole('navigation', { name: 'Main' });
   await user.click(within(bar).getByRole('link', { name: 'Settings' }));
-  const page = await screen.findByRole('heading', { level: 2, name: 'General' });
+  const page = await screen.findByRole('heading', { level: 2, name: 'Library' });
 
   await user.click(within(bar).getByRole('link', { name: 'Settings' }));
 
   // The page is not built anew, and one step back leaves Settings.
-  expect(screen.getByRole('heading', { level: 2, name: 'General' })).toBe(page);
+  expect(screen.getByRole('heading', { level: 2, name: 'Library' })).toBe(page);
   await act(() => router.navigate(-1));
   expect(router.state.location.pathname).toBe('/');
 });

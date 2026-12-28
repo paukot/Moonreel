@@ -74,7 +74,7 @@ export function AdvancedPage() {
         </ActionRow>
       </SettingGroup>
       {/* What takes something away stands last. */}
-      <SettingGroup title={t('advanced.remove')}>
+      <SettingGroup title={t('advanced.remove')} tone="danger">
         <ActionRow label={t('advanced.clear_images.label')} help={t('advanced.clear_images.help')}>
           {(named) => <ClearImages trigger={<Button {...named}>{t('advanced.clear_images.open')}</Button>} />}
         </ActionRow>

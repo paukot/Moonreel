@@ -18,11 +18,11 @@ interface Words {
   help?: string;
 }
 
-export function SwitchRow({ setting, label, help }: Words & { setting: KeyOf<boolean> }) {
+export function SwitchRow({ setting, label, help, disabled }: Words & { setting: KeyOf<boolean>; disabled?: boolean }) {
   const { value, write, error } = useSetting(setting);
   return (
     <SettingRow label={label} help={help} error={error}>
-      {(tied) => <Switch {...tied} checked={value} onChange={write} />}
+      {(tied) => <Switch {...tied} checked={value} disabled={disabled} onChange={write} />}
     </SettingRow>
   );
 }

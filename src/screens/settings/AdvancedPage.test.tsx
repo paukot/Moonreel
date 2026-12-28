@@ -230,7 +230,7 @@ it('resets every page at once, after saying what is lost', async () => {
 
   await user.click(button(/^Reset all settings/));
   const dialog = await screen.findByRole('dialog');
-  expect(dialog.textContent).toContain('A pinned engine version is not kept');
+  expect(dialog.textContent).toContain('Your library folders, watchlist, history and local files stay.');
   await user.click(within(dialog).getByRole('button', { name: 'Reset all' }));
 
   await waitFor(() => expect((screen.getByRole('textbox', { name: 'Proxy' }) as HTMLInputElement).value).toBe(''));
@@ -275,7 +275,7 @@ it('names the download folder before it deletes all data, and stays busy until t
 
   await user.click(button(/^Delete all data/));
   const dialog = await screen.findByRole('dialog');
-  expect(dialog.textContent).toContain('Your downloaded files stay in /home/al/Videos/Moonreel.');
+  expect(dialog.textContent).toContain('Your local media folders stay untouched on disk (/home/al/Videos/Moonreel).');
   await expectAccessible();
   const confirm = within(dialog).getByRole('button', { name: 'Delete all data' });
   await user.dblClick(confirm);

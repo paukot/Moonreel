@@ -38,10 +38,9 @@ it('names the settings, the page that is open, local folders, and export/import 
   const pages = screen.getByRole('navigation', { name: 'Settings pages' });
   expect(within(pages).getByRole('link', { name: 'Library' }).getAttribute('aria-current')).toBe('page');
   for (const [group, first] of [
-    ['App', 'General'],
-    ['Watching', 'Playback'],
-    ['Library', 'Library'],
-    ['System', 'Tools'],
+    ['Library & Watching', 'Library'],
+    ['Interface', 'General'],
+    ['System', 'Privacy'],
   ]) {
     const list = within(pages).getByRole('list', { name: group });
     expect(within(list).getAllByRole('link')[0].textContent).toBe(first);
@@ -53,11 +52,33 @@ it('names the settings, the page that is open, local folders, and export/import 
   await expectAccessible();
 });
 
-it.each(['/settings', '/settings/nonsense'])('shows the General page at %s', async (path) => {
+it.each(['/settings', '/settings/nonsense'])('shows the Library page at %s', async (path) => {
   const router = open(undefined, {}, path);
 
-  await screen.findByRole('heading', { level: 2, name: 'General' });
-  expect(router.state.location.pathname).toBe('/settings/general');
+  await screen.findByRole('heading', { level: 2, name: 'Library' });
+  expect(router.state.location.pathname).toBe('/settings/library');
+});
+
+it.each([
+  ['/settings/tools', '/settings/players'],
+  ['/settings/notifications', '/settings/library'],
+])('redirects retired route %s to %s', async (from, to) => {
+  const router = open(undefined, {}, from);
+
+  await waitFor(() => expect(router.state.location.pathname).toBe(to));
+});
+
+it('filters settings pages by keyword', async () => {
+  const user = userEvent.setup();
+  open();
+  await page();
+
+  const filter = screen.getByRole('textbox', { name: 'Filter settings…' });
+  await user.type(filter, 'gamepad');
+
+  const pages = screen.getByRole('navigation', { name: 'Settings pages' });
+  expect(within(pages).getByRole('link', { name: 'General' })).toBeTruthy();
+  expect(within(pages).queryByRole('link', { name: 'About' })).toBeNull();
 });
 
 it('opens with Ctrl and comma, and Escape there goes to the bar', async () => {
@@ -66,7 +87,7 @@ it('opens with Ctrl and comma, and Escape there goes to the bar', async () => {
   await screen.findByRole('heading', { level: 1, name: 'History' });
 
   await user.keyboard('{Control>},{/Control}');
-  await screen.findByRole('switch', { name: 'Exact match' });
+  await screen.findByRole('switch', { name: 'Scan folders on startup' });
   await user.keyboard('{Escape}');
 
   const bar = screen.getByRole('navigation', { name: 'Main' });

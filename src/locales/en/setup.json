@@ -97,7 +97,7 @@
     },
     "use": {
       "label": "Use it",
-      "help": "Off: Moonreel's copy and a file you chose are not used. A copy of your system stays in use, because ani-cli finds it by itself."
+      "help": "Off: Moonreel's copy and a file you chose are not used."
     }
   }
 }

@@ -37,13 +37,13 @@ export function SettingRow({
     'aria-describedby': [help && `${id}help`, note, error && `${id}error`].filter(Boolean).join(' ') || undefined,
   };
   return (
-    <li className={cn('flex gap-x-4 gap-y-2 p-4', stacked ? 'flex-col' : 'flex-wrap items-center')}>
-      <div className={cn('wrap-anywhere', !stacked && 'min-w-60 flex-1')}>
-        <label id={tied['aria-labelledby']} htmlFor={tied.id} className="block text-body-lg">
+    <li className={cn('flex gap-x-4 gap-y-2 px-5 py-3.5', stacked ? 'flex-col' : 'flex-wrap items-center')}>
+      <div className={cn('flex flex-col gap-0.5 wrap-anywhere', !stacked && 'min-w-60 flex-1')}>
+        <label id={tied['aria-labelledby']} htmlFor={tied.id} className="block text-body font-medium text-text">
           {label}
         </label>
         {help && (
-          <p id={`${id}help`} className="text-text-secondary">
+          <p id={`${id}help`} className="text-caption text-text-secondary">
             {help}
           </p>
         )}

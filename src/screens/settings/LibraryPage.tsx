@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Settings → Library: what follows from watching, and three actions: the history of ani-cli,
-// and the library as a file, to keep or to take elsewhere (docs/07, Import and export).
+// Settings → Library: local anime folders, startup scanning, progress automation,
+// airing notifications, and library backup (docs/09-settings.md).
 import { useMutation, useQuery } from '@tanstack/react-query';
 import i18next from 'i18next';
 import { FolderPlus, RefreshCw, Trash2 } from 'lucide-react';
@@ -12,22 +12,24 @@ import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
 import { SettingGroup } from '../../components/SettingGroup';
 import { Button } from '../../components/ui/Button';
+import { Switch } from '../../components/ui/Switch';
 import { showToast } from '../../components/ui/toasts';
 import {
   localRootsQuery,
   useAddLibraryRoot,
   useRemoveLibraryRoot,
   useScanLocalLibrary,
+  useSetLibraryRootEnabled,
 } from '../../features/local/queries';
 import { listed } from './listed';
 import { SliderRow, SwitchRow } from './rows';
 
 function Row({ title, body, children }: { title: string; body: string; children: ReactNode }) {
   return (
-    <li className="flex flex-wrap items-center gap-4 p-4">
+    <li className="flex flex-wrap items-center gap-4 px-5 py-3.5">
       <div className="min-w-60 flex-1 wrap-anywhere">
-        <h4 className="text-body-lg">{title}</h4>
-        <p className="text-text-secondary">{body}</p>
+        <h4 className="text-body font-medium text-text">{title}</h4>
+        <p className="text-caption text-text-secondary">{body}</p>
       </div>
       {children}
     </li>
@@ -57,8 +59,8 @@ export function LibraryPage() {
   const roots = useQuery(localRootsQuery);
   const addRoot = useAddLibraryRoot();
   const removeRoot = useRemoveLibraryRoot();
+  const setEnabled = useSetLibraryRootEnabled();
   const scan = useScanLocalLibrary();
-  // On the mutations themselves, so that the word comes also after the page was left.
   const exporting = useMutation({
     mutationFn: () => commands.library_export(),
     onSuccess: (written) => {
@@ -114,13 +116,26 @@ export function LibraryPage() {
         </Row>
         {(roots.data ?? []).map((root) => (
           <Row key={root.id} title={root.label} body={root.path}>
-            <Button variant="ghost" icon={<Trash2 />} onClick={() => removeRoot.mutate(root.id)}>
-              {t('local:roots.remove')}
-            </Button>
+            <div className="flex items-center gap-3">
+              <Switch
+                aria-label={t('library.root_toggle', { name: root.label })}
+                checked={root.enabled}
+                onChange={(enabled) => setEnabled.mutate({ rootId: root.id, enabled })}
+              />
+              <Button variant="ghost" icon={<Trash2 />} onClick={() => removeRoot.mutate(root.id)}>
+                {t('local:roots.remove')}
+              </Button>
+            </div>
           </Row>
         ))}
       </SettingGroup>
+
       <SettingGroup title={t('library.progress')}>
+        <SwitchRow
+          setting="library.auto_scan_on_startup"
+          label={t('library.auto_scan.label')}
+          help={t('library.auto_scan.help')}
+        />
         <SwitchRow setting="library.auto_add" label={t('library.auto_add.label')} help={t('library.auto_add.help')} />
         <SwitchRow
           setting="library.auto_complete"
@@ -136,7 +151,13 @@ export function LibraryPage() {
           step={5}
           format={(count) => t('library.continue_days.days', { count })}
         />
+        <SwitchRow
+          setting="notifications.new_episodes"
+          label={t('library.new_episodes.label')}
+          help={t('library.new_episodes.help')}
+        />
       </SettingGroup>
+
       <SettingGroup title={t('library.actions')}>
         <Row title={t('library.export.title')} body={t('library.export.body')}>
           <Button loading={exporting.isPending} onClick={() => exporting.mutate()}>

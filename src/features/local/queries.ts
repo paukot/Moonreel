@@ -94,6 +94,18 @@ export function useRemoveLibraryRoot() {
   });
 }
 
+export function useSetLibraryRootEnabled() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ rootId, enabled }: { rootId: number; enabled: boolean }) =>
+      commands.local_root_set_enabled(rootId, enabled),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: localKeys.roots });
+      void client.invalidateQueries({ queryKey: localKeys.availability });
+    },
+  });
+}
+
 export function useMatchLocalGroup() {
   const client = useQueryClient();
   return useMutation({

@@ -77,7 +77,7 @@ choices! {
         Auto = "auto", Xbox = "xbox", Playstation = "playstation", Nintendo = "nintendo",
         SteamDeck = "steamdeck",
     }
-    StartScreen { Home = "home", Watchlist = "watchlist", Downloads = "downloads" }
+    StartScreen { Home = "home", Library = "library", Discover = "discover", Watchlist = "watchlist" }
     Backend {
         Embedded = "embedded", Mpv = "mpv", Vlc = "vlc", Syncplay = "syncplay",
         Custom = "custom",
@@ -214,10 +214,12 @@ settings! {
             "downloads.prevent_sleep" downloads_prevent_sleep: bool = true, Page;
         }
         Library {
+            "library.auto_scan_on_startup" library_auto_scan_on_startup: bool = true, Page;
             "library.auto_add" library_auto_add: bool = true, Page;
             "library.auto_complete" library_auto_complete: bool = true, Page;
             "library.anicli_writeback" library_anicli_writeback: bool = false, Page;
             "library.continue_days" library_continue_days: u16 = 180, Page, |v| (30..=365).contains(v);
+            "notifications.new_episodes" notify_new_episodes: bool = false, Page;
         }
         Trackers {
             "trackers.pull_interval_min" trackers_pull_interval_min: u8 = 30, Page, |v| (15..=240).contains(v);
@@ -228,7 +230,6 @@ settings! {
         }
         Notifications {
             "notifications.download_finished" notify_download_finished: bool = true, Page;
-            "notifications.new_episodes" notify_new_episodes: bool = false, Page;
         }
         Engine {
             "engine.auto_update" engine_auto_update: bool = true, Page;

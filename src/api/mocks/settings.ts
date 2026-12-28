@@ -65,6 +65,7 @@ export const settingsFixture: Settings = {
   'downloads.retries': 3,
   'downloads.on_close': 'ask',
   'downloads.prevent_sleep': true,
+  'library.auto_scan_on_startup': true,
   'library.auto_add': true,
   'library.auto_complete': true,
   'library.anicli_writeback': false,
@@ -93,6 +94,7 @@ export const settingsFixture: Settings = {
 function pageOf(key: keyof Settings): string {
   const [prefix] = key.split('.');
   if (key.startsWith('playback.embedded_')) return 'players';
+  if (key === 'notifications.new_episodes') return 'library';
   if (prefix === 'ui' || prefix === 'search') return 'general';
   if (prefix === 'network' || prefix === 'storage') return 'advanced';
   return prefix ?? '';

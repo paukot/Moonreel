@@ -6,7 +6,6 @@
   "play_nothing": "Play",
   "episodes": "Episodes",
   "sub": "Sub",
-  "dub": "Dub",
   "available_one": "{{count, number}} available",
   "available_other": "{{count, number}} available",
   "stopped_at": "{{position}} of {{duration}}",
