@@ -36,8 +36,6 @@ mkdir -p "$work"/{out,target,registry,npm,tools}
 # A clone, so that nothing of the working tree gets into a package.
 git clone --quiet --no-checkout "$repo" "$work/src"
 git -C "$work/src" checkout --quiet --detach "$commit"
-# An upstream script that is already there is checked and not fetched again.
-cp -R "$repo/engine/bundled/." "$work/src/engine/bundled/"
 "$work/src/packaging/appimage/fetch-tools.sh" "$work/tools"
 
 image=localhost/moonreel-build:bookworm
