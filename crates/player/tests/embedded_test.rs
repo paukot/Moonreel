@@ -101,3 +101,34 @@ async fn advertises_overlay_and_mini_player_capabilities() {
     port.quit().await;
     assert!(surface.detached.load(Ordering::SeqCst));
 }
+
+#[tokio::test]
+async fn load_initializes_real_libmpv_without_error() {
+    let surface = Arc::new(SpySurface::new());
+    let port = EmbeddedMpv::new(surface.clone(), Box::new(EmbeddedSettings::default));
+    let media = moonreel_player::port::Media {
+        url: "/nonexistent/test.mkv".into(),
+        is_file: true,
+        hls: false,
+        referer: None,
+        origin: None,
+        audio_url: None,
+        subtitle_url: None,
+        title: "Test".into(),
+        show: "Test".into(),
+        episode: "1".into(),
+        start: 0.0,
+        volume: 80,
+        muted: false,
+        speed: 1.0,
+        paused: true,
+        subtitles_visible: true,
+        subtitle_scale: 1.0,
+    };
+
+    let result = port.load(media).await;
+    assert!(result.is_ok(), "EmbeddedMpv::load failed: {result:?}");
+    assert!(surface.attached.load(Ordering::SeqCst));
+    assert!(surface.visible.load(Ordering::SeqCst));
+    port.quit().await;
+}
