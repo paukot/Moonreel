@@ -406,6 +406,7 @@ export function WatchScreen() {
 
       {/* Center click target + right-click context menu + stats overlay + circular play button */}
       <ContextMenu
+        instant
         className="relative flex flex-1"
         menu={
           <PlayerContextMenu

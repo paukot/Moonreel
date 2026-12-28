@@ -2,7 +2,7 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { Check, ChevronRight } from 'lucide-react';
 import { useId, type ReactElement, type ReactNode } from 'react';
-import { menuBox } from './menuBox';
+import { menuBox, menuBoxInstant } from './menuBox';
 import { useMenuOpen, type Subject } from './useMenuOpen';
 
 const item =
@@ -126,7 +126,7 @@ export function MenuSeparator() {
   return <BaseMenu.Separator className="my-1 h-px bg-border" />;
 }
 
-/** A cascading submenu inside a Menu or ContextMenu. */
+/** A cascading submenu inside a Menu or ContextMenu (opens immediately with zero hover delay or fade). */
 export function MenuSubmenu({
   label,
   icon,
@@ -140,14 +140,14 @@ export function MenuSubmenu({
 }) {
   return (
     <BaseMenu.SubmenuRoot>
-      <BaseMenu.SubmenuTrigger disabled={disabled} className={item}>
+      <BaseMenu.SubmenuTrigger disabled={disabled} delay={0} closeDelay={0} className={item}>
         {icon}
         <span className="min-w-0 flex-1">{label}</span>
         <ChevronRight className="size-4 text-text-muted" aria-hidden="true" />
       </BaseMenu.SubmenuTrigger>
       <BaseMenu.Portal>
         <BaseMenu.Positioner sideOffset={4} alignOffset={-4}>
-          <BaseMenu.Popup {...menuBox} className={`${menuBox.className} max-h-96 overflow-y-auto`}>
+          <BaseMenu.Popup {...menuBoxInstant} className={`${menuBoxInstant.className} max-h-96 overflow-y-auto`}>
             {children}
           </BaseMenu.Popup>
         </BaseMenu.Positioner>

@@ -29,6 +29,7 @@ import {
   VolumeX,
   ZoomIn,
 } from 'lucide-react';
+import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
 import type { TrackInfo } from '../../api/bindings/TrackInfo';
@@ -76,7 +77,42 @@ export interface PlayerContextMenuProps {
   onRevealFile: () => void;
 }
 
-export function PlayerContextMenu({
+function sameMenuState(prev: PlayerContextMenuProps, next: PlayerContextMenuProps): boolean {
+  if (
+    prev.paused !== next.paused ||
+    prev.fullWindow !== next.fullWindow ||
+    prev.lightsOff !== next.lightsOff ||
+    prev.showStats !== next.showStats ||
+    prev.canRevealFile !== next.canRevealFile ||
+    prev.canOpenShow !== next.canOpenShow
+  ) {
+    return false;
+  }
+  const a = prev.snapshot;
+  const b = next.snapshot;
+  return (
+    a.has_previous === b.has_previous &&
+    a.has_next === b.has_next &&
+    a.speed === b.speed &&
+    a.loop_file === b.loop_file &&
+    a.volume === b.volume &&
+    a.muted === b.muted &&
+    a.audio_delay === b.audio_delay &&
+    a.subtitles_visible === b.subtitles_visible &&
+    a.subtitle_delay === b.subtitle_delay &&
+    a.subtitle_scale === b.subtitle_scale &&
+    a.aspect_ratio === b.aspect_ratio &&
+    a.video_zoom === b.video_zoom &&
+    a.video_rotate === b.video_rotate &&
+    a.deinterlace === b.deinterlace &&
+    a.hwdec_active === b.hwdec_active &&
+    a.capabilities.mini_player === b.capabilities.mini_player &&
+    a.tracks === b.tracks &&
+    a.chapters === b.chapters
+  );
+}
+
+export const PlayerContextMenu = memo(function PlayerContextMenu({
   snapshot,
   paused,
   fullWindow,
@@ -372,4 +408,4 @@ export function PlayerContextMenu({
       )}
     </>
   );
-}
+}, sameMenuState);
