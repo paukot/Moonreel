@@ -1,3 +1,9 @@
+> **2026-12-28 Local-Library Pivot:** AniList GraphQL is the primary metadata API for both
+> local library matching (`crates/library`) and Miruro-style catalog discovery (Spotlight,
+> Trending, Top Airing, Most Popular, Upcoming, filtered Discover, weekly Schedule).
+> `idMal` is stored for AniSkip. Two-way OAuth tracker sync (AniList, MAL, Kitsu) is
+> deferred to a follow-up phase after the local library and watch history are complete.
+
 # 8. Metadata and trackers
 
 Moonreel talks to four services besides the source site. None of them is contacted by

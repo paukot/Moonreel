@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use moonreel_common::error::CommandError;
-use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref};
+use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref, WantedShow};
 use moonreel_common::toast::Toast;
-use moonreel_engine::WantedShow;
 use moonreel_storage::settings::Backend;
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;

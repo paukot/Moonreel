@@ -356,7 +356,7 @@ it('gives the focus to the next card when one is removed from the rail', async (
   await screen.findByRole('menu');
   await waitFor(() => expect(screen.getByRole('menu').contains(document.activeElement)).toBe(true));
   // The menu is drawn outside the rail, and moving in it leaves the rail no more than opening it did.
-  await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
+  await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
   expect(document.activeElement).toBe(item('Remove from Continue watching'));
   await user.keyboard('{Enter}');
 
@@ -438,7 +438,7 @@ it('keeps the shape of the rails while they are read', async () => {
 });
 
 it('asks for a search when there is nothing at all', async () => {
-  open('empty');
+  open('empty', { local_availability: () => [] });
   const user = userEvent.setup();
 
   expect(await screen.findByText('Search for a show to start')).toBeTruthy();
@@ -548,19 +548,4 @@ it('does not scroll the page when the heading takes the focus of a card that wen
   await act(() => emit('moonreel://library/changed', { anilist_id: 1 }));
 
   await waitFor(() => expect(focus).toHaveBeenCalledWith({ preventScroll: true }));
-});
-
-it('gives the focus back to the card whose download question is closed', async () => {
-  open();
-  const user = userEvent.setup();
-  const first = card(await rail('Continue watching'), second.name);
-
-  first.focus();
-  await user.keyboard('{Shift>}{F10}{/Shift}');
-  await user.click(await screen.findByRole('menuitem', { name: 'Download…' }));
-  const dialog = await screen.findByRole('dialog', { name: `Download ${second.name}` });
-  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  await waitFor(() => expect(document.activeElement).toBe(first));
 });

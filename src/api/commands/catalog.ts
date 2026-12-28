@@ -2,6 +2,8 @@
 import type { AnilistId } from '../bindings/AnilistId';
 import type { CatalogHome } from '../bindings/CatalogHome';
 import type { CatalogShow } from '../bindings/CatalogShow';
+import type { DiscoverQuery } from '../bindings/DiscoverQuery';
+import type { DiscoverResponse } from '../bindings/DiscoverResponse';
 import type { HomeLocal } from '../bindings/HomeLocal';
 import type { HomePart } from '../bindings/HomePart';
 import type { LocalId } from '../bindings/LocalId';
@@ -61,4 +63,5 @@ export const catalogCommands = {
    * `engine.result_shifted` for another entry when nothing leads to the show any more.
    */
   catalog_rematch: (show: WantedShow, to: Rematch) => invoke<WantedShow>('catalog_rematch', { show, to }),
+  catalog_discover: (filter: DiscoverQuery) => invoke<DiscoverResponse>('catalog_discover', { filter }),
 } satisfies Partial<Record<CommandName, unknown>>;

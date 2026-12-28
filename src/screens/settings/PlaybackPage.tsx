@@ -5,12 +5,13 @@ import { useBackends } from '../../app/queries';
 import { SettingGroup } from '../../components/SettingGroup';
 import { SettingRow } from '../../components/SettingRow';
 import { Select } from '../../components/ui/Select';
-import { QUALITY_HEIGHTS } from '../../features/downloads/words';
 import { playerName } from '../../features/player/names';
 import { SPEEDS } from '../../features/player/speeds';
 import { percent } from './percent';
 import { SelectRow, SliderRow, SwitchRow } from './rows';
 import { usePageSettings, useSetting } from './useSetting';
+
+const QUALITY_HEIGHTS = ['1080', '720', '480', '360'] as const;
 
 /** The player a play uses. Only one that can be used here can be chosen. */
 function PlayerRow() {

@@ -1,3 +1,10 @@
+> **2026-12-28 Local-Library Pivot:** `crates/player` no longer depends on
+> `moonreel_engine`. Every `PlaybackRequest` plays a local file from `local_files`
+> (identified by `local_file_id` or `(anilist_id, episode)`). Stream-link resolution,
+> stream quality switching and sub/dub stream mode selection are retired; external `mpv`
+> IPC, resume, watched marks, AniSkip, auto-next, range play, MPRIS media keys, VLC,
+> Syncplay and custom commands remain intact.
+
 # 5. Player
 
 Decision [D6](17-decisions.md): Moonreel plays video in its own window by default, and

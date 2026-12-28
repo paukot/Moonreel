@@ -7,7 +7,6 @@ mod support;
 
 use moonreel_common::error::ErrorParam;
 use moonreel_common::toast::{Toast, ToastLevel};
-use moonreel_engine::EngineError;
 use moonreel_player::port::PortEvent;
 use moonreel_player::{EpisodeRange, PlaybackRequest, PlayerCommand, PlayerEvent, PlayerState};
 use support::{Stage, episode, request};
@@ -71,7 +70,6 @@ async fn a_range_plays_in_order_also_with_auto_next_off_and_then_ends() {
 #[tokio::test(start_paused = true)]
 async fn a_range_follows_its_own_episodes_and_needs_no_list() {
     let stage = Stage::new();
-    stage.engine().list_hangs.send_replace(true);
     stage.settings().auto_next_seconds = 0;
     stage.play(range("1", &["1", "2.5"])).await;
 
@@ -138,10 +136,7 @@ async fn a_range_without_the_episode_that_is_asked_for_is_none() {
 async fn a_failure_in_the_middle_ends_the_session_and_says_which_range_it_was() {
     let stage = Stage::new();
     stage.play(range("1", &["1", "2", "3"])).await;
-    stage
-        .engine()
-        .failures
-        .push_back(EngineError::NoValidSources);
+    stage.store.files.lock().unwrap().remove("2 Sub");
     stage.ends().await;
     stage.pass(10.0).await;
 

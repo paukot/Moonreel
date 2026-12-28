@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A show and its episodes (docs/02, Show page).
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ChevronDown,
   CircleHelp,
   Copy,
-  Download,
   Ellipsis,
   ExternalLink,
+  FolderOpen,
+  HardDrive,
   ListVideo,
   Play,
   RefreshCw,
@@ -18,13 +19,12 @@ import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation, useNavigate, useNavigationType, useParams } from 'react-router';
 import type { CatalogShow } from '../../api/bindings/CatalogShow';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
-import type { Mode } from '../../api/bindings/Mode';
 import type { WantedShow } from '../../api/bindings/WantedShow';
 import { commands } from '../../api/commands';
 import { bannerUrl, coverUrl } from '../../api/images';
 import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
-import { useBackends, useEngineStatus, useSettings } from '../../app/queries';
+import { useBackends, useSettings } from '../../app/queries';
 import { LoadError } from '../../components/LoadError';
 import { useHeldError } from '../../components/useHeldError';
 import { useFocusAfter } from '../../components/useHeldFocus';
@@ -35,7 +35,6 @@ import { cn } from '../../components/ui/cn';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { IconButton } from '../../components/ui/IconButton';
 import { Menu, MenuItem } from '../../components/ui/Menu';
-import { Segmented } from '../../components/ui/Segmented';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { showToast } from '../../components/ui/toasts';
 import { Waiting } from '../../components/Waiting';
@@ -49,10 +48,9 @@ import { PlayWith } from '../../features/player/PlayWith';
 import { usePlayerStore } from '../../features/player/store';
 import { nextAiring, pageFacts, showTitle, startsOn, titleLang } from '../../features/show/facts';
 import { nextUp } from '../../features/show/nextUp';
-import { catalogQuery, episodesKey, showKey } from '../../features/show/show';
+import { catalogQuery, showKey } from '../../features/show/show';
 import { useShowStore } from '../../features/show/store';
-import { useDownloadDialog, type Ask } from '../../features/downloads/dialogStore';
-import { useEpisodeMarks } from '../../features/downloads/marks';
+import { localShowFilesQuery } from '../../features/local/queries';
 import { useShowActions } from '../../features/show/useShowActions';
 import { timeAgo } from '../../features/time';
 import { EpisodesSection } from './EpisodesSection';
@@ -90,15 +88,12 @@ export function ShowScreen() {
 }
 
 function Show({ show }: { show: WantedShow }) {
-  const { t } = useTranslation(['show', 'common', 'search', 'nav']);
+  const { t } = useTranslation(['show', 'common', 'search', 'nav', 'local']);
   const client = useQueryClient();
   const navigate = useNavigate();
   const settings = useSettings();
-  const status = useEngineStatus();
-  const scope = status.data?.mode_scope;
   const id = showKey(show);
   const mode = useShowStore((state) => state.modes[id]) ?? settings.data?.['playback.mode'] ?? 'sub';
-  const dubMissing = useShowStore((state) => state.dubMissing[id]);
   const catalog = useQuery(catalogQuery(show));
   const unread = useHeldError(catalog, id);
   const listing = useCatalogRefresh({
@@ -107,21 +102,16 @@ function Show({ show }: { show: WantedShow }) {
     ask: () => commands.catalog_show(show, true),
     cached: catalogQuery(show).queryKey,
   });
-  const key = episodesKey(show, mode, scope);
-  const episodes = useQuery({
-    queryKey: key,
-    queryFn: () => commands.engine_episodes(show, mode, { byUser: true }),
-    // Both say which list this is: asked before them, the source would be asked twice.
-    enabled: !settings.isPending && !status.isPending,
+  const anilistId = 'anilist' in show ? show.anilist : undefined;
+  const localFiles = useQuery({
+    ...localShowFilesQuery(anilistId ?? 0),
+    enabled: anilistId !== undefined,
   });
-  // The version is the call's own: the page may show the other by the time it ends.
-  const refresh = useMutation({
-    mutationFn: (asked: Mode) => commands.engine_episodes(show, asked, { refresh: true, byUser: true }),
-    onSuccess: (list, asked) => {
-      client.setQueryData(episodesKey(show, asked, scope), list);
-      useShowStore.getState().setDubMissing(id, false);
-    },
-  });
+  const localEpisodeNumbers = (localFiles.data ?? [])
+    .filter((f) => f.kind !== 'extra')
+    .map((f) => f.episode ?? (f.kind === 'movie' ? '1' : null))
+    .filter((ep): ep is string => ep !== null)
+    .filter((ep, idx, arr) => arr.indexOf(ep) === idx);
   const list = useRef<HTMLElement>(null);
   const { state: arrival, key: visit } = useLocation();
   const { toEpisodes, checkMatch } = (arrival as { toEpisodes?: boolean; checkMatch?: boolean } | null) ?? {};
@@ -149,16 +139,7 @@ function Show({ show }: { show: WantedShow }) {
   // Each opening is a form of its own, with nothing left of an earlier one.
   const [scoring, setScoring] = useState({ open: false, openings: 0 });
   const watchlist = useRef<HTMLButtonElement>(null);
-  const loaded = episodes.data !== undefined;
-  // Listing them may have needed a search for the show's address, which nothing tells of. The
-  // show is read again for it once, as one may have none.
-  const unaddressed = loaded && catalog.data?.source_ref === null;
-  const reread = useRef(false);
-  useEffect(() => {
-    if (!unaddressed || reread.current) return;
-    reread.current = true;
-    void client.invalidateQueries({ queryKey: ['catalog_show', id] });
-  }, [unaddressed, client, id]);
+  const loaded = !localFiles.isPending;
   // "Episodes" of the player's menu leads here, and each press is a visit of its own.
   useEffect(() => {
     if (toEpisodes && loaded) list.current?.scrollIntoView?.({ block: 'start' });
@@ -167,93 +148,44 @@ function Show({ show }: { show: WantedShow }) {
   const info = catalog.data?.info;
   const language = settings.data?.['ui.title_language'] ?? 'english';
   const title = (info && showTitle(info, language)) || catalog.data?.title || t('untitled');
-  const download = (ask: Pick<Ask, 'choice' | 'episode' | 'selected' | 'returnFocus'>) =>
-    useDownloadDialog.getState().ask({ show, title, ...ask });
-  // What is cached is shown where there is any, and then only its age is told.
   const unrefreshed = catalog.data?.stale ? listing.failed : null;
   const unlisted = info ? null : unrefreshed;
   const updated = info && unrefreshed ? catalog.data?.fetched_at : null;
-  // AniList no longer has the show, or is asked again without anyone having to.
   const withoutRetry = unlisted?.code === 'catalog.not_found' || unlisted?.code === 'catalog.rate_limited';
-  // A show that neither a search nor AniList has named yet, such as a related one.
   const unnamed = catalog.data && !info && !catalog.data.title && catalog.data.stale && !listing.isFetchedAfterMount;
-  // Whether what was asked for anew is the list on the screen.
-  const ofThis = scope !== 'all' || refresh.variables === mode;
-  const refreshing = refresh.isPending && ofThis;
-  const notRefreshed = ofThis ? refresh.error : null;
-  const asked = JSON.stringify(key);
-  const heldRefresh = useHeldError({ error: notRefreshed, data: refresh.data, isFetching: refresh.isPending }, asked);
-  const heldList = useHeldError(episodes, asked);
-  const failed = heldRefresh ?? (episodes.data ? null : heldList);
-  const holdingRetry = useFocusAfter(() => list.current?.querySelector<HTMLElement>('#episodes'));
-  // One run against the source at a time, whichever control asks.
-  const refreshList = () => {
-    if (!refresh.isPending && !episodes.isFetching) refresh.mutate(mode);
-  };
   const start = (episode: EpisodeNumber, intent: Intent, how?: How) =>
     void play(client, { show, title, episode, mode, ...how }, intent);
-  // The host answers with an error where there is no list. After a search of its own, a shifted
-  // result is a show that the source does not have.
-  const code = failed ? toIpcError(failed).code : undefined;
-  const { marks, incomplete, here: onDisk } = useEpisodeMarks(catalog.data?.anilist_id ?? undefined, mode);
-  // Where the list cannot be loaded, what is on this computer can still be played. That the
-  // source has no episode, or not the show, is an answer and is said as such.
-  const unloaded = code !== undefined && code !== 'engine.no_episodes' && code !== 'engine.result_shifted';
-  const here = unloaded && !episodes.data ? onDisk : [];
-  const listed = here.length ? here : episodes.data;
-  const retry = () => (notRefreshed ? refresh.mutate(mode) : void episodes.refetch());
-  const dubless = code === 'engine.no_episodes' && scope === 'all' && mode === 'dub';
-  // AniList says when, and the source has nothing yet: no episode of it, or not the show.
-  const unaired =
-    info?.status === 'NOT_YET_RELEASED' &&
-    (code === 'engine.no_episodes' || code === 'engine.result_shifted' || episodes.data?.length === 0);
-  // The catalog is asked without the source, so it is told apart.
-  const gone = unread && toIpcError(unread).code === 'engine.result_shifted';
+  const listed = localEpisodeNumbers;
+  const unaired = info?.status === 'NOT_YET_RELEASED' && localEpisodeNumbers.length === 0;
   const page = useRef<HTMLDivElement>(null);
   const holdingUnread = useFocusAfter(() => page.current?.querySelector<HTMLElement>('h1'));
-  const searchAgain = () => void navigate(`/search?${new URLSearchParams({ q: catalog.data?.title ?? '' })}`);
 
-  if (gone) {
-    return (
-      <div className="flex flex-col gap-4">
-        <ScreenHeading>{t('nav:show')}</ScreenHeading>
-        <LoadError error={unread} action={t('search_again')} onAction={() => void navigate(-1)} />
-      </div>
-    );
-  }
-
-  const instead = here.length ? null : unaired ? (
-    <p className="text-text-secondary">{startsOn(info)}</p>
-  ) : code === 'engine.result_shifted' ? (
-    <EmptyState
-      size="sm"
-      message={t('not_available')}
-      action={<Button onClick={searchAgain}>{t('search_by_hand')}</Button>}
-    />
-  ) : dubless ? (
-    <p className="text-text-secondary">{t('no_dub')}</p>
-  ) : code === 'engine.no_episodes' ? (
-    // Nothing has failed: there is nothing yet.
-    <p className="text-text-secondary">{errorText(toIpcError(failed)).body}</p>
-  ) : failed ? (
-    <div {...holdingRetry}>
-      <LoadError
-        error={failed}
-        busy={refresh.isPending || episodes.isFetching}
-        // What failed is what is done again, a refresh past the cache too.
-        onAction={retry}
-      />
-    </div>
-  ) : !episodes.data ? (
+  const instead = localFiles.isPending ? (
     <Waiting>
       {Array.from({ length: 5 }, (_, at) => (
         <Skeleton key={at} className="h-11 w-full rounded-sm" />
       ))}
     </Waiting>
+  ) : unaired ? (
+    <p className="text-text-secondary">{startsOn(info)}</p>
+  ) : localEpisodeNumbers.length === 0 ? (
+    <EmptyState
+      size="sm"
+      message={t('local:show.no_local_files')}
+      action={<Button onClick={() => void navigate('/library')}>{t('local:show.manage_folders')}</Button>}
+    />
   ) : null;
 
   const native = info?.title_native && info.title_native !== title ? info.title_native : undefined;
   const airing = info && nextAiring(info);
+
+  const localExtras = (localFiles.data ?? []).filter((f) => f.kind === 'extra');
+  const firstLocal = (localFiles.data ?? [])[0];
+  const localTags = firstLocal
+    ? [firstLocal.resolution, firstLocal.video_codec, firstLocal.audio_tags, firstLocal.release_group].filter(
+        (tag): tag is string => Boolean(tag),
+      )
+    : [];
 
   return (
     <div ref={page} className="flex flex-col gap-8">
@@ -324,16 +256,6 @@ function Show({ show }: { show: WantedShow }) {
                 onStatus={actions.setStatus}
                 onRemove={actions.remove}
               />
-              <Button
-                icon={<Download />}
-                disabled={!episodes.data?.length}
-                onClick={(event) => {
-                  const opener = event.currentTarget;
-                  download({ choice: 'unwatched', returnFocus: () => opener });
-                }}
-              >
-                {t('download')}
-              </Button>
               <ShowMenu
                 trigger={more}
                 onPicture={onPicture}
@@ -342,7 +264,7 @@ function Show({ show }: { show: WantedShow }) {
                 anilist={catalog.data?.anilist_id ?? null}
                 onRefresh={() => {
                   if ('anilist' in show) void listing.refetch();
-                  refreshList();
+                  void localFiles.refetch();
                 }}
               />
             </>
@@ -366,54 +288,78 @@ function Show({ show }: { show: WantedShow }) {
 
       {info?.synopsis && <Synopsis text={info.synopsis} />}
 
+      {firstLocal && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-2 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge icon={<HardDrive />}>
+              {localEpisodeNumbers.length > 0
+                ? t('local:badge.episodes', { count: localEpisodeNumbers.length })
+                : t('local:badge.on_disk')}
+            </Badge>
+            {localTags.map((tag) => (
+              <span key={tag} className="rounded-full bg-surface-3 px-2.5 py-0.5 text-caption text-text-secondary">
+                {tag}
+              </span>
+            ))}
+          </div>
+          <Button variant="ghost" icon={<FolderOpen />} onClick={() => void commands.local_reveal_file(firstLocal.id)}>
+            {t('local:show.reveal_folder')}
+          </Button>
+        </div>
+      )}
+
       <EpisodesSection
         ref={list}
         show={id}
-        version={
-          <Segmented
-            label={t('version')}
-            hideLabel
-            options={[
-              { value: 'sub', label: t('sub') },
-              { value: 'dub', label: t(dubMissing && scope !== 'all' ? 'dub_not_found' : 'dub') },
-            ]}
-            value={mode}
-            onChange={(next) => useShowStore.getState().setMode(id, next)}
-          />
-        }
         status={
           <p role="status" className="ms-auto text-text-muted">
-            {refreshing
-              ? t('common:asking_source')
-              : // As many as the show has go without saying.
-                episodes.data &&
-                !instead &&
-                episodes.data.length !== info?.episodes_total &&
-                t('available', { count: episodes.data.length })}
+            {localEpisodeNumbers.length > 0 &&
+              localEpisodeNumbers.length !== info?.episodes_total &&
+              t('available', { count: localEpisodeNumbers.length })}
           </p>
         }
         episodes={listed}
         instead={instead}
-        notice={
-          here.length > 0 && (
-            <div {...holdingRetry} className="flex flex-wrap items-center gap-2">
-              <p className="text-text-secondary">{t('only_downloaded')}</p>
-              <Button loading={refresh.isPending || episodes.isFetching} onClick={retry}>
-                {t('common:retry')}
-              </Button>
-            </div>
-          )
-        }
-        marks={marks}
-        incomplete={incomplete}
         saved={catalog.data?.episodes ?? []}
         // What is left over from an earlier visit may be out of date.
         settled={catalog.isFetchedAfterMount}
         progress={catalog.data?.library?.progress}
         onPlay={start}
         onMark={actions.mark}
-        onDownload={download}
       />
+
+      {localExtras.length > 0 && (
+        <section aria-labelledby="local-extras" className="flex flex-col gap-2">
+          <h2 id="local-extras" className="text-title">
+            {t('local:show.extras')}
+          </h2>
+          <ul className="flex flex-col gap-2">
+            {localExtras.map((extra) => {
+              const fileName = extra.path.split('/').pop() ?? extra.path;
+              return (
+                <li
+                  key={extra.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface-2 px-4 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-label text-text">{fileName}</p>
+                    <p className="text-caption text-text-muted">
+                      {[extra.resolution, extra.video_codec, extra.audio_tags].filter(Boolean).join('  ')}
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    icon={<FolderOpen />}
+                    onClick={() => void commands.local_reveal_file(extra.id)}
+                  >
+                    {t('local:show.reveal_folder')}
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       {info && info.relations.length > 0 && <Related relations={info.relations} language={language} />}
 
@@ -437,7 +383,7 @@ function Show({ show }: { show: WantedShow }) {
           onClose={() => setMatching(false)}
           show={show}
           catalog={catalog.data}
-          onNewAddress={refresh.reset}
+          onNewAddress={() => void localFiles.refetch()}
           // What opened it may be gone by now, and then the heading has the focus.
           returnFocus={() => (opener.current?.isConnected ? opener.current : document.querySelector('h1'))}
         />

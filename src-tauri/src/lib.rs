@@ -7,19 +7,15 @@ mod commands;
 mod desktop;
 mod diagnostics;
 mod dialog;
-mod downloads;
-mod engine;
 mod error;
 mod folders;
 // Public: its names are the contract with the page, whether or not anything raises them yet.
 pub mod events;
 mod identity;
 mod image_protocol;
-mod inhibit;
 mod licences;
 mod lifecycle;
 mod logging;
-mod notification;
 mod overrides;
 mod player;
 mod reset;
@@ -27,33 +23,27 @@ mod restart;
 mod setup;
 mod start;
 mod state;
-#[cfg(test)]
-mod test_bus;
-mod tray;
 mod updater;
 #[cfg(test)]
 mod updater_key;
-mod updates;
 mod web_process;
 
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use moonreel_common::paths::AppPaths;
-use moonreel_downloads::own_temporary_folder;
 use moonreel_storage::history_file;
 use moonreel_storage::settings::SettingsDefaults;
 use tauri::webview::PageLoadEvent;
 use tauri::{App, AppHandle, Manager, RunEvent, WebviewWindowBuilder, Window};
 use tauri_plugin_window_state::StateFlags;
 
-use crate::engine::Places;
 use crate::events::Service;
 use crate::folders::Folders;
 use crate::logging::Logging;
 use crate::overrides::Overrides;
 use crate::restart::ThisProgram;
-use crate::state::AppState;
+use crate::state::{AppState, Places};
 
 /// Longer than a slow machine needs to draw the first screen.
 const GO_ON_AFTER: Duration = Duration::from_secs(5);
@@ -101,31 +91,18 @@ pub fn run() -> tauri::Result<()> {
             commands::catalog::catalog_search_metadata,
             commands::catalog::catalog_check_connection,
             commands::catalog::catalog_show,
-            commands::downloads::downloads_clean_missing,
-            commands::downloads::downloads_command,
-            commands::downloads::downloads_delete_file,
-            commands::downloads::downloads_forget_file,
-            commands::downloads::downloads_enqueue,
-            commands::downloads::downloads_estimate,
-            commands::downloads::downloads_files,
-            commands::downloads::downloads_list,
-            commands::downloads::downloads_reorder,
-            commands::downloads::downloads_rescan,
-            commands::downloads::downloads_reveal_file,
-            commands::downloads::downloads_template_example,
-            commands::engine::engine_accept_untested,
-            commands::engine::engine_check_updates,
-            commands::engine::engine_discard_untested,
-            commands::engine::engine_episodes,
-            commands::engine::engine_fetch_untested,
-            commands::engine::engine_install_pack,
-            commands::engine::engine_packs,
-            commands::engine::engine_remove_pack,
-            commands::engine::engine_repair,
-            commands::engine::engine_search,
-            commands::engine::engine_self_test,
-            commands::engine::engine_status,
-            commands::engine::engine_use_pack,
+            commands::local_library::catalog_discover,
+            commands::local_library::local_availability,
+            commands::local_library::local_group_files,
+            commands::local_library::local_group_match,
+            commands::local_library::local_reveal_file,
+            commands::local_library::local_root_add,
+            commands::local_library::local_root_remove,
+            commands::local_library::local_root_set_enabled,
+            commands::local_library::local_roots_list,
+            commands::local_library::local_scan,
+            commands::local_library::local_show_files,
+            commands::local_library::local_unmatched_list,
             commands::history::history_clear,
             commands::history::history_forget_search,
             commands::history::history_hide_continue,
@@ -180,21 +157,17 @@ pub fn run() -> tauri::Result<()> {
             let state = app.state::<AppState>();
             tauri::async_runtime::block_on(state.close());
             let folders = app.state::<Folders>().inner().clone();
-            let temporary = own_temporary_folder(&state.settings().downloads_folder);
             let again = state
                 .end()
                 .starts_again()
                 .then(|| app.state::<ThisProgram>().inner().clone());
             // Set once: the loop ends once.
-            let _ = at_exit.set((folders, temporary, again));
+            let _ = at_exit.set((folders, again));
         }
     });
-    if let Some((folders, temporary, again)) = ended.get() {
+    if let Some((folders, again)) = ended.get() {
         // The loop is over and its windows with it: what "Delete all" was asked for goes now.
-        if folders.delete_all().at_exit().is_some() {
-            // Only when empty, and it is Moonreel's own.
-            let _ = std::fs::remove_dir(temporary);
-        }
+        let _ = folders.delete_all().at_exit();
         // Last, when the files are closed and the name of the single instance is given up. There
         // is neither a window nor a log left that could say that it failed.
         if let Some(program) = again {
@@ -223,9 +196,9 @@ fn go_on_if_the_page_does_not_report(window: Window) {
     });
 }
 
-/// The start-up order of docs/03-architecture.md: storage, settings, the catalog, the engine and
-/// the player, then the window. An error returned here ends the app without a window, so a storage
-/// failure is kept in the state for the page to show.
+/// The start-up order of docs/03-architecture.md: storage, settings, the catalog, the player,
+/// then the window. An error returned here ends the app without a window, so a storage failure
+/// is kept in the state for the page to show.
 fn start(app: &mut App) -> tauri::Result<()> {
     let overrides = overrides::read(|name| std::env::var_os(name));
     // Before anything could put another file in its place.
@@ -266,8 +239,9 @@ fn start(app: &mut App) -> tauri::Result<()> {
         home: app.path().home_dir()?,
         // Fails on a system without one.
         runtime: app.path().runtime_dir().ok(),
-        resources: app.path().resource_dir()?.join("engine/bundled"),
         paths: paths.clone(),
+        #[cfg(test)]
+        search_path: None,
     };
     let mut state = tauri::async_runtime::block_on(AppState::open(
         &paths.database(),
@@ -283,7 +257,7 @@ fn start(app: &mut App) -> tauri::Result<()> {
         None => history_file(|name| std::env::var_os(name), &places.home),
     };
     state.start_history(history);
-    let told = tauri::async_runtime::block_on(state.start_services(places, &overrides));
+    let told = tauri::async_runtime::block_on(state.start_services(places));
     app.manage(state);
     app.manage(folders);
     app.manage(this_program);
@@ -292,23 +266,14 @@ fn start(app: &mut App) -> tauri::Result<()> {
         start::keep_debug_bounded(&handle.state::<AppState>()).await;
     });
     lifecycle::end_on_signal(app.handle());
-    app.handle().on_menu_event(tray::on_menu_event);
-    lifecycle::stay_awake(app.handle());
-    notification::on_click(app.handle());
     report_the_connection(app.handle());
     let state = app.state::<AppState>();
     if let Ok(updater) = state.updater() {
         updater::forward_events(app.handle(), &updater.service);
     }
-    if let (Ok(engine), Ok(player), Some(told)) = (state.engine(), state.player(), told) {
-        engine::forward_events(app.handle(), engine);
+    if let (Ok(player), Some(told)) = (state.player(), told) {
         player::forward_events(app.handle(), player, told.player);
         identity::forward_events(app.handle(), told.changes);
-        downloads::forward_events(app.handle(), told.downloads);
-        updates::forward_events(app.handle(), told.updates, state.page_listens());
-        if let Ok(updates) = state.updates() {
-            updates::forward_packs(app.handle(), updates);
-        }
         setup::forward_events(app.handle(), told.setup);
         lifecycle::follow_the_player(app.handle(), player);
     }
@@ -332,12 +297,9 @@ fn start(app: &mut App) -> tauri::Result<()> {
     Ok(())
 }
 
-/// From the two that make requests the page is waiting for.
+/// Reports whether AniList can be reached.
 fn report_the_connection(app: &AppHandle) {
     let state = app.state::<AppState>();
-    if let Ok(engine) = state.engine() {
-        events::forward_connection(app, Service::Source, engine.reach());
-    }
     if let Ok(catalog) = state.catalog() {
         events::forward_connection(app, Service::Anilist, catalog.reach());
     }

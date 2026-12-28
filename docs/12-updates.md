@@ -1,3 +1,7 @@
+> **2026-12-28 Local-Library Pivot:** Signed `ani-cli` engine packs, engine manifests and
+> the untested-script escape hatch are retired. Only optional GitHub Releases app updates
+> remain.
+
 # 12. Updates
 
 Three things update on separate tracks, so that a change in ani-cli's source never needs

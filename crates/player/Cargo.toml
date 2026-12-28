@@ -20,7 +20,6 @@ required-features = ["fake-mpv"]
 [dependencies]
 async-trait.workspace = true
 moonreel-common = { path = "../common" }
-moonreel-engine = { path = "../engine" }
 moonreel-storage = { path = "../storage" }
 moonreel-tools = { path = "../tools" }
 serde.workspace = true

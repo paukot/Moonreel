@@ -16,6 +16,7 @@ mod identity;
 mod images;
 mod import;
 mod library;
+mod local_library;
 mod migrate;
 mod packs;
 mod progress;
@@ -44,6 +45,10 @@ pub use import::ImportSummary;
 pub use library::{
     LibraryCounts, LibraryEntry, LibraryPatch, LibraryRows, LibraryRules, LibraryStatus,
     ListedEntry,
+};
+pub use local_library::{
+    GroupKind, LibraryRoot, LocalAvailability, LocalGroup, LocalMediaFile, MatchStatus,
+    MediaFileKind, NewLocalGroup, NewLocalMediaFile,
 };
 pub use packs::{HealthRow, ManifestRow, PackRow, StoredPack};
 pub use progress::{

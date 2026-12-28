@@ -21,28 +21,6 @@
     "next": "Next, Moonreel checks that it works: it asks the source for one show.",
     "install_missing": "Install missing ({{size}})"
   },
-  "check": {
-    "title": "Checking that it works",
-    "what": "Moonreel asks the source for one show: it searches, lists the episodes and finds a video link. This can take up to two and a half minutes.",
-    "running": "Checking…",
-    "works": "It works.",
-    "limited": "Moonreel runs in limited mode.",
-    "skip": "Skip the check",
-    "anyway": "Continue anyway",
-    "to_tools": "Go back to the tools",
-    "helper": "Install protection helper"
-  },
-  "library": {
-    "title": "Your library",
-    "offer_one": "Import {{count}} show from your ani-cli history? The file is {{file}}.",
-    "offer_other": "Import {{count}} shows from your ani-cli history? The file is {{file}}.",
-    "nothing": "There is nothing to import.",
-    "import_one": "Import {{count}} show",
-    "import_other": "Import {{count}} shows",
-    "done_one": "Imported {{count}} show.",
-    "done_other": "Imported {{count}} shows.",
-    "skip": "Skip"
-  },
   "tools": {
     "downloads_note": "Downloads of tools come from their official release pages and go into Moonreel's own folder. Nothing is installed system-wide.",
     "check_again": "Check again",

@@ -30,6 +30,7 @@ use crate::aniskip::AniSkip;
 use crate::images::ImageCache;
 use crate::results::{Missing, Offers};
 
+pub use anilist::{DiscoverQuery, DiscoverShows};
 pub use error::CatalogError;
 pub use home::{CatalogHome, ContinueCard, HomeList, HomeLocal, HomeShow};
 pub use identity::{Moves, Rematch, Source};
@@ -129,5 +130,59 @@ impl Catalog {
                 None
             }
         }
+    }
+
+    /// Filtered AniList discovery query; caches returned list entries in SQLite.
+    pub async fn discover(&self, filter: &DiscoverQuery) -> Result<DiscoverShows, CatalogError> {
+        let result = self
+            .anilist
+            .discover(filter, anilist::Priority::Visible)
+            .await?;
+        let now = moonreel_common::time::unix_now();
+        for show in &result.shows {
+            let _ = self.database.put_show(show, now).await;
+        }
+        Ok(result)
+    }
+
+    /// Batch title lookup for local library matching (up to 10 titles per GraphQL request).
+    pub async fn lookup_titles(
+        &self,
+        titles: &[String],
+    ) -> Result<Vec<Vec<moonreel_storage::ShowData>>, CatalogError> {
+        let batches = self
+            .anilist
+            .by_titles(titles, anilist::Priority::Background)
+            .await?;
+        let now = moonreel_common::time::unix_now();
+        for batch in &batches {
+            for show in batch {
+                let _ = self.database.put_show(show, now).await;
+            }
+        }
+        Ok(batches)
+    }
+
+    /// Fetches full details (including `relations`) for a show by AniList ID.
+    pub async fn lookup_detail(
+        &self,
+        id: AnilistId,
+    ) -> Result<Option<moonreel_storage::ShowData>, CatalogError> {
+        if let Ok(Some(cached)) = self.database.show(id).await
+            && cached.detail
+        {
+            return Ok(Some(cached.data));
+        }
+        let fetched = self
+            .anilist
+            .detail(id, anilist::Priority::Background)
+            .await?;
+        if let Some(ref show) = fetched {
+            let _ = self
+                .database
+                .put_show(show, moonreel_common::time::unix_now())
+                .await;
+        }
+        Ok(fetched)
     }
 }

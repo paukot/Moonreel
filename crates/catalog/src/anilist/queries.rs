@@ -73,3 +73,19 @@ pub fn home(trending: bool, season: bool) -> String {
     };
     format!("query {variables}{{ {} }}", pages.join(" "))
 }
+
+/// Miruro-style filtered catalog discovery (AniList ignores null filter variables).
+pub fn discover() -> String {
+    format!(
+        "query ($page: Int, $perPage: Int, $search: String, $genre: String, \
+         $season: MediaSeason, $seasonYear: Int, $format: MediaFormat, \
+         $status: MediaStatus, $sort: [MediaSort]) {{ \
+           Page(page: $page, perPage: $perPage) {{ \
+             pageInfo {{ currentPage hasNextPage total }} \
+             media(type: ANIME, isAdult: false, search: $search, genre: $genre, \
+                   season: $season, seasonYear: $seasonYear, format: $format, \
+                   status: $status, sort: $sort) {{ {LIST_FIELDS} bannerImage }} \
+           }} \
+         }}"
+    )
+}

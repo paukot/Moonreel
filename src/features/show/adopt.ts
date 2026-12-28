@@ -4,10 +4,9 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { AnilistId } from '../../api/bindings/AnilistId';
 import type { WantedShow } from '../../api/bindings/WantedShow';
-import type { EngineStatus } from '../../api/bindings/EngineStatus';
 import type { LocalId } from '../../api/bindings/LocalId';
 import { usePlayerStore } from '../player/store';
-import { catalogQuery, episodesKey, showKey } from './show';
+import { catalogQuery, showKey } from './show';
 import { useShowStore } from './store';
 
 /**
@@ -29,11 +28,6 @@ export function moveShow(client: QueryClient, from: WantedShow, to: WantedShow):
 export function adoptShow(client: QueryClient, localId: LocalId, anilistId: AnilistId): void {
   const from = { local: localId };
   const to = { anilist: anilistId };
-  const scope = client.getQueryData<EngineStatus>(['engine_status'])?.mode_scope;
-  for (const version of ['sub', 'dub'] as const) {
-    const list = client.getQueryData(episodesKey(from, version, scope));
-    if (list) client.setQueryData(episodesKey(to, version, scope), list);
-  }
   const catalog = client.getQueryData(catalogQuery(from).queryKey);
   if (catalog) client.setQueryData(catalogQuery(to).queryKey, catalog);
   useShowStore.getState().rename(showKey(from), showKey(to));

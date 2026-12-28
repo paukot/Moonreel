@@ -1,0 +1,263 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Franchise- and relation-aware AniList matcher for local anime groups
+//! (docs/04-local-library.md).
+
+use async_trait::async_trait;
+use moonreel_common::ids::AnilistId;
+use moonreel_common::time::unix_now;
+use moonreel_storage::{Database, GroupKind, LocalGroup, MatchStatus};
+use strsim::normalized_damerau_levenshtein;
+use unicode_normalization::UnicodeNormalization;
+
+use crate::error::LibraryError;
+
+const HIGH_CONFIDENCE: f64 = 0.85;
+const REVIEW_CONFIDENCE: f64 = 0.65;
+const BATCH_SIZE: usize = 10;
+
+/// Minimal metadata candidate returned by `MetadataLookup` (implemented over `crates/catalog`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CandidateShow {
+    pub anilist_id: AnilistId,
+    pub title_romaji: Option<String>,
+    pub title_english: Option<String>,
+    pub title_native: Option<String>,
+    pub synonyms: Vec<String>,
+    pub format: Option<String>,
+    pub season_year: Option<u32>,
+    pub episodes: Option<u32>,
+}
+
+/// Minimal relation edge used to resolve `Season 2`, `Part 2`, `Movie N`, or `OVA`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RelatedShow {
+    pub anilist_id: AnilistId,
+    pub relation: String,
+    pub format: Option<String>,
+    pub title: String,
+}
+
+#[async_trait]
+pub trait MetadataLookup: Send + Sync {
+    /// Batch-searches up to 10 titles at once (mirrors AniList's `by_titles` query).
+    async fn search_titles(
+        &self,
+        titles: &[String],
+    ) -> Result<Vec<Vec<CandidateShow>>, LibraryError>;
+
+    /// Fetches relation edges for a matched AniList show (to follow `SEQUEL` / `SIDE_STORY`).
+    async fn relations(&self, id: AnilistId) -> Result<Vec<RelatedShow>, LibraryError>;
+}
+
+/// Matches all unlinked, non-manual groups in `groups` against AniList and persists results.
+pub async fn match_groups(
+    database: &Database,
+    lookup: &dyn MetadataLookup,
+    groups: &[LocalGroup],
+) -> Result<(u32, u32), LibraryError> {
+    let to_match: Vec<&LocalGroup> = groups
+        .iter()
+        .filter(|g| !g.manual && g.match_status != MatchStatus::Matched)
+        .collect();
+
+    let mut matched_count = 0u32;
+    let mut unmatched_count = 0u32;
+    let now = unix_now();
+
+    for chunk in to_match.chunks(BATCH_SIZE) {
+        let queries: Vec<String> = chunk.iter().map(|g| build_query(g)).collect();
+        let batches = lookup.search_titles(&queries).await?;
+
+        for (group, candidates) in chunk.iter().zip(batches) {
+            let best = pick_best_candidate(group, &candidates);
+            if let Some((mut chosen_id, score)) = best {
+                // If group requests Season > 1 or Part > 1 and the matched title looks like S1,
+                // follow SEQUEL relations to land on the exact season/part AniList ID.
+                if let Some(resolved_id) =
+                    resolve_season_relation(lookup, group, chosen_id, &candidates).await
+                {
+                    chosen_id = resolved_id;
+                }
+                let status = if score >= HIGH_CONFIDENCE {
+                    matched_count += 1;
+                    MatchStatus::Matched
+                } else if score >= REVIEW_CONFIDENCE {
+                    matched_count += 1;
+                    MatchStatus::NeedsReview
+                } else {
+                    unmatched_count += 1;
+                    MatchStatus::Unmatched
+                };
+                let link_id = if status == MatchStatus::Unmatched {
+                    None
+                } else {
+                    Some(chosen_id)
+                };
+                database
+                    .set_group_match(group.id, link_id, status, Some(score), false, now)
+                    .await?;
+            } else {
+                unmatched_count += 1;
+                database
+                    .set_group_match(group.id, None, MatchStatus::Unmatched, None, false, now)
+                    .await?;
+            }
+        }
+    }
+
+    Ok((matched_count, unmatched_count))
+}
+
+fn build_query(group: &LocalGroup) -> String {
+    let mut q = group.parsed_title.clone();
+    if let Some(part) = group.parsed_part
+        && part > 1
+        && !q.to_ascii_lowercase().contains("part")
+    {
+        q.push_str(&format!(" Part {part}"));
+    } else if let Some(season) = group.parsed_season
+        && season > 1
+        && !q.to_ascii_lowercase().contains("season")
+    {
+        q.push_str(&format!(" Season {season}"));
+    }
+    q
+}
+
+pub fn pick_best_candidate(
+    group: &LocalGroup,
+    candidates: &[CandidateShow],
+) -> Option<(AnilistId, f64)> {
+    let query_norm = normalize_title(&build_query(group));
+    let base_norm = normalize_title(&group.parsed_title);
+    if base_norm.is_empty() {
+        return None;
+    }
+
+    let mut best: Option<(AnilistId, f64)> = None;
+    for candidate in candidates {
+        let mut title_score: f64 = 0.0;
+        for raw_title in candidate
+            .title_english
+            .iter()
+            .chain(candidate.title_romaji.iter())
+            .chain(candidate.title_native.iter())
+            .chain(candidate.synonyms.iter())
+        {
+            let cand_norm = normalize_title(raw_title);
+            if cand_norm.is_empty() {
+                continue;
+            }
+            let s1 = combined_similarity(&query_norm, &cand_norm);
+            let s2 = combined_similarity(&base_norm, &cand_norm);
+            title_score = title_score.max(s1).max(s2);
+        }
+
+        // Apply format and year bonuses/penalties.
+        let mut score = title_score;
+        if let Some(year) = group.parsed_year
+            && let Some(cand_year) = candidate.season_year
+        {
+            if year == cand_year {
+                score += 0.08;
+            } else if year.abs_diff(cand_year) >= 2 {
+                score -= 0.08;
+            }
+        }
+        if let Some(fmt) = candidate.format.as_deref() {
+            match (group.inferred_kind, fmt) {
+                (GroupKind::Movie, "MOVIE") => score += 0.08,
+                (GroupKind::Movie, "TV" | "TV_SHORT") => score -= 0.10,
+                (GroupKind::Series, "TV" | "ONA") => score += 0.04,
+                (GroupKind::Series, "MOVIE") => score -= 0.08,
+                (GroupKind::Ova, "OVA") => score += 0.08,
+                (GroupKind::Special, "SPECIAL") => score += 0.06,
+                _ => {}
+            }
+        }
+        let clamped = score.clamp(0.0, 1.0);
+        if best.is_none_or(|(_, best_score)| clamped > best_score) {
+            best = Some((candidate.anilist_id, clamped));
+        }
+    }
+    best
+}
+
+async fn resolve_season_relation(
+    lookup: &dyn MetadataLookup,
+    group: &LocalGroup,
+    initial_id: AnilistId,
+    candidates: &[CandidateShow],
+) -> Option<AnilistId> {
+    let steps = match (group.parsed_season, group.parsed_part) {
+        (Some(s), _) if s > 1 => s - 1,
+        (_, Some(p)) if p > 1 => p - 1,
+        _ => return None,
+    };
+
+    // If the matched candidate's own title already mentions the season/part number, keep it!
+    if let Some(cand) = candidates.iter().find(|c| c.anilist_id == initial_id) {
+        let target_num = group.parsed_season.or(group.parsed_part).unwrap_or(1);
+        let needle = target_num.to_string();
+        let already_matches = cand
+            .title_english
+            .iter()
+            .chain(cand.title_romaji.iter())
+            .any(|t| {
+                let low = t.to_ascii_lowercase();
+                low.contains(&format!("season {needle}"))
+                    || low.contains(&format!("part {needle}"))
+                    || low.contains(&format!(" {needle}"))
+            });
+        if already_matches {
+            return None;
+        }
+    }
+
+    let mut current = initial_id;
+    for _ in 0..steps {
+        let rels = lookup.relations(current).await.ok()?;
+        let sequel = rels.into_iter().find(|r| {
+            r.relation == "SEQUEL"
+                && matches!(r.format.as_deref(), Some("TV" | "ONA" | "TV_SHORT") | None)
+        })?;
+        current = sequel.anilist_id;
+    }
+    (current != initial_id).then_some(current)
+}
+
+/// Normalizes a title with NFKD decomposition, stripping diacritics and punctuation.
+pub fn normalize_title(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut last_space = true;
+    for ch in input.nfkd() {
+        if ch.is_alphanumeric() {
+            for lc in ch.to_lowercase() {
+                out.push(lc);
+            }
+            last_space = false;
+        } else if !last_space && (ch.is_whitespace() || ch.is_ascii_punctuation() || ch == '★') {
+            out.push(' ');
+            last_space = true;
+        }
+    }
+    out.trim().to_owned()
+}
+
+fn combined_similarity(a: &str, b: &str) -> f64 {
+    if a == b {
+        return 1.0;
+    }
+    let dl = normalized_damerau_levenshtein(a, b);
+    let set_a: std::collections::HashSet<&str> = a.split_whitespace().collect();
+    let set_b: std::collections::HashSet<&str> = b.split_whitespace().collect();
+    let inter = set_a.intersection(&set_b).count();
+    let union = set_a.union(&set_b).count();
+    let jaccard = if union == 0 {
+        0.0
+    } else {
+        inter as f64 / union as f64
+    };
+    (dl * 0.55) + (jaccard * 0.45)
+}

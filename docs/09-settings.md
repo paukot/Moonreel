@@ -1,3 +1,9 @@
+> **2026-12-28 Local-Library Pivot:** Settings under `engine.*`, `downloads.*`,
+> `tools.*`, `playback.mode`, `playback.quality`, `search.exact`, `library.anicli_writeback`
+> and `notifications.downloads` are retired. New settings under `library.*` configure
+> `library.auto_scan_on_startup` (bool, default `true`) alongside the `library_roots`
+> table, and `ui.start_screen` accepts `home`, `library`, `discover`, or `watchlist`.
+
 # 9. Settings
 
 Every setting Moonreel has. Keys are the names stored in the `settings` table

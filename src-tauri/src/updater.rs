@@ -13,8 +13,7 @@ use moonreel_storage::settings::SettingsStore;
 use moonreel_updates::{AppPlaces, AppUpdateState, AppUpdates, AppUpdatesParts, RunningImage};
 use tauri::{AppHandle, Emitter};
 
-use crate::engine::forward;
-use crate::events::APP_UPDATE_EVENT;
+use crate::events::{APP_UPDATE_EVENT, forward};
 use crate::lifecycle;
 use crate::overrides::Overrides;
 use crate::state::AppState;
@@ -90,10 +89,7 @@ pub struct Busy {
 impl Busy {
     pub async fn now(state: &AppState) -> Result<Self, CommandError> {
         Ok(Self {
-            downloads: match state.downloads() {
-                Ok(downloads) => downloads.list().await?.queue.active,
-                Err(_) => 0,
-            },
+            downloads: 0,
             plays: state.player().is_ok_and(|player| {
                 let session = player.snapshots();
                 let session = session.borrow();

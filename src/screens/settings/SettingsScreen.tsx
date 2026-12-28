@@ -13,8 +13,6 @@ import { useHeldError } from '../../components/useHeldError';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { AboutPage } from './AboutPage';
 import { AdvancedPage } from './AdvancedPage';
-import { DownloadsPage } from './DownloadsPage';
-import { EnginePage } from './EnginePage';
 import { GeneralPage } from './GeneralPage';
 import { LibraryPage } from './LibraryPage';
 import { NotificationsPage } from './NotificationsPage';
@@ -42,16 +40,11 @@ const GROUPS = [
   },
   {
     group: 'groups.library',
-    pages: [
-      { page: 'library', label: 'library.title', Content: LibraryPage, resets: 'library' },
-      { page: 'downloads', label: 'downloads.title', Content: DownloadsPage, resets: 'downloads' },
-    ],
+    pages: [{ page: 'library', label: 'library.title', Content: LibraryPage, resets: 'library' }],
   },
   {
     group: 'groups.system',
     pages: [
-      { page: 'engine', label: 'engine:title', Content: EnginePage, resets: 'engine' },
-      // Their switch is reset with the engine's settings.
       { page: 'tools', label: 'tools.title', Content: ToolsPage, resets: null },
       // Holds no setting of its own.
       { page: 'privacy', label: 'privacy.title', Content: PrivacyPage, resets: null },
@@ -64,7 +57,7 @@ const GROUPS = [
 const PAGES = GROUPS.flatMap((one) => [...one.pages]);
 
 export function SettingsScreen() {
-  const { t } = useTranslation(['settings', 'nav', 'engine']);
+  const { t } = useTranslation(['settings', 'nav']);
   const { page } = useParams();
   const settings = useSettings();
   const [resets, setResets] = useState(0);

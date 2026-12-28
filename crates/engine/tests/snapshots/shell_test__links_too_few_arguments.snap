@@ -1,6 +1,0 @@
----
-source: crates/engine/tests/shell_test.rs
-expression: "answer(&shell, fake(scenario), args).await"
----
-exit 64
-out "MRB\t1\tlinks\t5.2.4\n"

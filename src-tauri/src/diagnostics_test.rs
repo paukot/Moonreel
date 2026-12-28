@@ -203,11 +203,9 @@ fn nothing_private_is_in_any_file_of_the_bundle() {
         let names: Vec<&str> = files.iter().map(|(name, _)| &**name).collect();
         for expected in [
             "summary.txt",
-            "engine.json",
             "tools.json",
             "players.json",
             "settings.json",
-            "downloads.json",
             "trackers.json",
         ] {
             assert!(names.contains(&expected), "{expected} in {names:?}");
@@ -239,7 +237,6 @@ fn nothing_private_is_in_any_file_of_the_bundle() {
         assert!(file("summary.txt").contains("Moonreel: 1.2.3"));
         assert!(file("summary.txt").contains("System locale: en_GB.UTF-8"));
         assert!(file("settings.json").contains("set (socks5, with sign-in)"));
-        assert!(file("downloads.json").contains("\"queued\""));
     }
 }
 
@@ -254,6 +251,6 @@ fn a_damaged_database_still_gives_a_bundle() {
 
     let file = |wanted: &str| &files.iter().find(|(name, _)| name == wanted).unwrap().1;
     assert!(file("summary.txt").contains("Data: storage.corrupt"));
-    assert!(file("downloads.json").contains("\"unavailable\": \"storage.corrupt\""));
+    assert!(file("players.json").contains("\"unavailable\""));
     assert!(file("settings.json").contains("\"ui.theme\": \"dark\""));
 }

@@ -2,13 +2,12 @@
 
 //! Clearing what was fetched, deleting everything, and replacing a damaged database
 //! (docs/07-data-and-storage.md, Reset and uninstall). What may be deleted is decided by
-//! [`moonreel_storage::DeleteAll`].
+//! [`moonreel_storage::DeleteAll`]. User media folders are never touched (G70).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use moonreel_common::error::CommandError;
 use moonreel_common::time::unix_now;
-use moonreel_downloads::{DownloadCommand, DownloadTarget, delete_job_folders};
 use moonreel_storage::StorageError;
 use serde::Deserialize;
 use ts_rs::TS;
@@ -29,14 +28,9 @@ pub async fn clear_images(state: &AppState) -> Result<(), CommandError> {
     Ok(state.catalog()?.clear_images().await?)
 }
 
-/// What was fetched about shows: the catalog's, and the engine's episode lists.
+/// What was fetched about shows from AniList.
 pub async fn clear_metadata(state: &AppState) -> Result<(), CommandError> {
     state.catalog()?.clear_metadata().await?;
-    // Without an engine there is nothing of its that it could hold.
-    match state.engine() {
-        Ok(engine) => engine.clear_lists().await?,
-        Err(_) => state.database()?.delete_all_source_episodes().await?,
-    }
     Ok(())
 }
 
@@ -64,41 +58,23 @@ pub async fn replace_damaged(
     replaced
 }
 
-/// Cancels the downloads and marks the data for deletion. The app has to end then: the files go
-/// after its windows have, or at the next start.
+/// Marks Moonreel's own app data for deletion. The app has to end then: the files go
+/// after its windows have, or at the next start. User media folders are never touched.
 pub async fn ask_to_delete_everything(
     state: &AppState,
     folders: &Folders,
 ) -> Result<(), CommandError> {
-    let database = state.database()?;
+    let _database = state.database()?;
     if !state.claim_data() {
         return Err(CommandError::internal("the deletion is under way already"));
     }
-    let asked = async {
-        let refused =
-            |error: std::io::Error| CommandError::new("storage.io").with_detail(error.to_string());
-        // Before anything of the user is cancelled.
-        folders.delete_all().may_mark().map_err(refused)?;
-        // Read before the jobs go, which name some of them.
-        let mut protected = database.download_folders().await?;
-        let settings = state.settings();
-        protected.push(PathBuf::from(&settings.downloads_folder));
-        if !settings.downloads_temp_dir.is_empty() {
-            protected.push(PathBuf::from(&settings.downloads_temp_dir));
-        }
-        match state.downloads() {
-            // Stops their programs and removes their job folders.
-            Ok(downloads) if state.storage_error().is_none() => {
-                downloads
-                    .command(DownloadTarget::All, DownloadCommand::Cancel)
-                    .await?;
-            }
-            // A database that cannot be written has no queue that could be told.
-            _ => delete_job_folders(&database.downloads().await.unwrap_or_default()).await,
-        }
-        folders.delete_all().mark(protected).map_err(refused)
-    }
-    .await;
+    let refused =
+        |error: std::io::Error| CommandError::new("storage.io").with_detail(error.to_string());
+    let asked = folders
+        .delete_all()
+        .may_mark()
+        .and_then(|()| folders.delete_all().mark(Vec::new()))
+        .map_err(refused);
     if asked.is_err() {
         state.release_data();
     }

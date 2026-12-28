@@ -1,0 +1,570 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Local-first anime library persistence (`library_roots`, `local_groups`, `local_files`).
+//! See docs/04-local-library.md and docs/07-data-and-storage.md.
+
+use std::collections::HashMap;
+
+use moonreel_common::ids::{AnilistId, EpisodeNumber};
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
+use ts_rs::TS;
+
+use crate::{Database, StorageError};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS, sqlx::Type)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(rename_all = "snake_case")]
+pub enum GroupKind {
+    Series,
+    Movie,
+    Ova,
+    Special,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS, sqlx::Type)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(rename_all = "snake_case")]
+pub enum MatchStatus {
+    Matched,
+    NeedsReview,
+    Unmatched,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS, sqlx::Type)]
+#[ts(export)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(rename_all = "snake_case")]
+pub enum MediaFileKind {
+    Episode,
+    Movie,
+    Ova,
+    Special,
+    Extra,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, FromRow)]
+#[ts(export)]
+pub struct LibraryRoot {
+    pub id: i64,
+    pub path: String,
+    pub label: String,
+    pub enabled: bool,
+    pub last_scanned_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LocalGroup {
+    pub id: i64,
+    pub root_id: i64,
+    pub rel_path: String,
+    pub parsed_title: String,
+    pub parsed_season: Option<u32>,
+    pub parsed_part: Option<u32>,
+    pub parsed_year: Option<u32>,
+    pub inferred_kind: GroupKind,
+    pub anilist_id: Option<AnilistId>,
+    pub match_status: MatchStatus,
+    pub confidence: Option<f64>,
+    pub manual: bool,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NewLocalGroup {
+    pub root_id: i64,
+    pub rel_path: String,
+    pub parsed_title: String,
+    pub parsed_season: Option<u32>,
+    pub parsed_part: Option<u32>,
+    pub parsed_year: Option<u32>,
+    pub inferred_kind: GroupKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LocalMediaFile {
+    pub id: i64,
+    pub group_id: i64,
+    pub anilist_id: Option<AnilistId>,
+    pub path: String,
+    pub size_bytes: u64,
+    pub mtime_unix: i64,
+    pub episode: Option<EpisodeNumber>,
+    pub episode_sort: f64,
+    pub kind: MediaFileKind,
+    pub variant: Option<String>,
+    pub sidecar_path: Option<String>,
+    pub resolution: Option<String>,
+    pub audio_tags: Option<String>,
+    pub video_codec: Option<String>,
+    pub release_group: Option<String>,
+    pub missing: bool,
+    pub added_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewLocalMediaFile {
+    pub group_id: i64,
+    pub anilist_id: Option<AnilistId>,
+    pub path: String,
+    pub size_bytes: u64,
+    pub mtime_unix: i64,
+    pub episode: Option<EpisodeNumber>,
+    pub kind: MediaFileKind,
+    pub variant: Option<String>,
+    pub sidecar_path: Option<String>,
+    pub resolution: Option<String>,
+    pub audio_tags: Option<String>,
+    pub video_codec: Option<String>,
+    pub release_group: Option<String>,
+}
+
+/// Summary of what is locally available for a given AniList show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LocalAvailability {
+    pub episode_count: u32,
+    pub movie_count: u32,
+    pub extra_count: u32,
+    pub has_files: bool,
+}
+
+#[derive(FromRow)]
+struct GroupRow {
+    id: i64,
+    root_id: i64,
+    rel_path: String,
+    parsed_title: String,
+    parsed_season: Option<i64>,
+    parsed_part: Option<i64>,
+    parsed_year: Option<i64>,
+    inferred_kind: GroupKind,
+    anilist_id: Option<i64>,
+    match_status: MatchStatus,
+    confidence: Option<f64>,
+    manual: bool,
+    updated_at: i64,
+}
+
+impl From<GroupRow> for LocalGroup {
+    fn from(row: GroupRow) -> Self {
+        Self {
+            id: row.id,
+            root_id: row.root_id,
+            rel_path: row.rel_path,
+            parsed_title: row.parsed_title,
+            parsed_season: row.parsed_season.and_then(|v| u32::try_from(v).ok()),
+            parsed_part: row.parsed_part.and_then(|v| u32::try_from(v).ok()),
+            parsed_year: row.parsed_year.and_then(|v| u32::try_from(v).ok()),
+            inferred_kind: row.inferred_kind,
+            anilist_id: row
+                .anilist_id
+                .and_then(|v| u32::try_from(v).ok())
+                .map(AnilistId),
+            match_status: row.match_status,
+            confidence: row.confidence,
+            manual: row.manual,
+            updated_at: row.updated_at,
+        }
+    }
+}
+
+#[derive(FromRow)]
+struct FileRow {
+    id: i64,
+    group_id: i64,
+    anilist_id: Option<i64>,
+    path: String,
+    size_bytes: i64,
+    mtime_unix: i64,
+    episode: Option<String>,
+    episode_sort: f64,
+    kind: MediaFileKind,
+    variant: Option<String>,
+    sidecar_path: Option<String>,
+    resolution: Option<String>,
+    audio_tags: Option<String>,
+    video_codec: Option<String>,
+    release_group: Option<String>,
+    missing: bool,
+    added_at: i64,
+}
+
+impl From<FileRow> for LocalMediaFile {
+    fn from(row: FileRow) -> Self {
+        Self {
+            id: row.id,
+            group_id: row.group_id,
+            anilist_id: row
+                .anilist_id
+                .and_then(|v| u32::try_from(v).ok())
+                .map(AnilistId),
+            path: row.path,
+            size_bytes: u64::try_from(row.size_bytes).unwrap_or(0),
+            mtime_unix: row.mtime_unix,
+            episode: row.episode.map(EpisodeNumber),
+            episode_sort: row.episode_sort,
+            kind: row.kind,
+            variant: row.variant,
+            sidecar_path: row.sidecar_path,
+            resolution: row.resolution,
+            audio_tags: row.audio_tags,
+            video_codec: row.video_codec,
+            release_group: row.release_group,
+            missing: row.missing,
+            added_at: row.added_at,
+        }
+    }
+}
+
+impl Database {
+    pub async fn library_roots(&self) -> Result<Vec<LibraryRoot>, StorageError> {
+        let rows = sqlx::query_as::<_, LibraryRoot>(
+            "SELECT id, path, label, enabled, last_scanned_at FROM library_roots ORDER BY id ASC",
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows)
+    }
+
+    pub async fn add_library_root(
+        &self,
+        path: &str,
+        label: &str,
+    ) -> Result<LibraryRoot, StorageError> {
+        let writer = self.writer()?;
+        let id = sqlx::query_scalar::<_, i64>(
+            "INSERT INTO library_roots (path, label, enabled) VALUES (?, ?, 1) RETURNING id",
+        )
+        .bind(path)
+        .bind(label)
+        .fetch_one(writer)
+        .await?;
+        Ok(LibraryRoot {
+            id,
+            path: path.to_owned(),
+            label: label.to_owned(),
+            enabled: true,
+            last_scanned_at: None,
+        })
+    }
+
+    pub async fn set_library_root_enabled(
+        &self,
+        id: i64,
+        enabled: bool,
+    ) -> Result<(), StorageError> {
+        let writer = self.writer()?;
+        sqlx::query("UPDATE library_roots SET enabled = ? WHERE id = ?")
+            .bind(enabled)
+            .bind(id)
+            .execute(writer)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn mark_root_scanned(&self, id: i64, at: i64) -> Result<(), StorageError> {
+        let writer = self.writer()?;
+        sqlx::query("UPDATE library_roots SET last_scanned_at = ? WHERE id = ?")
+            .bind(at)
+            .bind(id)
+            .execute(writer)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn remove_library_root(&self, id: i64) -> Result<(), StorageError> {
+        let writer = self.writer()?;
+        sqlx::query("DELETE FROM library_roots WHERE id = ?")
+            .bind(id)
+            .execute(writer)
+            .await?;
+        Ok(())
+    }
+
+    /// Inserts or updates a local group by `(root_id, rel_path)` without overwriting a manual match.
+    pub async fn upsert_local_group(
+        &self,
+        group: &NewLocalGroup,
+        now: i64,
+    ) -> Result<LocalGroup, StorageError> {
+        let writer = self.writer()?;
+        let row = sqlx::query_as::<_, GroupRow>(
+            "INSERT INTO local_groups
+               (root_id, rel_path, parsed_title, parsed_season, parsed_part, parsed_year, inferred_kind, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT (root_id, rel_path) DO UPDATE SET
+               parsed_title = excluded.parsed_title,
+               parsed_season = excluded.parsed_season,
+               parsed_part = excluded.parsed_part,
+               parsed_year = excluded.parsed_year,
+               inferred_kind = excluded.inferred_kind,
+               updated_at = excluded.updated_at
+             RETURNING id, root_id, rel_path, parsed_title, parsed_season, parsed_part,
+                       parsed_year, inferred_kind, anilist_id, match_status, confidence,
+                       manual, updated_at",
+        )
+        .bind(group.root_id)
+        .bind(&group.rel_path)
+        .bind(&group.parsed_title)
+        .bind(group.parsed_season.map(i64::from))
+        .bind(group.parsed_part.map(i64::from))
+        .bind(group.parsed_year.map(i64::from))
+        .bind(group.inferred_kind)
+        .bind(now)
+        .fetch_one(writer)
+        .await?;
+        Ok(row.into())
+    }
+
+    /// Links a group (and all of its files) to an AniList ID.
+    pub async fn set_group_match(
+        &self,
+        group_id: i64,
+        anilist_id: Option<AnilistId>,
+        status: MatchStatus,
+        confidence: Option<f64>,
+        manual: bool,
+        now: i64,
+    ) -> Result<(), StorageError> {
+        let writer = self.writer()?;
+        let mut tx = writer.begin().await?;
+        let id_val = anilist_id.map(|id| i64::from(id.0));
+        sqlx::query(
+            "UPDATE local_groups
+             SET anilist_id = ?, match_status = ?, confidence = ?, manual = ?, updated_at = ?
+             WHERE id = ?",
+        )
+        .bind(id_val)
+        .bind(status)
+        .bind(confidence)
+        .bind(manual)
+        .bind(now)
+        .bind(group_id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("UPDATE local_files SET anilist_id = ? WHERE group_id = ?")
+            .bind(id_val)
+            .bind(group_id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    pub async fn local_groups_for_root(
+        &self,
+        root_id: i64,
+    ) -> Result<Vec<LocalGroup>, StorageError> {
+        let rows = sqlx::query_as::<_, GroupRow>(
+            "SELECT id, root_id, rel_path, parsed_title, parsed_season, parsed_part,
+                    parsed_year, inferred_kind, anilist_id, match_status, confidence,
+                    manual, updated_at
+             FROM local_groups WHERE root_id = ? ORDER BY rel_path ASC",
+        )
+        .bind(root_id)
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows.into_iter().map(Into::into).collect())
+    }
+
+    pub async fn unmatched_local_groups(&self) -> Result<Vec<LocalGroup>, StorageError> {
+        let rows = sqlx::query_as::<_, GroupRow>(
+            "SELECT id, root_id, rel_path, parsed_title, parsed_season, parsed_part,
+                    parsed_year, inferred_kind, anilist_id, match_status, confidence,
+                    manual, updated_at
+             FROM local_groups
+             WHERE match_status IN ('unmatched', 'needs_review')
+             ORDER BY updated_at DESC",
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows.into_iter().map(Into::into).collect())
+    }
+
+    pub async fn upsert_local_file(
+        &self,
+        file: &NewLocalMediaFile,
+        now: i64,
+    ) -> Result<LocalMediaFile, StorageError> {
+        let writer = self.writer()?;
+        let episode_text = file.episode.as_ref().map(|ep| ep.0.as_str());
+        let episode_sort = file.episode.as_ref().map_or(0.0, EpisodeNumber::sort_value);
+        let size = i64::try_from(file.size_bytes).unwrap_or(i64::MAX);
+        let row = sqlx::query_as::<_, FileRow>(
+            "INSERT INTO local_files
+               (group_id, anilist_id, path, size_bytes, mtime_unix, episode, episode_sort,
+                kind, variant, sidecar_path, resolution, audio_tags, video_codec,
+                release_group, missing, added_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+             ON CONFLICT (path) DO UPDATE SET
+               group_id = excluded.group_id,
+               anilist_id = COALESCE(local_files.anilist_id, excluded.anilist_id),
+               size_bytes = excluded.size_bytes,
+               mtime_unix = excluded.mtime_unix,
+               episode = excluded.episode,
+               episode_sort = excluded.episode_sort,
+               kind = excluded.kind,
+               variant = excluded.variant,
+               sidecar_path = excluded.sidecar_path,
+               resolution = excluded.resolution,
+               audio_tags = excluded.audio_tags,
+               video_codec = excluded.video_codec,
+               release_group = excluded.release_group,
+               missing = 0
+             RETURNING id, group_id, anilist_id, path, size_bytes, mtime_unix, episode,
+                       episode_sort, kind, variant, sidecar_path, resolution, audio_tags,
+                       video_codec, release_group, missing, added_at",
+        )
+        .bind(file.group_id)
+        .bind(file.anilist_id.map(|id| i64::from(id.0)))
+        .bind(&file.path)
+        .bind(size)
+        .bind(file.mtime_unix)
+        .bind(episode_text)
+        .bind(episode_sort)
+        .bind(file.kind)
+        .bind(&file.variant)
+        .bind(&file.sidecar_path)
+        .bind(&file.resolution)
+        .bind(&file.audio_tags)
+        .bind(&file.video_codec)
+        .bind(&file.release_group)
+        .bind(now)
+        .fetch_one(writer)
+        .await?;
+        Ok(row.into())
+    }
+
+    pub async fn local_files_for_root(
+        &self,
+        root_id: i64,
+    ) -> Result<Vec<LocalMediaFile>, StorageError> {
+        let rows = sqlx::query_as::<_, FileRow>(
+            "SELECT f.id, f.group_id, f.anilist_id, f.path, f.size_bytes, f.mtime_unix,
+                    f.episode, f.episode_sort, f.kind, f.variant, f.sidecar_path,
+                    f.resolution, f.audio_tags, f.video_codec, f.release_group,
+                    f.missing, f.added_at
+             FROM local_files f
+             JOIN local_groups g ON g.id = f.group_id
+             WHERE g.root_id = ?",
+        )
+        .bind(root_id)
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows.into_iter().map(Into::into).collect())
+    }
+
+    pub async fn mark_local_file_missing(
+        &self,
+        file_id: i64,
+        missing: bool,
+    ) -> Result<(), StorageError> {
+        let writer = self.writer()?;
+        sqlx::query("UPDATE local_files SET missing = ? WHERE id = ?")
+            .bind(missing)
+            .bind(file_id)
+            .execute(writer)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn local_file_by_id(
+        &self,
+        file_id: i64,
+    ) -> Result<Option<LocalMediaFile>, StorageError> {
+        let row = sqlx::query_as::<_, FileRow>(
+            "SELECT id, group_id, anilist_id, path, size_bytes, mtime_unix, episode,
+                    episode_sort, kind, variant, sidecar_path, resolution, audio_tags,
+                    video_codec, release_group, missing, added_at
+             FROM local_files WHERE id = ?",
+        )
+        .bind(file_id)
+        .fetch_optional(self.reader())
+        .await?;
+        Ok(row.map(Into::into))
+    }
+
+    pub async fn local_files_for_show(
+        &self,
+        anilist_id: AnilistId,
+    ) -> Result<Vec<LocalMediaFile>, StorageError> {
+        let rows = sqlx::query_as::<_, FileRow>(
+            "SELECT id, group_id, anilist_id, path, size_bytes, mtime_unix, episode,
+                    episode_sort, kind, variant, sidecar_path, resolution, audio_tags,
+                    video_codec, release_group, missing, added_at
+             FROM local_files
+             WHERE anilist_id = ? AND missing = 0
+             ORDER BY episode_sort ASC, path ASC",
+        )
+        .bind(i64::from(anilist_id.0))
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows.into_iter().map(Into::into).collect())
+    }
+
+    pub async fn local_files_for_group(
+        &self,
+        group_id: i64,
+    ) -> Result<Vec<LocalMediaFile>, StorageError> {
+        let rows = sqlx::query_as::<_, FileRow>(
+            "SELECT id, group_id, anilist_id, path, size_bytes, mtime_unix, episode,
+                    episode_sort, kind, variant, sidecar_path, resolution, audio_tags,
+                    video_codec, release_group, missing, added_at
+             FROM local_files
+             WHERE group_id = ? AND missing = 0
+             ORDER BY episode_sort ASC, path ASC",
+        )
+        .bind(group_id)
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows.into_iter().map(Into::into).collect())
+    }
+
+    /// Returns a map of `AnilistId -> LocalAvailability` for all matched local shows.
+    pub async fn local_availability_map(
+        &self,
+    ) -> Result<HashMap<AnilistId, LocalAvailability>, StorageError> {
+        #[derive(FromRow)]
+        struct AvailRow {
+            anilist_id: i64,
+            kind: MediaFileKind,
+            episode: Option<String>,
+        }
+        let rows = sqlx::query_as::<_, AvailRow>(
+            "SELECT anilist_id, kind, episode
+             FROM local_files
+             WHERE anilist_id IS NOT NULL AND missing = 0",
+        )
+        .fetch_all(self.reader())
+        .await?;
+        let mut seen_eps: HashMap<AnilistId, std::collections::HashSet<String>> = HashMap::new();
+        let mut map: HashMap<AnilistId, LocalAvailability> = HashMap::new();
+        for row in rows {
+            let Ok(raw_id) = u32::try_from(row.anilist_id) else {
+                continue;
+            };
+            let id = AnilistId(raw_id);
+            let entry = map.entry(id).or_default();
+            entry.has_files = true;
+            match row.kind {
+                MediaFileKind::Movie => entry.movie_count += 1,
+                MediaFileKind::Extra => entry.extra_count += 1,
+                MediaFileKind::Episode | MediaFileKind::Ova | MediaFileKind::Special => {
+                    if let Some(ep) = row.episode {
+                        if seen_eps.entry(id).or_default().insert(ep) {
+                            entry.episode_count += 1;
+                        }
+                    } else {
+                        entry.episode_count += 1;
+                    }
+                }
+            }
+        }
+        Ok(map)
+    }
+}

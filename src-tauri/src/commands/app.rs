@@ -6,7 +6,6 @@ use std::path::PathBuf;
 use moonreel_common::error::CommandError;
 use moonreel_common::http::browser_link;
 use moonreel_common::install_kind::InstallKind;
-use moonreel_engine::EngineStatus;
 use moonreel_storage::settings::{LogLevel, Settings};
 use moonreel_storage::{newest_backup, restore_backup, start_fresh, write_replacing};
 use moonreel_updates::{AppUpdate, Message};
@@ -20,9 +19,7 @@ use crate::commands::setup::{self, SetupRecord};
 use crate::desktop::open_with_the_system;
 use crate::diagnostics;
 use crate::dialog;
-use crate::engine::health_banner;
 use crate::error::guarded;
-use crate::events::HealthBanner;
 use crate::folders::Folders;
 use crate::licences::{self, Licences};
 use crate::lifecycle;
@@ -44,10 +41,6 @@ pub struct Bootstrap {
     /// Built to be published, so that its version has a tag in the repository.
     published: bool,
     settings: Settings,
-    /// Without a pack it says only why.
-    engine: EngineStatus,
-    /// Null when it is not due.
-    banner: Option<HealthBanner>,
     /// What the project has to say to this version of the app.
     messages: Vec<Message>,
     /// Null without a database.
@@ -70,11 +63,6 @@ pub fn bootstrap(state: &AppState) -> Bootstrap {
         repository: env!("CARGO_PKG_REPOSITORY"),
         published: moonreel_updates::is_published_build(),
         settings: (*state.settings()).clone(),
-        engine: state.engine_status(),
-        banner: state
-            .engine()
-            .ok()
-            .and_then(|engine| health_banner(*engine.banner().borrow())),
         messages: state.messages(),
         app_update: state.updater().ok().map(|updater| updater.service.status()),
         setup: setup::record(state),

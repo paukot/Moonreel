@@ -1,0 +1,25 @@
+[package]
+name = "moonreel-library"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+moonreel-common = { path = "../common" }
+moonreel-storage = { path = "../storage" }
+serde.workspace = true
+strsim.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "rt", "sync", "macros"] }
+tracing.workspace = true
+ts-rs.workspace = true
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

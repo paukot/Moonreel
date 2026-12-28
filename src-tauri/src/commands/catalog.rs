@@ -7,16 +7,14 @@ use moonreel_catalog::{
 };
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{
-    AnilistId, EpisodeNumber, LocalId, SourceRef, SourceRefKind, SourceShow,
+    AnilistId, EpisodeNumber, LocalId, SourceRef, SourceRefKind, SourceShow, WantedShow,
 };
-use moonreel_engine::{EngineError, WantedShow};
 use moonreel_player::rules;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use ts_rs::TS;
 
 use crate::error::guarded;
-use crate::identity::Naming;
 use crate::state::AppState;
 
 #[cfg(test)]
@@ -142,9 +140,8 @@ pub async fn show(
             })
         }
         WantedShow::Local(id) => {
-            // Gone once a resolve has named the show. The page then searches again.
             let address = database.unmatched_show(id).await?;
-            let address = address.ok_or(EngineError::ResultShifted)?;
+            let address = address.ok_or_else(|| CommandError::new("catalog.not_found"))?;
             let title = match &address.kind {
                 // A lone result has no title yet, only what was searched for.
                 SourceRefKind::Fallback { query, title, .. } if title.is_empty() => query.clone(),
@@ -175,9 +172,8 @@ pub async fn show(
     }
 }
 
-pub async fn identify(state: &AppState, show: LocalId) -> Result<AnilistId, CommandError> {
-    let source = Naming(state.engine()?);
-    Ok(state.catalog()?.identify(show, &source).await?)
+pub async fn identify(_state: &AppState, _show: LocalId) -> Result<AnilistId, CommandError> {
+    Err(CommandError::new("catalog.not_found"))
 }
 
 pub async fn open_result(

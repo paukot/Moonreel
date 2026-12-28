@@ -38,9 +38,12 @@ pub(super) async fn run(
     let store = setup.parts.store.clone();
     let staged = blocking(tool, move || store.stage()).await?;
     running.enter(SetupPhase::Downloading);
-    let verified = setup
+    let updates = setup
         .parts
         .updates
+        .as_ref()
+        .ok_or(SetupError::NoList(tool))?;
+    let verified = updates
         .fetch_tool(
             &entry,
             staged.folder(),
@@ -110,11 +113,16 @@ pub(super) async fn run(
 impl Setup {
     /// What the list has for this system. Gets a list first if there is none.
     async fn entry(&self, tool: ManagedTool) -> Result<Arc<ToolEntry>, SetupError> {
-        let list = || self.parts.updates.list().borrow().list.clone();
+        let updates = self
+            .parts
+            .updates
+            .as_ref()
+            .ok_or(SetupError::NoList(tool))?;
+        let list = || updates.list().borrow().list.clone();
         let list = match list() {
             Some(list) => list,
             None => {
-                let got = self.parts.updates.refresh_list().await;
+                let got = updates.refresh_list().await;
                 got.map_err(|error| SetupError::ListUnavailable(error.to_string()))?;
                 list().ok_or_else(|| SetupError::ListUnavailable("there is none".into()))?
             }

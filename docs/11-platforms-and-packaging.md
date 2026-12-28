@@ -1,3 +1,7 @@
+> **2026-12-28 Local-Library Pivot:** Only player binaries (`mpv`, `vlc`, `syncplay`, or a
+> custom command) are discovered by `crates/tools`. `curl`, `curl-impersonate`, `yt-dlp`,
+> `ffmpeg` and managed tool downloads are retired.
+
 # 11. Platforms and packaging
 
 Decisions: platforms [D4](17-decisions.md), distribution [D3](17-decisions.md), managed tools [G11](17-decisions.md).

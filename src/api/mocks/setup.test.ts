@@ -13,8 +13,8 @@ import { scenario, type ScenarioName } from './scenarios';
 afterEach(clearMocks);
 
 const start = (...names: ScenarioName[]) => {
-  const { answers, player, pictures, engine, setup } = scenario(names);
-  installMocks(answers, player, pictures, engine, setup);
+  const { answers, player, pictures, app, setup } = scenario(names);
+  installMocks(answers, player, pictures, app, setup);
 };
 const tool = async (id: SetupTool) => {
   const found = (await setupCommands.setup_status()).tools.find((one) => one.id === id);
@@ -34,7 +34,7 @@ const ended = async () => {
 };
 
 it('installs a tool, uses it and removes it', async () => {
-  start('tools-missing', 'download-fresh');
+  start('tools-missing');
   const { told, over } = await ended();
 
   await setupCommands.setup_install('yt_dlp');
@@ -81,12 +81,6 @@ it('cancels an installation that runs', async () => {
 
   expect(told.map(({ phase }) => phase)).toEqual(['cancelled']);
   expect((await tool('yt_dlp')).installing).toBeNull();
-});
-
-it('removes no tool that downloads need', async () => {
-  start('tools-old');
-
-  await expect(setupCommands.setup_remove('yt_dlp')).rejects.toMatchObject({ code: 'setup.in_use' });
 });
 
 it('uses a chosen file until it is cleared, and none for a curl-impersonate that is off', async () => {

@@ -199,10 +199,6 @@
       "label": "Move finished shows to Completed",
       "help": "When you watch the last episode of a show that has ended."
     },
-    "writeback": {
-      "label": "Write to the history of ani-cli",
-      "help": "Edits ani-cli's own history file, so that ani-cli knows what you watched here."
-    },
     "continue_days": {
       "label": "Continue watching looks back",
       "help": "Shows left longer ago are not offered there.",
@@ -210,11 +206,6 @@
       "days_other": "{{count, number}} days"
     },
     "actions": "Import and export",
-    "anicli": {
-      "title": "ani-cli history",
-      "body": "Take what ani-cli has played on this computer into your watchlist.",
-      "open": "Import history…"
-    },
     "export": {
       "title": "Export library",
       "body": "Save your watchlist, watched episodes and history as one file.",
@@ -303,84 +294,6 @@
       "label": "History",
       "help": "Forget what was played, the watched marks or your searches."
     }
-  },
-  "anicli": {
-    "title": "Import ani-cli history",
-    "reading": "Reading the history…",
-    "missing": "There is no ani-cli history at {{file}}.",
-    "empty": "The history at {{file}} has nothing in it.",
-    "nothing_one": "This show is here already.",
-    "nothing_other": "These shows are all here already.",
-    "unusable": "Nothing in {{file}} could be imported.",
-    "done_title": "History imported",
-    "none_title": "Nothing was imported",
-    "found_one": "{{count, number}} show in {{file}}.",
-    "found_other": "{{count, number}} shows in {{file}}.",
-    "added_one": "{{count, number}} show will be added to your watchlist.",
-    "added_other": "{{count, number}} shows will be added to your watchlist.",
-    "updated_one": "{{count, number}} show on your lists will get more watched episodes.",
-    "updated_other": "{{count, number}} shows on your lists will get more watched episodes.",
-    "unchanged_one": "{{count, number}} show is here already.",
-    "unchanged_other": "{{count, number}} shows are here already.",
-    "episodes_one": "{{count, number}} episode will be marked as watched.",
-    "episodes_other": "{{count, number}} episodes will be marked as watched.",
-    "skipped_one": "{{count, number}} line cannot be imported:",
-    "skipped_other": "{{count, number}} lines cannot be imported:",
-    "more_one": "And {{count, number}} more line.",
-    "more_other": "And {{count, number}} more lines.",
-    "confirm_one": "Import {{count, number}} show",
-    "confirm_other": "Import {{count, number}} shows",
-    "reason": {
-      "legacy_id": "From another source",
-      "episode": "The episode number cannot be read",
-      "malformed": "Not a line of the history"
-    }
-  },
-  "downloads": {
-    "title": "Downloads",
-    "folder": {
-      "label": "Download folder",
-      "choose": "Change…",
-      "refused": "This folder cannot be used."
-    },
-    "temp": {
-      "label": "Folder for unfinished files",
-      "inside": "Inside the download folder",
-      "clear": "Use the download folder"
-    },
-    "template": {
-      "label": "File names",
-      "help": "These are filled in: {title}, {title_romaji}, {title_english}, {episode}, {episode:02}, {episode:03}, {mode}, {quality}, {year}, {anilist_id}.",
-      "example": "Example: {{name}}",
-      "refused": "This name cannot be used. It must contain {episode}, end in .mp4, have at most five parts and use only the listed words."
-    },
-    "parallel": "Downloads at the same time",
-    "fragments": "Connections per download",
-    "speed": {
-      "label": "Speed limit (KiB/s)",
-      "help": "For each download on its own, and 0 means no limit. Not every download can be limited.",
-      "refused": "Enter 0 or a whole number of KiB per second."
-    },
-    "free": {
-      "label": "Free space to keep (GB)",
-      "help": "No download starts that would leave less than this free.",
-      "refused": "Enter a whole number from 0 to 100."
-    },
-    "retries": "Retries after a failure",
-    "close": {
-      "label": "When the window is closed during downloads",
-      "ask": "Ask",
-      "continue": "Keep downloading",
-      "pause": "Pause and quit"
-    },
-    "awake": {
-      "label": "Keep the computer awake while downloading",
-      "help": "Suspend is refused while episodes download. The screen can still turn off and lock."
-    },
-    "files": "Files",
-    "video": "Quality and subtitles",
-    "queue": "Queue",
-    "running": "While downloading"
   },
   "advanced": {
     "title": "Advanced",

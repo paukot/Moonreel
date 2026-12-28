@@ -79,10 +79,6 @@ beforeAll(() => {
     path.join(root, 'src-tauri/tauri.conf.json'),
     JSON.stringify({ plugins: { updater: { pubkey: keys.own.pubkey } } }),
   );
-  for (const name of ['current', 'spare']) {
-    write(path.join(root, `engine/manifest/keys/${name}.pub`), Buffer.from(keys.own.pubkey, 'base64').toString());
-  }
-  write(path.join(root, 'engine/manifest/min-sequence'), '3\n');
   for (const name of ['moonreel', 'moonreel-bin']) {
     write(path.join(root, `packaging/aur/${name}/PKGBUILD`), `pkgname=${name}\npkgver=0.2.0\npkgrel=4\n`);
   }
@@ -148,8 +144,6 @@ describe('the check before a release', () => {
 
   it('finds a placeholder, a file of another version and what is not on main, all at once', () => {
     change('src-tauri/tauri.conf.json', keys.own.pubkey, '');
-    write(path.join(root, 'engine/manifest/keys/spare.pub'), 'PLACEHOLDER: not a key.');
-    write(path.join(root, 'engine/manifest/min-sequence'), '0\n');
     change('packaging/aur/moonreel-bin/PKGBUILD', '0.2.0', '0.1.0');
     const notThere = () => {
       throw new Error('git');
@@ -158,8 +152,6 @@ describe('the check before a release', () => {
     expect(() => check(root, 'v0.2.1', notThere)).toThrow(
       [
         'src-tauri/tauri.conf.json has no updater key',
-        'the spare manifest key is a placeholder',
-        'engine/manifest/min-sequence is not the sequence of a published engine list',
         'packaging/aur/moonreel-bin/PKGBUILD is not of version 0.2.0',
         'the tag v0.2.1 is not v0.2.0, the version in Cargo.toml',
         'the commit is not on main',

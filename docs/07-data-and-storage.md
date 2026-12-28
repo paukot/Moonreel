@@ -1,3 +1,10 @@
+> **2026-12-28 Local-Library Pivot:** Tables `source_refs`, `source_episodes`,
+> `engine_packs`, `engine_health`, `downloads` and `download_files`, plus `engine/`,
+> `tools/` and `ani-cli` history write-back are retired in migration
+> `0010_local_library.sql`. New tables `library_roots`, `local_groups` and `local_files`
+> index the user's local media folders strictly read-only (multiple files per episode are
+> allowed per [G72](17-decisions.md)).
+
 # 7. Data and storage
 
 ## Where things live

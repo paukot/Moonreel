@@ -1,8 +1,0 @@
----
-source: crates/engine/tests/shell_test.rs
-expression: "answer(&shell, fake(scenario), args).await"
----
-exit 0
-out "MRB\t1\tsearch\t5.2.4\n"
-out "R\t9:s9:9\t9\t9\ta'b\"c+$(touch+x)+`touch+y`+;+*+\\n+%s\n"
-out "END\t1\n"

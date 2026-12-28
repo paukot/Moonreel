@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Home (docs/02): one featured show, and four rails, each of which is there only when it has
 // something.
-import { Fragment, useLayoutEffect, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Fragment, useLayoutEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ShowInfo } from '../../api/bindings/ShowInfo';
 import { focusSearch } from '../../app/search';
@@ -19,10 +20,11 @@ import { WideCardSkeleton } from '../../components/WideCard';
 import { ContinueItem, ShowItem } from '../../features/home/cards';
 import { DayFilter } from '../../features/home/DayFilter';
 import { airingOn, ALL_DAYS, weekday } from '../../features/home/days';
-import { FeaturedContinuing, FeaturedShow, FeaturedSkeleton } from '../../features/home/Featured';
+import { FeaturedContinuing, FeaturedShow, FeaturedSkeleton, SpotlightSwitcher } from '../../features/home/Featured';
 import { useListFacts } from '../../features/home/facts';
 import { useContinuing, useHomeStore, useListings } from '../../features/home/home';
 import { ListingsFailed } from '../../features/home/ListingsFailed';
+import { localAvailabilityQuery } from '../../features/local/queries';
 
 const byId = (info: ShowInfo) => String(info.anilist_id);
 
@@ -42,9 +44,10 @@ function Loading({ title, on }: { title: string; on: 'anilist' | 'computer' }) {
 }
 
 export function HomeScreen() {
-  const { t, i18n } = useTranslation(['home', 'nav']);
+  const { t, i18n } = useTranslation(['home', 'nav', 'local']);
   const facts = useListFacts();
   const local = useContinuing();
+  const localLibrary = useQuery(localAvailabilityQuery);
   const localError = useHeldError(local);
   const { data: listings, failed, asking, retrying, retry } = useListings();
   const season = listings?.season.shows ?? [];
@@ -55,7 +58,14 @@ export function HomeScreen() {
   const next = continuing.find((card) => card.episode !== null);
   const others = continuing.filter((card) => card !== next);
   // One that waits has its card below, and is not said twice.
-  const fresh = season.find((info) => !continuing.some((card) => card.show.anilist_id === info.anilist_id));
+  const spotlightSource = season.length > 0 ? season : trending;
+  const spotlightPool = spotlightSource
+    .filter((info, idx, arr) => arr.findIndex((other) => other.anilist_id === info.anilist_id) === idx)
+    .filter((info) => !continuing.some((card) => card.show.anilist_id === info.anilist_id))
+    .slice(0, 6);
+  const [spotlightIndex, setSpotlightIndex] = useState(0);
+  const safeSpotlightIndex = spotlightPool.length > 0 ? spotlightIndex % spotlightPool.length : 0;
+  const fresh = spotlightPool[safeSpotlightIndex];
   const empty = local.data && !asking && !continuing.length && !planned.length && !season.length && !trending.length;
 
   const day = useHomeStore((state) => state.day);
@@ -89,7 +99,19 @@ export function HomeScreen() {
           {next ? (
             <FeaturedContinuing card={next} />
           ) : fresh ? (
-            <FeaturedShow info={fresh} />
+            <FeaturedShow
+              info={fresh}
+              controls={
+                <SpotlightSwitcher
+                  index={safeSpotlightIndex}
+                  total={spotlightPool.length}
+                  onPrev={() =>
+                    setSpotlightIndex((i) => (i - 1 + spotlightPool.length) % Math.max(1, spotlightPool.length))
+                  }
+                  onNext={() => setSpotlightIndex((i) => (i + 1) % Math.max(1, spotlightPool.length))}
+                />
+              }
+            />
           ) : (
             asking && !failed && !season.length && <FeaturedSkeleton on="anilist" />
           )}
@@ -108,6 +130,18 @@ export function HomeScreen() {
       )}
 
       {failed && <ListingsFailed error={failed} busy={retrying} onRetry={retry} />}
+
+      {(localLibrary.data?.length ?? 0) > 0 && (
+        <Rail
+          id="local-library"
+          title={t('local:title')}
+          to="/library"
+          items={localLibrary.data ?? []}
+          keyOf={(entry) => String(entry.anilist_id)}
+        >
+          {(entry) => <ShowItem id={entry.anilist_id} info={entry.info} />}
+        </Rail>
+      )}
 
       {listing(
         t('season'),

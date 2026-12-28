@@ -1,109 +1,61 @@
 # Moonreel
 
-A desktop client for [ani-cli](https://github.com/pystardust/ani-cli): search, watch, keep
-a watchlist and download, without a terminal.
+A local-first desktop anime library and player wrapper: point it at your downloaded anime
+folders, let it recognize seasons, movies, OVAs and extras automatically, fetch rich
+metadata from AniList, and play in `mpv`, VLC, Syncplay or a custom player.
 
-> **Early.** There are no releases yet, so there is nothing to download: you build it
-> yourself. It runs on Linux on x86-64 only, and its automatic tests use a made-up source.
+> **Early.** There are no releases yet, so you build it yourself. It runs on Linux x86-64.
 
 ## What it does
 
-- Searches and lists episodes through an unchanged copy of ani-cli.
-- Plays in mpv, VLC, Syncplay or a command of your own. With mpv it remembers where you
-  stopped and goes on with the next episode.
-- Shows posters and show pages from AniList, and keeps a watchlist and a history.
-- Downloads episodes and plays them without a connection.
-- Takes over the history of ani-cli.
-- Keeps what it records on your computer. No account, no analytics, no crash reports.
-
-Not there yet: a player inside the window, and sync with tracking services.
+- **Local library scanner (strictly read-only).** Point Moonreel at one or more folders
+  (such as your Downloads or Anime directory). It recognizes TV seasons, multi-cour
+  splits, multi-season packs, standalone movies, OVAs, specials and `Extras/` without ever
+  renaming, moving or modifying your files.
+- **Rich AniList metadata.** Automatically fetches posters, wide banners, synopses,
+  scores, genres, studios, airing schedules and franchise relations from AniList's public
+  API, plus MAL IDs for AniSkip.
+- **Discovery with local availability.** Browse Trending, Top Airing, Most Popular,
+  Upcoming and filtered Discover catalogs—every show immediately shows whether you already
+  have it downloaded locally.
+- **Player integrations.** Plays in external `mpv` (with IPC progress tracking, exact
+  resume, AniSkip intro/outro skipping, auto-next countdown, episode range queues and OS
+  media keys), plus VLC, Syncplay or a custom command. An in-window `libmpv` player is
+  planned for a later phase.
+- **Local history and watchlist.** Tracks watch progress, history and watchlist locally in
+  SQLite. No account required, no analytics, no crash reports.
 
 ## What you need
 
-- Linux on x86-64, which is a computer with a 64-bit Intel or AMD processor. Other systems and
-  processors are not supported. The packages need glibc 2.36 or newer, which is that of Debian 12.
-- curl.
-- With the AppImage: FUSE to start it. It brings WebKitGTK and mpv with it; that mpv also
-  needs the system's libraries for JACK, PipeWire, libusb, GMP, VA-API and VDPAU.
-- With any other build: WebKitGTK 4.1, and mpv 0.35 or newer. VLC and other players work
-  too, with fewer controls.
-- For downloads: yt-dlp from 2024 or newer, and ffmpeg 5 or newer.
+- Linux on x86-64 (glibc 2.36 or newer).
+- WebKitGTK 4.1 (or the AppImage, which bundles it).
+- `mpv` 0.35 or newer for full player control (VLC, Syncplay or custom commands also work
+  as launch-only players).
 
-A package manager installs what a package of Moonreel names. Install the rest with it too:
-Moonreel cannot install these for you yet.
+## Build from source
 
-## Install
-
-**The packages** (AppImage, `.deb` and `.rpm`) are built in a container. With git, curl and
-[Podman](https://podman.io), without root:
-
-```sh
-packaging/build-linux.sh ~/moonreel-build
-```
-
-It builds what is committed, needs a few gigabytes and leaves the packages in
-`~/moonreel-build/out` ([Linux packages](docs/11-platforms-and-packaging.md#linux-packages)).
-
-**The program alone** needs [Rust through rustup](https://rustup.rs), which picks the version
-this repository asks for, Node 26, and the packages listed under
-[Build](docs/11-platforms-and-packaging.md#build). Then:
+Needs [Rust through rustup](https://rustup.rs), Node 26, and the Linux build packages
+listed in [docs/11-platforms-and-packaging.md](docs/11-platforms-and-packaging.md#build).
 
 ```sh
 npm ci
-npm run engine:fetch
+npm run tauri dev          # development app with hot reload
+npm run dev:mock           # frontend in a browser with mock IPC
 npm run tauri build -- --no-bundle
 ```
 
-`engine:fetch` downloads the ani-cli script from its own repository and checks that it is
-the expected file. The program is then `target/release/moonreel`. Keep it where it
-was built: it reads files that lie beside it.
-
-## The first start
-
-1. Choose a language and confirm that you have read what the app is.
-2. See which of the programs it needs were found.
-3. Wait for the self-test to pass.
-4. If you used ani-cli, take over its history.
-
 ## Your data
 
-Moonreel keeps its data in `~/.local/share/dev.moonreel.client/` and a cache in
-`~/.cache/dev.moonreel.client/`. Downloads go to a `Moonreel`
-folder in your videos folder, or where you choose.
-
-Deleting the program leaves your data. To remove the data too, first use Settings →
-Advanced → Delete all data. Downloaded files stay.
-
-A build that used folders named `dev.moonreel.app` leaves its data there:
-[rename those folders by hand](docs/07-data-and-storage.md#where-things-live) to keep it.
-
-[What goes over the network](docs/13-legal-and-distribution.md#privacy)
-
-## Official channels
-
-Only this repository and, once there are any, its releases. A package from anywhere else is
-not from the project.
-
-## Accessibility
-
-Screen reader support depends on WebKitGTK with Orca, which is known to be weak. External players have their own accessibility. Right-to-left
-languages are not supported.
+Moonreel keeps its SQLite database and settings in `~/.local/share/dev.moonreel.client/`
+and cached artwork in `~/.cache/dev.moonreel.client/`. Your media folders are read-only:
+deleting the app or resetting Moonreel's data never touches your video files.
 
 ## Disclaimer
 
-Moonreel is a graphical front end for ani-cli. It does not host, store or distribute any
-video. Streams are found by ani-cli on third-party sites that Moonreel's authors do not
-control and are not affiliated with. Whether using such sites is lawful depends on where
-you live; you are responsible for how you use this software. Moonreel is not affiliated
-with ani-cli, AniList, MyAnimeList, Kitsu or any studio or streaming service. It is free
-software under the GPL-3.0-or-later, provided without warranty.
-
-## Reporting a problem
-
-In the app: Settings → About → Report a problem. Attach the diagnostics file (Settings →
-Advanced → Export diagnostics) and look through it first. No links to streams or streaming
-sites, and no requests for sources. The rules for the project's pages are in
-[the legal and distribution document](docs/13-legal-and-distribution.md#the-projects-public-face).
+Moonreel is a local media library and player wrapper. It does not include any streaming
+scrapers, downloaders or third-party video sources; you bring your own files. Moonreel is
+not affiliated with AniList, MyAnimeList, Kitsu or any studio. Free software under the
+GPL-3.0-or-later, provided without warranty.
 
 ## Licence
 
@@ -111,5 +63,5 @@ GPL-3.0-or-later, see [LICENSE](LICENSE).
 
 ## Working on Moonreel
 
-The design documents, in reading order, are listed in [docs/README.md](docs/README.md). The
-rules for changes are in [AGENTS.md](AGENTS.md).
+The design documents, in reading order, are listed in [docs/README.md](docs/README.md).
+The rules for changes are in [AGENTS.md](AGENTS.md).

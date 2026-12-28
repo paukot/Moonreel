@@ -144,22 +144,8 @@ pub async fn settings_reset(
 }
 
 pub async fn reset(state: &AppState, page: Option<Page>) -> Result<(), CommandError> {
-    let was_pinned = state.settings().engine_pinned_pack.is_some();
-    let all = page.is_none();
     state.settings_store()?.reset(page).await?;
     state.apply_settings().await;
-    // All settings take the pin with them, as on the Engine page, which looks for the newest
-    // pack at once. A change of the pack that is under way would write its pin afterwards, so
-    // this takes its turn behind it. That and the look, which can fetch, install and test a
-    // pack, do not hold up the answer.
-    if all && let Ok(updates) = state.updates() {
-        let updates = updates.clone();
-        tauri::async_runtime::spawn(async move {
-            if let Err(error) = updates.unpin(was_pinned).await {
-                tracing::warn!(%error, "the engine pack stays pinned");
-            }
-        });
-    }
     Ok(())
 }
 

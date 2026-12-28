@@ -12,7 +12,7 @@ import { WhatsNew } from '../../components/WhatsNew';
 import { Button } from '../../components/ui/Button';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
 import { ProgressBar } from '../../components/ui/ProgressBar';
-import { toastError } from '../engine/queries';
+import { toastError } from '../../app/bannerStore';
 import { useSkip } from './useSkip';
 
 /** Installs the version, or leads to its page where this copy cannot. */

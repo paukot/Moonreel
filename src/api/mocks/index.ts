@@ -5,29 +5,31 @@ import { emit } from '@tauri-apps/api/event';
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import type { BackendInfo } from '../bindings/BackendInfo';
 import type { Bootstrap } from '../bindings/Bootstrap';
-import type { DownloadEstimate } from '../bindings/DownloadEstimate';
-import type { DownloadList } from '../bindings/DownloadList';
 import type { Page } from '../bindings/Page';
+import type { ProjectMessage } from '../bindings/ProjectMessage';
 import type { ResultGuess } from '../bindings/ResultGuess';
 import type { SourceShow } from '../bindings/SourceShow';
 import type { WantedShow } from '../bindings/WantedShow';
 import type { CommandName } from '../commands.generated';
 import { matchFixture, metadataFixture } from './catalog';
-import { downloadsMock } from './downloads';
-import { engineMock, episodesFixture, searchFixture, type EngineScene } from './engine';
 import { libraryMock } from './library';
+import { localLibraryMock } from './localLibrary';
 import { backendsFixture, playerMock, type PlayerScene } from './player';
 import banner from './banner.svg';
 import poster from './poster.svg';
 import { licencesFixture, logFixture, resetPage, settingsFixture } from './settings';
 import type { StorageScene } from './scenarios';
-import { missingDownloadTool, setupMock, type SetupScene } from './setup';
+import { setupMock, type SetupScene } from './setup';
 import { updatesMock, type AppUpdateScene } from './updates';
 
 /** The commands of the window that src/api/window.ts uses. */
 type WindowCommand = `plugin:window|${'is_fullscreen' | 'set_fullscreen'}`;
 
 export type Answers = Record<string, (args: Record<string, unknown>) => unknown>;
+
+export interface AppScene {
+  messages?: ProjectMessage[];
+}
 
 /**
  * Puts a host in place that keeps its settings until the page is reloaded. A test replaces
@@ -38,15 +40,13 @@ export function installMocks(
   player: PlayerScene = {},
   /** False for pictures that do not load. */
   pictures = true,
-  engineScene: EngineScene = {},
+  appScene: AppScene = {},
   setupScene: SetupScene = {},
   storageScene: StorageScene = {},
   updateScene: AppUpdateScene = {},
 ): void {
   let settings = settingsFixture;
   let fullscreen = false;
-  const engine = engineMock(engineScene, () => settings);
-  const queue = downloadsMock();
   const updates = updatesMock(updateScene);
   const setup = setupMock(
     setupScene,
@@ -54,8 +54,6 @@ export function installMocks(
     (key, value) => {
       settings = { ...settings, [key]: value };
     },
-    // Also that of a scenario.
-    () => (all.downloads_list({}) as DownloadList).queue,
   );
   const host = {
     app_bootstrap: (): Bootstrap => ({
@@ -64,9 +62,7 @@ export function installMocks(
       repository: 'https://github.com/paukot/Moonreel',
       published: false,
       settings,
-      engine: engine.status(),
-      banner: engine.banner(),
-      messages: engineScene.messages ?? [],
+      messages: appScene.messages ?? [],
       app_update: updates.update(),
       setup: setup.record(),
       ...storageScene,
@@ -100,25 +96,12 @@ export function installMocks(
     catalog_match_results: ({ results }) => matchFixture(results as SourceShow[]),
     catalog_open_result: ({ guess }): WantedShow => ({ anilist: (guess as ResultGuess).anilist_id }),
     catalog_search_metadata: () => metadataFixture,
-    engine_search: () => searchFixture,
-    engine_episodes: ({ show }) =>
-      // The one that is still to air has none.
-      (show as { anilist?: number }).anilist === 3
-        ? Promise.reject({ code: 'engine.no_episodes', retryable: false })
-        : episodesFixture,
-    ...engine.answers,
-    ...queue,
     ...libraryMock(() => settings),
+    ...localLibraryMock(),
     ...playerMock(player),
     ...setup.commands,
     ...updates.commands,
-    // What is missing is told by the tools as they are. A scenario of the queue names its own.
-    downloads_estimate: (args: Record<string, unknown>): DownloadEstimate => ({
-      ...queue.downloads_estimate(args),
-      tools_missing: missingDownloadTool(setup.commands.setup_status()),
-    }),
-    // A player is what the tools found of it, and a command of the user's own is one more. As the
-    // host picks it, a play uses the default one, and else the first that Moonreel plays with itself.
+    // A player is what the tools found of it, and a command of the user's own is one more.
     player_list_backends: (): BackendInfo[] => {
       const { tools } = setup.commands.setup_status();
       const listed = backendsFixture.map((one): BackendInfo => {
@@ -163,12 +146,10 @@ export function installMocks(
   } satisfies Record<CommandName | WindowCommand, (args: Record<string, unknown>) => unknown>;
 
   mockWindows('main');
-  // A browser has nothing that answers the image protocol: every poster is this one and every wide
-  // picture that one, or one of its own that nothing can draw.
+  const all: Answers = { ...host, ...answers };
+  mockIPC((command, args) => all[command]((args ?? {}) as Record<string, unknown>), { shouldMockEvents: true });
   const internals = (window as unknown as { __TAURI_INTERNALS__: { convertFileSrc: (path: string) => string } })
     .__TAURI_INTERNALS__;
   internals.convertFileSrc = (path) =>
     pictures ? (path.startsWith('banner/') ? banner : poster) : `data:,${encodeURIComponent(path)}`;
-  const all: Answers = { ...host, ...answers };
-  mockIPC((command, args) => all[command]((args ?? {}) as Record<string, unknown>), { shouldMockEvents: true });
 }

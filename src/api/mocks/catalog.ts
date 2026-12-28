@@ -9,8 +9,34 @@ import type { Relation } from '../bindings/Relation';
 import type { Rematch } from '../bindings/Rematch';
 import type { ShowInfo } from '../bindings/ShowInfo';
 import type { SourceShow } from '../bindings/SourceShow';
+import type { EpisodeNumber } from '../bindings/EpisodeNumber';
 import type { WantedShow } from '../bindings/WantedShow';
-import { searchFixture } from './engine';
+
+export const episodesFixture: EpisodeNumber[] = ['1', '2', '2.5', '3'];
+
+export const searchFixture: SourceShow[] = [
+  {
+    source_ref: { provider: 'fixture', kind: { type: 'bridge', token: '1:a:1' } },
+    title: 'The Lantern Keeper',
+    anilist_id: 1,
+    local_id: null,
+    mal_id: 1,
+  },
+  {
+    source_ref: { provider: 'fixture', kind: { type: 'fallback', query: 'lantern', index: 2, title: 'Paper Harbour' } },
+    title: 'Paper Harbour',
+    anilist_id: null,
+    local_id: 7,
+    mal_id: null,
+  },
+  {
+    source_ref: { provider: 'fixture', kind: { type: 'bridge', token: '2:a:2' } },
+    title: 'The Lantern Keeper: Second Watch',
+    anilist_id: 2,
+    local_id: null,
+    mal_id: 2,
+  },
+];
 
 /** The first show: one episode watched, the next one stopped in the middle. */
 export const progressFixture: CatalogEpisode[] = [
@@ -136,6 +162,7 @@ const UNLISTED: Record<number, string> = {
   48: 'Night Bus 12',
   49: 'Fern and Foil',
   50: 'Last Orders at the Harbour',
+  999: 'The Lantern Keeper',
 };
 
 /** The shows whose details are stored, as after a visit to their page. */

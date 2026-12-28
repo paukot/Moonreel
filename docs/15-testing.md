@@ -1,3 +1,9 @@
+> **2026-12-28 Local-Library Pivot:** `engine/` shell-fixture tests, `e2e-pack` and the
+> live source canary are retired. Automated tests cover `crates/library` (filename/folder
+> parser, read-only scanner, `wiremock` AniList matcher), `crates/catalog`,
+> `crates/player` (local-file `mpv`/launch-only tests), `crates/storage` migrations, and
+> frontend screen tests with mock IPC fixtures.
+
 # 15. Test strategy
 
 What must be tested, how, and what cannot be automated. Conventions: Rust tests in each crate's `tests/` folder or a `_test.rs`

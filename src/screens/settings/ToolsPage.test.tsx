@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { commands } from '../../api/commands';
 import { installMocks, type Answers } from '../../api/mocks';
-import { downloadsMock } from '../../api/mocks/downloads';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
 import { settingsFixture } from '../../api/mocks/settings';
 import { systemCopiesFixture, type SetupScene } from '../../api/mocks/setup';
@@ -20,9 +19,9 @@ const none = (name: RegExp) => expect(screen.queryByRole('button', { name })).to
 
 /** The page, once its rows are there. */
 async function open(names: ScenarioName[] = [], more: Answers = {}, scene: SetupScene = {}) {
-  const { answers, player, pictures, engine, setup } = scenario(names);
+  const { answers, player, pictures, app, setup } = scenario(names);
   // The object of the test itself, so that it can change what the mock reads later.
-  installMocks({ ...answers, ...more }, player, pictures, engine, Object.assign(scene, { ...setup, ...scene }));
+  installMocks({ ...answers, ...more }, player, pictures, app, Object.assign(scene, { ...setup, ...scene }));
   openApp('/settings/tools');
   await screen.findByRole('heading', { level: 3, name: 'Video player' });
   return userEvent.setup();
@@ -131,9 +130,7 @@ it('waits for a list that is on its way', async () => {
 });
 
 it('asks before it removes a copy of its own, and then the tool is missing', async () => {
-  // Nothing is downloading, which would keep the tool.
-  const idle = downloadsMock([], { files: [] });
-  const user = await open([], idle, { system: {}, own: { yt_dlp: '2026.12.12' } });
+  const user = await open([], {}, { system: {}, own: { yt_dlp: '2026.12.12' } });
 
   await user.click(button('Remove yt-dlp'));
   const dialog = await screen.findByRole('dialog', { name: "Remove Moonreel's copy of yt-dlp?" });
@@ -229,7 +226,7 @@ it('does not offer to try an incomplete removal again by installing', async () =
     delete own.yt_dlp;
     return Promise.reject({ code: 'setup.files_left', params: { tool: 'yt-dlp' }, retryable: false });
   };
-  const user = await open([], { ...downloadsMock([], { files: [] }), setup_remove: left }, { system: {}, own });
+  const user = await open([], { setup_remove: left }, { system: {}, own });
 
   await user.click(button('Remove yt-dlp'));
   await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }));
@@ -326,8 +323,8 @@ it('gives for an mpv that is too old the command of the Flatpak, which a package
 });
 
 it('gives the switch and the command where a Flatpak of mpv is asked for and none is there', async () => {
-  const { answers, player, pictures, engine } = scenario([]);
-  installMocks(answers, player, pictures, engine, { system: NO_VLC });
+  const { answers, player, pictures, app } = scenario([]);
+  installMocks(answers, player, pictures, app, { system: NO_VLC });
   await commands.settings_set('players.mpv_flatpak', true);
   openApp('/settings/tools');
   const user = userEvent.setup();

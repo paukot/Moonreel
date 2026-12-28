@@ -6,7 +6,7 @@ import type { SourceShow } from '../bindings/SourceShow';
 import type { WantedShow } from '../bindings/WantedShow';
 import { COMMAND_NAMES } from '../commands.generated';
 import { installMocks } from '../mocks';
-import { searchFixture } from '../mocks/engine';
+import { searchFixture } from '../mocks/catalog';
 
 afterEach(clearMocks);
 
@@ -23,6 +23,17 @@ describe('the catalog commands', () => {
     catalog_search_metadata: () => commands.catalog_search_metadata('a show'),
     catalog_check_connection: () => commands.catalog_check_connection(),
     catalog_rematch: () => commands.catalog_rematch(local, { anilist: 3 }),
+    catalog_discover: () =>
+      commands.catalog_discover({
+        search: null,
+        genre: null,
+        season: null,
+        year: null,
+        format: null,
+        status: null,
+        sort: null,
+        page: null,
+      }),
   };
 
   it('all have a fixture', async () => {
@@ -62,6 +73,21 @@ describe('the catalog commands', () => {
       ['catalog_search_metadata', { title: 'a show' }],
       ['catalog_check_connection', {}],
       ['catalog_rematch', { show: local, to: { anilist: 3 } }],
+      [
+        'catalog_discover',
+        {
+          filter: {
+            search: null,
+            genre: null,
+            season: null,
+            year: null,
+            format: null,
+            status: null,
+            sort: null,
+            page: null,
+          },
+        },
+      ],
     ]);
   });
 });

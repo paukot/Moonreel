@@ -25,8 +25,7 @@ e2e = ["moonreel-common/test-support"]
 [dependencies]
 moonreel-catalog = { path = "../crates/catalog" }
 moonreel-common = { path = "../crates/common" }
-moonreel-downloads = { path = "../crates/downloads" }
-moonreel-engine = { path = "../crates/engine" }
+moonreel-library = { path = "../crates/library" }
 moonreel-player = { path = "../crates/player" }
 moonreel-storage = { path = "../crates/storage" }
 moonreel-tools = { path = "../crates/tools" }
@@ -49,7 +48,6 @@ tracing-appender.workspace = true
 tracing-subscriber.workspace = true
 ts-rs.workspace = true
 webkit2gtk.workspace = true
-zbus.workspace = true
 # Writes the diagnostics bundle.
 zip.workspace = true
 

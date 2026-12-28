@@ -137,7 +137,7 @@ impl World {
             HashMap::new(),
         );
         let mut parts = SetupParts {
-            updates: updates.clone(),
+            updates: Some(updates.clone()),
             discovery: Arc::new(discovery.with_managed(store.clone())),
             store,
             kind: InstallKind::System,

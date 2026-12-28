@@ -4,7 +4,6 @@ import type { CommandError } from '../bindings/CommandError';
 import type { InstallKind } from '../bindings/InstallKind';
 import type { ManagedTool } from '../bindings/ManagedTool';
 import type { NoDownload } from '../bindings/NoDownload';
-import type { QueueSummary } from '../bindings/QueueSummary';
 import type { SetupRecord } from '../bindings/SetupRecord';
 import type { Settings } from '../bindings/Settings';
 import type { SetupProgress } from '../bindings/SetupProgress';
@@ -96,22 +95,11 @@ export interface SetupScene {
   installing?: SetupProgress[];
 }
 
-/** As `downloads_estimate` says it: a command only where there is no ffmpeg at all. */
-export function missingDownloadTool({ tools, command }: SetupStatus): CommandError | null {
-  const ffmpeg = tools.find((tool) => tool.id === 'ffmpeg');
-  if (!ffmpeg || ffmpeg.place === 'found') return null;
-  const params: Record<string, string> = { tool: 'ffmpeg' };
-  if (ffmpeg.place === 'too_old') Object.assign(params, { reason: 'too_old', needed: ffmpeg.minimum ?? '' });
-  else if (command) Object.assign(params, command);
-  return { code: 'downloads.tool_missing', params, retryable: false };
-}
-
 /** The tools of the host, which remember what was done as the host does. */
 export function setupMock(
   scene: SetupScene,
   settings: () => Settings,
   set: (key: keyof Settings, value: string) => void,
-  queue: () => QueueSummary,
 ) {
   const system = scene.system ?? systemCopiesFixture;
   let own = scene.own ?? {};
@@ -243,9 +231,6 @@ export function setupMock(
       },
       setup_remove: ({ tool }: Record<string, unknown>) => {
         const gone = tool as ManagedTool;
-        const { active, waiting, paused } = queue();
-        if (gone !== 'curl_impersonate' && (active > 0 || (waiting > 0 && !paused)))
-          return refuse('setup.in_use', gone);
         own = { ...own, [gone]: undefined };
         failed.delete(gone);
         return null;

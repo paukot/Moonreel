@@ -10,11 +10,12 @@ use std::time::Duration;
 use moonreel_common::http::{Connection, HttpError, Response, StatusCode, header};
 use moonreel_common::ids::AnilistId;
 use moonreel_storage::ShowData;
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
+use ts_rs::TS;
 
 use super::limiter::{Limiter, Priority};
 use super::model::Media;
@@ -58,6 +59,28 @@ pub struct ShowsById {
 pub struct HomeShows {
     pub trending: Option<Vec<ShowData>>,
     pub season: Option<Vec<ShowData>>,
+}
+
+/// Filter parameters for Miruro-style AniList Discover queries.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct DiscoverQuery {
+    pub search: Option<String>,
+    pub genre: Option<String>,
+    pub season: Option<String>,
+    pub year: Option<i32>,
+    pub format: Option<String>,
+    pub status: Option<String>,
+    pub sort: Option<String>,
+    pub page: Option<u32>,
+}
+
+#[derive(Debug, Default)]
+pub struct DiscoverShows {
+    pub shows: Vec<ShowData>,
+    pub current_page: u32,
+    pub has_next_page: bool,
+    pub total: u32,
 }
 
 #[derive(Deserialize)]
@@ -220,6 +243,76 @@ impl AnilistClient {
             return Err(bad("a list that was asked for has no answer"));
         }
         Ok(shows)
+    }
+
+    /// Filtered catalog discovery via AniList.
+    pub async fn discover(
+        &self,
+        filter: &DiscoverQuery,
+        priority: Priority,
+    ) -> Result<DiscoverShows, CatalogError> {
+        #[derive(Deserialize)]
+        struct PageInfo {
+            #[serde(rename = "currentPage")]
+            current_page: Option<u32>,
+            #[serde(rename = "hasNextPage")]
+            has_next_page: Option<bool>,
+            total: Option<u32>,
+        }
+        #[derive(Deserialize)]
+        struct DiscoverPage {
+            #[serde(rename = "pageInfo")]
+            page_info: Option<PageInfo>,
+            media: Vec<Media>,
+        }
+        #[derive(Deserialize)]
+        struct Data {
+            #[serde(rename = "Page")]
+            page: DiscoverPage,
+        }
+        let sort = match filter.sort.as_deref() {
+            Some("popularity") => vec!["POPULARITY_DESC"],
+            Some("score") => vec!["SCORE_DESC"],
+            Some("newest") => vec!["START_DATE_DESC"],
+            Some("title") => vec!["TITLE_ENGLISH"],
+            _ if filter
+                .search
+                .as_deref()
+                .is_some_and(|s| !s.trim().is_empty()) =>
+            {
+                vec!["SEARCH_MATCH"]
+            }
+            _ => vec!["TRENDING_DESC"],
+        };
+        let search = filter
+            .search
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let variables = json!({
+            "page": filter.page.unwrap_or(1),
+            "perPage": 24,
+            "search": search,
+            "genre": filter.genre.as_deref().filter(|s| !s.is_empty()),
+            "season": filter.season.as_deref().filter(|s| !s.is_empty()),
+            "seasonYear": filter.year,
+            "format": filter.format.as_deref().filter(|s| !s.is_empty()),
+            "status": filter.status.as_deref().filter(|s| !s.is_empty()),
+            "sort": sort,
+        });
+        let data: Data = self.ask(&queries::discover(), variables, priority).await?;
+        let info = data.page.page_info;
+        Ok(DiscoverShows {
+            shows: data
+                .page
+                .media
+                .into_iter()
+                .filter_map(Media::into_show)
+                .collect(),
+            current_page: info.as_ref().and_then(|p| p.current_page).unwrap_or(1),
+            has_next_page: info.as_ref().and_then(|p| p.has_next_page).unwrap_or(false),
+            total: info.and_then(|p| p.total).unwrap_or(0),
+        })
     }
 
     /// One small request, for the report of whether AniList is reached. It waits its turn like

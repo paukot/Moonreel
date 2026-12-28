@@ -220,10 +220,13 @@ impl Setup {
     }
 
     fn list(&self) -> ToolList {
-        if !self.parts.updates.trusts_a_list() {
+        let Some(updates) = self.parts.updates.as_ref() else {
+            return ToolList::Untrusted;
+        };
+        if !updates.trusts_a_list() {
             return ToolList::Untrusted;
         }
-        let list = self.parts.updates.list();
+        let list = updates.list();
         let state = list.borrow();
         match (&state.list, &state.last) {
             (Some(_), _) => ToolList::Ready,
@@ -309,10 +312,13 @@ impl Setup {
         if !cfg!(feature = "managed") {
             return Err(NoDownload::Disabled);
         }
-        if !self.parts.updates.trusts_a_list() {
+        let Some(updates) = self.parts.updates.as_ref() else {
+            return Err(NoDownload::Untrusted);
+        };
+        if !updates.trusts_a_list() {
             return Err(NoDownload::Untrusted);
         }
-        let list = self.parts.updates.list();
+        let list = updates.list();
         let list = list.borrow().list.clone().ok_or(NoDownload::NoList)?;
         listed(&list.manifest, tool)
             .cloned()

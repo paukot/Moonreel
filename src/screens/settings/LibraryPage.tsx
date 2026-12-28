@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Settings → Library: what follows from watching, and three actions: the history of ani-cli,
 // and the library as a file, to keep or to take elsewhere (docs/07, Import and export).
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import i18next from 'i18next';
+import { FolderPlus, RefreshCw, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ImportSummary } from '../../api/bindings/ImportSummary';
@@ -12,7 +13,12 @@ import { errorText } from '../../app/errorText';
 import { SettingGroup } from '../../components/SettingGroup';
 import { Button } from '../../components/ui/Button';
 import { showToast } from '../../components/ui/toasts';
-import { AnicliImportDialog } from './AnicliImportDialog';
+import {
+  localRootsQuery,
+  useAddLibraryRoot,
+  useRemoveLibraryRoot,
+  useScanLocalLibrary,
+} from '../../features/local/queries';
 import { listed } from './listed';
 import { SliderRow, SwitchRow } from './rows';
 
@@ -47,7 +53,11 @@ function added({ added, updated, episodes, history, hidden }: ImportSummary): st
 }
 
 export function LibraryPage() {
-  const { t } = useTranslation('settings');
+  const { t } = useTranslation(['settings', 'local']);
+  const roots = useQuery(localRootsQuery);
+  const addRoot = useAddLibraryRoot();
+  const removeRoot = useRemoveLibraryRoot();
+  const scan = useScanLocalLibrary();
   // On the mutations themselves, so that the word comes also after the page was left.
   const exporting = useMutation({
     mutationFn: () => commands.library_export(),
@@ -72,17 +82,50 @@ export function LibraryPage() {
 
   return (
     <>
+      <SettingGroup title={t('local:roots.title')}>
+        <Row title={t('local:add_folder')} body={t('local:roots.description')}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button icon={<FolderPlus />} loading={addRoot.isPending} onClick={() => addRoot.mutate()}>
+              {t('local:add_folder')}
+            </Button>
+            {(roots.data?.length ?? 0) > 0 && (
+              <Button
+                variant="primary"
+                icon={<RefreshCw />}
+                loading={scan.isPending}
+                onClick={() =>
+                  scan.mutate(undefined, {
+                    onSuccess: (summary) =>
+                      showToast({
+                        level: 'success',
+                        message: t('local:scan_done', {
+                          files: summary.files_found,
+                          groups: summary.groups_total,
+                          matched: summary.groups_matched,
+                        }),
+                      }),
+                  })
+                }
+              >
+                {scan.isPending ? t('local:scanning') : t('local:scan')}
+              </Button>
+            )}
+          </div>
+        </Row>
+        {(roots.data ?? []).map((root) => (
+          <Row key={root.id} title={root.label} body={root.path}>
+            <Button variant="ghost" icon={<Trash2 />} onClick={() => removeRoot.mutate(root.id)}>
+              {t('local:roots.remove')}
+            </Button>
+          </Row>
+        ))}
+      </SettingGroup>
       <SettingGroup title={t('library.progress')}>
         <SwitchRow setting="library.auto_add" label={t('library.auto_add.label')} help={t('library.auto_add.help')} />
         <SwitchRow
           setting="library.auto_complete"
           label={t('library.auto_complete.label')}
           help={t('library.auto_complete.help')}
-        />
-        <SwitchRow
-          setting="library.anicli_writeback"
-          label={t('library.writeback.label')}
-          help={t('library.writeback.help')}
         />
         <SliderRow
           setting="library.continue_days"
@@ -95,9 +138,6 @@ export function LibraryPage() {
         />
       </SettingGroup>
       <SettingGroup title={t('library.actions')}>
-        <Row title={t('library.anicli.title')} body={t('library.anicli.body')}>
-          <AnicliImportDialog />
-        </Row>
         <Row title={t('library.export.title')} body={t('library.export.body')}>
           <Button loading={exporting.isPending} onClick={() => exporting.mutate()}>
             {t('library.export.open')}

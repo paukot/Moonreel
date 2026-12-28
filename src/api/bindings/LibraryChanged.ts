@@ -6,6 +6,6 @@ import type { AnilistId } from "./AnilistId";
  */
 export type LibraryChanged = { 
 /**
- * None when it is of many shows at once, as after an import.
+ * None when it is of many shows at once, as after an import or a library scan.
  */
 anilist_id: AnilistId | null, };

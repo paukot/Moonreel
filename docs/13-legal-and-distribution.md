@@ -1,3 +1,8 @@
+> **2026-12-28 Local-Library Pivot:** Moonreel no longer bundles or runs `ani-cli`,
+> scrapes any third-party video site, or downloads media. Network endpoints are limited to
+> AniList (`graphql.anilist.co`, `s4.anilist.co`), AniSkip (`api.aniskip.com`), and
+> optional GitHub Releases update checks.
+
 # 13. Legal and distribution notes
 
 **This document is not legal advice.** It was written by a software design assistant,

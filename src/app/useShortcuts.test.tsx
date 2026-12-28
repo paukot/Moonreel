@@ -208,7 +208,6 @@ it('adds nothing to the history on the season list either, by the keys or by the
   await user.click(screen.getByRole('tab', { name: 'Airing this season' }));
 
   await user.keyboard('{Control>}2{/Control}');
-  await user.click(screen.getByRole('link', { name: 'Browse' }));
 
   await act(() => router.navigate(-1));
   expect(router.state.location.pathname).toBe('/');

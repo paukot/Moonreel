@@ -143,13 +143,13 @@ it('writes one change after the other, also from another page', async () => {
   await user.click(screen.getByRole('switch', { name: 'Remember searches' }));
   await user.click(screen.getByRole('link', { name: 'Library' }));
   await DRAWN.library();
-  await user.click(screen.getByRole('switch', { name: 'Write to the history of ani-cli' }));
+  await user.click(screen.getByRole('switch', { name: 'Add shows to Watching' }));
   expect(asked).toEqual([true]);
 
   await act(async () => answer());
   await waitFor(() => expect(asked).toEqual([true, false]));
   await act(async () => answer());
-  await waitFor(() => expect(asked).toEqual([true, false, true]));
+  await waitFor(() => expect(asked).toEqual([true, false, false]));
 });
 
 const full = () => Promise.reject({ code: 'storage.io', retryable: false });
@@ -556,7 +556,6 @@ it('names exactly the hosts the host allows, and no other', async () => {
 it.each([
   ['home', '/', 'Home'],
   ['watchlist', '/watchlist', 'Watchlist'],
-  ['downloads', '/downloads/queue', 'Downloads'],
 ] as const)('starts on %s', async (screenName, path, name) => {
   installMocks({ settings_get_all: () => ({ ...settingsFixture, 'ui.start_screen': screenName }) });
   const router = openApp('/');

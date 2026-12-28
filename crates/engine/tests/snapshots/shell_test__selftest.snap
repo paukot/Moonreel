@@ -1,9 +1,0 @@
----
-source: crates/engine/tests/shell_test.rs
-expression: "answer(&shell, fake(scenario), args).await"
----
-exit 0
-out "MRB\t1\tselftest\t5.2.4\n"
-out "OK\tmiruro\tlinks\n"
-out "UA\tFake/1.0 (made-up user agent)\n"
-out "END\t2\n"

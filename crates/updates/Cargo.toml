@@ -29,9 +29,6 @@ tracing.workspace = true
 ts-rs.workspace = true
 url.workspace = true
 
-[build-dependencies]
-minisign-verify.workspace = true
-
 [dev-dependencies]
 moonreel-common = { path = "../common", features = ["test-support"] }
 moonreel-updates = { path = ".", features = ["test-support"] }

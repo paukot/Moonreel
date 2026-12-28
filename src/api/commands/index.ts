@@ -3,10 +3,9 @@
 import type { CommandName } from '../commands.generated';
 import { appCommands } from './app';
 import { catalogCommands } from './catalog';
-import { downloadsCommands } from './downloads';
-import { engineCommands } from './engine';
 import { historyCommands } from './history';
 import { libraryCommands } from './library';
+import { localLibraryCommands } from './localLibrary';
 import { playerCommands } from './player';
 import { settingsCommands } from './settings';
 import { setupCommands } from './setup';
@@ -17,10 +16,9 @@ import { updatesCommands } from './updates';
 export const commands = {
   ...appCommands,
   ...catalogCommands,
-  ...downloadsCommands,
-  ...engineCommands,
   ...historyCommands,
   ...libraryCommands,
+  ...localLibraryCommands,
   ...playerCommands,
   ...settingsCommands,
   ...setupCommands,

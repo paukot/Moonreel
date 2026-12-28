@@ -13,11 +13,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use moonreel_common::error::{CommandError, ErrorParam};
-use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref, StreamLink};
+use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref, WantedShow};
 use moonreel_common::redact::mark_show;
 use moonreel_common::time::unix_now;
 use moonreel_common::toast::{Toast, ToastLevel};
-use moonreel_engine::{Engine, EngineError, Resolved, StartedBy, WantedShow, link_choice};
 use moonreel_storage::settings::{Backend, ResumePolicy, Settings};
 use moonreel_storage::{Position, SegmentKind, StoredSegment};
 use moonreel_tools::distro;
@@ -41,12 +40,6 @@ use crate::types::{
 const SAVE_EVERY: Duration = Duration::from_secs(5);
 /// How often a moving position is told to the page.
 const TELL_EVERY: Duration = Duration::from_secs(1);
-const LINKS_KEPT: Duration = Duration::from_secs(10 * 60);
-/// A stream has to play so many seconds after a failure before another one is tried again. So
-/// however it fails, an episode costs the source only so many requests.
-const FAILURES_APART: f64 = 2.0 * 60.0;
-/// A position that moves on by more seconds than this at once has jumped, not played.
-const JUMP: f64 = 5.0;
 /// A player that hangs must not take the session with it.
 const PORT_ANSWERS: Duration = Duration::from_secs(2);
 const LOUDEST: u8 = 100;
@@ -56,7 +49,6 @@ const NEAR: f64 = 2.0;
 const ASKS_FOR: Duration = Duration::from_secs(30);
 
 pub struct PlayerParts {
-    pub engine: Arc<dyn Engine>,
     /// The back ends of this build.
     pub ports: Vec<Arc<dyn PlayerPort>>,
     pub store: Arc<dyn SessionStore>,
@@ -228,14 +220,10 @@ async fn result_of<T>(work: &mut Work<Result<T, CommandError>>) -> Result<T, Com
     work.await.unwrap_or_else(panicked)
 }
 
-/// Where an episode comes from.
-enum Source {
-    Stream(Resolved),
-    File {
-        file: LocalFile,
-        /// The episodes that are known without asking the source.
-        list: Vec<EpisodeNumber>,
-    },
+/// The local file and known episodes of a show.
+struct Source {
+    file: LocalFile,
+    list: Vec<EpisodeNumber>,
 }
 
 enum Phase {
@@ -291,15 +279,11 @@ struct Session {
     /// The episodes to play one after the other, the one on screen among them. Empty without
     /// a range.
     range: Vec<EpisodeNumber>,
-    /// The engine's, or for a downloaded episode what is known without it.
+    /// The episodes known on disk for this show.
     list: Option<Vec<EpisodeNumber>>,
-    /// The engine has given its list.
-    is_listed: bool,
-    listing: Option<Work<Option<Vec<EpisodeNumber>>>>,
     poster: Poster,
     phase: Phase,
     file: File,
-    told_not_saved: bool,
     /// Stored progress has changed since the page was last told.
     library_changed: bool,
     told_at: Instant,
@@ -308,19 +292,12 @@ struct Session {
 /// What belongs to the episode, and is new for the next one.
 struct File {
     episode: EpisodeNumber,
-    /// Until the first link is there. From then on `position` counts.
+    /// Until the file is resolved. From then on `position` counts.
     start: Option<StartAt>,
     /// Where it was asked to start, until a player says how long it is.
     unproven_start: Option<f64>,
-    /// The episode is downloaded, and plays from there: there are no links.
+    /// The local file on disk.
     local: Option<LocalFile>,
-    links: Vec<StreamLink>,
-    links_since: Instant,
-    /// Fresh ones, for another quality of a file that plays on meanwhile.
-    new_links: Option<Work<Result<Resolved, CommandError>>>,
-    /// The chosen one of `links`.
-    link: Option<StreamLink>,
-    quality_fallback: bool,
     position: f64,
     duration: Option<f64>,
     buffered_until: Option<f64>,
@@ -334,8 +311,6 @@ struct File {
     watched_stored: bool,
     /// The user had the mark cleared after it counted.
     forgotten: bool,
-    /// The seconds of the episode that have played since the stream last failed.
-    played_since_failure: Option<f64>,
     save_at: Instant,
     skips: Skips,
 }
@@ -430,11 +405,6 @@ impl File {
             start: Some(start),
             unproven_start: None,
             local: None,
-            links: Vec::new(),
-            links_since: now,
-            new_links: None,
-            link: None,
-            quality_fallback: false,
             position: 0.0,
             duration: None,
             buffered_until: None,
@@ -444,32 +414,13 @@ impl File {
             watched: false,
             watched_stored: false,
             forgotten: false,
-            played_since_failure: None,
             save_at: now + SAVE_EVERY,
             skips: Skips::default(),
         }
     }
 
     fn move_to(&mut self, position: f64) {
-        let moved = position - self.position;
         self.position = position;
-        if let Some(played) = &mut self.played_since_failure
-            && (0.0..JUMP).contains(&moved)
-        {
-            *played += moved;
-        }
-    }
-
-    /// Whether the wanted quality leads to another link than the one in use.
-    fn choose(&mut self, quality: QualityPref) -> bool {
-        let Some(choice) = link_choice::choose(&self.links, quality) else {
-            return false;
-        };
-        let link = Some(choice.link.clone());
-        self.quality_fallback = choice.quality_fallback;
-        let is_new = self.link != link;
-        self.link = link;
-        is_new
     }
 }
 
@@ -501,13 +452,10 @@ impl Session {
                 .filter(|queue| queue.contains(&request.episode))
                 .unwrap_or_default(),
             list: None,
-            is_listed: false,
-            listing: None,
             poster: Poster::NotAsked,
             // Replaced at once by the first resolve.
             phase: Phase::Ended(None),
             file: File::new(request.episode, request.start),
-            told_not_saved: false,
             library_changed: false,
             told_at: Instant::now(),
         }
@@ -544,9 +492,7 @@ impl Session {
 
     fn snapshot(&self) -> PlayerSnapshot {
         let file = &self.file;
-        let link = file.link.as_ref();
         let local = file.local.as_ref();
-        let qualities = link_choice::qualities(&file.links);
         let offer = match &self.phase {
             Phase::Ended(offer) => offer.as_ref(),
             _ => None,
@@ -563,23 +509,16 @@ impl Session {
             is_local_file: local.is_some(),
             position: file.position,
             duration: file.duration,
-            buffered_until: file.buffered_until.filter(|_| local.is_none()),
+            buffered_until: None,
             paused: file.paused,
             volume: self.volume,
             muted: self.muted,
             speed: self.speed,
-            subtitles_available: local.map_or_else(
-                || link.is_some_and(|link| link.subtitle_url.is_some()),
-                |file| file.has_subtitles,
-            ),
+            subtitles_available: local.is_some_and(|file| file.has_subtitles),
             subtitles_visible: self.subtitles_visible,
-            quality: local
-                .map(|file| &file.quality)
-                .or(link.map(|link| &link.quality))
-                .cloned()
-                .unwrap_or_default(),
-            qualities: qualities.into_iter().map(String::from).collect(),
-            quality_fallback: file.quality_fallback,
+            quality: local.map(|file| file.quality.clone()).unwrap_or_default(),
+            qualities: Vec::new(),
+            quality_fallback: false,
             quality_wanted: self.quality,
             start: file.start.unwrap_or(StartAt::Seconds(file.position)),
             next_offer: offer.map(|offer| NextOffer {
@@ -619,13 +558,9 @@ impl Session {
 
     /// None while there is nothing to play.
     fn media(&self) -> Option<Media> {
-        // As ani-cli titles its player.
         let title = format!("{} Episode {}", self.title, self.file.episode.0);
-        let media = match (&self.file.local, &self.file.link) {
-            (Some(file), _) => Media::of_file(title, file),
-            (None, Some(link)) => Media::of(title, link),
-            (None, None) => return None,
-        };
+        let file = self.file.local.as_ref()?;
+        let media = Media::of_file(title, file);
         Some(Media {
             show: self.title.clone(),
             episode: self.file.episode.0.clone(),
@@ -647,8 +582,6 @@ enum Input {
     Message(Option<Message>),
     Resolved(Result<Source, CommandError>),
     Started(Result<Started, CommandError>),
-    Listed(Option<Vec<EpisodeNumber>>),
-    NewLinks(Result<Resolved, CommandError>),
     Segments(Vec<StoredSegment>),
     Poster(Option<PathBuf>),
     Event(PortEvent),
@@ -733,15 +666,13 @@ impl Stage {
                     }
                     self.finish(Some(error)).await;
                 }
-                Input::Listed(list) => self.on_listed(list).await,
-                Input::NewLinks(result) => self.on_new_links(result).await,
                 Input::Segments(answer) => self.on_segments(answer).await,
                 Input::Poster(file) => self.on_poster(file),
                 Input::Event(event) => self.on_event(event).await,
                 Input::SaveDue => {
                     self.save().await;
                 }
-                Input::NextDue => self.play_offer(StartedBy::Moonreel).await,
+                Input::NextDue => self.play_offer().await,
                 Input::Unanswered => self.finish(None).await,
             }
         }
@@ -763,12 +694,10 @@ impl Stage {
         let Session {
             phase,
             events,
-            listing,
             poster,
             file,
             ..
         } = session;
-        let new_links = &mut file.new_links;
         let segments = &mut file.skips.asking;
         tokio::select! {
             biased;
@@ -776,11 +705,6 @@ impl Stage {
             // The user comes first.
             message = self.inbox.recv() => Input::Message(message),
             input = phase.step() => input,
-            list = async { listing.as_mut()?.await.ok()? }, if listing.is_some() => {
-                Input::Listed(list)
-            }
-            Some(result) = async { Some(result_of(new_links.as_mut()?).await) },
-                if new_links.is_some() => Input::NewLinks(result),
             event = async { events.as_mut()?.recv().await }, if events.is_some() => {
                 Input::Event(event.unwrap_or(PortEvent::Closed))
             }
@@ -858,7 +782,7 @@ impl Stage {
             "to play"
         );
         self.session = Some(Session::new(id, request, &settings));
-        self.resolve(StartedBy::User);
+        self.resolve();
     }
 
     async fn on_moved(&mut self, from: WantedShow, to: AnilistId, title: Option<String>) {
@@ -890,13 +814,12 @@ impl Stage {
         }
     }
 
-    /// Nothing plays until the file or the links of the episode are there.
-    fn resolve(&mut self, by: StartedBy) {
+    /// Nothing plays until the local file of the episode is found.
+    fn resolve(&mut self) {
         let Some(session) = &mut self.session else {
             return;
         };
-        session.file.new_links = None;
-        session.phase = Phase::Resolving(source_of(&self.parts, session, by));
+        session.phase = Phase::Resolving(source_of(&self.parts, session));
         self.ask_about_show();
         self.publish();
     }
@@ -952,49 +875,17 @@ impl Stage {
         }
     }
 
-    fn take_links(&mut self, resolved: Resolved) {
-        let Some(session) = &mut self.session else {
-            return;
-        };
-        // The page may have asked under an ID of its own choice, which then stays.
-        if session.anilist_id.is_none()
-            && let Some(id) = resolved.anilist_id
-        {
-            session.anilist_id = Some(id);
-            session.show = WantedShow::Anilist(id);
-        }
-        let is_unknown = session.anilist_id.is_none();
-        let tell_not_saved = is_unknown && !std::mem::replace(&mut session.told_not_saved, true);
-
-        let file = &mut session.file;
-        file.local = None;
-        file.links = resolved.links;
-        file.links_since = Instant::now();
-        file.choose(session.quality);
-        if tell_not_saved {
-            self.warn("player.progress_not_saved", None);
-        }
-    }
-
     fn take_file(&mut self, file: LocalFile, list: Vec<EpisodeNumber>) {
         let Some(session) = &mut self.session else {
             return;
         };
         session.library_changed |= file.is_back;
-        if !session.is_listed {
-            session.list = Some(list);
-        }
+        session.list = Some(list);
         session.file.local = Some(file);
-        // An address that failed before the episode was downloaded.
-        (session.file.links, session.file.link) = (Vec::new(), None);
-        session.file.quality_fallback = false;
     }
 
     async fn on_resolved(&mut self, source: Source) {
-        match source {
-            Source::Stream(resolved) => self.take_links(resolved),
-            Source::File { file, list } => self.take_file(file, list),
-        }
+        self.take_file(source.file, source.list);
         // The ID of a show may only be known now.
         self.ask_about_show();
         let store = &self.parts.store;
@@ -1024,29 +915,14 @@ impl Stage {
         self.load().await;
     }
 
-    /// For another quality. Without them the file plays on as it is.
-    async fn on_new_links(&mut self, result: Result<Resolved, CommandError>) {
-        if let Some(session) = &mut self.session {
-            session.file.new_links = None;
-        }
-        match result {
-            Ok(resolved) => {
-                self.take_links(resolved);
-                self.load().await;
-            }
-            Err(error) => self.warn(&error.code.clone(), Some(error)),
-        }
-    }
-
-    /// Hands the file or the chosen link to a player, at the position of the session.
+    /// Hands the file to a player, at the position of the session.
     async fn load(&mut self) {
         self.drop_offer().await;
         let Some(session) = &mut self.session else {
             return;
         };
         let Some(media) = session.media() else {
-            // The engine promises at least one.
-            return self.finish(Some(EngineError::NoValidSources.into())).await;
+            return self.finish(Some(PlayerError::FileMissing.into())).await;
         };
         let last = std::mem::replace(&mut session.phase, Phase::Loading(None));
         self.abandon(last).await;
@@ -1111,23 +987,6 @@ impl Stage {
             self.warn(&error.code.clone(), Some(error));
         }
         self.publish();
-    }
-
-    async fn on_listed(&mut self, list: Option<Vec<EpisodeNumber>>) {
-        let Some(session) = &mut self.session else {
-            return;
-        };
-        session.listing = None;
-        // Without an answer, what is known of a downloaded episode stays.
-        if list.is_some() {
-            session.list = list;
-            session.is_listed = true;
-        }
-        let awaited = matches!(session.phase, Phase::Ended(None));
-        self.publish();
-        if awaited {
-            self.offer_next().await;
-        }
     }
 
     // What the player tells
@@ -1378,20 +1237,6 @@ impl Stage {
             ran: Duration::ZERO,
             running_since: None,
         });
-        // Only now, so that it does not hold up the picture: the engine asks the source for one
-        // thing after the other.
-        // Nothing goes on from a player that cannot be controlled.
-        if !session.is_listed && session.listing.is_none() && !session.launched {
-            let engine = self.parts.engine.clone();
-            let (show, mode) = (session.show, session.mode);
-            session.listing = Some(work(async move {
-                let address = engine.source_ref(show, mode).await.ok()?;
-                engine
-                    .episodes(show.anilist_id(), &address, mode)
-                    .await
-                    .ok()
-            }));
-        }
         self.follow_segments().await;
         self.publish();
     }
@@ -1402,7 +1247,6 @@ impl Stage {
             return;
         };
         let file = &mut session.file;
-        file.new_links = None;
         // The last position told is a little older.
         let end = file.duration.unwrap_or_default().max(file.position);
         (file.position, file.duration) = (end, Some(end));
@@ -1415,39 +1259,12 @@ impl Stage {
         self.offer_next().await;
     }
 
-    /// The stream could not be loaded or broke off: its links may have expired.
+    /// The file could not be loaded or broke off.
     async fn on_failure(&mut self, detail: String) {
         self.save_visibly().await;
         self.drop_offer().await;
-        let Some(session) = &mut self.session else {
-            return;
-        };
-        let file = &mut session.file;
-        if file.local.is_some() {
-            // It would be the same file again.
-            return self
-                .finish(Some(PlayerError::FileFailed { detail }.into()))
-                .await;
-        }
-        // Neither the time nor a load says that the stream is well again: one can load, show
-        // nothing and take minutes to fail, every time.
-        let again = file
-            .played_since_failure
-            .is_none_or(|played| played >= FAILURES_APART);
-        if again {
-            tracing::warn!(
-                session = session.id,
-                "the stream has failed, resolving again"
-            );
-            file.played_since_failure = Some(0.0);
-            return self.resolve(StartedBy::Moonreel);
-        }
-        let error = if file.sitting.is_some() {
-            PlayerError::StreamFailed { detail }
-        } else {
-            PlayerError::LoadFailed { detail }
-        };
-        self.finish(Some(error.into())).await;
+        self.finish(Some(PlayerError::FileFailed { detail }.into()))
+            .await;
     }
 
     // What comes next
@@ -1460,11 +1277,6 @@ impl Stage {
             return;
         };
         let next = if session.range.is_empty() {
-            // A downloaded episode waits for no answer that needs a connection.
-            let waits = session.file.local.is_none() && session.listing.is_some();
-            if settings.auto_next && waits {
-                return;
-            }
             session
                 .neighbour(rules::next)
                 .filter(|_| settings.auto_next)
@@ -1476,8 +1288,7 @@ impl Stage {
         };
         let seconds = settings.auto_next_seconds;
         if seconds == 0 {
-            let by = StartedBy::Moonreel;
-            return self.change_episode(next, StartAt::Beginning, by).await;
+            return self.change_episode(next, StartAt::Beginning).await;
         }
         session.phase = Phase::Ended(Some(Offer {
             next: next.clone(),
@@ -1493,12 +1304,12 @@ impl Stage {
         self.publish();
     }
 
-    async fn play_offer(&mut self, by: StartedBy) {
+    async fn play_offer(&mut self) {
         if let Some(session) = &self.session
             && let Phase::Ended(Some(offer)) = &session.phase
         {
             let next = offer.next.clone();
-            self.change_episode(next, StartAt::Beginning, by).await;
+            self.change_episode(next, StartAt::Beginning).await;
         }
     }
 
@@ -1509,11 +1320,11 @@ impl Stage {
             ResumePolicy::Never => StartAt::Beginning,
             ResumePolicy::Ask | ResumePolicy::Always => StartAt::Resume,
         };
-        self.change_episode(episode, start, StartedBy::User).await;
+        self.change_episode(episode, start).await;
     }
 
     /// Goes on to another episode in the same session.
-    async fn change_episode(&mut self, episode: EpisodeNumber, start: StartAt, by: StartedBy) {
+    async fn change_episode(&mut self, episode: EpisodeNumber, start: StartAt) {
         self.end_sitting().await;
         self.drop_offer().await;
         let Some(session) = &mut self.session else {
@@ -1534,7 +1345,7 @@ impl Stage {
         if !self.abandon(last).await {
             self.ask_port(PortCommand::Unload).await;
         }
-        self.resolve(by);
+        self.resolve();
     }
 
     // Commands
@@ -1579,7 +1390,7 @@ impl Stage {
                 }
                 return;
             }
-            PlayerCommand::Next if is_offering => return self.play_offer(StartedBy::User).await,
+            PlayerCommand::Next if is_offering => return self.play_offer().await,
             PlayerCommand::Next => {
                 if let Some(next) = session.neighbour(rules::next) {
                     // Also while its stream is replaced.
@@ -1600,8 +1411,7 @@ impl Stage {
             PlayerCommand::PlayEpisode(episode) => return self.go_to(episode).await,
             PlayerCommand::Replay if matches!(session.phase, Phase::Ended(_)) => {
                 let episode = file.episode.clone();
-                let by = StartedBy::User;
-                return self.change_episode(episode, StartAt::Beginning, by).await;
+                return self.change_episode(episode, StartAt::Beginning).await;
             }
             PlayerCommand::SetQuality(quality) => return self.set_quality(quality).await,
             PlayerCommand::SkipSegment => {
@@ -1730,27 +1540,7 @@ impl Stage {
             return;
         };
         session.quality = quality;
-        if !matches!(session.phase, Phase::Playing | Phase::Loading(_)) {
-            // The next links are chosen by it.
-            return;
-        }
-        let file = &mut session.file;
-        if file.local.is_some() {
-            // It has the one it was downloaded in.
-            self.publish();
-        } else if file.new_links.is_some() {
-            // They are chosen by it.
-        } else if file.links_since.elapsed() >= LINKS_KEPT {
-            let engine = self.parts.engine.clone();
-            let (show, mode) = (session.show, session.mode);
-            let episode = file.episode.clone();
-            file.new_links = Some(work(async move {
-                let links = links_of(&*engine, show, &episode, mode);
-                StartedBy::User.run(links).await
-            }));
-        } else if file.choose(quality) {
-            self.load().await;
-        } else {
+        if matches!(session.phase, Phase::Playing | Phase::Loading(_)) {
             self.publish();
         }
     }
@@ -1912,9 +1702,7 @@ impl Stage {
             ..session.snapshot()
         };
 
-        drop(session.listing);
         drop(session.poster);
-        drop(session.file.new_links);
         drop(session.file.skips);
         // What Moonreel has only started stays open when Moonreel quits, also while it is being
         // started. What it controls is ended by `quit`, which follows then.
@@ -1980,38 +1768,21 @@ fn in_range(speed: f64) -> f64 {
     speed.clamp(0.5, 2.0)
 }
 
-/// The downloaded file of the episode, or else its links. Where there is a file the engine is
-/// not asked for anything.
-fn source_of(
-    parts: &PlayerParts,
-    session: &Session,
-    by: StartedBy,
-) -> Work<Result<Source, CommandError>> {
-    let (engine, store) = (parts.engine.clone(), parts.store.clone());
+/// The local file of the episode and the known episodes of its show.
+fn source_of(parts: &PlayerParts, session: &Session) -> Work<Result<Source, CommandError>> {
+    let store = parts.store.clone();
     let (show, mode) = (session.show, session.mode);
     let episode = session.file.episode.clone();
     work(async move {
-        if let Some(id) = show.anilist_id()
-            && let Some(file) = store.local_file(id, &episode, mode).await?
-        {
-            let list = store.known_episodes(id, &episode, mode).await;
-            return Ok(Source::File { file, list });
-        }
-        let links = by.run(links_of(&*engine, show, &episode, mode)).await?;
-        Ok(Source::Stream(links))
+        let Some(id) = show.anilist_id() else {
+            return Err(PlayerError::FileMissing.into());
+        };
+        let Some(file) = store.local_file(id, &episode, mode).await? else {
+            return Err(PlayerError::FileMissing.into());
+        };
+        let list = store.known_episodes(id, &episode, mode).await;
+        Ok(Source { file, list })
     })
-}
-
-async fn links_of(
-    engine: &dyn Engine,
-    show: WantedShow,
-    episode: &EpisodeNumber,
-    mode: Mode,
-) -> Result<Resolved, CommandError> {
-    let address = engine.source_ref(show, mode).await?;
-    Ok(engine
-        .resolve(show.anilist_id(), &address, episode, mode)
-        .await?)
 }
 
 async fn stop(ports: &[Arc<dyn PlayerPort>]) {

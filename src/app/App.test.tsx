@@ -11,8 +11,14 @@ import { pseudo, pseudoText } from '../../scripts/i18n-pseudo.mjs';
 import { installMocks, type Answers } from '../api/mocks';
 import { recentSearchesFixture } from '../api/mocks/library';
 import { playingFixture } from '../api/mocks/player';
-import { catalogFixture, continueFixture, homeShowFixture, listingsFixture } from '../api/mocks/catalog';
-import { enginePacksFixture, engineStatusFixture, episodesFixture, searchFixture } from '../api/mocks/engine';
+import {
+  catalogFixture,
+  continueFixture,
+  episodesFixture,
+  homeShowFixture,
+  listingsFixture,
+  searchFixture,
+} from '../api/mocks/catalog';
 import { settingsFixture } from '../api/mocks/settings';
 import { systemCopiesFixture } from '../api/mocks/setup';
 import { opening } from '../features/home/opening';
@@ -43,20 +49,18 @@ const search = () => screen.getByRole('combobox', { name: 'Search' });
 
 const SCREENS = [
   ['/', 'Home'],
+  ['/library', 'My Library'],
+  ['/discover', 'Discover'],
+  ['/schedule', 'Schedule'],
   ['/search', 'Search'],
   ['/search?q=lantern', 'Results for “lantern”'],
   ['/show/1', 'The Lantern Keeper'],
-  ['/show/local/7', 'Paper Harbour'],
   ['/watchlist', 'Watchlist'],
-  ['/downloads/queue', 'Downloads'],
-  ['/downloads/library', 'Downloads'],
   ['/history', 'History'],
   ['/settings/general', 'Settings'],
   ['/settings/playback', 'Settings'],
   ['/settings/players', 'Settings'],
-  ['/settings/downloads', 'Settings'],
   ['/settings/library', 'Settings'],
-  ['/settings/engine', 'Settings'],
   ['/settings/advanced', 'Settings'],
   ['/settings/tools', 'Settings'],
   ['/settings/privacy', 'Settings'],
@@ -148,16 +152,15 @@ const DATA = new Set([
   ]),
   // What the mock's lists and history are of.
   ...[31, 32, 33, 34].map((id) => homeShowFixture(id).title),
-  // The engine: its versions and the programs it uses.
-  ...enginePacksFixture.packs.flatMap((pack) => [pack.id, pack.ani_cli_version]),
-  engineStatusFixture.shell,
-  engineStatusFixture.curl,
   // The programs: their own names, where they are and the command that installs them.
   ...Object.values(TOOL_NAMES),
   ...Object.values(systemCopiesFixture).map((copy) => copy.path),
   'sudo pacman -S --needed mpv yt-dlp ffmpeg',
   // Where the downloads of the mock are.
   settingsFixture['downloads.folder'],
+  // Local library root fixture path and label.
+  'Downloads',
+  '/run/media/user/data/Downloads',
   ...[listingsFixture().season, listingsFixture().trending].flatMap((list) =>
     list.shows.map((show) => show.title_english!),
   ),
@@ -197,12 +200,6 @@ it('draws every text of the player from the locale files', async () => {
   installPseudo({ player_state: () => null });
   const user = userEvent.setup();
   openApp('/show/1');
-  // The episode that was left in the middle asks where to start.
-  await user.click((await screen.findAllByRole('button', { name: /00:42/ }))[0]);
-  await screen.findByRole('dialog');
-  expect(untranslated()).toEqual([]);
-
-  await user.keyboard('{Escape}');
   await act(() => emit('moonreel://player/state', playingFixture));
   // The bar is the last region: the toasts have one of their own.
   const more = await screen.findAllByRole('button', { name: /^\[Móré/ });
@@ -250,12 +247,7 @@ it('draws every text of the setup from the locale files', async () => {
   expect(untranslated()).toEqual([]);
   await press('Continue');
 
-  await screen.findByText(pseudoText('It works.'));
-  expect(untranslated()).toEqual([]);
-  await press('Continue');
-
-  await step('Your library');
-  await screen.findByRole('button', { name: /13/ });
+  await step('Your anime folders');
   expect(untranslated()).toEqual([]);
 });
 
@@ -270,10 +262,7 @@ it.each(SCREENS)('draws every text at %s from the locale files', async (path) =>
     const title = screen.getByRole('heading', { level: 1 }).textContent ?? '';
     expect(title.startsWith('[') || DATA.has(title)).toBe(true);
   });
-  // The episodes arrive after the title.
-  if (path.startsWith('/show')) await screen.findAllByText(/^\[É.*2\.5/);
   if (path !== '/watch') await screen.findByRole('alert');
-  if (path === '/settings/engine') await screen.findByText(enginePacksFixture.packs[1].id);
   if (path === '/settings/tools') await screen.findByText('/usr/bin/mpv');
   // The list and the button of the licence arrive after the page.
   if (path === '/settings/about') await screen.findByRole('button', { name: /^\[.*\b3\b/ });
@@ -378,12 +367,7 @@ it('shows the window once, with the theme and motion of the settings in place', 
 });
 
 // The host keeps what it has to tell until then, and tells it once.
-it.each([
-  'moonreel://notify/toast',
-  'moonreel://updates/available',
-  'moonreel://updates/messages',
-  'moonreel://engine/health-banner',
-])('shows the window only once it hears %s', async (event) => {
+it.each(['moonreel://notify/toast'])('shows the window only once it hears %s', async (event) => {
   const shown = vi.fn(() => null);
   installMocks({ app_show_window: shown, settings_get_all: () => ({ ...settingsFixture, 'ui.reduce_motion': 'on' }) });
   type Invoke = (command: string, args: { event?: string }, options: unknown) => Promise<unknown>;
@@ -431,28 +415,20 @@ it('follows the system for the theme and for motion, also when the system change
   vi.restoreAllMocks();
 });
 
-it('reaches the pages, the search field, the marks, Settings and the action of the screen with Tab, in that order', async () => {
+it('reaches the pages, the search field, and Settings with Tab, in that order', async () => {
   installMocks();
   const user = userEvent.setup();
-  openApp('/downloads/queue');
-  await heading('Downloads');
+  openApp('/history');
+  await heading('History');
 
-  for (const name of ['Home', 'Browse', 'Watchlist', 'Downloads', 'History']) {
+  for (const name of ['Home', 'My Library', 'Discover', 'Schedule', 'Watchlist', 'History']) {
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole('link', { name }));
   }
   await user.tab();
   expect(document.activeElement).toBe(search());
   await user.tab();
-  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Downloads, 3 in progress' }));
-  await user.tab();
   expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Settings' }));
-  await user.tab();
-  expect(document.activeElement).toBe(screen.getByRole('tab', { name: /^Queue/ }));
-  await user.tab();
-  expect(document.activeElement).toBe(screen.getByRole('tabpanel'));
-  await user.tab();
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Pause all' }));
 });
 
 it('searches from the field, and Back returns with the field as it was', async () => {
@@ -517,8 +493,8 @@ it('focuses the current page in the bar on Escape, and leaves a text field first
   expect(document.activeElement).toBe(document.body);
 
   await user.keyboard('{Escape}');
-  // What is searched for is a part of browsing.
-  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Browse' }));
+  // What is searched for is a part of discovering.
+  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Discover' }));
 });
 
 it.each(['/', '{Control>}k{/Control}', '{Meta>}k{/Meta}'])('focuses the search field on %s', async (keys) => {

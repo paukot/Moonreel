@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Step 2: what Moonreel needs, and what there is to do about what is missing.
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { CircleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -18,16 +18,13 @@ import { useHelperOff } from '../../features/setup/useHelperOff';
 import { useTools } from '../../features/setup/useTools';
 import { byteSize } from '../../features/units';
 import { FlatpakSwitch, HelperSwitch } from '../settings/ToolSwitches';
-import { passed, setupTestQuery } from './queries';
 import { StepFrame } from './StepFrame';
 
 export function ToolsStep({ focus, onBack, onNext }: { focus?: string; onBack: () => void; onNext: () => void }) {
   const { t } = useTranslation(['setup', 'common', 'errors']);
   const tools = useTools();
   const { status, hasPlayer } = tools;
-  // Continue asks nothing where a check has passed, or runs still.
-  const test = useQuery({ ...setupTestQuery, enabled: false });
-  const willCheck = !test.isFetching && !passed(test.data);
+  const willCheck = false;
   // The way to the switch for someone who turned it off before there was a setup. It stays once
   // turned on again, so that it can be turned back.
   const [hasSwitch] = useState(useHelperOff());

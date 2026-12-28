@@ -21,7 +21,6 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readKey } from '../engine/manifest/minisign.mjs';
 import {
   changesOf,
   checkFeed,
@@ -69,13 +68,6 @@ export function check(root, tag, git = gitOf(root)) {
   attempt(() => versionNumbers(version));
   attempt(() => changesOf(read('CHANGELOG.md'), version));
   attempt(() => updaterKeyOf(root));
-  for (const name of ['current', 'spare']) {
-    attempt(() => need(readKey(read(`engine/manifest/keys/${name}.pub`)), `the ${name} manifest key is a placeholder`));
-  }
-  need(
-    /^[1-9]\d*\s*$/.test(read('engine/manifest/min-sequence')),
-    'engine/manifest/min-sequence is not the sequence of a published engine list',
-  );
   for (const file of PKGBUILDS) {
     need(read(file).includes(`\npkgver=${version}\n`), `${file} is not of version ${version}`);
   }

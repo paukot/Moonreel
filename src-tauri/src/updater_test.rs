@@ -80,8 +80,8 @@ mod e2e {
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     use crate::commands::app::bootstrap;
-    use crate::engine::engine_test::Host;
     use crate::overrides::Overrides;
+    use crate::state::state_test::Host;
 
     /// What decides whether a file is installed, through the plugin.
     #[cfg(feature = "managed-downloads")]
@@ -100,9 +100,9 @@ mod e2e {
         use wiremock::{Mock, MockServer, ResponseTemplate};
 
         use super::super::key_file;
-        use crate::engine::engine_test::Host;
         use crate::overrides::Overrides;
         use crate::state::AppState;
+        use crate::state::state_test::Host;
         use crate::updater::install::{fetch, plugin, take_on};
 
         const FILE: &[u8] = b"\x7fELF\x02\x01\x01\x00AI\x02 and the rest";

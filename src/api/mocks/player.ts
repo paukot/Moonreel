@@ -9,8 +9,7 @@ import type { PlaybackRequest } from '../bindings/PlaybackRequest';
 import type { PlayerCommand } from '../bindings/PlayerCommand';
 import type { PlayerSnapshot } from '../bindings/PlayerSnapshot';
 import type { EventPayloads } from '../events';
-import { catalogFixture } from './catalog';
-import { episodesFixture } from './engine';
+import { catalogFixture, episodesFixture } from './catalog';
 
 export const backendsFixture: BackendInfo[] = [
   { backend: 'mpv', available: true, path: '/usr/bin/mpv', version: '0.42.0', reason: null, control: true, used: true },

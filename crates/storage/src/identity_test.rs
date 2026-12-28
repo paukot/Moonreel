@@ -130,13 +130,24 @@ async fn of_two_files_for_one_episode_the_better_one_stays_known() {
 /// Fails when a table gets an `anilist_id` and nobody thought of re-keying.
 #[tokio::test]
 async fn no_table_keeps_a_row_of_the_old_id() {
-    let (_folder, database, mut plain) = filled("").await;
-    let tables = texts(
+    let (_folder, database, mut plain) = filled(
+        "INSERT INTO library_roots (id, path, label, enabled) VALUES (1, '/tmp/root', 'root', 1);",
+    )
+    .await;
+    let mut tables = texts(
         &mut plain,
         "SELECT m.name FROM sqlite_schema AS m, pragma_table_info(m.name) AS c
          WHERE m.type = 'table' AND c.name = 'anilist_id' AND m.name <> 'shows' ORDER BY m.name",
     )
     .await;
+    // `local_files` references `local_groups`, so insert `local_groups` first.
+    if let (Some(files_pos), Some(groups_pos)) = (
+        tables.iter().position(|t| t == "local_files"),
+        tables.iter().position(|t| t == "local_groups"),
+    ) && files_pos < groups_pos
+    {
+        tables.swap(files_pos, groups_pos);
+    }
     for table in &tables {
         // Every column that must have a value gets the number 1.
         let columns = sqlx::query_scalar::<_, String>(

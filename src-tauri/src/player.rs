@@ -5,7 +5,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use moonreel_engine::service::EngineService;
 use moonreel_player::launch_only::{LaunchOnly, LaunchOnlyParts, SETTLES};
 use moonreel_player::media_controls::SystemMedia;
 use moonreel_player::mpv::{Mpv, MpvParts, MpvSettings};
@@ -19,10 +18,9 @@ use moonreel_tools::users_env::users_env;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc;
 
-use crate::engine::forward;
 use crate::events::{
     LIBRARY_CHANGED_EVENT, LibraryChanged, NEXT_OFFER_EVENT, PLAYER_STATE_EVENT, SKIP_OFFER_EVENT,
-    TOAST_EVENT,
+    TOAST_EVENT, forward,
 };
 
 /// The key of the episode's line in the media controls of the system.
@@ -39,7 +37,6 @@ pub struct Places {
 
 /// The modules that the player stands on.
 pub struct Modules {
-    pub engine: Arc<EngineService>,
     pub discovery: Arc<Discovery>,
     pub processes: Processes,
     pub database: Database,
@@ -50,7 +47,6 @@ pub struct Modules {
 
 pub fn start(modules: Modules, places: Places) -> (Player, Events) {
     let Modules {
-        engine,
         discovery,
         processes,
         database,
@@ -82,7 +78,6 @@ pub fn start(modules: Modules, places: Places) -> (Player, Events) {
         settings: Box::new(move || MpvSettings::of(&for_mpv)),
     });
     Player::start(PlayerParts {
-        engine,
         ports: ports(mpv, &launch_only),
         store: Arc::new(Progress {
             database,

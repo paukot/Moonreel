@@ -32,7 +32,7 @@ it.each([
 
   const bar = screen.getByRole('navigation', { name: 'Main' });
   expect(bar.dataset.form).toBe(form);
-  for (const name of ['Home', 'Browse', 'Watchlist', 'Downloads', 'History', 'Settings']) {
+  for (const name of ['Home', 'My Library', 'Discover', 'Schedule', 'Watchlist', 'History', 'Settings']) {
     expect(within(bar).getByRole('link', { name })).toBeTruthy();
   }
   expect(within(bar).getByRole('link', { name: 'History' }).getAttribute('aria-current')).toBe('page');

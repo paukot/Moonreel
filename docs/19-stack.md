@@ -1,3 +1,8 @@
+> **2026-12-28 Local-Library Pivot:** `crates/engine` and `crates/downloads` are replaced
+> by `crates/library` (no new external dependencies required—pure Rust + `tokio` + `sqlx` +
+> `strsim` + `unicode-normalization`). Managed tool unpacking (`zip`/`tar`/`flate2`/`liblzma`
+> in `crates/tools`), `fs4`, and `minisign` engine manifest signing are retired.
+
 # 19. Stack
 
 The other documents say what each part of Moonreel does. This one says exactly what it is

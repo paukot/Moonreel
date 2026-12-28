@@ -8,8 +8,6 @@ pub mod download;
 mod error;
 pub mod fetch;
 mod image;
-#[cfg(test)]
-mod key_file;
 mod manifest;
 mod packs;
 mod script;
@@ -46,12 +44,6 @@ pub fn is_published_build() -> bool {
     option_env!("MOONREEL_PUBLISH") == Some("1")
 }
 
-#[cfg(test)]
-#[path = "key_file_test.rs"]
-mod key_file_test;
-#[cfg(test)]
-#[path = "script_test.rs"]
-mod script_test;
 #[cfg(test)]
 #[path = "select_test.rs"]
 mod select_test;
