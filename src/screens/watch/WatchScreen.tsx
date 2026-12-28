@@ -299,7 +299,7 @@ export function WatchScreen() {
           {!sidebarOpen && (
             <header
               className={`duration-base flex items-center justify-between gap-4 bg-gradient-to-b from-scrim to-transparent px-6 py-4 text-on-video transition-opacity ${
-                showChrome ? 'opacity-100' : 'pointer-events-none opacity-0'
+                showChrome ? 'opacity-100' : 'pointer-events-none invisible opacity-0'
               }`}
             >
               <div className="flex min-w-0 items-center gap-3">
@@ -373,7 +373,7 @@ export function WatchScreen() {
           {/* Bottom overlay controls */}
           <footer
             className={`duration-base flex flex-col gap-3 bg-gradient-to-t from-scrim to-transparent px-6 pt-4 pb-5 text-on-video transition-opacity ${
-              showChrome ? 'opacity-100' : 'pointer-events-none opacity-0'
+              showChrome ? 'opacity-100' : 'pointer-events-none invisible opacity-0'
             }`}
           >
             {/* Seek bar with AniSkip segment markers */}

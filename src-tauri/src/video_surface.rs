@@ -169,9 +169,9 @@ fn bind_renderer(mounted: &Rc<Mounted>, binder: &RenderBinder) {
                     glib::idle_add_once(move || {
                         queued_inner.store(false, Ordering::Release);
                         with_mounted(|m| {
+                            // Only redraw the GtkGLArea; calling overlay.queue_draw() here would
+                            // force WebKitGTK to repaint the entire fullscreen WebView at 60 FPS.
                             m.gl_area.queue_render();
-                            // Queue the overlay as well so X11/Wayland compositors refresh frames.
-                            m.overlay.queue_draw();
                         });
                     });
                 }

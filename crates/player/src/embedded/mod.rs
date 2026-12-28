@@ -229,6 +229,10 @@ impl EmbeddedMpv {
             Mpv::with_initializer(|init| {
                 init.set_property("vo", "libmpv")?;
                 init.set_property("hwdec", hwdec)?;
+                init.set_property("video-sync", "audio")?;
+                init.set_property("icc-profile-auto", "no")?;
+                init.set_property("target-prim", "bt.709")?;
+                init.set_property("target-trc", "srgb")?;
                 init.set_property("config", if settings.load_mpv_conf { "yes" } else { "no" })?;
                 init.set_property("osc", "no")?;
                 init.set_property("input-default-bindings", "no")?;
