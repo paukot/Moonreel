@@ -88,9 +88,19 @@ impl MpvSettings {
         let settings = store.current();
         let texts = &store.internal().host_strings;
         let text = |key: &str| texts.get(key).cloned();
+        let mut extra_args = Vec::new();
+        if !settings.audio_language.trim().is_empty() {
+            extra_args.push(format!("--alang={}", settings.audio_language.trim()));
+        }
+        if !settings.subtitle_language.trim().is_empty() {
+            extra_args.push(format!("--slang={}", settings.subtitle_language.trim()));
+        }
+        extra_args.push(format!("--sub-color={}", settings.subtitle_color));
+        extra_args.push(format!("--sub-border-size={}", settings.subtitle_outline));
+        extra_args.extend(settings.mpv_extra_args.iter().cloned());
         Self {
             flatpak: settings.mpv_flatpak,
-            extra_args: settings.mpv_extra_args.clone(),
+            extra_args,
             key_next: settings.mpv_key_next.clone(),
             key_cancel_next: settings.mpv_key_cancel_next.clone(),
             key_skip: settings.mpv_key_skip.clone(),
@@ -621,6 +631,7 @@ impl PlayerPort for Mpv {
             PortCommand::SubtitleDelay(delay) => set("sub-delay", json!(delay)),
             PortCommand::SubtitleScale(scale) => set("sub-scale", json!(scale)),
             PortCommand::AudioDelay(delay) => set("audio-delay", json!(delay)),
+            PortCommand::AddSubtitleFile(path) => json!(["sub-add", path, "select"]),
             PortCommand::Countdown(Some(offer)) => {
                 let settings = (self.parts.settings)();
                 mpv.start_countdown(&offer, &settings).await;

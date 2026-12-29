@@ -53,6 +53,7 @@ export const COMMAND_NAMES = [
   'local_unmatched_list',
   'player_command',
   'player_list_backends',
+  'player_pick_subtitle',
   'player_play',
   'player_state',
   'progress_set',

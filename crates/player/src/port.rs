@@ -168,6 +168,7 @@ pub enum PortCommand {
     SetHardwareDecoding(bool),
     Screenshot,
     RefreshStats,
+    AddSubtitleFile(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]

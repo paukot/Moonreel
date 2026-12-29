@@ -175,6 +175,8 @@ settings! {
             "playback.subtitle_scale" subtitle_scale: f64 = 1.0, Page, |v| (0.5..=2.0).contains(v);
             "playback.subtitle_color" subtitle_color: String = "#FFFFFF".into(), Page, |v| is_hex_colour(v);
             "playback.subtitle_outline" subtitle_outline: f64 = 2.0, Page, |v| (0.0..=4.0).contains(v);
+            "playback.audio_language" audio_language: String = "jpn,ja,jp".into(), Page;
+            "playback.subtitle_language" subtitle_language: String = "eng,en".into(), Page;
             "playback.volume" volume: u8 = 100, Page, |v| *v <= 100;
             "playback.speed" speed: f64 = 1.0, Page, |v| (0.5..=2.0).contains(v);
             "playback.remember_speed" remember_speed: bool = false, Page;

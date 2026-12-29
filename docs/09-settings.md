@@ -44,7 +44,9 @@ Actions on this page: Add library folder, Enable/Disable/Remove folder, Scan now
 | `playback.subtitles` | bool | true | Subtitles visible by default when a file has them. |
 | `playback.subtitle_scale` | 0.5–2.0 | 1.0 | In-window and external mpv. |
 | `playback.subtitle_color` | hex colour | `#FFFFFF` | In-window player subtitle colour. |
-| `playback.subtitle_outline` | 0–4 | 2 | In-window player subtitle outline thickness. |
+| `playback.subtitle_outline` | 0–4 | 2 | In-window and external mpv subtitle outline thickness. |
+| `playback.audio_language` | string | `jpn,ja,jp` | Preferred audio track language codes (`alang`). |
+| `playback.subtitle_language` | string | `eng,en` | Preferred subtitle track language codes (`slang`). |
 | `playback.resume` | `ask`, `always`, `never` | `ask` | Resume partially watched episodes. |
 | `playback.watched_threshold` | 50–95 (percent) | 85 | Percent watched before marking an episode watched. |
 | `playback.seek_small` | 1–30 (seconds) | 5 | Arrow keys and D-pad seek step. |

@@ -382,5 +382,6 @@ export function playerMock(scene: PlayerScene = {}) {
       command(wanted as PlayerCommand);
       return null;
     },
+    player_pick_subtitle: () => false,
   };
 }

@@ -155,6 +155,8 @@ pub enum PlayerCommand {
     Screenshot,
     /// Embedded back end only: re-reads live media stats (fps, dropped frames, hwdec).
     RefreshStats,
+    /// Loads an external subtitle file (`.ass`, `.srt`, `.vtt`) into the active player.
+    AddSubtitleFile(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]

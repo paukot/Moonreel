@@ -1568,6 +1568,10 @@ impl Stage {
             PlayerCommand::Screenshot => return,
             PlayerCommand::RefreshStats if is_playing => PortCommand::RefreshStats,
             PlayerCommand::RefreshStats => return,
+            PlayerCommand::AddSubtitleFile(path) if is_playing => {
+                PortCommand::AddSubtitleFile(path)
+            }
+            PlayerCommand::AddSubtitleFile(_) => return,
             // Only a player that cannot be controlled leaves the question.
             PlayerCommand::AnswerWatched(_) => return,
         };

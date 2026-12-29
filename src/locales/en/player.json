@@ -91,6 +91,7 @@
     "auto_skip": "Auto Skip",
     "auto_next": "Auto Next",
     "lights_off": "Lights off",
+    "shortcuts": "Shortcuts",
     "prev_short": "Prev",
     "next_short": "Next",
     "show_details": "Show page",
@@ -131,6 +132,7 @@
     "subtitles": "Subtitles",
     "show_subtitles": "Show subtitles",
     "subtitle_track": "Subtitle track",
+    "load_subtitle": "Load external subtitle…",
     "subtitle_delay": "Subtitle delay ({{ms}} ms)",
     "subtitle_scale": "Subtitle size ({{percent}}%)",
     "scale_smaller": "Smaller (-10%)",
@@ -170,5 +172,21 @@
     "speed": "Speed",
     "av_delay": "Sync delay",
     "delay_value": "A: {{audio}} ms · S: {{sub}} ms"
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "play_pause": "Play / Pause",
+    "seek_small": "Seek backward / forward",
+    "seek_large": "Large seek backward / forward",
+    "volume": "Volume up / down",
+    "mute": "Mute / Unmute",
+    "subtitles": "Toggle subtitles",
+    "sub_delay": "Subtitle delay −100 ms / +100 ms",
+    "fullscreen": "Toggle fullscreen",
+    "next_episode": "Next episode",
+    "chapters": "Next / previous chapter",
+    "frame_step": "Previous / next frame",
+    "stats": "Toggle media info overlay",
+    "help": "Show this shortcuts list"
   }
 }

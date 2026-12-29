@@ -3,6 +3,7 @@
 import {
   AudioLines,
   Captions,
+  FilePlus2,
   Maximize,
   Minimize2,
   Pause,
@@ -15,6 +16,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
 import type { TrackInfo } from '../../api/bindings/TrackInfo';
+import { commands } from '../../api/commands';
 import { Button } from '../../components/ui/Button';
 import { IconButton } from '../../components/ui/IconButton';
 import {
@@ -55,6 +57,8 @@ export function WatchControls({
   const subtitleTracks = snapshot.tracks.filter((tr) => tr.kind === 'sub');
   const activeAudio = audioTracks.find((tr) => tr.selected);
   const activeSub = subtitleTracks.find((tr) => tr.selected);
+  const activeChapter =
+    snapshot.chapters.length > 0 ? [...snapshot.chapters].reverse().find((ch) => ch.time <= position + 0.5) : undefined;
 
   return (
     <footer
@@ -73,6 +77,19 @@ export function WatchControls({
                 aria-hidden="true"
                 className="pointer-events-none absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-accent"
                 style={{ left: `${left}%`, width: `${width}%` }}
+              />
+            );
+          })}
+        {duration > 0 &&
+          snapshot.chapters.map((chapter) => {
+            if (chapter.time <= 0 || chapter.time >= duration) return null;
+            const left = Math.max(0, Math.min(100, (chapter.time / duration) * 100));
+            return (
+              <span
+                key={`ch-${chapter.index}`}
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 z-20 h-3 w-0.5 -translate-y-1/2 bg-on-video/80"
+                style={{ left: `${left}%` }}
               />
             );
           })}
@@ -111,6 +128,11 @@ export function WatchControls({
           <span className="ms-2 text-caption text-on-video tabular-nums">
             {clockTime(position)} {duration > 0 ? t('bar.duration', { duration: clockTime(duration) }) : ''}
           </span>
+          {activeChapter?.title && (
+            <span className="ms-2 hidden max-w-48 truncate text-caption text-on-video/80 sm:inline">
+              {activeChapter.title}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -175,6 +197,10 @@ export function WatchControls({
                   </MenuRadioItem>
                 ))}
               </MenuRadioGroup>
+              <MenuSeparator />
+              <MenuItem icon={<FilePlus2 />} onClick={() => void commands.player_pick_subtitle()}>
+                {t('menu.load_subtitle')}
+              </MenuItem>
             </Menu>
           ) : (
             <IconButton

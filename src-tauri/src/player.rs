@@ -88,6 +88,8 @@ pub fn start(modules: Modules, places: Places) -> (Player, Events) {
                 hardware_decoding: current.hardware_decoding,
                 subtitle_color: current.subtitle_color.clone(),
                 subtitle_outline: current.subtitle_outline,
+                audio_language: current.audio_language.clone(),
+                subtitle_language: current.subtitle_language.clone(),
             }
         }),
     );

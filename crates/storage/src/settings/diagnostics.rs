@@ -12,7 +12,7 @@ use serde_json::Value;
 use super::Settings;
 
 /// Settings whose text is one of a fixed set of words, or a key or a colour.
-const WRITTEN: [&str; 25] = [
+const WRITTEN: [&str; 27] = [
     "ui.language",
     "ui.theme",
     "ui.title_language",
@@ -26,6 +26,8 @@ const WRITTEN: [&str; 25] = [
     "playback.quality",
     "playback.resume",
     "playback.subtitle_color",
+    "playback.audio_language",
+    "playback.subtitle_language",
     "playback.hardware_decoding",
     "playback.embedded_disabled_reason",
     "players.mpv_key_skip",

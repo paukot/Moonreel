@@ -32,6 +32,8 @@ export const settingsFixture: Settings = {
   'playback.subtitle_scale': 1,
   'playback.subtitle_color': '#FFFFFF',
   'playback.subtitle_outline': 2,
+  'playback.audio_language': 'jpn,ja,jp',
+  'playback.subtitle_language': 'eng,en',
   'playback.volume': 100,
   'playback.speed': 1,
   'playback.remember_speed': false,

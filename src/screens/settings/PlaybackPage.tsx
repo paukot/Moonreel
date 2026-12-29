@@ -126,6 +126,30 @@ export function PlaybackPage() {
       </SettingGroup>
 
       <SettingGroup title={t('playback.subtitles_group')}>
+        <SelectRow
+          setting="playback.audio_language"
+          label={t('playback.audio_language.label')}
+          help={t('playback.audio_language.help')}
+          options={[
+            { value: 'jpn,ja,jp', label: t('playback.audio_language.japanese') },
+            { value: 'eng,en', label: t('playback.audio_language.english') },
+            { value: '', label: t('playback.audio_language.default') },
+          ]}
+        />
+        <SelectRow
+          setting="playback.subtitle_language"
+          label={t('playback.subtitle_language.label')}
+          help={t('playback.subtitle_language.help')}
+          options={[
+            { value: 'eng,en', label: t('playback.subtitle_language.english') },
+            { value: 'pol,pl', label: t('playback.subtitle_language.polish') },
+            { value: 'spa,es', label: t('playback.subtitle_language.spanish') },
+            { value: 'fra,fr', label: t('playback.subtitle_language.french') },
+            { value: 'deu,de', label: t('playback.subtitle_language.german') },
+            { value: 'jpn,ja,jp', label: t('playback.subtitle_language.japanese') },
+            { value: '', label: t('playback.subtitle_language.default') },
+          ]}
+        />
         <SwitchRow setting="playback.subtitles" label={t('playback.subtitles.label')} />
         <SliderRow
           setting="playback.subtitle_scale"

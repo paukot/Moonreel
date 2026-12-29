@@ -60,6 +60,7 @@
     "allow-local-unmatched-list",
     "allow-player-command",
     "allow-player-list-backends",
+    "allow-player-pick-subtitle",
     "allow-player-play",
     "allow-player-state",
     "allow-progress-set",

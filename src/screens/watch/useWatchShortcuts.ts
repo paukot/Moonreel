@@ -15,6 +15,8 @@ export function useWatchShortcuts({
   onExitFullscreen,
   onBack,
   onToggleStats,
+  onToggleShortcuts,
+  onOsd,
 }: {
   active: boolean;
   snapshot: PlayerSnapshot | null;
@@ -26,6 +28,8 @@ export function useWatchShortcuts({
   onExitFullscreen: () => void;
   onBack: () => void;
   onToggleStats: () => void;
+  onToggleShortcuts?: () => void;
+  onOsd?: (message: string) => void;
 }) {
   useEffect(() => {
     if (!active) return;
@@ -42,29 +46,39 @@ export function useWatchShortcuts({
         case 'ArrowLeft':
           event.preventDefault();
           void sendPlayer({ seek_by: -seekSmall });
+          onOsd?.(`−${seekSmall}s`);
           break;
         case 'ArrowRight':
           event.preventDefault();
           void sendPlayer({ seek_by: seekSmall });
+          onOsd?.(`+${seekSmall}s`);
           break;
         case 'j':
         case 'J':
           event.preventDefault();
           void sendPlayer({ seek_by: -seekLarge });
+          onOsd?.(`−${seekLarge}s`);
           break;
         case 'l':
         case 'L':
           event.preventDefault();
           void sendPlayer({ seek_by: seekLarge });
+          onOsd?.(`+${seekLarge}s`);
           break;
-        case 'ArrowUp':
+        case 'ArrowUp': {
           event.preventDefault();
-          void sendPlayer({ set_volume: Math.min(100, (snapshot?.volume ?? 80) + 5) });
+          const nextVol = Math.min(100, (snapshot?.volume ?? 80) + 5);
+          void sendPlayer({ set_volume: nextVol });
+          onOsd?.(`${nextVol}%`);
           break;
-        case 'ArrowDown':
+        }
+        case 'ArrowDown': {
           event.preventDefault();
-          void sendPlayer({ set_volume: Math.max(0, (snapshot?.volume ?? 80) - 5) });
+          const nextVol = Math.max(0, (snapshot?.volume ?? 80) - 5);
+          void sendPlayer({ set_volume: nextVol });
+          onOsd?.(`${nextVol}%`);
           break;
+        }
         case 'm':
         case 'M':
           void sendPlayer({ set_muted: !snapshot?.muted });
@@ -73,6 +87,40 @@ export function useWatchShortcuts({
         case 'S':
           void sendPlayer({ set_subtitles_visible: !snapshot?.subtitles_visible });
           break;
+        case 'z':
+        case 'Z': {
+          const nextDelay = Number(((snapshot?.subtitle_delay ?? 0) - 0.1).toFixed(2));
+          void sendPlayer({ set_subtitle_delay: nextDelay });
+          onOsd?.(`${Math.round(nextDelay * 1000)} ms`);
+          break;
+        }
+        case 'x':
+        case 'X': {
+          const nextDelay = Number(((snapshot?.subtitle_delay ?? 0) + 0.1).toFixed(2));
+          void sendPlayer({ set_subtitle_delay: nextDelay });
+          onOsd?.(`${nextDelay >= 0 ? '+' : ''}${Math.round(nextDelay * 1000)} ms`);
+          break;
+        }
+        case 'PageUp': {
+          const pos = snapshot?.position ?? 0;
+          const nextCh = snapshot?.chapters.find((ch) => ch.time > pos + 1);
+          if (nextCh) {
+            event.preventDefault();
+            void sendPlayer({ seek_to: nextCh.time });
+            onOsd?.(nextCh.title);
+          }
+          break;
+        }
+        case 'PageDown': {
+          const pos = snapshot?.position ?? 0;
+          const prevCh = snapshot ? [...snapshot.chapters].reverse().find((ch) => ch.time < pos - 2) : undefined;
+          if (prevCh) {
+            event.preventDefault();
+            void sendPlayer({ seek_to: prevCh.time });
+            onOsd?.(prevCh.title);
+          }
+          break;
+        }
         case 'f':
         case 'F':
         case 'F11':
@@ -85,6 +133,9 @@ export function useWatchShortcuts({
           break;
         case 'I':
           onToggleStats();
+          break;
+        case '?':
+          onToggleShortcuts?.();
           break;
         case '.':
           void sendPlayer('frame_step');
@@ -110,7 +161,9 @@ export function useWatchShortcuts({
     fullWindow,
     onBack,
     onExitFullscreen,
+    onOsd,
     onToggleFullscreen,
+    onToggleShortcuts,
     onToggleStats,
     revealControls,
     seekLarge,

@@ -37,6 +37,8 @@ pub struct EmbeddedSettings {
     pub hardware_decoding: HardwareDecoding,
     pub subtitle_color: String,
     pub subtitle_outline: f64,
+    pub audio_language: String,
+    pub subtitle_language: String,
 }
 
 impl Default for EmbeddedSettings {
@@ -47,6 +49,8 @@ impl Default for EmbeddedSettings {
             hardware_decoding: HardwareDecoding::Auto,
             subtitle_color: "#FFFFFF".to_string(),
             subtitle_outline: 2.0,
+            audio_language: "jpn,ja,jp".to_string(),
+            subtitle_language: "eng,en".to_string(),
         }
     }
 }
@@ -246,6 +250,12 @@ impl EmbeddedMpv {
                 init.set_property("sub-auto", "no")?;
                 init.set_property("sub-color", settings.subtitle_color.as_str())?;
                 init.set_property("sub-border-size", settings.subtitle_outline)?;
+                if !settings.audio_language.trim().is_empty() {
+                    init.set_property("alang", settings.audio_language.as_str())?;
+                }
+                if !settings.subtitle_language.trim().is_empty() {
+                    init.set_property("slang", settings.subtitle_language.as_str())?;
+                }
                 init.set_property("audio-client-name", "Moonreel")?;
                 Ok(())
             })
@@ -623,6 +633,12 @@ impl PlayerPort for EmbeddedMpv {
             let _ = mpv.set_property("sub-scale", media.subtitle_scale);
             let _ = mpv.set_property("sub-color", settings.subtitle_color.as_str());
             let _ = mpv.set_property("sub-border-size", settings.subtitle_outline);
+            if !settings.audio_language.trim().is_empty() {
+                let _ = mpv.set_property("alang", settings.audio_language.as_str());
+            }
+            if !settings.subtitle_language.trim().is_empty() {
+                let _ = mpv.set_property("slang", settings.subtitle_language.as_str());
+            }
             let start_str = if media.start > 0.0 {
                 format!("{:.3}", media.start)
             } else {
@@ -741,6 +757,12 @@ impl PlayerPort for EmbeddedMpv {
             }
             PortCommand::RefreshStats => {
                 emit(&running.sender, PortEvent::StatsUpdated(read_stats(mpv)));
+                Ok(())
+            }
+            PortCommand::AddSubtitleFile(path) => {
+                mpv.command("sub-add", &[path.as_str(), "select"])
+                    .map_err(map_err)?;
+                emit(&running.sender, PortEvent::TracksChanged(read_tracks(mpv)));
                 Ok(())
             }
             PortCommand::Unload => mpv.command("stop", &[]).map_err(map_err),

@@ -150,7 +150,25 @@
     },
     "subtitle_outline": {
       "label": "Subtitle outline",
-      "help": "Border thickness in the in-window player."
+      "help": "Border thickness in the in-window and external mpv player."
+    },
+    "audio_language": {
+      "label": "Preferred audio language",
+      "help": "Automatically selects a matching audio track when available.",
+      "japanese": "Japanese (Original)",
+      "english": "English",
+      "default": "File default"
+    },
+    "subtitle_language": {
+      "label": "Preferred subtitle language",
+      "help": "Automatically selects a matching subtitle track when available.",
+      "english": "English",
+      "polish": "Polish",
+      "spanish": "Spanish",
+      "french": "French",
+      "german": "German",
+      "japanese": "Japanese",
+      "default": "File default"
     },
     "volume": {
       "label": "Volume"

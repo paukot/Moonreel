@@ -2,8 +2,9 @@
 
 use moonreel_common::error::CommandError;
 use moonreel_player::{BackendInfo, PlaybackRequest, PlayerCommand, PlayerSnapshot};
-use tauri::State;
+use tauri::{State, WebviewWindow};
 
+use crate::dialog;
 use crate::error::guarded;
 use crate::state::AppState;
 
@@ -41,4 +42,23 @@ pub async fn player_list_backends(
     state: State<'_, AppState>,
 ) -> Result<Vec<BackendInfo>, CommandError> {
     guarded(async { Ok(state.player()?.backends().await) }).await
+}
+
+/// Opens a native subtitle file picker and loads the chosen file into the active player (G41).
+#[tauri::command]
+pub async fn player_pick_subtitle(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<bool, CommandError> {
+    guarded(async {
+        let Some(chosen) = dialog::open_subtitle(&window).await? else {
+            return Ok(false);
+        };
+        let path_str = chosen.to_string_lossy().into_owned();
+        state
+            .player()?
+            .command(PlayerCommand::AddSubtitleFile(path_str));
+        Ok(true)
+    })
+    .await
 }

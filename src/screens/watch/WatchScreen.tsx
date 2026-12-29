@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   FastForward,
   Info,
+  Keyboard,
   LightbulbOff,
   Maximize,
   Minimize2,
@@ -34,6 +35,7 @@ import { usePlayerStore } from '../../features/player/store';
 import { cardFacts } from '../../features/show/facts';
 import { catalogQuery, episodeMetadataQuery } from '../../features/show/show';
 import { PlayerContextMenu } from './PlayerContextMenu';
+import { ShortcutsDialog } from './ShortcutsDialog';
 import { StatsOverlay } from './StatsOverlay';
 import { useWatchShortcuts } from './useWatchShortcuts';
 import { WatchControls } from './WatchControls';
@@ -78,10 +80,13 @@ export function WatchScreen() {
   const [fullWindow, setFullWindow] = useState(false);
   const [lightsOff, setLightsOff] = useState(false);
   const [showStats, setShowStats] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  const [osd, setOsd] = useState<string | null>(null);
   const [reversed, setReversed] = useState(false);
   const [gridView, setGridView] = useState(false);
 
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const osdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fullWindowRef = useRef(false);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -95,6 +100,7 @@ export function WatchScreen() {
   useEffect(() => {
     return () => {
       if (clickTimer.current) clearTimeout(clickTimer.current);
+      if (osdTimer.current) clearTimeout(osdTimer.current);
       if (fullWindowRef.current) {
         void setFullscreen(false);
       }
@@ -299,6 +305,12 @@ export function WatchScreen() {
 
   const handleBack = useCallback(() => void navigate(-1), [navigate]);
   const handleToggleStats = useCallback(() => setShowStats((s) => !s), []);
+  const handleToggleShortcuts = useCallback(() => setShowShortcuts((s) => !s), []);
+  const showOsd = useCallback((text: string) => {
+    setOsd(text);
+    if (osdTimer.current) clearTimeout(osdTimer.current);
+    osdTimer.current = setTimeout(() => setOsd(null), 1200);
+  }, []);
 
   useWatchShortcuts({
     active,
@@ -311,6 +323,8 @@ export function WatchScreen() {
     onExitFullscreen: handleExitFullscreen,
     onBack: handleBack,
     onToggleStats: handleToggleStats,
+    onToggleShortcuts: handleToggleShortcuts,
+    onOsd: showOsd,
   });
 
   if (!active) {
@@ -338,6 +352,14 @@ export function WatchScreen() {
 
   const stageOverlay = (
     <>
+      {osd && (
+        <div
+          aria-live="polite"
+          className="pointer-events-none absolute top-4 right-4 z-30 rounded-lg bg-scrim/90 px-3 py-1.5 text-label font-medium text-on-video shadow-raised"
+        >
+          {osd}
+        </div>
+      )}
       {fullWindow && (
         <header
           className={`duration-base flex items-center justify-between gap-4 bg-gradient-to-b from-scrim to-transparent px-6 py-4 text-on-video transition-opacity ${
@@ -561,6 +583,14 @@ export function WatchScreen() {
                   <LightbulbOff className="size-3.5" aria-hidden="true" />
                   <span>{t('overlay.lights_off')}</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={handleToggleShortcuts}
+                  className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-text-secondary transition-colors hover:bg-surface-3 hover:text-text"
+                >
+                  <Keyboard className="size-3.5" aria-hidden="true" />
+                  <span>{t('overlay.shortcuts')}</span>
+                </button>
               </div>
 
               <div className="flex items-center gap-2">
@@ -637,6 +667,7 @@ export function WatchScreen() {
           <WatchRecommendations recommendations={info?.recommendations ?? []} relations={info?.relations ?? []} />
         </aside>
       </main>
+      <ShortcutsDialog open={showShortcuts} onOpenChange={setShowShortcuts} />
     </div>
   );
 }
