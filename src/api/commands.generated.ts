@@ -28,7 +28,6 @@ export const COMMAND_NAMES = [
   'history_clear',
   'history_forget_search',
   'history_hide_continue',
-  'history_import_anicli',
   'history_list',
   'history_recent_searches',
   'history_record_search',

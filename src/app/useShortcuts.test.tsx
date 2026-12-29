@@ -146,10 +146,14 @@ it('goes to the pages of the bar on Ctrl and their number', async () => {
   await user.keyboard('{Control>}1{/Control}');
   await waitFor(() => expect(router.state.location.pathname).toBe('/'));
   await user.keyboard('{Control>}2{/Control}');
-  await waitFor(() => expect(router.state.location.pathname).toBe('/browse'));
+  await waitFor(() => expect(router.state.location.pathname).toBe('/library'));
   await user.keyboard('{Control>}3{/Control}');
-  await waitFor(() => expect(router.state.location.pathname).toBe('/watchlist'));
+  await waitFor(() => expect(router.state.location.pathname).toBe('/discover'));
+  await user.keyboard('{Control>}4{/Control}');
+  await waitFor(() => expect(router.state.location.pathname).toBe('/schedule'));
   await user.keyboard('{Control>}5{/Control}');
+  await waitFor(() => expect(router.state.location.pathname).toBe('/watchlist'));
+  await user.keyboard('{Control>}6{/Control}');
   await waitFor(() => expect(router.state.location.pathname).toBe('/history'));
 });
 
@@ -181,7 +185,7 @@ it('takes the digits by where the key is, on a layout that writes something else
   fireEvent.keyDown(document.body, { key: '&', code: 'Digit1', ctrlKey: true });
   await heading('Home');
   fireEvent.keyDown(document.body, { key: 'é', code: 'Digit2', ctrlKey: true });
-  await heading('Browse');
+  await heading('My Library');
   fireEvent.keyDown(document.body, { key: '1', code: 'Numpad1', ctrlKey: true });
   await heading('Home');
   // Without Num Lock the keypad's 2 is an arrow.
@@ -200,14 +204,11 @@ it('adds nothing to the history for the screen it already is on', async () => {
   expect(router.state.location.pathname).toBe('/search');
 });
 
-it('adds nothing to the history on the season list either, by the keys or by the bar', async () => {
+it('adds nothing to the history on the library screen either, by the keys or by the bar', async () => {
   const user = userEvent.setup();
   const router = await openOver('/', 'Home');
-  await user.click(await screen.findByRole('link', { name: 'Airing this season' }));
-  await screen.findByRole('heading', { level: 1, name: 'Browse' });
-  // There and back again, which leaves the address as it was.
-  await user.click(screen.getByRole('tab', { name: 'Trending now' }));
-  await user.click(screen.getByRole('tab', { name: 'Airing this season' }));
+  await user.click(within(screen.getByRole('navigation')).getByRole('link', { name: 'My Library' }));
+  await screen.findByRole('heading', { level: 1, name: 'My Library' });
 
   await user.keyboard('{Control>}2{/Control}');
 

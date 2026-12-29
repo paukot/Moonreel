@@ -199,17 +199,11 @@ async fn resolve_season_relation(
     // If the matched candidate's own title already mentions the season/part number, keep it!
     if let Some(cand) = candidates.iter().find(|c| c.anilist_id == initial_id) {
         let target_num = group.parsed_season.or(group.parsed_part).unwrap_or(1);
-        let needle = target_num.to_string();
         let already_matches = cand
             .title_english
             .iter()
             .chain(cand.title_romaji.iter())
-            .any(|t| {
-                let low = t.to_ascii_lowercase();
-                low.contains(&format!("season {needle}"))
-                    || low.contains(&format!("part {needle}"))
-                    || low.contains(&format!(" {needle}"))
-            });
+            .any(|t| title_mentions_season_number(t, target_num));
         if already_matches {
             return None;
         }
@@ -225,6 +219,43 @@ async fn resolve_season_relation(
         current = sequel.anilist_id;
     }
     (current != initial_id).then_some(current)
+}
+
+/// Checks whether a title explicitly names the target season/part number as a whole token
+/// (avoiding false positives like matching `" 2"` inside a year `"2024"`).
+fn title_mentions_season_number(title: &str, target: u32) -> bool {
+    let needle = target.to_string();
+    let tokens: Vec<String> = title
+        .to_ascii_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .map(str::to_string)
+        .collect();
+    if tokens.is_empty() {
+        return false;
+    }
+    for (idx, tok) in tokens.iter().enumerate() {
+        if (tok == "season" || tok == "part" || tok == "cour")
+            && tokens.get(idx + 1).is_some_and(|next| next == &needle)
+        {
+            return true;
+        }
+        if tok == &format!("s{needle}") {
+            return true;
+        }
+    }
+    let ord = match target {
+        2 => "2nd".to_string(),
+        3 => "3rd".to_string(),
+        n => format!("{n}th"),
+    };
+    if tokens
+        .windows(2)
+        .any(|w| w[0] == ord && (w[1] == "season" || w[1] == "part"))
+    {
+        return true;
+    }
+    tokens.last().is_some_and(|last| last == &needle)
 }
 
 /// Normalizes a title with NFKD decomposition, stripping diacritics and punctuation.

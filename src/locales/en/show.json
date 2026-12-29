@@ -148,6 +148,7 @@
   "mark_watched": "Mark watched",
   "mark_unwatched": "Mark unwatched",
   "jump": "Jump to episode",
+  "unwatched_empty": "All episodes are marked watched.",
   "jump_none": "There is no episode {{number}} in this list.",
   "ranges": "Episode range",
   "range": "{{from}}–{{to}}",

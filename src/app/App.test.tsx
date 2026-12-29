@@ -23,7 +23,6 @@ import { settingsFixture } from '../api/mocks/settings';
 import { systemCopiesFixture } from '../api/mocks/setup';
 import { opening } from '../features/home/opening';
 import { TOOL_NAMES } from '../features/setup/tools';
-import { anicliFixture } from '../api/mocks/library';
 import { backendsFixture } from '../api/mocks/player';
 import languages from '../locales/languages.json';
 import { openApp } from '../test/app';
@@ -64,6 +63,7 @@ const SCREENS = [
   ['/settings/advanced', 'Settings'],
   ['/settings/tools', 'Settings'],
   ['/settings/privacy', 'Settings'],
+  ['/settings/updates', 'Settings'],
   ['/settings/about', 'Settings'],
   ['/watch', 'Player'],
 ] as const;
@@ -124,8 +124,6 @@ const DATA = new Set([
   'TAB',
   'Shift+n',
   'ESC',
-  // Titles as the history file has them.
-  ...anicliFixture.skipped.map((one) => one.title),
   'graphql.anilist.co',
   // The notice of the first run lists the hosts of a purpose in one line.
   'myanimelist.net, api.myanimelist.net',
@@ -264,8 +262,6 @@ it.each(SCREENS)('draws every text at %s from the locale files', async (path) =>
   });
   if (path !== '/watch') await screen.findByRole('alert');
   if (path === '/settings/tools') await screen.findByText('/usr/bin/mpv');
-  // The list and the button of the licence arrive after the page.
-  if (path === '/settings/about') await screen.findByRole('button', { name: /^\[.*\b3\b/ });
   expect(untranslated()).toEqual([]);
 });
 
@@ -319,6 +315,7 @@ it('gives the host its texts once the language is known', async () => {
     'host.dialog.export': 'Export library',
     'host.dialog.import': 'Import library',
     'host.dialog.library_file': 'Moonreel library',
+    'host.dialog.subtitles_file': 'Subtitles',
     'host.dialog.all_files': 'All files',
     'host.dialog.program': 'Choose the player program',
     'host.dialog.yt_dlp': 'Choose the yt-dlp program',
@@ -348,6 +345,9 @@ it('gives the host its texts once the language is known', async () => {
     'host.notify.stopped_disk_full': 'The disk is full.',
     'host.notify.stopped_errors': 'Several downloads failed one after another.',
     'host.notify.stopped_other': 'Moonreel could not go on with the downloads.',
+    'host.notify.airing_body': expect.stringContaining('{{episode}}') as string,
+    'host.notify.new_local_one': '1 new anime episode detected in your library',
+    'host.notify.new_local_other': expect.stringContaining('{{count}}') as string,
   };
   await waitFor(() => expect(sent).toHaveBeenCalledWith({ map }));
 });
@@ -509,7 +509,7 @@ it.each(['/', '{Control>}k{/Control}', '{Meta>}k{/Meta}'])('focuses the search f
   expect((search() as HTMLInputElement).value).toBe('');
 });
 
-it('goes to Browse on Ctrl+2 and asks the host to quit on Ctrl+Q', async () => {
+it('goes to My Library on Ctrl+2 and asks the host to quit on Ctrl+Q', async () => {
   const quit = vi.fn(() => null);
   installMocks({ app_quit: quit });
   const user = userEvent.setup();
@@ -517,8 +517,8 @@ it('goes to Browse on Ctrl+2 and asks the host to quit on Ctrl+Q', async () => {
   await heading('History');
 
   await user.keyboard('{Control>}2{/Control}');
-  await heading('Browse');
-  expect(router.state.location.pathname).toBe('/browse');
+  await heading('My Library');
+  expect(router.state.location.pathname).toBe('/library');
 
   await user.keyboard('{Control>}q{/Control}');
   await waitFor(() => expect(quit).toHaveBeenCalledOnce());

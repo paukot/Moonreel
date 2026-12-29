@@ -155,7 +155,6 @@ pub fn restart(app: &AppHandle) -> bool {
 /// bring it back.
 pub fn page_is_drawn(app: &AppHandle) {
     let state = app.state::<AppState>();
-    state.set_page_listens(true);
     let hidden = state.background().is_hidden();
     if let Some(window) = app.get_webview_window("main")
         && !hidden

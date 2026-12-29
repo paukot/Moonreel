@@ -16,6 +16,7 @@ mod identity;
 mod image_protocol;
 mod licences;
 mod lifecycle;
+mod local_runtime;
 mod logging;
 mod overrides;
 mod player;
@@ -121,7 +122,6 @@ pub fn run() -> tauri::Result<()> {
             commands::history::history_clear,
             commands::history::history_forget_search,
             commands::history::history_hide_continue,
-            commands::history::history_import_anicli,
             commands::history::history_list,
             commands::history::history_recent_searches,
             commands::history::history_record_search,
@@ -165,10 +165,10 @@ pub fn run() -> tauri::Result<()> {
         ])
         // The window starts hidden so no blank frame is seen, and the page shows it once it
         // has drawn itself.
-        .on_page_load(|webview, payload| match payload.event() {
-            // Also when it is loaded again: the page before has gone.
-            PageLoadEvent::Started => webview.state::<AppState>().set_page_listens(false),
-            PageLoadEvent::Finished => go_on_if_the_page_does_not_report(webview.window()),
+        .on_page_load(|webview, payload| {
+            if matches!(payload.event(), PageLoadEvent::Finished) {
+                go_on_if_the_page_does_not_report(webview.window());
+            }
         })
         .on_window_event(lifecycle::on_window_event)
         .setup(|app| Ok(start(app)?))
@@ -178,6 +178,9 @@ pub fn run() -> tauri::Result<()> {
     let code = app.run_return(move |app, event| {
         if let RunEvent::Exit = event {
             let state = app.state::<AppState>();
+            // Free the OpenGL render context synchronously on the GTK main thread before
+            // `block_on(state.close())` blocks the main loop and shuts down `libmpv`.
+            state.video_surface().detach_sync_on_exit();
             tauri::async_runtime::block_on(state.close());
             let folders = app.state::<Folders>().inner().clone();
             let again = state
@@ -206,10 +209,9 @@ pub fn run() -> tauri::Result<()> {
 /// A page whose script failed never shows its window. It still has to be seen, and closed.
 /// Nothing is kept for such a page any longer either.
 fn go_on_if_the_page_does_not_report(window: Window) {
-    std::thread::spawn(move || {
-        std::thread::sleep(GO_ON_AFTER);
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(GO_ON_AFTER).await;
         let state = window.state::<AppState>();
-        state.set_page_listens(true);
         let was_closed = state.background().is_hidden();
         if !was_closed && matches!(window.is_visible(), Ok(false)) {
             tracing::warn!("the page did not show the window");

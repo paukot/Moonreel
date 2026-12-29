@@ -104,8 +104,11 @@ impl MetadataLookup for CatalogLookup {
 pub async fn local_roots_list(
     state: State<'_, AppState>,
 ) -> Result<Vec<LibraryRoot>, CommandError> {
-    let db = state.database()?.clone();
-    LibraryService::new(db).roots().await.map_err(Into::into)
+    crate::error::guarded(async {
+        let db = state.database()?.clone();
+        LibraryService::new(db).roots().await.map_err(Into::into)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -114,14 +117,17 @@ pub async fn local_root_add(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Option<LibraryRoot>, CommandError> {
-    let Some(folder) = dialog::open_folder(&window).await? else {
-        return Ok(None);
-    };
-    let db = state.database()?.clone();
-    let root = LibraryService::new(db).add_root(&folder).await?;
-    state.notify_roots_changed();
-    library_changed(&app, None);
-    Ok(Some(root))
+    crate::error::guarded(async {
+        let Some(folder) = dialog::open_folder(&window).await? else {
+            return Ok(None);
+        };
+        let db = state.database()?.clone();
+        let root = LibraryService::new(db).add_root(&folder).await?;
+        state.notify_roots_changed();
+        library_changed(&app, None);
+        Ok(Some(root))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -130,11 +136,14 @@ pub async fn local_root_remove(
     state: State<'_, AppState>,
     root_id: i64,
 ) -> Result<(), CommandError> {
-    let db = state.database()?.clone();
-    LibraryService::new(db).remove_root(root_id).await?;
-    state.notify_roots_changed();
-    library_changed(&app, None);
-    Ok(())
+    crate::error::guarded(async {
+        let db = state.database()?.clone();
+        LibraryService::new(db).remove_root(root_id).await?;
+        state.notify_roots_changed();
+        library_changed(&app, None);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -144,13 +153,16 @@ pub async fn local_root_set_enabled(
     root_id: i64,
     enabled: bool,
 ) -> Result<(), CommandError> {
-    let db = state.database()?.clone();
-    LibraryService::new(db)
-        .set_root_enabled(root_id, enabled)
-        .await?;
-    state.notify_roots_changed();
-    library_changed(&app, None);
-    Ok(())
+    crate::error::guarded(async {
+        let db = state.database()?.clone();
+        LibraryService::new(db)
+            .set_root_enabled(root_id, enabled)
+            .await?;
+        state.notify_roots_changed();
+        library_changed(&app, None);
+        Ok(())
+    })
+    .await
 }
 
 /// Shared scan runner used by both the `local_scan` IPC command and background automation
@@ -160,16 +172,10 @@ pub(crate) async fn run_local_scan(
     state: &AppState,
     with_lookup: bool,
 ) -> Result<ScanSummary, CommandError> {
-    if !state.try_begin_scan() {
+    let Some(_scan_guard) = state.try_begin_scan() else {
         return Ok(ScanSummary::default());
-    }
-    let db = match state.database() {
-        Ok(db) => db.clone(),
-        Err(err) => {
-            state.end_scan();
-            return Err(err);
-        }
     };
+    let db = state.database()?.clone();
     let service = LibraryService::new(db);
     let lookup = with_lookup
         .then(|| {
@@ -192,7 +198,6 @@ pub(crate) async fn run_local_scan(
         .await;
     drop(tx);
     let _ = forwarder.await;
-    state.end_scan();
 
     let summary = result?;
     if summary.files_added_or_updated > 0
@@ -209,18 +214,21 @@ pub async fn local_scan(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<ScanSummary, CommandError> {
-    run_local_scan(&app, &state, true).await
+    crate::error::guarded(async { run_local_scan(&app, &state, true).await }).await
 }
 
 #[tauri::command]
 pub async fn local_unmatched_list(
     state: State<'_, AppState>,
 ) -> Result<Vec<LocalGroup>, CommandError> {
-    let db = state.database()?.clone();
-    LibraryService::new(db)
-        .unmatched_groups()
-        .await
-        .map_err(Into::into)
+    crate::error::guarded(async {
+        let db = state.database()?.clone();
+        LibraryService::new(db)
+            .unmatched_groups()
+            .await
+            .map_err(Into::into)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -230,12 +238,15 @@ pub async fn local_group_match(
     group_id: i64,
     anilist_id: Option<AnilistId>,
 ) -> Result<(), CommandError> {
-    let db = state.database()?.clone();
-    LibraryService::new(db)
-        .set_manual_match(group_id, anilist_id)
-        .await?;
-    library_changed(&app, anilist_id);
-    Ok(())
+    crate::error::guarded(async {
+        let db = state.database()?.clone();
+        LibraryService::new(db)
+            .set_manual_match(group_id, anilist_id)
+            .await?;
+        library_changed(&app, anilist_id);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -243,10 +254,13 @@ pub async fn local_show_files(
     state: State<'_, AppState>,
     anilist_id: AnilistId,
 ) -> Result<Vec<LocalMediaFile>, CommandError> {
-    let db = state.database()?;
-    db.local_files_for_show(anilist_id)
-        .await
-        .map_err(Into::into)
+    crate::error::guarded(async {
+        let db = state.database()?;
+        db.local_files_for_show(anilist_id)
+            .await
+            .map_err(Into::into)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -254,10 +268,13 @@ pub async fn local_show_groups(
     state: State<'_, AppState>,
     anilist_id: AnilistId,
 ) -> Result<Vec<LocalGroup>, CommandError> {
-    let db = state.database()?;
-    db.local_groups_for_show(anilist_id)
-        .await
-        .map_err(Into::into)
+    crate::error::guarded(async {
+        let db = state.database()?;
+        db.local_groups_for_show(anilist_id)
+            .await
+            .map_err(Into::into)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -265,12 +282,15 @@ pub async fn local_purge_missing(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<u64, CommandError> {
-    let db = state.database()?;
-    let removed = db.purge_missing_local_files().await?;
-    if removed > 0 {
-        library_changed(&app, None);
-    }
-    Ok(removed)
+    crate::error::guarded(async {
+        let db = state.database()?;
+        let removed = db.purge_missing_local_files().await?;
+        if removed > 0 {
+            library_changed(&app, None);
+        }
+        Ok(removed)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -278,32 +298,38 @@ pub async fn local_group_files(
     state: State<'_, AppState>,
     group_id: i64,
 ) -> Result<Vec<LocalMediaFile>, CommandError> {
-    let db = state.database()?;
-    db.local_files_for_group(group_id).await.map_err(Into::into)
+    crate::error::guarded(async {
+        let db = state.database()?;
+        db.local_files_for_group(group_id).await.map_err(Into::into)
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn local_availability(
     state: State<'_, AppState>,
 ) -> Result<Vec<LocalShowSummary>, CommandError> {
-    let db = state.database()?;
-    let map = db.local_availability_map().await?;
-    let mut out = Vec::with_capacity(map.len());
-    for (anilist_id, availability) in map {
-        let info = db
-            .show(anilist_id)
-            .await
-            .ok()
-            .flatten()
-            .map(|stored| ShowInfo::from(stored.data));
-        out.push(LocalShowSummary {
-            anilist_id,
-            availability,
-            info,
-        });
-    }
-    out.sort_by_key(|entry| entry.anilist_id);
-    Ok(out)
+    crate::error::guarded(async {
+        let db = state.database()?;
+        let map = db.local_availability_map().await?;
+        let mut out = Vec::with_capacity(map.len());
+        for (anilist_id, availability) in map {
+            let info = db
+                .show(anilist_id)
+                .await
+                .ok()
+                .flatten()
+                .map(|stored| ShowInfo::from(stored.data));
+            out.push(LocalShowSummary {
+                anilist_id,
+                availability,
+                info,
+            });
+        }
+        out.sort_by_key(|entry| entry.anilist_id);
+        Ok(out)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -311,13 +337,16 @@ pub async fn local_reveal_file(
     state: State<'_, AppState>,
     file_id: i64,
 ) -> Result<(), CommandError> {
-    let db = state.database()?;
-    let Some(file) = db.local_file_by_id(file_id).await? else {
-        return Err(CommandError::new("library.file_missing"));
-    };
-    desktop::reveal(Path::new(&file.path))
-        .await
-        .map_err(|err| CommandError::internal(err.to_string()))
+    crate::error::guarded(async {
+        let db = state.database()?;
+        let Some(file) = db.local_file_by_id(file_id).await? else {
+            return Err(CommandError::new("library.file_missing"));
+        };
+        desktop::reveal(Path::new(&file.path))
+            .await
+            .map_err(|err| CommandError::internal(err.to_string()))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -325,11 +354,14 @@ pub async fn catalog_discover(
     state: State<'_, AppState>,
     filter: DiscoverQuery,
 ) -> Result<DiscoverResponse, CommandError> {
-    let result = state.catalog()?.discover(&filter).await?;
-    Ok(DiscoverResponse {
-        shows: result.shows.into_iter().map(ShowInfo::from).collect(),
-        current_page: result.current_page,
-        has_next_page: result.has_next_page,
-        total: result.total,
+    crate::error::guarded(async {
+        let result = state.catalog()?.discover(&filter).await?;
+        Ok(DiscoverResponse {
+            shows: result.shows.into_iter().map(ShowInfo::from).collect(),
+            current_page: result.current_page,
+            has_next_page: result.has_next_page,
+            total: result.total,
+        })
     })
+    .await
 }

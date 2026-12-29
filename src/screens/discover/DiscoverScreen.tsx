@@ -49,9 +49,17 @@ export function DiscoverScreen() {
   const [page, setPage] = useState(1);
 
   // Debounce search typing so we do not burn AniList's rate limit on every keystroke.
+  // Reset page inside the debounce callback to avoid firing an extra request for page 1 of
+  // the previous search term.
   useEffect(() => {
     const trimmed = search.trim();
-    const timer = setTimeout(() => setDebouncedSearch(trimmed), trimmed ? 300 : 0);
+    const timer = setTimeout(
+      () => {
+        setDebouncedSearch(trimmed);
+        setPage(1);
+      },
+      trimmed ? 300 : 0,
+    );
     return () => clearTimeout(timer);
   }, [search]);
 
@@ -83,10 +91,7 @@ export function DiscoverScreen() {
             hideLabel
             placeholder={t('discover.search_placeholder')}
             value={search}
-            onValueChange={(next) => {
-              setSearch(next);
-              setPage(1);
-            }}
+            onValueChange={setSearch}
           />
         </div>
         <div className="w-44">
@@ -154,7 +159,7 @@ export function DiscoverScreen() {
       ) : shows.length > 0 ? (
         <>
           <VirtualRows
-            key={`${search}-${genre}-${format}-${sort}-${page}`}
+            key={`${debouncedSearch}-${genre}-${format}-${sort}-${page}`}
             label={t('nav:discover')}
             items={shows}
             keyOf={(info) => String(info.anilist_id)}
@@ -198,7 +203,7 @@ export function DiscoverScreen() {
                 setPage(1);
               }}
             >
-              {t('discover.all_formats')}
+              {t('discover.reset_filters')}
             </Button>
           }
         />

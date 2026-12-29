@@ -33,12 +33,16 @@
       "stopped_title": "Downloads stopped",
       "stopped_disk_full": "The disk is full.",
       "stopped_errors": "Several downloads failed one after another.",
-      "stopped_other": "Moonreel could not go on with the downloads."
+      "stopped_other": "Moonreel could not go on with the downloads.",
+      "airing_body": "{{title}} — Episode {{episode}} is now airing",
+      "new_local_one": "1 new anime episode detected in your library",
+      "new_local_other": "{{count}} new anime episodes detected in your library"
     },
     "dialog": {
       "export": "Export library",
       "import": "Import library",
       "library_file": "Moonreel library",
+      "subtitles_file": "Subtitles",
       "all_files": "All files",
       "program": "Choose the player program",
       "yt_dlp": "Choose the yt-dlp program",

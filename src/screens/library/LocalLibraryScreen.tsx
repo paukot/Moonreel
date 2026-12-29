@@ -2,7 +2,7 @@
 // My Library (docs/02-screens-and-flows.md): local read-only collection + unmatched review.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleHelp, FolderOpen, FolderPlus, HardDrive, Play, RefreshCw, Search, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LocalGroup } from '../../api/bindings/LocalGroup';
 import type { LocalShowSummary } from '../../api/bindings/LocalShowSummary';
@@ -326,20 +326,31 @@ function UnmatchedRow({ group }: { group: LocalGroup }) {
   const client = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [searchText, setSearchText] = useState(group.parsed_title);
+  const [debouncedSearch, setDebouncedSearch] = useState(group.parsed_title);
   const match = useMatchLocalGroup();
+
+  useEffect(() => {
+    if (!editing) return;
+    const trimmed = searchText.trim();
+    const timer = setTimeout(() => setDebouncedSearch(trimmed), trimmed ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [editing, searchText]);
+
   const files = useQuery({
     queryKey: ['local_group_files', group.id],
     queryFn: () => commands.local_group_files(group.id),
     staleTime: 30_000,
+    enabled: editing,
   });
-  const firstFile = files.data?.[0];
   const candidates = useQuery({
-    queryKey: ['unmatched_search', group.id, searchText],
-    queryFn: () => commands.catalog_search_metadata(searchText.trim()),
-    enabled: editing && searchText.trim().length > 0,
+    queryKey: ['unmatched_search', group.id, debouncedSearch],
+    queryFn: () => commands.catalog_search_metadata(debouncedSearch),
+    enabled: editing && debouncedSearch.length > 0,
   });
 
-  const handlePlayDirectly = () => {
+  const handlePlayDirectly = async () => {
+    const list = files.data ?? (await commands.local_group_files(group.id));
+    const firstFile = list[0];
     if (!firstFile) return;
     void play(
       client,
@@ -352,6 +363,14 @@ function UnmatchedRow({ group }: { group: LocalGroup }) {
       },
       'beginning',
     );
+  };
+
+  const handleRevealDirectly = async () => {
+    const list = files.data ?? (await commands.local_group_files(group.id));
+    const firstFile = list[0];
+    if (firstFile) {
+      void commands.local_reveal_file(firstFile.id);
+    }
   };
 
   return (
@@ -370,20 +389,12 @@ function UnmatchedRow({ group }: { group: LocalGroup }) {
           <p className="truncate text-caption text-text-muted">{group.rel_path}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {firstFile && (
-            <>
-              <Button variant="primary" icon={<Play />} onClick={handlePlayDirectly}>
-                {t('unmatched.play_directly')}
-              </Button>
-              <Button
-                variant="ghost"
-                icon={<FolderOpen />}
-                onClick={() => void commands.local_reveal_file(firstFile.id)}
-              >
-                {t('show.reveal_folder')}
-              </Button>
-            </>
-          )}
+          <Button variant="primary" icon={<Play />} onClick={() => void handlePlayDirectly()}>
+            {t('unmatched.play_directly')}
+          </Button>
+          <Button variant="ghost" icon={<FolderOpen />} onClick={() => void handleRevealDirectly()}>
+            {t('show.reveal_folder')}
+          </Button>
           <Button icon={<Search />} onClick={() => setEditing((open) => !open)}>
             {editing ? t('unmatched.cancel') : t('unmatched.match_action')}
           </Button>

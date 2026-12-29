@@ -154,7 +154,7 @@
     },
     "other_first": {
       "title": "Another file comes first",
-      "body": "ani-cli would still use {{path}}, because it looks for that name first. Choose that file, or remove it."
+      "body": "The system would still use {{path}}, because it looks for that name first. Choose that file, or remove it."
     },
     "path_invalid": { "title": "File does not work", "body": "That file is not a working {{tool}}." },
     "unsupported_platform": {
@@ -199,18 +199,18 @@
       "body": "There is a newer engine version. To go back to an older one, use it instead."
     },
     "pack_in_use": { "title": "Not removed", "body": "This engine version is needed and cannot be removed." },
-    "untested_fetch_failed": { "title": "Download failed", "body": "Could not download the newest ani-cli." },
+    "untested_fetch_failed": { "title": "Download failed", "body": "Could not download the newest version." },
     "untested_rejected": {
       "title": "File not used",
-      "body": "The downloaded file does not look like ani-cli and was not used."
+      "body": "The downloaded file did not pass validation and was not used."
     },
     "untested_withdrawn": {
       "title": "Version withdrawn",
-      "body": "The newest ani-cli has been withdrawn for Moonreel, so it is not used."
+      "body": "This version has been withdrawn for Moonreel, so it is not used."
     },
     "untested_expired": {
       "title": "Download it again",
-      "body": "The downloaded ani-cli is no longer here. Download it again."
+      "body": "The downloaded file is no longer here. Download it again."
     },
     "app_check_failed": { "title": "Could not check", "body": "Could not check for app updates." },
     "app_install_failed": {
@@ -247,7 +247,10 @@
     },
     "import_unreadable": { "title": "File not read", "body": "That file could not be read." },
     "export_failed": { "title": "Export failed", "body": "Could not write {{path}}. Choose another place." },
-    "anicli_unreadable": { "title": "History not read", "body": "Could not read ani-cli's history at {{path}}." }
+    "anicli_unreadable": {
+      "title": "History not read",
+      "body": "Could not read the external history file at {{path}}."
+    }
   },
   "app": {
     "generic": { "title": "Problem", "body": "Something went wrong inside Moonreel." },

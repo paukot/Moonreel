@@ -42,11 +42,11 @@ const digit = ({ code, key }: KeyboardEvent) =>
 /** The screens of Ctrl and a number: the pages of the top bar. */
 const NUMBERED = new Map([
   ['1', '/'],
-  ['2', '/browse'],
-  ['3', '/watchlist'],
-  // The queue itself: its own address takes its own place when it is open already.
-  ['4', '/downloads/queue'],
-  ['5', '/history'],
+  ['2', '/library'],
+  ['3', '/discover'],
+  ['4', '/schedule'],
+  ['5', '/watchlist'],
+  ['6', '/history'],
 ]);
 
 /**

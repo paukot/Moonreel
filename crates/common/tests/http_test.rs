@@ -217,7 +217,8 @@ fn the_browser_gets_pages_of_the_listed_sites_only() {
     let page = "https://anilist.co/anime/154587";
     assert_eq!(browser_link(page).as_deref(), Some(page));
     assert!(browser_link("https://myanimelist.net/anime/1").is_some());
-    assert!(browser_link("https://github.com/pystardust/ani-cli/commits/master").is_some());
+    assert!(browser_link("https://github.com/paukot/Moonreel/releases").is_some());
+    assert!(browser_link("https://github.com/pystardust/ani-cli/commits/master").is_none());
 
     for refused in [
         "",
@@ -258,8 +259,6 @@ fn the_browser_gets_every_address_that_a_page_passes() {
         format!(
             "{repository}/blob/main/docs/13-legal-and-distribution.md#the-projects-public-face"
         ),
-        // Where an engine that was not tested is offered.
-        "https://github.com/pystardust/ani-cli/commits/master/ani-cli".to_owned(),
         // The show page.
         "https://anilist.co/anime/154587".to_owned(),
     ] {

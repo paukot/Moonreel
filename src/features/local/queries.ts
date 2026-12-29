@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo } from 'react';
 import type { AnilistId } from '../../api/bindings/AnilistId';
 import type { DiscoverQuery } from '../../api/bindings/DiscoverQuery';
 import type { LocalShowSummary } from '../../api/bindings/LocalShowSummary';
@@ -40,13 +39,6 @@ export const localShowFilesQuery = (id: AnilistId) =>
     staleTime: 30_000,
   });
 
-export const localShowGroupsQuery = (id: AnilistId) =>
-  queryOptions({
-    queryKey: localKeys.showGroups(id),
-    queryFn: () => commands.local_show_groups(id),
-    staleTime: 30_000,
-  });
-
 export function usePurgeMissingFiles() {
   const client = useQueryClient();
   return useMutation({
@@ -65,16 +57,19 @@ export const discoverQuery = (filter: DiscoverQuery) =>
     staleTime: 60_000,
   });
 
+const EMPTY_AVAILABILITY: ReadonlyMap<number, LocalShowSummary> = new Map();
+
 /** Fast lookup map of `anilist_id -> LocalShowSummary` for rendering On Disk badges anywhere. */
 export function useLocalAvailabilityMap(): ReadonlyMap<number, LocalShowSummary> {
-  const { data } = useQuery(localAvailabilityQuery);
-  return useMemo(() => {
-    const map = new Map<number, LocalShowSummary>();
-    if (data) {
-      for (const entry of data) map.set(entry.anilist_id, entry);
-    }
-    return map;
-  }, [data]);
+  const { data } = useQuery({
+    ...localAvailabilityQuery,
+    select: (rows): ReadonlyMap<number, LocalShowSummary> => {
+      const map = new Map<number, LocalShowSummary>();
+      for (const entry of rows) map.set(entry.anilist_id, entry);
+      return map;
+    },
+  });
+  return data ?? EMPTY_AVAILABILITY;
 }
 
 export function useScanLocalLibrary() {
@@ -121,6 +116,7 @@ export function useSetLibraryRootEnabled() {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: localKeys.roots });
       void client.invalidateQueries({ queryKey: localKeys.availability });
+      void client.invalidateQueries({ queryKey: localKeys.unmatched });
     },
   });
 }
@@ -133,6 +129,9 @@ export function useMatchLocalGroup() {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: localKeys.availability });
       void client.invalidateQueries({ queryKey: localKeys.unmatched });
+      void client.invalidateQueries({ queryKey: ['catalog_show'] });
+      void client.invalidateQueries({ queryKey: ['local_show_files'] });
+      void client.invalidateQueries({ queryKey: ['local_show_groups'] });
     },
   });
 }

@@ -4,21 +4,21 @@
   "finish": "Finish",
   "welcome": {
     "title": "Moonreel",
-    "source": "Moonreel hosts no video. It finds streams with ani-cli, an open-source script, from a third-party site.",
-    "accept": "I understand that the streams come from a third-party site that Moonreel does not control.",
+    "source": "Moonreel is a local-first desktop anime library and video player wrapper. Your media folders stay strictly read-only.",
+    "accept": "I understand that Moonreel plays my local media files and fetches metadata from AniList and Kitsu.",
     "what": "What does this mean?"
   },
   "notice": {
     "title": "What this means",
-    "disclaimer": "Moonreel is a graphical front end for ani-cli. It does not host, store or distribute any video. Streams are found by ani-cli on third-party sites that Moonreel's authors do not control and are not affiliated with. Whether using such sites is lawful depends on where you live; you are responsible for how you use this software. Moonreel is not affiliated with ani-cli, AniList, MyAnimeList, Kitsu or any studio or streaming service. It is free software under the GPL-3.0-or-later, provided without warranty.",
-    "downloads": "A download is a copy saved on this computer.",
+    "disclaimer": "Moonreel is a local-first desktop anime library and video player wrapper. It does not host, stream, or distribute any video, and it never modifies, renames, or deletes files in your library folders. Metadata and optional skip times are fetched from public APIs (AniList, Kitsu, AniSkip). Moonreel is not affiliated with AniList, MyAnimeList, Kitsu, or any studio or streaming service. It is free software under the GPL-3.0-or-later, provided without warranty.",
+    "downloads": "Your anime files stay untouched in the folders you choose.",
     "contacts": "What Moonreel contacts, and when"
   },
   "needs": {
     "title": "What Moonreel needs",
-    "required": "Continue needs a shell and a video player.",
-    "without_downloads": "Without ffmpeg, downloading is off. Everything else works.",
-    "next": "Next, Moonreel checks that it works: it asks the source for one show.",
+    "required": "Continue needs a video player.",
+    "without_downloads": "Without ffmpeg, frame thumbnails are off. Everything else works.",
+    "next": "Next, choose the local folders where your anime files live.",
     "install_missing": "Install missing ({{size}})"
   },
   "tools": {
@@ -27,7 +27,7 @@
     "rows": {
       "shell": {
         "name": "Shell",
-        "help": "Runs ani-cli."
+        "help": "Used for helper scripts when needed."
       },
       "player": {
         "name": "Video player",

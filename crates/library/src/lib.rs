@@ -113,7 +113,29 @@ impl LibraryService {
                 },
             );
 
-            let (groups, root_summary) = scanner::scan_root(&self.database, &root).await?;
+            let (groups, root_summary) = match scanner::scan_root(&self.database, &root).await {
+                Ok(scanned) => scanned,
+                Err(LibraryError::RootNotFound(missing_path)) => {
+                    tracing::warn!(
+                        root_id = root.id,
+                        path = %missing_path,
+                        "skipping unavailable library root during scan"
+                    );
+                    send_progress(
+                        progress,
+                        ScanProgress {
+                            root_id: root.id,
+                            root_label: root.label.clone(),
+                            phase: ScanPhase::Done,
+                            files_seen: 0,
+                            groups_total: 0,
+                            groups_matched: 0,
+                        },
+                    );
+                    continue;
+                }
+                Err(err) => return Err(err),
+            };
             total.roots_scanned += root_summary.roots_scanned;
             total.files_found += root_summary.files_found;
             total.files_added_or_updated += root_summary.files_added_or_updated;

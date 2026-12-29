@@ -4,7 +4,7 @@
 //! and read-only cached video frame thumbnails for local episode files (`episode-thumb/<id>`).
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use moonreel_catalog::{Image, ImageRoute};
 use tauri::http::{HeaderValue, Method, Request, Response, StatusCode, header};
@@ -105,7 +105,7 @@ fn episode_thumb_id(request: &Request<Vec<u8>>) -> Option<i64> {
 async fn episode_thumb(state: &AppState, images_dir: Option<&Path>, file_id: i64) -> Option<Image> {
     let cache_path = images_dir.map(|dir| dir.join("ep-thumbs").join(format!("{file_id}.jpg")));
     if let Some(ref cached) = cache_path
-        && let Ok(bytes) = std::fs::read(cached)
+        && let Ok(bytes) = tokio::fs::read(cached).await
         && !bytes.is_empty()
     {
         return Some(Image {
@@ -121,7 +121,7 @@ async fn episode_thumb(state: &AppState, images_dir: Option<&Path>, file_id: i64
     let _permit = state.thumb_limit().acquire_owned().await.ok()?;
     // Re-check cache after acquiring permit in case another request just extracted it.
     if let Some(ref cached) = cache_path
-        && let Ok(bytes) = std::fs::read(cached)
+        && let Ok(bytes) = tokio::fs::read(cached).await
         && !bytes.is_empty()
     {
         return Some(Image {
@@ -130,10 +130,7 @@ async fn episode_thumb(state: &AppState, images_dir: Option<&Path>, file_id: i64
         });
     }
 
-    let cache_target = cache_path.clone();
-    let bytes = tokio::task::spawn_blocking(move || extract_frame(&video_path, cache_target))
-        .await
-        .ok()??;
+    let bytes = extract_frame(&video_path, cache_path.as_deref()).await?;
 
     Some(Image {
         bytes,
@@ -142,14 +139,21 @@ async fn episode_thumb(state: &AppState, images_dir: Option<&Path>, file_id: i64
 }
 
 /// Extracts a 320px-wide JPEG frame from `video_path` (strictly read-only) via `ffmpeg`,
-/// caching it inside Moonreel's own image cache directory.
-fn extract_frame(video_path: &Path, cache_path: Option<PathBuf>) -> Option<Vec<u8>> {
-    if !video_path.is_file() {
+/// bounded by a timeout and cached atomically inside Moonreel's own image cache directory.
+async fn extract_frame(video_path: &Path, cache_path: Option<&Path>) -> Option<Vec<u8>> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::Duration;
+
+    const FFMPEG_TIMEOUT: Duration = Duration::from_secs(15);
+    static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+    if !tokio::fs::try_exists(video_path).await.unwrap_or(false) {
         return None;
     }
-    let run = |timestamp: &str| -> Option<Vec<u8>> {
-        let output = Command::new("ffmpeg")
-            .args(["-hide_banner", "-loglevel", "error", "-ss", timestamp, "-i"])
+
+    async fn run_ffmpeg(video_path: &Path, timestamp: &str) -> Option<Vec<u8>> {
+        let mut cmd = tokio::process::Command::new("ffmpeg");
+        cmd.args(["-hide_banner", "-loglevel", "error", "-ss", timestamp, "-i"])
             .arg(video_path)
             .args([
                 "-frames:v",
@@ -165,25 +169,34 @@ fn extract_frame(video_path: &Path, cache_path: Option<PathBuf>) -> Option<Vec<u
                 "pipe:1",
             ])
             .stdin(Stdio::null())
+            .stdout(Stdio::piped())
             .stderr(Stdio::null())
-            .output()
+            .kill_on_drop(true);
+
+        let output = tokio::time::timeout(FFMPEG_TIMEOUT, cmd.output())
+            .await
+            .ok()?
             .ok()?;
         if output.status.success() && !output.stdout.is_empty() {
             Some(output.stdout)
         } else {
             None
         }
-    };
+    }
 
     // Fast input-seek ~2m30s in to skip cold opens/intros; fall back to 10s for short clips.
-    let bytes = run("00:02:30").or_else(|| run("00:00:10"))?;
+    let bytes = match run_ffmpeg(video_path, "00:02:30").await {
+        Some(bytes) => bytes,
+        None => run_ffmpeg(video_path, "00:00:10").await?,
+    };
     if let Some(target) = cache_path
         && let Some(parent) = target.parent()
-        && std::fs::create_dir_all(parent).is_ok()
+        && tokio::fs::create_dir_all(parent).await.is_ok()
     {
-        let tmp = target.with_extension("jpg.part");
-        if std::fs::write(&tmp, &bytes).is_ok() {
-            let _ = std::fs::rename(&tmp, &target);
+        let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let tmp = target.with_extension(format!("jpg.{seq}.part"));
+        if tokio::fs::write(&tmp, &bytes).await.is_ok() {
+            let _ = tokio::fs::rename(&tmp, target).await;
         }
     }
     Some(bytes)

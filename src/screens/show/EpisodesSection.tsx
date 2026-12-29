@@ -121,25 +121,35 @@ export function EpisodesSection({
       )}
 
       {instead ||
-        (listed && (
-          <List
-            show={show}
-            episodes={listed}
-            thumbnails={thumbnails}
-            episodeDetails={episodeDetails}
-            filesByEpisode={filesByEpisode}
-            saved={saved}
-            settled={settled}
-            chosen={chosen}
-            onChoose={(episode) => {
-              const next = new Set(chosen);
-              if (!next.delete(episode)) next.add(episode);
-              setChosen(next);
-            }}
-            onPlay={onPlay}
-            onMark={onMark}
-          />
-        ))}
+        (listed &&
+          (listed.length === 0 ? (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface-2 px-4 py-4 text-text-secondary">
+              <span>{t('unwatched_empty')}</span>
+              {unwatchedOnly && (
+                <Button variant="ghost" onClick={() => setUnwatchedOnly(false)}>
+                  {t('unwatched_only')}
+                </Button>
+              )}
+            </div>
+          ) : (
+            <List
+              show={show}
+              episodes={listed}
+              thumbnails={thumbnails}
+              episodeDetails={episodeDetails}
+              filesByEpisode={filesByEpisode}
+              saved={saved}
+              settled={settled}
+              chosen={chosen}
+              onChoose={(episode) => {
+                const next = new Set(chosen);
+                if (!next.delete(episode)) next.add(episode);
+                setChosen(next);
+              }}
+              onPlay={onPlay}
+              onMark={onMark}
+            />
+          )))}
 
       {listed && progress !== undefined && (
         <Offer show={show} episodes={listed} saved={saved} progress={progress} onMark={onMark} />
@@ -274,12 +284,12 @@ function List({
   const rows = new Map(saved.map((row) => [row.episode, row]));
   const range = useShowStore((state) => state.ranges[show]);
   const [reveal, setReveal] = useState<{ key: string }>();
-  const groups = Math.ceil(episodes.length / RANGE);
+  const groups = Math.max(1, Math.ceil(episodes.length / RANGE));
   const [first, setFirst] = useState<number>();
   const next = nextUp(episodes, saved)?.episode;
   const ofNext = Math.floor(Math.max(0, episodes.indexOf(next ?? '')) / RANGE);
   if (first === undefined && settled) setFirst(ofNext);
-  const current = Math.min(range ?? first ?? ofNext, groups - 1);
+  const current = Math.max(0, Math.min(range ?? first ?? ofNext, groups - 1));
   const group = episodes.slice(current * RANGE, (current + 1) * RANGE);
 
   const row = (episode: EpisodeNumber) => {
@@ -300,7 +310,7 @@ function List({
             {epFiles.map((file) => {
               const label =
                 [file.variant, file.resolution, file.audio_tags, file.release_group].filter(Boolean).join(' · ') ||
-                file.path.split('/').pop() ||
+                file.path.split(/[\\/]/).pop() ||
                 String(file.id);
               return (
                 <MenuItem key={file.id} icon={<Play />} onClick={() => onPlay(episode, 'saved', { file_id: file.id })}>

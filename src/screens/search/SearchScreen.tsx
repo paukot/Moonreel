@@ -105,10 +105,8 @@ function Results({
     (exact
       ? exactMatches(
           query,
-          found.map((info) => ({ title: showTitle(info, language) ?? '' })),
-        )
-          .map((matched) => found.find((info) => (showTitle(info, language) ?? '') === matched.title))
-          .filter((info): info is ShowInfo => info !== undefined)
+          found.map((info, index) => ({ title: showTitle(info, language) ?? '', index })),
+        ).map((matched) => found[matched.index]!)
       : found);
 
   return (

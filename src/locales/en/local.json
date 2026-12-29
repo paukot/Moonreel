@@ -61,7 +61,8 @@
     "prev_page": "Previous",
     "next_page": "Next",
     "page": "Page {{page}}",
-    "empty": "No anime found for these filters."
+    "empty": "No anime found for these filters.",
+    "reset_filters": "Reset filters"
   },
   "roots": {
     "title": "Library folders",

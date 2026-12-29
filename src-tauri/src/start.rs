@@ -68,7 +68,17 @@ pub fn start_automation(app: AppHandle) {
         if !state.settings().library_auto_scan_on_startup {
             return;
         }
-        // Offline disk walk runs right away; AniList matching waits for notice acceptance.
+        // When the first-run notice is already accepted, run a single full scan with online
+        // matching instead of walking every library root twice back-to-back.
+        if state.is_notice_accepted() {
+            if let Ok(summary) = run_local_scan(&scan_app, &state, true).await
+                && summary.files_added_or_updated > 0
+            {
+                notify_new_local_files(&scan_app, &state, summary.files_added_or_updated);
+            }
+            return;
+        }
+        // First-run: offline disk walk runs right away; AniList matching waits for acceptance.
         let offline = run_local_scan(&scan_app, &state, false).await;
         if let Ok(summary) = offline
             && summary.files_added_or_updated > 0
@@ -106,7 +116,9 @@ async fn run_folder_watcher(app: AppHandle) {
     let state = app.state::<AppState>();
     let mut roots_rx = state.roots_changes();
     let initial = enabled_root_paths(&state).await;
-    let Ok((mut watcher, mut trigger_rx)) = LibraryWatcher::start(&initial, DEFAULT_DEBOUNCE)
+    let Ok(Ok((mut watcher, mut trigger_rx))) =
+        tokio::task::spawn_blocking(move || LibraryWatcher::start(&initial, DEFAULT_DEBOUNCE))
+            .await
     else {
         tracing::warn!("could not start read-only library folder watcher");
         return;
@@ -119,7 +131,15 @@ async fn run_folder_watcher(app: AppHandle) {
                     return;
                 }
                 let paths = enabled_root_paths(&state).await;
-                watcher.set_roots(&paths);
+                match tokio::task::spawn_blocking(move || {
+                    watcher.set_roots(&paths);
+                    watcher
+                })
+                .await
+                {
+                    Ok(updated) => watcher = updated,
+                    Err(_) => return,
+                }
             }
             triggered = trigger_rx.recv() => {
                 if triggered.is_none() {
@@ -220,11 +240,18 @@ async fn run_airing_notifier(app: AppHandle) {
                         .title_english
                         .or(stored.data.title_romaji)
                         .unwrap_or_else(|| format!("Anime #{}", item.anilist_id.0));
+                    let ep_str = ep.to_string();
+                    let body = host_notify_text(
+                        &state,
+                        "host.notify.airing_body",
+                        &[("title", title.as_str()), ("episode", ep_str.as_str())],
+                        || format!("{title} — Episode {ep} is now airing"),
+                    );
                     let _ = app
                         .notification()
                         .builder()
                         .title("Moonreel")
-                        .body(format!("{title} — Episode {ep} is now airing"))
+                        .body(body)
                         .show();
                     let _ = db
                         .mark_episode_notified(item.anilist_id, &ep_key, now)
@@ -239,10 +266,18 @@ fn notify_new_local_files(app: &AppHandle, state: &AppState, added: u32) {
     if !state.settings().notify_new_episodes || added == 0 {
         return;
     }
+    let count_str = added.to_string();
     let body = if added == 1 {
-        "1 new anime episode detected in your library".to_string()
+        host_notify_text(state, "host.notify.new_local_one", &[], || {
+            "1 new anime episode detected in your library".to_string()
+        })
     } else {
-        format!("{added} new anime episodes detected in your library")
+        host_notify_text(
+            state,
+            "host.notify.new_local_other",
+            &[("count", count_str.as_str())],
+            || format!("{added} new anime episodes detected in your library"),
+        )
     };
     let _ = app
         .notification()
@@ -250,6 +285,24 @@ fn notify_new_local_files(app: &AppHandle, state: &AppState, added: u32) {
         .title("Moonreel")
         .body(body)
         .show();
+}
+
+fn host_notify_text(
+    state: &AppState,
+    key: &str,
+    values: &[(&str, &str)],
+    fallback: impl FnOnce() -> String,
+) -> String {
+    let template = state
+        .settings_store()
+        .ok()
+        .and_then(|store| store.internal().host_strings.get(key).cloned());
+    match template {
+        Some(template) if !template.is_empty() => {
+            moonreel_common::host_text::fill(&template, values)
+        }
+        _ => fallback(),
+    }
 }
 
 #[cfg(test)]

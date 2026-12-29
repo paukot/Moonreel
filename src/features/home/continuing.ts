@@ -40,5 +40,5 @@ export function useContinuingShow(card: ContinueCard) {
         : t('episode', { episode });
   const start = episode && card.listed ? () => void play(client, { show, title, episode, mode }, 'resume') : undefined;
 
-  return { id, info, title, episode, left, facts, start, download: undefined };
+  return { id, info, title, episode, left, facts, start };
 }

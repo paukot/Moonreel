@@ -82,12 +82,18 @@ pub async fn scan_root(
         .map_err(|err| LibraryError::ScanIo(std::io::Error::other(err.to_string())))??;
 
     let existing_files = database.local_files_for_root(root.id).await?;
-    let existing_by_path: HashMap<String, (i64, u64, i64, bool)> = existing_files
+    let existing_by_path: HashMap<String, (i64, u64, i64, bool, Option<String>)> = existing_files
         .iter()
         .map(|f| {
             (
                 f.path.clone(),
-                (f.id, f.size_bytes, f.mtime_unix, f.missing),
+                (
+                    f.id,
+                    f.size_bytes,
+                    f.mtime_unix,
+                    f.missing,
+                    f.sidecar_path.clone(),
+                ),
             )
         })
         .collect();
@@ -118,11 +124,18 @@ pub async fn scan_root(
             seen_paths.insert(path_str.clone());
             summary.files_found += 1;
 
-            // Incremental check: skip re-parsing/upserting if unchanged and not missing.
-            if let Some(&(_, old_size, old_mtime, was_missing)) = existing_by_path.get(&path_str)
-                && old_size == file.size_bytes
-                && old_mtime == file.mtime_unix
-                && !was_missing
+            let current_sidecar = file
+                .sidecar_path
+                .as_ref()
+                .map(|p| p.to_string_lossy().into_owned());
+
+            // Incremental check: skip re-parsing/upserting if video metadata and sidecar match.
+            if let Some((_, old_size, old_mtime, was_missing, old_sidecar)) =
+                existing_by_path.get(&path_str)
+                && *old_size == file.size_bytes
+                && *old_mtime == file.mtime_unix
+                && !*was_missing
+                && *old_sidecar == current_sidecar
             {
                 continue;
             }
@@ -142,10 +155,7 @@ pub async fn scan_root(
                 episode: parsed.episode,
                 kind: parsed.kind,
                 variant: parsed.variant,
-                sidecar_path: file
-                    .sidecar_path
-                    .as_ref()
-                    .map(|p| p.to_string_lossy().into_owned()),
+                sidecar_path: current_sidecar,
                 resolution: parsed.resolution,
                 audio_tags: parsed.audio_tags,
                 video_codec: parsed.video_codec,
@@ -159,7 +169,7 @@ pub async fn scan_root(
     }
 
     // Mark any previously indexed files under this root that vanished from disk as missing.
-    for (path, (file_id, _, _, was_missing)) in existing_by_path {
+    for (path, (file_id, _, _, was_missing, _)) in existing_by_path {
         if !seen_paths.contains(&path) && !was_missing {
             database.mark_local_file_missing(file_id, true).await?;
             summary.files_marked_missing += 1;
@@ -216,13 +226,23 @@ fn build_group_spec(root_id: i64, rel_key: &str, files: &[DiscoveredFile]) -> Ne
 }
 
 /// Pure read-only directory walk. Never writes, renames or modifies anything.
+/// Follows symlinks safely with canonical-path cycle detection.
 fn walk_read_only(root: &Path) -> Result<Vec<DiscoveredFile>, std::io::Error> {
     let mut results = Vec::new();
-    walk_dir(root, root, &mut results)?;
+    let mut visited_dirs = HashSet::new();
+    if let Ok(canonical) = std::fs::canonicalize(root) {
+        visited_dirs.insert(canonical);
+    }
+    walk_dir(root, root, &mut visited_dirs, &mut results)?;
     Ok(results)
 }
 
-fn walk_dir(root: &Path, dir: &Path, out: &mut Vec<DiscoveredFile>) -> Result<(), std::io::Error> {
+fn walk_dir(
+    root: &Path,
+    dir: &Path,
+    visited_dirs: &mut HashSet<PathBuf>,
+    out: &mut Vec<DiscoveredFile>,
+) -> Result<(), std::io::Error> {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(err) => {
@@ -248,15 +268,32 @@ fn walk_dir(root: &Path, dir: &Path, out: &mut Vec<DiscoveredFile>) -> Result<()
         {
             continue;
         }
-        if file_type.is_dir() {
+        let is_symlink = file_type.is_symlink();
+        let resolved_meta = if is_symlink {
+            std::fs::metadata(&path).ok()
+        } else {
+            None
+        };
+        let is_dir = file_type.is_dir() || resolved_meta.as_ref().is_some_and(|m| m.is_dir());
+        let is_file = file_type.is_file() || resolved_meta.as_ref().is_some_and(|m| m.is_file());
+
+        if is_dir {
+            if let Ok(canonical) = std::fs::canonicalize(&path) {
+                if !visited_dirs.insert(canonical) {
+                    continue;
+                }
+            } else if is_symlink {
+                continue;
+            }
             subdirs.push(path);
-        } else if file_type.is_file() {
+        } else if is_file {
             let ext = path
                 .extension()
                 .and_then(|e| e.to_str())
                 .unwrap_or_default();
             if is_video_extension(ext) {
-                if let Ok(meta) = entry.metadata() {
+                let meta = resolved_meta.or_else(|| entry.metadata().ok());
+                if let Some(meta) = meta {
                     let mtime = meta
                         .modified()
                         .ok()
@@ -315,7 +352,7 @@ fn walk_dir(root: &Path, dir: &Path, out: &mut Vec<DiscoveredFile>) -> Result<()
     }
 
     for subdir in subdirs {
-        walk_dir(root, &subdir, out)?;
+        walk_dir(root, &subdir, visited_dirs, out)?;
     }
     Ok(())
 }

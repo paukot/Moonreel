@@ -25,7 +25,7 @@ import {
   matchFixture,
   showInfoFixture,
 } from './catalog';
-import { anicliFixture, libraryEntry } from './library';
+import { libraryEntry } from './library';
 import type { PlayerScene } from './player';
 import { backendsFixture } from './player';
 import { licencesFixture, settingsFixture } from './settings';
@@ -219,19 +219,6 @@ const worst: Answers = {
       { episode: '1088', position: 8600, duration: 8620, watched: true, resume_at: null },
     ],
   }),
-  history_import_anicli: () => ({
-    ...anicliFixture,
-    file: `/home/user/${'a-folder-with-a-very-long-name/'.repeat(6)}ani-hsts`,
-    shows: 100_000,
-    added: 90_000,
-    updated: 9_000,
-    unchanged: 1_000,
-    episodes: 1_234_567,
-    skipped: Array.from({ length: 5000 }, (_, at) => ({
-      title: TITLES[at % TITLES.length] || 'x'.repeat(4096),
-      reason: (['legacy_id', 'episode', 'malformed'] as const)[at % 3],
-    })),
-  }),
   library_export: () => ({
     file: `/home/user/${'a-folder-with-a-very-long-name/'.repeat(6)}library.json`,
     shows: 123_456,
@@ -401,34 +388,8 @@ export const scenarios = {
   'no-pictures': { pictures: false },
   /** An installation that has not been through the first run. */
   'setup-new': { setup: { record: { completed: false, notice_accepted: false, anicli_import_offered: false } } },
-  'history-missing': {
-    answers: {
-      history_import_anicli: () => ({
-        ...anicliFixture,
-        found: false,
-        shows: 0,
-        added: 0,
-        updated: 0,
-        unchanged: 0,
-        episodes: 0,
-        skipped: [],
-      }),
-    },
-  },
-  'history-known': {
-    answers: {
-      history_import_anicli: () => ({ ...anicliFixture, added: 0, updated: 0, unchanged: 14, episodes: 0 }),
-    },
-  },
-  'history-unreadable': {
-    answers: {
-      history_import_anicli: fails(error('library.anicli_unreadable', { path: anicliFixture.file }, true)),
-    },
-  },
   'transfer-fails': {
     answers: {
-      history_import_anicli: ({ preview }) =>
-        preview ? anicliFixture : Promise.reject(error('storage.io', undefined, true)),
       library_export: fails(error('library.export_failed', { path: '/media/user/stick/library.json' })),
       library_import: fails(error('library.import_newer')),
     },

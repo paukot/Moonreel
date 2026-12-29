@@ -79,12 +79,28 @@ pub async fn open_library(window: &WebviewWindow) -> Result<Option<PathBuf>, Com
 
 /// Picks an external subtitle file (`.ass`, `.ssa`, `.srt`, `.vtt`, `.sub`, `.idx`).
 pub async fn open_subtitle(window: &WebviewWindow) -> Result<Option<PathBuf>, CommandError> {
+    let subs_label = host_string(window, "host.dialog.subtitles_file");
+    let all_label = host_string(window, "host.dialog.all_files");
     let dialog = window
         .dialog()
         .file()
         .set_parent(window)
-        .add_filter("Subtitles", &["ass", "ssa", "srt", "vtt", "sub", "idx"])
-        .add_filter("All files", &["*"]);
+        .add_filter(
+            if subs_label.is_empty() {
+                "Subtitles".into()
+            } else {
+                subs_label
+            },
+            &["ass", "ssa", "srt", "vtt", "sub", "idx"],
+        )
+        .add_filter(
+            if all_label.is_empty() {
+                "All files".into()
+            } else {
+                all_label
+            },
+            &["*"],
+        );
     let (chosen, choice) = oneshot::channel();
     dialog.pick_file(move |path| {
         let _ = chosen.send(path);

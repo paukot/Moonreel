@@ -61,7 +61,7 @@ export function HomeScreen() {
       season: null,
       format: null,
       status: null,
-      sort: 'POPULARITY_DESC',
+      sort: 'popularity',
       page: 1,
     }),
     enabled: hasListings,
@@ -74,7 +74,7 @@ export function HomeScreen() {
       season: null,
       format: null,
       status: 'NOT_YET_RELEASED',
-      sort: 'POPULARITY_DESC',
+      sort: 'popularity',
       page: 1,
     }),
     enabled: hasListings,
@@ -93,7 +93,14 @@ export function HomeScreen() {
   const [spotlightIndex, setSpotlightIndex] = useState(0);
   const safeSpotlightIndex = spotlightPool.length > 0 ? spotlightIndex % spotlightPool.length : 0;
   const fresh = spotlightPool[safeSpotlightIndex];
-  const empty = local.data && !asking && !continuing.length && !planned.length && !season.length && !trending.length;
+  const empty =
+    local.data &&
+    !asking &&
+    !continuing.length &&
+    !planned.length &&
+    !localLibrary.data?.length &&
+    !season.length &&
+    !trending.length;
 
   const day = useHomeStore((state) => state.day);
 

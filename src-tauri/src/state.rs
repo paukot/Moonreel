@@ -25,6 +25,7 @@ use tokio::time::timeout;
 use crate::background::Background;
 use crate::catalog::Listings;
 use crate::identity::{Changes, Identity};
+use crate::local_runtime::{LocalRuntime, ScanGuard};
 use crate::logging::Logging;
 use crate::overrides::Overrides;
 use crate::player;
@@ -59,16 +60,12 @@ pub struct AppState {
     /// None without a database, and before `start_history`.
     history: Option<Arc<AnicliHistory>>,
     background: Mutex<Background>,
-    /// Whether the page listens to events. One sent before is lost.
-    page_listens: watch::Sender<bool>,
     /// Whether the notice of the first run has been accepted.
     accepted: watch::Sender<bool>,
     replacing: AtomicBool,
     end: End,
     video_surface: Arc<crate::video_surface::GtkVideoSurface>,
-    thumb_limit: Arc<tokio::sync::Semaphore>,
-    scan_in_progress: AtomicBool,
-    roots_generation: watch::Sender<u64>,
+    local: LocalRuntime,
 }
 
 /// What needs the database.
@@ -132,14 +129,11 @@ impl AppState {
             updater: None,
             history: None,
             background: Mutex::default(),
-            page_listens: watch::Sender::new(false),
             accepted: watch::Sender::new(accepted),
             replacing: AtomicBool::new(false),
             end: End::default(),
             video_surface: Arc::new(crate::video_surface::GtkVideoSurface::new()),
-            thumb_limit: Arc::new(tokio::sync::Semaphore::new(3)),
-            scan_in_progress: AtomicBool::new(false),
-            roots_generation: watch::Sender::new(0),
+            local: LocalRuntime::new(),
         };
         state.apply_settings().await;
         state
@@ -147,30 +141,23 @@ impl AppState {
 
     /// Bounds concurrent local episode thumbnail extractions.
     pub fn thumb_limit(&self) -> Arc<tokio::sync::Semaphore> {
-        self.thumb_limit.clone()
+        self.local.thumb_limit()
     }
 
-    /// Attempts to claim the single active library scan slot.
-    pub fn try_begin_scan(&self) -> bool {
-        self.scan_in_progress
-            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-            .is_ok()
-    }
-
-    /// Releases the active library scan slot.
-    pub fn end_scan(&self) {
-        self.scan_in_progress.store(false, Ordering::SeqCst);
+    /// Attempts to claim the single active library scan slot, returning an RAII guard that
+    /// releases it automatically on drop (including panic or future cancellation).
+    pub fn try_begin_scan(&self) -> Option<ScanGuard<'_>> {
+        self.local.try_begin_scan()
     }
 
     /// Signals the background folder watcher to reload enabled roots.
     pub fn notify_roots_changed(&self) {
-        let next = self.roots_generation.borrow().wrapping_add(1);
-        let _ = self.roots_generation.send(next);
+        self.local.notify_roots_changed();
     }
 
     /// Subscribes to library root configuration changes.
     pub fn roots_changes(&self) -> watch::Receiver<u64> {
-        self.roots_generation.subscribe()
+        self.local.roots_changes()
     }
 
     /// The catalog needs the database and the settings.
@@ -308,13 +295,14 @@ impl AppState {
         }
     }
 
+    /// Whether the first-run notice has already been accepted.
+    pub fn is_notice_accepted(&self) -> bool {
+        *self.accepted.borrow()
+    }
+
     /// The acceptance has been stored.
     pub fn set_notice_accepted(&self) {
         self.accepted.send_replace(true);
-    }
-
-    pub fn set_page_listens(&self, listens: bool) {
-        self.page_listens.send_replace(listens);
     }
 
     fn running(&self) -> Result<&Services, CommandError> {
@@ -450,6 +438,8 @@ impl AppState {
     pub async fn apply_settings(&self) {
         let settings = self.settings();
         self.logging.set_level(settings.log_level);
+        self.video_surface
+            .set_light_theme(settings.theme == moonreel_storage::settings::Theme::Light);
         if let Some(listings) = &self.listings {
             listings.set_proxy(&self.version, &settings.proxy);
         }
@@ -529,6 +519,10 @@ impl End {
 
     pub fn starts_again(&self) -> bool {
         *self.lock() == Ending::ToStartAgain
+    }
+
+    pub fn is_ending(&self) -> bool {
+        *self.lock() != Ending::No
     }
 
     fn go_from_no_to(&self, ending: Ending) -> bool {

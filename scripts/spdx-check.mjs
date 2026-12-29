@@ -30,7 +30,9 @@ export const unmarked = (files, read) =>
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0');
+  const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
+    .split('\0')
+    .filter((file) => file && fs.existsSync(path.join(root, file)));
   const missing = unmarked(files, (file) => fs.readFileSync(path.join(root, file), 'utf8'));
   for (const file of missing) console.error(`problem: ${file} has no licence line`);
   if (missing.length > 0) process.exit(1);

@@ -17,7 +17,7 @@ export const SETTINGS = { path: '/settings', label: 'settings', Icon: Settings }
 export type Page = (typeof PAGES)[number] | typeof SETTINGS;
 
 /** The pages whose address goes on with a page of theirs. */
-const WITH_PAGES = new Set<string>(['/downloads', '/settings']);
+const WITH_PAGES = new Set<string>(['/settings']);
 
 /** Whether the address is that of a page, or of something that belongs to it. */
 export const isCurrent = ({ path }: Page, pathname: string) =>

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The cards of Home: what each says beside or below its poster, and what opening it does.
 import { HardDrive } from 'lucide-react';
-import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { AnilistId } from '../../api/bindings/AnilistId';
@@ -22,12 +21,11 @@ const poster = (id: AnilistId, info: ShowInfo | null) => (info?.poster ? coverUr
 
 export function ContinueItem({ card }: { card: ContinueCard }) {
   const navigate = useNavigate();
-  const box = useRef<HTMLDivElement>(null);
   const { id, info, title, episode, left, facts, start } = useContinuingShow(card);
 
   return (
     <ContextMenu className="h-full" menu={<CardMenu show={id} episode={episode} onPlay={start} continuing />}>
-      <div ref={box} className="h-full">
+      <div className="h-full">
         <WideCard
           title={title}
           lang={titleLang(title)}
