@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The five lists (docs/02, Watchlist).
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, HardDrive } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LibraryStatus } from '../../api/bindings/LibraryStatus';
@@ -27,6 +27,7 @@ import { VirtualRows } from '../../components/VirtualRows';
 import { Waiting } from '../../components/Waiting';
 import { arrange, SORTS, type Named, type Sort } from '../../features/library/arrange';
 import { useLibraryStore } from '../../features/library/store';
+import { useLocalAvailabilityMap } from '../../features/local/queries';
 import { LIST_STATUSES } from '../../features/show/facts';
 import { useNaming } from '../../features/show/named';
 import { catalogQuery } from '../../features/show/show';
@@ -94,7 +95,9 @@ function EntryDialog({
 }
 
 export function WatchlistScreen() {
-  const { t, i18n } = useTranslation(['library', 'nav', 'common']);
+  const { t, i18n } = useTranslation(['library', 'nav', 'common', 'local']);
+  const localMap = useLocalAvailabilityMap();
+  const [onDiskOnly, setOnDiskOnly] = useState(false);
   const { tab, sort, view, filter } = useLibraryStore();
   const list = useQuery({
     queryKey: ['library_list', tab],
@@ -109,7 +112,9 @@ export function WatchlistScreen() {
   const entries =
     all &&
     arrange(
-      all.map((item) => ({ ...item, title: naming(item.show.info, item.show.title) })),
+      all
+        .filter((item) => !onDiskOnly || localMap.get(item.show.anilist_id)?.availability.has_files === true)
+        .map((item) => ({ ...item, title: naming(item.show.info, item.show.title) })),
       sort,
       filter,
       i18n.language,
@@ -315,6 +320,16 @@ export function WatchlistScreen() {
               value={view}
               onChange={(next) => useLibraryStore.setState({ view: next })}
             />
+            {localMap.size > 0 && (
+              <Button
+                variant={onDiskOnly ? 'secondary' : 'ghost'}
+                icon={<HardDrive />}
+                aria-pressed={onDiskOnly}
+                onClick={() => setOnDiskOnly((v) => !v)}
+              >
+                {t('local:discover.in_library_only')}
+              </Button>
+            )}
             <Input
               ref={filterField}
               className="ms-auto max-w-64 min-w-40 flex-1"

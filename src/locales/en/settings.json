@@ -150,7 +150,25 @@
     },
     "subtitle_outline": {
       "label": "Subtitle outline",
-      "help": "Border thickness in the in-window player."
+      "help": "Border thickness in the in-window and external mpv player."
+    },
+    "audio_language": {
+      "label": "Preferred audio language",
+      "help": "Automatically selects a matching audio track when available.",
+      "japanese": "Japanese (Original)",
+      "english": "English",
+      "default": "File default"
+    },
+    "subtitle_language": {
+      "label": "Preferred subtitle language",
+      "help": "Automatically selects a matching subtitle track when available.",
+      "english": "English",
+      "polish": "Polish",
+      "spanish": "Spanish",
+      "french": "French",
+      "german": "German",
+      "japanese": "Japanese",
+      "default": "File default"
     },
     "volume": {
       "label": "Volume"
@@ -247,6 +265,10 @@
       "label": "Scan folders on startup",
       "help": "Automatically checks configured library folders for new or moved files when Moonreel opens."
     },
+    "watch_folders": {
+      "label": "Watch library folders automatically",
+      "help": "Detects newly added or removed anime files in the background without touching your files."
+    },
     "auto_add": {
       "label": "Add shows to Watching",
       "help": "When you first finish an episode."
@@ -318,6 +340,9 @@
     "synced_toast": "Synced {{service}}: {{pulled}} pulled, {{pushed}} pushed, {{merged}} merged.",
     "conflicts_title": "Sync conflicts",
     "conflict_show": "AniList #{{id}} ({{service}})",
+    "conflict_local_summary": "Local: {{status}} · Ep {{progress}} · Score {{score}}",
+    "conflict_remote_summary": "Remote: {{status}} · Ep {{progress}} · Score {{score}}",
+    "conflict_remote_deleted": "Remote: removed from tracker",
     "keep_local": "Keep mine",
     "keep_remote": "Keep remote",
     "preferences": {

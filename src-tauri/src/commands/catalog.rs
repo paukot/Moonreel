@@ -271,3 +271,12 @@ pub async fn catalog_rematch(
 ) -> Result<WantedShow, CommandError> {
     guarded(rematch(&state, show, to)).await
 }
+
+/// Per-episode titles, synopses, and air dates cached from Kitsu.
+#[tauri::command]
+pub async fn catalog_episode_metadata(
+    state: State<'_, AppState>,
+    anilist_id: AnilistId,
+) -> Result<Vec<moonreel_storage::EpisodeMetadata>, CommandError> {
+    guarded(async { Ok(state.catalog()?.episode_metadata(anilist_id).await?) }).await
+}

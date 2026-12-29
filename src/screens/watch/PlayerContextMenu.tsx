@@ -7,6 +7,7 @@ import {
   Cpu,
   Eye,
   FastForward,
+  FilePlus2,
   Film,
   FolderOpen,
   Gauge,
@@ -33,6 +34,7 @@ import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
 import type { TrackInfo } from '../../api/bindings/TrackInfo';
+import { commands } from '../../api/commands';
 import {
   MenuCheckboxItem,
   MenuItem,
@@ -281,6 +283,9 @@ export const PlayerContextMenu = memo(function PlayerContextMenu({
             ))}
           </MenuRadioGroup>
         </MenuSubmenu>
+        <MenuItem icon={<FilePlus2 />} onClick={() => void commands.player_pick_subtitle()}>
+          {t('menu.load_subtitle')}
+        </MenuItem>
         <MenuSeparator />
         <MenuSubmenu label={t('menu.subtitle_delay', { ms: subDelayMs })}>
           <MenuItem

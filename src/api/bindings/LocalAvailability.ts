@@ -3,4 +3,4 @@
 /**
  * Summary of what is locally available for a given AniList show.
  */
-export type LocalAvailability = { episode_count: number, movie_count: number, extra_count: number, has_files: boolean, };
+export type LocalAvailability = { episode_count: number, movie_count: number, extra_count: number, has_files: boolean, last_added_at: number, total_bytes: number, missing_count: number, };

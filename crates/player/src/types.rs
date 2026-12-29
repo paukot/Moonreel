@@ -26,6 +26,11 @@ pub struct PlaybackRequest {
     /// without a range.
     #[serde(default)]
     pub queue: Vec<EpisodeNumber>,
+    /// Optional exact `local_files.id` to play (used for alternate episode cuts/variants,
+    /// playable extras, and direct playback of unmatched local files).
+    #[serde(default)]
+    #[ts(optional)]
+    pub file_id: Option<i64>,
 }
 
 /// The range of episodes a session plays.
@@ -148,6 +153,10 @@ pub enum PlayerCommand {
     SetHardwareDecoding(bool),
     /// Embedded back end only: saves a PNG screenshot with subtitles to Pictures/Moonreel.
     Screenshot,
+    /// Embedded back end only: re-reads live media stats (fps, dropped frames, hwdec).
+    RefreshStats,
+    /// Loads an external subtitle file (`.ass`, `.srt`, `.vtt`) into the active player.
+    AddSubtitleFile(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]

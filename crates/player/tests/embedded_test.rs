@@ -114,6 +114,7 @@ async fn load_initializes_real_libmpv_without_error() {
         origin: None,
         audio_url: None,
         subtitle_url: None,
+        extra_subtitles: Vec::new(),
         title: "Test".into(),
         show: "Test".into(),
         episode: "1".into(),

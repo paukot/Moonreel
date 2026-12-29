@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useQuery } from '@tanstack/react-query';
+import { RefreshCw } from 'lucide-react';
 import { useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
@@ -7,6 +8,7 @@ import { cn } from '../components/ui/cn';
 import { Mark } from '../components/ui/Mark';
 import { SearchField } from '../components/ui/SearchField';
 import { Tooltip } from '../components/ui/Tooltip';
+import { useScanStore } from '../features/local/scanStore';
 import { recentSearchesQuery, searchFor, useKeepSearch } from '../features/search/recent';
 import { isCurrent, PAGES, SETTINGS, type Page } from './pages';
 import { SEARCH_FIELD } from './search';
@@ -42,11 +44,34 @@ export function TopNav() {
           </ul>
         </div>
         <div className={cn(BAR, 'min-w-0 gap-1')}>
+          <ScanIndicator />
           <Search form={field} />
           <Item page={SETTINGS} iconOnly />
         </div>
       </nav>
     </header>
+  );
+}
+
+function ScanIndicator() {
+  const { t } = useTranslation('local');
+  const progress = useScanStore((state) => state.progress);
+  if (!progress || progress.phase === 'done') return null;
+
+  const label =
+    progress.phase === 'matching'
+      ? t('scan_progress.matching_short', { total: progress.groups_total })
+      : t('scan_progress.walking_short', { label: progress.root_label });
+
+  return (
+    <Link
+      to="/library"
+      aria-live="polite"
+      className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-accent-subtle px-3 text-caption font-medium text-accent hover:bg-accent/20"
+    >
+      <RefreshCw className="size-3.5 animate-spin" aria-hidden="true" />
+      <span className="max-w-36 truncate">{label}</span>
+    </Link>
   );
 }
 

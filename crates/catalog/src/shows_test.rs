@@ -34,6 +34,7 @@ fn show(status: &str) -> ShowData {
         next_airing_episode: None,
         next_airing_at: None,
         relations: Vec::new(),
+        extra: Default::default(),
     }
 }
 

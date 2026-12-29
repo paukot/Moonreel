@@ -120,6 +120,7 @@ async fn a_request_that_waited_while_its_show_was_removed_stores_nothing() {
         next_airing_episode: None,
         next_airing_at: None,
         relations: Vec::new(),
+        extra: Default::default(),
     };
     database.put_show(&show, 1).await.unwrap();
     let route = ImageRoute {

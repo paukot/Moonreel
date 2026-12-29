@@ -46,6 +46,9 @@ pub const SETUP_PROGRESS_EVENT: &str = "moonreel://setup/progress";
 /// Carries a [`GamepadEvent`], when a gamepad button or stick direction fires.
 pub const GAMEPAD_EVENT: &str = "moonreel://input/gamepad";
 
+/// Carries an [`AuthCallback`], when a `moonreel://auth/...` deep link arrives.
+pub const AUTH_CALLBACK_EVENT: &str = "moonreel://auth/callback";
+
 /// Forwards every change of a watch channel until the channel closes.
 pub(crate) async fn forward<T: Clone + Send + Sync + 'static>(
     mut channel: watch::Receiver<T>,
@@ -137,4 +140,11 @@ pub struct GamepadEvent {
     pub action: GamepadAction,
     pub pressed: bool,
     pub repeat: bool,
+}
+
+/// Payload of [`AUTH_CALLBACK_EVENT`] when a `moonreel://auth/<tracker>...` deep link arrives.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct AuthCallback {
+    pub raw_url: String,
 }

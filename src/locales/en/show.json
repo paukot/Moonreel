@@ -72,12 +72,42 @@
     "english": "English",
     "native": "Native",
     "local_files": "On disk",
+    "studios": "Studios",
+    "producers": "Producers",
+    "source": "Source",
+    "popularity": "Popularity",
+    "favorites": "Favorites",
+    "hashtag": "Hashtag",
+    "tags": "Tags",
+    "show_spoilers": "Show spoiler tags ({{count}})",
+    "hide_spoilers": "Hide spoiler tags",
+    "tag_rank": "{{rank}}%",
+    "sources": {
+      "ORIGINAL": "Original",
+      "MANGA": "Manga",
+      "LIGHT_NOVEL": "Light novel",
+      "VISUAL_NOVEL": "Visual novel",
+      "VIDEO_GAME": "Video game",
+      "NOVEL": "Novel",
+      "WEB_NOVEL": "Web novel",
+      "DOUJINSHI": "Doujinshi",
+      "ANIME": "Anime",
+      "OTHER": "Other"
+    },
     "seasons": {
       "WINTER": "Winter",
       "SPRING": "Spring",
       "SUMMER": "Summer",
       "FALL": "Fall"
     }
+  },
+  "characters": "Characters",
+  "staff": "Staff",
+  "more_like_this": "More like this",
+  "role": {
+    "MAIN": "Main",
+    "SUPPORTING": "Supporting",
+    "BACKGROUND": "Background"
   },
   "relation": {
     "prequel": "Prequel",
@@ -110,6 +140,9 @@
   },
   "select": "Select",
   "select_done": "Done",
+  "unwatched_only": "Unwatched only",
+  "show_all": "Show all ({{count}})",
+  "show_less": "Show less",
   "selected_one": "{{count}} selected",
   "selected_other": "{{count}} selected",
   "mark_watched": "Mark watched",

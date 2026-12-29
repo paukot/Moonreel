@@ -23,8 +23,10 @@ use crate::types::backend_name;
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct LocalFile {
     pub path: String,
-    /// The subtitle file beside it.
+    /// The primary subtitle file beside it.
     pub sidecar: Option<String>,
+    /// Additional sibling sidecar subtitle files beside the video (e.g. `.en.ass`, `.es.srt`).
+    pub extra_sidecars: Vec<String>,
     pub has_subtitles: bool,
     /// As the source wrote it, or empty.
     pub quality: String,
@@ -62,6 +64,10 @@ pub trait SessionStore: Send + Sync {
         episode: &EpisodeNumber,
         mode: Mode,
     ) -> Result<Option<LocalFile>, PlayerError>;
+    /// Exact local library file by database ID (for episode variants, extras, and unmatched files).
+    async fn local_file_by_id(&self, _file_id: i64) -> Result<Option<LocalFile>, PlayerError> {
+        Ok(None)
+    }
     /// What is known without a connection of the episodes around this one, which is downloaded.
     async fn known_episodes(
         &self,
@@ -127,6 +133,13 @@ impl SessionStore for Progress {
         stored(self.database.episode_progress(id, episode).await).flatten()
     }
 
+    async fn local_file_by_id(&self, file_id: i64) -> Result<Option<LocalFile>, PlayerError> {
+        let Some(matched) = stored(self.database.local_file_by_id(file_id).await).flatten() else {
+            return Ok(None);
+        };
+        resolve_local_media(&self.database, matched).await
+    }
+
     async fn local_file(
         &self,
         id: AnilistId,
@@ -140,26 +153,7 @@ impl SessionStore for Progress {
                     || (f.kind == MediaFileKind::Movie && episode.0 == "1")
             })
         {
-            let path = Path::new(&matched.path);
-            if size_of(path).await.is_some() {
-                let sidecar = match &matched.sidecar_path {
-                    Some(sub) if size_of(Path::new(sub)).await.is_some() => Some(sub.clone()),
-                    _ => None,
-                };
-                return Ok(Some(LocalFile {
-                    path: matched.path,
-                    has_subtitles: true,
-                    sidecar,
-                    quality: matched.resolution.unwrap_or_default(),
-                    length: None,
-                    is_back: false,
-                }));
-            }
-            let _ = self
-                .database
-                .mark_local_file_missing(matched.id, true)
-                .await;
-            return Err(PlayerError::FileMissing);
+            return resolve_local_media(&self.database, matched).await;
         }
 
         let known = self.database.downloaded_file(id, episode, mode).await;
@@ -194,6 +188,7 @@ impl SessionStore for Progress {
         Ok(Some(LocalFile {
             path: known.file.path,
             sidecar,
+            extra_sidecars: Vec::new(),
             has_subtitles,
             quality: known.file.quality.unwrap_or_default(),
             length: known.file.incomplete.map(|incomplete| incomplete.found_s),
@@ -292,4 +287,76 @@ impl SessionStore for Progress {
     async fn remember_speed(&self, speed: f64) {
         self.set("playback.speed", json!(speed)).await;
     }
+}
+
+async fn resolve_local_media(
+    database: &Database,
+    matched: moonreel_storage::LocalMediaFile,
+) -> Result<Option<LocalFile>, PlayerError> {
+    let path = Path::new(&matched.path);
+    if size_of(path).await.is_none() {
+        let _ = database.mark_local_file_missing(matched.id, true).await;
+        return Err(PlayerError::FileMissing);
+    }
+    let primary = match &matched.sidecar_path {
+        Some(sub) if size_of(Path::new(sub)).await.is_some() => Some(sub.clone()),
+        _ => None,
+    };
+    let siblings = discover_sibling_sidecars(path, primary.as_deref()).await;
+    let (sidecar, extra_sidecars) = match primary {
+        Some(first) => (Some(first), siblings),
+        None => {
+            let mut iter = siblings.into_iter();
+            (iter.next(), iter.collect())
+        }
+    };
+    Ok(Some(LocalFile {
+        path: matched.path,
+        has_subtitles: true,
+        sidecar,
+        extra_sidecars,
+        quality: matched.resolution.unwrap_or_default(),
+        length: None,
+        is_back: false,
+    }))
+}
+
+/// Discovers every sibling subtitle file (`.ass`, `.ssa`, `.srt`, `.vtt`) whose stem matches
+/// the video's stem or starts with `<stem>.`, excluding `already_included`.
+async fn discover_sibling_sidecars(video: &Path, already_included: Option<&str>) -> Vec<String> {
+    let Some(dir) = video.parent() else {
+        return Vec::new();
+    };
+    let Some(stem) = video.file_stem().and_then(|s| s.to_str()) else {
+        return Vec::new();
+    };
+    let prefix = format!("{stem}.");
+    let mut entries = match tokio::fs::read_dir(dir).await {
+        Ok(rd) => rd,
+        Err(_) => return Vec::new(),
+    };
+    let mut found = Vec::new();
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let path = entry.path();
+        let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+            continue;
+        };
+        if !matches!(
+            ext.to_ascii_lowercase().as_str(),
+            "ass" | "ssa" | "srt" | "vtt"
+        ) {
+            continue;
+        }
+        let Some(sub_stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if sub_stem == stem || sub_stem.starts_with(&prefix) {
+            let path_str = path.to_string_lossy().into_owned();
+            if already_included != Some(path_str.as_str()) {
+                found.push(path_str);
+            }
+        }
+    }
+    found.sort();
+    found
 }

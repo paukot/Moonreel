@@ -2,6 +2,7 @@
 // The host's events, typed (docs/03-architecture.md, Events). Nothing else listens to them.
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { AppUpdate } from './bindings/AppUpdate';
+import type { AuthCallback } from './bindings/AuthCallback';
 import type { ConnectionState } from './bindings/ConnectionState';
 import type { GamepadEvent } from './bindings/GamepadEvent';
 import type { LibraryChanged } from './bindings/LibraryChanged';
@@ -17,6 +18,7 @@ import type { EventName } from './events.generated';
 interface Payloads {
   'moonreel://app/close-requested': null;
   'moonreel://app/connection': ConnectionState;
+  'moonreel://auth/callback': AuthCallback;
   'moonreel://input/gamepad': GamepadEvent;
   'moonreel://library/changed': LibraryChanged;
   'moonreel://library/scan-progress': ScanProgress;

@@ -49,7 +49,7 @@ export function changesOf(changelog, version) {
   if (texts.length > MOST_TEXTS) {
     throw new Error(`the changelog entry has ${texts.length} paragraphs and points, and the app shows ${MOST_TEXTS}`);
   }
-  const long = texts.find((text) => [...text].length > LONGEST_TEXT);
+  const long = texts.find((text) => Array.from(text).length > LONGEST_TEXT);
   if (long) throw new Error(`longer than the ${LONGEST_TEXT} characters the app shows: "${long.slice(0, 60)}…"`);
   return entry;
 }

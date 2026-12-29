@@ -54,8 +54,17 @@ const GO_ON_AFTER: Duration = Duration::from_secs(5);
 pub fn run() -> tauri::Result<()> {
     let builder = tauri::Builder::default()
         // First, so that a second start ends before it opens the database or a log file.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _folder| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _folder| {
             lifecycle::show_window(app);
+            for arg in args {
+                if arg.starts_with("moonreel://auth/") {
+                    use tauri::Emitter;
+                    let _ = app.emit(
+                        events::AUTH_CALLBACK_EVENT,
+                        events::AuthCallback { raw_url: arg },
+                    );
+                }
+            }
         }))
         .plugin(
             tauri_plugin_window_state::Builder::new()
@@ -94,6 +103,7 @@ pub fn run() -> tauri::Result<()> {
             commands::catalog::catalog_search_metadata,
             commands::catalog::catalog_check_connection,
             commands::catalog::catalog_show,
+            commands::catalog::catalog_episode_metadata,
             commands::local_library::catalog_discover,
             commands::local_library::local_availability,
             commands::local_library::local_group_files,
@@ -105,6 +115,8 @@ pub fn run() -> tauri::Result<()> {
             commands::local_library::local_roots_list,
             commands::local_library::local_scan,
             commands::local_library::local_show_files,
+            commands::local_library::local_show_groups,
+            commands::local_library::local_purge_missing,
             commands::local_library::local_unmatched_list,
             commands::history::history_clear,
             commands::history::history_forget_search,
@@ -121,6 +133,7 @@ pub fn run() -> tauri::Result<()> {
             commands::library::library_set_entry,
             commands::player::player_command,
             commands::player::player_list_backends,
+            commands::player::player_pick_subtitle,
             commands::player::player_play,
             commands::player::player_state,
             commands::library::progress_set,
@@ -308,6 +321,7 @@ fn start(app: &mut App) -> tauri::Result<()> {
     gamepad::start(app.handle().clone());
     let handle = app.handle().clone();
     start::go_on(&state, move || events::library_changed(&handle, None));
+    start::start_automation(app.handle().clone());
     Ok(())
 }
 

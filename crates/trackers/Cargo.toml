@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 async-trait.workspace = true
+keyring.workspace = true
 moonreel-common = { path = "../common" }
 moonreel-storage = { path = "../storage" }
 serde.workspace = true

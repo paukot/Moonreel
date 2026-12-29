@@ -37,6 +37,8 @@ pub struct EmbeddedSettings {
     pub hardware_decoding: HardwareDecoding,
     pub subtitle_color: String,
     pub subtitle_outline: f64,
+    pub audio_language: String,
+    pub subtitle_language: String,
 }
 
 impl Default for EmbeddedSettings {
@@ -47,6 +49,8 @@ impl Default for EmbeddedSettings {
             hardware_decoding: HardwareDecoding::Auto,
             subtitle_color: "#FFFFFF".to_string(),
             subtitle_outline: 2.0,
+            audio_language: "jpn,ja,jp".to_string(),
+            subtitle_language: "eng,en".to_string(),
         }
     }
 }
@@ -246,6 +250,12 @@ impl EmbeddedMpv {
                 init.set_property("sub-auto", "no")?;
                 init.set_property("sub-color", settings.subtitle_color.as_str())?;
                 init.set_property("sub-border-size", settings.subtitle_outline)?;
+                if !settings.audio_language.trim().is_empty() {
+                    init.set_property("alang", settings.audio_language.as_str())?;
+                }
+                if !settings.subtitle_language.trim().is_empty() {
+                    init.set_property("slang", settings.subtitle_language.as_str())?;
+                }
                 init.set_property("audio-client-name", "Moonreel")?;
                 Ok(())
             })
@@ -431,11 +441,12 @@ fn next_screenshot_path() -> std::path::PathBuf {
         })
         .unwrap_or_else(std::env::temp_dir)
         .join("Moonreel");
-    let ts = std::time::SystemTime::now()
+    let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    base.join(format!("moonreel-{ts}.png"))
+        .unwrap_or_default();
+    let secs = now.as_secs();
+    let millis = now.subsec_millis();
+    base.join(format!("moonreel-{secs}-{millis:03}.png"))
 }
 
 fn drain_events(
@@ -622,6 +633,12 @@ impl PlayerPort for EmbeddedMpv {
             let _ = mpv.set_property("sub-scale", media.subtitle_scale);
             let _ = mpv.set_property("sub-color", settings.subtitle_color.as_str());
             let _ = mpv.set_property("sub-border-size", settings.subtitle_outline);
+            if !settings.audio_language.trim().is_empty() {
+                let _ = mpv.set_property("alang", settings.audio_language.as_str());
+            }
+            if !settings.subtitle_language.trim().is_empty() {
+                let _ = mpv.set_property("slang", settings.subtitle_language.as_str());
+            }
             let start_str = if media.start > 0.0 {
                 format!("{:.3}", media.start)
             } else {
@@ -632,6 +649,9 @@ impl PlayerPort for EmbeddedMpv {
                 .map_err(|err| PortError(format!("libmpv loadfile failed: {err}")))?;
             if let Some(sub) = media.subtitle_url.as_deref() {
                 let _ = mpv.command("sub-add", &[sub, "select"]);
+            }
+            for extra_sub in &media.extra_subtitles {
+                let _ = mpv.command("sub-add", &[extra_sub.as_str(), "auto"]);
             }
         }
         Ok(rx)
@@ -735,6 +755,16 @@ impl PlayerPort for EmbeddedMpv {
                 emit(&running.sender, PortEvent::ScreenshotSaved(name));
                 Ok(())
             }
+            PortCommand::RefreshStats => {
+                emit(&running.sender, PortEvent::StatsUpdated(read_stats(mpv)));
+                Ok(())
+            }
+            PortCommand::AddSubtitleFile(path) => {
+                mpv.command("sub-add", &[path.as_str(), "select"])
+                    .map_err(map_err)?;
+                emit(&running.sender, PortEvent::TracksChanged(read_tracks(mpv)));
+                Ok(())
+            }
             PortCommand::Unload => mpv.command("stop", &[]).map_err(map_err),
             // Overlay UI in React draws skip offers, countdowns, and seek-bar segment markers.
             PortCommand::Countdown(_) | PortCommand::SkipOffer(_) | PortCommand::Chapters(_) => {
@@ -747,6 +777,7 @@ impl PlayerPort for EmbeddedMpv {
     async fn stop(&self) {
         self.surface.set_visible(false);
         self.surface.set_mini_player(false);
+        self.surface.set_rect(None);
         let guard = self
             .state
             .lock()

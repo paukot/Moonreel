@@ -56,6 +56,7 @@ fn show(id: AnilistId) -> ShowData {
             title_english: None,
             format: Some("MOVIE".into()),
         }],
+        extra: Default::default(),
     }
 }
 

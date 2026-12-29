@@ -9,6 +9,7 @@ mod error;
 mod home;
 mod identity;
 mod images;
+mod kitsu;
 mod lists;
 mod matcher;
 mod normalize;
@@ -21,8 +22,9 @@ use std::sync::Arc;
 
 use moonreel_common::http::{Connection, HttpClient};
 use moonreel_common::ids::{AnilistId, LocalId};
-use moonreel_storage::Database;
+use moonreel_common::time::unix_now;
 use moonreel_storage::settings::SettingsStore;
+use moonreel_storage::{Database, EpisodeMetadata};
 use tokio::sync::{Mutex, Notify, watch};
 
 use crate::anilist::{AnilistClient, Limiter};
@@ -138,10 +140,8 @@ impl Catalog {
             .anilist
             .discover(filter, anilist::Priority::Visible)
             .await?;
-        let now = moonreel_common::time::unix_now();
-        for show in &result.shows {
-            let _ = self.database.put_show(show, now).await;
-        }
+        let now = unix_now();
+        let _ = self.database.put_listed_shows(&result.shows, now).await;
         Ok(result)
     }
 
@@ -154,11 +154,9 @@ impl Catalog {
             .anilist
             .by_titles(titles, anilist::Priority::Background)
             .await?;
-        let now = moonreel_common::time::unix_now();
+        let now = unix_now();
         for batch in &batches {
-            for show in batch {
-                let _ = self.database.put_show(show, now).await;
-            }
+            let _ = self.database.put_listed_shows(batch, now).await;
         }
         Ok(batches)
     }
@@ -184,5 +182,32 @@ impl Catalog {
                 .await;
         }
         Ok(fetched)
+    }
+
+    /// Cached per-episode titles, synopses, and air dates from Kitsu (7-day TTL).
+    /// Non-fatal on network error: returns cached rows or an empty list.
+    pub async fn episode_metadata(
+        &self,
+        id: AnilistId,
+    ) -> Result<Vec<EpisodeMetadata>, CatalogError> {
+        const TTL_SECS: i64 = 7 * 24 * 3600;
+        let (cached, fetched_at) = self.database.episode_metadata(id).await?;
+        let now = unix_now();
+        if let Some(ts) = fetched_at
+            && now - ts < TTL_SECS
+            && now >= ts
+        {
+            return Ok(cached);
+        }
+        if let Some(fresh) = kitsu::fetch_episodes(&self.connection, id).await {
+            let _ = self.database.put_episode_metadata(id, &fresh, now).await;
+            return Ok(fresh);
+        }
+        Ok(cached)
+    }
+
+    /// Fetches and caches an AniList CDN asset (character/staff portrait or recommendation cover).
+    pub async fn anilist_asset(&self, url: &str) -> Result<Image, CatalogError> {
+        self.images.anilist_asset(url).await
     }
 }

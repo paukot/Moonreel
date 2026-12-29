@@ -138,6 +138,47 @@ impl ImageCache {
         Ok(self.folder.join(row.file))
     }
 
+    /// Fetches and caches an `https://s4.anilist.co/` portrait or recommendation cover on disk.
+    pub(crate) async fn anilist_asset(&self, url: &str) -> Result<Image, CatalogError> {
+        if !url.starts_with("https://s4.anilist.co/") {
+            return Err(CatalogError::NotFound);
+        }
+        let digest = hex::encode(Sha256::digest(url.as_bytes()));
+        let dir = self.folder.join("assets");
+        let path = dir.join(&digest);
+        if let Ok(bytes) = tokio::fs::read(&path).await
+            && let Some(mime) = sniff(&bytes)
+        {
+            return Ok(Image { bytes, mime });
+        }
+        let client = self
+            .connection
+            .client()
+            .ok_or_else(|| CatalogError::Network("no connection".into()))?;
+        let response = client
+            .get(url)
+            .map_err(|e: HttpError| CatalogError::Network(e.to_string()))?
+            .timeout(DOWNLOAD_TIMEOUT)
+            .send()
+            .await
+            .map_err(|e| CatalogError::Network(e.to_string()))?;
+        if !response.status().is_success() {
+            return Err(CatalogError::NotFound);
+        }
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|e| CatalogError::Network(e.to_string()))?;
+        if bytes.len() as u64 > LARGEST_IMAGE {
+            return Err(CatalogError::NotFound);
+        }
+        let bytes = bytes.to_vec();
+        let mime = sniff(&bytes).ok_or(CatalogError::NotFound)?;
+        let _ = tokio::fs::create_dir_all(&dir).await;
+        let _ = tokio::fs::write(&path, &bytes).await;
+        Ok(Image { bytes, mime })
+    }
+
     /// Removes the pictures of a show, with their rows. One that is being downloaded goes when
     /// the download ends, which the caller does not wait for.
     pub(crate) async fn forget(self: &Arc<Self>, id: AnilistId) -> Result<(), CatalogError> {

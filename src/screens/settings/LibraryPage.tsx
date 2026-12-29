@@ -136,6 +136,11 @@ export function LibraryPage() {
           label={t('library.auto_scan.label')}
           help={t('library.auto_scan.help')}
         />
+        <SwitchRow
+          setting="library.watch_folders"
+          label={t('library.watch_folders.label')}
+          help={t('library.watch_folders.help')}
+        />
         <SwitchRow setting="library.auto_add" label={t('library.auto_add.label')} help={t('library.auto_add.help')} />
         <SwitchRow
           setting="library.auto_complete"

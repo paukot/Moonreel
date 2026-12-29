@@ -51,7 +51,7 @@ import { PlayWith } from '../../features/player/PlayWith';
 import { usePlayerStore } from '../../features/player/store';
 import { nextAiring, pageFacts, showTitle, startsOn, titleLang } from '../../features/show/facts';
 import { nextUp } from '../../features/show/nextUp';
-import { catalogQuery, showKey } from '../../features/show/show';
+import { catalogQuery, episodeMetadataQuery, showKey } from '../../features/show/show';
 import { useShowStore } from '../../features/show/store';
 import { localShowFilesQuery } from '../../features/local/queries';
 import { useShowActions } from '../../features/show/useShowActions';
@@ -60,6 +60,7 @@ import { EpisodesSection } from './EpisodesSection';
 import { Header } from './Header';
 import { RangeDialog } from './RangeDialog';
 import { Related } from './Related';
+import { ShowCharacters, ShowRecommendations, ShowStaff } from './ShowRichSections';
 import { Synopsis } from './Synopsis';
 
 export function ShowScreen() {
@@ -108,6 +109,10 @@ function Show({ show }: { show: WantedShow }) {
   const anilistId = 'anilist' in show ? show.anilist : undefined;
   const localFiles = useQuery({
     ...localShowFilesQuery(anilistId ?? 0),
+    enabled: anilistId !== undefined,
+  });
+  const episodeMeta = useQuery({
+    ...episodeMetadataQuery(anilistId ?? 0),
     enabled: anilistId !== undefined,
   });
   const localEpisodeNumbers = (localFiles.data ?? [])
@@ -204,6 +209,32 @@ function Show({ show }: { show: WantedShow }) {
     }
     return map;
   }, [localFiles.data]);
+  const filesByEpisode = useMemo(() => {
+    const map = new Map<EpisodeNumber, LocalMediaFile[]>();
+    for (const file of localFiles.data ?? []) {
+      if (file.kind === 'extra') continue;
+      const ep = file.episode ?? (file.kind === 'movie' ? '1' : null);
+      if (!ep) continue;
+      const existing = map.get(ep);
+      if (existing) existing.push(file);
+      else map.set(ep, [file]);
+    }
+    return map;
+  }, [localFiles.data]);
+  const episodeDetails = useMemo(() => {
+    const map = new Map<EpisodeNumber, { title?: string | null; synopsis?: string | null }>();
+    for (const et of info?.episode_titles ?? []) {
+      map.set(et.episode, { title: et.title, synopsis: null });
+    }
+    for (const meta of episodeMeta.data ?? []) {
+      const existing = map.get(meta.episode);
+      map.set(meta.episode, {
+        title: meta.title ?? existing?.title ?? null,
+        synopsis: meta.synopsis ?? null,
+      });
+    }
+    return map;
+  }, [episodeMeta.data, info?.episode_titles]);
 
   return (
     <div ref={page} className="flex flex-col gap-6 2xl:gap-8">
@@ -335,6 +366,8 @@ function Show({ show }: { show: WantedShow }) {
             }
             episodes={listed}
             thumbnails={episodeThumbnails}
+            episodeDetails={episodeDetails}
+            filesByEpisode={filesByEpisode}
             instead={instead}
             saved={catalog.data?.episodes ?? []}
             // What is left over from an earlier visit may be out of date.
@@ -363,18 +396,33 @@ function Show({ show }: { show: WantedShow }) {
                           {[extra.resolution, extra.video_codec, extra.audio_tags].filter(Boolean).join(' · ')}
                         </p>
                       </div>
-                      <Button
-                        variant="ghost"
-                        icon={<FolderOpen />}
-                        onClick={() => void commands.local_reveal_file(extra.id)}
-                      >
-                        {t('local:show.reveal_folder')}
-                      </Button>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="primary"
+                          icon={<Play />}
+                          onClick={() => start(extra.episode ?? '1', 'beginning', { file_id: extra.id })}
+                        >
+                          {t('row.play')}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          icon={<FolderOpen />}
+                          onClick={() => void commands.local_reveal_file(extra.id)}
+                        >
+                          {t('local:show.reveal_folder')}
+                        </Button>
+                      </div>
                     </li>
                   );
                 })}
               </ul>
             </section>
+          )}
+
+          {info && info.characters.length > 0 && <ShowCharacters characters={info.characters} />}
+          {info && info.staff.length > 0 && <ShowStaff staff={info.staff} />}
+          {info && info.recommendations.length > 0 && (
+            <ShowRecommendations recommendations={info.recommendations} language={language} />
           )}
         </div>
       </div>
@@ -611,6 +659,19 @@ const SIDEBAR_SEASONS = {
   FALL: 'meta.seasons.FALL',
 } as const;
 
+const SIDEBAR_SOURCES = {
+  ORIGINAL: 'meta.sources.ORIGINAL',
+  MANGA: 'meta.sources.MANGA',
+  LIGHT_NOVEL: 'meta.sources.LIGHT_NOVEL',
+  VISUAL_NOVEL: 'meta.sources.VISUAL_NOVEL',
+  VIDEO_GAME: 'meta.sources.VIDEO_GAME',
+  NOVEL: 'meta.sources.NOVEL',
+  WEB_NOVEL: 'meta.sources.WEB_NOVEL',
+  DOUJINSHI: 'meta.sources.DOUJINSHI',
+  ANIME: 'meta.sources.ANIME',
+  OTHER: 'meta.sources.OTHER',
+} as const;
+
 function formatIsoDate(iso: string | null, lang: string): string | null {
   if (!iso) return null;
   const [year, month, day] = iso.split('-').map(Number);
@@ -637,10 +698,12 @@ function MetadataSidebar({
   localTags: string[];
 }) {
   const { t, i18n } = useTranslation(['show', 'local']);
+  const [showSpoilers, setShowSpoilers] = useState(false);
 
   const formatKey = info?.format ? SIDEBAR_FORMATS[info.format as keyof typeof SIDEBAR_FORMATS] : undefined;
   const statusKey = info?.status ? SIDEBAR_STATUSES[info.status as keyof typeof SIDEBAR_STATUSES] : undefined;
   const seasonKey = info?.season ? SIDEBAR_SEASONS[info.season as keyof typeof SIDEBAR_SEASONS] : undefined;
+  const sourceKey = info?.source ? SIDEBAR_SOURCES[info.source as keyof typeof SIDEBAR_SOURCES] : undefined;
   const seasonLabel =
     seasonKey && info?.season_year
       ? `${t(seasonKey)} ${info.season_year}`
@@ -665,11 +728,29 @@ function MetadataSidebar({
   if (info?.score != null) {
     rows.push({ label: t('meta.average_score'), value: t('meta.score_percent', { score: info.score }) });
   }
+  if (info?.popularity != null) {
+    rows.push({ label: t('meta.popularity'), value: new Intl.NumberFormat(i18n.language).format(info.popularity) });
+  }
+  if (info?.favourites != null) {
+    rows.push({ label: t('meta.favorites'), value: new Intl.NumberFormat(i18n.language).format(info.favourites) });
+  }
+  if (info && info.studios.length > 0) {
+    rows.push({ label: t('meta.studios'), value: info.studios.join(', ') });
+  }
+  if (info && info.producers.length > 0) {
+    rows.push({ label: t('meta.producers'), value: info.producers.join(', ') });
+  }
+  if (sourceKey) rows.push({ label: t('meta.source'), value: t(sourceKey) });
+  if (info?.hashtag) rows.push({ label: t('meta.hashtag'), value: info.hashtag });
   if (info?.title_romaji) rows.push({ label: t('meta.romaji'), value: info.title_romaji });
   if (info?.title_english) rows.push({ label: t('meta.english'), value: info.title_english });
   if (info?.title_native) {
     rows.push({ label: t('meta.native'), value: info.title_native, lang: titleLang(info.title_native) });
   }
+
+  const allTags = info?.tags ?? [];
+  const spoilerCount = allTags.filter((tag) => tag.is_spoiler).length;
+  const visibleTags = showSpoilers ? allTags : allTags.filter((tag) => !tag.is_spoiler);
 
   return (
     <aside aria-label={t('meta.title')} className="flex flex-col gap-3">
@@ -727,6 +808,35 @@ function MetadataSidebar({
             </div>
           )}
         </dl>
+      )}
+
+      {allTags.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-lg bg-surface-2 p-4">
+          <p className="text-caption font-medium text-text-secondary">{t('meta.tags')}</p>
+          <ul className="flex flex-col gap-1.5">
+            {visibleTags.map((tag) => (
+              <li
+                key={tag.name}
+                lang="en"
+                className="flex items-center justify-between gap-2 rounded-md bg-surface-3/60 px-2.5 py-1 text-caption"
+              >
+                <span className={cn('truncate', tag.is_spoiler ? 'text-accent' : 'text-text-secondary')}>
+                  {tag.name}
+                </span>
+                {tag.rank != null && (
+                  <span className="shrink-0 text-text-muted tabular-nums">
+                    {t('meta.tag_rank', { rank: tag.rank })}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+          {spoilerCount > 0 && (
+            <Button variant="ghost" onClick={() => setShowSpoilers((s) => !s)}>
+              {showSpoilers ? t('meta.hide_spoilers') : t('meta.show_spoilers', { count: spoilerCount })}
+            </Button>
+          )}
+        </div>
       )}
     </aside>
   );

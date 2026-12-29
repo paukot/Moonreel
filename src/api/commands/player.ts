@@ -14,4 +14,5 @@ export const playerCommands = {
   /** Null before the first session. */
   player_state: () => invoke<PlayerSnapshot | null>('player_state'),
   player_list_backends: () => invoke<BackendInfo[]>('player_list_backends'),
+  player_pick_subtitle: () => invoke<boolean>('player_pick_subtitle'),
 } satisfies Partial<Record<CommandName, unknown>>;

@@ -19,4 +19,9 @@ backend: Backend | null,
  * The episodes of a range to play one after the other, `episode` among them. Empty
  * without a range.
  */
-queue: Array<EpisodeNumber>, };
+queue: Array<EpisodeNumber>, 
+/**
+ * Optional exact `local_files.id` to play (used for alternate episode cuts/variants,
+ * playable extras, and direct playback of unmatched local files).
+ */
+file_id?: number, };

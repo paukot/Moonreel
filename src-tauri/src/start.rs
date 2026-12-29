@@ -2,10 +2,18 @@
 //! The last of the start-up order (docs/03): what goes on beside the window, which does not wait
 //! for it. Moonreel itself contacts nobody before the notice is accepted.
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use moonreel_common::time::unix_now;
+use moonreel_library::watcher::{DEFAULT_DEBOUNCE, LibraryWatcher};
+use moonreel_storage::{LibraryStatus, TrackerAccountStatus};
+use tauri::{AppHandle, Manager};
+use tauri_plugin_notification::NotificationExt;
 
+use crate::commands::local_library::run_local_scan;
+use crate::commands::trackers::sync_tracker_now;
+use crate::folders::Folders;
 use crate::state::AppState;
 use crate::updater;
 
@@ -45,6 +53,203 @@ pub async fn keep_debug_bounded(state: &AppState) {
             Err(error) => tracing::warn!(%error, "the log level could not be set back"),
         }
     }
+}
+
+/// Starts background local-library and tracker automation:
+/// 1. Startup auto-scan (`library.auto_scan_on_startup`)
+/// 2. Strictly read-only folder watcher (`library.watch_folders`)
+/// 3. Periodic tracker pull (`trackers.pull_interval_min`)
+/// 4. New-episode desktop notifier (`notifications.new_episodes`)
+pub fn start_automation(app: AppHandle) {
+    // 1. Startup auto-scan.
+    let scan_app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = scan_app.state::<AppState>();
+        if !state.settings().library_auto_scan_on_startup {
+            return;
+        }
+        // Offline disk walk runs right away; AniList matching waits for notice acceptance.
+        let offline = run_local_scan(&scan_app, &state, false).await;
+        if let Ok(summary) = offline
+            && summary.files_added_or_updated > 0
+        {
+            notify_new_local_files(&scan_app, &state, summary.files_added_or_updated);
+        }
+        state.notice_accepted().await;
+        if let Ok(summary) = run_local_scan(&scan_app, &state, true).await
+            && summary.files_added_or_updated > 0
+        {
+            notify_new_local_files(&scan_app, &state, summary.files_added_or_updated);
+        }
+    });
+
+    // 2. Strictly read-only folder watcher.
+    let watch_app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        run_folder_watcher(watch_app).await;
+    });
+
+    // 3. Periodic tracker pull.
+    let tracker_app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        run_periodic_tracker_pull(tracker_app).await;
+    });
+
+    // 4. Airing episode desktop notifier.
+    let notify_app = app;
+    tauri::async_runtime::spawn(async move {
+        run_airing_notifier(notify_app).await;
+    });
+}
+
+async fn run_folder_watcher(app: AppHandle) {
+    let state = app.state::<AppState>();
+    let mut roots_rx = state.roots_changes();
+    let initial = enabled_root_paths(&state).await;
+    let Ok((mut watcher, mut trigger_rx)) = LibraryWatcher::start(&initial, DEFAULT_DEBOUNCE)
+    else {
+        tracing::warn!("could not start read-only library folder watcher");
+        return;
+    };
+
+    loop {
+        tokio::select! {
+            changed = roots_rx.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+                let paths = enabled_root_paths(&state).await;
+                watcher.set_roots(&paths);
+            }
+            triggered = trigger_rx.recv() => {
+                if triggered.is_none() {
+                    return;
+                }
+                if !state.settings().library_watch_folders {
+                    continue;
+                }
+                let with_lookup = state
+                    .settings_store()
+                    .is_ok_and(|s| s.internal().notice_accepted_at.is_some());
+                if let Ok(summary) = run_local_scan(&app, &state, with_lookup).await
+                    && summary.files_added_or_updated > 0
+                {
+                    notify_new_local_files(&app, &state, summary.files_added_or_updated);
+                }
+            }
+        }
+    }
+}
+
+async fn enabled_root_paths(state: &AppState) -> Vec<PathBuf> {
+    if !state.settings().library_watch_folders {
+        return Vec::new();
+    }
+    let Ok(db) = state.database() else {
+        return Vec::new();
+    };
+    db.library_roots()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|r| r.enabled)
+        .map(|r| PathBuf::from(r.path))
+        .collect()
+}
+
+async fn run_periodic_tracker_pull(app: AppHandle) {
+    let state = app.state::<AppState>();
+    state.notice_accepted().await;
+    loop {
+        let minutes = u64::from(state.settings().trackers_pull_interval_min.max(15));
+        tokio::time::sleep(Duration::from_secs(minutes * 60)).await;
+        let Ok(db) = state.database() else {
+            continue;
+        };
+        let Ok(accounts) = db.tracker_accounts_list().await else {
+            continue;
+        };
+        let folders = app.state::<Folders>();
+        for account in accounts
+            .into_iter()
+            .filter(|a| a.status == TrackerAccountStatus::Connected)
+        {
+            if let Err(err) = sync_tracker_now(&app, &state, &folders, account.tracker).await {
+                tracing::warn!(tracker = ?account.tracker, ?err, "periodic tracker sync failed");
+            }
+        }
+    }
+}
+
+async fn run_airing_notifier(app: AppHandle) {
+    const CHECK_EVERY: Duration = Duration::from_secs(15 * 60);
+    let state = app.state::<AppState>();
+    state.notice_accepted().await;
+    let mut interval = tokio::time::interval(CHECK_EVERY);
+    loop {
+        interval.tick().await;
+        if !state.settings().notify_new_episodes {
+            continue;
+        }
+        let Ok(db) = state.database() else {
+            continue;
+        };
+        let Ok(watching) = db.library_list(LibraryStatus::Watching).await else {
+            continue;
+        };
+        let now = unix_now();
+        for item in watching.entries {
+            let Ok(Some(stored)) = db.show(item.anilist_id).await else {
+                continue;
+            };
+            let Some(airing_at) = stored.data.next_airing_at else {
+                continue;
+            };
+            let Some(ep) = stored.data.next_airing_episode else {
+                continue;
+            };
+            // Notify once an episode's scheduled airing time has arrived (within the last 24h).
+            if airing_at <= now && now - airing_at <= 86_400 {
+                let ep_key = format!("airing:{ep}");
+                if matches!(
+                    db.was_episode_notified(item.anilist_id, &ep_key).await,
+                    Ok(false)
+                ) {
+                    let title = stored
+                        .data
+                        .title_english
+                        .or(stored.data.title_romaji)
+                        .unwrap_or_else(|| format!("Anime #{}", item.anilist_id.0));
+                    let _ = app
+                        .notification()
+                        .builder()
+                        .title("Moonreel")
+                        .body(format!("{title} — Episode {ep} is now airing"))
+                        .show();
+                    let _ = db
+                        .mark_episode_notified(item.anilist_id, &ep_key, now)
+                        .await;
+                }
+            }
+        }
+    }
+}
+
+fn notify_new_local_files(app: &AppHandle, state: &AppState, added: u32) {
+    if !state.settings().notify_new_episodes || added == 0 {
+        return;
+    }
+    let body = if added == 1 {
+        "1 new anime episode detected in your library".to_string()
+    } else {
+        format!("{added} new anime episodes detected in your library")
+    };
+    let _ = app
+        .notification()
+        .builder()
+        .title("Moonreel")
+        .body(body)
+        .show();
 }
 
 #[cfg(test)]

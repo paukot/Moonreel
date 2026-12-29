@@ -74,6 +74,8 @@ pub struct Media {
     pub hls: bool,
     pub audio_url: Option<String>,
     pub subtitle_url: Option<String>,
+    /// Additional sidecar subtitle files beside a local video.
+    pub extra_subtitles: Vec<String>,
     /// In seconds. Zero is the beginning.
     pub start: f64,
     pub paused: bool,
@@ -98,6 +100,7 @@ impl Media {
             hls: link.hls,
             audio_url: link.audio_url.clone(),
             subtitle_url: link.subtitle_url.clone(),
+            extra_subtitles: Vec::new(),
             start: 0.0,
             paused: false,
             volume: 100,
@@ -122,6 +125,7 @@ impl Media {
         };
         Self {
             is_file: true,
+            extra_subtitles: file.extra_sidecars.clone(),
             ..Self::of(title, &link)
         }
     }
@@ -163,6 +167,8 @@ pub enum PortCommand {
     SetDeinterlace(bool),
     SetHardwareDecoding(bool),
     Screenshot,
+    RefreshStats,
+    AddSubtitleFile(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]

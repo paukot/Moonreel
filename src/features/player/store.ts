@@ -20,6 +20,8 @@ export interface Wish {
   backend?: Backend;
   /** The episodes of a range, the one asked for among them. */
   queue?: EpisodeNumber[];
+  /** Optional exact `local_files.id` for episode variants, extras, or unmatched files. */
+  file_id?: number;
 }
 
 interface PlayerState {

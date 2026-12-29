@@ -161,3 +161,78 @@ impl TokenStore for FileTokenStore {
         self.write_map(&map)
     }
 }
+
+/// OS Secret Service keychain token store with automatic fallback to `FileTokenStore` (`0600`)
+/// when no Secret Service daemon is available (e.g. Steam Deck Gaming Mode or headless Linux).
+/// Migrates fallback tokens back into the keychain automatically once it becomes reachable.
+pub struct KeychainTokenStore {
+    service: String,
+    fallback: FileTokenStore,
+}
+
+impl KeychainTokenStore {
+    pub fn new(service: impl Into<String>, fallback_path: PathBuf) -> Self {
+        Self {
+            service: service.into(),
+            fallback: FileTokenStore::new(fallback_path),
+        }
+    }
+
+    fn entry(&self, tracker: TrackerKind) -> Result<keyring::Entry, keyring::Error> {
+        keyring::Entry::new(&self.service, tracker.as_str())
+    }
+}
+
+impl TokenStore for KeychainTokenStore {
+    fn get(&self, tracker: TrackerKind) -> Result<Option<StoredTokens>, TrackerError> {
+        match self.entry(tracker).and_then(|e| e.get_password()) {
+            Ok(raw) => {
+                let tokens = serde_json::from_str::<StoredTokens>(&raw).map_err(|err| {
+                    TrackerError::SecretStore(format!("parse keychain token: {err}"))
+                })?;
+                return Ok(Some(tokens));
+            }
+            Err(keyring::Error::NoEntry) => {
+                // Migrate any token left in the fallback file into the keychain now that it works.
+                if let Some(migrated) = self.fallback.get(tracker)? {
+                    if let Ok(json) = serde_json::to_string(&migrated)
+                        && self
+                            .entry(tracker)
+                            .and_then(|e| e.set_password(&json))
+                            .is_ok()
+                    {
+                        let _ = self.fallback.delete(tracker);
+                    }
+                    return Ok(Some(migrated));
+                }
+                return Ok(None);
+            }
+            Err(err) => {
+                tracing::info!(tracker = ?tracker, %err, "keychain unavailable, reading 0600 fallback store");
+            }
+        }
+        self.fallback.get(tracker)
+    }
+
+    fn set(&self, tracker: TrackerKind, tokens: &StoredTokens) -> Result<(), TrackerError> {
+        let json = serde_json::to_string(tokens)
+            .map_err(|err| TrackerError::SecretStore(format!("serialize token: {err}")))?;
+        match self.entry(tracker).and_then(|e| e.set_password(&json)) {
+            Ok(()) => {
+                let _ = self.fallback.delete(tracker);
+                Ok(())
+            }
+            Err(err) => {
+                tracing::info!(tracker = ?tracker, %err, "keychain unavailable, writing 0600 fallback store");
+                self.fallback.set(tracker, tokens)
+            }
+        }
+    }
+
+    fn delete(&self, tracker: TrackerKind) -> Result<(), TrackerError> {
+        if let Ok(entry) = self.entry(tracker) {
+            let _ = entry.delete_credential();
+        }
+        self.fallback.delete(tracker)
+    }
+}

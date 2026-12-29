@@ -2,18 +2,10 @@
 // Who sees which: until the first-run setup is finished, the app is that setup, and after it
 // the setup is gone (docs/02, First-run setup).
 import { Navigate, Outlet, useLocation } from 'react-router';
-import type { Bootstrap } from '../api/bindings/Bootstrap';
 import { useBootstrap } from './queries';
-import { storageFailure, StorageScreen } from './StorageScreen';
-
-export const SETUP_PAGE = '/setup';
-
-/**
- * Whether the app is the setup now. Without an answer, or with data that cannot be read, nothing
- * can be recorded, and whoever is sent to the setup could never leave it.
- */
-export const isSetupDue = (data: Bootstrap | undefined) =>
-  Boolean(data && !data.storage_error && !data.setup.completed);
+import { isSetupDue, SETUP_PAGE } from './setupState';
+import { storageFailure } from './storageFailure';
+import { StorageScreen } from './StorageScreen';
 
 export function SetupGate() {
   // The first answer only. One that failed is asked for again by whoever reads it next, and

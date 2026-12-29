@@ -19,6 +19,8 @@ export const localLibraryCommands = {
   local_group_match: (groupId: number, anilistId: AnilistId | null) =>
     invoke<null>('local_group_match', { groupId, anilistId }),
   local_show_files: (anilistId: AnilistId) => invoke<LocalMediaFile[]>('local_show_files', { anilistId }),
+  local_show_groups: (anilistId: AnilistId) => invoke<LocalGroup[]>('local_show_groups', { anilistId }),
+  local_purge_missing: () => invoke<number>('local_purge_missing'),
   local_group_files: (groupId: number) => invoke<LocalMediaFile[]>('local_group_files', { groupId }),
   local_availability: () => invoke<LocalShowSummary[]>('local_availability'),
   local_reveal_file: (fileId: number) => invoke<null>('local_reveal_file', { fileId }),

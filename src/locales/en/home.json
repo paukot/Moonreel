@@ -3,6 +3,8 @@
   "continue": "Continue watching",
   "season": "Airing this season",
   "trending": "Trending now",
+  "popular": "Most popular",
+  "upcoming": "Upcoming",
   "watchlist": "From your watchlist",
   "episode": "Episode {{episode}}",
   "minutes_left_one": "Episode {{episode}}, {{count}} min left",

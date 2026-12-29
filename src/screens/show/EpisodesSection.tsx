@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The episode list of a show page (docs/02, Show page, Episode list).
-import { EllipsisVertical, Eye, EyeOff, ListChecks, Play, RotateCcw } from 'lucide-react';
+import { EllipsisVertical, Eye, EyeOff, FolderOpen, ListChecks, Play, RotateCcw } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref, type SubmitEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CatalogEpisode } from '../../api/bindings/CatalogEpisode';
 import type { EpisodeNumber } from '../../api/bindings/EpisodeNumber';
+import type { LocalMediaFile } from '../../api/bindings/LocalMediaFile';
+import { commands } from '../../api/commands';
 import { uncovered } from '../../components/uncovered';
 import { EpisodeRow } from '../../components/EpisodeRow';
 import { ContextMenu } from '../../components/ui/ContextMenu';
 import { Button } from '../../components/ui/Button';
 import { IconButton } from '../../components/ui/IconButton';
 import { Input } from '../../components/ui/Input';
-import { Menu, MenuItem } from '../../components/ui/Menu';
+import { Menu, MenuItem, MenuSeparator, MenuSubmenu } from '../../components/ui/Menu';
 import { Tabs } from '../../components/ui/Tabs';
 import { VirtualRows } from '../../components/VirtualRows';
 import type { How, Intent } from '../../features/player/play';
@@ -37,6 +39,8 @@ export function EpisodesSection({
   status,
   episodes,
   thumbnails,
+  episodeDetails,
+  filesByEpisode,
   instead,
   saved,
   settled,
@@ -50,6 +54,10 @@ export function EpisodesSection({
   episodes: EpisodeNumber[] | undefined;
   /** Optional map of episode number to 16:9 frame preview URL. */
   thumbnails?: ReadonlyMap<EpisodeNumber, string>;
+  /** Optional map of episode number to AniList/Kitsu title & synopsis. */
+  episodeDetails?: ReadonlyMap<EpisodeNumber, { title?: string | null; synopsis?: string | null }>;
+  /** Optional map of episode number to all local files (for variants & Reveal in Folder). */
+  filesByEpisode?: ReadonlyMap<EpisodeNumber, readonly LocalMediaFile[]>;
   instead: ReactNode;
   saved: readonly CatalogEpisode[];
   settled: boolean;
@@ -57,7 +65,10 @@ export function EpisodesSection({
 }) {
   const { t } = useTranslation('show');
   const [chosen, setChosen] = useState<ReadonlySet<EpisodeNumber> | null>(null);
-  const listed = instead ? undefined : episodes;
+  const [unwatchedOnly, setUnwatchedOnly] = useState(false);
+  const watchedSet = new Set(saved.filter((ep) => ep.watched).map((ep) => ep.episode));
+  const rawListed = instead ? undefined : episodes;
+  const listed = rawListed && unwatchedOnly ? rawListed.filter((ep) => !watchedSet.has(ep)) : rawListed;
   const picked = listed?.filter((episode) => chosen?.has(episode)) ?? [];
   const select = useRef<HTMLButtonElement>(null);
 
@@ -77,11 +88,21 @@ export function EpisodesSection({
           ref={select}
           variant="ghost"
           icon={<ListChecks />}
-          disabled={!listed?.length}
+          disabled={!rawListed?.length}
           onClick={() => setChosen(chosen ? null : new Set())}
         >
           {chosen ? t('select_done') : t('select')}
         </Button>
+        {rawListed && rawListed.length > 0 && watchedSet.size > 0 && (
+          <Button
+            variant={unwatchedOnly ? 'secondary' : 'ghost'}
+            icon={<EyeOff />}
+            aria-pressed={unwatchedOnly}
+            onClick={() => setUnwatchedOnly((v) => !v)}
+          >
+            {t('unwatched_only')}
+          </Button>
+        )}
         {status}
       </div>
 
@@ -105,6 +126,8 @@ export function EpisodesSection({
             show={show}
             episodes={listed}
             thumbnails={thumbnails}
+            episodeDetails={episodeDetails}
+            filesByEpisode={filesByEpisode}
             saved={saved}
             settled={settled}
             chosen={chosen}
@@ -228,6 +251,8 @@ function List({
   show,
   episodes,
   thumbnails,
+  episodeDetails,
+  filesByEpisode,
   saved,
   settled,
   chosen,
@@ -238,12 +263,14 @@ function List({
   show: string;
   episodes: EpisodeNumber[];
   thumbnails?: ReadonlyMap<EpisodeNumber, string>;
+  episodeDetails?: ReadonlyMap<EpisodeNumber, { title?: string | null; synopsis?: string | null }>;
+  filesByEpisode?: ReadonlyMap<EpisodeNumber, readonly LocalMediaFile[]>;
   saved: readonly CatalogEpisode[];
   settled: boolean;
   chosen: ReadonlySet<EpisodeNumber> | null;
   onChoose: (episode: EpisodeNumber) => void;
 }) {
-  const { t } = useTranslation('show');
+  const { t } = useTranslation(['show', 'local']);
   const rows = new Map(saved.map((row) => [row.episode, row]));
   const range = useShowStore((state) => state.ranges[show]);
   const [reveal, setReveal] = useState<{ key: string }>();
@@ -258,6 +285,8 @@ function List({
   const row = (episode: EpisodeNumber) => {
     const kept = rows.get(episode);
     const stopped = kept && !kept.watched && kept.resume_at !== null && kept.duration ? kept : undefined;
+    const epFiles = filesByEpisode?.get(episode) ?? [];
+    const primaryFile = epFiles[0];
     const items = (
       <>
         <MenuItem icon={<Play />} onClick={() => onPlay(episode, 'saved')}>
@@ -266,6 +295,21 @@ function List({
         <MenuItem icon={<RotateCcw />} onClick={() => onPlay(episode, 'beginning')}>
           {t('from_beginning')}
         </MenuItem>
+        {epFiles.length > 1 && (
+          <MenuSubmenu label={t('local:show.variants', { count: epFiles.length })}>
+            {epFiles.map((file) => {
+              const label =
+                [file.variant, file.resolution, file.audio_tags, file.release_group].filter(Boolean).join(' · ') ||
+                file.path.split('/').pop() ||
+                String(file.id);
+              return (
+                <MenuItem key={file.id} icon={<Play />} onClick={() => onPlay(episode, 'saved', { file_id: file.id })}>
+                  {label}
+                </MenuItem>
+              );
+            })}
+          </MenuSubmenu>
+        )}
         <MenuItem icon={kept?.watched ? <EyeOff /> : <Eye />} onClick={() => onMark([episode], !kept?.watched)}>
           {kept?.watched ? t('row.mark_unwatched') : t('row.mark_watched')}
         </MenuItem>
@@ -281,17 +325,39 @@ function List({
           {t('row.mark_up_to')}
         </MenuItem>
         <PlayWith onPick={(backend) => onPlay(episode, 'saved', { backend })} />
+        {primaryFile && (
+          <>
+            <MenuSeparator />
+            <MenuItem icon={<FolderOpen />} onClick={() => void commands.local_reveal_file(primaryFile.id)}>
+              {t('local:show.reveal_folder')}
+            </MenuItem>
+          </>
+        )}
       </>
     );
+    const detail = episodeDetails?.get(episode);
+    const fileTag = primaryFile
+      ? [
+          epFiles.length > 1 ? t('local:show.variants', { count: epFiles.length }) : null,
+          primaryFile.resolution,
+          primaryFile.audio_tags,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : null;
+    const stoppedText = stopped
+      ? t('stopped_at', { position: clockTime(stopped.position), duration: clockTime(stopped.duration!) })
+      : null;
+    const rowFacts = [stoppedText, fileTag].filter(Boolean).join(' · ') || undefined;
     return (
       <EpisodeRow
         number={episode}
+        title={detail?.title ?? undefined}
+        synopsis={detail?.synopsis ?? undefined}
         thumbnail={thumbnails?.get(episode)}
         watched={kept?.watched}
         progress={stopped && stopped.position / stopped.duration!}
-        facts={
-          stopped && t('stopped_at', { position: clockTime(stopped.position), duration: clockTime(stopped.duration!) })
-        }
+        facts={rowFacts}
         selected={chosen ? chosen.has(episode) : undefined}
         onClick={() => (chosen ? onChoose(episode) : onPlay(episode, 'saved'))}
         actions={

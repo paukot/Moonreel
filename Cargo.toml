@@ -21,6 +21,8 @@ gtk = "0.19"
 hex = "0.4"
 insta = "1.49"
 jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+# OS Secret Service keychain for tracker OAuth tokens (pure Rust crypto + zbus, no openssl/libdbus).
+keyring = { version = "3.6", default-features = false, features = ["async-secret-service", "crypto-rust", "async-io"] }
 libc = "0.2"
 # The system's library would be one more package to ask for, and its version is not ours to choose.
 liblzma = { version = "0.4.9", default-features = false, features = ["static"] }
@@ -29,6 +31,8 @@ libmpv2 = { version = "7.0", features = ["render"] }
 # Signs the lists of tests, with keys made in the test. Never in the app.
 minisign = "0.11"
 minisign-verify = "0.3"
+# Strictly read-only filesystem watcher for local anime library roots (docs/04-local-library.md).
+notify = { version = "8.2", default-features = false }
 open = "5.4"
 process-wrap = { version = "11.1", default-features = false, features = ["tokio1", "process-group", "kill-on-drop"] }
 proptest = { version = "1.12", default-features = false, features = ["std"] }

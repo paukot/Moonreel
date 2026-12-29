@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // My Library (docs/02-screens-and-flows.md): local read-only collection + unmatched review.
-import { useQuery } from '@tanstack/react-query';
-import { CircleHelp, FolderPlus, HardDrive, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { CircleHelp, FolderOpen, FolderPlus, HardDrive, Play, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LocalGroup } from '../../api/bindings/LocalGroup';
@@ -20,19 +20,23 @@ import { showToast } from '../../components/ui/toasts';
 import { VirtualRows } from '../../components/VirtualRows';
 import { Waiting } from '../../components/Waiting';
 import { ShowItem } from '../../features/home/cards';
+import { play } from '../../features/player/play';
 import { cardFacts } from '../../features/show/facts';
+import { byteSize } from '../../features/units';
 import {
   localAvailabilityQuery,
   localRootsQuery,
   localUnmatchedQuery,
   useAddLibraryRoot,
   useMatchLocalGroup,
+  usePurgeMissingFiles,
   useRemoveLibraryRoot,
   useScanLocalLibrary,
 } from '../../features/local/queries';
+import { useScanStore } from '../../features/local/scanStore';
 
 type LibraryTab = 'all' | 'tv' | 'movies' | 'ova' | 'unmatched';
-type SortBy = 'title' | 'score' | 'year' | 'episodes';
+type SortBy = 'recent' | 'title' | 'score' | 'year' | 'episodes';
 
 export function LocalLibraryScreen() {
   const { t } = useTranslation(['local', 'nav']);
@@ -45,8 +49,23 @@ export function LocalLibraryScreen() {
   const unmatched = useQuery(localUnmatchedQuery);
 
   const scan = useScanLocalLibrary();
+  const scanProgress = useScanStore((state) => state.progress);
   const addRoot = useAddLibraryRoot();
   const removeRoot = useRemoveLibraryRoot();
+  const purgeMissing = usePurgeMissingFiles();
+
+  const stats = useMemo(() => {
+    const all = availability.data ?? [];
+    let episodes = 0;
+    let totalBytes = 0;
+    let missingCount = 0;
+    for (const entry of all) {
+      episodes += entry.availability.episode_count + entry.availability.movie_count;
+      totalBytes += entry.availability.total_bytes;
+      missingCount += entry.availability.missing_count;
+    }
+    return { shows: all.length, episodes, totalBytes, missingCount };
+  }, [availability.data]);
 
   const handleScan = () => {
     scan.mutate(undefined, {
@@ -116,27 +135,73 @@ export function LocalLibraryScreen() {
         </div>
       </div>
 
+      {scanProgress && scanProgress.phase !== 'done' && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-wrap items-center gap-3 rounded-lg border border-accent/30 bg-accent-subtle px-4 py-2.5 text-caption text-text"
+        >
+          <RefreshCw className="size-4 shrink-0 animate-spin text-accent" aria-hidden="true" />
+          <span className="font-medium">{scanProgress.root_label}</span>
+          <span className="text-text-secondary">
+            {scanProgress.phase === 'matching'
+              ? t('scan_progress.matching', {
+                  files: scanProgress.files_seen,
+                  total: scanProgress.groups_total,
+                })
+              : t('scan_progress.walking')}
+          </span>
+        </div>
+      )}
+
       {hasRoots && (
-        <div className="flex flex-wrap items-center gap-2">
-          {rootList.map((root) => (
-            <div
-              key={root.id}
-              className="flex items-center gap-2 rounded-full border border-border bg-surface-2 px-3 py-1.5 text-caption text-text-secondary"
-            >
-              <HardDrive className="size-3.5 text-accent" aria-hidden="true" />
-              <span className="max-w-xs truncate" title={root.path}>
-                {root.label}
-              </span>
-              <button
-                type="button"
-                aria-label={`${t('roots.remove')} ${root.label}`}
-                onClick={() => removeRoot.mutate(root.id)}
-                className="rounded-full p-0.5 text-text-muted hover:text-danger"
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {rootList.map((root) => (
+              <div
+                key={root.id}
+                className="flex items-center gap-2 rounded-full border border-border bg-surface-2 px-3 py-1.5 text-caption text-text-secondary"
               >
-                <Trash2 className="size-3.5" aria-hidden="true" />
-              </button>
+                <HardDrive className="size-3.5 text-accent" aria-hidden="true" />
+                <span className="max-w-xs truncate" title={root.path}>
+                  {root.label}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`${t('roots.remove')} ${root.label}`}
+                  onClick={() => removeRoot.mutate(root.id)}
+                  className="rounded-full p-0.5 text-text-muted hover:text-danger"
+                >
+                  <Trash2 className="size-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+          {stats.shows > 0 && (
+            <div className="flex flex-wrap items-center gap-3 text-caption text-text-muted">
+              <span>
+                {t('stats_summary', {
+                  shows: stats.shows,
+                  episodes: stats.episodes,
+                  size: byteSize(stats.totalBytes),
+                })}
+              </span>
+              {stats.missingCount > 0 && (
+                <Button
+                  variant="ghost"
+                  loading={purgeMissing.isPending}
+                  onClick={() =>
+                    purgeMissing.mutate(undefined, {
+                      onSuccess: (removed) =>
+                        showToast({ level: 'success', message: t('missing_cleaned', { count: removed }) }),
+                    })
+                  }
+                >
+                  {t('clean_missing', { count: stats.missingCount })}
+                </Button>
+              )}
             </div>
-          ))}
+          )}
         </div>
       )}
 
@@ -186,6 +251,7 @@ export function LocalLibraryScreen() {
                       value={sort}
                       onChange={(next) => setSort(next as SortBy)}
                       options={[
+                        { value: 'recent', label: t('sort.recent') },
                         { value: 'title', label: t('sort.title') },
                         { value: 'score', label: t('sort.score') },
                         { value: 'year', label: t('sort.year') },
@@ -257,30 +323,71 @@ function UnmatchedSection({ groups }: { groups: LocalGroup[] }) {
 
 function UnmatchedRow({ group }: { group: LocalGroup }) {
   const { t } = useTranslation('local');
+  const client = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [searchText, setSearchText] = useState(group.parsed_title);
   const match = useMatchLocalGroup();
+  const files = useQuery({
+    queryKey: ['local_group_files', group.id],
+    queryFn: () => commands.local_group_files(group.id),
+    staleTime: 30_000,
+  });
+  const firstFile = files.data?.[0];
   const candidates = useQuery({
     queryKey: ['unmatched_search', group.id, searchText],
     queryFn: () => commands.catalog_search_metadata(searchText.trim()),
     enabled: editing && searchText.trim().length > 0,
   });
 
+  const handlePlayDirectly = () => {
+    if (!firstFile) return;
+    void play(
+      client,
+      {
+        show: { local: group.id },
+        title: group.parsed_title,
+        episode: firstFile.episode ?? '1',
+        mode: 'sub',
+        file_id: firstFile.id,
+      },
+      'beginning',
+    );
+  };
+
   return (
     <li className="flex flex-col gap-3 rounded-lg border border-border bg-surface-2 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <p className="truncate text-heading text-text">{group.parsed_title}</p>
             <Badge icon={<CircleHelp />}>
               {group.match_status === 'needs_review' ? t('unmatched.needs_review') : t('unmatched.unmatched')}
             </Badge>
+            {files.data && files.data.length > 0 && (
+              <Badge icon={<HardDrive />}>{t('unmatched.files_count', { count: files.data.length })}</Badge>
+            )}
           </div>
           <p className="truncate text-caption text-text-muted">{group.rel_path}</p>
         </div>
-        <Button icon={<Search />} onClick={() => setEditing((open) => !open)}>
-          {editing ? t('unmatched.cancel') : t('unmatched.match_action')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {firstFile && (
+            <>
+              <Button variant="primary" icon={<Play />} onClick={handlePlayDirectly}>
+                {t('unmatched.play_directly')}
+              </Button>
+              <Button
+                variant="ghost"
+                icon={<FolderOpen />}
+                onClick={() => void commands.local_reveal_file(firstFile.id)}
+              >
+                {t('show.reveal_folder')}
+              </Button>
+            </>
+          )}
+          <Button icon={<Search />} onClick={() => setEditing((open) => !open)}>
+            {editing ? t('unmatched.cancel') : t('unmatched.match_action')}
+          </Button>
+        </div>
       </div>
 
       {editing && (
@@ -330,6 +437,7 @@ function UnmatchedRow({ group }: { group: LocalGroup }) {
 }
 
 function compareLocalShows(a: LocalShowSummary, b: LocalShowSummary, sort: SortBy): number {
+  if (sort === 'recent') return b.availability.last_added_at - a.availability.last_added_at;
   if (sort === 'score') return (b.info?.score ?? 0) - (a.info?.score ?? 0);
   if (sort === 'year') return (b.info?.season_year ?? 0) - (a.info?.season_year ?? 0);
   if (sort === 'episodes') return b.availability.episode_count - a.availability.episode_count;

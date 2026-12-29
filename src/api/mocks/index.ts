@@ -98,6 +98,7 @@ export function installMocks(
     catalog_match_results: ({ results }) => matchFixture(results as SourceShow[]),
     catalog_open_result: ({ guess }): WantedShow => ({ anilist: (guess as ResultGuess).anilist_id }),
     catalog_search_metadata: () => metadataFixture,
+    catalog_episode_metadata: () => [],
     ...libraryMock(() => settings),
     ...localLibraryMock(),
     ...playerMock(player),

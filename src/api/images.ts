@@ -13,3 +13,17 @@ export const bannerUrl = (show: AnilistId) => convertFileSrc(`banner/${show}`, '
 
 /** A cached video frame thumbnail extracted read-only from a local episode file. */
 export const episodeThumbUrl = (fileId: number) => convertFileSrc(`episode-thumb/${fileId}`, 'moonreel-img');
+
+const ANILIST_CDN = 'https://s4.anilist.co/';
+
+/** Proxies and caches an AniList CDN asset (character/staff portrait or recommendation cover). */
+export const anilistAssetUrl = (url: string | null | undefined): string | undefined => {
+  if (!url || !url.startsWith(ANILIST_CDN)) return undefined;
+  const suffix = url.slice(ANILIST_CDN.length);
+  if (!suffix || suffix.includes('..') || suffix.includes('\\')) return undefined;
+  try {
+    return convertFileSrc(`anilist-asset/${suffix}`, 'moonreel-img');
+  } catch {
+    return undefined;
+  }
+};

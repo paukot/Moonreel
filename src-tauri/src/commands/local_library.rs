@@ -119,6 +119,7 @@ pub async fn local_root_add(
     };
     let db = state.database()?.clone();
     let root = LibraryService::new(db).add_root(&folder).await?;
+    state.notify_roots_changed();
     library_changed(&app, None);
     Ok(Some(root))
 }
@@ -131,6 +132,7 @@ pub async fn local_root_remove(
 ) -> Result<(), CommandError> {
     let db = state.database()?.clone();
     LibraryService::new(db).remove_root(root_id).await?;
+    state.notify_roots_changed();
     library_changed(&app, None);
     Ok(())
 }
@@ -146,20 +148,36 @@ pub async fn local_root_set_enabled(
     LibraryService::new(db)
         .set_root_enabled(root_id, enabled)
         .await?;
+    state.notify_roots_changed();
     library_changed(&app, None);
     Ok(())
 }
 
-#[tauri::command]
-pub async fn local_scan(
-    app: AppHandle,
-    state: State<'_, AppState>,
+/// Shared scan runner used by both the `local_scan` IPC command and background automation
+/// (startup auto-scan & filesystem watcher). Prevents overlapping scans.
+pub(crate) async fn run_local_scan(
+    app: &AppHandle,
+    state: &AppState,
+    with_lookup: bool,
 ) -> Result<ScanSummary, CommandError> {
-    let db = state.database()?.clone();
+    if !state.try_begin_scan() {
+        return Ok(ScanSummary::default());
+    }
+    let db = match state.database() {
+        Ok(db) => db.clone(),
+        Err(err) => {
+            state.end_scan();
+            return Err(err);
+        }
+    };
     let service = LibraryService::new(db);
-    let lookup = state
-        .shared_catalog()
-        .map(|catalog| CatalogLookup { catalog });
+    let lookup = with_lookup
+        .then(|| {
+            state
+                .shared_catalog()
+                .map(|catalog| CatalogLookup { catalog })
+        })
+        .flatten();
 
     let (tx, mut rx) = mpsc::unbounded_channel::<ScanProgress>();
     let emit_app = app.clone();
@@ -174,10 +192,24 @@ pub async fn local_scan(
         .await;
     drop(tx);
     let _ = forwarder.await;
+    state.end_scan();
 
     let summary = result?;
-    library_changed(&app, None);
+    if summary.files_added_or_updated > 0
+        || summary.files_marked_missing > 0
+        || summary.groups_matched > 0
+    {
+        library_changed(app, None);
+    }
     Ok(summary)
+}
+
+#[tauri::command]
+pub async fn local_scan(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<ScanSummary, CommandError> {
+    run_local_scan(&app, &state, true).await
 }
 
 #[tauri::command]
@@ -215,6 +247,30 @@ pub async fn local_show_files(
     db.local_files_for_show(anilist_id)
         .await
         .map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn local_show_groups(
+    state: State<'_, AppState>,
+    anilist_id: AnilistId,
+) -> Result<Vec<LocalGroup>, CommandError> {
+    let db = state.database()?;
+    db.local_groups_for_show(anilist_id)
+        .await
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn local_purge_missing(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<u64, CommandError> {
+    let db = state.database()?;
+    let removed = db.purge_missing_local_files().await?;
+    if removed > 0 {
+        library_changed(&app, None);
+    }
+    Ok(removed)
 }
 
 #[tauri::command]

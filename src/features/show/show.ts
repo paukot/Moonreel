@@ -22,6 +22,13 @@ export const showPath = (show: WantedShow) =>
 export const catalogQuery = (show: WantedShow) =>
   queryOptions({ queryKey: ['catalog_show', showKey(show)], queryFn: () => commands.catalog_show(show) });
 
+export const episodeMetadataQuery = (anilistId: AnilistId) =>
+  queryOptions({
+    queryKey: ['catalog_episode_metadata', anilistId],
+    queryFn: () => commands.catalog_episode_metadata(anilistId),
+    staleTime: 1000 * 60 * 30,
+  });
+
 /** Where the pack lists the same episodes for both versions, one list serves both. */
 export const episodesKey = (show: WantedShow, mode: Mode, scope: ModeScope | undefined) => [
   'engine_episodes',

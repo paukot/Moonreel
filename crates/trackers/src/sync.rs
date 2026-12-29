@@ -134,6 +134,17 @@ pub fn reconcile_entry(
     remote: Option<&RemoteEntry>,
     link: Option<&TrackerLink>,
 ) -> SyncDecision {
+    reconcile_entry_with_options(tracker, local, remote, link, true)
+}
+
+/// Evaluates the sync table, optionally ignoring score differences when `sync_scores` is false.
+pub fn reconcile_entry_with_options(
+    tracker: TrackerKind,
+    local: Option<&LocalEntrySnapshot>,
+    remote: Option<&RemoteEntry>,
+    link: Option<&TrackerLink>,
+    sync_scores: bool,
+) -> SyncDecision {
     // User explicitly removed the show locally while keeping it on the tracker.
     if let Some(existing_link) = link
         && existing_link.local_removed
@@ -147,18 +158,20 @@ pub fn reconcile_entry(
         (None, Some(_), None) => SyncDecision::ApplyRemote,
         (Some(_), None, Some(_)) => SyncDecision::Conflict(SyncConflictKind::RemoteDeleted),
         (None, Some(_), Some(_)) => SyncDecision::ApplyRemote,
-        (Some(loc), Some(rem), None) => safe_merge_or_conflict(tracker, loc, rem),
+        (Some(loc), Some(rem), None) => safe_merge_or_conflict(tracker, loc, rem, sync_scores),
         (Some(loc), Some(rem), Some(prev)) => {
             let local_changed = loc.updated_at > prev.synced_local_updated_at;
+            let score_changed =
+                sync_scores && !score_matches(tracker, prev.remote_score, rem.score);
             let remote_changed = status_key(rem.status) != prev.remote_status
                 || rem.progress != prev.remote_progress
-                || !score_matches(tracker, prev.remote_score, rem.score);
+                || score_changed;
 
             match (local_changed, remote_changed) {
                 (false, false) => SyncDecision::Noop,
                 (true, false) => SyncDecision::PushLocal,
                 (false, true) => SyncDecision::ApplyRemote,
-                (true, true) => safe_merge_or_conflict(tracker, loc, rem),
+                (true, true) => safe_merge_or_conflict(tracker, loc, rem, sync_scores),
             }
         }
     }
@@ -167,11 +180,12 @@ pub fn reconcile_entry(
 /// Safe merge rule (docs/08):
 /// - `progress = max(local, remote)`
 /// - `status` = side with strictly higher progress; equal progress + different status -> conflict
-/// - `score` = whichever side has one; two different scores -> conflict
+/// - `score` = whichever side has one; two different scores -> conflict (when `sync_scores` is true)
 fn safe_merge_or_conflict(
     tracker: TrackerKind,
     local: &LocalEntrySnapshot,
     remote: &RemoteEntry,
+    sync_scores: bool,
 ) -> SyncDecision {
     let status = if local.progress > remote.progress {
         local.status
@@ -183,20 +197,25 @@ fn safe_merge_or_conflict(
         return SyncDecision::Conflict(SyncConflictKind::Diverged);
     };
 
-    let score = match (local.score, remote.score) {
-        (None, None) => None,
-        (Some(s), None) | (None, Some(s)) => Some(s),
-        (Some(l), Some(r)) if score_matches(tracker, Some(l), Some(r)) => Some(l),
-        (Some(_), Some(_)) => return SyncDecision::Conflict(SyncConflictKind::Diverged),
+    let score = if !sync_scores {
+        local.score
+    } else {
+        match (local.score, remote.score) {
+            (None, None) => None,
+            (Some(s), None) | (None, Some(s)) => Some(s),
+            (Some(l), Some(r)) if score_matches(tracker, Some(l), Some(r)) => Some(l),
+            (Some(_), Some(_)) => return SyncDecision::Conflict(SyncConflictKind::Diverged),
+        }
     };
 
     let progress = local.progress.max(remote.progress);
+    let score_unchanged =
+        !sync_scores || (score == local.score && score_matches(tracker, score, remote.score));
     if progress == local.progress
         && status == local.status
-        && score == local.score
         && progress == remote.progress
         && status == remote.status
-        && score_matches(tracker, score, remote.score)
+        && score_unchanged
     {
         return SyncDecision::Noop;
     }
