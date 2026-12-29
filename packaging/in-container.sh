@@ -31,9 +31,12 @@ cp "$bundle"/appimage/*.AppImage "$bundle"/deb/*.deb "$bundle"/rpm/*.rpm "$out/"
 images=("$out"/*.AppImage)
 (cd "$out" && "${images[0]}" --appimage-extract >/dev/null)
 packaging/third-party-sources.sh "$out/squashfs-root" "$out/THIRD-PARTY-SOURCES.md"
-rm -rf "$out/squashfs-root"
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
+mv "$out/squashfs-root" "$out/Moonreel_${version}_linux-x86_64"
+tar -C "$out" -czf "$out/Moonreel_${version}_linux-x86_64.tar.gz" "Moonreel_${version}_linux-x86_64"
+rm -rf "$out/Moonreel_${version}_linux-x86_64"
 
 packaging/appimage/verify.sh "$out"/*.AppImage "$out/THIRD-PARTY-SOURCES.md"
 packaging/deb/verify.sh "$out"/*.deb
 packaging/rpm/verify.sh "$out"/*.rpm
-(cd "$out" && sha256sum -- *.AppImage *.deb *.rpm >SHA256SUMS)
+(cd "$out" && sha256sum -- *.AppImage *.tar.gz *.deb *.rpm >SHA256SUMS)

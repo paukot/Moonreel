@@ -59,7 +59,12 @@ const sign = (secret, version) =>
   });
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const sum = () => {
-  const names = [IMAGE, 'Moonreel_0.2.0_amd64.deb', 'Moonreel-0.2.0-1.x86_64.rpm'];
+  const names = [
+    IMAGE,
+    'Moonreel_0.2.0_linux-x86_64.tar.gz',
+    'Moonreel_0.2.0_amd64.deb',
+    'Moonreel-0.2.0-1.x86_64.rpm',
+  ];
   const lines = names.map((name) => `${sha256(fs.readFileSync(path.join(out, name)))}  ${name}\n`);
   write(path.join(out, 'SHA256SUMS'), lines.join(''));
 };
@@ -83,6 +88,7 @@ beforeAll(() => {
     write(path.join(root, `packaging/aur/${name}/PKGBUILD`), `pkgname=${name}\npkgver=0.2.0\npkgrel=4\n`);
   }
   write(path.join(out, IMAGE), 'the image');
+  write(path.join(out, 'Moonreel_0.2.0_linux-x86_64.tar.gz'), 'the tarball');
   write(path.join(out, 'Moonreel_0.2.0_amd64.deb'), 'the deb');
   write(path.join(out, 'Moonreel-0.2.0-1.x86_64.rpm'), 'the rpm');
   write(path.join(out, 'THIRD-PARTY-SOURCES.md'), 'sources');

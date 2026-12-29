@@ -5,8 +5,53 @@ anime folders, let it recognize seasons, movies, OVAs and extras read-only, fetc
 from AniList, and watch in the built-in `libmpv` player or with external `mpv`, VLC, Syncplay
 or a custom player.
 
-> **Alpha (`v0.1.0`).** Built for Linux x86-64 (desktop and Steam Deck). Packages (AppImage,
-> `.deb`, `.rpm`, and AUR) are produced from release tags; you can also build from source below.
+> **Alpha (`v0.1.0`).** Built for Linux x86-64 (desktop and Steam Deck). Packages (`AppImage`,
+> portable `.tar.gz`, `.deb`, `.rpm`, and AUR) are attached to GitHub Releases.
+
+## Install & Update
+
+Run this one-line installer on Linux x86-64 (re-run the same command anytime to update):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/paukot/Moonreel/main/install.sh | bash
+```
+
+- **Arch Linux & Arch-based distros:** Automatically downloads the verified release, builds a
+  native `moonreel-bin` package, and installs it via **`pacman`** (so dependencies like
+  `webkit2gtk-4.1`, `gtk3`, and `mpv` are tracked and it uninstalls cleanly with `pacman`).
+- **Other Linux distros & Steam Deck:** Downloads and verifies the **AppImage** (or portable
+  **`.tar.gz`** if FUSE is unavailable), installs to `~/.local/share/moonreel`, links
+  `~/.local/bin/moonreel`, and adds a desktop launcher.
+
+You can also pick a specific format or version:
+
+```sh
+# Portable .tar.gz archive (no FUSE required)
+curl -fsSL https://raw.githubusercontent.com/paukot/Moonreel/main/install.sh | bash -s -- --format tar.gz
+
+# AppImage directly (even on Arch)
+curl -fsSL https://raw.githubusercontent.com/paukot/Moonreel/main/install.sh | bash -s -- --format appimage
+
+# Pin a specific release tag
+curl -fsSL https://raw.githubusercontent.com/paukot/Moonreel/main/install.sh | bash -s -- --version v0.1.0
+```
+
+Manual downloads (`.AppImage`, `.tar.gz`, `.deb`, `.rpm`, and `SHA256SUMS`) are also available on
+the [GitHub Releases](https://github.com/paukot/Moonreel/releases) page.
+
+### Uninstall
+
+- **Arch Linux (`pacman`):**
+  ```sh
+  sudo pacman -R moonreel-bin
+  ```
+- **Any Linux distro (removes either `pacman` or `~/.local` install):**
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/paukot/Moonreel/main/install.sh | bash -s -- --uninstall
+  ```
+
+Uninstalling never deletes your anime folders or your local library database in
+`~/.local/share/dev.moonreel.client/`.
 
 ## What it does
 

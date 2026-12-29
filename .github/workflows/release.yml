@@ -12,6 +12,7 @@ on:
     tags: ['v*']
   release:
     types: [published]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -51,6 +52,7 @@ jobs:
 
   build:
     needs: check
+    if: always() && (github.event_name == 'workflow_dispatch' || needs.check.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -72,7 +74,7 @@ jobs:
 
   sign:
     needs: [check, build]
-    if: needs.check.outputs.signed == 'true'
+    if: github.event_name == 'push' && needs.check.outputs.signed == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # Waits for the maintainer, and only a tag gets its secrets.
@@ -110,7 +112,7 @@ jobs:
 
   draft:
     needs: [build, sign]
-    if: always() && needs.build.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped')
+    if: always() && github.event_name == 'push' && needs.build.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

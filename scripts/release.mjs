@@ -132,7 +132,7 @@ export function verify(root, folder) {
     throw new Error(`the files of the release are\n  ${wanted.join('\n  ')}\nand not\n  ${there.join('\n  ')}`);
   }
   const bytes = (name) => fs.readFileSync(path.join(folder, name));
-  const packages = [files.appimage, files.deb, files.rpm];
+  const packages = [files.appimage, files.tarball, files.deb, files.rpm];
   const sums = packages.map((name) => `${sha256(bytes(name))}  ${name}`).sort();
   if (bytes(files.sums).toString().trim().split('\n').sort().join('\n') !== sums.join('\n')) {
     throw new Error('SHA256SUMS is not of these packages');

@@ -32,6 +32,7 @@ export function isNewer(version, than) {
 /** The files of a release, as Tauri's bundler and packaging/in-container.sh name them. */
 export const releaseFiles = (version) => ({
   appimage: `Moonreel_${version}_amd64.AppImage`,
+  tarball: `Moonreel_${version}_linux-x86_64.tar.gz`,
   deb: `Moonreel_${version}_amd64.deb`,
   rpm: `Moonreel-${version}-1.x86_64.rpm`,
   sums: 'SHA256SUMS',
