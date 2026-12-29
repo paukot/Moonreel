@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# From a tag to a draft release, and from a published release to the beta channel
-# (docs/12-updates.md, Releasing the app). Publishing is done by hand.
+# From a push to `main` or a `v*` tag to a published GitHub Release, and from a published
+# release to the beta channel (docs/12-updates.md, Releasing the app).
 #
-# The updater key is in one step of `sign`, which builds nothing and gives back only the
-# signature. No job takes anything from a cache, and all of them use the commit of the tag as it
-# was at the start.
+# When an updater public key is configured, the signing key is used in one step of `sign`, which
+# builds nothing and gives back only the signature. No job takes anything from a cache, and all
+# of them use the exact commit that triggered the run.
 name: Release
 
 on:
   push:
+    branches: [main]
     tags: ['v*']
   release:
     types: [published]
@@ -24,13 +25,16 @@ concurrency:
 
 jobs:
   check:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
     outputs:
-      signed: ${{ steps.pubkey.outputs.signed }}
+      signed: ${{ steps.meta.outputs.signed }}
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      should_release: ${{ steps.meta.outputs.should_release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,18 +45,48 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - run: node scripts/release.mjs check "$GITHUB_REF_NAME"
-      - id: pubkey
+      - id: meta
         run: |
-          if node -e 'const c = require("./src-tauri/tauri.conf.json"); process.exit(c.plugins?.updater?.pubkey ? 0 : 1)'; then
-            echo "signed=true" >>"$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            node scripts/release.mjs check "$GITHUB_REF_NAME"
+            tag=$GITHUB_REF_NAME
+            version=${tag#v}
           else
-            echo "signed=false" >>"$GITHUB_OUTPUT"
+            node scripts/release.mjs check
+            version=$(node -e 'const fs = require("node:fs"); const [, table] = fs.readFileSync("Cargo.toml", "utf8").split(/^\[workspace\.package\]$/m); const v = /^version = "(.*)"$/m.exec(table?.split(/^\[/m)[0] ?? "")?.[1]; if (!v) process.exit(1); process.stdout.write(v);')
+            tag="v$version"
           fi
+
+          if node -e 'const c = require("./src-tauri/tauri.conf.json"); process.exit(c.plugins?.updater?.pubkey ? 0 : 1)'; then
+            signed=true
+          else
+            signed=false
+          fi
+
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq -- "$tag" <<<"$releases"; then
+            if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+              echo "::error::There is a release or a draft for $tag already. Delete it to make it anew."
+              exit 1
+            fi
+            echo "::notice::Release $tag already exists; skipping build and publish. Bump the version to publish a new release."
+            should_release=false
+          else
+            should_release=true
+          fi
+
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "signed=$signed"
+            echo "should_release=$should_release"
+          } >>"$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   build:
     needs: check
-    if: always() && (github.event_name == 'workflow_dispatch' || needs.check.result == 'success')
+    if: needs.check.result == 'success' && (github.event_name == 'workflow_dispatch' || needs.check.outputs.should_release == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -74,10 +108,10 @@ jobs:
 
   sign:
     needs: [check, build]
-    if: github.event_name == 'push' && needs.check.outputs.signed == 'true'
+    if: needs.check.outputs.should_release == 'true' && needs.check.outputs.signed == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    # Waits for the maintainer, and only a tag gets its secrets.
+    # Waits for the maintainer when an updater signing key is configured.
     environment: release
     permissions:
       contents: read
@@ -97,8 +131,9 @@ jobs:
           path: ${{ runner.temp }}/release
       - name: Sign the AppImage for just this version
         run: |
-          npx --no-install tauri signer sign --app-version "${GITHUB_REF_NAME#v}" "$RUNNER_TEMP"/release/*.AppImage
+          npx --no-install tauri signer sign --app-version "$RELEASE_VERSION" "$RUNNER_TEMP"/release/*.AppImage
         env:
+          RELEASE_VERSION: ${{ needs.check.outputs.version }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       # The signer only warns when its key is not the one that is in the app.
@@ -110,9 +145,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  draft:
-    needs: [build, sign]
-    if: always() && github.event_name == 'push' && needs.build.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped')
+  publish:
+    needs: [check, build, sign]
+    if: always() && needs.check.result == 'success' && needs.check.outputs.should_release == 'true' && needs.build.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -133,27 +168,35 @@ jobs:
         run: |
           node scripts/release.mjs feed "$RUNNER_TEMP/release"
           node scripts/release.mjs notes >"$RUNNER_TEMP/notes.md"
-      # Every file is there before it is published: nothing can be added to an immutable release.
-      - name: Make the draft
+      # Every file is attached in one step: nothing can be added to an immutable release.
+      - name: Publish the release
         run: |
-          tag=$GITHUB_REF_NAME
+          tag=$RELEASE_TAG
           releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
           if grep -Fxq -- "$tag" <<<"$releases"; then
-            echo "::error::There is a release or a draft for this tag already. Delete the draft to make it anew."
+            echo "::error::There is a release or a draft for $tag already. Delete it to make it anew."
             exit 1
           fi
-          at=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
-          if [ "$at" != "$(git rev-parse HEAD)" ]; then
-            echo "::error::The tag was moved since the packages were built."
-            exit 1
+          target_args=()
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            at=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
+            if [ "$at" != "$(git rev-parse HEAD)" ]; then
+              echo "::error::The tag was moved since the packages were built."
+              exit 1
+            fi
+            target_args=(--verify-tag)
+          else
+            target_args=(--target "$GITHUB_SHA")
           fi
-          # Before 1.0 every version is one for testing.
+          # Before 1.0 every version is a pre-release.
           prerelease=()
           case $tag in v0.*) prerelease=(--prerelease) ;; esac
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --verify-tag "${prerelease[@]}" \
-            --title "Moonreel ${tag#v}" --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP"/release/*
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" "${target_args[@]}" "${prerelease[@]}" \
+            --title "Moonreel $RELEASE_VERSION" --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP"/release/*
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.check.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.check.outputs.version }}
 
   # The first release that is newer than what the channel has takes its place, a pre-release as
   # well. The release itself stays as it is.

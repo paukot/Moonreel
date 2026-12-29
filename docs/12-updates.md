@@ -534,17 +534,17 @@ numbered is decided when there is one.
    `node scripts/release.mjs prepare <version>` writes the version into `Cargo.toml`, `Cargo.lock` and
    the PKGBUILDs. Commit that too. `node scripts/release.mjs check` says what is still missing.
 2. Merge into `main` (`git merge --no-ff dev`), so that `main` has one commit for each version, and push.
-3. Tag that commit `v<version>` and push the tag. `.github/workflows/release.yml` then
+   (Alternatively, push a `v<version>` tag on a commit already on `main`.) `.github/workflows/release.yml` then
 
    | Job | Does | Rights |
    |---|---|---|
-   | `check` | The same check, and that the tag is that of the version and its commit is on `main` | Read |
-   | `build` | `packaging/build-linux.sh` with `MOONREEL_PUBLISH=1`, which fails without the keys. SHA-256 sums | Read, no secrets |
-   | `sign` | Waits for an approval. Signs the AppImage for just this version, checks the signature with the public key in `src-tauri/tauri.conf.json`, and hands on the signature only | Read; the updater key in one step |
-   | `draft` | Checks the sums and the signature again, writes `latest.json`, and makes a **draft** release with all files | Write, no key |
+   | `check` | Runs `scripts/release.mjs check`, resolves `v<version>`, and skips cleanly if that release already exists on a `main` push | Read |
+   | `build` | `packaging/build-linux.sh` with `MOONREEL_PUBLISH=1`, building `.AppImage`, `.tar.gz`, `.deb`, `.rpm`, `SHA256SUMS` and `THIRD-PARTY-SOURCES.md` | Read, no secrets |
+   | `sign` | Runs only when `plugins.updater.pubkey` is set. Waits for approval, signs the AppImage for this version, and hands on the signature only | Read; the updater key in one step |
+   | `publish` | Checks the sums (and signature when signed), writes `latest.json` when signed, creates `v<version>` if needed, and publishes the GitHub Release (`--prerelease` for `v0.*`) with all files | Write, no key |
 
-   The packages stay byte for byte the ones that were checked in the build image. A draft or release
-   that is there already is never changed: a draft is deleted by hand to make it anew.
+   The packages stay byte for byte the ones that were checked in the build image. A release that is
+   already published is never overwritten: bump the version for the next release.
 4. Run the release checklist ([15](15-testing.md#release-checklist)) on the draft's files. An update
    from inside the app can only be tried once the release is published: the last part of the list.
 5. Publish the release. The job `channel` then puts its `latest.json` in the place of `beta.json` on
