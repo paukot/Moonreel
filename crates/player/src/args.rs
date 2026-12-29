@@ -74,6 +74,14 @@ fn option(entry: &str) -> Option<String> {
 pub fn mpv_options(media: &Media) -> MpvOptions {
     // Lists stay lists. Joined into one text, an address with a separator in it would break.
     let list = |entry: &Option<String>| entry.as_ref().map(|entry| json!([entry]));
+    let mut all_subs: Vec<&str> = Vec::new();
+    if let Some(primary) = media.subtitle_url.as_deref() {
+        all_subs.push(primary);
+    }
+    for extra in &media.extra_subtitles {
+        all_subs.push(extra.as_str());
+    }
+    let sub_files = (!all_subs.is_empty()).then(|| json!(all_subs));
     let origin = media
         .origin
         .as_ref()
@@ -90,7 +98,7 @@ pub fn mpv_options(media: &Media) -> MpvOptions {
             ("referrer", media.referer.as_ref().map(|url| json!(url))),
             ("http-header-fields", list(&origin)),
             ("audio-files", list(&media.audio_url)),
-            ("sub-files", list(&media.subtitle_url)),
+            ("sub-files", sub_files),
             ("force-media-title", Some(json!(media.title))),
             ("start", Some(json!(start))),
             // A position kept by the user's own mpv would win over `start`.

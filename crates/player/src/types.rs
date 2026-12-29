@@ -26,6 +26,11 @@ pub struct PlaybackRequest {
     /// without a range.
     #[serde(default)]
     pub queue: Vec<EpisodeNumber>,
+    /// Optional exact `local_files.id` to play (used for alternate episode cuts/variants,
+    /// playable extras, and direct playback of unmatched local files).
+    #[serde(default)]
+    #[ts(optional)]
+    pub file_id: Option<i64>,
 }
 
 /// The range of episodes a session plays.

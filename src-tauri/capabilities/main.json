@@ -55,6 +55,8 @@
     "allow-local-roots-list",
     "allow-local-scan",
     "allow-local-show-files",
+    "allow-local-show-groups",
+    "allow-local-purge-missing",
     "allow-local-unmatched-list",
     "allow-player-command",
     "allow-player-list-backends",

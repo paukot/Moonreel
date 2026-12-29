@@ -127,11 +127,21 @@ export function localLibraryMock() {
     },
     local_show_files: ({ anilistId }: Record<string, unknown>): LocalMediaFile[] =>
       filesByShow[Number(anilistId)] ?? [],
+    local_show_groups: (): LocalGroup[] => [],
+    local_purge_missing: (): number => 0,
     local_group_files: (): LocalMediaFile[] => [],
     local_availability: (): LocalShowSummary[] => [
       {
         anilist_id: 999,
-        availability: { episode_count: 12, movie_count: 0, extra_count: 0, has_files: true },
+        availability: {
+          episode_count: 12,
+          movie_count: 0,
+          extra_count: 0,
+          has_files: true,
+          last_added_at: 1_700_000_000,
+          total_bytes: 6_400_000_000,
+          missing_count: 0,
+        },
         info: metadataFixture.find((s) => s.anilist_id === 1) ?? null,
       },
     ],

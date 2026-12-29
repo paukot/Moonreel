@@ -301,6 +301,8 @@ struct Session {
 /// What belongs to the episode, and is new for the next one.
 struct File {
     episode: EpisodeNumber,
+    /// Optional exact `local_files.id` (for variants, extras, or unmatched files).
+    file_id: Option<i64>,
     /// Until the file is resolved. From then on `position` counts.
     start: Option<StartAt>,
     /// Where it was asked to start, until a player says how long it is.
@@ -410,10 +412,11 @@ struct Clock {
 }
 
 impl File {
-    fn new(episode: EpisodeNumber, start: StartAt) -> Self {
+    fn new(episode: EpisodeNumber, start: StartAt, file_id: Option<i64>) -> Self {
         let now = Instant::now();
         Self {
             episode,
+            file_id,
             start: Some(start),
             unproven_start: None,
             local: None,
@@ -481,7 +484,7 @@ impl Session {
             poster: Poster::NotAsked,
             // Replaced at once by the first resolve.
             phase: Phase::Ended(None),
-            file: File::new(request.episode, request.start),
+            file: File::new(request.episode, request.start, request.file_id),
             library_changed: false,
             told_at: Instant::now(),
         }
@@ -1405,7 +1408,7 @@ impl Stage {
         if !session.range.contains(&episode) {
             session.range.clear();
         }
-        session.file = File::new(episode, start);
+        session.file = File::new(episode, start, None);
         session.events_are_old = true;
         if counts_down {
             self.ask_port(PortCommand::Countdown(None)).await;
@@ -1886,7 +1889,18 @@ fn source_of(parts: &PlayerParts, session: &Session) -> Work<Result<Source, Comm
     let store = parts.store.clone();
     let (show, mode) = (session.show, session.mode);
     let episode = session.file.episode.clone();
+    let file_id = session.file.file_id;
     work(async move {
+        if let Some(fid) = file_id {
+            let Some(file) = store.local_file_by_id(fid).await? else {
+                return Err(PlayerError::FileMissing.into());
+            };
+            let list = match show.anilist_id() {
+                Some(id) => store.known_episodes(id, &episode, mode).await,
+                None => Vec::new(),
+            };
+            return Ok(Source { file, list });
+        }
         let Some(id) = show.anilist_id() else {
             return Err(PlayerError::FileMissing.into());
         };

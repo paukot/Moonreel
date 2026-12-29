@@ -634,6 +634,9 @@ impl PlayerPort for EmbeddedMpv {
             if let Some(sub) = media.subtitle_url.as_deref() {
                 let _ = mpv.command("sub-add", &[sub, "select"]);
             }
+            for extra_sub in &media.extra_subtitles {
+                let _ = mpv.command("sub-add", &[extra_sub.as_str(), "auto"]);
+            }
         }
         Ok(rx)
     }

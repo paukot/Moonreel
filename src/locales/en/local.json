@@ -15,11 +15,15 @@
   },
   "sort": {
     "label": "Sort by",
+    "recent": "Recently added",
     "title": "Title",
     "score": "Score",
     "year": "Year",
     "episodes": "Episodes"
   },
+  "stats_summary": "{{shows}} shows · {{episodes}} episodes · {{size}}",
+  "clean_missing": "Clean up {{count}} missing",
+  "missing_cleaned": "Removed {{count}} missing entries from the library index.",
   "badge": {
     "episodes": "{{count}} eps",
     "movie": "Movie",
@@ -39,6 +43,8 @@
     "needs_review": "Needs review",
     "unmatched": "Unmatched",
     "match_action": "Match on AniList",
+    "play_directly": "Play directly",
+    "files_count": "{{count}} files",
     "search_placeholder": "Search AniList title…",
     "pick": "Select",
     "cancel": "Cancel"
@@ -65,6 +71,7 @@
   "show": {
     "reveal_folder": "Reveal in folder",
     "extras": "Extras & Specials",
+    "variants": "{{count}} cuts",
     "no_local_files": "No local video files matched to this show yet.",
     "manage_folders": "Manage folders"
   },

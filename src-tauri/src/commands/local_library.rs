@@ -250,6 +250,30 @@ pub async fn local_show_files(
 }
 
 #[tauri::command]
+pub async fn local_show_groups(
+    state: State<'_, AppState>,
+    anilist_id: AnilistId,
+) -> Result<Vec<LocalGroup>, CommandError> {
+    let db = state.database()?;
+    db.local_groups_for_show(anilist_id)
+        .await
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn local_purge_missing(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<u64, CommandError> {
+    let db = state.database()?;
+    let removed = db.purge_missing_local_files().await?;
+    if removed > 0 {
+        library_changed(&app, None);
+    }
+    Ok(removed)
+}
+
+#[tauri::command]
 pub async fn local_group_files(
     state: State<'_, AppState>,
     group_id: i64,

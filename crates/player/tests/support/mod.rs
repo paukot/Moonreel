@@ -39,6 +39,7 @@ pub fn request(number: &str) -> PlaybackRequest {
         start: StartAt::Beginning,
         backend: None,
         queue: Vec::new(),
+        file_id: None,
     }
 }
 
@@ -46,6 +47,7 @@ pub fn local_file(number: &str) -> LocalFile {
     LocalFile {
         path: format!("/videos/Big Show #{number}.mkv"),
         sidecar: None,
+        extra_sidecars: Vec::new(),
         has_subtitles: true,
         quality: "1080p".into(),
         ..LocalFile::default()

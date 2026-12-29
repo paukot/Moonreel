@@ -19,7 +19,7 @@ import { usePlayerStore, type Wish } from './store';
 export type Intent = 'saved' | 'resume' | 'beginning';
 
 /** What a play is asked to do beyond its episode. */
-export type How = Pick<Wish, 'backend' | 'queue'>;
+export type How = Pick<Wish, 'backend' | 'queue' | 'file_id'>;
 
 /** A command that never got as far as a session: the bar has nothing to show it in. */
 function report(error: unknown): void {
@@ -42,6 +42,7 @@ export async function start(client: QueryClient, wish: Wish, at: StartAt): Promi
       start: at,
       backend: wish.backend ?? null,
       queue: wish.queue ?? [],
+      ...(wish.file_id !== undefined ? { file_id: wish.file_id } : {}),
     });
     usePlayerStore.setState({ asked: { session, wish } });
   } catch (error) {

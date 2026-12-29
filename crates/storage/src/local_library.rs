@@ -131,6 +131,9 @@ pub struct LocalAvailability {
     pub movie_count: u32,
     pub extra_count: u32,
     pub has_files: bool,
+    pub last_added_at: i64,
+    pub total_bytes: u64,
+    pub missing_count: u32,
 }
 
 #[derive(FromRow)]
@@ -525,6 +528,33 @@ impl Database {
         Ok(rows.into_iter().map(Into::into).collect())
     }
 
+    pub async fn local_groups_for_show(
+        &self,
+        anilist_id: AnilistId,
+    ) -> Result<Vec<LocalGroup>, StorageError> {
+        let rows = sqlx::query_as::<_, GroupRow>(
+            "SELECT id, root_id, rel_path, parsed_title, parsed_season, parsed_part,
+                    parsed_year, inferred_kind, anilist_id, match_status, confidence,
+                    manual, updated_at
+             FROM local_groups
+             WHERE anilist_id = ?
+             ORDER BY rel_path ASC",
+        )
+        .bind(i64::from(anilist_id.0))
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows.into_iter().map(Into::into).collect())
+    }
+
+    /// Deletes rows in `local_files` previously marked as missing from disk.
+    pub async fn purge_missing_local_files(&self) -> Result<u64, StorageError> {
+        let writer = self.writer()?;
+        let res = sqlx::query("DELETE FROM local_files WHERE missing = 1")
+            .execute(writer)
+            .await?;
+        Ok(res.rows_affected())
+    }
+
     /// Returns a map of `AnilistId -> LocalAvailability` for all matched local shows.
     pub async fn local_availability_map(
         &self,
@@ -534,11 +564,14 @@ impl Database {
             anilist_id: i64,
             kind: MediaFileKind,
             episode: Option<String>,
+            size_bytes: i64,
+            added_at: i64,
+            missing: bool,
         }
         let rows = sqlx::query_as::<_, AvailRow>(
-            "SELECT anilist_id, kind, episode
+            "SELECT anilist_id, kind, episode, size_bytes, added_at, missing
              FROM local_files
-             WHERE anilist_id IS NOT NULL AND missing = 0",
+             WHERE anilist_id IS NOT NULL",
         )
         .fetch_all(self.reader())
         .await?;
@@ -550,7 +583,15 @@ impl Database {
             };
             let id = AnilistId(raw_id);
             let entry = map.entry(id).or_default();
+            if row.missing {
+                entry.missing_count += 1;
+                continue;
+            }
             entry.has_files = true;
+            entry.last_added_at = entry.last_added_at.max(row.added_at);
+            entry.total_bytes = entry
+                .total_bytes
+                .saturating_add(u64::try_from(row.size_bytes).unwrap_or(0));
             match row.kind {
                 MediaFileKind::Movie => entry.movie_count += 1,
                 MediaFileKind::Extra => entry.extra_count += 1,
@@ -565,6 +606,7 @@ impl Database {
                 }
             }
         }
+        map.retain(|_, avail| avail.has_files);
         Ok(map)
     }
 

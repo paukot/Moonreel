@@ -11,6 +11,7 @@ export const localKeys = {
   availability: ['local_availability'] as const,
   unmatched: ['local_unmatched_list'] as const,
   showFiles: (id: AnilistId) => ['local_show_files', id] as const,
+  showGroups: (id: AnilistId) => ['local_show_groups', id] as const,
   discover: (filter: DiscoverQuery) => ['catalog_discover', filter] as const,
 };
 
@@ -38,6 +39,24 @@ export const localShowFilesQuery = (id: AnilistId) =>
     queryFn: () => commands.local_show_files(id),
     staleTime: 30_000,
   });
+
+export const localShowGroupsQuery = (id: AnilistId) =>
+  queryOptions({
+    queryKey: localKeys.showGroups(id),
+    queryFn: () => commands.local_show_groups(id),
+    staleTime: 30_000,
+  });
+
+export function usePurgeMissingFiles() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => commands.local_purge_missing(),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: localKeys.availability });
+      void client.invalidateQueries({ queryKey: localKeys.unmatched });
+    },
+  });
+}
 
 export const discoverQuery = (filter: DiscoverQuery) =>
   queryOptions({

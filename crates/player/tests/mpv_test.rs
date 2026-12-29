@@ -149,6 +149,7 @@ fn media(what: &str) -> Media {
         hls: true,
         audio_url: None,
         subtitle_url: None,
+        extra_subtitles: Vec::new(),
         start: 5.0,
         paused: false,
         volume: 80,

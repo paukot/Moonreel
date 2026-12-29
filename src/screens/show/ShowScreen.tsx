@@ -209,6 +209,18 @@ function Show({ show }: { show: WantedShow }) {
     }
     return map;
   }, [localFiles.data]);
+  const filesByEpisode = useMemo(() => {
+    const map = new Map<EpisodeNumber, LocalMediaFile[]>();
+    for (const file of localFiles.data ?? []) {
+      if (file.kind === 'extra') continue;
+      const ep = file.episode ?? (file.kind === 'movie' ? '1' : null);
+      if (!ep) continue;
+      const existing = map.get(ep);
+      if (existing) existing.push(file);
+      else map.set(ep, [file]);
+    }
+    return map;
+  }, [localFiles.data]);
   const episodeDetails = useMemo(() => {
     const map = new Map<EpisodeNumber, { title?: string | null; synopsis?: string | null }>();
     for (const et of info?.episode_titles ?? []) {
@@ -355,6 +367,7 @@ function Show({ show }: { show: WantedShow }) {
             episodes={listed}
             thumbnails={episodeThumbnails}
             episodeDetails={episodeDetails}
+            filesByEpisode={filesByEpisode}
             instead={instead}
             saved={catalog.data?.episodes ?? []}
             // What is left over from an earlier visit may be out of date.
@@ -383,13 +396,22 @@ function Show({ show }: { show: WantedShow }) {
                           {[extra.resolution, extra.video_codec, extra.audio_tags].filter(Boolean).join(' · ')}
                         </p>
                       </div>
-                      <Button
-                        variant="ghost"
-                        icon={<FolderOpen />}
-                        onClick={() => void commands.local_reveal_file(extra.id)}
-                      >
-                        {t('local:show.reveal_folder')}
-                      </Button>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="primary"
+                          icon={<Play />}
+                          onClick={() => start(extra.episode ?? '1', 'beginning', { file_id: extra.id })}
+                        >
+                          {t('row.play')}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          icon={<FolderOpen />}
+                          onClick={() => void commands.local_reveal_file(extra.id)}
+                        >
+                          {t('local:show.reveal_folder')}
+                        </Button>
+                      </div>
                     </li>
                   );
                 })}
