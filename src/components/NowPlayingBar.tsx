@@ -8,7 +8,6 @@ import { SPEEDS } from '../features/player/speeds';
 import { Link } from 'react-router';
 import type { Backend } from '../api/bindings/Backend';
 import type { EpisodeNumber } from '../api/bindings/EpisodeNumber';
-import type { Mode } from '../api/bindings/Mode';
 import type { PlayerCommand } from '../api/bindings/PlayerCommand';
 import type { PlayerSnapshot } from '../api/bindings/PlayerSnapshot';
 import type { SegmentKind } from '../api/bindings/SegmentKind';
@@ -70,13 +69,6 @@ export interface NowPlayingBarProps {
   onEpisodes: () => void;
   /** Left out where trying again cannot help. */
   onRetry?: () => void;
-  /** The other version, where this one cannot be had. */
-  onOtherMode?: { mode: Mode; downloaded: boolean; play: () => void };
-  /** Where the downloaded file is gone. */
-  onStream?: () => void;
-  /** Where the downloaded file does not play. */
-  onShowDownloads?: () => void;
-  onSearchAgain?: () => void;
   /** The way to where a tool that the error is about can be mended. */
   toolsAction?: ReactNode;
 }
@@ -323,13 +315,9 @@ function SkipSlot({ snapshot, onCommand }: NowPlayingBarProps) {
   );
 }
 
-/** A quality as the source writes it, such as "1080p", for those that name a height. */
-const height = (quality: string) => /^\d+/.exec(quality)?.[0];
-
 function More({ snapshot, onCommand, onEpisodes }: NowPlayingBarProps) {
   const { t } = useTranslation('player');
   const { capabilities } = snapshot;
-  const qualities = snapshot.qualities.filter(height);
   const box = useRef<HTMLDivElement>(null);
   // The offer can end while the menu is open, and the menu stays open.
   const holding = useFocusAfter(() => box.current?.querySelector<HTMLElement>('button, input'));
@@ -368,14 +356,6 @@ function More({ snapshot, onCommand, onEpisodes }: NowPlayingBarProps) {
           {!snapshot.subtitles_available && <p className="text-caption text-text-muted">{t('more.no_subtitles')}</p>}
         </>
       )}
-      {capabilities.quality_switch && qualities.length > 0 && (
-        <RadioGroup
-          label={t('more.quality')}
-          options={qualities.map((quality) => ({ value: quality, label: quality }))}
-          value={snapshot.quality}
-          onChange={(quality) => onCommand({ set_quality: height(quality) ?? 'best' })}
-        />
-      )}
       {capabilities.speed && (
         <RadioGroup
           label={t('more.speed')}
@@ -391,15 +371,9 @@ function More({ snapshot, onCommand, onEpisodes }: NowPlayingBarProps) {
   );
 }
 
-const OTHER_VERSION = {
-  streamed: { sub: 'bar.play_sub', dub: 'bar.play_dub' },
-  downloaded: { sub: 'bar.play_downloaded_sub', dub: 'bar.play_downloaded_dub' },
-} as const;
-
 function Failed(props: NowPlayingBarProps) {
   const { t } = useTranslation(['player', 'common', 'errors', 'a11y']);
-  const { snapshot, playWith, onRetry, onOtherMode, onStream, onShowDownloads, onSearchAgain, toolsAction, onCommand } =
-    props;
+  const { snapshot, playWith, onRetry, toolsAction, onCommand } = props;
   if (!snapshot.error) return null;
   const { body, code } = errorText(snapshot.error);
   const { command, family, reason } = snapshot.error.params ?? {};
@@ -430,14 +404,6 @@ function Failed(props: NowPlayingBarProps) {
           ))}
       </div>
       <div className="ms-auto flex flex-wrap items-center gap-3">
-        {onOtherMode && (
-          <Button onClick={onOtherMode.play}>
-            {t(OTHER_VERSION[onOtherMode.downloaded ? 'downloaded' : 'streamed'][onOtherMode.mode])}
-          </Button>
-        )}
-        {onStream && <Button onClick={onStream}>{t('bar.stream')}</Button>}
-        {onShowDownloads && <Button onClick={onShowDownloads}>{t('bar.show_downloads')}</Button>}
-        {onSearchAgain && <Button onClick={onSearchAgain}>{t('bar.search_again')}</Button>}
         {onRetry && <Button onClick={onRetry}>{t('common:retry')}</Button>}
         {toolsAction}
         <ReportError code={snapshot.error.code} />

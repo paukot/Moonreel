@@ -18,7 +18,6 @@ export const COMMAND_NAMES = [
   'catalog_discover',
   'catalog_episode_metadata',
   'catalog_home',
-  'catalog_identify',
   'catalog_rematch',
   'catalog_search_metadata',
   'catalog_show',

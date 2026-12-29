@@ -25,8 +25,8 @@ asked for.
 - **Strictly read-only on user media folders.** Moonreel never renames, moves, modifies or
   deletes files in a user's configured library roots during scanning or playback.
 - **No scraping or streaming engines.** Moonreel has no `ani-cli`, no stream scrapers, and
-  no download manager. It talks only to documented metadata/skip/tracker APIs (AniList,
-  AniSkip, and later optional trackers).
+  no download manager. It talks only to documented metadata, skip and tracker APIs (AniList,
+  Kitsu, AniSkip and MyAnimeList), and to GitHub for its own updates.
 - **Never commit secrets:** updater keys or confidential tracker client IDs.
 - **Nothing is published by an agent.** No pushes, releases or tags without explicit
   instruction.
@@ -63,7 +63,7 @@ Load the matching skill before you start. Project skills are in `skills/<area>/<
 | `tauri-ipc-feature` | Adding, renaming or removing a command, a host event, a setting or a database migration  |
 | `rust-host-work`    | Other Rust in `crates/` or `src-tauri/`: async work, subprocesses, HTTP, errors, logging |
 | `i18n-strings`      | Adding or changing a user-visible string, or adding a language                           |
-| `dependency-change` | Adding, upgrading or removing a package, crate, CI action, managed tool or pinned skill  |
+| `dependency-change` | Adding, upgrading or removing a package, crate, CI action or pinned skill                |
 
 Seven more are pinned from outside in `skills-lock.json`: `break-ui`,
 `review-animations`, `deslop-ui`, `vercel-composition-patterns`, `react-router`,

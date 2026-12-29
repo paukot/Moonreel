@@ -99,7 +99,7 @@ function Notice() {
     >
       <div className="flex flex-col gap-3">
         <p>{t('notice.disclaimer')}</p>
-        <p>{t('notice.downloads')}</p>
+        <p>{t('notice.files')}</p>
         <h3 className="text-label">{t('notice.contacts')}</h3>
         <ul className="flex flex-col gap-3">
           {rows.map((row) => (

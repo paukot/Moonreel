@@ -83,7 +83,6 @@ export function installMocks(
       void emit('moonreel://app/connection', { service: 'anilist', online: true });
       return null;
     },
-    catalog_identify: () => 5,
     catalog_search_metadata: () => metadataFixture,
     catalog_episode_metadata: () => [],
     ...libraryMock(() => settings),

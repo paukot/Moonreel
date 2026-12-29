@@ -9,8 +9,6 @@ import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
 import { commands } from '../../api/commands';
 import { onHostEvent } from '../../api/events';
 import { settingsQuery } from '../../app/queries';
-import { noticeText } from '../../app/errorText';
-import { showToast } from '../../components/ui/toasts';
 import { adoptShow } from '../show/adopt';
 import { showKey, showPath } from '../show/show';
 import { useShowStore } from '../show/store';
@@ -42,27 +40,6 @@ function follow(client: QueryClient, snapshot: PlayerSnapshot, corrected: (from:
   corrected(from, id);
 }
 
-/** What 10 asks of the page for an error of a play. */
-function recover(_client: QueryClient, snapshot: PlayerSnapshot): void {
-  const wish = wishOf(snapshot);
-  const { error } = snapshot;
-  if (!wish || !error) return;
-  if (error.code === 'engine.no_sources' && error.params?.mode === 'dub') {
-    useShowStore.getState().setDubMissing(showKey(wish.show), true);
-  }
-}
-
-function tellQuality(snapshot: PlayerSnapshot): void {
-  const wanted = snapshot.quality_wanted;
-  // Only a height can be named: "worst" falls back when no link says how tall it is.
-  if (!/^\d+$/.test(wanted)) return;
-  const { title, body } = noticeText({
-    code: 'player.quality_fallback',
-    params: { wanted, playing: snapshot.quality },
-  });
-  showToast({ level: 'warning', title, message: body });
-}
-
 export function useSessionMirror(): void {
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -80,9 +57,7 @@ export function useSessionMirror(): void {
       // Another show, and so another page: nothing of this one's is carried over.
       void navigate(showPath({ anilist: to }), { replace: true });
     };
-    // The toast comes once for an episode.
     let alive = true;
-    let toldQuality = '';
     let told = false;
     let openedEmbeddedSession: number | null = null;
     let previousState: PlayerSnapshot['state'] | null = null;
@@ -113,12 +88,6 @@ export function useSessionMirror(): void {
       // A session that is over has stored the volume and the speed it ended at.
       if (stateChanged && (snapshot.state === 'idle' || snapshot.state === 'error')) {
         void client.invalidateQueries({ queryKey: settingsQuery.queryKey });
-      }
-      if (snapshot.state === 'error') recover(client, snapshot);
-      const file = `${snapshot.session_id}/${snapshot.episode}`;
-      if (snapshot.quality_fallback && snapshot.quality && file !== toldQuality) {
-        toldQuality = file;
-        tellQuality(snapshot);
       }
     };
 

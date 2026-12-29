@@ -96,7 +96,7 @@ function Show({ show }: { show: WantedShow }) {
   const navigate = useNavigate();
   const settings = useSettings();
   const id = showKey(show);
-  const mode = useShowStore((state) => state.modes[id]) ?? settings.data?.['playback.mode'] ?? 'sub';
+  const mode = settings.data?.['playback.mode'] ?? 'sub';
   const catalog = useQuery(catalogQuery(show));
   const unread = useHeldError(catalog, id);
   const listing = useCatalogRefresh({
@@ -311,7 +311,6 @@ function Show({ show }: { show: WantedShow }) {
                 onScore={() => setScoring(({ openings }) => ({ open: true, openings: openings + 1 }))}
                 title={title}
                 entry={catalog.data?.library ?? null}
-                busy={actions.identifying}
                 onStatus={actions.setStatus}
                 onRemove={actions.remove}
               />

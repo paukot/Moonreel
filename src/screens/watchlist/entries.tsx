@@ -16,8 +16,7 @@ import { Menu, MenuGroup, MenuItem, MenuRadioGroup, MenuRadioItem } from '../../
 import type { Named } from '../../features/library/arrange';
 import { play } from '../../features/player/play';
 import { LIST_STATUSES, titleLang } from '../../features/show/facts';
-import { showKey, showPath } from '../../features/show/show';
-import { useShowStore } from '../../features/show/store';
+import { showPath } from '../../features/show/show';
 import { useShowActions } from '../../features/show/useShowActions';
 
 export interface EntryProps {
@@ -31,10 +30,7 @@ function usePlayNext({ item }: Pick<EntryProps, 'item'>) {
   const client = useQueryClient();
   const settings = useSettings();
   const show = { anilist: item.show.anilist_id };
-  const chosen = useShowStore((state) => state.modes[showKey(show)]);
-  // A started episode is gone on with as it was started. The page's switch is for the others.
-  const picked = item.started ? (item.mode ?? chosen) : (chosen ?? item.mode);
-  const mode = picked ?? settings.data?.['playback.mode'] ?? 'sub';
+  const mode = item.mode ?? settings.data?.['playback.mode'] ?? 'sub';
   const { next: episode, title } = item;
   return episode === null ? undefined : () => void play(client, { show, title, episode, mode }, 'resume');
 }

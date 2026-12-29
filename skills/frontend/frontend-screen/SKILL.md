@@ -13,8 +13,8 @@ Looks belong to `moonreel-ui`, strings to `i18n-strings`.
 
 | For | Read |
 |---|---|
-| What is on the screen, and each of its states | 02: [Conventions](../../../docs/02-screens-and-flows.md#conventions), [Routes](../../../docs/02-screens-and-flows.md#routes), the screen's own section, [Controller mode](../../../docs/02-screens-and-flows.md#controller-mode), [Shared states](../../../docs/02-screens-and-flows.md#shared-states) |
-| Folders, commands, events, limits on the WebView | 03: [One picture](../../../docs/03-architecture.md#one-picture), [Repository layout](../../../docs/03-architecture.md#repository-layout), [Frontend](../../../docs/03-architecture.md#frontend), [IPC contract](../../../docs/03-architecture.md#ipc-contract), [Images](../../../docs/03-architecture.md#images), [Security model](../../../docs/03-architecture.md#security-model) |
+| What is on the screen, and each of its states | 02: [Conventions](../../../docs/02-screens-and-flows.md), [Routes](../../../docs/02-screens-and-flows.md), the screen's own section, [Controller mode](../../../docs/02-screens-and-flows.md), [Shared states](../../../docs/02-screens-and-flows.md) |
+| Folders, commands, events, limits on the WebView | 03: [One picture](../../../docs/03-architecture.md#one-picture), [Repository layout](../../../docs/03-architecture.md#repository-layout), [Frontend](../../../docs/03-architecture.md), [IPC contract](../../../docs/03-architecture.md), [Images](../../../docs/03-architecture.md), [Security model](../../../docs/03-architecture.md) |
 | Packages, wrappers, the mock transport, checks | 19: [How to read the tables](../../../docs/19-stack.md#how-to-read-the-tables), [Frontend](../../../docs/19-stack.md#frontend), [Typed IPC](../../../docs/19-stack.md#typed-ipc), [Running the interface without the host](../../../docs/19-stack.md#running-the-interface-without-the-host), [Checks before a change is done](../../../docs/19-stack.md#checks-before-a-change-is-done) |
 | Settings | 09: [Settings](../../../docs/09-settings.md). 07: [Settings storage](../../../docs/07-data-and-storage.md#settings-storage) |
 | Errors | 10: [Principles](../../../docs/10-errors-and-recovery.md#principles), [Where errors appear](../../../docs/10-errors-and-recovery.md#where-errors-appear), [Automatic recovery](../../../docs/10-errors-and-recovery.md#automatic-recovery), [Catalogue](../../../docs/10-errors-and-recovery.md#catalogue) |
@@ -27,8 +27,9 @@ Each rule cites a decision number, or a document number and a section linked abo
 ## Files and route
 
 - `src/screens/` has one folder per screen in 02. `src/app/` holds routing, providers and
-  the shell layout. `src/features/` holds the player overlay, downloads, trackers and
-  setup. `src/components/` holds composed components (03 Repository layout).
+  the shell layout. `src/features/` holds what more than one screen uses, such as the
+  player, the show, the setup and the updates. `src/components/` holds composed components
+  (03 Repository layout).
 - Primitives live in `src/components/ui/`. Base UI is wrapped there once, so a screen
   never imports it (D16).
 - One route per screen (03 Frontend). The paths are the table in 02 Routes. A new path
@@ -114,8 +115,8 @@ When the screen needs a command or event that 03 IPC contract does not list:
 
 ## Tests
 
-- A test sits beside its source as `*.test.ts(x)` and never touches the source site,
-  AniList, a tracker or AniSkip (AGENTS.md, 15 Principles).
+- A test sits beside its source as `*.test.ts(x)` and never touches AniList, Kitsu, a
+  tracker or AniSkip (AGENTS.md, 15 Principles).
 - Render the screen against a mocked `src/api` in each state: loading, loaded, empty,
   error, offline, limited mode. Use the fixtures in `src/api/mocks/` that `dev:mock`
   uses, so a screen and its test cannot drift apart (15 Frontend).

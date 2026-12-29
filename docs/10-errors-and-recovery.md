@@ -61,30 +61,7 @@ are stable; never rename one, add a new one instead.
 
 | Code | Params | Message (English source) | Action |
 |---|---|---|---|
-| `engine.no_pack` | | The engine is missing. | [Repair] reinstalls the bundled pack |
-| `engine.pack_invalid` | `pack` | The engine files were changed or damaged. | [Repair]; the pack is not run |
-| `engine.pack_revoked` | `pack` | This engine was withdrawn, and there is no other one yet. | Opens the Engine page |
-| `engine.runtime_missing` | | Moonreel needs a shell runtime to find streams. | [Open Tools] |
-| `engine.dependency_missing` | `program` | A program the engine needs is missing: {program}. | [Open Tools] |
-| `engine.cloudflare_blocked` | | The site's protection blocked the request. | [Install protection helper] (curl-impersonate) if absent; otherwise "Try again later" and Retry |
-| `engine.network` | | Could not reach the source. Check your connection. | Retry |
-| `engine.http_status` | `status` | The source answered with an error ({status}). | Retry; counts toward the health banner, except 5xx, 408 and 429 |
-| `engine.timeout` | `seconds` | The source took too long to answer. | Retry |
-| `engine.no_episodes` | | No episodes are out yet. | None |
-| `engine.no_sources` | `mode` | There is no {mode} version from the current source. | [Play sub] or [Play dub], whichever exists |
-| `engine.no_valid_sources` | | This episode is out but not playable yet. Try again later. | Retry; counts toward the health banner |
-| `engine.episode_not_released` | | This episode is not out yet. | Refreshes the episode list |
-| `engine.invalid_episode` | | That episode is not in the list any more. | Refreshes the episode list |
 | `engine.result_shifted` | | The source's results changed. Finding the show again… | Automatic re-search; shown only if that fails |
-| `engine.parse_failed` | | Moonreel could not understand the source's answer. The source may have changed. | Retry; [Check for engine update]; counts toward the health banner |
-| `engine.upstream_failed` | | Something went wrong in the source script. | Retry; counts toward the health banner |
-| `engine.internal` | | Something went wrong inside Moonreel. | [Export diagnostics] |
-
-One more code has no row because it is never shown: `engine.cancelled` ends an operation that
-the app itself stopped, such as a search replaced by a newer one.
-
-`engine.source_changed` is no error either: it is the code of the health banner
-([04](04-engine-ani-cli.md#health)).
 
 ### player
 
@@ -95,27 +72,9 @@ the app itself stopped, such as a search replaced by a newer one.
 | `player.embedded_init_failed` | | The built-in player could not start on this system. Moonreel will use {backend} instead. | [Try again] in Settings → Players |
 | `player.load_failed` | | The stream could not be loaded. | Retry; [Play with…] |
 | `player.stream_failed` | | The stream stopped. Your position is saved. | Retry; [Play with…] |
-| `player.file_missing` | | The downloaded file is gone. | [Stream instead]; marks the file missing |
-| `player.file_failed` | | The downloaded file could not be played to its end. It may be damaged. | [Play with…], [Show downloads] |
+| `player.file_missing` | | The file is not there any more. | Marks the file missing |
+| `player.file_failed` | | The file could not be played to its end. It may be damaged. | [Play with…] |
 | `player.ipc_lost` | | Lost the connection to the player. Controls are unavailable for this episode. | None; session continues as launch-only |
-
-### downloads
-
-| Code | Params | Message | Auto-retry | Action |
-|---|---|---|---|---|
-| `downloads.tool_missing` | `tool`; from `downloads_estimate` also `command` and `family` where there is no copy at all and the command is known, or `reason` (`too_old`) and `needed` | {tool} is needed for downloads. With `too_old`: {tool} is too old for downloads; {needed} or newer is needed. | no | [Install download tools] |
-| `downloads.disk_full` | `free`, `needed` (bytes; missing when a tool ran into it) | There is not enough free space. Downloads are paused. | no | [Open settings], [Resume] |
-| `downloads.file_exists` | `path` | A file with this name already exists. | no | [Add to library], [Replace] |
-| `downloads.duplicate` | | Already downloaded or in the queue. | no | None |
-| `downloads.permission_denied` | `path` | Moonreel cannot write to this folder. | no | [Choose another folder] |
-| `downloads.trash_unavailable` | | This file cannot be put in the trash. | | [Delete permanently] |
-| `downloads.file_missing` | | The downloaded file is gone. | | The row turns grey |
-| `downloads.proxy_unsupported` | | This download cannot use the proxy that is set. It needs an http:// proxy. | no | [Open settings] |
-| `downloads.tool_failed` | `tool`, `exit_code` | The download stopped unexpectedly. | yes | Retry |
-| `downloads.stalled` | | The download stopped making progress. | yes | Retry |
-| `downloads.output_invalid` | `found_s`, `expected_s` (only when the file is just too short) | This episode was not downloaded properly. | started over once | Retry; [Keep anyway] with the params |
-| `downloads.pause_restarts` | | This download starts over when resumed. | | Informational, shown on pause of an ffmpeg job |
-| `downloads.batch_too_large` | `count` | Confirmation needed for {count} episodes. | | Confirm dialog |
 
 ### catalog
 
@@ -125,7 +84,6 @@ the app itself stopped, such as a search replaced by a newer one.
 | `catalog.rate_limited` | `seconds` | AniList asked Moonreel to slow down. Trying again in {seconds} s. | Automatic |
 | `catalog.not_found` | | This show is not on AniList any more. | Remove or re-match |
 | `catalog.bad_response` | | AniList sent something unexpected. | Retry; logged with the response shape |
-| `catalog.not_identified` | | This show could not be identified, so it can be played but not tracked or downloaded. | Match to AniList |
 | `catalog.image_failed` | | (none; placeholder shown) | Refetched next time |
 
 ### tracker
@@ -146,38 +104,13 @@ the app itself stopped, such as a search replaced by a newer one.
 
 | Code | Params | Message | Action |
 |---|---|---|---|
-| `setup.download_failed` | `tool` | Could not download {tool}. | Retry; [Choose a file…] |
-| `setup.checksum_mismatch` | `tool` | The downloaded {tool} did not pass its integrity check and was deleted. | Retry |
-| `setup.extract_failed` | `tool`, `reason` (`disk_full`, `archive` or `write`), with `disk_full` where known `free` and `needed` | Could not unpack {tool}. With `disk_full`: There is not enough free space to unpack {tool}. Free some and try again. | Retry |
-| `setup.not_working` | `tool` | The downloaded {tool} does not run on this system and was deleted. | Shows the command |
-| `setup.list_unavailable` | | Could not get the list of tools that Moonreel can install. | Retry |
-| `setup.no_list` | `tool` | This version of Moonreel cannot install tools itself. Install {tool} on your system, or choose its file. | Shows the command; [Choose a file…]. Given by a build without manifest keys |
-| `setup.in_use` | `tool` | Pause the downloads first, then remove {tool}. | None |
-| `setup.remove_failed` | `tool` | Moonreel's copy of {tool} could not be deleted and is still installed. Check that you may change the files in Moonreel's data folder. | Retry |
-| `setup.files_left` | `tool` | Moonreel's copy of {tool} is no longer used, but some of its files could not be deleted. Moonreel tries again at the next start. | None |
 | `setup.path_invalid` | `tool` | That file is not a working {tool}. | Choose again |
-| `setup.unsupported_platform` | `tool` | Moonreel cannot install {tool} on this system. Install it with your package manager. | Shows the command |
-| `setup.other_first` | `tool`, `path` | ani-cli would still use {path}, because it looks for that name first. Choose that file, or remove it. | Choose again |
 | `setup.version_too_old` | `tool`, `found`, `needed` | {tool} {found} is too old; {needed} or newer is needed. | Given for a chosen file: choose again; [Install a newer copy for Moonreel] |
 
 ### updates
 
 | Code | Params | Message | Action |
 |---|---|---|---|
-| `updates.manifest_unreachable` | | Could not check for engine updates. | Retry; mirrors are tried automatically first |
-| `updates.signature_invalid` | | The engine update list failed its signature check and was ignored. | None; logged; the last good list stays in use |
-| `updates.manifest_rollback` | | An older engine update list was offered and ignored. | None; logged |
-| `updates.pack_checksum_mismatch` | `pack` | An engine update failed its integrity check and was not installed. | Retry |
-| `updates.pack_needs_newer_app` | `pack`, `version` | A newer engine needs Moonreel {version} or later. | [Update Moonreel] |
-| `updates.manifest_unsupported` | | The engine update list needs a newer Moonreel. | [Update Moonreel]; the last good list stays in use |
-| `updates.pack_install_failed` | `pack` | An engine update could not be downloaded or saved. | Retry |
-| `updates.pack_unknown` | `pack` | This engine version is not available any more. | None |
-| `updates.pack_not_newest` | `pack` | There is a newer engine version. To go back to an older one, use it instead. | None; [Use] on the pack |
-| `updates.pack_in_use` | `pack` | This engine version is needed and cannot be removed. | None |
-| `updates.untested_fetch_failed` | | Could not download the newest ani-cli. | Retry |
-| `updates.untested_rejected` | | The downloaded file does not look like ani-cli and was not used. | None |
-| `updates.untested_withdrawn` | | The newest ani-cli has been withdrawn for Moonreel, so it is not used. | None |
-| `updates.untested_expired` | | The downloaded ani-cli is no longer here. Download it again. | [Download again] |
 | `updates.app_check_failed` | | Could not check for app updates. | Silent unless the user pressed "Check now" |
 | `updates.app_install_failed` | `reason`: `download`, `signature`, `not_writable`, `replaced` or `disk`; `path` with the third and fourth | The update could not be installed. For a reason: The new version could not be downloaded. / The downloaded file is not one the project has signed. / Moonreel may not replace {path}. / {path} has changed since Moonreel started. Restart Moonreel and try again. / The new version could not be saved. Check that there is enough free space. | [Open download page]. The old version is in its place in every case |
 | `updates.app_busy` | `downloads`, `playing` | Downloads or playback would stop. | Never shown as an error: the page asks before it goes on ([12](12-updates.md#the-app)) |
@@ -195,7 +128,6 @@ the app itself stopped, such as a search replaced by a newer one.
 | `library.import_newer` | | That file is from a newer Moonreel. Update Moonreel to import it. | None |
 | `library.import_unreadable` | | That file could not be read. | None |
 | `library.export_failed` | `path` | Could not write {path}. Choose another place. | Choose another place |
-| `library.anicli_unreadable` | `path` | Could not read ani-cli's history at {path}. | Retry |
 | `app.setting_invalid` | `key` | That value is not allowed. | Inline, next to the control |
 | `app.internal` | | Something went wrong inside Moonreel. | [Export diagnostics] |
 | `app.cannot_restart` | | Moonreel was moved or renamed since it started. Close it and start it again. | None. Nothing was changed yet ([Damaged data](#damaged-data), and "Restart now" of [an update](12-updates.md#the-app)) |

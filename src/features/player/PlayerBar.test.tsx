@@ -95,14 +95,12 @@ it('has the rest behind one button', async () => {
   within(more).getByRole('slider', { name: 'Volume' }).focus();
   await user.keyboard('{ArrowLeft}');
   await user.click(within(more).getByRole('checkbox', { name: 'Subtitles' }));
-  await user.click(within(more).getByRole('radio', { name: '720p' }));
   await user.click(within(more).getByRole('radio', { name: '1.5×' }));
 
   expect(sent()).toEqual([
     { set_muted: true },
     { set_volume: 79 },
     { set_subtitles_visible: false },
-    { set_quality: '720' },
     { set_speed: 1.5 },
   ]);
 
@@ -199,16 +197,6 @@ it('counts down to the next episode', async () => {
   expect(sent()).toEqual(['next', 'cancel_auto_next']);
 });
 
-it('leads back to search when the results have moved', async () => {
-  const { user, router, sent } = await open();
-  await failure('engine.result_shifted');
-
-  await user.click(press('Search again'));
-
-  expect(router.state.location.search).toBe('?q=The+Lantern+Keeper');
-  expect(sent()).toEqual(['stop']);
-});
-
 it.each([
   [{ reason: 'not_installed', command: 'sudo apt install mpv', family: 'debian' }, 'sudo apt install mpv'],
   [{ reason: 'not_installed' }, 'Install mpv with your system’s software manager.'],
@@ -230,16 +218,6 @@ it('can be dismissed after an error', async () => {
   await user.click(press('Dismiss'));
 
   expect(sent()).toEqual(['stop']);
-});
-
-it('says once per episode that it plays another quality than the session wants', async () => {
-  // The setting says best: the user has picked another for this session.
-  await open();
-  await tell({ quality_wanted: '1080', quality: '720p', quality_fallback: true });
-  await tell({ quality_wanted: '1080', quality: '720p', quality_fallback: true, position: 43 });
-
-  expect(await screen.findByText('1080p is not available. Playing 720p.')).toBeTruthy();
-  expect(screen.getAllByText('Another quality')).toHaveLength(1);
 });
 
 const intro = { kind: 'op', start: 20, end: 80 } as const;
@@ -484,13 +462,4 @@ it('offers another player where one failed', async () => {
 
   await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
   expect(play.mock.calls[0][0].request).toMatchObject({ episode: '2', backend: 'vlc' });
-});
-
-it('leads to the library where a file does not play', async () => {
-  const { user, router } = await open();
-  await failure('player.file_failed');
-
-  await user.click(press('Show downloads'));
-
-  expect(router.state.location.pathname).toBe('/library');
 });

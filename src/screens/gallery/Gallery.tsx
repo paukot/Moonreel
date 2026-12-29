@@ -364,8 +364,8 @@ export function Gallery() {
       </Section>
 
       <Section name="Load error, resume prompt">
-        <LoadError error={{ code: 'engine.network', retryable: true }} onAction={() => {}} />
-        <LoadError error={{ code: 'engine.unheard_of', retryable: false }} action={data.label} onAction={() => {}} />
+        <LoadError error={{ code: 'catalog.network', retryable: true }} onAction={() => {}} />
+        <LoadError error={{ code: 'catalog.unheard_of', retryable: false }} action={data.label} onAction={() => {}} />
         <Button onClick={() => setAsked(true)}>{data.short}</Button>
         {asked && (
           <ResumePrompt
@@ -486,11 +486,6 @@ export function Gallery() {
           <EpisodeRow number={data.number} title={data.episodeTitle} />
           <EpisodeRow number={data.number} title={data.episodeTitle} watched />
           <EpisodeRow number={data.number} title={data.episodeTitle} facts={data.episodeFacts} progress={0.5} />
-          <EpisodeRow number={data.number} title={data.episodeTitle} download="queued" />
-          <EpisodeRow number={data.number} title={data.episodeTitle} download="downloading" />
-          <EpisodeRow number={data.number} title={data.episodeTitle} download="downloaded" incomplete />
-          <EpisodeRow number={data.number} title={data.episodeTitle} download="queued" incomplete />
-          <EpisodeRow number={data.number} title={data.episodeTitle} watched download="downloaded" />
           <EpisodeRow number={data.number} />
           <EpisodeRow
             number={data.number}
@@ -519,7 +514,6 @@ export function Gallery() {
           onStatus={setStatus}
           onRemove={() => setStatus(undefined)}
         />
-        <WatchlistButton title={data.title} entry={null} busy onStatus={setStatus} onRemove={() => {}} />
       </Section>
 
       <Section name="Tabs">

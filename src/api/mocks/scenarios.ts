@@ -17,7 +17,7 @@ import { catalogFixture, continueFixture, homeShowFixture, listingsFixture, show
 import { libraryEntry } from './library';
 import type { PlayerScene } from './player';
 import { backendsFixture } from './player';
-import { licencesFixture, settingsFixture } from './settings';
+import { licencesFixture } from './settings';
 import { systemCopiesFixture, type SetupScene } from './setup';
 import { appOfferFixture, type AppUpdateScene } from './updates';
 
@@ -303,7 +303,6 @@ export const scenarios = {
   /** Someone who has not watched anything yet. */
   'nothing-started': { answers: home(listingsFixture, (): HomeLocal => ({ continue_watching: [], planned: [] })) },
   stale: { answers: stale },
-  'identify-fails': { answers: { catalog_identify: fails(error('catalog.not_identified')) } },
   offline: { answers: offline },
   slow: {
     answers: {
@@ -323,7 +322,6 @@ export const scenarios = {
   'listings-fail': { answers: home(fails(error('catalog.network', undefined, true))) },
   'home-fails': { answers: home(listingsFixture, fails(error('storage.io', undefined, true))) },
   'rematch-fails': { answers: { catalog_rematch: fails(error('storage.io', undefined, true)) } },
-  'dub-missing': { player: { noDub: true } },
   countdown: { player: { nearEnd: true } },
   'file-missing': { player: { fails: error('player.file_missing') } },
   'file-broken': { player: { fails: error('player.file_failed') } },
@@ -390,10 +388,6 @@ export const scenarios = {
         ffmpeg: { version: '4.4.2', path: '/usr/bin/ffmpeg', too_old: true },
       },
     },
-  },
-  quality: {
-    answers: { settings_get_all: () => ({ ...settingsFixture, 'playback.quality': '1080' }) },
-    player: { qualityFallback: true },
   },
 } satisfies Record<string, Scenario>;
 

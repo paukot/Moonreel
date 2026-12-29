@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The flows of docs/15-testing.md, End-to-end, as scripts/e2e.mjs runs them. A step says what has
 // to be seen after it: that a click was sent proves nothing.
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { KEY, NAME_OF, openApp, until } from './e2e-driver.mjs';
-import { writePack } from './e2e-pack.mjs';
-import { makeWorld, serveList } from './e2e-world.mjs';
+import { makeWorld } from './e2e-world.mjs';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
 const SHOW = 'The Light in the Tower';
 /** What the made-up source finds the show under, which is AniList's other title of it. */
 const QUERY = 'Tou no Akari';
@@ -54,7 +49,7 @@ const rowSays = (app, number, word) =>
 /** For a flow that is not about the setup: the host records it as done, and the page is read anew. */
 async function skipSetup(app) {
   await app.invoke('setup_accept_notice');
-  await app.invoke('setup_finish', { anicliOffered: false });
+  await app.invoke('setup_finish');
   await app.reload();
   await see('the app after the setup', () => app.js(`return document.querySelector('[role=search] input') !== null`));
 }
@@ -163,76 +158,6 @@ async function resume({ app, world }) {
   await see('the show page goes on from the saved position', () => starts(world)[2] === '60');
 }
 
-async function download({ app, world }) {
-  await skipSetup(app);
-  await openShow(app);
-  await app.press('Select');
-  for (const number of [1, 2]) {
-    await pressEpisode(app, number);
-    await see(`episode ${number} is chosen`, () =>
-      app.js(`return (() => { ${EPISODE_ROW} })().getAttribute('aria-checked') === 'true'`, number),
-    );
-  }
-  await app.press('Download…');
-  await app.sees('Selected (2)');
-  await app.press('Download 2');
-  await app.sees('2 episodes added to downloads.');
-
-  const names = [1, 2].map((number) => path.join(SHOW, `${SHOW} Episode ${number}.mp4`));
-  const files = () =>
-    fs
-      .readdirSync(world.data, { recursive: true })
-      .filter((name) => name.endsWith('.mp4') && !name.includes('.moonreel-tmp'))
-      .sort();
-  await see('both files are there, named after the show', () => {
-    const found = files();
-    return found.length === 2 && names.every((name, index) => found[index].endsWith(name));
-  });
-
-  // Nothing answers from here on: what plays now plays from this computer.
-  world.served.close();
-  await app.press('Downloads');
-  await app.press('Library');
-  await see('the Library tab', () => at(app, '#/downloads/library'));
-  await app.sees(SHOW);
-  await app.sees('2 episodes');
-  await app.click(
-    'the file of episode 2',
-    `return [...document.querySelectorAll('[data-file] button')].find((one) => one.innerText.includes('Episode 2')) ?? null`,
-  );
-  const file = path.join(world.data, files()[1]);
-  await see('the player is given the file', () => loads(world).at(-1)?.url === file);
-}
-
-async function engine({ app, world, list, folder }) {
-  await skipSetup(app);
-  await see('the list of engine packs was asked for', () => list.asked.length > 0);
-  // Three failed operations of two shows call the engine broken.
-  for (const [place, query] of ['one', 'two', 'one more'].entries()) {
-    await searchFor(app, query);
-    await resultsFor(app, query);
-    await see(`search ${place + 1} fails`, () =>
-      app.js(`return [...document.querySelectorAll('main button')].some((one) => one.innerText.trim() === 'Retry')`),
-    );
-  }
-  await app.sees('The source may have changed');
-  console.log('  ok: the banner appears');
-
-  const id = '9.9.9-e2e-2';
-  list.offer(id, writePack(root, 'ok', path.join(folder, 'offered'), world.served.url));
-  await app.press('Engine page');
-  await app.press('Check now');
-  await app.sees('Engine updated');
-  await see('the pack of the list is in use', async () => (await app.invoke('engine_status')).pack === id);
-  await see('the banner is gone', () =>
-    app.js(`return !document.body.innerText.includes('The source may have changed')`),
-  );
-  await searchFor(app, QUERY);
-  await resultsFor(app, QUERY);
-  await app.sees(SHOW);
-  console.log('  ok: a search finds the show again');
-}
-
 /** Moves the focus with Tab, or back with Shift and Tab, until it is on a control of this name. */
 async function focusOn(app, name, { back = false } = {}) {
   const passed = [];
@@ -307,20 +232,16 @@ export const FLOWS = {
   'first-run': { run: firstRun },
   watch: { run: watch },
   resume: { run: resume },
-  download: { run: download },
-  // The pack it starts with fails every search, and the signed list has the cure.
-  engine: { run: engine, scenario: 'no-marker', hasList: true },
   keyboard: { run: keyboard },
 };
 
 /** Runs one flow against a built app, inside the window system that has its own `folder`. */
 export async function runFlow(name, programs, folder) {
-  const { run, scenario, hasList } = FLOWS[name];
-  const world = await makeWorld(folder, programs, scenario);
-  const list = hasList ? await serveList() : undefined;
-  const app = await openApp(programs.app, { ...world.env, ...list?.env }, folder);
+  const { run } = FLOWS[name];
+  const world = await makeWorld(folder, programs);
+  const app = await openApp(programs.app, world.env, folder);
   try {
-    await run({ app, world, list, folder });
+    await run({ app, world });
   } catch (error) {
     await app.picture('failure').catch(() => undefined);
     console.log('The player was told:', JSON.stringify(world.told().slice(-12)));

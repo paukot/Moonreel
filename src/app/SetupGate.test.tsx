@@ -17,7 +17,7 @@ function open(path: string, names: ScenarioName[] = [], more: Answers = {}) {
 
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
 
-it.each(['/', '/settings/tools', '/history'])('sends a new installation from %s to the setup', async (path) => {
+it.each(['/', '/settings/players', '/history'])('sends a new installation from %s to the setup', async (path) => {
   const router = open(path, ['setup-new']);
 
   await heading('Moonreel');

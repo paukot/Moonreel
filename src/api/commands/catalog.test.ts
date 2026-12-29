@@ -16,7 +16,6 @@ describe('the catalog commands', () => {
   const calls = {
     catalog_show: () => commands.catalog_show(local),
     catalog_home: () => commands.catalog_home('local'),
-    catalog_identify: () => commands.catalog_identify(7),
     catalog_search_metadata: () => commands.catalog_search_metadata('a show'),
     catalog_check_connection: () => commands.catalog_check_connection(),
     catalog_rematch: () => commands.catalog_rematch(local, { anilist: 3 }),
@@ -65,7 +64,6 @@ describe('the catalog commands', () => {
     expect(sent).toEqual([
       ['catalog_show', { show: local }],
       ['catalog_home', { part: 'local' }],
-      ['catalog_identify', { localId: 7 }],
       ['catalog_search_metadata', { title: 'a show' }],
       ['catalog_check_connection', {}],
       ['catalog_rematch', { show: local, to: { anilist: 3 } }],

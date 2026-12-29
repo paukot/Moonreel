@@ -39,7 +39,7 @@ describe('the AUR packages', () => {
 });
 
 // The script runs from a repository of its own, so that a refusal that fails costs nothing. That
-// repository has no engine files, so a run that is not refused ends before anything is fetched.
+// repository has the script alone, so a run that is not refused ends before anything is fetched.
 describe('the work folder of build-linux.sh', () => {
   const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
   let folder;

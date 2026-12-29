@@ -87,17 +87,8 @@ export function PlayerBars({ data }: { data: (typeof DATA)['demo'] }) {
       onRetry: () => {},
       playWith: [{ backend: 'vlc', name: 'VLC', play: () => {} }],
     },
-    'no dub': {
-      snapshot: failed('engine.no_sources', { mode: 'dub' }),
-      onOtherMode: { mode: 'sub', downloaded: false, play: () => {} },
-    },
-    'dub away, sub here': {
-      snapshot: failed('engine.network', { mode: 'dub' }),
-      onOtherMode: { mode: 'sub', downloaded: true, play: () => {} },
-      onRetry: () => {},
-    },
-    'file gone': { snapshot: failed('player.file_missing'), onStream: () => {} },
-    'file broken': { snapshot: failed('player.file_failed'), onShowDownloads: () => {} },
+    'file gone': { snapshot: failed('player.file_missing') },
+    'file broken': { snapshot: failed('player.file_failed') },
     'no player': {
       snapshot: failed('player.no_backend', {
         reason: 'not_installed',

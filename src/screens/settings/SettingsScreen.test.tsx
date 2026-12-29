@@ -59,15 +59,6 @@ it.each(['/settings', '/settings/nonsense'])('shows the Library page at %s', asy
   expect(router.state.location.pathname).toBe('/settings/library');
 });
 
-it.each([
-  ['/settings/tools', '/settings/players'],
-  ['/settings/notifications', '/settings/library'],
-])('redirects retired route %s to %s', async (from, to) => {
-  const router = open(undefined, {}, from);
-
-  await waitFor(() => expect(router.state.location.pathname).toBe(to));
-});
-
 it('filters settings pages by keyword', async () => {
   const user = userEvent.setup();
   open();

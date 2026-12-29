@@ -56,7 +56,7 @@ it('has a title and a body in errors.json for every code of the catalogue', () =
   const rows = [...catalogue.matchAll(/^\| `([a-z]+\.[a-z_]+)` \|(?:[^|]*)\|(?! \(none)/gm)].map((match) => match[1]);
   const modules = new Set(rows.map((code) => code.split('.')[0]));
 
-  expect(rows.length).toBeGreaterThan(70);
+  expect(rows.length).toBeGreaterThan(30);
   const wanted = [...rows, ...[...modules].map((module) => `${module}.generic`)];
   expect(wanted.filter((code) => !keys.has(`${code}.title`) || !keys.has(`${code}.body`))).toEqual([]);
 });

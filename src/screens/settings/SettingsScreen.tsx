@@ -36,14 +36,6 @@ import { ResetPage } from './ResetPage';
 import { TrackersPage } from './TrackersPage';
 import { UpdatesPage } from './UpdatesPage';
 
-/** Retired routes redirected cleanly to their new home. */
-const REDIRECTS: Readonly<Record<string, string>> = {
-  tools: 'players',
-  notifications: 'library',
-  downloads: 'library',
-  engine: 'players',
-};
-
 /** The 8 focused settings pages, grouped into 3 categories. */
 const GROUPS = [
   {
@@ -176,10 +168,6 @@ export function SettingsScreen() {
       ),
     })).filter((group) => group.pages.length > 0);
   }, [filter, t]);
-
-  if (page && page in REDIRECTS) {
-    return <Navigate to={`/settings/${REDIRECTS[page]}`} replace />;
-  }
 
   const open = PAGES.find((one) => one.page === page);
   if (!open) return <Navigate to={`/settings/${PAGES[0].page}`} replace />;

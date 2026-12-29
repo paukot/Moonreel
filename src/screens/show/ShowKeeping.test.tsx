@@ -339,44 +339,18 @@ it('opens "Wrong show?" after the score dialog without their taking one place', 
   said.mockRestore();
 });
 
-it('identifies a show without an ID before it keeps anything, and takes its new address', async () => {
-  let answer: (id: number) => void = () => {};
-  const identify = vi.fn(() => new Promise<number>((resolve) => (answer = resolve)));
-  installMocks({ catalog_identify: identify });
+it('asks for the match of a show without an ID, and keeps nothing', async () => {
+  const set = vi.fn(() => null);
+  installMocks({ library_set_entry: set });
   const user = userEvent.setup();
-  const router = openApp('/search?q=paper');
-  await screen.findByRole('list', { name: 'Results' });
-  await router.navigate('/show/local/7');
+  openApp('/show/local/7');
   await title('Paper Harbour');
   await expectAccessible();
 
   await user.click(screen.getByRole('button', { name: 'Add to watchlist' }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Planning' }));
-  expect(await screen.findByRole('button', { name: 'Identifying…' })).toBeTruthy();
-  answer(5);
 
-  expect(await screen.findByRole('button', { name: 'Planning' })).toBeTruthy();
-  expect(router.state.location.pathname).toBe('/show/5');
-  expect(identify).toHaveBeenCalledWith({ localId: 7 });
-  // The page without the ID is not in the history.
-  await router.navigate(-1);
-  expect(router.state.location.pathname).toBe('/search');
-});
-
-it('says why a show could not be identified, and keeps nothing', async () => {
-  const { answers } = scenario(['identify-fails']);
-  const set = vi.fn(() => null);
-  installMocks({ ...answers, library_set_entry: set });
-  const user = userEvent.setup();
-  openApp('/show/local/7');
-  await title('Paper Harbour');
-
-  await user.click(screen.getByRole('button', { name: 'Add to watchlist' }));
-  await user.click(await screen.findByRole('menuitemradio', { name: 'Planning' }));
-
-  // A toast is drawn, and said by a live region too.
-  expect((await screen.findAllByText('Show not identified')).length).toBeGreaterThan(0);
-  expect(screen.getByRole('button', { name: 'Add to watchlist' })).toBeTruthy();
+  expect(await screen.findByRole('dialog', { name: 'Is this the right show?' })).toBeTruthy();
   expect(set).not.toHaveBeenCalled();
 });
 
@@ -394,14 +368,6 @@ it('says when a show that has not aired starts, in the place of the list', async
     'OVA2027Not yet aired1 episode24 min',
   );
   await expectAccessible();
-});
-
-it('says when it starts also where the source does not list it yet', async () => {
-  installMocks({ engine_episodes: () => Promise.reject({ code: 'engine.result_shifted', retryable: false }) });
-  openApp('/show/3');
-
-  expect(await screen.findByText(/^Starts on .*5/)).toBeTruthy();
-  expect(screen.queryByText('Not available from the current source.')).toBeNull();
 });
 
 it('says what is known of a show, and leads to those beside it', async () => {

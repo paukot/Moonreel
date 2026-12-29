@@ -61,7 +61,6 @@ const SCREENS = [
   ['/settings/players', 'Settings'],
   ['/settings/library', 'Settings'],
   ['/settings/advanced', 'Settings'],
-  ['/settings/tools', 'Settings'],
   ['/settings/privacy', 'Settings'],
   ['/settings/updates', 'Settings'],
   ['/settings/about', 'Settings'],
@@ -258,7 +257,6 @@ it.each(SCREENS)('draws every text at %s from the locale files', async (path) =>
     expect(title.startsWith('[') || DATA.has(title)).toBe(true);
   });
   if (path !== '/watch') await screen.findByRole('alert');
-  if (path === '/settings/tools') await screen.findByText('/usr/bin/mpv');
   expect(untranslated()).toEqual([]);
 });
 
@@ -315,9 +313,6 @@ it('gives the host its texts once the language is known', async () => {
     'host.dialog.subtitles_file': 'Subtitles',
     'host.dialog.all_files': 'All files',
     'host.dialog.program': 'Choose the player program',
-    'host.dialog.yt_dlp': 'Choose the yt-dlp program',
-    'host.dialog.ffmpeg': 'Choose the ffmpeg program',
-    'host.dialog.curl_impersonate': 'Choose the curl-impersonate program',
     'host.dialog.folder': 'Choose a folder',
     'host.dialog.diagnostics': 'Save diagnostics',
     'host.dialog.zip_file': 'Zip archive',
@@ -328,20 +323,6 @@ it('gives the host its texts once the language is known', async () => {
     'host.mpv.chapter_intro': 'Intro',
     'host.mpv.chapter_outro': 'Outro',
     'host.mpv.chapter_recap': 'Recap',
-    'host.tray.open': 'Open Moonreel',
-    'host.tray.progress': expect.stringContaining('{{percent}}') as string,
-    'host.tray.paused': 'Downloads paused',
-    'host.tray.pause_all': 'Pause all',
-    'host.tray.resume_all': 'Resume all',
-    'host.tray.quit': 'Quit',
-    'host.sleep.reason': 'Downloading episodes',
-    'host.notify.done_title': 'Downloads finished',
-    'host.notify.done_body': expect.stringContaining('{{done}}') as string,
-    'host.notify.failed_body': expect.stringContaining('{{failed}}') as string,
-    'host.notify.stopped_title': 'Downloads stopped',
-    'host.notify.stopped_disk_full': 'The disk is full.',
-    'host.notify.stopped_errors': 'Several downloads failed one after another.',
-    'host.notify.stopped_other': 'Moonreel could not go on with the downloads.',
     'host.notify.airing_body': expect.stringContaining('{{episode}}') as string,
     'host.notify.new_local_one': '1 new anime episode detected in your library',
     'host.notify.new_local_other': expect.stringContaining('{{count}}') as string,

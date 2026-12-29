@@ -9,7 +9,6 @@ import type { ContinueCard } from '../../api/bindings/ContinueCard';
 import { catalogFixture, continueFixture, homeShowFixture, listingsFixture } from '../../api/mocks/catalog';
 import { scenario, type ScenarioName } from '../../api/mocks/scenarios';
 import { commands } from '../../api/commands';
-import { useShowStore } from '../../features/show/store';
 import { openApp } from '../../test/app';
 import { expectAccessible } from '../../test/axe';
 import { pressAndFail, unreadable } from '../../test/retry';
@@ -76,28 +75,6 @@ it('plays the episode of a show where it was left, and opens the page of one tha
 
   await user.click(card(continuing, 'Harbour Lights'));
   await waitFor(() => expect(router.state.location.pathname).toBe('/show/4'));
-});
-
-it('goes on with a started episode as it was started, whatever the show page is switched to', async () => {
-  const play = vi.fn(() => 1);
-  open(undefined, { player_play: play });
-  const user = userEvent.setup();
-  const continuing = await rail('Continue watching');
-  act(() => {
-    useShowStore.getState().setMode('anilist-1', 'dub');
-    useShowStore.getState().setMode('anilist-2', 'dub');
-  });
-
-  await user.click(screen.getByRole('button', { name: 'Continue episode 2' }));
-  await waitFor(() => expect(play).toHaveBeenCalledTimes(1));
-  // Nothing of the next one was watched, so there the switch decides.
-  await user.click(card(continuing, 'The Lantern Keeper: Second Watch'));
-  await waitFor(() => expect(play).toHaveBeenCalledTimes(2));
-  expect(play.mock.calls).toEqual([
-    [{ request: expect.objectContaining({ show: { anilist: 1 }, mode: 'sub' }) }],
-    [{ request: expect.objectContaining({ show: { anilist: 2 }, mode: 'dub' }) }],
-  ]);
-  useShowStore.setState({ modes: {} });
 });
 
 /** Home with these as what is on this computer, and a count of how often it was read. */

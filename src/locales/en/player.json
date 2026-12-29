@@ -15,17 +15,10 @@
     "stop": "Stop",
     "next_in": "Next: Episode {{episode}} in {{seconds}}",
     "play_now": "Play now",
-    "play_sub": "Play sub",
-    "play_dub": "Play dub",
-    "search_again": "Search again",
     "range": "Range {{from}}–{{to}}",
     "mark_watched": "Mark Episode {{episode}} as watched?",
     "yes": "Yes",
-    "no": "No",
-    "play_downloaded_sub": "Play downloaded sub",
-    "play_downloaded_dub": "Play downloaded dub",
-    "stream": "Stream instead",
-    "show_downloads": "Show downloads"
+    "no": "No"
   },
   "more": {
     "label": "More controls",
@@ -34,7 +27,6 @@
     "unmute": "Unmute",
     "subtitles": "Subtitles",
     "no_subtitles": "No subtitles for this stream",
-    "quality": "Quality",
     "speed": "Speed",
     "times": "{{speed}}×",
     "episodes": "Episodes"

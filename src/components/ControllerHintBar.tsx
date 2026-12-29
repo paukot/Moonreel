@@ -23,13 +23,11 @@ export function ControllerHintBar() {
     <div
       role="status"
       aria-label={t('controller.hints_label')}
-      className="border-line/70 bg-surface-raised/90 text-xs text-ink-muted pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-center justify-center gap-6 border-t px-4 py-2 backdrop-blur-md"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-wrap items-center justify-center gap-x-6 gap-y-1 border-t border-border bg-surface-1 px-4 py-2 text-caption text-text-secondary"
     >
       {hints.map((hint) => (
-        <span key={hint.key} className="flex items-center gap-1.5">
-          <kbd className="rounded bg-surface text-ink px-1.5 py-0.5 font-mono text-[11px] font-semibold">
-            {hint.key}
-          </kbd>
+        <span key={hint.key} className="flex items-center gap-1.5 whitespace-nowrap">
+          <kbd className="rounded-sm bg-surface-3 px-1.5 py-0.5 font-sans text-label text-text">{hint.key}</kbd>
           <span>{hint.label}</span>
         </span>
       ))}

@@ -64,7 +64,7 @@ it('shows the log at a level or more serious, and copies it as the file has it',
   const copied = await navigator.clipboard.readText();
   const lines = copied.split('\n');
   expect(lines[0]).toBe('2026-12-26T14:00:00.000Z ERROR moonreel_desktop_lib::logging: panicked message="no message"');
-  expect(lines.at(-1)).toContain('DEBUG moonreel_tools::process: program="ani-cli"');
+  expect(lines.at(-1)).toContain('DEBUG moonreel_tools::process: program="mpv"');
 });
 
 it('offers diagnostics when the log cannot be read for a fault of Moonreel', async () => {

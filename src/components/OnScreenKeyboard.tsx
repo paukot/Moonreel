@@ -50,10 +50,10 @@ function KeyboardPanel({ target, onClose }: { target: HTMLInputElement | HTMLTex
       aria-label={t('osk.title')}
       data-open=""
       data-nav-trap=""
-      className="border-line bg-surface-raised/95 fixed inset-x-0 bottom-0 z-50 border-t px-6 py-4 backdrop-blur-md"
+      className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-surface-2 px-6 py-4"
     >
       <div className="mx-auto flex max-w-3xl flex-col gap-3">
-        <div className="border-line bg-surface text-sm text-ink flex items-center justify-between gap-3 rounded-md border px-3 py-2 font-mono">
+        <div className="flex items-center justify-between gap-3 rounded-md border border-control-border bg-surface-1 px-3 py-2 text-body text-text">
           <span className="truncate">{draft || t('osk.empty')}</span>
           <Button variant="ghost" size="md" onClick={onClose}>
             {t('close')}
@@ -71,7 +71,7 @@ function KeyboardPanel({ target, onClose }: { target: HTMLInputElement | HTMLTex
                     variant="secondary"
                     size="md"
                     onClick={() => typeChar(key)}
-                    className="min-w-0 justify-center px-0 font-mono"
+                    className="min-w-0 justify-center px-0"
                   >
                     {label}
                   </Button>

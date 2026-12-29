@@ -331,7 +331,7 @@ export function WatchScreen() {
       )}
       {fullWindow && (
         <header
-          className={`duration-base flex items-center justify-between gap-4 bg-gradient-to-b from-video/90 via-video/60 to-transparent px-6 py-4 text-on-video transition-opacity ${
+          className={`flex items-center justify-between gap-4 bg-linear-to-b from-video/90 via-video/60 to-transparent px-6 py-4 text-on-video transition-opacity duration-(--duration-base) ${
             showChrome ? 'opacity-100' : 'pointer-events-none invisible opacity-0'
           }`}
         >
@@ -429,7 +429,7 @@ export function WatchScreen() {
           {paused && (
             <span
               aria-hidden="true"
-              className="shadow-lg flex size-16 items-center justify-center rounded-full bg-text/90 text-canvas transition-transform hover:scale-105"
+              className="flex size-16 items-center justify-center rounded-full bg-text/90 text-canvas shadow-raised transition-transform hover:scale-105"
             >
               <Play className="ms-1 size-7 fill-current" />
             </span>
@@ -449,7 +449,7 @@ export function WatchScreen() {
         {offer && (
           <div
             role="status"
-            className="shadow-lg pointer-events-auto flex items-center gap-3 rounded-xl border border-border bg-surface-2 px-4 py-3 text-text"
+            className="pointer-events-auto flex items-center gap-3 rounded-xl border border-border bg-surface-2 px-4 py-3 text-text shadow-raised"
           >
             <span className="text-label">{t('bar.next_in', { episode: offer.episode, seconds: offer.seconds })}</span>
             <Button variant="primary" onClick={() => void sendPlayer('next')}>
@@ -492,7 +492,9 @@ export function WatchScreen() {
     );
   }
 
-  const dim = lightsOff ? 'opacity-20 hover:opacity-100 transition-opacity duration-base' : 'transition-opacity';
+  const dim = lightsOff
+    ? 'opacity-20 hover:opacity-100 transition-opacity duration-(--duration-base)'
+    : 'transition-opacity';
 
   return (
     <div ref={scrollerRef} className="h-dvh overflow-y-auto bg-transparent select-none">
@@ -510,7 +512,7 @@ export function WatchScreen() {
 
       <main className="mx-auto flex w-full max-w-[2400px] flex-col gap-4 bg-transparent p-4 lg:flex-row lg:items-start 2xl:gap-6 2xl:p-6">
         <div className="flex min-w-0 flex-1 flex-col gap-4">
-          <section className="rounded-2xl overflow-hidden border border-border/70 bg-transparent">
+          <section className="overflow-hidden rounded-xl border border-border/70 bg-transparent">
             <div
               ref={stageRef}
               onMouseMove={revealControls}
@@ -540,7 +542,7 @@ export function WatchScreen() {
 
           {/* Show & Current Episode Info Card */}
           <section
-            className={cn('rounded-2xl flex flex-wrap items-start gap-4 border border-border/70 bg-surface-2 p-4', dim)}
+            className={cn('flex flex-wrap items-start gap-4 rounded-xl border border-border/70 bg-surface-2 p-4', dim)}
           >
             {poster && (
               <img

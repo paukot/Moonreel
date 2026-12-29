@@ -11,14 +11,13 @@
   "notice": {
     "title": "What this means",
     "disclaimer": "Moonreel is a local-first desktop anime library and video player wrapper. It does not host, stream, or distribute any video, and it never modifies, renames, or deletes files in your library folders. Metadata and optional skip times are fetched from public APIs (AniList, Kitsu, AniSkip). Moonreel is not affiliated with AniList, MyAnimeList, Kitsu, or any studio or streaming service. It is free software under the GPL-3.0-or-later, provided without warranty.",
-    "downloads": "Your anime files stay untouched in the folders you choose.",
+    "files": "Your anime files stay untouched in the folders you choose.",
     "contacts": "What Moonreel contacts, and when"
   },
   "needs": {
     "title": "What Moonreel needs",
     "required": "Continue needs a video player.",
-    "without_downloads": "Without ffmpeg, frame thumbnails are off. Everything else works.",
-    "next": "Next, choose the local folders where your anime files live."
+    "without_thumbnails": "Without ffmpeg, frame thumbnails are off. Everything else works."
   },
   "tools": {
     "check_again": "Check again",
@@ -27,7 +26,7 @@
         "name": "Video player",
         "help": "Plays the episodes. mpv or VLC is enough. Syncplay is an extra for watching together, and needs one of them."
       },
-      "downloads": {
+      "thumbnails": {
         "name": "Episode thumbnails",
         "help": "Optional. ffmpeg makes the frame thumbnails of episodes."
       }
@@ -41,13 +40,6 @@
     "said": "{{name}}: {{state}}",
     "found": "{{names}} found",
     "custom_used": "{{name}} is used.",
-    "version": "Version {{version}}",
-    "origin": {
-      "user": "Chosen by you",
-      "system": "From your system",
-      "flatpak": "From a Flatpak",
-      "bundled": "From the AppImage"
-    },
     "chosen_unused": "The file you chose is not used: {{path}}",
     "choose": "Choose a file…",
     "forget": "Forget the chosen file",

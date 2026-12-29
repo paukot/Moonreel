@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Lets a built `e2e` app update itself, on Linux (docs/15-testing.md, End-to-end). It has to
-// download the new version from a server here, take the old one's place, start again and go on with
-// a download, and to refuse what is not signed for it. What begins while it downloads has to put
-// the restart off, and a Quit while it takes the old one's place has to end the app for good. Then a
-// damaged database has to be replaced by its backup, which starts the app again by the same way.
+// download the new version from a server here, take the old one's place and start again, and to
+// refuse what is not signed for it. A Quit while it takes the old one's place has to end the app
+// for good. Then a damaged database has to be replaced by its backup, which starts the app again
+// by the same way.
 // Everything is in the given folder.
 //
 //   npm run tauri build -- --debug --no-bundle --features e2e
@@ -17,7 +17,6 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openApp, running, runOffScreen, until } from './e2e-driver.mjs';
-import { makeClip, makePoster, serveClip, writePack } from './e2e-pack.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const PASSWORD = 'made-up';
@@ -60,12 +59,11 @@ function sign(key, file, version) {
 }
 
 /**
- * The lists, the new version, and a clip that stops halfway until it is let go. With `isPart` the
- * new version stops halfway too, and `sendRest` sends the other half.
+ * The lists and the new version. With `isPart` the new version stops halfway, and `sendRest`
+ * sends the other half.
  */
-async function serve(folder, clip) {
-  const state = { list: {}, file: '', isHeld: true, isPart: false, sendRest: null, asked: [] };
-  const half = fs.readFileSync(path.join(folder, 'clip.mp4'));
+async function serve() {
+  const state = { list: {}, file: '', isPart: false, sendRest: null, asked: [] };
   const server = http.createServer((request, response) => {
     state.asked.push(`${request.headers.host}${request.url}`);
     if (request.url === '/beta.json' || request.url === '/stable.json') {
@@ -78,13 +76,8 @@ async function serve(folder, clip) {
     } else if (request.url === '/app.AppImage') {
       response.writeHead(200, { 'content-length': fs.statSync(state.file).size });
       fs.createReadStream(state.file).pipe(response);
-    } else if (request.url !== '/clip.mp4') {
-      response.writeHead(404).end();
-    } else if (state.isHeld && request.method === 'GET') {
-      response.writeHead(200, { 'content-type': 'video/mp4', 'content-length': half.length });
-      response.write(half.subarray(0, half.length / 2));
     } else {
-      response.writeHead(302, { location: clip.url }).end();
+      response.writeHead(404).end();
     }
   });
   // Every address of 127.0.0.0/8, one of which stands for a foreign host.
@@ -115,12 +108,8 @@ async function stopAt(file, process_) {
 }
 
 async function trial([oldProgram, newProgram, folder]) {
-  makeClip(path.join(folder, 'clip.mp4'));
-  makePoster(path.join(folder, 'poster.png'));
-  const clip = await serveClip(path.join(folder, 'clip.mp4'), path.join(folder, 'poster.png'));
-  const server = await serve(folder, clip);
+  const server = await serve();
   const here = `127.0.0.1:${server.port}`;
-  const pack = writePack(root, 'ok', path.join(folder, 'pack'), `http://${here}/clip.mp4`);
   const [own, other] = ['own', 'other'].map((name) => makeKey(path.join(folder, name)));
 
   const image = path.join(folder, 'Moonreel.AppImage');
@@ -129,8 +118,6 @@ async function trial([oldProgram, newProgram, folder]) {
   const data = path.join(folder, 'app');
   const env = {
     MOONREEL_E2E_DATA_DIR: data,
-    MOONREEL_E2E_PACK: pack,
-    MOONREEL_E2E_ANILIST: clip.address,
     MOONREEL_E2E_UPDATE: here,
     MOONREEL_E2E_UPDATE_KEY: own.public,
     MOONREEL_E2E_APPIMAGE: image,
@@ -190,7 +177,7 @@ async function trial([oldProgram, newProgram, folder]) {
   putOldBack();
   let app = await start();
   await app.invoke('setup_accept_notice');
-  await app.invoke('setup_finish', { anicliOffered: false });
+  await app.invoke('setup_finish');
 
   const refusals = [
     [
@@ -223,13 +210,8 @@ async function trial([oldProgram, newProgram, folder]) {
   }
   expect(!server.asked.some((address) => address.startsWith('127.0.0.2')), 'the foreign address was never asked');
 
-  const clipIsAsked = () => server.asked.includes(`${here}/clip.mp4`);
-  console.log('a download that begins while the new version is fetched');
+  console.log('the new version, which arrives in two halves');
   await installHalf(app);
-  await app.invoke('downloads_enqueue', {
-    items: [{ anilist_id: 1, episode: '1', mode: 'sub', quality: 'best', subtitles: 'embed' }],
-  });
-  await until('half of the clip', clipIsAsked);
   server.sendRest();
   await app.sees('Moonreel 0.1.1 is installed and runs from the next start on.');
   await app.picture('installed');
@@ -237,28 +219,21 @@ async function trial([oldProgram, newProgram, folder]) {
   expect(running(image).join() === String(app.process) && starts().join() === '0.1.0', 'the old one goes on');
   await app.invoke('updates_check_app');
   await app.sees('Moonreel 0.1.1 is installed and runs from the next start on.');
-  await app.press('Restart now');
-  await app.sees('1 download will stop and go on after the restart.');
-  await app.picture('asked-to-restart');
   await app.press('Restart now', { ends: true });
   const later = await startedAgain(app.process, 2);
   await app.close();
   expect(starts().join() === '0.1.0,0.1.1', 'it started once');
   await end(later);
 
-  console.log('the new version, while a download runs');
+  console.log('the new version, installed and started at once');
   putOldBack();
   Object.assign(server, { isPart: false, asked: [] });
   offer('0.1.1', sign(own, newImage, '0.1.1'), newImage);
   app = await start();
-  await until('half of the clip', clipIsAsked);
   await app.invoke('updates_check_app');
   await app.go('/history');
   await app.sees('Moonreel 0.1.1 is available.');
   await app.picture('offered');
-  await app.press('Install and restart');
-  await app.sees('1 download will stop and go on after the restart.');
-  await app.picture('asked');
   await app.press('Install and restart', { ends: true });
   const next = await startedAgain(app.process, 4);
   await app.close();
@@ -266,13 +241,6 @@ async function trial([oldProgram, newProgram, folder]) {
   expect((fs.statSync(image).mode & 0o777) === 0o750, 'it has the permissions of the old one');
   expect(starts().join() === '0.1.0,0.1.1,0.1.0,0.1.1', 'it started once');
   expect(running(image).join() === String(next), 'one process is left');
-  server.isHeld = false;
-  const video = await until('the downloaded file', () =>
-    fs
-      .readdirSync(data, { recursive: true })
-      .find((name) => /\.(mp4|mkv)$/.test(name) && !name.includes('.moonreel-tmp')),
-  );
-  expect(video, `the download went on: ${video}`);
   await end(next);
 
   console.log('a Quit while the new version takes the place of the old one');

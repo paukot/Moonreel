@@ -14,13 +14,12 @@ export function ToolsStep({ focus, onBack, onNext }: { focus?: string; onBack: (
   const { t } = useTranslation(['setup', 'common', 'errors']);
   const tools = useTools();
   const { status, hasPlayer } = tools;
-  const willCheck = false;
   const known = status !== undefined && hasPlayer !== undefined;
 
   const listed = status?.tools ?? [];
   const canGoOn = known && hasPlayer;
   // Only the frame thumbnails need ffmpeg.
-  const withoutDownloads = canGoOn && listed.some((tool) => tool.id === 'ffmpeg' && tool.place !== 'found');
+  const withoutThumbnails = canGoOn && listed.some((tool) => tool.id === 'ffmpeg' && tool.place !== 'found');
 
   if (!known) {
     return (
@@ -29,8 +28,8 @@ export function ToolsStep({ focus, onBack, onNext }: { focus?: string; onBack: (
           <LoadError error={tools.error} busy={tools.isChecking} onAction={() => void tools.checkAgain()} />
         ) : (
           <Waiting on="computer">
-            {/* The one card of the four rows. */}
-            <Skeleton className="h-134 w-full rounded-lg" />
+            {/* The one card of the two rows. */}
+            <Skeleton className="h-64 w-full rounded-xl" />
           </Waiting>
         )}
       </StepFrame>
@@ -57,7 +56,6 @@ export function ToolsStep({ focus, onBack, onNext }: { focus?: string; onBack: (
         status={status}
         hasPlayer={hasPlayer}
         usesCustom={tools.usesCustom}
-        variant="setup"
         more={(row, listed) => {
           const [first] = listed;
           return first && row === 'player' ? <FlatpakSwitch mpv={first} /> : null;
@@ -65,9 +63,7 @@ export function ToolsStep({ focus, onBack, onNext }: { focus?: string; onBack: (
       />
       <div className="flex flex-col gap-1 text-text-secondary">
         {!canGoOn && <p>{t('needs.required')}</p>}
-        {withoutDownloads && <p>{t('needs.without_downloads')}</p>}
-        {/* Before the click that starts it. */}
-        {willCheck && <p>{t('needs.next')}</p>}
+        {withoutThumbnails && <p>{t('needs.without_thumbnails')}</p>}
       </div>
     </StepFrame>
   );

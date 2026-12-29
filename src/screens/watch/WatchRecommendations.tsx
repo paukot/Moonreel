@@ -49,7 +49,7 @@ export const WatchRecommendations = memo(function WatchRecommendations({
   return (
     <>
       {recommendations.length > 0 && (
-        <section className="rounded-2xl flex flex-col gap-2 border border-border/70 bg-surface-2 p-4">
+        <section className="flex flex-col gap-2 rounded-xl border border-border/70 bg-surface-2 p-4">
           <h2 className="text-heading">{t('overlay.more_like_this')}</h2>
           <ul className="flex flex-col gap-2">
             {recommendations.slice(0, 8).map((rec) => {
@@ -98,7 +98,7 @@ export const WatchRecommendations = memo(function WatchRecommendations({
       )}
 
       {relations.length > 0 && (
-        <section className="rounded-2xl flex flex-col gap-2 border border-border/70 bg-surface-2 p-4">
+        <section className="flex flex-col gap-2 rounded-xl border border-border/70 bg-surface-2 p-4">
           <h2 className="text-heading">{t('overlay.related')}</h2>
           <ul className="flex flex-col gap-2">
             {relations.slice(0, 6).map((rel) => {

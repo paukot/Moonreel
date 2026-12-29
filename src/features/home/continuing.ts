@@ -6,8 +6,6 @@ import type { ContinueCard } from '../../api/bindings/ContinueCard';
 import { useSettings } from '../../app/queries';
 import { play } from '../player/play';
 import { useNaming } from '../show/named';
-import { showKey } from '../show/show';
-import { useShowStore } from '../show/store';
 import { timeUntil } from '../time';
 import { ahead } from './facts';
 
@@ -18,10 +16,7 @@ export function useContinuingShow(card: ContinueCard) {
   const { anilist_id: id, info } = card.show;
   const show = { anilist: id };
   const title = useNaming()(info, card.show.title);
-  const chosen = useShowStore((state) => state.modes[showKey(show)]);
-  // A started episode is gone on with as it was started. The page's switch is for the others.
-  const picked = card.position > 0 ? (card.mode ?? chosen) : (chosen ?? card.mode);
-  const mode = picked ?? settings.data?.['playback.mode'] ?? 'sub';
+  const mode = card.mode ?? settings.data?.['playback.mode'] ?? 'sub';
   const episode = card.episode ?? undefined;
   /** Minutes that are left of an episode that was started. */
   const left =

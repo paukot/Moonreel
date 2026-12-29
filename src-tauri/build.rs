@@ -20,7 +20,6 @@ const COMMANDS: &[&str] = &[
     "app_quit",
     "app_set_host_strings",
     "catalog_home",
-    "catalog_identify",
     "catalog_rematch",
     "catalog_search_metadata",
     "catalog_check_connection",

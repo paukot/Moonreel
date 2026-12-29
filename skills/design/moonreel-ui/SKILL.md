@@ -76,16 +76,16 @@ Keys, plurals and files belong to `i18n-strings`.
 
 | | Rule | Source |
 |---|---|---|
-| Do | Start from the screen's entry in docs/02 and build every state it lists: loading (a skeleton in the shape of the content), loaded, empty, error, offline, limited mode | [02](../../../docs/02-screens-and-flows.md#conventions), [15](../../../docs/15-testing.md#frontend) |
-| Do | Take data only through `src/api/`, never from `invoke()` directly; that wiring belongs to `frontend-screen` | [03](../../../docs/03-architecture.md#frontend) |
-| Do | Virtualise poster grids and long lists; the rules for it are in `frontend-screen` | [03](../../../docs/03-architecture.md#frontend) |
+| Do | Start from the screen's entry in docs/02 and build every state it lists: loading (a skeleton in the shape of the content), loaded, empty, error, offline, limited mode | [02](../../../docs/02-screens-and-flows.md), [15](../../../docs/15-testing.md#frontend) |
+| Do | Take data only through `src/api/`, never from `invoke()` directly; that wiring belongs to `frontend-screen` | [03](../../../docs/03-architecture.md) |
+| Do | Virtualise poster grids and long lists; the rules for it are in `frontend-screen` | [03](../../../docs/03-architecture.md) |
 | Do | Add every primitive and composed component to the development gallery (`/dev/gallery`), in both themes and in controller size | [15](../../../docs/15-testing.md#frontend) |
 | Do | Write a test beside each primitive (`*.test.tsx`): every state `DESIGN.md` lists for it, with axe checks through the project's test helper | [15](../../../docs/15-testing.md#frontend), [`AGENTS.md`](../../../AGENTS.md) |
 | Don't | Invent a colour, radius, shadow, font size or animation | [Do's and Don'ts](../../../DESIGN.md#dos-and-donts) |
 | Don't | Hide a feature behind hover only | [Do's and Don'ts](../../../DESIGN.md#dos-and-donts) |
 | Don't | Size anything to the length of the English text | [14](../../../docs/14-i18n-and-accessibility.md#layout-for-other-languages) |
 | Don't | Paint an opaque background or use `backdrop-filter` on the player route | [05](../../../docs/05-player.md#player-ui) |
-| Don't | Name the source site or promise availability in any string | [Voice](../../../DESIGN.md#voice--content-strategy), [`AGENTS.md`](../../../AGENTS.md) |
+| Don't | Promise availability in any string | [Voice](../../../DESIGN.md#voice--content-strategy) |
 
 ## Expected behaviour
 

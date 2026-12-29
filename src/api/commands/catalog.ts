@@ -7,7 +7,6 @@ import type { DiscoverResponse } from '../bindings/DiscoverResponse';
 import type { EpisodeMetadata } from '../bindings/EpisodeMetadata';
 import type { HomeLocal } from '../bindings/HomeLocal';
 import type { HomePart } from '../bindings/HomePart';
-import type { LocalId } from '../bindings/LocalId';
 import type { Rematch } from '../bindings/Rematch';
 import type { ShowInfo } from '../bindings/ShowInfo';
 import type { WantedShow } from '../bindings/WantedShow';
@@ -32,11 +31,6 @@ export const catalogCommands = {
    */
   catalog_home: <P extends HomePart>(part: P, refresh?: boolean) =>
     invoke<HomeParts[P]>('catalog_home', { part, refresh }),
-  /**
-   * Learns the ID of a show that has none, by one resolve at the source. Rejects with `catalog.not_identified` when
-   * the source does not tell, and with `engine.*` when it does not answer.
-   */
-  catalog_identify: (localId: LocalId) => invoke<AnilistId>('catalog_identify', { localId }),
   /** AniList's entries for a title. */
   catalog_search_metadata: (title: string) => invoke<ShowInfo[]>('catalog_search_metadata', { title }),
   /**

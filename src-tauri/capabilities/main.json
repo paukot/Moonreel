@@ -23,7 +23,6 @@
     "allow-app-set-host-strings",
     "allow-catalog-home",
     "allow-catalog-episode-metadata",
-    "allow-catalog-identify",
     "allow-catalog-rematch",
     "allow-catalog-search-metadata",
     "allow-catalog-check-connection",

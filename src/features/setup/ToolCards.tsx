@@ -7,7 +7,6 @@ import { CircleAlert, TriangleAlert } from 'lucide-react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SetupStatus } from '../../api/bindings/SetupStatus';
-import type { ToolOrigin } from '../../api/bindings/ToolOrigin';
 import type { ToolStatus } from '../../api/bindings/ToolStatus';
 import { commands } from '../../api/commands';
 import { toIpcError } from '../../api/ipc';
@@ -37,13 +36,10 @@ import {
 /** The one command for a system whose package manager is not the way in. */
 const FLATPAK_MPV = 'flatpak install flathub io.mpv.Mpv';
 
-export type Variant = 'setup' | 'page';
-
 export function ToolCards({
   status,
   hasPlayer,
   usesCustom,
-  variant,
   more,
 }: {
   status: SetupStatus;
@@ -51,7 +47,6 @@ export function ToolCards({
   hasPlayer: boolean;
   /** That player is the command the user has set. */
   usesCustom: boolean;
-  variant: Variant;
   /** What a row has beside its tools. */
   more?: (row: RowId, tools: ToolStatus[]) => ReactNode;
 }) {
@@ -76,7 +71,6 @@ export function ToolCards({
               tools={toolsOf(tools, id)}
               hasPlayer={hasPlayer}
               usesCustom={id === 'player' && usesCustom}
-              variant={variant}
               more={more}
             />
           </li>
@@ -122,20 +116,17 @@ function Card({
   tools,
   hasPlayer,
   usesCustom,
-  variant,
   more,
 }: {
   row: RowId;
   tools: ToolStatus[];
   hasPlayer: boolean;
   usesCustom: boolean;
-  variant: Variant;
   more?: (row: RowId, tools: ToolStatus[]) => ReactNode;
 }) {
   const { t, i18n } = useTranslation('setup');
   const standing = rowStanding(row, tools, hasPlayer);
   const customName = useSettings().data?.['players.custom_name'];
-  const Heading = variant === 'setup' ? 'h2' : 'h3';
   const heading = useRef<HTMLHeadingElement>(null);
   // What it offered goes once it is done.
   const holding = useFocusAfter(() => heading.current);
@@ -143,11 +134,11 @@ function Card({
   // Written out, so that the check of the strings finds them.
   const name = {
     player: () => t('tools.rows.player.name'),
-    downloads: () => t('tools.rows.downloads.name'),
+    thumbnails: () => t('tools.rows.thumbnails.name'),
   }[row]();
   const help = {
     player: () => t('tools.rows.player.help'),
-    downloads: () => t('tools.rows.downloads.help'),
+    thumbnails: () => t('tools.rows.thumbnails.help'),
   }[row]();
   const state = {
     ready: () => t('tools.state.ready'),
@@ -155,7 +146,7 @@ function Card({
     missing: () => t('tools.state.missing'),
   }[standing]();
 
-  const isSummary = variant === 'setup' && standing === 'ready';
+  const isSummary = standing === 'ready';
   const found = tools
     .filter((tool) => tool.place === 'found')
     .map((tool) => [TOOL_NAMES[tool.id], tool.version].filter(Boolean).join(' '));
@@ -163,9 +154,9 @@ function Card({
   return (
     <div className="flex flex-col gap-3 p-4 wrap-anywhere">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Heading ref={heading} id={`tool-${row}`} tabIndex={-1} className="rounded-sm text-label">
+        <h2 ref={heading} id={`tool-${row}`} tabIndex={-1} className="rounded-sm text-label">
           {name}
-        </Heading>
+        </h2>
         {standing !== 'ready' && <Badge icon={ICONS[standing]}>{state}</Badge>}
       </div>
       {/* Says what has become of the row, which the eye sees at the badge. */}
@@ -177,7 +168,7 @@ function Card({
         {/* It has no row of its own among the tools. */}
         {usesCustom && <p>{t('tools.custom_used', { name: playerName('custom', customName) })}</p>}
         {!isSummary
-          ? tools.map((tool) => <Entry key={tool.id} tool={tool} variant={variant} />)
+          ? tools.map((tool) => <Entry key={tool.id} tool={tool} />)
           : found.length > 0 && <p>{t('tools.found', { names: new Intl.ListFormat(i18n.language).format(found) })}</p>}
         {more?.(row, tools)}
       </div>
@@ -192,7 +183,7 @@ function run(tool: ToolStatus['id'], action: Action): Promise<unknown> {
   return commands.setup_clear_path(tool);
 }
 
-function Entry({ tool, variant }: { tool: ToolStatus; variant: Variant }) {
+function Entry({ tool }: { tool: ToolStatus }) {
   const { t } = useTranslation(['setup', 'common', 'errors']);
   const client = useQueryClient();
   const tellOnceGone = useToastOnceGone();
@@ -209,10 +200,7 @@ function Entry({ tool, variant }: { tool: ToolStatus; variant: Variant }) {
 
   const isFound = tool.place === 'found';
   // The setup says nothing below a tool that is there, so its line says it, as a ready row does.
-  const said =
-    variant === 'setup' && isFound
-      ? t('setup:tools.found', { names: [name, tool.version].filter(Boolean).join(' ') })
-      : undefined;
+  const said = isFound ? t('setup:tools.found', { names: [name, tool.version].filter(Boolean).join(' ') }) : undefined;
   // What an action here was refused for is over once the tool is found.
   const { reset } = act;
   useEffect(() => {
@@ -246,7 +234,7 @@ function Entry({ tool, variant }: { tool: ToolStatus; variant: Variant }) {
         )}
         <State tool={tool} />
       </div>
-      <Details tool={tool} variant={variant} />
+      <Details tool={tool} />
       {error && (
         <p role="alert" className="flex items-start gap-2">
           <CircleAlert className="size-4 shrink-0 text-danger" />
@@ -269,17 +257,10 @@ function State({ tool }: { tool: ToolStatus }) {
   return <span className="text-caption text-text-secondary">{word}</span>;
 }
 
-const ORIGINS = {
-  user: 'setup:tools.origin.user',
-  system: 'setup:tools.origin.system',
-  flatpak: 'setup:tools.origin.flatpak',
-  bundled: 'setup:tools.origin.bundled',
-} as const satisfies Record<ToolOrigin, string>;
-
 /** Where it is from, and what of it is not used. */
-function Details({ tool, variant }: { tool: ToolStatus; variant: Variant }) {
+function Details({ tool }: { tool: ToolStatus }) {
   const { t } = useTranslation(['setup', 'errors']);
-  const { id, version, path, origin, place, minimum } = tool;
+  const { id, version, origin, place, minimum } = tool;
   const tooOld =
     place === 'too_old' &&
     errorText({
@@ -290,15 +271,6 @@ function Details({ tool, variant }: { tool: ToolStatus; variant: Variant }) {
   return (
     <div className="flex flex-col gap-1 text-caption text-text-secondary">
       {tooOld && <p>{tooOld}</p>}
-      {variant === 'page' && path !== null && (
-        <>
-          <p className="flex flex-wrap gap-x-3">
-            {version !== null && <span>{t('setup:tools.version', { version })}</span>}
-            {origin && <span>{t(ORIGINS[origin])}</span>}
-          </p>
-          <p className="select-all">{path}</p>
-        </>
-      )}
       {tool.user_path !== null && origin !== 'user' && (
         <p>{t('setup:tools.chosen_unused', { path: tool.user_path })}</p>
       )}

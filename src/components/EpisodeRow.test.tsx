@@ -23,14 +23,10 @@ it('is one button over the whole row', async () => {
   await expectAccessible();
 });
 
-it.each([
-  ['watched', { watched: true }, 'Watched'],
-  ['downloading', { download: 'downloading' as const }, 'Downloading'],
-  ['downloaded', { download: 'downloaded' as const }, 'Downloaded'],
-])('says that it is %s in words and with an icon', async (_, props, word) => {
-  render(<EpisodeRow number="7" {...props} />);
+it('says that it is watched in words and with an icon', async () => {
+  render(<EpisodeRow number="7" watched />);
 
-  expect(row().textContent).toContain(word);
+  expect(row().textContent).toContain('Watched');
   expect(row().querySelector('svg')).not.toBeNull();
   await expectAccessible();
 });

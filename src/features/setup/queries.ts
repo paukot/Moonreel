@@ -25,7 +25,6 @@ export async function readToolsAgain(client: QueryClient): Promise<void> {
 /** After a tool has come, gone or changed: what else the host answers from it. */
 export function toolsChanged(client: QueryClient): void {
   void client.invalidateQueries({ queryKey: backendsQuery.queryKey });
-  void client.invalidateQueries({ queryKey: ['downloads_estimate'] });
   // A chosen file is a setting.
   void client.invalidateQueries({ queryKey: settingsQuery.queryKey });
   readToolsAgain(client).catch((error: unknown) =>

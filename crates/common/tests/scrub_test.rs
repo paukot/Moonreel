@@ -276,7 +276,7 @@ fn no_error_code_is_taken_for_a_server() {
             codes += 1;
         }
     }
-    assert!(codes > 50, "{codes}");
+    assert!(codes > 30, "{codes}");
 }
 
 #[test]

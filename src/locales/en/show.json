@@ -12,11 +12,7 @@
   "last_updated": "Last updated {{when}}",
   "episode": {
     "number": "Episode {{number}}",
-    "watched": "Watched",
-    "downloading": "Downloading",
-    "downloaded": "Downloaded",
-    "queued": "In the download queue",
-    "incomplete": "Possibly incomplete"
+    "watched": "Watched"
   },
   "from_beginning": "Play from the beginning",
   "play_menu": "More ways to play",
@@ -124,7 +120,6 @@
   },
   "watchlist": {
     "add": "Add to watchlist",
-    "identifying": "Identifying…",
     "status": "Watchlist status",
     "remove": "Remove from watchlist",
     "remove_title": "Remove from watchlist?",
@@ -142,7 +137,6 @@
   "select_done": "Done",
   "unwatched_only": "Unwatched only",
   "show_all": "Show all ({{count}})",
-  "show_less": "Show less",
   "selected_one": "{{count}} selected",
   "selected_other": "{{count}} selected",
   "mark_watched": "Mark watched",
@@ -182,6 +176,5 @@
     "back": "Back",
     "save": "Save",
     "no_address": "The source’s results have changed, so the entry cannot be changed. Pick a source result instead."
-  },
-  "download": "Download"
+  }
 }

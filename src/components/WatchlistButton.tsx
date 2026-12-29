@@ -10,12 +10,10 @@ import { LIST_STATUSES } from '../features/show/facts';
 import { RemoveDialog } from './RemoveDialog';
 import { Button } from './ui/Button';
 import { Menu, MenuItem, MenuRadioGroup, MenuRadioItem } from './ui/Menu';
-import { Spinner } from './ui/Spinner';
 
 export function WatchlistButton({
   title,
   entry,
-  busy,
   onStatus,
   onRemove,
   onScore,
@@ -25,8 +23,6 @@ export function WatchlistButton({
   title: string;
   /** Null for a show that is on no list. */
   entry: LibraryState | null;
-  /** While the show is being identified, before it can be kept. */
-  busy?: boolean;
   onStatus: (status: LibraryStatus) => void;
   onRemove: (forgetProgress: boolean) => void;
   /** Opens "Score and dates". */
@@ -41,9 +37,8 @@ export function WatchlistButton({
     <>
       <Menu
         trigger={
-          // Not `loading`, which would hide what is being waited for.
-          <Button ref={ref} aria-busy={busy || undefined} icon={busy ? <Spinner /> : entry ? <Bookmark /> : <Plus />}>
-            {busy ? t('watchlist.identifying') : entry ? t(LIST_STATUSES[entry.status]) : t('watchlist.add')}
+          <Button ref={ref} icon={entry ? <Bookmark /> : <Plus />}>
+            {entry ? t(LIST_STATUSES[entry.status]) : t('watchlist.add')}
             <ChevronDown />
           </Button>
         }

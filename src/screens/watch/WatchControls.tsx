@@ -64,7 +64,7 @@ export function WatchControls({
 
   return (
     <footer
-      className={`duration-base bg-gradient-to-t from-video/95 via-video/75 to-transparent px-4 pt-10 pb-3.5 text-on-video transition-opacity ${
+      className={`bg-linear-to-t from-video/95 via-video/75 to-transparent px-4 pt-10 pb-3.5 text-on-video transition-opacity duration-(--duration-base) ${
         showChrome ? 'opacity-100' : 'pointer-events-none invisible opacity-0'
       }`}
     >

@@ -35,7 +35,7 @@ export function AppUpdates({ update, kind, repository }: AppUpdatesProps) {
   const { t } = useTranslation('settings');
   if (!update || update.state.kind === 'off') {
     return (
-      <section className="rounded-2xl flex flex-col items-start gap-3 border border-border/70 bg-surface-2 p-5">
+      <section className="flex flex-col items-start gap-3 rounded-xl border border-border/70 bg-surface-2 p-5">
         <p className="max-w-prose text-text-secondary">
           {t(update ? 'about.updates.off' : 'about.updates.unreadable')}
         </p>
@@ -47,7 +47,7 @@ export function AppUpdates({ update, kind, repository }: AppUpdatesProps) {
   }
   return (
     <div className="flex flex-col gap-5">
-      <section className="rounded-2xl flex flex-col items-start gap-4 border border-border/70 bg-surface-2 p-5">
+      <section className="flex flex-col items-start gap-4 rounded-xl border border-border/70 bg-surface-2 p-5">
         <Status update={update} kind={kind} />
       </section>
       <SettingGroup title={t('updates.preferences_title')}>

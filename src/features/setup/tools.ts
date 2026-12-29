@@ -5,11 +5,11 @@ import type { SetupStatus } from '../../api/bindings/SetupStatus';
 import type { SetupTool } from '../../api/bindings/SetupTool';
 import type { ToolStatus } from '../../api/bindings/ToolStatus';
 
-export type RowId = 'player' | 'downloads';
+export type RowId = 'player' | 'thumbnails';
 
 export const TOOL_ROWS: readonly { id: RowId; tools: readonly SetupTool[] }[] = [
   { id: 'player', tools: ['mpv', 'vlc', 'syncplay'] },
-  { id: 'downloads', tools: ['ffmpeg'] },
+  { id: 'thumbnails', tools: ['ffmpeg'] },
 ];
 
 /** The programs by their own names, which no language changes. */

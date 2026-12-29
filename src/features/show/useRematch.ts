@@ -8,7 +8,6 @@ import type { WantedShow } from '../../api/bindings/WantedShow';
 import { commands } from '../../api/commands';
 import { adoptShow, moveShow } from './adopt';
 import { showKey, showPath } from './show';
-import { useShowStore } from './store';
 
 export function useRematch(show: WantedShow, done: () => void, newAddress: () => void) {
   const client = useQueryClient();
@@ -30,11 +29,7 @@ export function useRematch(show: WantedShow, done: () => void, newAddress: () =>
       done();
       const same = showKey(answer) === showKey(show);
       if (same) {
-        // Another address of the same show has lists of its own, and what failed was said of
-        // the old one.
         newAddress();
-        useShowStore.getState().setDubMissing(showKey(show), false);
-        void client.resetQueries({ queryKey: ['engine_episodes', showKey(show)] });
         void client.invalidateQueries({ queryKey: ['catalog_show', showKey(show)] });
         return;
       }
@@ -45,7 +40,6 @@ export function useRematch(show: WantedShow, done: () => void, newAddress: () =>
       }
       if (standing.current !== showPath(show)) return;
       await navigate(showPath(answer), { replace: true });
-      client.removeQueries({ queryKey: ['engine_episodes', showKey(show)], type: 'inactive' });
       client.removeQueries({ queryKey: ['catalog_show', showKey(show)], type: 'inactive' });
     },
   });

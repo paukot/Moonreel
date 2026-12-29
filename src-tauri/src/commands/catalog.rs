@@ -170,10 +170,6 @@ pub async fn show(
     }
 }
 
-pub async fn identify(_state: &AppState, _show: LocalId) -> Result<AnilistId, CommandError> {
-    Err(CommandError::new("catalog.not_found"))
-}
-
 pub async fn rematch(
     state: &AppState,
     show: WantedShow,
@@ -200,15 +196,6 @@ pub async fn catalog_home(
     refresh: Option<bool>,
 ) -> Result<Home, CommandError> {
     guarded(home(&state, part, refresh.unwrap_or(false))).await
-}
-
-/// Learns the AniList ID of a show that has none. It contacts the source.
-#[tauri::command]
-pub async fn catalog_identify(
-    state: State<'_, AppState>,
-    local_id: LocalId,
-) -> Result<AnilistId, CommandError> {
-    guarded(identify(&state, local_id)).await
 }
 
 /// AniList's entries for a title, for "Wrong show?".

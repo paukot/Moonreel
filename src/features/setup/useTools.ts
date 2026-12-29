@@ -32,7 +32,6 @@ export function useTools() {
     checkAgain: async () => {
       await status.refetch();
       await client.invalidateQueries({ queryKey: backendsQuery.queryKey });
-      void client.invalidateQueries({ queryKey: ['downloads_estimate'] });
     },
     isChecking: status.isFetching || backends.isFetching,
   };

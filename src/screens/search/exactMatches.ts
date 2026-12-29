@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The engine's exact-match rule (crates/engine/src/exact_match.rs), applied to what was
-// already fetched so that the switch asks the source nothing.
+// The exact-match rule, applied to what was already fetched so that the switch asks nothing.
 const normalise = (text: string) => text.toLowerCase().split(/\s+/).filter(Boolean).join(' ');
 
 export function exactMatches<T extends { title: string }>(query: string, shows: T[]): T[] {

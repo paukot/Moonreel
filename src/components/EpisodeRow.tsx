@@ -1,18 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { Check, Clock, HardDrive, TriangleAlert } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Badge } from './ui/Badge';
 import { cn } from './ui/cn';
 import { ProgressBar } from './ui/ProgressBar';
-import { Spinner } from './ui/Spinner';
 import { Tooltip } from './ui/Tooltip';
-
-const downloads = {
-  queued: { Icon: Clock, colour: 'text-text-secondary', key: 'episode.queued' },
-  downloading: { Icon: Spinner, colour: 'text-info', key: 'episode.downloading' },
-  downloaded: { Icon: HardDrive, colour: 'text-text-secondary', key: 'episode.downloaded' },
-} as const;
 
 export interface EpisodeRowProps {
   /** As the source writes it, so "12.5" stays "12.5". */
@@ -28,9 +20,6 @@ export interface EpisodeRowProps {
   watched?: boolean;
   /** How far it was watched, from 0 to 1. */
   progress?: number;
-  download?: keyof typeof downloads;
-  /** The file that is here is possibly incomplete. Said beside `download`, whatever that is. */
-  incomplete?: boolean;
   onClick?: () => void;
   /** Set while episodes are being chosen: a click ticks the row instead of playing it. */
   selected?: boolean;
@@ -48,8 +37,6 @@ export function EpisodeRow({
   facts,
   watched,
   progress,
-  download,
-  incomplete,
   onClick,
   selected,
   actions,
@@ -57,7 +44,6 @@ export function EpisodeRow({
 }: EpisodeRowProps) {
   const { t } = useTranslation(['show', 'a11y']);
   const [thumbFailed, setThumbFailed] = useState(false);
-  const status = download && downloads[download];
   const hasThumb = Boolean(thumbnail && !thumbFailed);
 
   const row = (
@@ -123,19 +109,6 @@ export function EpisodeRow({
             {facts}
           </span>
         )}
-        {incomplete && (
-          <Badge icon={<TriangleAlert className="size-4 shrink-0 text-warning" />} className="shrink-0">
-            {t('episode.incomplete')}
-          </Badge>
-        )}
-        <span className="flex w-5 shrink-0">
-          {status && (
-            <>
-              <status.Icon className={status.colour} />
-              <span className="sr-only">{t(status.key)}</span>
-            </>
-          )}
-        </span>
       </span>
       {progress !== undefined && <ProgressBar value={progress} label={t('a11y:watch_progress')} />}
     </button>

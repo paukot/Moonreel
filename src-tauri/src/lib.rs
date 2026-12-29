@@ -94,7 +94,6 @@ pub fn run() -> tauri::Result<()> {
             commands::app::app_set_host_strings,
             commands::app::app_show_window,
             commands::catalog::catalog_home,
-            commands::catalog::catalog_identify,
             commands::catalog::catalog_rematch,
             commands::catalog::catalog_search_metadata,
             commands::catalog::catalog_check_connection,

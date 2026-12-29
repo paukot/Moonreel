@@ -13,11 +13,9 @@ const LINE = 'SPDX-License-Identifier: GPL-3.0-or-later';
 // The line stands at the top, below a shebang or a doctype at most.
 const WITHIN = 5;
 const SOURCE = /\.(rs|ts|tsx|js|mjs|sh|css|sql|html)$/;
-/** Shell files that are named after the program they stand in for. */
-const WITHOUT_ENDING = /^engine\/(bridges|shims)\/(.*\/)?[^./]+$/;
 const GENERATED = /^src\/api\/bindings\/|\.generated\.(ts|css)$/;
 
-export const isSource = (file) => (SOURCE.test(file) || WITHOUT_ENDING.test(file)) && !GENERATED.test(file);
+export const isSource = (file) => SOURCE.test(file) && !GENERATED.test(file);
 
 export const unmarked = (files, read) =>
   files.filter(

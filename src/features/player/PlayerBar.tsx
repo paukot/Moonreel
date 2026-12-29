@@ -16,15 +16,6 @@ import { usePlayerStore, type Wish } from './store';
 /** Errors after which another player may do better. */
 const OTHER_PLAYER = new Set(['player.no_backend', 'player.load_failed', 'player.stream_failed', 'player.file_failed']);
 
-/** Errors after which playing the same again would only fail again. */
-const NO_RETRY = new Set([
-  'engine.no_sources',
-  'engine.no_episodes',
-  'engine.episode_not_released',
-  'engine.invalid_episode',
-  'engine.result_shifted',
-]);
-
 /** Whole seconds left of an offer, counted down while there is one. */
 function useSecondsLeft(offer: { until: number; seconds: number } | null): number | undefined {
   const [now, setNow] = useState(() => Date.now());
@@ -70,7 +61,7 @@ function Session({ snapshot }: { snapshot: PlayerSnapshot }) {
       }
     : undefined;
   const code = snapshot.error?.code;
-  const canRetry = wish && code && !NO_RETRY.has(code) && (snapshot.error?.retryable || code === 'player.no_backend');
+  const canRetry = wish && code && (snapshot.error?.retryable || code === 'player.no_backend');
   const path = show ? showPath(show) : undefined;
 
   return (
@@ -98,15 +89,6 @@ function Session({ snapshot }: { snapshot: PlayerSnapshot }) {
       // The host says where it would go on: a new play repeats the start that was asked for, or
       // takes up where this one got to.
       onRetry={canRetry ? () => void start(client, wish, snapshot.start) : undefined}
-      onShowDownloads={code === 'player.file_failed' ? () => void navigate('/library') : undefined}
-      onSearchAgain={
-        code === 'engine.result_shifted'
-          ? () => {
-              void sendPlayer('stop');
-              void navigate(`/search?${new URLSearchParams({ q: snapshot.title })}`);
-            }
-          : undefined
-      }
     />
   );
 }

@@ -93,7 +93,7 @@ export function resetPage(settings: Settings, page?: Page): Settings {
 /** As `app_licences` answers. */
 export const licencesFixture: Licences = {
   packages: [
-    { name: 'ani-cli', version: '5.2.4', licence: 'GPL-3.0-or-later', texts: [0] },
+    { name: 'moonreel-player', version: '0.2.0', licence: 'GPL-3.0-or-later', texts: [0] },
     { name: 'react', version: '19.3.1', licence: 'MIT', texts: [1] },
     { name: 'serde', version: '1.0.229', licence: 'MIT OR Apache-2.0', texts: [1, 2] },
   ],
@@ -107,7 +107,7 @@ export const logFixture: LogEntry[] = [
     at: 1_798_380_002,
     level: 'debug',
     module: 'moonreel_tools::process',
-    text: 'program="ani-cli" args=["⟨query:an example⟩"]',
+    text: 'program="mpv" args=["--idle=yes"]',
   },
   { at: 1_798_380_001, level: 'warn', module: 'moonreel_catalog::images', text: 'a picture could not be kept' },
   { at: 1_798_380_000, level: 'info', module: 'moonreel_desktop_lib', text: 'Moonreel started version="0.1.0"' },

@@ -37,12 +37,8 @@ export const backendsFixture: BackendInfo[] = [
 export interface PlayerScene {
   /** Ends each session with this error once it has tried to start. */
   fails?: CommandError;
-  /** The same, for the dub only. */
-  noDub?: boolean;
   /** Starts this close to the end, so that the countdown comes soon. */
   nearEnd?: boolean;
-  /** The wanted quality is not among the links. */
-  qualityFallback?: boolean;
 }
 
 /** A session in the middle of the second episode of the first show, played by mpv. */
@@ -218,17 +214,8 @@ export function playerMock(scene: PlayerScene = {}) {
       has_previous: neighbour(episode, -1) !== undefined,
     });
     after(STEP_MS, () => {
-      const fails =
-        scene.noDub && session?.mode === 'dub'
-          ? { code: 'engine.no_sources', params: { mode: 'dub' }, retryable: false }
-          : scene.fails;
-      if (fails) return change({ state: 'error', capabilities: NOTHING, error: fails });
-      change({
-        state: 'loading',
-        quality: scene.qualityFallback ? '720p' : '1080p',
-        qualities: ['1080p', '720p'],
-        quality_fallback: scene.qualityFallback ?? false,
-      });
+      if (scene.fails) return change({ state: 'error', capabilities: NOTHING, error: scene.fails });
+      change({ state: 'loading' });
       after(STEP_MS, () => {
         // A player that is only started says nothing further.
         if (session?.backend !== 'mpv') return change({ state: 'playing', duration: null });

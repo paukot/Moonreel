@@ -200,7 +200,7 @@ Details in [19](19-stack.md#typed-ipc).
 ## D18. Agent skills: the project's own, plus pinned ones from outside (Settled)
 
 Coding agents load skills: short instruction files for one kind of task. Moonreel has
-seven of its own in `skills/<area>/<name>/SKILL.md`. They carry this project's rules and
+six of its own in `skills/<area>/<name>/SKILL.md`. They carry this project's rules and
 are listed in [`AGENTS.md`](../AGENTS.md).
 
 Seven more come from outside, pinned by commit and content hash in `skills-lock.json`.
