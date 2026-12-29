@@ -1,97 +1,223 @@
 # 4. Local library (`crates/library`)
 
-Moonreel is a local-first anime library. Users configure one or more root folders on disk
-(for example `/run/media/kamu/data/Downloads/`) and Moonreel scans them **strictly
-read-only** to discover video files, classify episodes/movies/extras, and match them to
-AniList entries.
+Moonreel plays files that are already on the disk. The user names one or more folders
+(for example `/home/<user>/Anime`), and Moonreel reads them to find video files, to tell
+episodes from movies and extras, and to match each folder to an AniList entry.
+
+This document describes what the code does today. What it does not do yet is listed at
+the [end](#not-built).
 
 ## Core invariants
 
-1. **Strictly read-only.** Scanning, parsing and matching never rename, move, create or
-   delete files inside any library root. Torrent seeding and personal folder hierarchies
-   stay completely intact ([G70](17-decisions.md)).
-2. **No `tauri` dependency.** `crates/library` is pure Rust with async I/O and SQLite via
-   `crates/storage` ([G51](17-decisions.md)).
-3. **Offline resilience.** Once files are indexed, browsing **My Library**, viewing cached
-   show pages and playing local files require zero network access.
+1. **Strictly read-only.** Scanning, parsing, matching and watching never rename, move,
+   create, change or delete anything inside a library folder
+   ([G70](17-decisions.md)). The scanner reads directory entries and file metadata
+   (size, modification time) and nothing else. Thumbnails are written to Moonreel's own
+   image cache, never beside the video.
+2. **No `tauri` dependency.** `crates/library` depends on `common` and `storage` only
+   ([G51](17-decisions.md)). It asks AniList nothing itself: the host hands it a
+   `MetadataLookup`, a small trait that the host implements over `crates/catalog`.
+3. **Works without a connection.** A scan without a lookup still finds and groups every
+   file. My Library, a cached show page and playback need no network once the files are
+   indexed.
 
-## Pipeline overview
+## When a scan runs
+
+| Trigger | With AniList matching | Rule |
+|---|---|---|
+| Start of the app | Yes, once the first-run notice is accepted | Only if `library.auto_scan_on_startup` is on (default). On a first run the folders are walked at once without matching, and matched after the notice is accepted |
+| A change inside a watched folder | Yes, once the notice is accepted | Only if `library.watch_folders` is on (default). See [The watcher](#the-watcher) |
+| "Scan" in My Library or in the settings (`local_scan`) | Yes | |
+
+Only one scan runs at a time. A scan that is asked for while another runs returns at
+once with an empty summary; it is not queued.
+
+A scan goes through every enabled folder in turn. A folder that is not there (a drive
+that is not mounted) is skipped with a line in the log, and its files keep their rows.
+
+While it runs, the host sends `moonreel://library/scan-progress` with the folder, the
+phase (`walking`, `matching`, `done`) and the counts. `ScanPhase` also has `indexing`,
+which nothing sends. When a scan added, changed or lost a file, or matched a group, the
+host sends `moonreel://library/changed` and the page reads its lists again.
+
+When a scan that started by itself found new or changed files and
+`notifications.new_episodes` is on, the desktop shows one notification with their number.
+
+## Pipeline
 
 ```
-Library Roots (SQLite: library_roots)
+Library folders (table library_roots)
    │
-   ▼  1. Walk & Fingerprint (scanner.rs)
-Detected video files (.mkv/.mp4/.webm/.avi/.m4v) + sidecar subtitles (.ass/.ssa/.srt/.vtt)
-   │  Skip unchanged (path, size_bytes, mtime_unix); mark vanished files as missing
-   ▼  2. Parse & Classify (parser.rs)
-Parsed tokens: release group, cleaned title, season/part, episode (incl. 13.5),
-               variant ("color"), year, resolution, codec, audio/sub tags, kind
+   ▼  1. Walk (scanner.rs, on a blocking thread)
+Video files and the subtitle files beside them
    │
-   ▼  3. Group into Local Groups (scanner.rs)
-Leaf season folders, multi-cour subfolders, or standalone root movie files
+   ▼  2. Group (scanner.rs)
+One group for each folder that holds videos; one for each video directly in the root
    │
-   ▼  4. Batch AniList Match & Relation Resolution (matcher.rs)
-Batch title lookup via crates/catalog → score candidates → traverse AniList relations
-for Season 2 / Part 2 / Movie N / OVA → assign confidence tier (Matched / NeedsReview / Unmatched)
+   ▼  3. Parse and store (parser/, storage)
+Group: title, season, part, year, kind.  File: episode, kind, variant, tags
+Files whose path, size, time and subtitle file are unchanged are skipped
+Files that are gone are marked missing
+   │
+   ▼  4. Match (matcher.rs, only with a lookup)
+Ten titles to AniList at a time → score → follow sequels → matched / needs_review / unmatched
 ```
 
-## Supported real-world naming patterns
+### 1. Walk
 
-The parser (`crates/library/src/parser.rs`) is designed and tested against real anime
-release structures:
+- **Videos:** `.mkv`, `.mp4`, `.webm`, `.avi`, `.m4v`, `.mov`, `.ts`.
+  **Subtitles:** `.ass`, `.ssa`, `.srt`, `.vtt`, `.sub`. Case does not matter.
+- Entries whose name begins with a dot are skipped, files and folders alike.
+- Links are followed. A folder that was visited already, by its real path, is not entered
+  again, so a link that points back up does not loop.
+- A folder that cannot be read is skipped with a warning in the log.
 
-| Pattern | Example | Expected parse |
-| --- | --- | --- |
-| Standard season folder + Romaji files | `Secrets of the Silent Witch S01 1080p Dual Audio WEBRip DD+ x265-EMBER/[EMBER] Silent Witch - Chinmoku no Majo no Kakushigoto - 03 V2.mkv` | Group title from folder (`Secrets of the Silent Witch`, S01) + file fallback; ep `3`, `1080p`, `Dual Audio`, `x265`, group `EMBER` |
-| Nested multi-cour + `Extras/` | `86/86/[DB]86_-_01_(Dual Audio_10bit_BD1080p_x265).mkv` and `86/86 Part 2/...` | Two separate groups (`86` S1 and `86 Part 2` → AniList sequel); `Extras/` files tagged `kind = Extra` |
-| Multi-season / OVA / Movie mega-pack | `SNAFU S01-S03+OVA .../` or `[Judas] Mob Psycho 100 (Seasons 1-2 + OVA + Specials).../[Judas] Mob Psycho 100 S2/...` | Leaf folders grouped per season/OVA/movie and resolved via AniList `relations` |
-| Combined franchise folder | `Ef - A Tale of Memories + Melodies/ef A Tale of Melodies/...` | Leaf folder title (`ef A Tale of Melodies`) takes precedence over combined parent |
-| Alternate episode cuts & decimals | `... - S01E10.mkv` + `... - S01E10 - color.mkv`; `... - S01E13.5.mkv` | Both files kept under ep `10` (with variant `color` on the second); decimal ep `13.5` preserved |
-| Dot- and underscore-separated names | `Chainsmoker.Cat.S01.1080p.NF.WEB-DL...`, `[Cleo]Fugou_Keiji_Balance_Unlimited_-_08_...` | Separators normalized to spaces before token stripping and matching |
-| Standalone root movies | `Colorful.Stage.The.Movie.A.Miku.Who.Cant.Sing.2025.1080p...mkv`, `[WHP] Bâan -The Boundaries of Adulthood.mkv`, `Mahou Shoujo Madoka★Magica Movie 3 - Hangyaku no Monogatari.mkv` | Each standalone root video becomes its own `Movie` group (no episode number required) |
-| Part-split single season | `[ToonsHub] Frieren - Beyond Journey's End S01 [2160p] [Part 1]` | Matches Season 1 of Frieren; merges naturally if a Part 2 folder is added later |
+### 2. Group
 
-## Grouping rules
+- A video that lies **directly in the library folder** is a group of its own, named after
+  the file.
+- Every other **folder that holds videos** is one group, named after the folder. A folder
+  that only holds other folders is no group, so `Show/Season 1` and `Show/Season 2` are two
+  groups and `Show` is none.
+- A folder with one of these names gives its videos to the group of the folder above it,
+  and each of them has the kind `extra`: `Extras`, `Extra`, `Bonus`, `NCOP`, `NCED`, `OP`,
+  `ED`, `PV`, `CM`, `Menus`, `Menu`, `Trailers`, `Promos`, `Credits`, `Creditless`,
+  `Scans`, `OST`. Directly below the library folder there is no folder above, and it is
+  an ordinary group.
 
-- **Standalone video at a root** (no enclosing show folder): forms a single-file `LocalGroup`
-  with `inferred_kind = Movie` (unless an explicit `SxxExx` or episode number is present).
-- **Leaf folder containing videos**: forms a `LocalGroup`.
-  - If the folder is named `Extras`, `Bonus`, `NCOP`, `NCED`, `Specials`, `PV`, `CM`,
-    `Menus`, or `OVA`/`OVAs`: its files are attached to the **parent** show/season group
-    with `kind = Extra` or `Ova` (unless an OVA folder clearly maps to its own AniList OVA
-    entry).
-  - If a parent folder contains multiple distinct season/cour/movie subfolders (e.g.
-    `86/86` and `86/86 Part 2`, or `Mob Psycho 100 .../S1` and `S2`), each season subfolder
-    is its own `LocalGroup` so each resolves to its exact `anilist_id`.
+A group is identified by its folder and its path below it, so a rescan updates the same
+row and keeps its match.
 
-## Matching & confidence tiers
+### 3. Parse and store
 
-For each unlinked `LocalGroup` (where `manual = 0`):
+The parser is a pure function over a name, with no file access. Dots and underscores
+count as spaces. It reads:
 
-1. **Candidate search**: Query AniList in batches of up to 10 titles using `crates/catalog`
-   (`by_titles`). If the folder title yields no strong match, fall back to the cleaned
-   filename title.
-2. **Scoring**: Combine normalized token-set similarity (`strsim` + Unicode normalization)
-   with bonuses/penalties for:
-   - Matching `year` (e.g. `(2025)`, `(2026)`).
-   - Matching `format` (`MOVIE` for standalone movie files; `TV`/`ONA` for multi-episode
-     folders).
-   - Matching episode count (local episode count `<=` AniList `episodes_total`).
-3. **Relation traversal**: If the group specifies `Season N` (`N > 1`), `Part N`
-   (`N > 1`), `Movie N`, or `OVA`, fetch the base match's `relations` and walk `SEQUEL` /
-   `SIDE_STORY` chains to select the exact AniList entry for that season/part/movie.
-4. **Tiers**:
-   - `matched` (score >= 0.85): Linked automatically.
-   - `needs_review` (0.65 <= score < 0.85): Linked provisionally; UI shows a subtle
-     "Check match" badge.
-   - `unmatched` (score < 0.65 or no candidates): Kept in `local_groups` with
-     `anilist_id = NULL`. Surfaces in **My Library → Unmatched** where the user can pick
-     the AniList entry in one click (`manual = 1`, never overwritten by rescans) or play
-     the local files directly.
+| From | It takes |
+|---|---|
+| A folder name | Title, season (`S02`, `Season 2`), part (`Part 2`, `Cour 2`), year, release group, and a kind: `movie` (the words "movie" or "film"), `ova` ("OVA", "OAD"), `special`, else `series` |
+| A file name | The same, and the episode number (also `13.5`), a variant (`- color`), resolution, video codec, audio tags, and a kind (below) |
 
-## Sidecar subtitles
+The kind of a file, by the first rule that fits:
 
-When scanning a video file `foo.mkv`, the scanner checks the same directory for matching
-subtitle files (`.ass`, `.ssa`, `.srt`, `.vtt`) whose stem equals `foo` or starts with
-`foo.` (for example `foo.en.ass`, `foo.eng.srt`). The first matching sidecar is recorded
-in `local_files.sidecar_path` and passed automatically to `mpv` on playback.
+1. `extra`: it is in an extras folder, or its name has `NCOP`, `NCED`, `Creditless`, `PV`,
+   `Trailer` or `Menu` as a word.
+2. `ova`: the name has "OVA" or "OAD".
+3. `movie`: no episode number, and the name has "movie", "film" or a year.
+4. `special`: an episode number with a decimal point, or episode 0.
+5. `episode`: any other episode number.
+6. `movie`: no episode number at all.
+
+Names the parser is tested against (`crates/library/tests/parser_test.rs`):
+
+| Pattern | Example |
+|---|---|
+| Season folder with a release-group file inside | `Secrets of the Silent Witch S01 1080p Dual Audio WEBRip DD+ x265-EMBER/[EMBER] Silent Witch - … - 03 V2.mkv` |
+| Underscores, and a second part | `[DB]86_-_01_(Dual Audio_10bit_BD1080p_x265).mkv`, `86 Part 2` |
+| Decimal episodes and another cut of one episode | `… - S01E13.5.mkv`; `… - S01E10.mkv` beside `… - S01E10 - color.mkv` |
+| Dots as separators | `Chainsmoker.Cat.S01.1080p.NF.WEB-DL…` |
+| A movie directly in the library folder, with a year or other scripts in its name | `Colorful.Stage.The.Movie.A.Miku.Who.Cant.Sing.2025.1080p….mkv` |
+| An extras folder | `Extras/…` gives `extra`, whatever the file is called |
+
+**Subtitle files.** A subtitle file in the same folder belongs to a video when its name
+without the ending equals the video's, or begins with it and a dot (`foo.en.ass` for
+`foo.mkv`). The first one found is stored in `local_files.sidecar_path` and given to the
+player ([05](05-player.md#what-the-player-is-given)).
+
+**What is skipped and what goes missing.** A file whose path, size, modification time
+and subtitle file are as stored is not parsed or written again. A stored file that the
+walk did not find is marked `missing`; it is not deleted, and it loses the mark when it
+is back. "Clean up N missing" in My Library (`local_purge_missing`) deletes the rows of
+missing files, never a file.
+
+### 4. Match
+
+Only groups that are neither matched nor set by hand are matched. A group that
+`needs_review` is tried again at every scan.
+
+1. **Ask.** The titles go to AniList ten at a time. A group with a part or a season above
+   1 asks for `<title> Part <n>` or `<title> Season <n>`.
+2. **Score** every candidate from 0 to 1. The title score is the best over the English,
+   romaji and native titles and the synonyms, each compared with the plain title and with
+   the title asked for: 55 % Damerau-Levenshtein similarity and 45 % shared words. Titles
+   are compared without case, accents and punctuation. Then:
+
+   | Rule | Change |
+   |---|---|
+   | The folder's year equals the candidate's | +0.08 |
+   | The years differ by two or more | −0.08 |
+   | Movie group, candidate is a movie | +0.08 |
+   | Movie group, candidate is a TV series | −0.10 |
+   | Series group, candidate is TV or ONA | +0.04 |
+   | Series group, candidate is a movie | −0.08 |
+   | OVA group, candidate is an OVA | +0.08 |
+   | Special group, candidate is a special | +0.06 |
+
+3. **Follow sequels.** For a group with season *n* or part *n* above 1, where the best
+   candidate's title does not name that number itself, the matcher follows the `SEQUEL`
+   relation *n* − 1 times, through TV, short TV and ONA entries only.
+4. **Tier**, by the score of the best candidate:
+
+   | Score | Status | Result |
+   |---|---|---|
+   | 0.85 and above | `matched` | The group has the AniList ID |
+   | 0.65 to 0.85 | `needs_review` | The group has the ID, and is also listed under "Unmatched" in My Library, so that it can be checked |
+   | Below 0.65, or no candidate | `unmatched` | The group has no ID. It can be played from My Library and matched by hand |
+
+**The ID belongs to the group.** `local_groups.anilist_id` is the match, and every file
+of the group carries a copy of it. One folder is one show; a file cannot be matched
+alone. Several groups may share one ID (a season spread over two folders), and then the
+show has the files of all of them.
+
+**A match by hand** (`local_group_match`) sets the ID with confidence 1 and marks the
+group `manual`. No scan changes a manual match. Clearing it leaves the group unmatched
+and manual, so it is not matched again by itself.
+
+## The watcher
+
+`crates/library/src/watcher.rs` watches every enabled library folder, with its
+subfolders, through the `notify` crate. It writes nothing.
+
+- It reacts to a created, changed, renamed or removed video or subtitle file, and to any
+  change of a folder. Reads are ignored, and so are names that begin with a dot (a
+  download in progress under a hidden name, a sync tool's folder).
+- Events are gathered: a scan starts 3 s after the last one, so a folder that is being
+  copied is scanned once.
+- Adding, removing, enabling or disabling a folder changes what is watched at once.
+- With `library.watch_folders` off nothing is watched.
+- A folder that cannot be watched (the system's limit of watches is reached, the folder
+  is not there) is left out with a warning in the log. Its changes are found by the next
+  scan.
+
+## What the rest of the app reads
+
+| Command | Gives |
+|---|---|
+| `local_roots_list`, `local_root_add`, `local_root_remove`, `local_root_set_enabled` | The library folders. A folder is picked in a dialog the host opens ([G41](17-decisions.md)); one that is listed already is refused with `library.root_duplicate` |
+| `local_scan` | Starts a scan and returns its summary |
+| `local_availability` | For every matched show: counts of episodes, movies and extras, their size, the number of missing files and when the last file was added, with the cached AniList data |
+| `local_show_files`, `local_show_groups` | The files and the groups of one AniList ID |
+| `local_unmatched_list`, `local_group_files` | The groups that are unmatched or need review, and the files of one group |
+| `local_group_match` | Sets or clears a match by hand |
+| `local_reveal_file` | Shows a file in the file manager |
+| `local_purge_missing` | Removes the rows of missing files |
+
+Frame thumbnails of episodes are made on demand by the image protocol
+([03](03-architecture.md#images)), not by the scanner.
+
+## Not built
+
+- **No match for a single file.** A folder that mixes two shows becomes one group with
+  one ID.
+- **No mapping of absolute episode numbers.** Episode 25 in a folder matched to a second
+  season stays episode 25; nothing turns it into episode 1 of that season.
+- **Sequels only.** A folder named `Movie 2` or `OVA` is matched by its title alone. The
+  matcher follows no `SIDE_STORY`, `PARENT` or `PREQUEL` relation.
+- **No use of the episode count** or of the file names in the score: only the folder's
+  title, year and kind count. A folder whose title gives no candidate is not tried again
+  with the title of its files.
+- **An extras folder inside a season folder only.** `OVA`, `OVAs` and `Specials` folders
+  are ordinary groups.
+- **No second subtitle file is stored.** Only the first one beside a video is; the
+  player looks for the others when the file is played.
+- **No scan is queued.** A change that arrives while a scan runs is found by the next one.

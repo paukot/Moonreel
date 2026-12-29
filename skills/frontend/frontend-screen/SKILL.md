@@ -13,8 +13,8 @@ Looks belong to `moonreel-ui`, strings to `i18n-strings`.
 
 | For | Read |
 |---|---|
-| What is on the screen, and each of its states | 02: [Conventions](../../../docs/02-screens-and-flows.md), [Routes](../../../docs/02-screens-and-flows.md), the screen's own section, [Controller mode](../../../docs/02-screens-and-flows.md), [Shared states](../../../docs/02-screens-and-flows.md) |
-| Folders, commands, events, limits on the WebView | 03: [One picture](../../../docs/03-architecture.md#one-picture), [Repository layout](../../../docs/03-architecture.md#repository-layout), [Frontend](../../../docs/03-architecture.md), [IPC contract](../../../docs/03-architecture.md), [Images](../../../docs/03-architecture.md), [Security model](../../../docs/03-architecture.md) |
+| What is on the screen, and each of its states | 02: [Conventions](../../../docs/02-screens-and-flows.md#conventions), [Routes](../../../docs/02-screens-and-flows.md#routes), the screen's own section, [Controller mode](../../../docs/02-screens-and-flows.md#controller-mode), [Shared states](../../../docs/02-screens-and-flows.md#shared-states) |
+| Folders, commands, events, limits on the WebView | 03: [One picture](../../../docs/03-architecture.md#one-picture), [Repository layout](../../../docs/03-architecture.md#repository-layout), [Frontend](../../../docs/03-architecture.md#frontend), [IPC contract](../../../docs/03-architecture.md#ipc-contract), [Images](../../../docs/03-architecture.md#images), [Security model](../../../docs/03-architecture.md#security-model) |
 | Packages, wrappers, the mock transport, checks | 19: [How to read the tables](../../../docs/19-stack.md#how-to-read-the-tables), [Frontend](../../../docs/19-stack.md#frontend), [Typed IPC](../../../docs/19-stack.md#typed-ipc), [Running the interface without the host](../../../docs/19-stack.md#running-the-interface-without-the-host), [Checks before a change is done](../../../docs/19-stack.md#checks-before-a-change-is-done) |
 | Settings | 09: [Settings](../../../docs/09-settings.md). 07: [Settings storage](../../../docs/07-data-and-storage.md#settings-storage) |
 | Errors | 10: [Principles](../../../docs/10-errors-and-recovery.md#principles), [Where errors appear](../../../docs/10-errors-and-recovery.md#where-errors-appear), [Automatic recovery](../../../docs/10-errors-and-recovery.md#automatic-recovery), [Catalogue](../../../docs/10-errors-and-recovery.md#catalogue) |
@@ -98,18 +98,20 @@ When the screen needs a command or event that 03 IPC contract does not list:
 ## Input and lists
 
 - A screen is not done until it works in all three input modes (02 Conventions).
-- The mode arrives as `moonreel://input/mode` and gamepad input as
-  `moonreel://input/gamepad`. The host reads gamepads, not the WebView (G23).
-- Register each focusable with the nav manager in `src/nav/`, inside a section with a
-  policy: `grid`, `row`, `column` or `trap` (14 Spatial navigation).
+- The page works the input mode out itself (`src/nav/inputMode.ts`). Gamepad input
+  arrives as `moonreel://input/gamepad`: the host reads gamepads, not the WebView (G23).
+- A controller's directions move the focus by geometry over everything that can take it
+  (`src/nav/spatial.ts`). Nothing is registered, and there are no sections or policies
+  yet: keep every control a real, focusable element (14 Spatial navigation).
 - Back closes the topmost layer; else leaves a text field; else goes back in history; on
   a page of the top bar it moves focus to its item there (14 Spatial navigation).
 - Shortcuts are the tables in 14 Keyboard shortcuts. Single-letter ones are off while a
   text field has focus.
-- In controller mode the hints in the hint bar change per screen (02 Controller mode).
+- In controller mode the hint bar shows the same hints on every screen (02 Controller
+  mode).
 - Virtualise long lists and poster grids with `@tanstack/react-virtual` (19 Frontend).
-  Keep the focused item mounted and render at least one row beyond the viewport in every
-  direction (14 Spatial navigation). Restore scroll position on Back (02 Shared states).
+  Render at least one row beyond the viewport in every direction: a row that is not
+  drawn cannot be reached by a direction (14 Spatial navigation). Restore scroll position on Back (02 Shared states).
 - Steam Deck gamepad input is unproven until spike S18 has been run and written into
   appendix B. Do not build on it before that (AGENTS.md).
 

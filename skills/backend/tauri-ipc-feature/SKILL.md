@@ -15,7 +15,7 @@ is not in the repository it is the planned one from the
 
 | For | Read |
 |---|---|
-| Modules, command and event tables, `CommandError`, security | [03-architecture.md](../../../docs/03-architecture.md) |
+| Modules, command and event tables, `CommandError`, security | [03-architecture.md](../../../docs/03-architecture.md#ipc-contract) |
 | Typed IPC steps, crate features, checks | [19-stack.md](../../../docs/19-stack.md#typed-ipc) |
 | Database, migrations, settings rows, secrets | [07-data-and-storage.md](../../../docs/07-data-and-storage.md#database) |
 | Every settings key, and the rules for all settings | [09-settings.md](../../../docs/09-settings.md) |
@@ -41,10 +41,10 @@ memory or a skill's examples ([19](../../../docs/19-stack.md#how-to-read-the-tab
 ## 2. Command contract
 
 - Name it `<module>_<verb>` in snake case. Keep its row in the Commands table of
-  [03](../../../docs/03-architecture.md) current in the same change (AGENTS.md).
+  [03](../../../docs/03-architecture.md#commands) current in the same change (AGENTS.md).
 - Module APIs are `async`. Blocking work (walking a folder, writing a file) runs through
   `spawn_blocking`. SQLite is reached through sqlx, which is async
-  ([03](../../../docs/03-architecture.md)).
+  ([03](../../../docs/03-architecture.md#process-and-threading-model)).
 - Return `Result<T, CommandError>`: a `code`, optional `params`, `retryable`, optional
   `detail`. `detail` is English, for logs and the diagnostics view only. Rust returns
   codes, never user text ([10](../../../docs/10-errors-and-recovery.md#principles)).
@@ -53,7 +53,7 @@ memory or a skill's examples ([19](../../../docs/19-stack.md#how-to-read-the-tab
   strings (`errors.<code>.title`, `.body`, optional `.action`) to `i18n-strings`.
 - No command takes a path from the frontend (G41). The user picks a path in an OS dialog
   opened in Rust, as in `settings_choose_path(key)`. The frontend names a file by its
-  database ID ([03](../../../docs/03-architecture.md)).
+  database ID ([03](../../../docs/03-architecture.md#security-model)).
 - Dialogs, updates, notifications and opening links are Rust commands (G44). Install no
   `@tauri-apps/plugin-*` package, and grant the WebView no `shell`, `fs` or `http`
   plugin permission in `src-tauri/capabilities/` (03, Security model). A link opens
@@ -61,7 +61,7 @@ memory or a skill's examples ([19](../../../docs/19-stack.md#how-to-read-the-tab
 
 ## 3. Events
 
-- Name it `moonreel://<module>/<topic>` ([03](../../../docs/03-architecture.md)).
+- Name it `moonreel://<module>/<topic>` ([03](../../../docs/03-architecture.md#events)).
 - The module raises the event; the host forwards it to the WebView. The payload is a
   generated type (section 4). Keep the rates in the Events table and add the new row.
 

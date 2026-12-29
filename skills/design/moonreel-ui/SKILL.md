@@ -48,7 +48,7 @@ streaming service ([Overview](../../../DESIGN.md#overview)).
 | Left out on purpose | No animation library, no form library, no date library (`Intl` is enough). Do not add one | [19](../../../docs/19-stack.md#frontend) |
 | Motion | Use the duration and easing tokens (`duration-(--duration-base)`). Animate `opacity` and `transform` only | [Motion](../../../DESIGN.md#motion--micro-interaction), [18](../../../docs/18-design-workflow.md#the-generated-theme) |
 | Both themes | Use semantic tokens (`bg-surface-2`, `text-text-muted`), which switch with the theme. Never read the theme in JavaScript | [18](../../../docs/18-design-workflow.md#the-generated-theme) |
-| Three inputs | Every interactive element works with a pointer, a keyboard and a controller: it is registered with the navigation manager in `src/nav/`, has a visible focus ring, and has the controller size. Until `src/nav/` and controller mode exist, check pointer, keyboard and focus ring, and still build the controller size | [Components](../../../DESIGN.md#components), [14](../../../docs/14-i18n-and-accessibility.md#spatial-navigation) |
+| Three inputs | Every interactive element works with a pointer, a keyboard and a controller: it is a real focusable element, which is all the spatial navigation of `src/nav/` needs, has a visible focus ring, and has the controller size | [Components](../../../DESIGN.md#components), [14](../../../docs/14-i18n-and-accessibility.md#spatial-navigation) |
 | Colour | One primary action (gold) per view. No blur, no pure black surfaces, no red accent. Only slight gradients between neighbouring surface tokens, artwork fading into `canvas`, the wash ending above the player controls, the cut edge of a row of cards and the skeleton shimmer. Text over artwork stands on the `wash` | [Do's and Don'ts](../../../DESIGN.md#dos-and-donts) |
 | Class order | The formatter fixes it (Prettier with the Tailwind class-order plugin). Never sort classes by hand | G45 |
 
@@ -76,9 +76,9 @@ Keys, plurals and files belong to `i18n-strings`.
 
 | | Rule | Source |
 |---|---|---|
-| Do | Start from the screen's entry in docs/02 and build every state it lists: loading (a skeleton in the shape of the content), loaded, empty, error, offline, limited mode | [02](../../../docs/02-screens-and-flows.md), [15](../../../docs/15-testing.md#frontend) |
-| Do | Take data only through `src/api/`, never from `invoke()` directly; that wiring belongs to `frontend-screen` | [03](../../../docs/03-architecture.md) |
-| Do | Virtualise poster grids and long lists; the rules for it are in `frontend-screen` | [03](../../../docs/03-architecture.md) |
+| Do | Start from the screen's entry in docs/02 and build every state it lists: loading (a skeleton in the shape of the content), loaded, empty, error, offline, limited mode | [02](../../../docs/02-screens-and-flows.md#conventions), [15](../../../docs/15-testing.md#frontend) |
+| Do | Take data only through `src/api/`, never from `invoke()` directly; that wiring belongs to `frontend-screen` | [03](../../../docs/03-architecture.md#frontend) |
+| Do | Virtualise poster grids and long lists; the rules for it are in `frontend-screen` | [03](../../../docs/03-architecture.md#frontend) |
 | Do | Add every primitive and composed component to the development gallery (`/dev/gallery`), in both themes and in controller size | [15](../../../docs/15-testing.md#frontend) |
 | Do | Write a test beside each primitive (`*.test.tsx`): every state `DESIGN.md` lists for it, with axe checks through the project's test helper | [15](../../../docs/15-testing.md#frontend), [`AGENTS.md`](../../../AGENTS.md) |
 | Don't | Invent a colour, radius, shadow, font size or animation | [Do's and Don'ts](../../../DESIGN.md#dos-and-donts) |

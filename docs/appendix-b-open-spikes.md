@@ -194,7 +194,7 @@ Added when the back end was built, with 0.35.1 and 0.42.0:
 
 | Point | Answer |
 |---|---|
-| A server that answers 404 or 403 or drops the connection halfway, plain file and HLS | `end-file` with reason `eof` and no error, 18 to 20 s before the end of a 40-second clip. A real end comes 0.02 to 0.08 s before it. The rule is in [05](05-player.md#when-a-stream-dies-mid-play) |
+| A server that answers 404 or 403 or drops the connection halfway, plain file and HLS | `end-file` with reason `eof` and no error, 18 to 20 s before the end of a 40-second clip. A real end comes 0.02 to 0.08 s before it. The rule for a real end is in [05](05-player.md#resume-watched-and-next-the-rules) |
 | A server that stops sending without closing | `paused-for-cache` stays true; no end within 45 s, longer was not tried |
 | The answer to `loadfile` | Carries `playlist_entry_id`, as do `start-file` and `end-file` |
 | `force-window=no`, then `stop` | Closes the window and keeps the process. On 0.35.1 not when nothing was playing any more |

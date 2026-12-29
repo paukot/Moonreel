@@ -13,8 +13,8 @@ contract. Each rule names the document or decision behind it.
 
 | For | Read |
 |---|---|
-| Where a file goes; crates and their jobs | [03, Repository layout](../../../docs/03-architecture.md#repository-layout), [Modules](../../../docs/03-architecture.md#modules), [Core types](../../../docs/03-architecture.md) |
-| Runtime, threads, subprocesses, untrusted input, secrets | [03, Process and threading model](../../../docs/03-architecture.md), [Security model](../../../docs/03-architecture.md) |
+| Where a file goes; crates and their jobs | [03, Repository layout](../../../docs/03-architecture.md#repository-layout), [Modules](../../../docs/03-architecture.md#modules), [Core types](../../../docs/03-architecture.md#core-types-cratescommon) |
+| Runtime, threads, subprocesses, untrusted input, secrets | [03, Process and threading model](../../../docs/03-architecture.md#process-and-threading-model), [Security model](../../../docs/03-architecture.md#security-model) |
 | Crate versions and features, lints, toolchain, the rule on looking APIs up | [19, Rust](../../../docs/19-stack.md#rust), [Toolchain](../../../docs/19-stack.md#toolchain), [How to read the tables](../../../docs/19-stack.md#how-to-read-the-tables) |
 | Player back ends and what they are started with; scanning and matching local files | [05](../../../docs/05-player.md), [04](../../../docs/04-local-library.md) |
 | Error codes, retries, crashes, logs; hosts and privacy; seams and fakes | [10](../../../docs/10-errors-and-recovery.md), [13, Privacy](../../../docs/13-legal-and-distribution.md#privacy), [15](../../../docs/15-testing.md) |
@@ -35,7 +35,7 @@ contract. Each rule names the document or decision behind it.
 ## Errors
 
 - Each crate returns its own `thiserror` enum. Commands return `Result<T, CommandError>`;
-  its fields are in [03, IPC contract](../../../docs/03-architecture.md).
+  its fields are in [03, IPC contract](../../../docs/03-architecture.md#ipc-contract).
 - Take `code` from the [Catalogue](../../../docs/10-errors-and-recovery.md#catalogue) in
   10, which is also the source of the rules below. Never rename a code: add a new one,
   with its row there and its strings (hand the strings to `i18n-strings`).
@@ -47,7 +47,7 @@ contract. Each rule names the document or decision behind it.
 ## Async
 
 - The runtime is Tokio, started by Tauri. Module APIs are `async`. This rule and those
-  below come from [03](../../../docs/03-architecture.md).
+  below come from [03](../../../docs/03-architecture.md#process-and-threading-model).
 - Never block a runtime thread: blocking work (walking a folder, writing a file) goes
   through `spawn_blocking`. SQLite is reached through `sqlx`, which is async (D15).
 - libmpv's event loop is drained on a dedicated thread that forwards into a Tokio channel.
@@ -96,7 +96,7 @@ contract. Each rule names the document or decision behind it.
 ## Logging
 
 - Use `tracing`: one file per day, the newest seven kept (G46), levels error, warn, info
-  (default) and debug ([03, Logging](../../../docs/03-architecture.md)).
+  (default) and debug ([03, Logging](../../../docs/03-architecture.md#logging)).
 - Log every subprocess start with its argument vector. Below debug level, queries and
   titles in it become `<query>` and `<title>`.
 - Never log tokens, a URL beyond its scheme, host and first path segment, credentials in

@@ -19,8 +19,8 @@ one. The set-up is `src/app/i18n.ts`, the words for an error code come from
 | Accessible names, live regions, `lang` | [14, Accessibility](../../../docs/14-i18n-and-accessibility.md#accessibility) |
 | Wording and tone | [`DESIGN.md`, Voice & Content Strategy](../../../DESIGN.md#voice--content-strategy) |
 | Error wording and its English source | [10, Principles](../../../docs/10-errors-and-recovery.md#principles) and [Catalogue](../../../docs/10-errors-and-recovery.md#catalogue) |
-| How codes and params reach the page | [03, IPC contract](../../../docs/03-architecture.md) |
-| English source text of a screen | The sketches in [02](../../../docs/02-screens-and-flows.md) |
+| How codes and params reach the page | [03, IPC contract](../../../docs/03-architecture.md#ipc-contract) |
+| English text of a screen | Its section in [02](../../../docs/02-screens-and-flows.md), which quotes the labels |
 | Fixed notice wording | [13, In-app notices](../../../docs/13-legal-and-distribution.md#in-app-notices) |
 | The i18next row; looking an API up | [19, Frontend](../../../docs/19-stack.md#frontend), [How to read the tables](../../../docs/19-stack.md#how-to-read-the-tables) |
 | The decision; rules for every task | [D14](../../../docs/17-decisions.md#d14-translations-translatable-from-day-one-settled), [`AGENTS.md`](../../../AGENTS.md) |
@@ -49,7 +49,7 @@ are in `common.json`. How a lookup names its namespace is i18next API: look it u
 | Show titles, episode numbers and anything from AniList, Kitsu or a file name are data: never translate them. Which title is shown follows `ui.title_language`, not the UI language | |
 | No text in images or icons | |
 | Give each key that is not obvious a translator note in `en/_notes.json` | `"player.skip.intro": "Button over the video, max ~14 characters"` |
-| Take the English text from the screen's sketch in [02](../../../docs/02-screens-and-flows.md), whose wording is the English source text, or, for an error, from the catalogue in 10. If you reword it, correct that document in the same change ([`AGENTS.md`](../../../AGENTS.md#when-documents-and-reality-disagree)) | |
+| Take the English text from the screen's section in [02](../../../docs/02-screens-and-flows.md), which quotes its labels, or, for an error, from the catalogue in 10. If you reword it, correct that document in the same change ([`AGENTS.md`](../../../AGENTS.md#when-documents-and-reality-disagree)) | |
 
 ## In components
 
@@ -67,12 +67,12 @@ Rust never produces user text. It sends codes and params; the page supplies the 
 
 | Text | Rule | Source |
 |---|---|---|
-| Errors | A failure crosses IPC as `CommandError { code, params, retryable, detail }`. The page looks up `errors.<code>.title`, `errors.<code>.body` and, if present, `errors.<code>.action` | [10](../../../docs/10-errors-and-recovery.md#principles), [03](../../../docs/03-architecture.md) |
-| `detail` | English, for logs and the diagnostics view. Never shown as the main message. It and log lines are the only English text Rust produces | [03](../../../docs/03-architecture.md), [14](../../../docs/14-i18n-and-accessibility.md#rust-never-produces-user-text) |
+| Errors | A failure crosses IPC as `CommandError { code, params, retryable, detail }`. The page looks up `errors.<code>.title`, `errors.<code>.body` and, if present, `errors.<code>.action` | [10](../../../docs/10-errors-and-recovery.md#principles), [03](../../../docs/03-architecture.md#ipc-contract) |
+| `detail` | English, for logs and the diagnostics view. Never shown as the main message. It and log lines are the only English text Rust produces | [03](../../../docs/03-architecture.md#ipc-contract), [14](../../../docs/14-i18n-and-accessibility.md#rust-never-produces-user-text) |
 | A new code | `errors.json` has one entry per code in the catalogue. Add the catalogue row and the `en/errors.json` entry in the same change. Codes are stable: never rename one, add a new one. `body` is the catalogue's message, `title` a short heading; `action` arrives with the button that shows it | [10](../../../docs/10-errors-and-recovery.md#catalogue), [14](../../../docs/14-i18n-and-accessibility.md#where-strings-live) |
-| Params | The catalogue's Params column names the variables. It writes them as `{tool}`; the locale file uses `{{tool}}`. Params are `string \| number` values for the translated message; numbers and units are formatted with `Intl` in the active locale | [10](../../../docs/10-errors-and-recovery.md#catalogue), [03](../../../docs/03-architecture.md), [14](../../../docs/14-i18n-and-accessibility.md#key-and-message-rules) |
+| Params | The catalogue's Params column names the variables. It writes them as `{tool}`; the locale file uses `{{tool}}`. Params are `string \| number` values for the translated message; numbers and units are formatted with `Intl` in the active locale | [10](../../../docs/10-errors-and-recovery.md#catalogue), [03](../../../docs/03-architecture.md#ipc-contract), [14](../../../docs/14-i18n-and-accessibility.md#key-and-message-rules) |
 | Unknown code | The page shows `errors.<module>.generic` and the code in small print, so `errors.json` needs a `generic` entry for every module in the catalogue | [10](../../../docs/10-errors-and-recovery.md#principles) |
-| Host toasts | Arrive as `moonreel://notify/toast` with `{ code, params, level }`: a code, never text. An error code's text is in `errors`, any other code's in `notices.json` as `toast.<code>` | [03](../../../docs/03-architecture.md), [14](../../../docs/14-i18n-and-accessibility.md#rust-never-produces-user-text) |
+| Host toasts | Arrive as `moonreel://notify/toast` with `{ code, params, level }`: a code, never text. An error code's text is in `errors`, any other code's in `notices.json` as `toast.<code>` | [03](../../../docs/03-architecture.md#events), [14](../../../docs/14-i18n-and-accessibility.md#rust-never-produces-user-text) |
 | OS notifications, native dialog titles, the system's media controls, mpv `show-text` hints | `host.*` keys in `common.json`. The page sends them with `app_set_host_strings(map)` on start and on every language change; the host keeps them in memory and in the setting `ui.host_strings`. Never an English literal in Rust | [14](../../../docs/14-i18n-and-accessibility.md#strings-used-outside-the-page) |
 | The mpv `show-text` hint | Accepted by mpv (spike S4) | [S4](../../../docs/appendix-b-open-spikes.md#s4-mpv-control-socket) |
 
@@ -130,12 +130,12 @@ Source: [14](../../../docs/14-i18n-and-accessibility.md#adding-a-language).
 | Rule | Source |
 |---|---|
 | Machine translation is accepted only if the submitter reads the language and has reviewed it | [14](../../../docs/14-i18n-and-accessibility.md#adding-a-language) |
-| The picker lists only languages at 90 % completeness or more; a "Show incomplete translations" toggle reveals the rest | [14](../../../docs/14-i18n-and-accessibility.md#choosing-the-language) |
+| The picker lists every language of `languages.json`. Hiding those below 90 % completeness is not built | [14](../../../docs/14-i18n-and-accessibility.md#choosing-the-language) |
 | Text may be 40 % longer than English. Nothing is sized to English text; buttons grow. Layout fixes belong to `moonreel-ui` | [14](../../../docs/14-i18n-and-accessibility.md#layout-for-other-languages) |
 | Manrope covers Latin, Cyrillic and Greek. Other scripts fall back to system fonts through the font stack in `DESIGN.md` | [14](../../../docs/14-i18n-and-accessibility.md#layout-for-other-languages), [Typography](../../../DESIGN.md#typography) |
 | `npm run i18n:pseudo` generates `en-XA` (accented, 40 % longer, in brackets), selectable in development builds, to spot hard-coded strings and truncation | [14](../../../docs/14-i18n-and-accessibility.md#tooling) |
 | Right-to-left is not tested for 1.0. Use CSS logical properties (`margin-inline-start`, Tailwind `ms-*`, `ps-*`) so that it can be added later | [14](../../../docs/14-i18n-and-accessibility.md#layout-for-other-languages) |
-| A language may supply its own on-screen keyboard layout in `src/locales/<tag>/keyboard.json`; the fallback is the Latin layout | [14](../../../docs/14-i18n-and-accessibility.md#on-screen-keyboard) |
+| The on-screen keyboard has one Latin layout. A layout of its own for a language is not built | [14](../../../docs/14-i18n-and-accessibility.md#on-screen-keyboard) |
 | `break-ui` (pinned from outside) is a review step after a component or screen works: it hunts for what breaks, long text included. Its data switch lives in the gallery and the mock fixtures, never in a release build. A project skill wins where the two disagree | D18, G49 |
 
 ## Checks
