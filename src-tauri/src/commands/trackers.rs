@@ -16,7 +16,7 @@ use moonreel_storage::{
 };
 use moonreel_trackers::anilist::AnilistTracker;
 use moonreel_trackers::mal::MalTracker;
-use moonreel_trackers::secrets::{FileTokenStore, TokenStore};
+use moonreel_trackers::secrets::{KeychainTokenStore, TokenStore};
 use moonreel_trackers::sync::{
     LocalEntrySnapshot, SyncDecision, reconcile_entry_with_options, status_key,
 };
@@ -32,7 +32,8 @@ use crate::folders::Folders;
 use crate::state::AppState;
 
 fn token_store(folders: &Folders) -> Arc<dyn TokenStore> {
-    Arc::new(FileTokenStore::new(
+    Arc::new(KeychainTokenStore::new(
+        "moonreel",
         folders.paths.data().join("tracker-tokens.json"),
     ))
 }

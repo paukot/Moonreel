@@ -3,12 +3,15 @@
 // (docs/08-metadata-and-trackers.md, Trackers).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleAlert, ExternalLink, LogOut, RefreshCw } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import type { LoginStart } from '../../api/bindings/LoginStart';
+import type { SyncConflictRow } from '../../api/bindings/SyncConflictRow';
 import type { TrackerAccount } from '../../api/bindings/TrackerAccount';
 import type { TrackerKind } from '../../api/bindings/TrackerKind';
 import { commands } from '../../api/commands';
+import { onHostEvent } from '../../api/events';
 import { toIpcError } from '../../api/ipc';
 import { errorText } from '../../app/errorText';
 import { SettingGroup } from '../../components/SettingGroup';
@@ -16,6 +19,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { showToast } from '../../components/ui/toasts';
+import { catalogQuery } from '../../features/show/show';
 import { timeAgo } from '../../features/time';
 import { SliderRow, SwitchRow } from './rows';
 
@@ -90,35 +94,99 @@ export function TrackersPage() {
       {conflictList.length > 0 && (
         <SettingGroup title={t('trackers.conflicts_title')}>
           {conflictList.map((conflict) => (
-            <li key={conflict.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
-              <div className="min-w-0">
-                <p className="text-body-lg">
-                  {t('trackers.conflict_show', {
-                    id: conflict.anilist_id,
-                    service: t(conflict.tracker === 'anilist' ? 'trackers.anilist' : 'trackers.mal'),
-                  })}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  loading={resolveConflict.isPending}
-                  onClick={() => resolveConflict.mutate({ id: conflict.id, choice: 'local' })}
-                >
-                  {t('trackers.keep_local')}
-                </Button>
-                <Button
-                  variant="primary"
-                  loading={resolveConflict.isPending}
-                  onClick={() => resolveConflict.mutate({ id: conflict.id, choice: 'remote' })}
-                >
-                  {t('trackers.keep_remote')}
-                </Button>
-              </div>
-            </li>
+            <ConflictItem
+              key={conflict.id}
+              conflict={conflict}
+              busy={resolveConflict.isPending}
+              onResolve={(choice) => resolveConflict.mutate({ id: conflict.id, choice })}
+            />
           ))}
         </SettingGroup>
       )}
     </>
+  );
+}
+
+interface ParsedEntry {
+  status?: string;
+  progress?: number;
+  score?: number | null;
+}
+
+function parseEntryJson(raw: string | null): ParsedEntry | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as ParsedEntry | null;
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function ConflictItem({
+  conflict,
+  busy,
+  onResolve,
+}: {
+  conflict: SyncConflictRow;
+  busy: boolean;
+  onResolve: (choice: 'local' | 'remote') => void;
+}) {
+  const { t } = useTranslation('settings');
+  const show = useQuery(catalogQuery({ anilist: conflict.anilist_id }));
+  const local = parseEntryJson(conflict.local_json);
+  const remote = parseEntryJson(conflict.remote_json);
+  const title =
+    show.data?.info?.title_english ??
+    show.data?.info?.title_romaji ??
+    show.data?.title ??
+    t('trackers.conflict_show', {
+      id: conflict.anilist_id,
+      service: t(conflict.tracker === 'anilist' ? 'trackers.anilist' : 'trackers.mal'),
+    });
+  const serviceName = t(conflict.tracker === 'anilist' ? 'trackers.anilist' : 'trackers.mal');
+
+  return (
+    <li className="flex flex-col gap-3 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link to={`/show/${conflict.anilist_id}`} className="text-body-lg font-medium text-text hover:text-accent">
+              {title}
+            </Link>
+            <Badge icon={<CircleAlert />}>{serviceName}</Badge>
+          </div>
+          <div className="mt-1.5 flex flex-wrap gap-4 text-caption text-text-secondary">
+            {local && (
+              <span>
+                {t('trackers.conflict_local_summary', {
+                  status: local.status ?? '—',
+                  progress: local.progress ?? 0,
+                  score: local.score ?? '—',
+                })}
+              </span>
+            )}
+            <span>
+              {remote
+                ? t('trackers.conflict_remote_summary', {
+                    status: remote.status ?? '—',
+                    progress: remote.progress ?? 0,
+                    score: remote.score ?? '—',
+                  })
+                : t('trackers.conflict_remote_deleted')}
+            </span>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button loading={busy} onClick={() => onResolve('local')}>
+            {t('trackers.keep_local')}
+          </Button>
+          <Button variant="primary" loading={busy} onClick={() => onResolve('remote')}>
+            {t('trackers.keep_remote')}
+          </Button>
+        </div>
+      </div>
+    </li>
   );
 }
 
@@ -152,6 +220,66 @@ function TrackerCard({
     },
     onError,
   });
+
+  // Automatically complete OAuth when a `moonreel://auth/<kind>` deep link arrives.
+  useEffect(() => {
+    if (!pendingLogin) return;
+    let active = true;
+    const listening = onHostEvent('moonreel://auth/callback', ({ raw_url }) => {
+      if (!active || !raw_url.startsWith(`moonreel://auth/${kind}`)) return;
+      try {
+        const parsed = new URL(raw_url);
+        if (kind === 'anilist') {
+          const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
+          const token = hashParams.get('access_token') ?? parsed.searchParams.get('access_token');
+          if (token) {
+            setCredential(token);
+            void commands
+              .trackers_finish_login(kind, { kind: 'token', access_token: token }, clientId || null)
+              .then((saved) => {
+                if (!active) return;
+                setPendingLogin(null);
+                setCredential('');
+                void client.invalidateQueries({ queryKey: ['trackers'] });
+                showToast({
+                  level: 'success',
+                  message: t('trackers.connected_as', { user: saved.username ?? serviceName }),
+                });
+              })
+              .catch(onError);
+          }
+        } else {
+          const code = parsed.searchParams.get('code');
+          if (code && pendingLogin.code_verifier) {
+            setCredential(code);
+            void commands
+              .trackers_finish_login(
+                kind,
+                { kind: 'code', code, code_verifier: pendingLogin.code_verifier, client_id: clientId || null },
+                clientId || null,
+              )
+              .then((saved) => {
+                if (!active) return;
+                setPendingLogin(null);
+                setCredential('');
+                void client.invalidateQueries({ queryKey: ['trackers'] });
+                showToast({
+                  level: 'success',
+                  message: t('trackers.connected_as', { user: saved.username ?? serviceName }),
+                });
+              })
+              .catch(onError);
+          }
+        }
+      } catch {
+        // Ignore malformed callback URL; manual paste box remains available.
+      }
+    });
+    return () => {
+      active = false;
+      listening.then((stop) => stop()).catch(() => undefined);
+    };
+  }, [client, clientId, kind, pendingLogin, serviceName, t]);
 
   const finish = useMutation({
     mutationFn: () => {

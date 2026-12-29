@@ -54,8 +54,17 @@ const GO_ON_AFTER: Duration = Duration::from_secs(5);
 pub fn run() -> tauri::Result<()> {
     let builder = tauri::Builder::default()
         // First, so that a second start ends before it opens the database or a log file.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _folder| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _folder| {
             lifecycle::show_window(app);
+            for arg in args {
+                if arg.starts_with("moonreel://auth/") {
+                    use tauri::Emitter;
+                    let _ = app.emit(
+                        events::AUTH_CALLBACK_EVENT,
+                        events::AuthCallback { raw_url: arg },
+                    );
+                }
+            }
         }))
         .plugin(
             tauri_plugin_window_state::Builder::new()
