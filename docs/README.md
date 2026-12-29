@@ -48,7 +48,7 @@ Read in this order to build the app.
 | 4   | [Local library](04-local-library.md)                                       | Folder scanner, anime filename/folder parser, AniList matching, relinking   |
 | 5   | [Player](05-player.md)                                                     | Back ends, session rules, mpv IPC control, AniSkip, in-window player        |
 | 7   | [Data and storage](07-data-and-storage.md)                                 | Paths, SQLite schema, caches, import and export                             |
-| 8   | [Metadata and trackers](08-metadata-and-trackers.md)                       | AniList, AniSkip, title matching, tracker sync                              |
+| 8   | [Metadata and trackers](08-metadata-and-trackers.md)                       | AniList, Kitsu, AniSkip, tracker sync                                       |
 | 9   | [Settings](09-settings.md)                                                 | Every setting, default and range                                            |
 | 10  | [Errors and recovery](10-errors-and-recovery.md)                           | Error catalogue, automatic recovery, logs, diagnostics                      |
 | 11  | [Platforms and packaging](11-platforms-and-packaging.md)                   | Support matrix, player discovery, packages, build                           |

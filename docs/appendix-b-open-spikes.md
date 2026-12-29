@@ -60,7 +60,7 @@ what `info` prints to standard output during a call).
 **If it fails:** fix the bridge. If loading functions this way cannot be made reliable,
 bridge mode is dropped and fallback mode becomes the only mode; then AniList IDs come
 only from title matching plus the history-file correction, and
-[08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist) carries more
+[08](08-metadata-and-trackers.md#which-show-a-file-is) carries more
 weight.
 
 **Result (2026-12-26): pass with changes, closed.** The changes are in
