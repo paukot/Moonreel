@@ -17,6 +17,7 @@ export const COMMAND_NAMES = [
   'app_start_fresh',
   'catalog_check_connection',
   'catalog_discover',
+  'catalog_episode_metadata',
   'catalog_home',
   'catalog_identify',
   'catalog_match_results',

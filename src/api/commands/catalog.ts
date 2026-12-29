@@ -4,6 +4,7 @@ import type { CatalogHome } from '../bindings/CatalogHome';
 import type { CatalogShow } from '../bindings/CatalogShow';
 import type { DiscoverQuery } from '../bindings/DiscoverQuery';
 import type { DiscoverResponse } from '../bindings/DiscoverResponse';
+import type { EpisodeMetadata } from '../bindings/EpisodeMetadata';
 import type { HomeLocal } from '../bindings/HomeLocal';
 import type { HomePart } from '../bindings/HomePart';
 import type { LocalId } from '../bindings/LocalId';
@@ -64,4 +65,7 @@ export const catalogCommands = {
    */
   catalog_rematch: (show: WantedShow, to: Rematch) => invoke<WantedShow>('catalog_rematch', { show, to }),
   catalog_discover: (filter: DiscoverQuery) => invoke<DiscoverResponse>('catalog_discover', { filter }),
+  /** Cached per-episode titles, synopses, and air dates from Kitsu. */
+  catalog_episode_metadata: (anilistId: AnilistId) =>
+    invoke<EpisodeMetadata[]>('catalog_episode_metadata', { anilistId }),
 } satisfies Partial<Record<CommandName, unknown>>;

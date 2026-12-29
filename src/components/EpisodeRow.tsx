@@ -19,6 +19,8 @@ export interface EpisodeRowProps {
   number: string;
   /** Data, never translated. */
   title?: string;
+  /** Optional 1-2 line episode synopsis from Kitsu. */
+  synopsis?: string;
   /** Optional 16:9 episode frame preview image URL. */
   thumbnail?: string;
   /** Such as "12:04 of 23:40". */
@@ -41,6 +43,7 @@ export interface EpisodeRowProps {
 export function EpisodeRow({
   number,
   title,
+  synopsis,
   thumbnail,
   facts,
   watched,
@@ -110,7 +113,10 @@ export function EpisodeRow({
           <span aria-hidden="true">{number}</span>
           <span className="sr-only">{t('episode.number', { number })}</span>
         </span>
-        <span className="min-w-0 flex-1 truncate">{title}</span>
+        <span className="flex min-w-0 flex-1 flex-col justify-center">
+          <span className="truncate">{title}</span>
+          {synopsis && <span className="line-clamp-1 text-caption text-text-muted">{synopsis}</span>}
+        </span>
         {facts && (
           // Muted text is too faint on the ticked row's fill.
           <span className={cn('shrink-0 text-numeric', selected ? 'text-text-secondary' : 'text-text-muted')}>

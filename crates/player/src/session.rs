@@ -1563,6 +1563,8 @@ impl Stage {
             }
             PlayerCommand::Screenshot if is_playing => PortCommand::Screenshot,
             PlayerCommand::Screenshot => return,
+            PlayerCommand::RefreshStats if is_playing => PortCommand::RefreshStats,
+            PlayerCommand::RefreshStats => return,
             // Only a player that cannot be controlled leaves the question.
             PlayerCommand::AnswerWatched(_) => return,
         };

@@ -307,6 +307,7 @@ export function playerMock(scene: PlayerScene = {}) {
         frame_back_step: () => pause(true),
         ab_loop: () => undefined,
         screenshot: () => undefined,
+        refresh_stats: () => undefined,
         stop,
       } satisfies Record<Extract<PlayerCommand, string>, () => void>;
       plain[wanted]();

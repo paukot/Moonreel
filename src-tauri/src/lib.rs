@@ -94,6 +94,7 @@ pub fn run() -> tauri::Result<()> {
             commands::catalog::catalog_search_metadata,
             commands::catalog::catalog_check_connection,
             commands::catalog::catalog_show,
+            commands::catalog::catalog_episode_metadata,
             commands::local_library::catalog_discover,
             commands::local_library::local_availability,
             commands::local_library::local_group_files,

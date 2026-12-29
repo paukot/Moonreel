@@ -148,6 +148,8 @@ pub enum PlayerCommand {
     SetHardwareDecoding(bool),
     /// Embedded back end only: saves a PNG screenshot with subtitles to Pictures/Moonreel.
     Screenshot,
+    /// Embedded back end only: re-reads live media stats (fps, dropped frames, hwdec).
+    RefreshStats,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]

@@ -15,6 +15,27 @@ const LIST_FIELDS: &str = "id idMal title { romaji english native } synonyms for
 
 const DETAIL_FIELDS: &str = "description(asHtml: false) bannerImage \
     startDate { year month day } endDate { year month day } \
+    source popularity favourites hashtag \
+    trailer { id site } \
+    studios { edges { isMain node { name } } } \
+    tags { name rank isMediaSpoiler isGeneralSpoiler } \
+    characters(page: 1, perPage: 12, sort: [ROLE, RELEVANCE]) { \
+      edges { \
+        role \
+        node { name { full } image { medium } } \
+        voiceActors(language: JAPANESE, sort: RELEVANCE) { name { full } languageV2 image { medium } } \
+      } \
+    } \
+    staff(page: 1, perPage: 6, sort: RELEVANCE) { \
+      edges { role node { name { full } image { medium } } } \
+    } \
+    recommendations(page: 1, perPage: 12, sort: RATING_DESC) { \
+      nodes { \
+        rating \
+        mediaRecommendation { id title { romaji english } format episodes averageScore coverImage { large color } isAdult } \
+      } \
+    } \
+    streamingEpisodes { title } \
     relations { edges { relationType node { id type format isAdult title { romaji english } } } }";
 
 /// Next to nothing, to learn whether AniList can be reached.

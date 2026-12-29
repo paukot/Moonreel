@@ -23,6 +23,7 @@
     "allow-app-quit",
     "allow-app-set-host-strings",
     "allow-catalog-home",
+    "allow-catalog-episode-metadata",
     "allow-catalog-identify",
     "allow-catalog-match-results",
     "allow-catalog-open-result",

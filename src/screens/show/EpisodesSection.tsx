@@ -37,6 +37,7 @@ export function EpisodesSection({
   status,
   episodes,
   thumbnails,
+  episodeDetails,
   instead,
   saved,
   settled,
@@ -50,6 +51,8 @@ export function EpisodesSection({
   episodes: EpisodeNumber[] | undefined;
   /** Optional map of episode number to 16:9 frame preview URL. */
   thumbnails?: ReadonlyMap<EpisodeNumber, string>;
+  /** Optional map of episode number to AniList/Kitsu title & synopsis. */
+  episodeDetails?: ReadonlyMap<EpisodeNumber, { title?: string | null; synopsis?: string | null }>;
   instead: ReactNode;
   saved: readonly CatalogEpisode[];
   settled: boolean;
@@ -105,6 +108,7 @@ export function EpisodesSection({
             show={show}
             episodes={listed}
             thumbnails={thumbnails}
+            episodeDetails={episodeDetails}
             saved={saved}
             settled={settled}
             chosen={chosen}
@@ -228,6 +232,7 @@ function List({
   show,
   episodes,
   thumbnails,
+  episodeDetails,
   saved,
   settled,
   chosen,
@@ -238,6 +243,7 @@ function List({
   show: string;
   episodes: EpisodeNumber[];
   thumbnails?: ReadonlyMap<EpisodeNumber, string>;
+  episodeDetails?: ReadonlyMap<EpisodeNumber, { title?: string | null; synopsis?: string | null }>;
   saved: readonly CatalogEpisode[];
   settled: boolean;
   chosen: ReadonlySet<EpisodeNumber> | null;
@@ -283,9 +289,12 @@ function List({
         <PlayWith onPick={(backend) => onPlay(episode, 'saved', { backend })} />
       </>
     );
+    const detail = episodeDetails?.get(episode);
     return (
       <EpisodeRow
         number={episode}
+        title={detail?.title ?? undefined}
+        synopsis={detail?.synopsis ?? undefined}
         thumbnail={thumbnails?.get(episode)}
         watched={kept?.watched}
         progress={stopped && stopped.position / stopped.duration!}

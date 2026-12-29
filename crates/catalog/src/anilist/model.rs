@@ -3,7 +3,10 @@
 //! AniList's answers, and the shows Moonreel keeps of them.
 
 use moonreel_common::ids::{AnilistId, MalId};
-use moonreel_storage::{Relation, ShowData};
+use moonreel_storage::{
+    CharacterEntry, EpisodeTitle, Recommendation, Relation, ShowData, ShowDetailExtra, ShowTag,
+    StaffEntry, TrailerInfo,
+};
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
@@ -29,7 +32,131 @@ pub(crate) struct Media {
     banner_image: Option<String>,
     start_date: Option<Date>,
     end_date: Option<Date>,
+    source: Option<String>,
+    popularity: Option<u32>,
+    favourites: Option<u32>,
+    hashtag: Option<String>,
+    trailer: Option<RawTrailer>,
+    studios: Option<StudioEdges>,
+    tags: Option<Vec<RawTag>>,
+    characters: Option<CharacterEdges>,
+    staff: Option<StaffEdges>,
+    recommendations: Option<RecommendationNodes>,
+    streaming_episodes: Option<Vec<RawStreamingEpisode>>,
     relations: Option<Edges>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawTrailer {
+    id: Option<String>,
+    site: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct StudioEdges {
+    edges: Vec<StudioEdge>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StudioEdge {
+    is_main: bool,
+    node: Option<StudioNode>,
+}
+
+#[derive(Debug, Deserialize)]
+struct StudioNode {
+    name: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawTag {
+    name: String,
+    rank: Option<u32>,
+    #[serde(default)]
+    is_media_spoiler: bool,
+    #[serde(default)]
+    is_general_spoiler: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct FullName {
+    full: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Portrait {
+    medium: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CharacterEdges {
+    edges: Vec<CharacterEdge>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CharacterEdge {
+    role: Option<String>,
+    node: Option<PersonNode>,
+    #[serde(default)]
+    voice_actors: Vec<VoiceActorNode>,
+}
+
+#[derive(Debug, Deserialize)]
+struct PersonNode {
+    name: Option<FullName>,
+    image: Option<Portrait>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct VoiceActorNode {
+    name: Option<FullName>,
+    language_v2: Option<String>,
+    image: Option<Portrait>,
+}
+
+#[derive(Debug, Deserialize)]
+struct StaffEdges {
+    edges: Vec<StaffEdge>,
+}
+
+#[derive(Debug, Deserialize)]
+struct StaffEdge {
+    role: Option<String>,
+    node: Option<PersonNode>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RecommendationNodes {
+    nodes: Vec<RawRecommendationNode>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawRecommendationNode {
+    rating: Option<i32>,
+    media_recommendation: Option<RawRecommendedMedia>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawRecommendedMedia {
+    id: u32,
+    title: Option<Title>,
+    format: Option<String>,
+    episodes: Option<u32>,
+    average_score: Option<u32>,
+    cover_image: Option<Cover>,
+    #[serde(default)]
+    is_adult: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawStreamingEpisode {
+    title: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -109,6 +236,119 @@ impl Media {
         let title = self.title.unwrap_or_default();
         let cover = self.cover_image.unwrap_or_default();
         let relations = self.relations.map(|relations| relations.edges);
+        let mut studios = Vec::new();
+        let mut producers = Vec::new();
+        for edge in self.studios.map(|s| s.edges).unwrap_or_default() {
+            let Some(name) = edge.node.map(|n| n.name).filter(|s| !s.is_empty()) else {
+                continue;
+            };
+            if edge.is_main {
+                if !studios.contains(&name) {
+                    studios.push(name);
+                }
+            } else if !producers.contains(&name) {
+                producers.push(name);
+            }
+        }
+        let trailer = self.trailer.and_then(|t| {
+            let id = t.id.filter(|s| !s.is_empty())?;
+            let site = t.site.filter(|s| !s.is_empty())?;
+            Some(TrailerInfo { id, site })
+        });
+        let tags = self
+            .tags
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|t| !t.name.is_empty())
+            .take(18)
+            .map(|t| ShowTag {
+                name: t.name,
+                rank: t.rank,
+                is_spoiler: t.is_media_spoiler || t.is_general_spoiler,
+            })
+            .collect();
+        let characters = self
+            .characters
+            .map(|c| c.edges)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|edge| {
+                let node = edge.node?;
+                let name = node.name?.full.filter(|s| !s.is_empty())?;
+                let va = edge.voice_actors.into_iter().next();
+                Some(CharacterEntry {
+                    name,
+                    role: edge.role,
+                    image_url: node.image.and_then(|i| i.medium),
+                    va_name: va
+                        .as_ref()
+                        .and_then(|v| v.name.as_ref()?.full.clone())
+                        .filter(|s| !s.is_empty()),
+                    va_lang: va.as_ref().and_then(|v| v.language_v2.clone()),
+                    va_image_url: va.and_then(|v| v.image?.medium),
+                })
+            })
+            .collect();
+        let staff = self
+            .staff
+            .map(|s| s.edges)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|edge| {
+                let node = edge.node?;
+                let name = node.name?.full.filter(|s| !s.is_empty())?;
+                Some(StaffEntry {
+                    name,
+                    role: edge.role,
+                    image_url: node.image.and_then(|i| i.medium),
+                })
+            })
+            .collect();
+        let recommendations = self
+            .recommendations
+            .map(|r| r.nodes)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|node| {
+                let media = node.media_recommendation?;
+                if media.is_adult {
+                    return None;
+                }
+                let t = media.title.unwrap_or_default();
+                let cover = media.cover_image.unwrap_or_default();
+                Some(Recommendation {
+                    anilist_id: AnilistId(media.id),
+                    title_romaji: t.romaji,
+                    title_english: t.english,
+                    format: media.format,
+                    episodes_total: media.episodes,
+                    score: media.average_score,
+                    cover_color: cover.color,
+                    cover_url: cover.large,
+                    rating: node.rating.unwrap_or(0),
+                })
+            })
+            .collect();
+        let episode_titles = self
+            .streaming_episodes
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|ep| parse_streaming_episode(ep.title.as_deref()?))
+            .collect();
+        let extra = ShowDetailExtra {
+            studios,
+            producers,
+            source: self.source,
+            popularity: self.popularity,
+            favourites: self.favourites,
+            hashtag: self.hashtag.filter(|s| !s.is_empty()),
+            trailer,
+            tags,
+            characters,
+            staff,
+            recommendations,
+            episode_titles,
+        };
         Some(ShowData {
             anilist_id: AnilistId(self.id),
             mal_id: self.id_mal.map(MalId),
@@ -138,8 +378,40 @@ impl Media {
                 .into_iter()
                 .filter_map(relation)
                 .collect(),
+            extra,
         })
     }
+}
+
+/// Parses AniList's `streamingEpisodes.title` (e.g. `"Episode 1 - The Beginning"`).
+fn parse_streaming_episode(raw: &str) -> Option<EpisodeTitle> {
+    let trimmed = raw.trim();
+    let rest = trimmed
+        .strip_prefix("Episode ")
+        .or_else(|| trimmed.strip_prefix("Ep. "))
+        .or_else(|| trimmed.strip_prefix("Ep "))?;
+    let end = rest
+        .find(|c: char| !c.is_ascii_digit() && c != '.')
+        .unwrap_or(rest.len());
+    let num = rest[..end].trim_end_matches('.');
+    if num.is_empty() {
+        return None;
+    }
+    let after = rest[end..].trim_start();
+    let title = after
+        .strip_prefix('-')
+        .or_else(|| after.strip_prefix('–'))
+        .or_else(|| after.strip_prefix('—'))
+        .or_else(|| after.strip_prefix(':'))
+        .unwrap_or(after)
+        .trim();
+    if title.is_empty() {
+        return None;
+    }
+    Some(EpisodeTitle {
+        episode: num.to_string(),
+        title: title.to_string(),
+    })
 }
 
 /// A related anime. Books have no page to lead to, and adult entries are not shown.

@@ -656,7 +656,8 @@ impl PlayerPort for Mpv {
             | PortCommand::SetVideoRotate(_)
             | PortCommand::SetDeinterlace(_)
             | PortCommand::SetHardwareDecoding(_)
-            | PortCommand::Screenshot => return Ok(()),
+            | PortCommand::Screenshot
+            | PortCommand::RefreshStats => return Ok(()),
         };
         mpv.client.ask(command).await?;
         Ok(())

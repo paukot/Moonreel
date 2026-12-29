@@ -431,11 +431,12 @@ fn next_screenshot_path() -> std::path::PathBuf {
         })
         .unwrap_or_else(std::env::temp_dir)
         .join("Moonreel");
-    let ts = std::time::SystemTime::now()
+    let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    base.join(format!("moonreel-{ts}.png"))
+        .unwrap_or_default();
+    let secs = now.as_secs();
+    let millis = now.subsec_millis();
+    base.join(format!("moonreel-{secs}-{millis:03}.png"))
 }
 
 fn drain_events(
@@ -735,6 +736,10 @@ impl PlayerPort for EmbeddedMpv {
                 emit(&running.sender, PortEvent::ScreenshotSaved(name));
                 Ok(())
             }
+            PortCommand::RefreshStats => {
+                emit(&running.sender, PortEvent::StatsUpdated(read_stats(mpv)));
+                Ok(())
+            }
             PortCommand::Unload => mpv.command("stop", &[]).map_err(map_err),
             // Overlay UI in React draws skip offers, countdowns, and seek-bar segment markers.
             PortCommand::Countdown(_) | PortCommand::SkipOffer(_) | PortCommand::Chapters(_) => {
@@ -747,6 +752,7 @@ impl PlayerPort for EmbeddedMpv {
     async fn stop(&self) {
         self.surface.set_visible(false);
         self.surface.set_mini_player(false);
+        self.surface.set_rect(None);
         let guard = self
             .state
             .lock()

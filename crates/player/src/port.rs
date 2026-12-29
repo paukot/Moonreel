@@ -163,6 +163,7 @@ pub enum PortCommand {
     SetDeinterlace(bool),
     SetHardwareDecoding(bool),
     Screenshot,
+    RefreshStats,
 }
 
 #[derive(Debug, Clone, PartialEq)]

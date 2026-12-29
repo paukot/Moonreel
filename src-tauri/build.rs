@@ -29,6 +29,7 @@ const COMMANDS: &[&str] = &[
     "catalog_check_connection",
     "catalog_discover",
     "catalog_show",
+    "catalog_episode_metadata",
     "history_clear",
     "history_forget_search",
     "history_hide_continue",

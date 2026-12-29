@@ -7,7 +7,7 @@
 //! GTK3 `GtkOverlay` + `GtkGLArea` + transparent WebKitGTK video surface for the in-window
 //! `libmpv` back end. Works on both KDE/Qt and GTK desktops (Wayland & X11).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::{CString, c_char, c_void};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -139,6 +139,7 @@ struct Mounted {
     webview: webkit2gtk::WebView,
     renderer: RefCell<Option<EmbeddedRenderer>>,
     redraw_queued: Arc<AtomicBool>,
+    mini_active: Cell<bool>,
 }
 
 thread_local! {
@@ -246,6 +247,7 @@ impl GtkVideoSurface {
                 webview: view.clone(),
                 renderer: RefCell::new(None),
                 redraw_queued: Arc::new(AtomicBool::new(false)),
+                mini_active: Cell::new(false),
             });
 
             let realize_mounted = mounted.clone();
@@ -334,6 +336,16 @@ impl VideoSurface for GtkVideoSurface {
                     {
                         bind_renderer(mounted, binder);
                     }
+                } else {
+                    mounted.mini_active.set(false);
+                    let area = &mounted.gl_area;
+                    area.set_halign(gtk::Align::Fill);
+                    area.set_valign(gtk::Align::Fill);
+                    area.set_margin_start(0);
+                    area.set_margin_top(0);
+                    area.set_margin_end(0);
+                    area.set_margin_bottom(0);
+                    area.set_size_request(-1, -1);
                 }
                 let bg = if visible {
                     gdk::RGBA::new(0.0, 0.0, 0.0, 0.0)
@@ -352,6 +364,7 @@ impl VideoSurface for GtkVideoSurface {
         }
         glib::idle_add_once(move || {
             with_mounted(|mounted| {
+                mounted.mini_active.set(mini);
                 let area = &mounted.gl_area;
                 if mini {
                     area.set_halign(gtk::Align::End);
@@ -381,6 +394,10 @@ impl VideoSurface for GtkVideoSurface {
         }
         glib::idle_add_once(move || {
             with_mounted(|mounted| {
+                // Ignore stale DOM ResizeObserver/scroll rect updates while mini-player is active.
+                if mounted.mini_active.get() {
+                    return;
+                }
                 let area = &mounted.gl_area;
                 if let Some(rect) = rect {
                     area.set_halign(gtk::Align::Start);

@@ -58,6 +58,7 @@ async fn a_new_database_has_every_table() {
             "engine_health",
             "engine_manifest",
             "engine_packs",
+            "episode_metadata",
             "history_events",
             "images",
             "library_entries",

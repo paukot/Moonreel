@@ -46,6 +46,16 @@ async fn answer_with_cache(
             None => nothing(StatusCode::NOT_FOUND),
         };
     }
+    if let Some(url) = anilist_asset_url(request) {
+        let image = match state.catalog() {
+            Ok(catalog) => catalog.anilist_asset(&url).await,
+            Err(_) => return nothing(StatusCode::NOT_FOUND),
+        };
+        return match image {
+            Ok(image) => picture(image),
+            Err(_) => nothing(StatusCode::NOT_FOUND),
+        };
+    }
     let Some(route) = route(request) else {
         return nothing(StatusCode::NOT_FOUND);
     };
@@ -61,6 +71,24 @@ async fn answer_with_cache(
             nothing(StatusCode::NOT_FOUND)
         }
     }
+}
+
+/// Parses `anilist-asset/<path>` into `https://s4.anilist.co/<path>`.
+fn anilist_asset_url(request: &Request<Vec<u8>>) -> Option<String> {
+    let uri = request.uri();
+    if uri.query().is_some() {
+        return None;
+    }
+    let path = uri.path().strip_prefix('/')?.replace("%2F", "/");
+    let suffix = path.strip_prefix("anilist-asset/")?;
+    if suffix.is_empty()
+        || suffix.contains("..")
+        || suffix.contains('\\')
+        || suffix.starts_with('/')
+    {
+        return None;
+    }
+    Some(format!("https://s4.anilist.co/{suffix}"))
 }
 
 /// Parses `episode-thumb/<file_id>` from the request URI.

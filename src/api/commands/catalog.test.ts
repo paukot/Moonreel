@@ -34,6 +34,7 @@ describe('the catalog commands', () => {
         sort: null,
         page: null,
       }),
+    catalog_episode_metadata: () => commands.catalog_episode_metadata(1),
   };
 
   it('all have a fixture', async () => {
@@ -88,6 +89,7 @@ describe('the catalog commands', () => {
           },
         },
       ],
+      ['catalog_episode_metadata', { anilistId: 1 }],
     ]);
   });
 });

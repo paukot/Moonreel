@@ -194,6 +194,7 @@ fn what_anilist_said_is_shown_in_the_chosen_language_and_stays_when_it_cannot_be
         next_airing_episode: None,
         next_airing_at: None,
         relations: Vec::new(),
+        extra: Default::default(),
     };
     // Long ago, so that asking again is due.
     block_on(database.put_show(&show, 100)).unwrap();
