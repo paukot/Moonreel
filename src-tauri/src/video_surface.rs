@@ -77,23 +77,34 @@ fn gl_libs() -> &'static GlLibs {
     })
 }
 
+fn prefer_glx() -> bool {
+    if let Ok(backend) = std::env::var("GDK_BACKEND") {
+        let lower = backend.to_ascii_lowercase();
+        if lower == "x11" {
+            return true;
+        }
+        if lower == "wayland" {
+            return false;
+        }
+    }
+    std::env::var_os("WAYLAND_DISPLAY").is_none()
+}
+
 fn lookup_gl_proc(name: &str) -> *mut c_void {
     let Ok(c_name) = CString::new(name) else {
         return std::ptr::null_mut();
     };
     let libs = gl_libs();
-    // On Wayland (EGL) and X11 (GLX), core GL 3+ and extension functions must be queried via
-    // eglGetProcAddress / glXGetProcAddressARB before falling back to dlsym.
-    if let Some(egl) = libs.egl_get_proc {
+    // On Wayland (EGL) prefer eglGetProcAddress; on X11 (GLX) prefer glXGetProcAddressARB
+    // so libglvnd's EGL stub does not shadow the active GLX context.
+    let order = if prefer_glx() {
+        [libs.glx_get_proc, libs.egl_get_proc]
+    } else {
+        [libs.egl_get_proc, libs.glx_get_proc]
+    };
+    for getter in order.into_iter().flatten() {
         // SAFETY: `c_name` is NUL-terminated and valid for the duration of the call.
-        let ptr = unsafe { egl(c_name.as_ptr()) };
-        if !ptr.is_null() {
-            return ptr;
-        }
-    }
-    if let Some(glx) = libs.glx_get_proc {
-        // SAFETY: `c_name` is NUL-terminated and valid for the duration of the call.
-        let ptr = unsafe { glx(c_name.as_ptr()) };
+        let ptr = unsafe { getter(c_name.as_ptr()) };
         if !ptr.is_null() {
             return ptr;
         }
@@ -123,13 +134,32 @@ fn current_framebuffer() -> i32 {
     fbo
 }
 
-fn opaque_canvas_rgba() -> gdk::RGBA {
-    gdk::RGBA::new(
-        0x0C as f64 / 255.0,
-        0x10 as f64 / 255.0,
-        0x18 as f64 / 255.0,
-        1.0,
-    )
+fn opaque_canvas_rgba(light: bool) -> gdk::RGBA {
+    if light {
+        gdk::RGBA::new(
+            0xF5 as f64 / 255.0,
+            0xF6 as f64 / 255.0,
+            0xF9 as f64 / 255.0,
+            1.0,
+        )
+    } else {
+        gdk::RGBA::new(
+            0x0C as f64 / 255.0,
+            0x10 as f64 / 255.0,
+            0x18 as f64 / 255.0,
+            1.0,
+        )
+    }
+}
+
+fn reset_gl_area_geometry(area: &gtk::GLArea) {
+    area.set_halign(gtk::Align::Fill);
+    area.set_valign(gtk::Align::Fill);
+    area.set_margin_start(0);
+    area.set_margin_top(0);
+    area.set_margin_end(0);
+    area.set_margin_bottom(0);
+    area.set_size_request(-1, -1);
 }
 
 /// GTK-thread-only handles for the mounted overlay.
@@ -191,8 +221,9 @@ fn bind_renderer(mounted: &Rc<Mounted>, binder: &RenderBinder) {
 /// Thread-safe handle shared between `EmbeddedMpv` and the Tauri window setup.
 #[derive(Default)]
 pub struct GtkVideoSurface {
-    pending_binder: Arc<Mutex<Option<RenderBinder>>>,
-    installed: AtomicBool,
+    pending_binder: Arc<Mutex<Option<Arc<RenderBinder>>>>,
+    installed: Arc<AtomicBool>,
+    light_theme: Arc<AtomicBool>,
 }
 
 impl GtkVideoSurface {
@@ -200,9 +231,50 @@ impl GtkVideoSurface {
         Self::default()
     }
 
+    /// Updates the opaque canvas fallback colour used when the video surface is hidden.
+    pub fn set_light_theme(&self, light: bool) {
+        self.light_theme.store(light, Ordering::Release);
+        if !self.installed.load(Ordering::Acquire) {
+            return;
+        }
+        glib::idle_add_once(move || {
+            with_mounted(|mounted| {
+                if !mounted.gl_area.is_visible() {
+                    mounted
+                        .webview
+                        .set_background_color(&opaque_canvas_rgba(light));
+                }
+            });
+        });
+    }
+
+    /// Synchronously frees the OpenGL render context on the GTK main thread during `RunEvent::Exit`
+    /// before `state.close()` shuts down `libmpv`, avoiding a deadlock on the blocked main loop.
+    pub fn detach_sync_on_exit(&self) {
+        {
+            let mut guard = self
+                .pending_binder
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            *guard = None;
+        }
+        if !self.installed.load(Ordering::Acquire) {
+            return;
+        }
+        with_mounted(|mounted| {
+            if mounted.gl_area.is_realized() {
+                mounted.gl_area.make_current();
+            }
+            *mounted.renderer.borrow_mut() = None;
+            mounted.mini_active.set(false);
+            mounted.gl_area.set_visible(false);
+        });
+    }
+
     /// Reparents the Tauri window's `WebKitWebView` inside a `GtkOverlay` over a `GtkGLArea`.
     pub fn install(&self, window: &tauri::WebviewWindow) -> tauri::Result<()> {
         let pending = self.pending_binder.clone();
+        let installed = self.installed.clone();
         window.with_webview(move |webview| {
             reset_lc_numeric();
             let view = webview.inner();
@@ -254,10 +326,9 @@ impl GtkVideoSurface {
             let realize_pending = pending.clone();
             gl_area.connect_realize(move |_| {
                 reset_lc_numeric();
-                if let Ok(guard) = realize_pending.lock()
-                    && let Some(binder) = guard.as_ref()
-                {
-                    bind_renderer(&realize_mounted, binder);
+                let binder = realize_pending.lock().ok().and_then(|guard| guard.clone());
+                if let Some(binder) = binder {
+                    bind_renderer(&realize_mounted, &binder);
                 }
             });
 
@@ -284,9 +355,9 @@ impl GtkVideoSurface {
             MOUNTED.with(|slot| {
                 *slot.borrow_mut() = Some(mounted);
             });
+            installed.store(true, Ordering::Release);
             tracing::info!("GTK3 GtkOverlay + GtkGLArea video surface installed");
         })?;
-        self.installed.store(true, Ordering::Release);
         Ok(())
     }
 }
@@ -298,7 +369,7 @@ impl VideoSurface for GtkVideoSurface {
                 .pending_binder
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            *guard = Some(binder);
+            *guard = Some(Arc::new(binder));
         }
         if !self.installed.load(Ordering::Acquire) {
             return Ok(());
@@ -306,11 +377,11 @@ impl VideoSurface for GtkVideoSurface {
         let pending = self.pending_binder.clone();
         glib::idle_add_once(move || {
             with_mounted(|mounted| {
-                if mounted.gl_area.is_realized()
-                    && let Ok(guard) = pending.lock()
-                    && let Some(binder) = guard.as_ref()
-                {
-                    bind_renderer(mounted, binder);
+                if mounted.gl_area.is_realized() {
+                    let binder = pending.lock().ok().and_then(|guard| guard.clone());
+                    if let Some(binder) = binder {
+                        bind_renderer(mounted, &binder);
+                    }
                 }
             });
         });
@@ -322,35 +393,32 @@ impl VideoSurface for GtkVideoSurface {
             return;
         }
         let pending = self.pending_binder.clone();
+        let light = self.light_theme.load(Ordering::Acquire);
         glib::idle_add_once(move || {
             with_mounted(|mounted| {
                 mounted.gl_area.set_visible(visible);
                 if visible {
-                    if !mounted.gl_area.is_realized() {
+                    let was_realized = mounted.gl_area.is_realized();
+                    if !was_realized {
                         mounted.gl_area.realize();
                     }
-                    if mounted.renderer.borrow().is_none()
+                    if was_realized
+                        && mounted.renderer.borrow().is_none()
                         && mounted.gl_area.is_realized()
-                        && let Ok(guard) = pending.lock()
-                        && let Some(binder) = guard.as_ref()
                     {
-                        bind_renderer(mounted, binder);
+                        let binder = pending.lock().ok().and_then(|guard| guard.clone());
+                        if let Some(binder) = binder {
+                            bind_renderer(mounted, &binder);
+                        }
                     }
                 } else {
                     mounted.mini_active.set(false);
-                    let area = &mounted.gl_area;
-                    area.set_halign(gtk::Align::Fill);
-                    area.set_valign(gtk::Align::Fill);
-                    area.set_margin_start(0);
-                    area.set_margin_top(0);
-                    area.set_margin_end(0);
-                    area.set_margin_bottom(0);
-                    area.set_size_request(-1, -1);
+                    reset_gl_area_geometry(&mounted.gl_area);
                 }
                 let bg = if visible {
                     gdk::RGBA::new(0.0, 0.0, 0.0, 0.0)
                 } else {
-                    opaque_canvas_rgba()
+                    opaque_canvas_rgba(light)
                 };
                 mounted.webview.set_background_color(&bg);
                 mounted.overlay.queue_draw();
@@ -367,6 +435,12 @@ impl VideoSurface for GtkVideoSurface {
                 mounted.mini_active.set(mini);
                 let area = &mounted.gl_area;
                 if mini {
+                    if mounted.renderer.borrow().is_some() {
+                        area.set_visible(true);
+                        mounted
+                            .webview
+                            .set_background_color(&gdk::RGBA::new(0.0, 0.0, 0.0, 0.0));
+                    }
                     area.set_halign(gtk::Align::End);
                     area.set_valign(gtk::Align::End);
                     area.set_margin_start(0);
@@ -383,6 +457,7 @@ impl VideoSurface for GtkVideoSurface {
                     area.set_margin_bottom(0);
                     area.set_size_request(-1, -1);
                 }
+                area.queue_render();
                 mounted.overlay.queue_draw();
             });
         });
@@ -433,14 +508,19 @@ impl VideoSurface for GtkVideoSurface {
         if !self.installed.load(Ordering::Acquire) {
             return;
         }
-        glib::idle_add_once(|| {
+        let light = self.light_theme.load(Ordering::Acquire);
+        glib::idle_add_once(move || {
             with_mounted(|mounted| {
                 if mounted.gl_area.is_realized() {
                     mounted.gl_area.make_current();
                 }
                 *mounted.renderer.borrow_mut() = None;
+                mounted.mini_active.set(false);
+                reset_gl_area_geometry(&mounted.gl_area);
                 mounted.gl_area.set_visible(false);
-                mounted.webview.set_background_color(&opaque_canvas_rgba());
+                mounted
+                    .webview
+                    .set_background_color(&opaque_canvas_rgba(light));
                 mounted.overlay.queue_draw();
             });
         });

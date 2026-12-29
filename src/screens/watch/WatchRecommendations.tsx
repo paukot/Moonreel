@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // "More like this" (AniList Recommendations) and Related franchise cards for the Watch sidebar.
 import { HardDrive, Star } from 'lucide-react';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Recommendation } from '../../api/bindings/Recommendation';
@@ -36,7 +36,7 @@ function Thumb({ anilistId, assetUrl, color }: { anilistId: number; assetUrl?: s
   );
 }
 
-export function WatchRecommendations({
+export const WatchRecommendations = memo(function WatchRecommendations({
   recommendations,
   relations,
 }: {
@@ -132,4 +132,4 @@ export function WatchRecommendations({
       )}
     </>
   );
-}
+});

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Subscribes to host `moonreel://input/gamepad` events and maps them to spatial navigation,
 // player controls, and the on-screen keyboard (docs/14-i18n-and-accessibility.md).
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import type { AutoOnOff } from '../api/bindings/AutoOnOff';
 import type { GamepadEvent } from '../api/bindings/GamepadEvent';
 import { commands } from '../api/commands';
 import { onHostEvent } from '../api/events';
-import { toggleFullscreen } from '../api/window';
+import { isFullscreen, setFullscreen, toggleFullscreen } from '../api/window';
 import { focusSearch } from '../app/search';
 import { layerIsOpen } from '../app/useShortcuts';
 import { usePlayerStore } from '../features/player/store';
@@ -54,6 +54,11 @@ export function useGamepad(
     }
   }, [controllerMode, steamGamingMode]);
 
+  const pathnameRef = useRef(pathname);
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
+
   useEffect(() => {
     if (controllerMode === 'off') return;
 
@@ -62,7 +67,7 @@ export function useGamepad(
       const store = useInputModeStore.getState();
       store.setMode('controller');
 
-      const onWatch = pathname.startsWith('/watch');
+      const onWatch = pathnameRef.current.startsWith('/watch');
       if (onWatch && !layerIsOpen() && !store.oskTarget) {
         const snapshot = usePlayerStore.getState().snapshot;
         switch (event.action) {
@@ -70,7 +75,17 @@ export function useGamepad(
             void commands.player_command('toggle_pause').catch(() => undefined);
             return;
           case 'b':
-            void navigate(-1);
+            void isFullscreen()
+              .then((fs) => {
+                if (fs) {
+                  return setFullscreen(false);
+                }
+                void navigate(-1);
+                return undefined;
+              })
+              .catch(() => {
+                void navigate(-1);
+              });
             return;
           case 'left':
             void commands.player_command({ seek_by: -seekSmall }).catch(() => undefined);
@@ -86,11 +101,17 @@ export function useGamepad(
             return;
           case 'up':
             if (snapshot) {
+              if (snapshot.muted) {
+                void commands.player_command({ set_muted: false }).catch(() => undefined);
+              }
               void commands.player_command({ set_volume: Math.min(100, snapshot.volume + 5) }).catch(() => undefined);
             }
             return;
           case 'down':
             if (snapshot) {
+              if (snapshot.muted) {
+                void commands.player_command({ set_muted: false }).catch(() => undefined);
+              }
               void commands.player_command({ set_volume: Math.max(0, snapshot.volume - 5) }).catch(() => undefined);
             }
             return;
@@ -163,7 +184,7 @@ export function useGamepad(
         case 'lb':
         case 'rb': {
           if (layerIsOpen() || store.oskTarget) break;
-          const idx = TOP_BAR_ROUTES.indexOf(pathname as (typeof TOP_BAR_ROUTES)[number]);
+          const idx = TOP_BAR_ROUTES.indexOf(pathnameRef.current as (typeof TOP_BAR_ROUTES)[number]);
           if (idx >= 0) {
             const delta = event.action === 'rb' ? 1 : -1;
             const next = TOP_BAR_ROUTES[(idx + delta + TOP_BAR_ROUTES.length) % TOP_BAR_ROUTES.length];
@@ -194,5 +215,5 @@ export function useGamepad(
     return () => {
       void listening.then((stop) => stop()).catch(() => undefined);
     };
-  }, [controllerMode, navigate, pathname, seekLarge, seekSmall]);
+  }, [controllerMode, navigate, seekLarge, seekSmall]);
 }

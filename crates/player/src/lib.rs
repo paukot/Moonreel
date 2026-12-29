@@ -22,6 +22,7 @@ pub use extras::ShowExtras;
 pub use progress::{LocalFile, Progress, SessionStore, Sitting};
 pub use session::{Player, PlayerParts};
 pub use types::{
-    BackendInfo, Capabilities, EpisodeRange, NextOffer, PlaybackRequest, PlayerCommand,
-    PlayerEvent, PlayerSnapshot, PlayerState, StartAt, Unavailable, VideoRect, backend_name,
+    BackendInfo, Capabilities, ChapterInfo, EpisodeRange, NextOffer, PlaybackRequest,
+    PlayerCommand, PlayerEvent, PlayerSnapshot, PlayerState, StartAt, Unavailable, VideoRect,
+    backend_name,
 };

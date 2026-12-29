@@ -32,6 +32,24 @@
     background-color: transparent;
   }
 
+  /* Punches a 320x180 transparent window at right:16px bottom:16px through Shell so the
+     embedded GtkGLArea mini-player shines through without page content covering it. */
+  .mini-player-cutout {
+    clip-path: polygon(
+      evenodd,
+      0 0,
+      100% 0,
+      100% 100%,
+      0 100%,
+      0 0,
+      calc(100% - 336px) calc(100% - 196px),
+      calc(100% - 16px) calc(100% - 196px),
+      calc(100% - 16px) calc(100% - 16px),
+      calc(100% - 336px) calc(100% - 16px),
+      calc(100% - 336px) calc(100% - 196px)
+    );
+  }
+
   /* Its own stacking context, so that portalled layers always lie above the app. */
   #root {
     isolation: isolate;

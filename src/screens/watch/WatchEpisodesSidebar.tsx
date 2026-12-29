@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Rich Episodes card for WatchScreen with per-episode frame thumbnails, titles, and synopses.
+// Virtualized in list view so 1,000+ episode series stay responsive.
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { ArrowUpDown, Check, LayoutGrid, List } from 'lucide-react';
-import { useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { episodeThumbUrl } from '../../api/images';
 import { cn } from '../../components/ui/cn';
@@ -47,7 +49,7 @@ function EpisodeThumb({ fileId, fallback }: { fileId: number; fallback: string |
   );
 }
 
-export function WatchEpisodesSidebar({
+export const WatchEpisodesSidebar = memo(function WatchEpisodesSidebar({
   episodes,
   currentEpisode,
   fallbackThumb,
@@ -118,49 +120,126 @@ export function WatchEpisodesSidebar({
           })}
         </ul>
       ) : (
-        <ul className="flex max-h-[540px] flex-col gap-2 overflow-y-auto p-2.5 min-[2000px]:max-h-[960px] 2xl:max-h-[760px]">
-          {episodes.map((ep) => {
-            const current = ep.episode === currentEpisode;
-            return (
-              <li key={ep.episode}>
-                <button
-                  type="button"
-                  aria-current={current ? 'true' : undefined}
-                  onClick={() => void sendPlayer({ play_episode: ep.episode })}
-                  className={cn(
-                    'flex w-full items-start gap-3 rounded-xl p-2 text-start transition-colors',
-                    current ? 'bg-accent-subtle ring-1 ring-accent' : 'bg-surface-1/60 hover:bg-surface-3',
-                  )}
-                >
-                  <div className="relative h-16 w-28 shrink-0 overflow-hidden rounded-lg bg-surface-3 min-[2000px]:h-24 min-[2000px]:w-42 2xl:h-20 2xl:w-36">
-                    <EpisodeThumb fileId={ep.fileId} fallback={fallbackThumb} />
-                    <span className="rounded absolute start-1.5 bottom-1.5 bg-canvas/85 px-1.5 py-0.5 text-[11px] font-semibold text-text tabular-nums">
-                      {t('overlay.ep_badge', { episode: ep.episode })}
-                    </span>
-                  </div>
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={cn('truncate text-body font-medium', current ? 'text-accent' : 'text-text')}>
-                        {ep.title || t('overlay.episode', { episode: ep.episode })}
-                      </span>
-                      {ep.watched && <Check className="size-4 shrink-0 text-accent" aria-hidden="true" />}
-                    </div>
-                    {ep.synopsis ? (
-                      <p className="line-clamp-2 text-caption text-text-secondary">{ep.synopsis}</p>
-                    ) : (
-                      <span className="truncate text-caption text-text-muted">{ep.fileName}</span>
-                    )}
-                    <div className="flex flex-wrap items-center gap-2 text-caption text-text-muted">
-                      {ep.resolution && <span>{[ep.resolution, ep.codec].filter(Boolean).join(' · ')}</span>}
-                      {ep.airdate && <span className="ms-auto tabular-nums">{ep.airdate}</span>}
-                    </div>
-                  </div>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <EpisodeListView episodes={episodes} currentEpisode={currentEpisode} fallbackThumb={fallbackThumb} />
       )}
     </section>
+  );
+});
+
+const VIRTUALIZE_THRESHOLD = 40;
+
+function EpisodeListItem({
+  ep,
+  current,
+  fallbackThumb,
+}: {
+  ep: WatchEpisodeEntry;
+  current: boolean;
+  fallbackThumb: string | null;
+}) {
+  const { t } = useTranslation('player');
+  return (
+    <button
+      type="button"
+      aria-current={current ? 'true' : undefined}
+      onClick={() => void sendPlayer({ play_episode: ep.episode })}
+      className={cn(
+        'flex w-full items-start gap-3 rounded-xl p-2 text-start transition-colors',
+        current ? 'bg-accent-subtle ring-1 ring-accent' : 'bg-surface-1/60 hover:bg-surface-3',
+      )}
+    >
+      <div className="relative h-16 w-28 shrink-0 overflow-hidden rounded-lg bg-surface-3 min-[2000px]:h-24 min-[2000px]:w-42 2xl:h-20 2xl:w-36">
+        <EpisodeThumb fileId={ep.fileId} fallback={fallbackThumb} />
+        <span className="rounded absolute start-1.5 bottom-1.5 bg-canvas/85 px-1.5 py-0.5 text-[11px] font-semibold text-text tabular-nums">
+          {t('overlay.ep_badge', { episode: ep.episode })}
+        </span>
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className={cn('truncate text-body font-medium', current ? 'text-accent' : 'text-text')}>
+            {ep.title || t('overlay.episode', { episode: ep.episode })}
+          </span>
+          {ep.watched && <Check className="size-4 shrink-0 text-accent" aria-hidden="true" />}
+        </div>
+        {ep.synopsis ? (
+          <p className="line-clamp-2 text-caption text-text-secondary">{ep.synopsis}</p>
+        ) : (
+          <span className="truncate text-caption text-text-muted">{ep.fileName}</span>
+        )}
+        <div className="flex flex-wrap items-center gap-2 text-caption text-text-muted">
+          {ep.resolution && <span>{[ep.resolution, ep.codec].filter(Boolean).join(' · ')}</span>}
+          {ep.airdate && <span className="ms-auto tabular-nums">{ep.airdate}</span>}
+        </div>
+      </div>
+    </button>
+  );
+}
+
+function EpisodeListView({
+  episodes,
+  currentEpisode,
+  fallbackThumb,
+}: {
+  episodes: readonly WatchEpisodeEntry[];
+  currentEpisode: string;
+  fallbackThumb: string | null;
+}) {
+  if (episodes.length <= VIRTUALIZE_THRESHOLD) {
+    return (
+      <ul className="flex max-h-[540px] flex-col gap-2 overflow-y-auto p-2.5 min-[2000px]:max-h-[960px] 2xl:max-h-[760px]">
+        {episodes.map((ep) => (
+          <li key={ep.episode}>
+            <EpisodeListItem ep={ep} current={ep.episode === currentEpisode} fallbackThumb={fallbackThumb} />
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  return (
+    <VirtualizedEpisodeListView episodes={episodes} currentEpisode={currentEpisode} fallbackThumb={fallbackThumb} />
+  );
+}
+
+function VirtualizedEpisodeListView({
+  episodes,
+  currentEpisode,
+  fallbackThumb,
+}: {
+  episodes: readonly WatchEpisodeEntry[];
+  currentEpisode: string;
+  fallbackThumb: string | null;
+}) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  // oxlint-disable-next-line react/incompatible-library
+  const virtualizer = useVirtualizer({
+    count: episodes.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 92,
+    overscan: 6,
+    initialRect: { width: 384, height: 540 },
+  });
+
+  const rows = virtualizer.getVirtualItems();
+
+  return (
+    <div ref={scrollRef} className="max-h-[540px] overflow-y-auto p-2.5 min-[2000px]:max-h-[960px] 2xl:max-h-[760px]">
+      <ul className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
+        {rows.map((vRow) => {
+          const ep = episodes[vRow.index]!;
+          return (
+            <li
+              key={ep.episode}
+              data-index={vRow.index}
+              ref={virtualizer.measureElement}
+              className="absolute inset-x-0 top-0 pb-2"
+              style={{ transform: `translateY(${vRow.start}px)` }}
+            >
+              <EpisodeListItem ep={ep} current={ep.episode === currentEpisode} fallbackThumb={fallbackThumb} />
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

@@ -145,7 +145,11 @@ fn poll_loop(app: &AppHandle) {
     let mut repeats = RepeatTracker::default();
     let mut active_axes: HashMap<Axis, GamepadAction> = HashMap::new();
 
+    let state = app.state::<crate::state::AppState>();
     loop {
+        if state.end().is_ending() {
+            return;
+        }
         while let Some(Event { event, .. }) = gilrs.next_event() {
             let now = Instant::now();
             match event {

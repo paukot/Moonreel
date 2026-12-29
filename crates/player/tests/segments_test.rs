@@ -3,8 +3,10 @@
 
 //! The rules for skip segments (docs/05-player.md, Skip segments), as tables.
 
+use moonreel_player::ChapterInfo;
 use moonreel_player::segments::{
-    SkipSegment, ends_the_file, holding, in_late_outro, is_skipped_by_itself, offered, usable,
+    SkipSegment, ends_the_file, from_chapters, holding, in_late_outro, is_skipped_by_itself,
+    merge_with_chapters, offered, usable,
 };
 use moonreel_storage::settings::{Settings, SettingsDefaults};
 use moonreel_storage::{SegmentKind, StoredSegment};
@@ -228,4 +230,66 @@ fn each_kind_follows_its_own_setting() {
     settings.auto_skip_outro = false;
     settings.auto_skip_recap = true;
     assert_eq!(skipped(&settings), [false, false, false, false, true]);
+}
+
+#[test]
+fn derives_skip_segments_from_mkv_chapters_and_prefers_them_over_online() {
+    let chapters = vec![
+        ChapterInfo {
+            index: 0,
+            title: "Prologue".into(),
+            time: 0.0,
+        },
+        ChapterInfo {
+            index: 1,
+            title: "OP".into(),
+            time: 75.0,
+        },
+        ChapterInfo {
+            index: 2,
+            title: "Part A".into(),
+            time: 165.0,
+        },
+        ChapterInfo {
+            index: 3,
+            title: "Ending Credits".into(),
+            time: 1320.0,
+        },
+        ChapterInfo {
+            index: 4,
+            title: "Preview".into(),
+            time: 1410.0,
+        },
+    ];
+    let local = from_chapters(&chapters, Some(DURATION));
+    assert_eq!(
+        local,
+        vec![
+            segment(SegmentKind::Op, 75.0, 165.0),
+            segment(SegmentKind::Ed, 1320.0, 1410.0),
+        ]
+    );
+
+    // Online AniSkip has a shifted OP and a Recap; local OP wins while online Recap fills in.
+    let online = vec![
+        segment(SegmentKind::Recap, 10.0, 50.0),
+        segment(SegmentKind::Op, 80.0, 170.0),
+    ];
+    let merged = merge_with_chapters(local, online);
+    assert_eq!(
+        merged,
+        vec![
+            segment(SegmentKind::Recap, 10.0, 50.0),
+            segment(SegmentKind::Op, 75.0, 165.0),
+            segment(SegmentKind::Ed, 1320.0, 1410.0),
+        ]
+    );
+
+    // A mislabeled 15-minute chapter is ignored so it is never treated as a skippable intro.
+    let too_long = vec![ChapterInfo {
+        index: 0,
+        title: "Opening".into(),
+        time: 0.0,
+    }];
+    assert_eq!(from_chapters(&too_long, Some(DURATION)), vec![]);
 }

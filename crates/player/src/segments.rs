@@ -8,6 +8,8 @@ use moonreel_storage::{SegmentKind, StoredSegment};
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::types::ChapterInfo;
+
 /// A part of the file that plays. In seconds.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, TS)]
 #[ts(export)]
@@ -19,6 +21,8 @@ pub struct SkipSegment {
 
 /// Shorter than this is not worth a button.
 const SHORTEST: f64 = 5.0;
+/// A chapter longer than 5 minutes is almost certainly an act/episode, not an OP/ED/Recap.
+const LONGEST_CHAPTER_SKIP: f64 = 300.0;
 /// Times taken from a file whose length differs by less are of the same cut.
 const SAME_CUT: f64 = 5.0;
 /// From this difference on they belong to another cut, which shifting does not fit.
@@ -29,6 +33,97 @@ const TOO_LATE: f64 = 1.0;
 const REACHES_THE_END: f64 = 5.0;
 /// An outro that begins after this many tenths of the file says that the episode was watched.
 const LATE: f64 = 7.0;
+
+/// Derives local skip segments from embedded MKV chapter markers (OP/Intro, ED/Outro, Recap).
+/// Works 100% offline and matches the exact cut of the local file.
+pub fn from_chapters(chapters: &[ChapterInfo], duration: Option<f64>) -> Vec<SkipSegment> {
+    let Some(duration) = measured(duration) else {
+        return Vec::new();
+    };
+    if chapters.is_empty() {
+        return Vec::new();
+    }
+    let mut sorted: Vec<&ChapterInfo> = chapters.iter().collect();
+    sorted.sort_by(|a, b| a.time.total_cmp(&b.time));
+
+    let mut out = Vec::new();
+    for (idx, chapter) in sorted.iter().enumerate() {
+        let Some(kind) = classify_chapter_title(&chapter.title) else {
+            continue;
+        };
+        let start = chapter.time.max(0.0);
+        if start >= duration {
+            continue;
+        }
+        let end = sorted
+            .get(idx + 1)
+            .map_or(duration, |next| next.time)
+            .min(duration);
+        let len = end - start;
+        if (SHORTEST..=LONGEST_CHAPTER_SKIP).contains(&len) {
+            out.push(SkipSegment { kind, start, end });
+        }
+    }
+    out
+}
+
+/// Merges local MKV chapter skip segments with online (AniSkip) segments.
+/// Local chapters take priority per category (intro, outro, recap); online segments only fill
+/// categories that the file's chapters did not provide.
+pub fn merge_with_chapters(
+    chapter_segments: Vec<SkipSegment>,
+    online_segments: Vec<SkipSegment>,
+) -> Vec<SkipSegment> {
+    if chapter_segments.is_empty() {
+        return online_segments;
+    }
+    let mut covered = BySort::<bool>::default();
+    for seg in &chapter_segments {
+        match seg.kind {
+            SegmentKind::Op | SegmentKind::MixedOp => covered.intro = true,
+            SegmentKind::Ed | SegmentKind::MixedEd => covered.outro = true,
+            SegmentKind::Recap => covered.recap = true,
+        }
+    }
+    let mut merged = chapter_segments;
+    for seg in online_segments {
+        if !*covered.of(seg.kind) {
+            merged.push(seg);
+        }
+    }
+    merged.sort_by(|one, other| one.start.total_cmp(&other.start));
+    merged
+}
+
+fn classify_chapter_title(title: &str) -> Option<SegmentKind> {
+    let normalized = title.trim().to_ascii_lowercase();
+    if normalized.is_empty() {
+        return None;
+    }
+    // Exact common anime chapter labels.
+    match normalized.as_str() {
+        "op" | "ncop" | "opening" | "intro" | "opening theme" | "opening credits" | "op song" => {
+            return Some(SegmentKind::Op);
+        }
+        "ed" | "nced" | "ending" | "outro" | "ending theme" | "ending credits" | "ed song" => {
+            return Some(SegmentKind::Ed);
+        }
+        "recap" | "previously" | "last time" => return Some(SegmentKind::Recap),
+        _ => {}
+    }
+    // Token-based match for labels like "OP - Song Title", "Opening 1", "Ending Credits", "ED 2".
+    let tokens: Vec<&str> = normalized
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|tok| !tok.is_empty())
+        .collect();
+    let first = tokens.first().copied()?;
+    match first {
+        "op" | "ncop" | "opening" | "intro" => Some(SegmentKind::Op),
+        "ed" | "nced" | "ending" | "outro" => Some(SegmentKind::Ed),
+        "recap" => Some(SegmentKind::Recap),
+        _ => None,
+    }
+}
 
 /// What of the known times fits this file, in its order. Nothing without the file's length:
 /// whether they are of this cut cannot be told then.

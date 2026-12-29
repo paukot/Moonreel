@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Suspense, useLayoutEffect, useRef } from 'react';
 import { Outlet } from 'react-router';
+import { cn } from '../components/ui/cn';
 import { useScanProgressListener } from '../features/local/scanStore';
 import { MiniPlayer } from '../features/player/MiniPlayer';
 import { PlayerBar, ResumeQuestion } from '../features/player/PlayerBar';
+import { usePlayerStore } from '../features/player/store';
 import { BannerSlot } from './BannerSlot';
 import { TopNav } from './TopNav';
 import { useScrollRestoration } from './useScrollRestoration';
@@ -12,6 +14,13 @@ import { useScrollRestoration } from './useScrollRestoration';
 export function Shell() {
   const screen = useRef<HTMLElement>(null);
   const top = useRef<HTMLDivElement>(null);
+  const miniActive = usePlayerStore(
+    (state) =>
+      state.snapshot !== null &&
+      state.snapshot.backend === 'embedded' &&
+      state.snapshot.state !== 'idle' &&
+      state.snapshot.state !== 'error',
+  );
   useScrollRestoration(screen);
   useScanProgressListener();
   // The screen begins below what floats over it, which is as tall as its banner and the text
@@ -32,7 +41,7 @@ export function Shell() {
 
   return (
     <div className="flex h-dvh flex-col">
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div className={cn('relative flex min-h-0 flex-1 flex-col bg-canvas', miniActive && 'mini-player-cutout')}>
         {/* Before the screen, as Tab goes, and over it. Beside the bars the screen can be pressed. */}
         <div
           ref={top}

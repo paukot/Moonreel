@@ -81,10 +81,15 @@ export function useSessionMirror(): void {
       void navigate(showPath({ anilist: to }), { replace: true });
     };
     // The toast comes once for an episode.
+    let alive = true;
     let toldQuality = '';
     let told = false;
     let openedEmbeddedSession: number | null = null;
+    let previousState: PlayerSnapshot['state'] | null = null;
     const take = (snapshot: PlayerSnapshot) => {
+      if (!alive) return;
+      const stateChanged = previousState !== snapshot.state;
+      previousState = snapshot.state;
       usePlayerStore.setState(({ offer }) => ({
         snapshot,
         // A reloaded page has not heard of an offer: the snapshot holds it too.
@@ -92,17 +97,21 @@ export function useSessionMirror(): void {
       }));
       follow(client, snapshot, corrected);
       if (snapshot.backend === 'embedded' && snapshot.state !== 'idle' && snapshot.state !== 'error') {
+        document.documentElement.dataset.videoActive = 'true';
         if (openedEmbeddedSession !== snapshot.session_id) {
           openedEmbeddedSession = snapshot.session_id;
           if (address.current !== '/watch') {
             void navigate('/watch');
           }
         }
-      } else if (snapshot.state === 'idle' || snapshot.state === 'error') {
-        openedEmbeddedSession = null;
+      } else {
+        delete document.documentElement.dataset.videoActive;
+        if (snapshot.state === 'idle' || snapshot.state === 'error') {
+          openedEmbeddedSession = null;
+        }
       }
       // A session that is over has stored the volume and the speed it ended at.
-      if (snapshot.state === 'idle' || snapshot.state === 'error') {
+      if (stateChanged && (snapshot.state === 'idle' || snapshot.state === 'error')) {
         void client.invalidateQueries({ queryKey: settingsQuery.queryKey });
       }
       if (snapshot.state === 'error') recover(client, snapshot);
@@ -139,12 +148,14 @@ export function useSessionMirror(): void {
     listening[0]
       .then(() => commands.player_state())
       .then((snapshot) => {
-        if (!told && snapshot) take(snapshot);
+        if (alive && !told && snapshot) take(snapshot);
       })
       // Without a player, every Play says why.
       .catch(() => undefined);
 
     return () => {
+      alive = false;
+      delete document.documentElement.dataset.videoActive;
       for (const listener of listening) listener.then((stop) => stop()).catch(() => undefined);
     };
   }, [client, navigate]);

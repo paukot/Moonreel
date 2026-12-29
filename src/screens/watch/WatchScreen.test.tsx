@@ -103,8 +103,24 @@ it('renders overlay controls, skip button, and sends commands for embedded playb
   await user.keyboard('{ArrowRight}');
   await waitFor(() => expect(sent).toHaveBeenCalledWith({ command: { seek_by: 5 } }));
 
-  await user.keyboard('l');
+  // VLC shortcuts: Alt+Right (short jump), Shift+Right (3 s), Ctrl+Right (60 s), L (loop), ] (speed +0.1x), S (stop).
+  await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
   await waitFor(() => expect(sent).toHaveBeenCalledWith({ command: { seek_by: 10 } }));
+
+  await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
+  await waitFor(() => expect(sent).toHaveBeenCalledWith({ command: { seek_by: 3 } }));
+
+  await user.keyboard('{Control>}{ArrowRight}{/Control}');
+  await waitFor(() => expect(sent).toHaveBeenCalledWith({ command: { seek_by: 60 } }));
+
+  await user.keyboard('l');
+  await waitFor(() => expect(sent).toHaveBeenCalledWith({ command: { set_loop_file: true } }));
+
+  await user.keyboard(']');
+  await waitFor(() => expect(sent).toHaveBeenCalledWith({ command: { set_speed: 1.1 } }));
+
+  await user.keyboard('v');
+  await waitFor(() => expect(sent).toHaveBeenCalledWith({ command: { set_subtitles_visible: false } }));
 
   // Episode sidebar lists local episodes and switches on click.
   const ep1 = await screen.findByRole('button', { name: /Episode 1/ });
@@ -125,7 +141,9 @@ it('auto-navigates to /watch on embedded start, shrinks to MiniPlayer on leave, 
 
   await user.click(await screen.findByRole('button', { name: 'Mini player' }));
   await waitFor(() => expect(router.state.location.pathname).toBe('/history'));
-  expect(document.documentElement.dataset.videoActive).toBeUndefined();
+  // WebView stays transparent with the Shell cutout while mini-player is active.
+  expect(document.documentElement.dataset.videoActive).toBe('true');
+  expect(document.querySelector('.mini-player-cutout')).toBeTruthy();
 
   const mini = await screen.findByRole('complementary', { name: 'Mini player' });
   expect(mini).toBeTruthy();
@@ -133,6 +151,10 @@ it('auto-navigates to /watch on embedded start, shrinks to MiniPlayer on leave, 
   await user.click(screen.getByRole('button', { name: 'Expand player' }));
   await waitFor(() => expect(router.state.location.pathname).toBe('/watch'));
   await waitFor(() => expect(sent).toHaveBeenCalledWith({ command: { set_mini_player: false } }));
+
+  // Stopping playback clears videoActive and removes the mini-player cutout.
+  await act(() => emit('moonreel://player/state', { ...embeddedSnapshot, state: 'idle' }));
+  await waitFor(() => expect(document.documentElement.dataset.videoActive).toBeUndefined());
 });
 
 it('does not toggle pause when double-clicking the video stage, while single-click toggles pause', async () => {
@@ -200,8 +222,8 @@ it('opens the mpv/VLC-style context menu on right-click and dispatches commands'
   await user.click(screen.getByRole('menuitem', { name: 'Pause' }));
   await waitFor(() => expect(sent).toHaveBeenCalledWith({ command: 'toggle_pause' }));
 
-  // Shift+I toggles the media stats HUD overlay.
-  await user.keyboard('I');
+  // VLC Ctrl+I toggles the media stats HUD overlay.
+  await user.keyboard('{Control>}i{/Control}');
   expect(await screen.findByRole('complementary', { name: 'Media info' })).toBeTruthy();
   expect(screen.getByText('1920×1080')).toBeTruthy();
 });

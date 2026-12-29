@@ -4,18 +4,7 @@
 // quick action strip (Auto Skip, Auto Next, Lights off, Prev/Next), and Show/Episode Info card.
 // Right column: rich Episodes card (frame thumbs, titles & synopses) + More like this & Related.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowLeft,
-  FastForward,
-  Info,
-  Keyboard,
-  LightbulbOff,
-  Maximize,
-  Minimize2,
-  Play,
-  SkipBack,
-  SkipForward,
-} from 'lucide-react';
+import { ArrowLeft, FastForward, Info, Maximize, Minimize2, Play } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -37,9 +26,11 @@ import { catalogQuery, episodeMetadataQuery } from '../../features/show/show';
 import { PlayerContextMenu } from './PlayerContextMenu';
 import { ShortcutsDialog } from './ShortcutsDialog';
 import { StatsOverlay } from './StatsOverlay';
+import { useVideoStageRect } from './useVideoStageRect';
 import { useWatchShortcuts } from './useWatchShortcuts';
 import { WatchControls } from './WatchControls';
 import { WatchEpisodesSidebar, type WatchEpisodeEntry } from './WatchEpisodesSidebar';
+import { WatchQuickBar } from './WatchQuickBar';
 import { WatchRecommendations } from './WatchRecommendations';
 
 const HIDE_AFTER_MS = 3000;
@@ -156,7 +147,7 @@ export function WatchScreen() {
       list.push({
         fileId: file.id,
         episode: ep,
-        fileName: file.path.split('/').pop() ?? file.path,
+        fileName: file.path.split(/[\\/]/).pop() ?? file.path,
         title: meta?.title ?? anilistTitles.get(ep) ?? null,
         synopsis: meta?.synopsis ?? null,
         airdate: meta?.airdate ?? null,
@@ -200,72 +191,41 @@ export function WatchScreen() {
     void setFullscreen(false);
   }, []);
 
+  const miniSentRef = useRef(false);
+
   const handleMiniPlayer = useCallback(() => {
     if (fullWindowRef.current) {
       setFullWindow(false);
       void setFullscreen(false);
     }
+    miniSentRef.current = true;
     void sendPlayer({ set_mini_player: true });
-    void navigate(-1);
+    const historyState = window.history.state as { idx?: number } | null;
+    if (historyState?.idx === 0) {
+      void navigate('/');
+    } else {
+      void navigate(-1);
+    }
   }, [navigate]);
 
-  // Keep the document root transparent over GtkGLArea while on /watch, and shrink to
-  // 320x180 mini-player on leave if still playing.
+  // Expand from mini-player while on /watch, and shrink to 320x180 mini-player on leave if still playing.
+  // `document.documentElement.dataset.videoActive` is owned by `useSessionMirror` so leaving /watch
+  // for the mini-player never flashes an opaque WebView over the GtkGLArea.
   useEffect(() => {
     if (!embedded) return;
-    document.documentElement.dataset.videoActive = 'true';
+    miniSentRef.current = false;
     void sendPlayer({ set_mini_player: false });
     return () => {
-      delete document.documentElement.dataset.videoActive;
+      if (miniSentRef.current) return;
       const current = usePlayerStore.getState().snapshot;
-      if (current && current.backend === 'embedded' && current.state !== 'idle') {
+      if (current && current.backend === 'embedded' && current.state !== 'idle' && current.state !== 'error') {
         void sendPlayer({ set_mini_player: true });
       }
     };
   }, [embedded]);
 
-  // Sync the native GtkGLArea rectangle to the 16:9 video stage container, clipping cleanly below
-  // the header when scrolled so the video never bleeds over the top navigation bar.
-  useEffect(() => {
-    if (!embedded) return;
-    let mounted = true;
-    const syncRect = () => {
-      if (!mounted) return;
-      if (fullWindow) {
-        void sendPlayer({ set_video_rect: null });
-        return;
-      }
-      const el = stageRef.current;
-      if (!el) return;
-      const r = el.getBoundingClientRect();
-      const headerBottom = headerRef.current?.getBoundingClientRect().bottom ?? 0;
-      const visibleTop = Math.max(r.top, headerBottom);
-      const visibleHeight = r.bottom - visibleTop;
-      if (r.width > 0 && visibleHeight > 0) {
-        void sendPlayer({
-          set_video_rect: {
-            x: Math.round(r.left),
-            y: Math.round(visibleTop),
-            width: Math.round(r.width),
-            height: Math.round(visibleHeight),
-          },
-        });
-      }
-    };
-    syncRect();
-    const el = stageRef.current;
-    const scroller = scrollerRef.current;
-    const observer = typeof ResizeObserver !== 'undefined' && el ? new ResizeObserver(syncRect) : null;
-    if (el && observer) observer.observe(el);
-    window.addEventListener('resize', syncRect);
-    scroller?.addEventListener('scroll', syncRect, { passive: true });
-    return () => {
-      mounted = false;
-      observer?.disconnect();
-      window.removeEventListener('resize', syncRect);
-      scroller?.removeEventListener('scroll', syncRect);
-    };
-  }, [embedded, fullWindow]);
+  // Sync the native GtkGLArea rectangle to the 16:9 video stage container.
+  useVideoStageRect({ embedded, fullWindow, stageRef, headerRef, scrollerRef });
 
   // Poll live media stats every 2 s only while the Shift+I stats HUD is open.
   useEffect(() => {
@@ -295,6 +255,14 @@ export function WatchScreen() {
     }
   }, [snapshot?.state]);
 
+  const [prevPlayState, setPrevPlayState] = useState(snapshot?.state);
+  if (prevPlayState !== snapshot?.state) {
+    setPrevPlayState(snapshot?.state);
+    if (snapshot?.state === 'playing') {
+      setControlsVisible(true);
+    }
+  }
+
   useEffect(() => {
     if (snapshot?.state !== 'playing') return;
     hideTimer.current = setTimeout(() => setControlsVisible(false), HIDE_AFTER_MS);
@@ -306,6 +274,8 @@ export function WatchScreen() {
   const handleBack = useCallback(() => void navigate(-1), [navigate]);
   const handleToggleStats = useCallback(() => setShowStats((s) => !s), []);
   const handleToggleShortcuts = useCallback(() => setShowShortcuts((s) => !s), []);
+  const handleToggleReversed = useCallback(() => setReversed((r) => !r), []);
+  const handleToggleGridView = useCallback(() => setGridView((g) => !g), []);
   const showOsd = useCallback((text: string) => {
     setOsd(text);
     if (osdTimer.current) clearTimeout(osdTimer.current);
@@ -314,7 +284,6 @@ export function WatchScreen() {
 
   useWatchShortcuts({
     active,
-    snapshot,
     fullWindow,
     seekSmall,
     seekLarge,
@@ -362,15 +331,20 @@ export function WatchScreen() {
       )}
       {fullWindow && (
         <header
-          className={`duration-base flex items-center justify-between gap-4 bg-gradient-to-b from-scrim to-transparent px-6 py-4 text-on-video transition-opacity ${
+          className={`duration-base flex items-center justify-between gap-4 bg-gradient-to-b from-video/90 via-video/60 to-transparent px-6 py-4 text-on-video transition-opacity ${
             showChrome ? 'opacity-100' : 'pointer-events-none invisible opacity-0'
           }`}
         >
           <div className="flex min-w-0 items-center gap-3">
-            <IconButton label={t('overlay.back')} icon={<ArrowLeft />} onClick={handleExitFullscreen} />
+            <IconButton
+              variant="on-video"
+              label={t('overlay.back')}
+              icon={<ArrowLeft />}
+              onClick={handleExitFullscreen}
+            />
             <div className="min-w-0">
               <ScreenHeading>{snapshot.title}</ScreenHeading>
-              <p className="truncate text-caption text-text-secondary">
+              <p className="truncate text-caption text-on-video/80">
                 {currentFile?.title
                   ? `${t('overlay.episode', { episode: snapshot.episode })} · ${currentFile.title}`
                   : t('overlay.episode', { episode: snapshot.episode })}
@@ -379,9 +353,19 @@ export function WatchScreen() {
           </div>
           <div className="flex items-center gap-2">
             {snapshot.capabilities.mini_player && (
-              <IconButton label={t('overlay.mini_player')} icon={<Minimize2 />} onClick={handleMiniPlayer} />
+              <IconButton
+                variant="on-video"
+                label={t('overlay.mini_player')}
+                icon={<Minimize2 />}
+                onClick={handleMiniPlayer}
+              />
             )}
-            <IconButton label={t('overlay.fullscreen')} icon={<Maximize />} onClick={handleExitFullscreen} />
+            <IconButton
+              variant="on-video"
+              label={t('overlay.fullscreen')}
+              icon={<Maximize />}
+              onClick={handleExitFullscreen}
+            />
           </div>
         </header>
       )}
@@ -490,18 +474,21 @@ export function WatchScreen() {
 
   if (fullWindow) {
     return (
-      <main
-        ref={stageRef}
-        onMouseMove={revealControls}
-        onClick={revealControls}
-        className={cn(
-          'relative flex h-dvh flex-col justify-between select-none',
-          embedded ? 'bg-transparent' : 'bg-video',
-          showChrome ? '' : 'cursor-none',
-        )}
-      >
-        {stageOverlay}
-      </main>
+      <>
+        <main
+          ref={stageRef}
+          onMouseMove={revealControls}
+          onClick={revealControls}
+          className={cn(
+            'relative flex h-dvh flex-col justify-between select-none',
+            embedded ? 'bg-transparent' : 'bg-video',
+            showChrome ? '' : 'cursor-none',
+          )}
+        >
+          {stageOverlay}
+        </main>
+        <ShortcutsDialog open={showShortcuts} onOpenChange={setShowShortcuts} />
+      </>
     );
   }
 
@@ -537,83 +524,18 @@ export function WatchScreen() {
               {stageOverlay}
             </div>
 
-            <div
-              className={cn(
-                'flex flex-wrap items-center justify-between gap-3 border-t border-border/60 bg-surface-2 px-4 py-2.5 text-caption',
-                dim,
-              )}
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => toggleSetting.mutate({ key: 'playback.auto_skip_intro', value: !autoSkip })}
-                  className={cn(
-                    'flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors',
-                    autoSkip
-                      ? 'bg-accent-subtle text-accent'
-                      : 'text-text-secondary hover:bg-surface-3 hover:text-text',
-                  )}
-                >
-                  <FastForward className="size-3.5" aria-hidden="true" />
-                  <span>{t('overlay.auto_skip')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleSetting.mutate({ key: 'playback.auto_next', value: !autoNext })}
-                  className={cn(
-                    'flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors',
-                    autoNext
-                      ? 'bg-accent-subtle text-accent'
-                      : 'text-text-secondary hover:bg-surface-3 hover:text-text',
-                  )}
-                >
-                  <SkipForward className="size-3.5" aria-hidden="true" />
-                  <span>{t('overlay.auto_next')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLightsOff((off) => !off)}
-                  className={cn(
-                    'flex items-center gap-1.5 rounded-full px-2.5 py-1 transition-colors',
-                    lightsOff
-                      ? 'bg-accent-subtle text-accent'
-                      : 'text-text-secondary hover:bg-surface-3 hover:text-text',
-                  )}
-                >
-                  <LightbulbOff className="size-3.5" aria-hidden="true" />
-                  <span>{t('overlay.lights_off')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleToggleShortcuts}
-                  className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-text-secondary transition-colors hover:bg-surface-3 hover:text-text"
-                >
-                  <Keyboard className="size-3.5" aria-hidden="true" />
-                  <span>{t('overlay.shortcuts')}</span>
-                </button>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={!snapshot.has_previous}
-                  onClick={() => void sendPlayer('previous')}
-                  className="flex items-center gap-1 rounded-full px-2.5 py-1 text-text-secondary transition-colors hover:bg-surface-3 hover:text-text disabled:pointer-events-none disabled:opacity-40"
-                >
-                  <SkipBack className="size-3.5" aria-hidden="true" />
-                  <span>{t('overlay.prev_short')}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={!snapshot.has_next}
-                  onClick={() => void sendPlayer('next')}
-                  className="flex items-center gap-1 rounded-full px-2.5 py-1 text-text-secondary transition-colors hover:bg-surface-3 hover:text-text disabled:pointer-events-none disabled:opacity-40"
-                >
-                  <span>{t('overlay.next_short')}</span>
-                  <SkipForward className="size-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
+            <WatchQuickBar
+              autoSkip={autoSkip}
+              autoNext={autoNext}
+              lightsOff={lightsOff}
+              hasPrevious={snapshot.has_previous}
+              hasNext={snapshot.has_next}
+              dimClassName={dim}
+              onToggleAutoSkip={() => toggleSetting.mutate({ key: 'playback.auto_skip_intro', value: !autoSkip })}
+              onToggleAutoNext={() => toggleSetting.mutate({ key: 'playback.auto_next', value: !autoNext })}
+              onToggleLightsOff={() => setLightsOff((off) => !off)}
+              onToggleShortcuts={handleToggleShortcuts}
+            />
           </section>
 
           {/* Show & Current Episode Info Card */}
@@ -661,8 +583,8 @@ export function WatchScreen() {
             fallbackThumb={thumb ?? poster}
             reversed={reversed}
             gridView={gridView}
-            onToggleReversed={() => setReversed((r) => !r)}
-            onToggleGridView={() => setGridView((g) => !g)}
+            onToggleReversed={handleToggleReversed}
+            onToggleGridView={handleToggleGridView}
           />
           <WatchRecommendations recommendations={info?.recommendations ?? []} relations={info?.relations ?? []} />
         </aside>
