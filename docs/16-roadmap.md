@@ -1,70 +1,96 @@
 # 16. Roadmap
 
-Updated on 2026-12-28 for the pivot to a local-first anime library and player wrapper.
+Changed on 2026-12-29. Version 0.1.0, of 2026-12-28, has the scanner, the player in the
+window, the players outside it, AniList's catalogue, sync with two trackers and a controller
+mode. What follows gives it a cinema layout ([D13](17-decisions.md)), the fullest account
+integration ([D7](17-decisions.md)), a layout for every window size, and speed that is
+measured.
 
 ```
-P1 Pivot & Prune ─► P2 crates/library ─► P3 Catalog & IPC ─► P4 Miruro-Inspired UI ─► P5 Verification & Polish
-                                                                                              │
-                    P8 Controller & Steam Deck ◄── P7 Tracker OAuth Sync ◄── P6 In-Window libmpv
+A True ground ─► B Foundations ─► C Cinema interface ─► D Accounts ─► E Finish
 ```
 
-## P1. Pivot Documentation, Workspace Pruning & Player Decoupling
+The stages are done in this order ([G14](17-decisions.md)). Each part of one leaves the app
+working and changes its documents with it ([G84](17-decisions.md)). The IDs are those of the
+[feature list](01-product-scope.md#feature-list).
 
-- Update `docs/`, `AGENTS.md`, `README.md`, `DESIGN.md` and `docs/17-decisions.md`.
-- Remove `crates/engine`, `crates/downloads`, `engine/`, and engine/download scripts.
-- Trim `crates/tools` (player binary discovery only) and `crates/updates` (app updates only).
-- Decouple `crates/player` from `moonreel_engine` so `PlaybackRequest` plays directly
-  from `local_files` while preserving `mpv` IPC, AniSkip, resume, auto-next, range play,
-  MPRIS, VLC, Syncplay and custom commands.
+## Stage A. True ground
 
-## P2. `crates/library` & Local Storage Schema
+- **Sync loses nothing** (F-TRK-2). This comes before everything else that touches the app,
+  because lists are being overwritten: MyAnimeList's list is never read before it is
+  written, rewatch counts are reset, scores are cleared when their sync is off, and shows
+  that were removed come back.
+- What the streaming engine and the downloads left behind goes: from the host, the
+  database, the interface, the texts, the scripts and the project skills.
+- Every document describes the app as it is.
 
-- Add SQLite migration `0010_local_library.sql` (`library_roots`, `local_groups`,
-  `local_files`, dropping obsolete engine/download tables).
-- Build `crates/library`:
-  - `parser.rs` with unit + property tests covering single seasons, multi-cour `Part 2`,
-    multi-season packs, combined franchise folders, alternate cuts (`- color`), decimal
-    episodes (`13.5`), dot/underscore naming, standalone root movies, `Extras/`, and
-    sidecar subtitles.
-  - `scanner.rs` read-only recursive walker with incremental `(path, size, mtime)`
-    fingerprinting and progress reporting.
-  - `matcher.rs` batch AniList lookup + `relations` traversal for seasons/parts/movies/OVAs
-    with confidence tiers and manual override persistence.
+**Done when:** syncing a list that nobody changed sends no write to either tracker; no code
+of the engine or the downloads is left, and no document describes them as if they were
+there; and every command, event, setting and error code that a document names exists in the
+code, and the reverse.
 
-## P3. Expanded AniList Catalog & Typed Tauri IPC
+## Stage B. Foundations
 
-- Extend `crates/catalog` with Spotlight, Top Airing, Most Popular, Upcoming, filtered
-  Discover search, weekly Schedule, and `local_availability` overlays from SQLite.
-- Wire `src-tauri` commands & events (`library_roots_*`, `library_scan`,
-  `library_local_shows`, `library_unmatched_list`, `library_group_match`,
-  `library_file_reveal`, `catalog_discover`, `catalog_schedule`).
-- Regenerate `ts-rs` bindings, command/event lists, and `src/api/mocks/` fixtures.
+- The design system for the cinema layout: tokens, layout classes, and the new building
+  blocks, all shown in the gallery.
+- One bar at the top, and a layout for every window from 640×480 up (F-UI-6).
+- Speed: screens that load when they are opened, pictures in the size they are shown at,
+  and lists that cost one query however long they are.
+- A script that measures, and limits that later work is held to ([G85](17-decisions.md)).
 
-## P4. Miruro-Inspired UI Redesign (Moonlit Palette)
+**Done when:** no control is cut, covered or out of reach of the Tab key at 640×480,
+960×600, 1280×800 and 2560×1440; the script that starts the app is no larger than 450 kB
+(1,160 kB before); and the measured times stand beside their limits in
+[15](15-testing.md).
 
-- Update navigation subsites: **Home** (Spotlight Hero + rails), **My Library** (local
-  grid, filters, scan progress, Unmatched review), **Discover** (instant search + filters
-  + local badges), **Schedule**, **Watchlist**, **History**, **Settings** (Library Folders
-  + Players + Playback + General + Privacy + About + Reset).
-- Redesign **Show Page**: cinematic banner header, **Franchise / Seasons** relation bar
-  with local indicators, **Episodes** list with local file tags (resolution, codec, Dual
-  Audio, variant picker, Play / Play with…, Reveal in Folder), and **Extras** tab.
+## Stage C. Cinema interface
 
-## P5. Verification & Linux Packaging
+- The data for it: rows, a week of airings, full filters, statistics of a show, studios and
+  people.
+- Cards, rows, preview and quick view (F-CARD-2 to F-CARD-5).
+- Home with a billboard and rows that can be arranged (F-HOME-5 to F-HOME-8).
+- One catalogue, search from anywhere, a calendar, and pages for studios and people
+  (F-DISC-3 to F-DISC-6).
+- The show page with tabs (F-SHOW-7 to F-SHOW-10).
+- My Library, the list and the history in the same layout (F-LOC-7, F-LOC-8, F-LIB-9,
+  F-LIB-10).
+- Around the video: up next, the end of a show, a queue, a sleep timer, tracks remembered
+  for each show (F-PLAY-12 to F-PLAY-15).
+- Statistics from the local history, and a notification centre (F-LIB-11, F-LIB-12).
 
-- Full automated suite (`cargo clippy`, `cargo nextest`, `oxlint`, `tsc`, `vitest`,
-  `i18n:check`, `design:lint`, `cargo deny`, `licenses:check`).
-- Real-world scan and `mpv`/VLC playback verification against large multi-season & movie
-  collections.
+**Done when:** every feature named here is `built`; Home keeps to its limits with a library
+of 2,000 shows; Back from a show finds the same results at the same place; and the local
+rows, the library and playback work without a connection.
 
-## P6. In-Window `libmpv` Player (Later)
+## Stage D. Accounts
 
-- Embedded `libmpv` rendering with Moonlit overlay controls and mini-player.
+- Sync that is prompt, keeps to the limits of each service, and can be seen (F-TRK-3).
+- Sign-in with one click (F-TRK-4). The clients that are built in have to be registered with
+  AniList and MyAnimeList first.
+- The full entry on both sides, with score formats, rewatching, collections and one list
+  editor (F-TRK-5, F-TRK-6, F-LIB-6 to F-LIB-8).
+- What an AniList account adds: profile, favourites, recommendations, notifications and the
+  activity feed (F-TRK-7 to F-TRK-11).
+- What a MyAnimeList account adds: statistics, suggestions and scores (F-TRK-12).
 
-## P7. Optional Tracker OAuth Sync (Later)
+**Done when:** a change to any field of an entry arrives on the other side, in both
+directions; a conflict shows both sides and either can be kept; a failed change is sent
+again by itself; and without an account the interface shows none of it outside the settings.
 
-- Two-way sync with AniList, MyAnimeList and Kitsu behind a unified `Tracker` trait.
+## Stage E. Finish
 
-## P8. Controller Polish & Steam Deck Packaging (Later)
+- Every screen from a sofa: rows that remember their place, arrow keys that do what the
+  gamepad does, real button symbols (F-UI-7).
+- Motion, accessibility and worst-case data checked on every screen, in both themes, at
+  150 % text.
+- End-to-end flows for the new interface and for both trackers, and the notes for a release.
 
-- Full gamepad spatial navigation, on-screen keyboard, and AppImage packaging.
+**Done when:** a gamepad alone reaches Play on Home, a filter in the catalogue, an episode
+on a show page and a score in the list editor; every finding of the checks is fixed or
+listed with its reason; the flows pass; and every limit is met or named.
+
+## Earlier phases
+
+Some documents still name phases P1 to P9. They belong to roadmaps that ended with 0.1.0:
+P6 was the player in the window, P7 the trackers, and P8 the controller and the Steam Deck.
+What was left open in them is part of the stages above.

@@ -36,7 +36,10 @@ own, no telemetry and no monetisation of any kind (no sponsorship links, no dona
 Alternatives considered: signed and notarised builds with own package repositories;
 submitting to stores; publishing under a separate identity with mirrors. Rejected because
 signing puts the publisher's legal name on a binary that reaches unlicensed streams, stores
-would refuse the app, and a separate identity lowers trust. See
+would refuse the app, and a separate identity lowers trust. The reason about unlicensed
+streams is older than the change of 2026-12-28
+([D8](#d8-media-source-strictly-read-only-local-folders-no-ani-cli-settled)): Moonreel no
+longer reaches any, and the decision stands as it is. See
 [13-legal-and-distribution.md](13-legal-and-distribution.md).
 
 ## D4. Platforms: Linux x86-64 and the Steam Deck (Settled)
@@ -62,15 +65,18 @@ scraping natively (see D8).
 Changed, with approval, on 2026-12-28. Moonreel pivoted from an `ani-cli` streaming front
 end into a local-first anime library and player wrapper ("bring your own files"). Users
 point Moonreel at their downloaded anime folders; Moonreel scans and recognizes seasons,
-movies, OVAs and extras read-only, fetches rich metadata from AniList's public GraphQL
-API, and presents a Miruro-inspired discovery and library interface (Spotlight Hero,
-Continue Watching, My Library, Discover, Schedule, Show page with franchise/season
-switcher, Watchlist and History).
+movies, OVAs and extras read-only, and fetches rich metadata from AniList's public GraphQL
+API.
+
+Changed, with approval, on 2026-12-29: the interface is a cinema layout
+([D13](#d13-visual-direction-moonlit-palette-in-a-cinema-layout-settled)). A billboard and
+rows lead to what is on disk and to what is worth finding, and each show has a page of its
+own. What it consists of is in [01](01-product-scope.md#feature-list).
 
 ## D6. Player: in-window and external, both (Settled)
 
-Moonreel's own in-window player is the default once it exists. Any play can
-instead go to external mpv, VLC, Syncplay or a custom command.
+Moonreel's own in-window player is the default. Any play can instead go to external mpv,
+VLC, Syncplay or a custom command.
 
 Changed, with approval, on 2026-12-27: IINA, a player for macOS, went with that system
 ([D4](#d4-platforms-linux-x86-64-and-the-steam-deck-settled)).
@@ -78,11 +84,16 @@ Changed, with approval, on 2026-12-27: IINA, a player for macOS, went with that 
 Alternatives considered: external only; in-window only (drops Syncplay and VLC, which
 ani-cli supports).
 
-## D7. Tracking: local first; optional AniList, MyAnimeList and Kitsu later (Settled)
+## D7. Tracking: local first, with optional AniList and MyAnimeList sync (Settled)
 
-Updated, with approval, on 2026-12-28. Local watch progress, history and watchlist are
-implemented first alongside the local library. Optional two-way OAuth sync with AniList,
-MyAnimeList and Kitsu remains a follow-up phase behind one tracker interface.
+Watch progress, history and the watchlist are kept on this computer, and everything works
+without an account. Sync with AniList and with MyAnimeList is optional and exists, behind
+one tracker interface.
+
+Changed, with approval, on 2026-12-29: both are to be integrated as far as their APIs allow
+and [G82](#design-decisions-changeable) permits, and Kitsu is not planned as a tracker. It
+stays the source of episode titles and synopses. Its sign-in needs a form for the password,
+which no other service asks Moonreel to handle.
 
 ## D8. Media source: strictly read-only local folders, no ani-cli (Settled)
 
@@ -128,17 +139,24 @@ hatch were removed with `ani-cli`. Only optional app updates from GitHub Release
 ## D12. Licence: GPL-3.0-or-later (Settled)
 
 Kept as GPL-3.0-or-later, compatible with linking ordinary GPL builds of `libmpv` for the
-planned in-window player.
+in-window player.
 
-## D13. Visual direction: Moonlit palette in a Miruro-inspired layout (Settled)
+## D13. Visual direction: Moonlit palette in a cinema layout (Settled)
 
-Updated, with approval, on 2026-12-28. Keeps the Moonlit palette (blue-black night
-background, pale moon-gold accent, soft corners, pill-shaped controls, Manrope typography)
-while adopting a Miruro-inspired layout and subsite structure: full-bleed Spotlight Hero,
-dedicated **My Library**, **Discover**, **Schedule**, **Watchlist** and **History**
-subsites, instant local-availability badges on catalog cards, and a franchise/season
-switcher on the Show page. See [`DESIGN.md`](../DESIGN.md) and
-[18-design-workflow.md](18-design-workflow.md).
+Changed, with approval, on 2026-12-29. The layout is the one people know from watching films
+at home: a billboard, rows of cards, a preview of a card, a title page with tabs, and a bar
+that is clear over artwork. The face is Moonreel's own: the Moonlit palette (blue-black
+night background, pale moon-gold accent), soft corners, pill-shaped controls, Manrope and
+the cat mark.
+
+What is taken over is how such a layout works. The look of another service is not: no red on
+black, and nobody else's letterforms, sounds, artwork or names. That is their trade dress,
+and [13](13-legal-and-distribution.md) rules out resembling them.
+
+Before: a Miruro-inspired layout with a page for each purpose, decided on 2026-12-28. Its
+pages and its badges for what is on disk stay.
+
+See [`DESIGN.md`](../DESIGN.md) and [18-design-workflow.md](18-design-workflow.md).
 
 ## D14. Translations: translatable from day one (Settled)
 
@@ -223,24 +241,20 @@ wrong for this stack, or only repeats live documentation. How one is added is in
 
 ## Design decisions (changeable)
 
+An entry that begins with *Planned* is decided and not built. [16](16-roadmap.md) says at
+which stage it comes, and until then the app is as the other documents describe it. The word
+goes in the change that builds it. A missing number is in the
+[table of what was retired](#retired-design-decisions).
+
 | # | Decision | Why | Where |
 |---|---|---|---|
-| G1 | ani-cli is used for three things only: search, episode lists, resolving stream links | Everything else needs data or control ani-cli does not expose | 04 |
-| G2 | Moonreel runs yt-dlp and ffmpeg itself, with ani-cli's arguments, instead of `ani-cli -d` | A queue with pause and progress is impossible through `-d` | 06 |
 | G3 | Intro and outro skipping reads the AniSkip API directly, not the ani-skip script | The script is mpv-Lua only | 05, 08 |
 | G4 | Airing times come from AniList, not from ani-cli's scrape of animeschedule.net | One fewer scraped site; AniList already gives it | 08 |
 | G5 | Watch-together is launching Syncplay; Moonreel builds none of its own | Parity with ani-cli at near-zero cost | 05 |
 | G6 | Chromecast is covered by the custom player command (the way ani-cli uses catt) | Same | 05 |
-| G7 | ani-cli's own history file is offered for import once at first run, and can be imported again on request in settings; write-back is an off-by-default setting | Never change a user's terminal history silently | 07 |
-| G8 | Subtitles and dub are English only | That is all ani-cli offers | 01 |
 | G9 | Adult-flagged titles are filtered out of catalog queries; there is no setting in 1.0 | Keeps a public app conservative by default | 08 |
-| G10 | Dropped on 2026-12-27 with Windows ([D4](#d4-platforms-linux-x86-64-and-the-steam-deck-settled)). It was about the shell to use there | | |
-| G11 | Other tools (yt-dlp, ffmpeg, external mpv, curl-impersonate) prefer system copies; missing ones are offered as per-user downloads pinned by checksum in the signed manifest. Exception: mpv is never downloaded (package manager, Flatpak, or the copy inside the AppImage) | Small installers, no admin rights, verifiable | 11 |
-| G12 | The upstream script is not stored in Moonreel's git repository; CI and the app fetch it from upstream by commit and checksum | The repository then contains no scraping code except the bridge | 12, 13 |
-| G13 | No scheduled job on public CI runs the engine against the source site; the live check is run by hand | Avoids drawing attention to the repository and loading the site from shared infrastructure | 15 |
-| G14 | Build order: external mpv and Linux first; then catalog and library; downloads; engine packs and Linux packaging; the beta; in-window player; trackers; controller UI; 1.0 | Every phase ends in something usable, and the riskiest piece is never on the critical path | 16 |
+| G14 | Build order, changed on 2026-12-29: first what can lose data on a tracker, then what the change of 2026-12-28 left behind in code and documents, the design system and speed, the interface, the accounts, and a last pass over all of it | People's lists come before looks, and no screen is rebuilt on code that is about to go | 16 |
 | G15 | New-episode notifications (while the app is open) exist but are off by default. There is no Discord presence, which was planned at first | Notifications poll, so they are opt-in only. A presence would tell others what is being watched | 01, 09 |
-| G16 | A tray icon exists only while Moonreel goes on without its window for its downloads: while they continue, while they are paused from the tray, and for the short wait on the notification about them | No permanent background process | 06 |
 | G17 | Secrets (tracker tokens) go in the OS keychain, with a permission-restricted file as fallback | Steam Deck's Gaming Mode may have no keychain service | 07 |
 | G18 | Launch-only players (VLC, Syncplay, custom) mark an episode watched from elapsed time, and ask when unsure | They report nothing back | 05 |
 | G19 | In-window player ignores the user's `mpv.conf` unless a setting turns it on | A user config can break embedding | 05 |
@@ -249,22 +263,13 @@ wrong for this stack, or only repeats live documentation. How one is added is in
 | G22 | Show titles default to English, falling back to romaji, then native | The audience is people new to this; a setting covers the rest | 09 |
 | G23 | Gamepads are read by the Rust host, not the WebView | Gamepad support differs from WebView to WebView; the host behaves the same on every distribution | 14 |
 | G24 | Controller mode has Moonreel's own on-screen keyboard | Text entry must not depend on Steam or the desktop | 14 |
-| G25 | The engine manifest is signed on the maintainer's machine only; the app carries a current and a spare public key | The manifest decides which shell script runs for every user; signing is a deliberate act, and a spare allows rotation without a gap | 12 |
 | G26 | Before 1.0, updates come from a "beta" endpoint file on a branch; from 1.0, from the latest stable release | GitHub's "latest release" skips pre-releases | 12 |
-| G27 | Tools Moonreel installs are downloaded from their own release pages, not re-hosted | No redistribution duties for them, and users can see where files come from | 11, 13 |
-| G28 | The source site is not named in the UI or any public text; the provider key appears only where code needs it | Keeps the project's public face about the client, not the site | 13 |
-| G29 | The provider's recorded pages used to test the real script offline are kept out of the public repository | They are a third party's content | 15 |
 | G30 | No community space (chat server, forum) is run by the project before 1.0 | Each is another place to moderate | 13 |
-| G31 | Sub or dub is passed to every engine call, but a pack declares whether it changes search and episode lists (`mode_scope`); with ani-cli 5.2.4 it only changes link resolving | Read at source: the script's search and episode functions take no mode. A future provider may differ, and the UI must not offer a switch that does nothing | 04, 02 |
-| G32 | "Exact match only" is a filter Moonreel applies to engine results, never the script's own exact mode | The script's exact mode is an environment switch in its interactive part, which bridge mode does not run; one rule in Rust behaves the same in both modes | 04 |
 | G33 | The resume question is asked on the page where Play was pressed, before a session starts, for every player | One behaviour for all back ends; an external player cannot show Moonreel's dialog | 02, 05 |
 | G34 | Closing the window while mpv is under Moonreel's control hides the window instead of quitting; launch-only players do not keep Moonreel alive | Position saving, skipping and auto-next need the host running; a launch-only player needs nothing from it | 02, 05 |
-| G35 | A show that could not be matched can be played at once, but is identified (one engine call) before it is downloaded, added to the watchlist or marked watched | Library, tracker and file naming all key on the AniList ID; playing already reveals it | 08, 07 |
 | G36 | Removing a show locally while keeping it on a tracker leaves a marker on the link, so sync does not bring it back | Without it the next pull would undo the removal | 08, 07 |
 | G37 | A gamepad drives Moonreel only while its window has focus, except a "controller remote" for an external player, on by default only in Steam's Gaming Mode | On a desktop the same buttons belong to whatever is in front; on the Deck nothing else can pause the player | 14, 09 |
-| G38 | Downloads use 8 connections per job by default (ani-cli uses 16) | Two jobs run at once, so the default total equals one ani-cli download | 06, 09 |
 | G39 | The AniList client identifier is committed; the MyAnimeList one is a build-time CI secret, so source builds hide MAL's built-in sign-in. Users can enter their own AniList or MAL client ID in settings | AniList's ID is public in every sign-in URL; MAL's agreement asks for its ID to be kept confidential; a source build must still be usable | 08, 11 |
-| G40 | The source is never asked on a timer: new-episode notices come from AniList airing times, and batch resolves run at most two at once, a second apart | The anti-goal "do not hammer the source" has to hold for background features too | 01, 04, 09 |
 | G41 | Every path the user picks is chosen in an OS dialog opened by the Rust host; no command accepts a path from the frontend | Keeps the WebView unable to name a file to read or write | 03 |
 | G42 | The update banner has one button and a "What's new" link; "Skip this version" lives in the dialog behind the link | One banner pattern for the whole app: one primary action, at most one link | 02, 12 |
 | G43 | Routing is React Router in data mode with a hash router, created once outside the React tree. Route loaders and actions are not used for data from the host | Hash history needs no server fallback under Tauri's custom protocol. TanStack Query already owns everything read from the host, and two caches would disagree | 03, 19 |
@@ -282,19 +287,57 @@ wrong for this stack, or only repeats live documentation. How one is added is in
 | G55 | Dates and time zones come from `jiff`, not `chrono` | RustSec marks `chrono` as unmaintained (RUSTSEC-2026-0543), which fails `cargo deny`. `jiff` is one of the two replacements the advisory names, and it reads the system's time zone itself, which is what the season lists need | 19 |
 | G56 | When a show's AniList ID is corrected, all its rows move in one transaction. Where both IDs have a row the newest wins, but watched marks, history rows and notes of both are kept, an address the user chose beats a newer one, and `completed` or `dropped` under the right ID survives a `watching` from the wrong one. What was completed by the wrong show's episode count is judged again by the right one's | A wrong guess must not cost the user anything. Playback cannot tell which ID an older mark was meant for, and a mark too many is easier to take away than a lost one is to find | 07, 08 |
 | G57 | A corrected match takes along only what came with the guess. If the wrong ID has a verified address at any source, a chosen one at another source, a library, history, progress or download row older than the guess, or rows that an import brought under it, its rows stay and only the address moves. The same holds when the user changes a match again: what the new show had of its own never moves with it | Rows from before the guess belong to the show the user meant, such as one planned from Home. Moving them would lose that show for the user, while leaving a little new progress behind costs one episode's mark | 07, 08 |
-| G58 | A download that needs ffmpeg is refused when the proxy in force is not an `http://` one. It never connects directly instead, and is not retried | ffmpeg ignores every other kind of proxy without a word. Somebody who has set a proxy must not be connected past it, and an error can be read where a leak cannot | 06, 09, 10 |
-| G59 | A finished download is checked before it is placed, and nothing the user has is lost by it without their word: a file with the same name is neither overwritten nor taken over, a file that has no trash to go to is not deleted, and an episode that is too short is kept only on request and stays marked as possibly incomplete. The other version (sub for dub) is offered and never switched to, for downloads and for playing | The expected length can be wrong, so a good short episode must be possible to keep, but nobody should take a broken one for whole. A wrong file or version is noticed late, often without a connection | 02, 05, 06, 07 |
-| G60 | The engine manifest is one file: the signature, an empty line, the JSON. Both keys are Ed25519 | Two files are cached apart for minutes on the way, so after every new list some apps would report a bad signature, and that message has to stay rare enough to be believed. The signing tool now makes another kind of key unless told otherwise, which the verifier in use does not read | 12, 07 |
-| G61 | A new engine pack is tested at the source only behind something the user does: a click, or their next use of the source, which the queue, retries and the automatic next episode are not. Until then a working pack stays. One that does not work is replaced without a test | Testing at every check would ask the source on a timer (G40), from every installation at once after each new list | 04, 12 |
-| G62 | A list signed with the spare key retires the current one on that installation, whatever number the current key has used. In the next app version the spare key is the current one, beside a new spare | Otherwise a stolen key would stay valid until each user updates the app, or could lock everybody out with the highest number. One published file has one signature, so old and new versions have to share a key | 12 |
-| G63 | A build has both manifest keys or none. Without them it trusts no list and sends no request; a build that is published fails without them | There is no development key that could end up in a release. Everybody can build the app, and such a build runs its bundled pack | 12 |
-| G64 | A banner with a warning of the project goes before the engine's health banner, and its other notices after it | The project can know that the source is down for everyone, and then nothing the health banner offers helps. A piece of news must not hide a broken engine | 02, 12 |
-| G65 | A pinned tool version is at least 14 days old, except for a security fix. ffmpeg is the GPL build with shared parts, from the last build of a month; for a security fix a build of the running month may be pinned for the two weeks until it is deleted, and is renewed before that. A copy of the system comes before Moonreel's own. "Site protection help: off" switches off Moonreel's copy and one chosen by hand, not one of the system. yt-dlp and ffmpeg are not removed while downloads run | A release that was tampered with is usually noticed within days, and nothing here needs the newest. With shared parts it takes a third of the space, and its project keeps only those builds. A known hole is worse than a pin that has to be renewed soon. The script finds a copy of the system by itself, so hiding it would mean changing the user's `PATH`. A download that loses its program fails without a reason the user could see | 09, 11, 12 |
-| G66 | Navigation is two solid bars that float over the content at the top, in place of a rail: the pages in one; search, downloads and Settings in the other | Posters and artwork get the whole width, and search stands beside the pages. Solid, because blur is slow on a Steam Deck and breaks the transparent player region | DESIGN.md, appendix B (S24) |
+| G66 | *Planned.* Navigation is one bar over the content at the top: the mark and the pages, then search, notifications and a menu with the account and Settings. It is clear over artwork and turns solid once the page has scrolled. It is never blurred. Until it is built, two solid bars float there | Posters and artwork get the whole width, and search stands beside the pages. No blur, because blur is slow on a Steam Deck and breaks the transparent player region | DESIGN.md, 02, appendix B (S24) |
 | G67 | Controls of one line are pills; cards, posters, menus and dialogs have larger corners; fields of several lines do not become pills | The shape tells what can be pressed from what only holds things, and needs no colour for it | DESIGN.md |
 | G68 | Facts about one thing stand apart by spacing, not by dots or other separator characters | Spacing separates as well and adds nothing to read | DESIGN.md, 02, 14 |
-| G69 | Home begins with a Miruro-inspired Spotlight Hero (with manual spotlight switcher across Continue Watching and top trending/airing shows with high-res banners). Auto-advancing carousels remain avoided | Surfaces what is ready to watch or trending with cinematic artwork while keeping user control | DESIGN.md, 02 |
+| G69 | *Planned.* Home begins with a billboard of up to six shows, the first being the one that is being watched if it is on disk. It changes only when asked to. Nothing plays by itself, and a trailer opens in the default browser | It shows what is ready to watch, and the user keeps control. The security policy of the page allows no frames and no media, a trailer inside the app would contact its host at every visit to Home, and video under rows is slow on a Steam Deck | DESIGN.md, 02 |
 | G70 | Local library folders are strictly read-only: scanning and playback never rename, move, create or delete files in user media roots | Preserves torrent seeding and personal folder organization | 04, 01 |
 | G71 | AniList GraphQL is the primary metadata API (with `idMal` included for AniSkip) | Public read access with no secret keys, GraphQL batching, wide banner art, and first-class franchise relations | 04, 08 |
 | G72 | Multiple local files may exist for the same `(anilist_id, episode)` (e.g. alternate cuts such as `S01E10.mkv` and `S01E10 - color.mkv`) | Real-world anime releases ship alternate cuts and revisions; a unique constraint on `(anilist_id, episode)` would drop valid files | 04, 07 |
-| G73 | `crates/engine`, `crates/downloads`, `engine/`, managed tool downloads and `ani-cli` history sync are retired (2026-12-28 pivot); earlier G-entries referring to them (G1, G2, G7, G8, G11–G13, G16, G25, G27–G29, G31, G32, G38, G40, G58–G65) are superseded | Simplifies architecture, supply chain and maintenance around local media playback | 03, 04 |
+| G73 | `crates/engine`, `crates/downloads`, `engine/`, managed tool downloads and `ani-cli` history sync are retired (2026-12-28 pivot), and with them the entries that referred to them, which are in the [table of what was retired](#retired-design-decisions) | Simplifies architecture, supply chain and maintenance around local media playback | 03, 04 |
+| G74 | *Planned.* Posters (2:3) stay the main card. A 16:9 card is used only where a real frame exists: for episodes on disk | AniList has covers and very wide banners, and nothing in 16:9. A cropped banner is a bad picture | DESIGN.md, 02 |
+| G75 | *Planned.* The show page stays a route. "More info" on a preview opens a dialog for a quick view, with a link to the page | Links, Back and the focus of a controller stay simple. A page that is also a dialog needs a second model of the history | 02 |
+| G76 | *Planned.* The smallest window is 640×480. There are five layout classes, by the width of the content and measured in rem | Tiled windows and half screens are common on Linux. Measured in rem, the classes also follow the text size the user has set | DESIGN.md, 02 |
+| G77 | *Planned.* A row shows whole cards and a part of the next one. A grid fills its width with cards between a smallest and a largest width | A card that is cut says that there is more, without an arrow. No width is left over as a gap | DESIGN.md |
+| G78 | *Planned.* The buttons on a preview are the kind for use over video, never gold. The rule of one gold button in a view stays | Otherwise every card under the pointer would put a second gold button on Home | DESIGN.md |
+| G79 | *Planned.* The local database stays the hub, and trackers mirror it. With two accounts one is the primary: its score format, custom lists and profile are the ones shown | Each fact is decided in one place. The three-way comparison of the sync works this way already | 08 |
+| G80 | *Planned.* Notes are sent to a tracker only after the user turns that on. Until it is built, they are never sent | The dialog says that notes are kept only on this computer, and people have written them believing that | 08, 09 |
+| G81 | Adult-flagged titles stay hidden, whatever a connected account allows (G9 holds) | A public app stays conservative, and signing in must not change that without a word | 08 |
+| G82 | *Planned.* What a tracker offers socially is read, and written only by single taps: a like, a favourite, a vote on a recommendation. Whom the user follows is shown and not changed. No text is posted: no replies, messages, reviews or forum entries | Moonreel is a library, and AniList's terms rule out a competing service | 08, 01 |
+| G83 | The interface gets no library for animation, charts, carousels or dragging. Bars and heat maps are plain elements. A new crate has to pass the checks for a new dependency | Each would add to what is loaded at every start, for something the platform can do. It also keeps G44 | 19 |
+| G84 | The documents describe the app as it is, and change in the same commit as the code. What is still to come stands in the roadmap, as `planned` in the feature list, and as *Planned* in this table, and nowhere else | A document that is known to be wrong is worse than a missing one, and a promise that reads like a fact is wrong | 01, 16 |
+| G85 | *Planned.* Limits on the size of what is built are checked in CI. Limits on time and memory are measured by a script and written down for each release | A shared CI machine cannot time a frame honestly | 15, 19 |
+
+## Retired design decisions
+
+None of these holds any more. They keep their numbers, because other documents and comments
+name them.
+
+| # | What it said | What ended it, and what holds now |
+|---|---|---|
+| G1 | ani-cli was used for three things only: search, episode lists, resolving stream links | G73. Files come from the folders of the user (D8) |
+| G2 | Moonreel ran yt-dlp and ffmpeg itself, for a download queue with pause and progress | G73. Nothing is downloaded (D10) |
+| G7 | ani-cli's own history file was offered for import, and written back to only on request | G73 |
+| G8 | Subtitles and dub in English only, since ani-cli offered no more | G73. The languages of sound and subtitles are settings |
+| G10 | The shell to use on Windows | D4, on 2026-12-27 |
+| G11 | Tools came from the system first, and else as downloads pinned by checksum. mpv was never downloaded | G73. mpv still comes from the system, a Flatpak or the AppImage (G21) |
+| G12 | The upstream script was fetched by commit and checksum, and not stored in the repository | G73 |
+| G13 | No scheduled job on public CI ran the engine against the source site | G73 |
+| G16 | A tray icon existed only while downloads went on without the window | G73. What a closed window does while a player runs is G34 |
+| G25 | The engine manifest was signed on the maintainer's machine only, with a current and a spare key | G73 |
+| G27 | Tools that Moonreel installed came from their own release pages | G73 |
+| G28 | The source site was not named in the interface or in public text | G73 |
+| G29 | The provider's recorded pages were kept out of the public repository | G73 |
+| G31 | An engine pack declared what sub or dub changed | G73 |
+| G32 | "Exact match only" was a filter of Moonreel, not a mode of the script | G73 |
+| G35 | A show without a match was identified by one engine call before it was downloaded, listed or marked | G73, found on 2026-12-29. The engine call is gone. A file without a match is played directly, and is matched by hand before its show is listed or marked |
+| G38 | Downloads used 8 connections for each job | G73 |
+| G40 | The source was never asked on a timer | G73. Airing times still come from AniList (G4) |
+| G58 | A download that needed ffmpeg was refused behind a proxy that ffmpeg ignores | G73 |
+| G59 | A finished download was checked before it was placed, and replaced nothing of the user | G73. Library folders are never written to (G70) |
+| G60 | The engine manifest was one file, signature and list together | G73 |
+| G61 | A new engine pack was tested at the source only behind something the user did | G73 |
+| G62 | A list signed with the spare key retired the current one | G73 |
+| G63 | A build had both manifest keys or none | G73 |
+| G64 | A banner with a warning of the project went before the engine's health banner | G73 |
+| G65 | A pinned tool version was at least 14 days old, except for a security fix | G73 |

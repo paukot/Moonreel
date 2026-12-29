@@ -457,8 +457,8 @@ treated as a remote change.
 - AniList and MyAnimeList both offer an advanced field "Use my own client ID"
   (`trackers.anilist_client_id`, `trackers.mal_client_id`), with the redirect URI the
   user must register shown beside it. A filled field replaces the built-in identifier.
-- The maintainer registers the built-in clients before P7
-  ([16](16-roadmap.md#p7-trackers-m)).
+- The maintainer registers the built-in clients before the one-click sign-in is built
+  ([16](16-roadmap.md#stage-d-accounts)).
 
 ### Sign-in flow in the app
 
