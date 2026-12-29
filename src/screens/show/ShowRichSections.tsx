@@ -11,6 +11,7 @@ import type { StaffEntry } from '../../api/bindings/StaffEntry';
 import type { TitleLanguage } from '../../api/bindings/TitleLanguage';
 import { anilistAssetUrl, coverUrl } from '../../api/images';
 import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
 import { useLocalAvailabilityMap } from '../../features/local/queries';
 import { showTitle, titleLang } from '../../features/show/facts';
 import { showPath } from '../../features/show/show';
@@ -42,15 +43,24 @@ function Avatar({ url, className }: { url: string | null | undefined; className?
 
 export function ShowCharacters({ characters }: { characters: readonly CharacterEntry[] }) {
   const { t } = useTranslation('show');
+  const [expanded, setExpanded] = useState(false);
   if (characters.length === 0) return null;
+  const visible = expanded ? characters : characters.slice(0, 6);
 
   return (
     <section aria-labelledby="show-characters" className="flex flex-col gap-3">
-      <h2 id="show-characters" className="text-title">
-        {t('characters')}
-      </h2>
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="show-characters" className="text-title">
+          {t('characters')}
+        </h2>
+        {characters.length > 6 && (
+          <Button variant="ghost" onClick={() => setExpanded((v) => !v)}>
+            {expanded ? t('show_less') : t('show_all', { count: characters.length })}
+          </Button>
+        )}
+      </div>
       <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">
-        {characters.map((ch, idx) => {
+        {visible.map((ch, idx) => {
           const roleKey = ch.role ? ROLES[ch.role as keyof typeof ROLES] : undefined;
           return (
             <li key={`${ch.name}-${idx}`} className="flex min-h-20 overflow-hidden rounded-lg bg-surface-2 text-text">
@@ -78,15 +88,24 @@ export function ShowCharacters({ characters }: { characters: readonly CharacterE
 
 export function ShowStaff({ staff }: { staff: readonly StaffEntry[] }) {
   const { t } = useTranslation('show');
+  const [expanded, setExpanded] = useState(false);
   if (staff.length === 0) return null;
+  const visible = expanded ? staff : staff.slice(0, 6);
 
   return (
     <section aria-labelledby="show-staff" className="flex flex-col gap-3">
-      <h2 id="show-staff" className="text-title">
-        {t('staff')}
-      </h2>
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="show-staff" className="text-title">
+          {t('staff')}
+        </h2>
+        {staff.length > 6 && (
+          <Button variant="ghost" onClick={() => setExpanded((v) => !v)}>
+            {expanded ? t('show_less') : t('show_all', { count: staff.length })}
+          </Button>
+        )}
+      </div>
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
-        {staff.map((person, idx) => (
+        {visible.map((person, idx) => (
           <li
             key={`${person.name}-${person.role ?? idx}`}
             className="flex min-h-20 overflow-hidden rounded-lg bg-surface-2 text-text"
@@ -138,15 +157,24 @@ export function ShowRecommendations({
 }) {
   const { t } = useTranslation(['show', 'local']);
   const localMap = useLocalAvailabilityMap();
+  const [expanded, setExpanded] = useState(false);
   if (recommendations.length === 0) return null;
+  const visible = expanded ? recommendations : recommendations.slice(0, 12);
 
   return (
     <section aria-labelledby="show-recommendations" className="flex flex-col gap-3">
-      <h2 id="show-recommendations" className="text-title">
-        {t('more_like_this')}
-      </h2>
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="show-recommendations" className="text-title">
+          {t('more_like_this')}
+        </h2>
+        {recommendations.length > 12 && (
+          <Button variant="ghost" onClick={() => setExpanded((v) => !v)}>
+            {expanded ? t('show_less') : t('show_all', { count: recommendations.length })}
+          </Button>
+        )}
+      </div>
       <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-        {recommendations.map((rec) => {
+        {visible.map((rec) => {
           const title = showTitle({ ...rec, title_native: null }, language) ?? t('untitled');
           const avail = localMap.get(rec.anilist_id)?.availability;
           return (

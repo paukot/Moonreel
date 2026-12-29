@@ -65,7 +65,10 @@ export function EpisodesSection({
 }) {
   const { t } = useTranslation('show');
   const [chosen, setChosen] = useState<ReadonlySet<EpisodeNumber> | null>(null);
-  const listed = instead ? undefined : episodes;
+  const [unwatchedOnly, setUnwatchedOnly] = useState(false);
+  const watchedSet = new Set(saved.filter((ep) => ep.watched).map((ep) => ep.episode));
+  const rawListed = instead ? undefined : episodes;
+  const listed = rawListed && unwatchedOnly ? rawListed.filter((ep) => !watchedSet.has(ep)) : rawListed;
   const picked = listed?.filter((episode) => chosen?.has(episode)) ?? [];
   const select = useRef<HTMLButtonElement>(null);
 
@@ -85,11 +88,21 @@ export function EpisodesSection({
           ref={select}
           variant="ghost"
           icon={<ListChecks />}
-          disabled={!listed?.length}
+          disabled={!rawListed?.length}
           onClick={() => setChosen(chosen ? null : new Set())}
         >
           {chosen ? t('select_done') : t('select')}
         </Button>
+        {rawListed && rawListed.length > 0 && watchedSet.size > 0 && (
+          <Button
+            variant={unwatchedOnly ? 'secondary' : 'ghost'}
+            icon={<EyeOff />}
+            aria-pressed={unwatchedOnly}
+            onClick={() => setUnwatchedOnly((v) => !v)}
+          >
+            {t('unwatched_only')}
+          </Button>
+        )}
         {status}
       </div>
 

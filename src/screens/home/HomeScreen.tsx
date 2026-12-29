@@ -24,7 +24,7 @@ import { FeaturedContinuing, FeaturedShow, FeaturedSkeleton, SpotlightSwitcher }
 import { useListFacts } from '../../features/home/facts';
 import { useContinuing, useHomeStore, useListings } from '../../features/home/home';
 import { ListingsFailed } from '../../features/home/ListingsFailed';
-import { localAvailabilityQuery } from '../../features/local/queries';
+import { discoverQuery, localAvailabilityQuery } from '../../features/local/queries';
 
 const byId = (info: ShowInfo) => String(info.anilist_id);
 
@@ -52,6 +52,33 @@ export function HomeScreen() {
   const { data: listings, failed, asking, retrying, retry } = useListings();
   const season = listings?.season.shows ?? [];
   const trending = listings?.trending.shows ?? [];
+  const hasListings = !failed && (season.length > 0 || trending.length > 0);
+  const popular = useQuery({
+    ...discoverQuery({
+      search: null,
+      genre: null,
+      year: null,
+      season: null,
+      format: null,
+      status: null,
+      sort: 'POPULARITY_DESC',
+      page: 1,
+    }),
+    enabled: hasListings,
+  });
+  const upcoming = useQuery({
+    ...discoverQuery({
+      search: null,
+      genre: null,
+      year: null,
+      season: null,
+      format: null,
+      status: 'NOT_YET_RELEASED',
+      sort: 'POPULARITY_DESC',
+      page: 1,
+    }),
+    enabled: hasListings,
+  });
   const continuing = local.data?.continue_watching ?? [];
   const planned = local.data?.planned ?? [];
   // One that only waits for its next episode is nothing to go on with.
@@ -171,6 +198,18 @@ export function HomeScreen() {
         <Rail id="trending" title={t('trending')} to="/browse?list=trending" items={trending} keyOf={byId}>
           {(info) => <ShowItem id={info.anilist_id} info={info} facts={facts.trending(info)} />}
         </Rail>,
+      )}
+
+      {(popular.data?.shows.length ?? 0) > 0 && (
+        <Rail id="popular" title={t('popular')} to="/discover" items={popular.data?.shows ?? []} keyOf={byId}>
+          {(info) => <ShowItem id={info.anilist_id} info={info} facts={facts.trending(info)} />}
+        </Rail>
+      )}
+
+      {(upcoming.data?.shows.length ?? 0) > 0 && (
+        <Rail id="upcoming" title={t('upcoming')} to="/discover" items={upcoming.data?.shows ?? []} keyOf={byId}>
+          {(info) => <ShowItem id={info.anilist_id} info={info} facts={facts.trending(info)} />}
+        </Rail>
       )}
 
       {planned.length > 0 && (
