@@ -37,12 +37,12 @@ export function ArtBackdrop({
             className="absolute inset-x-0 top-0 h-[calc(100%-(--spacing(0.5)))] w-full object-cover"
             onError={onFail}
           />
-          <div className="absolute start-0 top-0 bottom-0.5 box-content w-full max-w-2xl bg-linear-to-r from-wash from-[calc(100%-(--spacing(80)))] to-transparent ps-6 pe-80 min-[100rem]:ps-8" />
+          <div className="absolute start-0 top-0 bottom-0.5 box-content w-full max-w-168 bg-linear-to-r from-wash from-[calc(100%-(--spacing(80)))] to-transparent ps-6 pe-80 min-[100rem]:ps-8" />
           <div className="absolute inset-x-0 bottom-0 h-12 bg-linear-to-t from-canvas from-8% to-transparent" />
         </div>
       )}
       {/* White on the wash in both themes, and so is the ring of what has the focus. */}
-      <div className={cn('pb-4', image && 'max-w-2xl text-on-video [--color-focus:var(--color-on-video)]')}>
+      <div className={cn('pb-4', image && 'max-w-168 text-on-video [--color-focus:var(--color-on-video)]')}>
         {children}
       </div>
     </div>

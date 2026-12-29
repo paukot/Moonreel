@@ -109,7 +109,7 @@ export function EntryCard(props: EntryProps) {
  * narrow for all five, the title takes a line above the other four.
  */
 export const COLUMNS =
-  'grid grid-cols-4 items-center gap-x-3 *:first:col-span-4 @2xl:grid-cols-[minmax(0,1fr)_4rem_10rem_7rem_7rem] @2xl:*:first:col-span-1';
+  'grid grid-cols-4 items-center gap-x-3 *:first:col-span-4 @min-[42rem]:grid-cols-[minmax(0,1fr)_4rem_10rem_7rem_7rem] @min-[42rem]:*:first:col-span-1';
 
 /**
  * The value is read with the name of its column, and a missing one is not read at all. `more` is a

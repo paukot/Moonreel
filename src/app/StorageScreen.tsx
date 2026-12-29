@@ -26,7 +26,7 @@ export function StorageScreen({ error, backupDate }: { error: CommandError; back
 
   return (
     <main ref={screen} className="relative h-dvh overflow-y-auto">
-      <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col justify-center gap-4 p-6">
+      <div className="mx-auto flex min-h-full w-full max-w-168 flex-col justify-center gap-4 p-6">
         <ScreenHeading>{title}</ScreenHeading>
         <p>{body}</p>
         {keptCopy !== undefined && (

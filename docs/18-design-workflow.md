@@ -58,21 +58,21 @@ DESIGN.md ──lint──► ok?
 0.5.0: its linter accepts the file, and its Tailwind export cannot produce the theme
 below. `design:export` is therefore `scripts/design-export.mjs` (read the YAML front
 matter, write this CSS). Everything it writes is in the front matter, including
-`shadows`, `controller.typography`, `motion.reduced` and the font stack `fonts.sans`.
-The linter warns that it does not know some of these groups; that is expected.
+`shadows`, `breakpoints`, `layout`, `z`, `fluid`, `controller.typography`, `motion.reduced`
+and the font stack `fonts.sans`. The linter warns that it does not know some of these groups; that is expected.
 
 ### The generated theme
 
 Tailwind CSS v4 reads design tokens from CSS variables declared in `@theme`; each
 namespace creates utilities (`--color-*` → `bg-*`, `text-*`, `border-*`; `--radius-*` →
 `rounded-*`; `--text-*` → font sizes with paired line height and weight; `--font-*`;
-`--ease-*`; `--shadow-*`). Verified against Tailwind's documentation on 2026-12-25.
+`--ease-*`; `--shadow-*`; `--container-*` → container queries such as `@md:`). Verified against Tailwind's documentation on 2026-12-25.
 
 ```css
 /* src/styles/theme.generated.css — generated from DESIGN.md, do not edit */
 @theme {
   /* Tailwind's own palette, sizes and curves are dropped. */
-  --color-*: initial; /* and radius, text, shadow, ease */
+  --color-*: initial; /* and radius, text, shadow, ease, container */
 
   --color-canvas: #0C1018;
   --color-surface-1: #121722;
@@ -86,6 +86,7 @@ namespace creates utilities (`--color-*` → `bg-*`, `text-*`, `border-*`; `--ra
   --text-body--line-height: 1.25rem;
   --text-body--font-weight: 500;
   /* … every typography.* style … */
+  --text-display-lg: clamp(1.75rem, 1.0321rem + 1.7949cqw, 3.5rem); /* a fluid one */
 
   --radius-sm: 6px;
   --radius-md: 10px;
@@ -97,6 +98,9 @@ namespace creates utilities (`--color-*` → `bg-*`, `text-*`, `border-*`; `--ra
 
   --shadow-raised: 0 8px 24px rgb(0 0 0 / 0.45);
   --shadow-dialog: 0 16px 48px rgb(0 0 0 / 0.55);
+
+  --container-xs: 40rem;
+  /* … every breakpoints.* width … */
 }
 
 :root {
@@ -104,7 +108,14 @@ namespace creates utilities (`--color-*` → `bg-*`, `text-*`, `border-*`; `--ra
   --duration-fast: 120ms;
   --duration-base: 180ms;
   --duration-slow: 260ms;
-  /* … every motion.duration-* token … */
+  /* … every motion.duration-*, delay-* and scale-* token … */
+
+  --bar-height: 3.5rem;
+  --billboard-height: clamp(17.5rem, 56cqh, 45rem);
+  /* … every layout.* token but the classes … */
+
+  --z-bar: 30;
+  /* … every z.* token … */
 }
 
 [data-theme="light"] {
@@ -125,6 +136,18 @@ namespace creates utilities (`--color-*` → `bg-*`, `text-*`, `border-*`; `--ra
   --duration-slow: 100ms;
 }
 
+/* layout.classes: what each class sets on an element inside the content. */
+@utility layout-classes {
+  --page-padding: 1rem;
+  --cards: 3;
+  --cards-wide: 2;
+  @container (width >= 56rem) {
+    --page-padding: 1.5rem;
+    /* … */
+  }
+  /* … */
+}
+
 /* A style with tabular figures: merged with the size of the same name. */
 @utility text-numeric {
   font-feature-settings: 'tnum';
@@ -136,8 +159,20 @@ Notes for the builder:
 - Sizes are exported in rem (16 px = 1 rem). `ui.text_scale` sets the root font size.
 - Spacing uses Tailwind's default 4 px step (`p-4` = 16 px), which equals the `spacing`
   tokens, so no spacing variables are generated.
-- Durations have no theme namespace in Tailwind v4; they are plain variables used as
-  `duration-(--duration-base)`.
+- Durations and layers have no theme namespace in Tailwind v4, and neither have the `layout`
+  tokens. They are plain variables, used as `duration-(--duration-base)`, `z-(--z-bar)` and
+  `h-(--bar-height)`.
+- The `breakpoints` are container queries (`@md:`), because a rem in a container query is the
+  root's font size, which the text-scale setting changes, and a rem in a viewport query is
+  the browser's own. They replace Tailwind's container sizes, whose names they share: so
+  `max-w-md` and the like are not for use, and widths are steps of the spacing
+  (`max-w-112`). `scripts/theme-names.test.mjs` refuses both a width by name and a container
+  query the theme does not have. Tailwind's viewport variants (`md:`) are still there for the
+  screens that have not moved to the classes.
+- A style under `fluid` grows in a straight line from the size given there, at the first
+  breakpoint, to its `fontSize`, at the last.
+- `cqh` in `billboard-height` is the height of the nearest container that has one: with
+  `@container`, which measures the width alone, it is the window's.
 - Colour tokens named `text*` produce utilities such as `text-text-muted`. That is
   intended: the first `text-` is the utility, the rest is the token.
 - The root element carries `data-theme`, `data-input` and `data-motion`. Components never

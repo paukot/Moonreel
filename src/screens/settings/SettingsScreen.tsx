@@ -233,7 +233,7 @@ export function SettingsScreen() {
             {filteredGroups.length === 0 && <p className="px-3 text-caption text-text-muted">{t('filter_empty')}</p>}
           </nav>
         </aside>
-        <section aria-labelledby="settings-page" className="flex max-w-3xl min-w-0 flex-1 flex-col gap-6">
+        <section aria-labelledby="settings-page" className="flex max-w-192 min-w-0 flex-1 flex-col gap-6">
           <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-4">
             <div className="flex items-start gap-3">
               <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-subtle text-accent">

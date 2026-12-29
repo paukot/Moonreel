@@ -30,7 +30,7 @@ export function SetupScreen() {
 
   return (
     <main className="relative h-dvh overflow-y-auto">
-      <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col justify-center gap-4 p-6">
+      <div className="mx-auto flex min-h-full w-full max-w-168 flex-col justify-center gap-4 p-6">
         {!settings.data || !record ? (
           settings.error || bootstrap.error ? (
             <LoadError error={settings.error ?? bootstrap.error} />

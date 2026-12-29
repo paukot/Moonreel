@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import { useCallback, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { backdrop } from './backdrop';
 import { cn } from './cn';
 import { Tooltip } from './Tooltip';
 
@@ -67,7 +68,7 @@ export function Dialog(props: DialogProps) {
     >
       {trigger && <BaseDialog.Trigger render={trigger} />}
       <BaseDialog.Portal>
-        <BaseDialog.Backdrop className="fixed inset-0 bg-scrim transition-opacity duration-(--duration-slow) ease-standard data-ending-style:opacity-0 data-ending-style:ease-exit data-starting-style:opacity-0" />
+        <BaseDialog.Backdrop className={backdrop} />
         <BaseDialog.Popup
           // A button, also when the text above them can take the focus.
           initialFocus={() => {

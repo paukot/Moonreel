@@ -39,7 +39,7 @@ const HEIGHT = 'min-h-54 controller:min-h-56';
 const BOX = `@container ${HEIGHT}`;
 const ROW = `flex items-end gap-6 ${HEIGHT}`;
 /** As wide without a picture as over one, so that no line breaks anew. */
-const WORDS = 'flex w-full max-w-2xl shrink-0 flex-col items-start gap-4';
+const WORDS = 'flex w-full max-w-168 shrink-0 flex-col items-start gap-4';
 /** After the words, where there is room left for it. */
 const POSTER = 'hidden aspect-2/3 w-36 shrink-0 @min-[52.5rem]:block';
 

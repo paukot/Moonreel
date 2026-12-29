@@ -40,7 +40,7 @@ export function RecentSearches({ queries }: { queries: string[] }) {
   };
 
   return (
-    <section aria-labelledby="recent" className="flex max-w-md flex-col gap-2">
+    <section aria-labelledby="recent" className="flex max-w-112 flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h2 id="recent" className="text-title">
           {t('recent')}

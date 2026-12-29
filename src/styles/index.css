@@ -64,6 +64,8 @@
   /* How much a focused poster grows: in controller mode only, and never with reduced motion. */
   :root {
     --focus-scale: 1;
+    /* Where a drawer slides in from. With reduced motion it only fades. */
+    --drawer-from: 100%;
   }
 
   [data-input='controller'] {
@@ -72,6 +74,7 @@
 
   [data-motion='reduced'] {
     --focus-scale: 1;
+    --drawer-from: 0%;
     --animate-shimmer: none;
   }
 

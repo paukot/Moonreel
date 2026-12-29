@@ -13,12 +13,15 @@ import { ResumePrompt } from '../../components/ResumePrompt';
 import { PosterCard, PosterCardSkeleton } from '../../components/PosterCard';
 import { Rail } from '../../components/Rail';
 import { ScreenHeading } from '../../components/ScreenHeading';
+import { Avatar } from '../../components/ui/Avatar';
 import { Badge } from '../../components/ui/Badge';
 import { Banner } from '../../components/ui/Banner';
 import { Button } from '../../components/ui/Button';
 import { Checkbox } from '../../components/ui/Checkbox';
+import { ChipGroup, RemovableChip } from '../../components/ui/Chip';
 import { ContextMenu } from '../../components/ui/ContextMenu';
 import { Dialog, DialogClose } from '../../components/ui/Dialog';
+import { Drawer } from '../../components/ui/Drawer';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { IconButton } from '../../components/ui/IconButton';
 import { Input } from '../../components/ui/Input';
@@ -31,6 +34,7 @@ import { Slider } from '../../components/ui/Slider';
 import { SearchField } from '../../components/ui/SearchField';
 import { Segmented } from '../../components/ui/Segmented';
 import { Select } from '../../components/ui/Select';
+import { StatBar } from '../../components/ui/StatBar';
 import { Switch } from '../../components/ui/Switch';
 import { SettingGroup } from '../../components/SettingGroup';
 import { SettingRow } from '../../components/SettingRow';
@@ -120,6 +124,7 @@ function WrongShow() {
 const GALLERY = 'Gallery';
 const VARIANTS = ['primary', 'secondary', 'ghost', 'danger'] as const;
 const LEVELS = ['info', 'success', 'warning', 'danger'] as const;
+const CHIPS = ['one', 'two', 'three', 'four', 'five'];
 const RAIL = Array.from({ length: 12 }, (_, at) => at);
 
 function Section({ name, children }: { name: string; children: ReactNode }) {
@@ -173,7 +178,14 @@ export function Gallery() {
   const [status, setStatus] = useState<LibraryStatus | undefined>('watching');
   const [tab, setTab] = useState('one');
   const [typed, setTyped] = useState('');
+  const [chips, setChips] = useState(['one', 'three']);
+  const [chip, setChip] = useState<string[]>([]);
   const data = DATA[set];
+  const chipOptions = CHIPS.map((value, at) => ({
+    value,
+    label: [data.short, data.badge, data.label][at % 3]!,
+    disabled: value === 'five',
+  }));
 
   useRootAttribute('theme', theme);
   useRootAttribute('input', size === 'controller' ? 'controller' : undefined);
@@ -267,7 +279,7 @@ export function Gallery() {
       </Section>
 
       <Section name="Setting group">
-        <div className="w-full max-w-3xl">
+        <div className="w-full max-w-192">
           <SettingGroup title={data.short} note={data.sentence}>
             <SettingRow label={data.title} help={data.sentence}>
               {(tied) => <Switch {...tied} checked={flag} onChange={setFlag} />}
@@ -304,6 +316,52 @@ export function Gallery() {
             <p key={line}>{data.sentence}</p>
           ))}
         </Dialog>
+      </Section>
+
+      <Section name="Drawer">
+        <Drawer
+          title={data.label}
+          trigger={<Button>{data.short}</Button>}
+          actions={<Button onClick={() => setChips([])}>{data.short}</Button>}
+        >
+          <ChipGroup label={data.short} options={chipOptions} value={chips} onChange={setChips} multiple />
+          <Checkbox label={data.label} checked={ticked} onChange={setTicked} />
+          <Input label={data.short} defaultValue={data.title} />
+          <ChipGroup label={data.title} options={chipOptions} value={chip} onChange={setChip} />
+        </Drawer>
+      </Section>
+
+      <Section name="Chip">
+        <ChipGroup label={data.short} options={chipOptions} value={chip} onChange={setChip} />
+        <ChipGroup label={data.label} options={chipOptions} value={chips} onChange={setChips} multiple />
+        {chips.map((value) => (
+          <RemovableChip
+            key={value}
+            removeLabel={`Remove ${value}`}
+            onRemove={() => setChips(chips.filter((other) => other !== value))}
+          >
+            {value === 'one' ? data.title : data.badge}
+          </RemovableChip>
+        ))}
+      </Section>
+
+      <Section name="Avatar">
+        {(['sm', 'md', 'lg'] as const).map((avatarSize) => (
+          <div key={avatarSize} className="flex items-center gap-3">
+            <Avatar size={avatarSize} name={data.title} image={art} />
+            <Avatar size={avatarSize} name={data.badge} />
+            <Avatar size={avatarSize} />
+          </div>
+        ))}
+      </Section>
+
+      <Section name="Stat bar">
+        <div className="flex w-full max-w-112 flex-col gap-3">
+          <StatBar label={data.badge} value={1204} max={1204} text={data.facts} />
+          <StatBar label={data.title} value={460} max={1204} text="460" mark={data.short} />
+          <StatBar label={data.short} value={3} max={1204} text="3" />
+          <StatBar label={data.short} value={0} max={0} text="0" />
+        </div>
       </Section>
 
       <Section name="Menu">
@@ -482,7 +540,7 @@ export function Gallery() {
       </Section>
 
       <Section name="Episode row">
-        <div className="w-full max-w-3xl">
+        <div className="w-full max-w-192">
           <EpisodeRow number={data.number} title={data.episodeTitle} />
           <EpisodeRow number={data.number} title={data.episodeTitle} watched />
           <EpisodeRow number={data.number} title={data.episodeTitle} facts={data.episodeFacts} progress={0.5} />
@@ -582,7 +640,7 @@ export function Gallery() {
       </Section>
 
       <Section name="Search field">
-        <div className="w-full max-w-md">
+        <div className="w-full max-w-112">
           <SearchField
             id="gallery-search"
             label={data.short}

@@ -163,7 +163,7 @@ export function LocalLibraryScreen() {
                 className="flex items-center gap-2 rounded-full border border-border bg-surface-2 px-3 py-1.5 text-caption text-text-secondary"
               >
                 <HardDrive className="size-3.5 text-accent" aria-hidden="true" />
-                <span className="max-w-xs truncate" title={root.path}>
+                <span className="max-w-80 truncate" title={root.path}>
                   {root.label}
                 </span>
                 <button

@@ -18,12 +18,16 @@ export function readTokens(markdown) {
   return parse(match[1]);
 }
 
-/** A px size as rem, so that the text-scale setting scales it. */
-function rem(value) {
+function px(value) {
   const match = /^(\d+(?:\.\d+)?)px$/.exec(value);
   if (!match) throw new Error(`not a px size: ${value}`);
-  return `${Number(match[1]) / 16}rem`;
+  return Number(match[1]);
 }
+
+/** A px size as rem, so that the text-scale setting scales it. */
+const rem = (value) => `${px(value) / 16}rem`;
+/** The same for every px size in a longer value. A plain number stays one. */
+const remAll = (value) => (typeof value === 'number' ? value : value.replace(/\d+(?:\.\d+)?px/g, (size) => rem(size)));
 
 function group(tokens, path) {
   const value = path.split('.').reduce((node, key) => node?.[key], tokens);
@@ -36,13 +40,56 @@ const block = (selector, ...lines) => `${selector} {\n${lines.join('\n')}\n}\n`;
 
 const colors = (map) => Object.entries(map).map(([name, value]) => [`color-${name}`, value]);
 const shadows = (map) => Object.entries(map).map(([name, value]) => [`shadow-${name}`, value]);
-const durations = (map) => Object.entries(map).filter(([name]) => name.startsWith('duration-'));
+/** All but the easings, which have a theme key of their own. */
+const motion = (map) => Object.entries(map).filter(([name]) => /^(duration|delay|scale)-/.test(name));
 
-function textSize(name, style) {
-  return [
-    [`text-${name}`, rem(style.fontSize)],
-    [`text-${name}--line-height`, rem(style.lineHeight)],
-  ];
+/**
+ * A size that grows with the content's width, from `least` at the first breakpoint to `most` at
+ * the last one. `cqw` needs no container of its own: without one it is a part of the window.
+ */
+function fluidSize(least, most, breakpoints) {
+  const widths = Object.values(breakpoints).map(px);
+  const [from, to] = [Math.min(...widths), Math.max(...widths)];
+  const slope = (px(most) - px(least)) / (to - from);
+  const start = (px(least) - slope * from) / 16;
+  const round = (value) => Number(value.toFixed(4));
+  return `clamp(${rem(least)}, ${round(start)}rem + ${round(slope * 100)}cqw, ${rem(most)})`;
+}
+
+/** The sizes of a set of text styles; `fluid` has the least size of those that grow. */
+function textSizes(styles, fluid, breakpoints) {
+  const unknown = Object.keys(fluid).filter((name) => !(name in styles));
+  if (unknown.length > 0) throw new Error(`fluid sizes without a typography style: ${unknown.join(', ')}`);
+  return (name) => {
+    const { fontSize, lineHeight } = styles[name];
+    return [
+      [`text-${name}`, fluid[name] ? fluidSize(fluid[name], fontSize, breakpoints) : rem(fontSize)],
+      [`text-${name}--line-height`, remAll(lineHeight)],
+    ];
+  };
+}
+
+/**
+ * What the layout classes set, for the element inside the container whose width they go by. The
+ * first class has no lower limit. A container query cannot read a variable, so the widths are
+ * written out.
+ */
+function layoutClasses(classes, breakpoints) {
+  const names = Object.keys(breakpoints);
+  if (Object.keys(classes).join() !== names.join()) {
+    throw new Error('layout.classes needs one entry for every breakpoint, in the same order');
+  }
+  const set = (name) => Object.entries(classes[name]).map(([key, value]) => `--${key}: ${remAll(value)};`);
+  const [first, ...wider] = names;
+  return block(
+    '@utility layout-classes',
+    ...set(first).map((line) => `  ${line}`),
+    ...wider.flatMap((name) => [
+      `  @container (width >= ${rem(breakpoints[name])}) {`,
+      ...set(name).map((line) => `    ${line}`),
+      '  }',
+    ]),
+  );
 }
 
 export function themeCss(tokens) {
@@ -59,8 +106,13 @@ export function themeCss(tokens) {
     throw new Error('controller.typography needs a size for every typography style and no other');
   }
 
+  const breakpoints = group(tokens, 'breakpoints');
+  const { classes, ...layout } = group(tokens, 'layout');
+  const sizes = textSizes(styles, group(tokens, 'fluid'), breakpoints);
+  const controllerSizes = textSizes(controller, group(tokens, 'controller.fluid'), breakpoints);
+
   const text = Object.entries(styles).flatMap(([name, style]) => [
-    ...textSize(name, style),
+    ...sizes(name),
     [`text-${name}--font-weight`, style.fontWeight],
     ...(style.letterSpacing ? [[`text-${name}--letter-spacing`, style.letterSpacing]] : []),
   ]);
@@ -80,7 +132,7 @@ export function themeCss(tokens) {
     block(
       '@theme',
       "  /* Tailwind's own palette, sizes and curves are dropped: these are the only ones. */",
-      declarations(['color', 'radius', 'text', 'shadow', 'ease'].map((name) => [`${name}-*`, 'initial'])),
+      declarations(['color', 'radius', 'text', 'shadow', 'ease', 'container'].map((name) => [`${name}-*`, 'initial'])),
       '',
       declarations(colors(dark)),
       '',
@@ -89,18 +141,27 @@ export function themeCss(tokens) {
       declarations(text),
       '',
       declarations([...radii, ...easings, ...shadows(darkShadows)]),
+      '',
+      '  /* The layout classes, as container queries: `@md:` is for content at least so wide. */',
+      declarations(Object.entries(breakpoints).map(([name, value]) => [`container-${name}`, rem(value)])),
     ),
-    block(':root', '  color-scheme: dark;', declarations(durations(group(tokens, 'motion')))),
+    block(
+      ':root',
+      '  color-scheme: dark;',
+      declarations(motion(group(tokens, 'motion'))),
+      '',
+      declarations(Object.entries(layout).map(([name, value]) => [name, remAll(value)])),
+      '',
+      declarations(Object.entries(group(tokens, 'z')).map(([name, value]) => [`z-${name}`, value])),
+    ),
     block(
       "[data-theme='light']",
       '  color-scheme: light;',
       declarations([...colors(lightColors), ...shadows(lightShadows)]),
     ),
-    block(
-      "[data-input='controller']",
-      declarations(Object.entries(controller).flatMap(([name, style]) => textSize(name, style))),
-    ),
-    block("[data-motion='reduced']", declarations(durations(group(tokens, 'motion.reduced')))),
+    block("[data-input='controller']", declarations(Object.keys(controller).flatMap(controllerSizes))),
+    block("[data-motion='reduced']", declarations(motion(group(tokens, 'motion.reduced')))),
+    layoutClasses(classes, breakpoints),
     ...features,
   ].join('\n');
 }

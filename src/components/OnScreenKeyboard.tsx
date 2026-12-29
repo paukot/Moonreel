@@ -52,7 +52,7 @@ function KeyboardPanel({ target, onClose }: { target: HTMLInputElement | HTMLTex
       data-nav-trap=""
       className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-surface-2 px-6 py-4"
     >
-      <div className="mx-auto flex max-w-3xl flex-col gap-3">
+      <div className="mx-auto flex max-w-192 flex-col gap-3">
         <div className="flex items-center justify-between gap-3 rounded-md border border-control-border bg-surface-1 px-3 py-2 text-body text-text">
           <span className="truncate">{draft || t('osk.empty')}</span>
           <Button variant="ghost" size="md" onClick={onClose}>

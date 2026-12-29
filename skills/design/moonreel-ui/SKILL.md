@@ -30,26 +30,34 @@ data wiring to `frontend-screen`, strings to `i18n-strings`.
 
 Moonreel is a free desktop anime client used in the evening, often from a sofa with a
 controller. The interface is a dim room: blue-black surfaces, one pale gold accent,
-pill-shaped controls, soft corners, cover art as the only strong colour. It must never resemble a licensed
-streaming service ([Overview](../../../DESIGN.md#overview)).
+pill-shaped controls, soft corners, cover art as the only strong colour. Its layout is that
+of a cinema app: a billboard, rows, previews, a title page. It borrows how those work and
+never how a licensed streaming service looks ([Overview](../../../DESIGN.md#overview)).
+
+What `DESIGN.md` marks *Planned.* is decided and not built. Build it as it is written there
+when the task is to build it, and remove the mark in the same change; until then the current
+screens stand ([docs/02](../../../docs/02-screens-and-flows.md)).
 
 ## Style foundations
 
 | Topic | Rule | Source |
 |---|---|---|
 | Tokens only | Colours, type styles, radii, shadows, easings and durations come from the Tailwind theme generated from `DESIGN.md` (`src/styles/theme.generated.css`, never edited by hand). Spacing is Tailwind's default 4 px step, which equals the `spacing` tokens; no spacing variables are generated. Never write a raw hex value, pixel size or millisecond count in a component. | [18](../../../docs/18-design-workflow.md#the-generated-theme), [Do's and Don'ts](../../../DESIGN.md#dos-and-donts) |
-| Primitives first | Primitives live in `src/components/ui/`. Use the components of the `DESIGN.md` table: Button; Icon button; Input, search field; Select, menu; Switch, checkbox, radio; Segmented switch; Slider; Tabs; Chip, badge; Poster card; Wide card; Featured show; Episode row; List row; Rail; Dialog; Toast; Banner; Tooltip; Progress bar, spinner, skeleton; Top bar item; Now-playing bar, mini player; Player controls; Hint bar; On-screen keyboard key; Empty state. Build a new one only when that table lists it or you have added it there | [Components](../../../DESIGN.md#components) |
-| Composed | Composed components (PosterCard, EpisodeRow) live in `src/components/`, not in `ui/`. `DESIGN.md` lists those two in its table of primitives: the documents disagree, so take the path from docs/03 and the variants and states from the table | [03](../../../docs/03-architecture.md#repository-layout) |
+| Primitives first | Primitives live in `src/components/ui/`. Use the components of the `DESIGN.md` table: Button; Icon button; Input, search field; Select, menu; Switch, checkbox, radio; Segmented switch; Slider; Tabs; Chip; Badge; Avatar; Stat bar; Poster card; Wide card; Featured show; Episode row; List row; Rail; Dialog; Drawer; Toast; Banner; Tooltip; Progress bar, spinner, skeleton; Top bar item; Now-playing bar, mini player; Player controls; Hint bar; On-screen keyboard key; Empty state. Build a new one only when that table lists it or you have added it there | [Components](../../../DESIGN.md#components) |
+| Composed | Composed components (PosterCard, EpisodeRow, Rail and the planned cards) live in `src/components/`, not in `ui/`. The table of `DESIGN.md` lists both kinds with their variants and states | [03](../../../docs/03-architecture.md#repository-layout) |
 | Base UI | Dialogs, menus, popovers, selects, comboboxes, tooltips and similar parts are built on Base UI (`@base-ui/react`). Wrap each part once in `src/components/ui/` and import Base UI nowhere else. Import per component (`@base-ui/react/dialog`) | D16, [19](../../../docs/19-stack.md#frontend) |
 | Styling a part | Base UI ships no styles. Style every part with tokens through `className` and its `data-*` state attributes (`data-highlighted`, `data-starting-style`, `data-ending-style`), so enter and exit motion stays plain CSS transitions | [19](../../../docs/19-stack.md#frontend) |
 | Library APIs | Base UI parts and props, Tailwind syntax, any other package: look it up in the live documentation tool (Context7) with the version from the lock file. Not from memory, not from a skill's examples | [19](../../../docs/19-stack.md#how-to-read-the-tables) |
 | Variants | Declare variants with `class-variance-authority`. Join classes with the `cn()` helper built from `clsx` and `tailwind-merge` | [19](../../../docs/19-stack.md#frontend) |
+| Layout classes | A layout changes by the width of the content: container queries by name (`@md:`, `@max-sm:`) inside the content, and `layout-classes` for the page padding and the number of cards. Never a new viewport variant (`md:`), which does not follow the text size. The names are no widths: write `max-w-112`, not `max-w-md` | [Layout classes](../../../DESIGN.md#layout-classes), [18](../../../docs/18-design-workflow.md#the-generated-theme) |
+| Cards | Rows show whole cards and a part of the next; grids fill their width. Posters are 2:3. A 16:9 card is for an episode on disk, which has a real frame: never crop a banner or a poster to it | [Cards](../../../DESIGN.md#cards-in-rows-and-grids), G74, G77 |
+| Layers | Inside the app `z-(--z-bar)` and its kind, no numbers. What opens over the app (menu, dialog, drawer) gets none: it lies in the order it was opened | [Layers](../../../DESIGN.md#layers) |
 | Icons and font | Icons come from `lucide-react`, one icon per import, sized as [Shapes](../../../DESIGN.md#shapes) says. Manrope is bundled (`@fontsource-variable/manrope`); no font is ever fetched from the network | [19](../../../docs/19-stack.md#frontend) |
 | Left out on purpose | No animation library, no form library, no date library (`Intl` is enough). Do not add one | [19](../../../docs/19-stack.md#frontend) |
-| Motion | Use the duration and easing tokens (`duration-(--duration-base)`). Animate `opacity` and `transform` only | [Motion](../../../DESIGN.md#motion--micro-interaction), [18](../../../docs/18-design-workflow.md#the-generated-theme) |
+| Motion | Use the duration and easing tokens (`duration-(--duration-base)`). Animate `opacity` and `transform` only. Nothing moves, changes or plays by itself: the billboard waits to be asked, and a preview is opened by the user | [Motion](../../../DESIGN.md#motion--micro-interaction), [18](../../../docs/18-design-workflow.md#the-generated-theme) |
 | Both themes | Use semantic tokens (`bg-surface-2`, `text-text-muted`), which switch with the theme. Never read the theme in JavaScript | [18](../../../docs/18-design-workflow.md#the-generated-theme) |
 | Three inputs | Every interactive element works with a pointer, a keyboard and a controller: it is a real focusable element, which is all the spatial navigation of `src/nav/` needs, has a visible focus ring, and has the controller size | [Components](../../../DESIGN.md#components), [14](../../../docs/14-i18n-and-accessibility.md#spatial-navigation) |
-| Colour | One primary action (gold) per view. No blur, no pure black surfaces, no red accent. Only slight gradients between neighbouring surface tokens, artwork fading into `canvas`, the wash ending above the player controls, the cut edge of a row of cards and the skeleton shimmer. Text over artwork stands on the `wash` | [Do's and Don'ts](../../../DESIGN.md#dos-and-donts) |
+| Colour | One primary action (gold) per view; an open dialog is the view. Buttons on a preview are `on-video`, on the wash. Text and icons over artwork are `on-video` in both themes: the light theme's text does not pass on the wash. No blur, no pure black surfaces, no red accent. Only slight gradients between neighbouring surface tokens, artwork fading into `canvas`, the wash ending above the player controls, the cut edge of a row of cards and the skeleton shimmer. Text over artwork stands on the `wash` | [Do's and Don'ts](../../../DESIGN.md#dos-and-donts) |
 | Class order | The formatter fixes it (Prettier with the Tailwind class-order plugin). Never sort classes by hand | G45 |
 
 ## Accessibility
@@ -82,7 +90,7 @@ Keys, plurals and files belong to `i18n-strings`.
 | Do | Add every primitive and composed component to the development gallery (`/dev/gallery`), in both themes and in controller size | [15](../../../docs/15-testing.md#frontend) |
 | Do | Write a test beside each primitive (`*.test.tsx`): every state `DESIGN.md` lists for it, with axe checks through the project's test helper | [15](../../../docs/15-testing.md#frontend), [`AGENTS.md`](../../../AGENTS.md) |
 | Don't | Invent a colour, radius, shadow, font size or animation | [Do's and Don'ts](../../../DESIGN.md#dos-and-donts) |
-| Don't | Hide a feature behind hover only | [Do's and Don'ts](../../../DESIGN.md#dos-and-donts) |
+| Don't | Hide a feature behind hover only: what a preview offers is in the card's menu too | [Do's and Don'ts](../../../DESIGN.md#dos-and-donts) |
 | Don't | Size anything to the length of the English text | [14](../../../docs/14-i18n-and-accessibility.md#layout-for-other-languages) |
 | Don't | Paint an opaque background or use `backdrop-filter` on the player route | [05](../../../docs/05-player.md#player-ui) |
 | Don't | Promise availability in any string | [Voice](../../../DESIGN.md#voice--content-strategy) |
@@ -129,6 +137,7 @@ Keys, plurals and files belong to `i18n-strings`.
 ## Quality gates
 
 - [ ] Seen in the gallery: dark, light, controller size, 150 % text scale, pseudo-locale
+- [ ] A screen seen at the least window, at 1280×800 and at 2560×1440
 - [ ] Operated with keyboard only, and with a controller once controller mode exists
 - [ ] No literal strings; no raw hex, px or ms (search changed styles for `#`, `px`, `ms`)
 
@@ -141,4 +150,4 @@ after the last edit, for the areas the change touched.
 |---|---|
 | `src/`, scripts, frontend configuration | `npm run lint`, `npm run typecheck`, `npm test`, `npm run format:check` |
 | `src/locales/` | `npm run i18n:check` |
-| `DESIGN.md` | `npm run design:check` |
+| `DESIGN.md` | `npm run design:lint`, `npm run design:check`, `npm run design:contrast` |

@@ -2,9 +2,9 @@
 version: alpha
 name: Moonlit
 description: >
-  Moonreel's design system. A quiet night-sky interface: blue-black surfaces, one pale
-  moon-gold accent, soft corners, cover art as the only strong colour. Built for a mouse,
-  a keyboard and a controller on a sofa.
+  Moonreel's design system. A quiet night-sky interface in a cinema layout: blue-black
+  surfaces, one pale moon-gold accent, soft corners, cover art as the only strong colour.
+  Built for a mouse, a keyboard and a controller on a sofa.
 colors:
   canvas: "#0C1018"
   surface-1: "#121722"
@@ -113,6 +113,20 @@ typography:
     fontWeight: 600
     lineHeight: 20px
     fontFeature: tnum
+  display-lg:
+    fontFamily: Manrope
+    fontSize: 56px
+    fontWeight: 700
+    lineHeight: 1.12
+    letterSpacing: -0.02em
+  rank:
+    fontFamily: Manrope
+    fontSize: 120px
+    fontWeight: 700
+    lineHeight: 0.8
+    letterSpacing: -0.05em
+fluid:
+  display-lg: 28px
 rounded:
   none: 0px
   sm: 6px
@@ -132,10 +146,43 @@ spacing:
   "10": 40px
   "12": 48px
   "16": 64px
+breakpoints:
+  xs: 640px
+  sm: 896px
+  md: 1200px
+  lg: 1600px
+  xl: 2200px
+layout:
+  bar-height: 56px
+  billboard-height: clamp(280px, 56cqh, 720px)
+  poster-min: 132px
+  poster-max: 232px
+  landscape-min: 240px
+  landscape-max: 400px
+  peek: 0.35
+  card-gap: 16px
+  rail-gap: 32px
+  rail-title-gap: 12px
+  classes:
+    xs: { page-padding: 16px, cards: 3, cards-wide: 2 }
+    sm: { page-padding: 24px, cards: 5, cards-wide: 3 }
+    md: { page-padding: 32px, cards: 6, cards-wide: 4 }
+    lg: { page-padding: 48px, cards: 8, cards-wide: 5 }
+    xl: { page-padding: 64px, cards: 10, cards-wide: 6 }
+z:
+  rail: 10
+  preview: 20
+  bar: 30
+  banner: 40
+  video: 50
+  toast: 60
 motion:
   duration-fast: 120ms
   duration-base: 180ms
   duration-slow: 260ms
+  duration-preview: 220ms
+  delay-preview: 400ms
+  scale-preview: 1.35
   duration-shimmer: 1600ms
   easing-standard: cubic-bezier(0.2, 0, 0, 1)
   easing-exit: cubic-bezier(0.4, 0, 1, 1)
@@ -143,6 +190,7 @@ motion:
     duration-fast: 0ms
     duration-base: 0ms
     duration-slow: 100ms
+    duration-preview: 100ms
 shadows:
   raised: 0 8px 24px rgb(0 0 0 / 0.45)
   dialog: 0 16px 48px rgb(0 0 0 / 0.55)
@@ -160,6 +208,10 @@ controller:
     label: { fontSize: 16px, lineHeight: 24px }
     numeric: { fontSize: 16px, lineHeight: 24px }
     caption: { fontSize: 14px, lineHeight: 20px }
+    display-lg: { fontSize: 64px, lineHeight: 1.12 }
+    rank: { fontSize: 144px, lineHeight: 0.8 }
+  fluid:
+    display-lg: 36px
 components:
   button-primary:
     backgroundColor: "{colors.accent}"
@@ -228,24 +280,67 @@ components:
     textColor: "{colors.accent}"
     rounded: "{rounded.full}"
   chip:
-    backgroundColor: "{colors.surface-3}"
+    backgroundColor: "{colors.surface-1}"
     textColor: "{colors.text-secondary}"
-    typography: "{typography.caption}"
+    typography: "{typography.label}"
     rounded: "{rounded.full}"
-    padding: 0 10px
-    height: 24px
+    padding: 0 24px
+    height: 36px
   chip-selected:
     backgroundColor: "{colors.accent-subtle}"
     textColor: "{colors.accent}"
+  chip-removable:
+    backgroundColor: "{colors.surface-3}"
+    textColor: "{colors.text}"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    padding: 0 12px
+    height: 36px
+  badge:
+    backgroundColor: "{colors.surface-4}"
+    textColor: "{colors.text}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.full}"
+    padding: 4px 8px
+  avatar:
+    backgroundColor: "{colors.surface-3}"
+    textColor: "{colors.text-secondary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    size: 36px
+  stat-bar:
+    backgroundColor: "{colors.surface-3}"
+    textColor: "{colors.text}"
+    typography: "{typography.body}"
+    rounded: "{rounded.full}"
+    height: 8px
   poster-card:
     backgroundColor: transparent
     textColor: "{colors.text}"
     typography: "{typography.label}"
     rounded: "{rounded.lg}"
-    width: 148px
   poster-card-large:
     typography: "{typography.body-lg}"
-    width: 184px
+  landscape-card:
+    backgroundColor: transparent
+    textColor: "{colors.text}"
+    typography: "{typography.label}"
+    rounded: "{rounded.lg}"
+  rank-card:
+    backgroundColor: transparent
+    textColor: "{colors.text-secondary}"
+    typography: "{typography.rank}"
+    rounded: "{rounded.lg}"
+  preview-card:
+    backgroundColor: "{colors.surface-4}"
+    textColor: "{colors.text}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    padding: 16px
+  billboard:
+    backgroundColor: "{colors.wash}"
+    textColor: "{colors.on-video}"
+    typography: "{typography.display-lg}"
   episode-row:
     backgroundColor: transparent
     textColor: "{colors.text}"
@@ -262,6 +357,21 @@ components:
     rounded: "{rounded.xl}"
     padding: 24px
     width: 480px
+  drawer:
+    backgroundColor: "{colors.surface-4}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.xl}"
+    padding: 24px
+    width: 384px
+  calendar-cell:
+    backgroundColor: "{colors.surface-2}"
+    textColor: "{colors.text}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    padding: 12px
+  calendar-cell-today:
+    backgroundColor: "{colors.accent-subtle}"
+    textColor: "{colors.text}"
   menu:
     backgroundColor: "{colors.surface-4}"
     textColor: "{colors.text}"
@@ -286,9 +396,9 @@ components:
   top-bar:
     backgroundColor: "{colors.surface-1}"
     textColor: "{colors.text-secondary}"
-    rounded: "{rounded.full}"
-    padding: 6px
-    height: 48px
+    rounded: "{rounded.none}"
+    padding: 4px 16px
+    height: 56px
   top-bar-item:
     backgroundColor: transparent
     textColor: "{colors.text-secondary}"
@@ -317,6 +427,10 @@ it turns into code is in [docs/18-design-workflow.md](docs/18-design-workflow.md
 Decision: this direction was chosen over two others
 ([docs/17-decisions.md](docs/17-decisions.md), D13).
 
+What begins with *Planned.* is decided here and is on no screen yet;
+[docs/02](docs/02-screens-and-flows.md) says what the screens have today. The change that
+builds it removes the mark.
+
 ## Overview
 
 Moonreel is used in the evening, often from a sofa, often full screen. The interface
@@ -336,9 +450,15 @@ Three ideas hold the system together:
 The dark theme is the default and the reference. The light theme mirrors it token for
 token under `colors.light` and is a full citizen: every component must work in both.
 
-**What Moonlit must never look like:** a licensed streaming service. No red on black, no
-logo-shaped letterforms from other brands, no hero carousel with an autoplaying trailer,
-no copied layouts.
+**A cinema layout with its own face.** How Moonreel is browsed is what people know from
+streaming services: a billboard, rows of cards, a preview of a card, a title page with tabs,
+and a bar that is clear over artwork. These are ways of working, and they are borrowed. How
+it looks is not: the night surfaces, the gold accent, Manrope and the cat on the moon are
+Moonreel's own.
+
+**Never copied from a licensed streaming service:** red on black, its letterforms, its
+sounds, its artwork, the names of its features, and its habit of playing trailers by itself.
+Beside any of them, Moonreel must be told apart at a glance.
 
 ## Colors
 
@@ -387,6 +507,8 @@ over a white picture, the brightest there can be, so those ratios hold over any 
 | `text-muted` on `canvas` / `surface-1` / `surface-2` / `surface-3` / `surface-4` / `selected` | 6.5 / 6.1 / 5.9 / 5.6 / 4.9 / 4.5 | AA |
 | `accent` on `canvas` / `surface-1` / `surface-2` / `surface-3` / `surface-4` / `selected` | 13.5 / 12.7 / 12.2 / 11.5 / 10.2 / 9.3 | AAA |
 | `accent` on `accent-subtle` over `canvas` / `surface-1` / `surface-2` / `surface-4` | 10.4 / 9.6 / 9.1 / 7.5 | AAA |
+| `text` on `accent-subtle` over `canvas` / `surface-1` / `surface-2` / `surface-4` | 12.2 / 11.2 / 10.7 / 8.8 | AAA |
+| `text-secondary` on `accent-subtle` over `canvas` / `surface-1` / `surface-2` / `surface-4` | 6.8 / 6.3 / 6.0 / 4.9 | AA |
 | `on-accent` on `accent` / `accent-hover` / `accent-pressed` | 11.9 / 13.5 / 9.9 | AAA |
 | `info` / `success` / `warning` / `danger` on `canvas` | 9.2 / 11.1 / 11.3 / 8.4 | AA or better |
 | `info` / `success` / `warning` / `danger` on `surface-2` | 8.3 / 10.1 / 10.3 / 7.6 | AA or better |
@@ -406,6 +528,8 @@ over a white picture, the brightest there can be, so those ratios hold over any 
 | `text-muted` on `canvas` / `surface-1` / `surface-2` / `surface-3` / `surface-4` | 5.1 / 4.8 / 5.5 / 4.6 / 5.5 | AA |
 | `accent` on `canvas` / `surface-1` / `surface-2` / `surface-3` / `surface-4` / `selected` | 5.6 / 5.3 / 6.0 / 5.1 / 6.0 / 4.9 | AA |
 | `accent` on `accent-subtle` over `canvas` / `surface-1` / `surface-2` / `surface-4` | 4.8 / 4.5 / 5.1 / 5.1 | AA |
+| `text` on `accent-subtle` over `canvas` / `surface-1` / `surface-2` / `surface-4` | 13.7 / 13.1 / 14.8 / 14.8 | AAA |
+| `text-secondary` on `accent-subtle` over `canvas` / `surface-1` / `surface-2` / `surface-4` | 5.9 / 5.6 / 6.4 / 6.4 | AA |
 | `on-accent` on `accent` / `accent-hover` / `accent-pressed` | 6.0 / 7.4 / 9.2 | AA |
 | `info` / `success` / `warning` / `danger` on `canvas` | 5.4 / 5.0 / 5.5 / 6.0 | AA |
 | `info` / `success` / `warning` / `danger` on `surface-2` | 5.8 / 5.4 / 5.9 / 6.5 | AA |
@@ -431,6 +555,13 @@ is not allowed.
   wash as well; the light theme's text colours do not. A fade into `canvas` may begin below
   the text, never under it. The picture is part of the page: it scrolls with it, and never
   moves by itself.
+- The one gold button of Home is the billboard's. *Planned.* The buttons on a preview card
+  are the `on-video` kind and lie on the wash over its picture, in both themes: on
+  `surface-4` they would not be seen in the light theme.
+- On `accent-subtle` stand `accent`, `text` and `text-secondary`, over the surfaces the table
+  names. `text-muted` does not pass there. Nothing with that tint stands on `surface-3`.
+- An amount is drawn in `text-secondary` on `surface-3`. Gold sets one of them apart, and a
+  word beside it says why.
 - On the wash, the focus ring and any progress fill are `on-video`, in both themes: the
   light theme's `focus` and `accent` stay under 3:1 there.
 - Cover-art colour (AniList's `color` field) may tint a poster's loading placeholder and
@@ -445,6 +576,7 @@ font file declares.
 
 | Style | Use |
 |---|---|
+| `display-lg` | *Planned.* The title on the billboard. It grows with the content, from 28 px (`fluid` in the front matter) at the first breakpoint to 56 px at the last; from 36 to 64 px in controller mode |
 | `display` | Show title on the show page and of the featured show on Home |
 | `title-lg` | Screen titles |
 | `title` | Rail titles, dialog titles |
@@ -454,6 +586,7 @@ font file declares.
 | `label` | Buttons, tabs, poster-card titles |
 | `caption` | Facts lines, chips, timestamps |
 | `numeric` | Times, counts and progress: tabular figures so digits do not jitter |
+| `rank` | *Planned.* The numeral beside a card in a top 10, in `text-secondary`: filled, never drawn as an outline |
 
 Rules:
 
@@ -470,36 +603,95 @@ Rules:
 
 ## Layout
 
-- **Grid unit:** 4 px. Use the `spacing` tokens only.
-- **Window:** minimum 960×600, designed at 1280×800.
+- **Grid unit:** 4 px. Use the `spacing` tokens, and the `layout` tokens for the page and its
+  cards.
+- **Window:** minimum 960×600, designed at 1280×800. *Planned.* Minimum 640×480.
+- **Density:** one density. Controller mode is the only other size of a control.
+- **Targets:** at least 36×36 px for pointer controls, never below 24×24; 48 px tall in
+  controller mode.
+
+### Layout classes
+
+*Planned.* There are five, by the width of the content, not of the window. No screen uses them
+yet: the padding is 24 px, and 32 px from 1600 px on.
+
+| Class | Content from | Page padding | Posters in a row | Landscape cards in a row |
+|---|---|---|---|---|
+| `xs` | the least window (640 px) | 16 px | 3 | 2 |
+| `sm` | 896 px | 24 px | 5 | 3 |
+| `md` | 1200 px | 32 px | 6 | 4 |
+| `lg` | 1600 px | 48 px | 8 | 5 |
+| `xl` | 2200 px | 64 px | 10 | 6 |
+
+- The widths are exported in rem and asked for by container queries on the content
+  (`@md:`). So a larger text size moves the page to a smaller class, as a narrower window
+  does. A viewport query (`md:`) does not follow the text size: do not use one for a layout.
+- `xs` has no lower limit: with large text the content can be narrower than its 640 px.
+- An element inside the content gets the padding and the counts of its class from the utility
+  `layout-classes`, as `--page-padding`, `--cards` and `--cards-wide`.
+- The names are for these queries only, never for a width: `max-w-md` would be 1200 px.
+
+### Cards in rows and grids
+
+*Planned.* Until it is built, a poster card has a fixed width for each width of the window,
+from 148 px to 232 px, and a grid spreads what is left of its width over its gaps.
+
+- Cards share the width there is, and stand 16 px apart (`card-gap`), beside and below.
+- A poster is 132 to 232 px wide, a landscape card 240 to 400 px. The count of the class
+  holds while the cards stay within that. Where they would be wider, one more card stands in
+  the row, and so on; where they would be narrower, one fewer.
+- **A row** shows whole cards and 0.35 of the next one (`peek`), so its width is shared by the
+  count and 0.35. The cut card says that there is more, without an arrow. A row that has no
+  more cards than fit cuts none, and its cards keep the width they have in a full row.
+- **A grid** shows whole cards only, from edge to edge. The cards of a last, shorter row stand
+  below those above and are no wider.
+- Controller mode keeps the counts: only the words below the cards grow.
+
+### Parts of a page
+
 - **Shell:** two solid rounded bars, 48 px tall, float at the top over the content: the
-  mark and the pages in one; search, downloads and Settings in the other. The content
-  scrolls under them. It has their height as its top padding and as its
-  `scroll-padding-top`, with room for a focus ring, so that no focused control lies under
-  them. Content padding 24 px (32 px at widths over 1600 px); now-playing bar 64 px; hint
-  bar 40 px.
-- **Poster cards:** 2:3 images. Width 148 px (184 px in controller mode), 16 px gaps.
-  Grids fill the row with as many whole cards as fit and distribute the remainder as
-  extra gap, never stretched cards. The first card stands at the left edge and the last at the
-  right one; the cards of a last, shorter row stand below those above.
-- **Wide cards:** 320×120 px with a poster 80 px wide at the side, for shows that are gone on
-  with.
+  mark and the pages in one; search and Settings in the other. The content scrolls under
+  them. It has their height as its top padding and as its `scroll-padding-top`, with room for
+  a focus ring, so that no focused control lies under them. The now-playing bar is 64 px and
+  the hint bar 40 px tall.
+- **The bar.** *Planned.* One bar in place of the two, 56 px tall (`bar-height`) and as wide as
+  the window: the mark and the pages, then search, notifications and a menu with the account
+  and Settings. It is clear over a billboard or a show's header, whose wash reaches up behind
+  it, and its words are then `on-video`. It is solid `surface-1` everywhere else, and there too
+  as soon as the page has scrolled. It is never blurred.
 - **Artwork at the top of a screen** reaches the edges of the window and lies behind the
   bars. The text keeps to a column of 672 px on the wash, which thins out to the right of it;
   the lower edge fades into `canvas` in the 32 px before the next section.
-- **Show page:** the poster, 148 px wide, with the words beside it on its lower edge, and the buttons
-  in a row below both. All of it keeps to the column of 672 px, with a wide picture or without.
-- **Rails:** title, with an arrow behind it where it leads to the whole list, 12 px, a single row of cards that scrolls horizontally with a 24 px
-  fade at the cut edge. 32 px between rails.
+- **Billboard.** *Planned.* 56 % of the height of the content, at least 280 px and at most 720 px
+  (`billboard-height`), with a picture or without, so that the rows below it never move.
+- **Rails:** a title, with an arrow behind it where it leads to the whole list, 12 px
+  (`rail-title-gap`), then a single row of cards that scrolls sideways, with a 24 px fade at the
+  cut edge. 32 px between rails (`rail-gap`).
+- **Wide cards:** 320×120 px with a poster 80 px wide at the side, for shows that are gone on
+  with, until landscape cards take their place.
 - **Lists:** rows 44 px tall (56 px in controller mode), 12 px inner padding.
 - **Settings:** the pages are listed at the left in groups, each under a `caption` in
   `text-muted`; beside the list stands a column of setting groups, at most 768 px wide, 32 px
   apart, so that a heading stands clearly nearer to its own card than to the one above.
 - **Dialogs:** 480 px wide (640 px for the two-column conflict dialog and the log viewer),
   centred, at most 80 % of the window height with an inner scroll.
-- **Density:** one density. Controller mode is the only size change.
-- **Targets:** at least 36×36 px for pointer controls, never below 24×24; 48 px tall in
-  controller mode.
+- **Drawers:** at the end edge, as tall as the window, 384 px wide and at most eleven twelfths
+  of the window. The title and the actions stay; what is between them scrolls.
+
+### Layers
+
+| Token | Holds |
+|---|---|
+| `rail` | What lies on a row of cards: its arrows |
+| `preview` | The preview of a card, over the row |
+| `bar` | The bar at the top, over all content |
+| `banner` | The banner below the bar |
+| `video` | The frame of the mini player, around the hole the video is seen through |
+| `toast` | Toasts, over dialogs too |
+
+They are used as `z-(--z-bar)`. Menus, popovers, tooltips, dialogs and drawers have no token:
+they are drawn after the app, in the order they were opened. A number on a dialog would put
+the menus it opens behind it. *Planned.* No screen uses the tokens yet.
 
 ## Elevation & Depth
 
@@ -510,8 +702,8 @@ Depth is shown by lighter surfaces, not by heavy shadows.
 | 0 | `canvas` | none | Window |
 | 1 | `surface-1`, `surface-2` | none | Chrome, cards |
 | 2 | `surface-3` | none | Hover, secondary buttons |
-| 3 | `surface-4` | `0 8px 24px rgba(0, 0, 0, 0.45)` | Menus, toasts, tooltips, the mini player |
-| 4 | `surface-4` over `scrim` | `0 16px 48px rgba(0, 0, 0, 0.55)` | Dialogs |
+| 3 | `surface-4` | `0 8px 24px rgba(0, 0, 0, 0.45)` | Menus, toasts, tooltips, preview cards, the mini player |
+| 4 | `surface-4` over `scrim` | `0 16px 48px rgba(0, 0, 0, 0.55)` | Dialogs, drawers |
 
 The top bar floats on `surface-1` and the banner below it on `surface-2`; both have the
 shadow of level 3.
@@ -530,7 +722,8 @@ wash looks soft and is not blur.
 - `rounded.full` (a pill) for every control of one line: buttons, icon buttons, fields,
   select triggers, chips and navigation items; also for switches, sliders' thumbs and
   avatar images.
-- `rounded.xl` (20 px) for dialogs and the mini player.
+- `rounded.xl` (20 px) for dialogs and the mini player, and for the two corners of a drawer
+  that do not lie on the edge of the window.
 - The track of a switch with a few choices is as high as any control, outline included,
   and its corner is half of that height (18 px, 24 px in controller mode, growing with the
   text). So it is a pill on one line and stays whole when the choices wrap.
@@ -555,6 +748,9 @@ wash looks soft and is not blur.
 | `duration-fast` (120 ms) | Hover, press, focus ring, toggles |
 | `duration-base` (180 ms) | Menus, tooltips, toasts, tab changes, card scale on focus |
 | `duration-slow` (260 ms) | Dialogs, drawers, the mini player shrinking, route cross-fades |
+| `delay-preview` (400 ms) | *Planned.* How long the pointer rests on a card before its preview opens. A key opens it at once |
+| `duration-preview` (220 ms) | *Planned.* The preview growing out of its card |
+| `scale-preview` (1.35) | *Planned.* How much wider the preview is than its card. It starts at the size of the card |
 | `duration-shimmer` (1600 ms) | One pass of the loading shimmer |
 | `easing-standard` | Things entering or moving |
 | `easing-exit` | Things leaving |
@@ -563,20 +759,24 @@ wash looks soft and is not blur.
 - Animate `opacity` and `transform` only.
 - Nothing loops except loading skeletons (a slow 1.6 s shimmer) and the buffering
   spinner.
-- With reduced motion: no slides, scales, shimmer or bump; cross-fades of at most 100 ms.
+- Pictures never move by themselves, and nothing plays by itself. The billboard changes only
+  when asked to. A preview is movement the user starts, by resting on a card or by a key, and
+  leaving the card ends it.
+- With reduced motion: no slides, scales, shimmer or bump; cross-fades of at most 100 ms. A
+  drawer and a preview then appear in their place and their full size.
 - Player controls fade in 120 ms and out in 260 ms.
 - A blocked navigation move (no element in that direction) gives a 4 px "bump" in that
   direction and back.
 
 ## Voice & Content Strategy
 
-- Plain words a non-technical person uses. "Player", "episode", "show", "download".
+- Plain words a non-technical person uses. "Player", "episode", "show", "folder".
   Never "backend", "resolve", "IPC", "manifest" in the UI.
-- Say what happened and what to do next. "Could not reach the source. Check your
+- Say what happened and what to do next. "Could not reach AniList. Check your
   connection." with a Retry button.
 - Sentence case. No exclamation marks. No jokes in errors.
-- Buttons are verbs: "Play", "Download 21", "Keep mine". Never "OK" where a verb fits.
-- Numbers are specific: "12 min left", "3 already downloaded".
+- Buttons are verbs: "Play", "Add folder", "Keep mine". Never "OK" where a verb fits.
+- Numbers are specific: "12 min left", "3 of 12 on disk".
 - Facts about one thing stand apart by spacing. No dot, bar or other character between
   them.
 - "Sub" and "Dub" are accepted terms and stay as they are.
@@ -589,6 +789,10 @@ Each primitive lives in `src/components/ui/`, each composed component (PosterCar
 EpisodeRow and the like) in `src/components/`. All of them support: both themes, pointer,
 keyboard and controller, the states listed, and a controller size.
 
+Focus is the ring of [Shapes](#shapes) everywhere. "Skeleton" stands for a shape of the same
+size as what is loading. In a row marked *Planned.* the component does not exist, or does not
+look like this yet.
+
 | Component | Variants | States | Notes |
 |---|---|---|---|
 | Button | primary, secondary, ghost, danger; md (36 px), large (48 px) | rest, hover, pressed, focus, disabled, loading | Loading keeps the width and swaps the label for a spinner. An icon may lead the label. |
@@ -599,21 +803,34 @@ keyboard and controller, the states listed, and a controller size.
 | Slider | plain, seek bar | rest, hover, dragging, focus | 4 px track in `track`, so that its length is seen at any value. Seek bar: the track grows to 6 px on hover; played `accent`, buffered `text-muted`, segments `info` and 2 px taller than the track above and below, so that more than their hue tells them from what was played |
 | Tabs | underline (in-page, and the lists of Browse, which have a filter of their own below), segmented (the views of one page, the status lists of the Watchlist, a day filter) | rest, hover, current, focus | Current underline is `accent`, 2 px. Segmented tabs look like the segmented switch |
 | Segmented switch | | rest, hover, current, focus | A few short choices side by side in one pill, outlined in `control-border`, the current one on `accent-subtle` inside a 1 px `accent` ring, so that not only colour tells it. Radios, for a choice that sets something, such as Sub and Dub; where the choices change what is shown below, they are tabs |
-| Chip, badge | neutral, selected, status | | Status badges: icon plus word |
-| Poster card | default, large; with progress bar; with corner badge | rest, hover, focus, loading, missing art | The poster stands alone, without a box around it and its words. Its title has at most two lines, its facts one; a fact that does not fit beside the one before it takes a line of its own rather than be cut, as "New episode" does after a long count. Hover underlines the title. AniList's colour is behind the poster while it loads; missing art shows the title on `surface-3`. A progress bar lies on the poster, 8 px from its edges |
-| Wide card | with progress bar | rest, hover, focus, loading, missing art | The poster at the side; title and facts beside it, two lines each at most. Hover raises to `surface-3`; missing art leaves `surface-3` in its place |
+| Chip | choice (one of a group, or several), removable | rest, hover, focus, selected, disabled | Choices that narrow what is shown, any of which can be off. A pill as tall as any control, outlined in `control-border` on `surface-1`. A selected one is `accent` on `accent-subtle` with an `accent` outline and leads with a tick, for which every chip has the room, so that none moves. A group has a label and is one stop for the Tab key, with the arrow keys inside it. A removable chip stands for a filter that is set: `surface-3`, a cross behind the word, and a press anywhere on it takes it away |
+| Badge | status, accent | | Icon plus word, in `caption`. It only tells; what can be pressed is a chip |
+| Avatar | 24, 36 (48 in controller mode) and 80 px | picture, first letter, figure | The picture of an account, round. Until there is one, or when it cannot be loaded, the first letter of the name on `surface-3`; without a name, a figure. It is never the only thing that names the account |
+| Stat bar | plain, marked | | One amount among others of its kind. Label and value above a bar of 8 px, `text-secondary` on `surface-3`, as long as its part of the largest. The value is always written out. The marked one is `accent` and has a word beside its label that says why, such as "Your score". No animation |
+| Poster card | default, large; with progress bar; with corner badge; *Planned.* with a list-status mark and a score | rest, hover, focus, loading, missing art | *Planned.* It is as wide as [its row or grid](#cards-in-rows-and-grids) makes it, and the large size goes. The status mark is an icon, with the word in its tooltip and in the card's description. The poster stands alone, without a box around it and its words. Its title has at most two lines, its facts one; a fact that does not fit beside the one before it takes a line of its own rather than be cut, as "New episode" does after a long count. Hover underlines the title. AniList's colour is behind the poster while it loads; missing art shows the title on `surface-3`. A progress bar lies on the poster, 8 px from its edges |
+| Wide card | with progress bar | rest, hover, focus, loading, missing art | The poster at the side; title and facts beside it, two lines each at most. Hover raises to `surface-3`; missing art leaves `surface-3` in its place. The landscape card takes its place |
+| Landscape card | with progress bar | rest, hover, focus, loading (skeleton), missing frame | *Planned.* 16:9, for an episode on disk and nothing else, since only that has a real frame. The frame alone has `rounded.lg`; below it the show, the episode and the time left, a line each, and more of a title in the tooltip. The progress bar lies on the frame as on a poster. A missing frame leaves `surface-3` with the number of the episode |
+| Rank card | 1 to 10 | as Poster card | *Planned.* A poster with its place as a large numeral (`rank`) before it, whose foot stands on the lower edge of the poster and which the poster may cover by a part of its width. The place is a part of the card's name for a screen reader |
+| Preview card | | opening, open, loading (the facts not known yet are skeletons) | *Planned.* What a poster card holds back: a picture with the buttons on its wash (Play or Resume, list status, favourite, More info; all `on-video`), then title, facts, the count on disk and two lines about the show, on `surface-4` with level 3 elevation. It grows out of its card and stays inside the window; the row under it does not move. One at a time. It opens on a rested pointer or a key, and closes when the pointer leaves, on Escape and when the page scrolls. Not in controller mode and not at `xs`, where the quick view opens instead. Its buttons are in the card's menu too |
+| Quick view | with a wide picture, with a poster | loading, open, error, offline | *Planned.* A dialog, 640 px wide: the picture on top with the title on its wash, facts, synopsis, the gold Play, the list button, the first episodes on disk and "Open page". While it is open it is the view, so its gold button is the only one |
+| Billboard | with a wide picture, with a poster | loading (skeleton), one show, several shows, focus | *Planned.* Up to six shows, one at a time, and it changes only when asked: by the buttons for the previous and the next, or by a mark for each show, the current one longer and not only brighter. Title in `display-lg`, at most two lines, facts, two or three lines about the show, the one gold button of the screen in its large size, More info and the list button. All of it is `on-video` on the wash. Until it is built, the featured show stands in its place |
 | Featured show | with a wide picture, with a poster | loading | Title, at most two lines, with the whole of it in a tooltip, at most two lines about the show, the one primary button of the screen in its large size, a menu button. As tall with a picture as without, and the words stand on its lower edge, so that the button keeps its place when the text and the picture arrive and only the title moves up. A poster stands after the words, and is left out where there is no room for it |
-| Episode row | | rest, hover, focus, watched (number in `text-muted`, in `text-secondary` on a ticked row; tick icon), in progress (thin bar under the row), in the download queue (clock), downloading (spinner), downloaded, possibly incomplete (badge), selected (a tick box leads the row) | Whole row is the hit target; its menu button stands beside it |
+| Episode row | | rest, hover, focus, watched (number in `text-muted`, in `text-secondary` on a ticked row; tick icon), in progress (thin bar under the row), selected (a tick box leads the row), loading; *Planned.* not on disk (`text-muted`, and it says so) | Whole row is the hit target; its menu button stands beside it. A frame of the episode leads the row where there is one, 16:9 with `rounded.sm`. *Planned.* The frame, title, two lines about the episode, its length and the tags of its file. At `xs` the lines about it are left out |
 | List row | one line, two lines | rest, hover, focus, selected | |
 | Setting group | with a title, with a sentence for all its rows | | Settings that belong together in one card (`surface-2`, `rounded.lg`), the rows apart by a hairline and without boxes of their own. The title is in `heading` style above it. What holds for every row, such as from when a change counts, is said once under the title and is read with each control |
-| Rail | | loading (skeleton cards), scrolled | No scrollbar; arrow buttons appear on pointer hover only, and the edge with more beyond it fades |
-| Dialog | | open | Title, body, actions right-aligned with the primary last; Escape closes unless destructive work is in flight. In the download dialog, whose title ends in the show's name, the title has at most two lines, so that a long name leaves the choices their room, and a tooltip holds the whole of it |
+| Rail | poster, landscape and rank cards | loading (skeleton cards), scrolled, empty (left out, or one sentence) | No scrollbar; arrow buttons appear on pointer hover only, and the edge with more beyond it fades. *Planned.* It shows whole cards and [a part of the next](#cards-in-rows-and-grids). An arrow moves it by as many cards as are whole, and it comes to rest at the edge of a card. Small marks at the end of the title tell how many such pages there are, seen but not pressed. It is one stop for the Tab key: Left and Right move inside it, Home and End to its ends, and it remembers its card |
+| Dialog | | open | Title, body, actions right-aligned with the primary last; Escape closes unless destructive work is in flight. A title that ends in the name of a show has at most two lines, so that a long name leaves the choices their room, and a tooltip holds the whole of it |
+| Drawer | with actions, without | open, scrolled | Controls that belong to the page beside it and act at once, such as filters: there is nothing to confirm. It slides in from the end edge over the scrim. Title, close button, controls 24 px apart, and at the foot such actions as "Clear all". The focus starts on the first control; Escape, the button and a click outside close it and return the focus |
+| Filter bar | | nothing set, some set, narrow | *Planned.* One line above a grid: the text field, the filters used most as selects, the sort, and "More filters", which opens a drawer. Below it stand the filters that are set, as removable chips with "Clear all" at the end. At `xs` and `sm` only the text field, the sort and "More filters" stay, and that button says how many are set |
+| Calendar cell | rest, today | rest, hover, focus, past, loading | *Planned.* One day of the schedule: its name and date in `label`, then its episodes, each with time, title and number. `surface-2`, `rounded.lg`; today is `accent-subtle` and says "Today", and nothing in it is `text-muted`. Past episodes are `text-secondary`. "In your list" and "on disk" are icons with words in a tooltip. Seven columns from `lg`, one day with tabs above it below that |
+| Notification row | with a picture, with an icon | unread, read, hover, focus | *Planned.* As a list row of two lines: what happened, and when in `caption`. The unread ones have an `accent` dot and "Unread" for a screen reader, and their first line is in `label` |
+| List editor | with an account, without | open, saving, error, conflict | *Planned.* A dialog of the 640 px width: status, score, progress with "+1", dates, rewatches, notes, collections, in two columns from `sm` and in one below. What only an account has is left out without one, not disabled. Save is its gold button; Remove stands apart from it at the start of the row |
 | Toast | info, success, warning, danger | | Icon, text, optional single action |
 | Banner | info, warning, blocking | | One line, one primary action, at most one secondary text link, optional dismiss. It floats below the top bar, with `rounded.lg` and the shadow of level 3 |
 | Tooltip | | | 500 ms delay for pointer; shown immediately on keyboard focus |
 | Popover | | open | Controls that do not fit beside their trigger. `surface-4`, level 3 elevation, opens above; Escape closes and returns focus |
 | Progress bar, spinner, skeleton | | | On a picture the track of a progress bar is solid `surface-2`, so that the fill is seen whatever lies under it. Skeletons use `surface-3` on `surface-2` |
-| Top bar item | | rest, hover, current, focus | Icon and label side by side in a pill; the current page on `accent-subtle`. With little room the bar gives way in this order: the icons of the items, the words of the untested-engine mark, the width of the search field, and last the labels, whose items then show their icon with a tooltip |
+| Top bar item | | rest, hover, current, focus | Icon and label side by side in a pill; the current page on `accent-subtle`. With little room the bar gives way in this order: the icons of the items, the width of the search field, and last the labels, whose items then show their icon with a tooltip. *Planned.* The [one bar](#parts-of-a-page) goes by the layout class: at `xs` one "Browse" menu with all pages, at `sm` icons and the label of the current page, from `md` all labels. Over artwork an item is `on-video`, and the current one has an `on-video` line below it instead of the tint |
 | Now-playing bar, mini player | | | Level 3 elevation |
 | Player controls | | visible, hidden | White on a bottom `wash` that fades out above them; the only place text sits on video |
 | Hint bar | | | Button glyph plus verb, `caption` style, on `surface-1` |
@@ -628,14 +845,16 @@ keyboard and controller, the states listed, and a controller size.
 - Let cover art provide the colour.
 - Use lighter surfaces for depth.
 - Show skeletons in the shape of what is loading.
-- Test every screen at 1280×800, at 150 % text scale, in both themes and with a
-  controller.
+- Test every screen at the least window, at 1280×800 and at 2560×1440, at 150 % text
+  scale, in both themes and with a controller.
 - Take every colour, size, radius, space and duration from the tokens.
 
 **Don't**
 
 - Don't use red as a brand or accent colour, or pure black as a surface.
-- Don't put two gold buttons on one view.
+- Don't put two gold buttons on one view. A dialog that is open is the view.
+- Don't start anything by itself: no trailer, no billboard that turns, no row that scrolls.
+- Don't crop a banner or a poster to 16:9.
 - Don't draw glows or patterns on chrome. A slight gradient is allowed on a surface:
   two neighbouring surface tokens of the same hue, no accent colour, no more than one
   step apart, and never behind body text without the contrast pair still passing. Besides

@@ -48,6 +48,12 @@ const FAMILIES = [
   { utility: /^(from|via|to)$/, names: [], other: /^\d+%$/ },
   { utility: /^divide$/, names: ['x', 'y'], other: /^\d+$/ },
   { utility: /^(fill|stroke)$/, names: ['none'], other: /^\d+$/ },
+  // The names of the layout classes are for `@md:`. As a width, `max-w-md` would be a whole window.
+  {
+    utility: /^((max|min)-)?w$/,
+    names: ['px', 'auto', 'full', 'screen', 'min', 'max', 'fit', 'prose', 'dvw'],
+    other: /^[\d(]/,
+  },
 ];
 const HAS_COLOUR = /^(text|bg|border(-[trblxyse])?|ring|ring-offset|outline|from|via|to|divide|fill|stroke|shadow)$/;
 
@@ -60,12 +66,15 @@ function isOfTheTheme(utility, value) {
 }
 
 const UTILITY =
-  'rounded(?:-(?:[trblse]|[tb][lr]|[se][se]))?|shadow|duration|ease|text|bg|border(?:-[trblxyse])?|ring-offset|ring|outline|from|via|to|divide|fill|stroke';
+  'rounded(?:-(?:[trblse]|[tb][lr]|[se][se]))?|(?:(?:max|min)-)?w|shadow|duration|ease|text|bg|border(?:-[trblxyse])?|ring-offset|ring|outline|from|via|to|divide|fill|stroke';
 // With its variants before it, and an opacity after it.
 const CLASS = new RegExp(
   `(?<![\\w-])(?:[\\w\\[\\]&=*'>.()@/-]+:)*!?(${UTILITY})-([a-z0-9(][\\w.%()#,:-]*?)(?:/[\\w\\[\\].%()-]+)?(?![\\w\\]\\[()%-])`,
   'g',
 );
+/** A container query by name, such as `@md:` or `@max-md/card:`. */
+const QUERY = /(?<![\w-])(?:[\w-]+:)*@(?:max-)?([a-z0-9]+)(?:\/[\w-]+)?:/g;
+const LAYOUT_CLASSES = named('container');
 /** What is written between quotes on one line: where a class can be. */
 const TEXT = /'([^'\n]*)'|"([^"\n]*)"|`([^`\n]*)`/g;
 
@@ -76,6 +85,9 @@ function strangers(source) {
     const text = kinds.find((kind) => kind !== undefined);
     for (const [name, utility, value] of text.matchAll(CLASS)) {
       if (!isOfTheTheme(utility, value)) found.push(name);
+    }
+    for (const [name, layoutClass] of text.matchAll(QUERY)) {
+      if (!LAYOUT_CLASSES.includes(layoutClass)) found.push(name);
     }
   }
   return found;
@@ -98,8 +110,20 @@ it.each([
   ['border-b-2', true],
   ['from-video/95', true],
   ['light:border-border/70', true],
+  ['max-w-md', false],
+  ['max-w-11/12', true],
+  ['w-(--card-width)', true],
 ])('tells whether the theme has %s: %s', (name, is) => {
   expect(strangers(`className="flex ${name} gap-2"`)).toEqual(is ? [] : [name]);
+});
+
+it.each([
+  ['@2xl:flex', ['@2xl:']],
+  ['@md:flex', []],
+  ['@max-sm/page:hidden', []],
+  ['@min-[42rem]:flex', []],
+])('tells whether the theme has the container query of %s', (name, strange) => {
+  expect(strangers(`className="${name}"`)).toEqual(strange);
 });
 
 it('has no class in src/ that is built on a name the theme does not have', () => {
