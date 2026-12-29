@@ -13,7 +13,7 @@ import { Banner } from '../components/ui/Banner';
 import { Button } from '../components/ui/Button';
 import { useFocusAfter } from '../components/useHeldFocus';
 import { LOOK_AGAIN_MS } from '../features/time';
-import { ABOUT_PAGE, isPutAway, stageOf, topicOf } from '../features/updates/state';
+import { isPutAway, stageOf, topicOf, UPDATES_PAGE } from '../features/updates/state';
 import { UpdateBanner } from '../features/updates/UpdateBanner';
 import { useBannerStore } from './bannerStore';
 import { offline, useConnectionStore } from './connection';
@@ -77,11 +77,11 @@ function useRedrawAt(time: number) {
   }, [time]);
 }
 
-/** A newer Moonreel, unless it was put away or skipped. The About page tells of it itself. */
+/** A newer Moonreel, unless it was put away or skipped. The Updates page tells of it itself. */
 function useAppUpdate(update: AppUpdate | null | undefined) {
   const putAway = useBannerStore((store) => store.update);
   const { pathname } = useLocation();
-  if (!update || pathname === ABOUT_PAGE || isPutAway(putAway, topicOf(update))) return undefined;
+  if (!update || pathname === UPDATES_PAGE || isPutAway(putAway, topicOf(update))) return undefined;
   const stage = stageOf(update);
   return stage === 'none' || (stage === 'offer' && update.offer?.skipped) ? undefined : update;
 }

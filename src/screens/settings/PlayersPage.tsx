@@ -3,6 +3,7 @@
 // external mpv, keybindings, VLC, Syncplay, and custom player (docs/09-settings.md).
 import { Check, CircleAlert, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import type { Backend } from '../../api/bindings/Backend';
 import { useBackends } from '../../app/queries';
 import { LoadError } from '../../components/LoadError';
 import { SettingGroup } from '../../components/SettingGroup';
@@ -15,13 +16,22 @@ import { playerName } from '../../features/player/names';
 import { ArgumentsRow } from './ArgumentsRow';
 import { PathRow } from './PathRow';
 import { SwitchRow, TextRow } from './rows';
-import { usePageSettings } from './useSetting';
+import { usePageSettings, useSetting } from './useSetting';
 
-/** What could play here, with status pills and a Re-scan action. */
+const MODE_LABELS = {
+  embedded: 'players.mode.embedded',
+  mpv: 'players.mode.mpv',
+  vlc: 'players.mode.vlc',
+  syncplay: 'players.mode.syncplay',
+  custom: 'players.mode.custom',
+} as const satisfies Record<Backend, string>;
+
+/** Detected backends with mode badges, status pills, one-click default selection, and Re-scan. */
 function Found() {
   const { t } = useTranslation('settings');
   const backends = useBackends();
   const custom = usePageSettings()['players.custom_name'];
+  const { value: defaultBackend, write: setDefaultBackend } = useSetting('playback.default_backend');
   const error = useHeldError(backends);
   const holding = useFocusAfter(() => document.getElementById('settings-page'));
 
@@ -29,6 +39,7 @@ function Found() {
     return (
       <SettingGroup
         title={t('players.found')}
+        note={t('players.found_note')}
         action={
           <Button
             variant="ghost"
@@ -40,25 +51,44 @@ function Found() {
           </Button>
         }
       >
-        {backends.data.map((one) => (
-          <li key={one.backend} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 wrap-anywhere">
-            <span className="min-w-32 text-body font-medium text-text">{playerName(one.backend, custom)}</span>
-            <span className="min-w-0 grow basis-48 text-caption text-text-secondary">
-              {one.path ?? t('players.missing')}
-            </span>
-            {one.version && (
-              <span className="text-numeric text-caption text-text-secondary">
-                {t('players.version', { version: one.version })}
-              </span>
-            )}
-            <Badge
-              icon={one.available ? <Check /> : <CircleAlert />}
-              className={one.available ? 'text-accent' : 'text-text-muted'}
-            >
-              {t(one.available ? 'players.ready' : 'players.missing')}
-            </Badge>
-          </li>
-        ))}
+        {backends.data.map((one) => {
+          const isDefault = one.backend === defaultBackend;
+          return (
+            <li key={one.backend} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3 wrap-anywhere">
+              <div className="flex min-w-40 flex-col gap-0.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-body font-medium text-text">{playerName(one.backend, custom)}</span>
+                  <span className="rounded-full bg-surface-3 px-2 py-0.5 text-caption text-text-secondary">
+                    {t(MODE_LABELS[one.backend])}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-caption text-text-muted">
+                  <span>{one.path ?? t('players.missing')}</span>
+                  {one.version && (
+                    <span className="text-numeric">{t('players.version', { version: one.version })}</span>
+                  )}
+                </div>
+              </div>
+              <div className="ms-auto flex items-center gap-2">
+                <Badge
+                  icon={one.available ? <Check /> : <CircleAlert />}
+                  className={one.available ? 'text-accent' : 'text-text-muted'}
+                >
+                  {t(one.available ? 'players.ready' : 'players.missing')}
+                </Badge>
+                {isDefault ? (
+                  <Badge tone="accent" icon={<Check />}>
+                    {t('players.default_badge')}
+                  </Badge>
+                ) : (
+                  <Button variant="ghost" disabled={!one.available} onClick={() => setDefaultBackend(one.backend)}>
+                    {t('players.set_default')}
+                  </Button>
+                )}
+              </div>
+            </li>
+          );
+        })}
       </SettingGroup>
     );
   }

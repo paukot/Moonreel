@@ -129,8 +129,8 @@
       "label": "Skip recaps automatically"
     },
     "skip_times": {
-      "label": "Look up skip times",
-      "help": "Asks AniSkip where intros and outros are. Off hides skip controls."
+      "label": "Look up online skip times (AniSkip)",
+      "help": "Embedded MKV chapters are detected automatically offline. When on, AniSkip is used as a fallback for files without chapter markers."
     },
     "subtitles_group": "Subtitles",
     "subtitles": {
@@ -190,9 +190,19 @@
     "title": "Players",
     "subtitle": "Detected backends, in-window libmpv options, external mpv, and custom commands.",
     "found": "Players on this computer",
+    "found_note": "Choose the default player below. In-window playback uses libmpv; external players open in their own window.",
     "rescan": "Re-scan players",
     "ready": "Ready",
     "missing": "Not found",
+    "default_badge": "Default",
+    "set_default": "Use as default",
+    "mode": {
+      "embedded": "In-window",
+      "mpv": "External window",
+      "vlc": "External window",
+      "syncplay": "Watch together",
+      "custom": "Custom"
+    },
     "version": "Version {{version}}",
     "embedded": {
       "title": "In-window player (libmpv)",
@@ -489,11 +499,20 @@
     "logs": "Logs and diagnostics",
     "remove": "Clear and reset"
   },
+  "updates": {
+    "title": "Updates",
+    "subtitle": "Automatic update checks, release channels, and notifications when a new version arrives.",
+    "installed_label": "Installed version",
+    "preferences_title": "Automatic updates",
+    "auto_help": "Checks in the background and notifies you when a new version of Moonreel is available.",
+    "badge_available": "New version available"
+  },
   "about": {
     "title": "About",
-    "subtitle": "App version, updates, third-party licences, and issue reporting.",
+    "subtitle": "App version, changelog, licence, and issue reporting.",
     "app": {
       "title": "Moonreel",
+      "tagline": "Local-first desktop anime library and video player wrapper.",
       "version": "Version {{version}}"
     },
     "kind": {
@@ -509,7 +528,6 @@
     "source_code": "Source code",
     "whats_new": "What's new",
     "updates": {
-      "title": "Updates",
       "current": "Moonreel is up to date.",
       "checked": "Last checked {{when}}",
       "never": "Not checked yet",
@@ -525,15 +543,6 @@
       "off": "This build does not check for new versions of Moonreel.",
       "unreadable": "Moonreel cannot look for new versions while its data cannot be read.",
       "releases": "Open releases"
-    },
-    "third_party": {
-      "title": "Third-party licences",
-      "show_one": "{{count}} component",
-      "show_other": "{{count}} components",
-      "package": "{{name}} {{version}}",
-      "text_of": "Licence of {{name}}",
-      "none": "The list is made when the app is built. This copy has none.",
-      "button": "{{licence}}, licence of {{name}}"
     },
     "disclaimer": "Disclaimer",
     "report": {

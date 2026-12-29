@@ -2,6 +2,7 @@
 // The frame of the settings: a sticky sidebar with icons and quick filter on the left,
 // and the active page with its header and cards on the right (docs/02, Settings).
 import {
+  ArrowDownToLine,
   FolderHeart,
   Info,
   MonitorPlay,
@@ -15,7 +16,7 @@ import {
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, NavLink, useParams } from 'react-router';
-import { useSettings } from '../../app/queries';
+import { useBootstrap, useSettings } from '../../app/queries';
 import { LoadError } from '../../components/LoadError';
 import { ScreenHeading } from '../../components/ScreenHeading';
 import { Input } from '../../components/ui/Input';
@@ -23,6 +24,7 @@ import { Skeleton } from '../../components/ui/Skeleton';
 import { cn } from '../../components/ui/cn';
 import { useFocusAfter } from '../../components/useHeldFocus';
 import { useHeldError } from '../../components/useHeldError';
+import { stageOf } from '../../features/updates/state';
 import { AboutPage } from './AboutPage';
 import { AdvancedPage } from './AdvancedPage';
 import { GeneralPage } from './GeneralPage';
@@ -32,6 +34,7 @@ import { PlayersPage } from './PlayersPage';
 import { PrivacyPage } from './PrivacyPage';
 import { ResetPage } from './ResetPage';
 import { TrackersPage } from './TrackersPage';
+import { UpdatesPage } from './UpdatesPage';
 
 /** Retired routes redirected cleanly to their new home. */
 const REDIRECTS: Readonly<Record<string, string>> = {
@@ -121,10 +124,19 @@ const GROUPS = [
         resets: 'advanced',
       },
       {
+        page: 'updates',
+        label: 'updates.title',
+        subtitle: 'updates.subtitle',
+        keywords: 'updates automatic check version release channel beta stable download install',
+        Icon: ArrowDownToLine,
+        Content: UpdatesPage,
+        resets: null,
+      },
+      {
         page: 'about',
         label: 'about.title',
         subtitle: 'about.subtitle',
-        keywords: 'version updates changelog licences third-party report issue',
+        keywords: 'version changelog licence source report issue disclaimer',
         Icon: Info,
         Content: AboutPage,
         resets: null,
@@ -139,6 +151,13 @@ export function SettingsScreen() {
   const { t } = useTranslation(['settings', 'nav']);
   const { page } = useParams();
   const settings = useSettings();
+  const bootstrap = useBootstrap();
+  const appUpdate = bootstrap.data?.app_update;
+  const hasNewUpdate =
+    Boolean(appUpdate) &&
+    appUpdate !== null &&
+    appUpdate !== undefined &&
+    ((stageOf(appUpdate) === 'offer' && !appUpdate.offer?.skipped) || stageOf(appUpdate) === 'installed');
   const [resets, setResets] = useState(0);
   const [filter, setFilter] = useState('');
   const error = useHeldError(settings);
@@ -209,7 +228,13 @@ export function SettingsScreen() {
                           }
                         >
                           <Icon aria-hidden="true" className="size-4 shrink-0" />
-                          <span>{t(one.label)}</span>
+                          <span className="flex-1">{t(one.label)}</span>
+                          {one.page === 'updates' && hasNewUpdate && (
+                            <span
+                              aria-label={t('updates.badge_available')}
+                              className="size-2 shrink-0 rounded-full bg-accent"
+                            />
+                          )}
                         </NavLink>
                       </li>
                     );

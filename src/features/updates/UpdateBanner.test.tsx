@@ -49,7 +49,7 @@ it('offers a new version, downloads it and can stop that', async () => {
 it.each([
   // The buttons of the banner stand at its end, those of the page at their start.
   ['/history', Node.DOCUMENT_POSITION_FOLLOWING],
-  ['/settings/about', Node.DOCUMENT_POSITION_PRECEDING],
+  ['/settings/updates', Node.DOCUMENT_POSITION_PRECEDING],
 ])('has no Cancel where Install was at %s', async (path, position) => {
   await open(['update'], { path });
 
@@ -113,7 +113,7 @@ it('stays away after "Later" until there is something else to tell', async () =>
   expect(screen.queryByText(AVAILABLE)).toBeNull();
 
   await tell({ state: { kind: 'idle' }, offer: { ...appOfferFixture, version: '0.3.0' } });
-  await screen.findByText('Moonreel 0.3.0 is available.');
+  await screen.findAllByText('Moonreel 0.3.0 is available.');
 });
 
 it('stays away through an installation that was cancelled', async () => {
@@ -182,7 +182,7 @@ it.each<[ScenarioName, RegExp, string[]]>([
   ).toEqual([...buttons, 'Dismiss']);
 });
 
-it.each<[ScenarioName[], string?]>([[['update-off']], [[]], [['update'], '/settings/about']])(
+it.each<[ScenarioName[], string?]>([[['update-off']], [[]], [['update'], '/settings/updates']])(
   'shows no banner at %j %s',
   async (names, path) => {
     await open(names, { path });

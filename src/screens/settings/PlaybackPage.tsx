@@ -53,20 +53,43 @@ function PlayerRow() {
 function SubtitleColorRow() {
   const { t } = useTranslation('settings');
   const { value, write, error } = useSetting('playback.subtitle_color');
+  const activeIndex = Math.max(
+    0,
+    SUBTITLE_PRESETS.findIndex((preset) => value.toUpperCase() === preset.value),
+  );
   return (
     <SettingRow label={t('playback.subtitle_color.label')} help={t('playback.subtitle_color.help')} error={error}>
       {() => (
         <div role="radiogroup" aria-label={t('playback.subtitle_color.label')} className="flex items-center gap-2">
-          {SUBTITLE_PRESETS.map((preset) => {
-            const active = value.toUpperCase() === preset.value;
+          {SUBTITLE_PRESETS.map((preset, idx) => {
+            const active = idx === activeIndex;
             return (
               <button
                 key={preset.value}
                 type="button"
                 role="radio"
+                tabIndex={active ? 0 : -1}
                 aria-checked={active}
                 aria-label={t(preset.labelKey)}
                 onClick={() => write(preset.value)}
+                onKeyDown={(event) => {
+                  const step =
+                    event.key === 'ArrowRight' || event.key === 'ArrowDown'
+                      ? 1
+                      : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+                        ? -1
+                        : 0;
+                  if (step === 0) return;
+                  event.preventDefault();
+                  const nextIdx = (idx + step + SUBTITLE_PRESETS.length) % SUBTITLE_PRESETS.length;
+                  const next = SUBTITLE_PRESETS[nextIdx];
+                  if (next) {
+                    write(next.value);
+                    const buttons =
+                      event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+                    buttons?.[nextIdx]?.focus();
+                  }
+                }}
                 className={cn(
                   'size-7 rounded-full border-2 transition-transform',
                   preset.swatch,
@@ -85,7 +108,6 @@ export function PlaybackPage() {
   const { t } = useTranslation(['settings', 'player']);
   const settings = usePageSettings();
   const speed = settings['playback.speed'];
-  const skipTimes = settings['playback.skip_times'];
   const speeds = SPEEDS.includes(speed) ? SPEEDS : [...SPEEDS, speed].sort((a, b) => a - b);
 
   return (
@@ -231,9 +253,9 @@ export function PlaybackPage() {
           label={t('playback.skip_times.label')}
           help={t('playback.skip_times.help')}
         />
-        <SwitchRow setting="playback.auto_skip_intro" label={t('playback.skip_intro.label')} disabled={!skipTimes} />
-        <SwitchRow setting="playback.auto_skip_outro" label={t('playback.skip_outro.label')} disabled={!skipTimes} />
-        <SwitchRow setting="playback.auto_skip_recap" label={t('playback.skip_recap.label')} disabled={!skipTimes} />
+        <SwitchRow setting="playback.auto_skip_intro" label={t('playback.skip_intro.label')} />
+        <SwitchRow setting="playback.auto_skip_outro" label={t('playback.skip_outro.label')} />
+        <SwitchRow setting="playback.auto_skip_recap" label={t('playback.skip_recap.label')} />
       </SettingGroup>
     </>
   );

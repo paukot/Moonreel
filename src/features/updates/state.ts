@@ -2,7 +2,7 @@
 // What there is to tell of a newer Moonreel (docs/12, The app).
 import type { AppUpdate } from '../../api/bindings/AppUpdate';
 
-export const ABOUT_PAGE = '/settings/about';
+export const UPDATES_PAGE = '/settings/updates';
 
 export type Stage = 'none' | 'offer' | 'running' | 'installed' | 'failed';
 

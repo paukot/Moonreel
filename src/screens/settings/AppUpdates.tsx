@@ -35,34 +35,33 @@ export function AppUpdates({ update, kind, repository }: AppUpdatesProps) {
   const { t } = useTranslation('settings');
   if (!update || update.state.kind === 'off') {
     return (
-      <>
+      <section className="rounded-2xl flex flex-col items-start gap-3 border border-border/70 bg-surface-2 p-5">
         <p className="max-w-prose text-text-secondary">
           {t(update ? 'about.updates.off' : 'about.updates.unreadable')}
         </p>
         <div className="flex">
           <PageButton address={`${repository}/releases`}>{t('about.updates.releases')}</PageButton>
         </div>
-      </>
+      </section>
     );
   }
   return (
-    <>
-      <Status update={update} kind={kind} />
-      {/* As wide as the card can be: the section holds its parts at their own width. */}
-      <div className="self-stretch">
-        <SettingGroup>
-          <SwitchRow setting="updates.app_auto_check" label={t('about.updates.auto')} />
-          <SelectRow
-            setting="updates.channel"
-            label={t('about.updates.channel.label')}
-            options={[
-              { value: 'stable', label: t('about.updates.channel.stable') },
-              { value: 'beta', label: t('about.updates.channel.beta') },
-            ]}
-          />
-        </SettingGroup>
-      </div>
-    </>
+    <div className="flex flex-col gap-5">
+      <section className="rounded-2xl flex flex-col items-start gap-4 border border-border/70 bg-surface-2 p-5">
+        <Status update={update} kind={kind} />
+      </section>
+      <SettingGroup title={t('updates.preferences_title')}>
+        <SwitchRow setting="updates.app_auto_check" label={t('about.updates.auto')} help={t('updates.auto_help')} />
+        <SelectRow
+          setting="updates.channel"
+          label={t('about.updates.channel.label')}
+          options={[
+            { value: 'stable', label: t('about.updates.channel.stable') },
+            { value: 'beta', label: t('about.updates.channel.beta') },
+          ]}
+        />
+      </SettingGroup>
+    </div>
   );
 }
 
