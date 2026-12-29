@@ -9,7 +9,7 @@ mod common;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener};
 
-use moonreel_catalog::{CatalogError, ImageRoute, MatchOutcome};
+use moonreel_catalog::{CatalogError, ImageRoute};
 use moonreel_common::http::HttpClient;
 use moonreel_common::ids::{AnilistId, SourceRef, SourceRefKind, SourceShow};
 use moonreel_common::time::unix_now;
@@ -464,36 +464,23 @@ async fn the_answer_about_a_flagged_show_does_not_wait_for_its_picture() {
     world.database.put_show(&old, 1).await.unwrap();
     let mut adult = media(SHOW.0);
     adult["isAdult"] = json!(true);
-    world.answers(json!({ "Page": { "media": [adult] } })).await;
-    let result = SourceShow {
-        source_ref: SourceRef {
-            provider: "made-up".into(),
-            kind: SourceRefKind::Bridge {
-                token: "token".into(),
-            },
-        },
-        title: "Old".into(),
-        anilist_id: Some(SHOW),
-        local_id: None,
-        mal_id: None,
-    };
+    world.answers(json!({ "Media": adult })).await;
 
     world.catalog.set_http(client(pictures));
     let download = world.catalog.image(route("cover/7/large"));
-    let search = async {
+    let refresh = async {
         arrived.await.unwrap();
         // The download has its client already.
         world.catalog.set_http(client(*world.server.address()));
-        let results = [result];
-        let matched = world.catalog.match_results(&results).await;
+        let refreshed = world.catalog.refresh_show(SHOW).await;
         release.send(()).unwrap();
-        matched
+        refreshed
     };
-    let (picture, matched) = tokio::join!(download, search);
+    let (picture, refreshed) = tokio::join!(download, refresh);
 
     // It is, only if nobody waited for it: a download that is waited for runs out of time.
     assert_eq!(picture.unwrap().bytes, PNG);
-    assert_eq!(matched.results[0].outcome, MatchOutcome::Hidden);
+    refreshed.unwrap();
     assert_eq!(world.database.show(SHOW).await.unwrap(), None);
     // It was kept after the show was gone, and goes all the same.
     let row = async || world.database.image("cover:7:large").await.unwrap();

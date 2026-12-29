@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Metadata that is not ani-cli's: AniList, the cache of its shows and of their pictures
+//! Metadata: AniList, the cache of its shows and of their pictures
 //! (docs/08-metadata-and-trackers.md).
 
 pub mod anilist;
@@ -11,8 +11,6 @@ mod identity;
 mod images;
 mod kitsu;
 mod lists;
-mod matcher;
-mod normalize;
 mod results;
 mod shows;
 
@@ -21,7 +19,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use moonreel_common::http::{Connection, HttpClient};
-use moonreel_common::ids::{AnilistId, LocalId, MalId};
+use moonreel_common::ids::{AnilistId, MalId};
 use moonreel_common::time::unix_now;
 use moonreel_storage::settings::SettingsStore;
 use moonreel_storage::{Database, EpisodeMetadata};
@@ -30,16 +28,14 @@ use tokio::sync::{Mutex, Notify, watch};
 use crate::anilist::{AnilistClient, Limiter};
 use crate::aniskip::AniSkip;
 use crate::images::ImageCache;
-use crate::results::{Missing, Offers};
+use crate::results::Missing;
 
 pub use anilist::{DiscoverQuery, DiscoverShows};
 pub use error::CatalogError;
 pub use home::{CatalogHome, ContinueCard, HomeList, HomeLocal, HomeShow};
-pub use identity::{Moves, Rematch, Source};
+pub use identity::{Moves, Rematch};
 pub use images::{Image, ImageRoute};
 pub use lists::{HistoryItem, HistoryPage, LibraryItem, LibraryList, LibraryState};
-pub use matcher::{Candidate, Match, find_match};
-pub use results::{MatchOutcome, MatchedResult, MatchedResults, ResultGuess};
 pub use shows::{CachedShow, ShowInfo, display_title};
 
 /// What the catalog is made of.
@@ -65,16 +61,11 @@ pub struct Catalog {
     /// Shared with the removal of a picture that is still being downloaded.
     images: Arc<ImageCache>,
     connection: Connection,
-    /// The number of the last call that matches results.
-    matching: watch::Sender<u64>,
-    offers: Offers,
     missing: Missing,
     /// Told that the library names more shows.
     added: Notify,
     /// Held while a show gets another ID or address.
     moving: Mutex<()>,
-    /// The shows without an ID that were named in this run.
-    identified: Mutex<HashMap<LocalId, AnilistId>>,
 }
 
 impl Catalog {
@@ -103,12 +94,9 @@ impl Catalog {
             database: parts.database,
             settings: parts.settings,
             connection,
-            matching: watch::Sender::new(0),
-            offers: Offers::default(),
             missing: Missing::default(),
             added: Notify::new(),
             moving: Mutex::default(),
-            identified: Mutex::default(),
         }
     }
 

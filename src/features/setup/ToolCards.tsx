@@ -3,8 +3,8 @@
 // lists only what there is to do; the page lists every tool with where it is and what can be done
 // about it.
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CircleAlert, CircleDashed, CircleX, TriangleAlert } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { CircleAlert, TriangleAlert } from 'lucide-react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SetupStatus } from '../../api/bindings/SetupStatus';
 import type { ToolOrigin } from '../../api/bindings/ToolOrigin';
@@ -18,21 +18,14 @@ import { SettingGroup } from '../../components/SettingGroup';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { cn } from '../../components/ui/cn';
-import { Dialog, DialogClose } from '../../components/ui/Dialog';
-import { ProgressBar } from '../../components/ui/ProgressBar';
-import { Spinner } from '../../components/ui/Spinner';
 import { useToastOnceGone } from '../../components/toastOnceGone';
 import { useFocusAfter } from '../../components/useHeldFocus';
 import { playerName } from '../player/names';
-import { byteSize } from '../units';
 import { toolsChanged } from './queries';
-import { useHelperOff } from './useHelperOff';
 import {
   canChoose,
   commandWouldHelp,
   flatpakWouldHelp,
-  isManaged,
-  isSwitchedOff,
   rowStanding,
   TOOL_NAMES,
   TOOL_ROWS,
@@ -63,7 +56,6 @@ export function ToolCards({
   more?: (row: RowId, tools: ToolStatus[]) => ReactNode;
 }) {
   const { tools, command } = status;
-  const shellMissing = toolsOf(tools, 'shell').some((tool) => tool.place !== 'found');
   // With it on, no other mpv is looked for, so a package of one would change nothing.
   const isFlatpakAskedFor = useSettings().data?.['players.mpv_flatpak'] === true;
   const flatpak = flatpakWouldHelp(status, hasPlayer, isFlatpakAskedFor);
@@ -72,7 +64,6 @@ export function ToolCards({
     <div className="flex flex-col gap-4">
       {/* Above the rows: where nothing can be installed here, it is the way on. */}
       <Advice
-        isShellMissing={shellMissing}
         isWanted={commandWouldHelp(tools, hasPlayer || flatpak || isFlatpakAskedFor)}
         flatpak={flatpak}
         command={command}
@@ -97,21 +88,18 @@ export function ToolCards({
 
 /** What can be done outside Moonreel about what is missing. */
 function Advice({
-  isShellMissing,
   isWanted,
   flatpak,
   command,
 }: {
-  isShellMissing: boolean;
   isWanted: boolean;
   flatpak: boolean;
   command: SetupStatus['command'];
 }) {
   const { t } = useTranslation('setup');
-  if (!isShellMissing && !isWanted && !flatpak) return null;
+  if (!isWanted && !flatpak) return null;
   return (
     <div className="flex flex-col gap-1">
-      {isShellMissing && <p className="text-text-secondary">{t('tools.advice.shell')}</p>}
       {flatpak && <InstallCommand command={FLATPAK_MPV} />}
       {isWanted &&
         (command ? (
@@ -125,12 +113,8 @@ function Advice({
 
 /** A row that is ready, which is the usual case, has no badge. */
 const ICONS: Record<Exclude<RowStanding, 'ready'>, ReactNode> = {
-  installing: <Spinner />,
-  failed: <CircleX className="size-4 shrink-0 text-danger" />,
   too_old: <TriangleAlert className="size-4 shrink-0 text-warning" />,
   missing: <CircleAlert className="size-4 shrink-0 text-warning" />,
-  optional: <CircleDashed className="size-4 shrink-0 text-text-secondary" />,
-  off: <CircleDashed className="size-4 shrink-0 text-text-secondary" />,
 };
 
 function Card({
@@ -149,7 +133,7 @@ function Card({
   more?: (row: RowId, tools: ToolStatus[]) => ReactNode;
 }) {
   const { t, i18n } = useTranslation('setup');
-  const standing = rowStanding(row, tools, hasPlayer, useHelperOff());
+  const standing = rowStanding(row, tools, hasPlayer);
   const customName = useSettings().data?.['players.custom_name'];
   const Heading = variant === 'setup' ? 'h2' : 'h3';
   const heading = useRef<HTMLHeadingElement>(null);
@@ -158,25 +142,17 @@ function Card({
 
   // Written out, so that the check of the strings finds them.
   const name = {
-    shell: () => t('tools.rows.shell.name'),
     player: () => t('tools.rows.player.name'),
     downloads: () => t('tools.rows.downloads.name'),
-    protection: () => t('tools.rows.protection.name'),
   }[row]();
   const help = {
-    shell: () => t('tools.rows.shell.help'),
     player: () => t('tools.rows.player.help'),
     downloads: () => t('tools.rows.downloads.help'),
-    protection: () => t('tools.rows.protection.help'),
   }[row]();
   const state = {
     ready: () => t('tools.state.ready'),
-    installing: () => t('tools.state.installing'),
-    failed: () => t('tools.state.failed'),
     too_old: () => t('tools.state.too_old'),
     missing: () => t('tools.state.missing'),
-    optional: () => t('tools.state.optional'),
-    off: () => t('tools.state.off'),
   }[standing]();
 
   const isSummary = variant === 'setup' && standing === 'ready';
@@ -209,16 +185,11 @@ function Card({
   );
 }
 
-type Action = 'install' | 'cancel' | 'choose' | 'clear' | 'remove';
+type Action = 'choose' | 'clear';
 
 function run(tool: ToolStatus['id'], action: Action): Promise<unknown> {
   if (action === 'choose') return commands.setup_choose_path(tool);
-  if (action === 'clear') return commands.setup_clear_path(tool);
-  // Only a tool that Moonreel installs offers these.
-  if (!isManaged(tool)) return Promise.resolve();
-  return { install: commands.setup_install, cancel: commands.setup_cancel, remove: commands.setup_remove }[action](
-    tool,
-  );
+  return commands.setup_clear_path(tool);
 }
 
 function Entry({ tool, variant }: { tool: ToolStatus; variant: Variant }) {
@@ -233,65 +204,33 @@ function Entry({ tool, variant }: { tool: ToolStatus; variant: Variant }) {
   const act = useMutation({
     mutationFn: (action: Action) => run(tool.id, action),
     onError: tellOnceGone,
-    // What an installation changes, its events tell.
-    onSettled: (_answer, _error, action) => {
-      if (action === 'choose' || action === 'clear' || action === 'remove') toolsChanged(client);
-    },
+    onSettled: () => toolsChanged(client),
   });
 
-  const { installing, download, managed, place } = tool;
-  const isFound = place === 'found';
+  const isFound = tool.place === 'found';
   // The setup says nothing below a tool that is there, so its line says it, as a ready row does.
   const said =
-    variant === 'setup' && isFound && !installing
+    variant === 'setup' && isFound
       ? t('setup:tools.found', { names: [name, tool.version].filter(Boolean).join(' ') })
       : undefined;
-  const helperOff = useHelperOff();
-  // With the helper switched off, what an installation brought would not be used either.
-  const canInstall = download && !isFound && !(helperOff && tool.id === 'curl_impersonate');
-  // What an action here was refused for is over once something newer has happened to the tool: an
-  // installation that starts or fails, or the tool being found.
+  // What an action here was refused for is over once the tool is found.
   const { reset } = act;
-  const isInstalling = installing !== null;
-  const hasFailed = tool.failed !== null;
-  useEffect(() => {
-    if (isInstalling) reset();
-  }, [isInstalling, reset]);
-  useEffect(() => {
-    if (hasFailed) reset();
-  }, [hasFailed, reset]);
   useEffect(() => {
     if (isFound) reset();
   }, [isFound, reset]);
-  // Moonreel's copy lies unused beside the one in use: a newer one of it would lie there too.
-  const isOutdated = tool.update && tool.origin === 'managed';
-  // One that is moot, once the tool is there, is not told any more.
-  const failed = installing || (isFound && !isOutdated) ? null : tool.failed;
-  const error = act.error ? toIpcError(act.error) : failed;
-  // The button follows the error that is shown. Only an installation is tried again: a file is
-  // chosen again, and a removal is left to the host.
-  const isRetry = act.isError ? act.variables === 'install' : failed !== null;
-  const canUpdate = variant === 'page' && isFound && isOutdated && download;
-  const isAsked = (action: Action) => act.isPending && act.variables === action;
+  const error = act.error ? toIpcError(act.error) : null;
   // Named by what it does and which program it does it for.
-  const button = (action: Action, label: string, primary?: boolean) => (
+  const button = (action: Action, label: string) => (
     <Button
       id={`${id}-${action}`}
       aria-labelledby={`${id}-${action} ${nameId}`}
-      variant={primary ? 'secondary' : 'ghost'}
-      loading={isAsked(action)}
+      variant="ghost"
+      loading={act.isPending && act.variables === action}
       onClick={() => act.mutate(action)}
     >
       {label}
     </Button>
   );
-
-  const size = download ? byteSize(download.size) : '';
-  const install = isRetry
-    ? t('common:retry')
-    : place === 'too_old'
-      ? t('setup:tools.install_newer', { size })
-      : t('setup:tools.install', { size });
 
   return (
     <div className="flex flex-col gap-1">
@@ -306,7 +245,6 @@ function Entry({ tool, variant }: { tool: ToolStatus; variant: Variant }) {
           </span>
         )}
         <State tool={tool} />
-        {canUpdate && <span className="text-caption text-accent">{t('setup:tools.update_available')}</span>}
       </div>
       <Details tool={tool} variant={variant} />
       {error && (
@@ -315,21 +253,9 @@ function Entry({ tool, variant }: { tool: ToolStatus; variant: Variant }) {
           {errorText(error).body}
         </p>
       )}
-      {installing && <Progress name={name} progress={installing} />}
       <div className="flex flex-wrap gap-2" {...holding}>
-        {installing ? (
-          button('cancel', t('common:cancel'), true)
-        ) : (
-          <>
-            {canInstall && button('install', install, true)}
-            {canUpdate && button('install', t('setup:tools.update', { version: download.version, size }), true)}
-            {canChoose(tool.id) && button('choose', t('setup:tools.choose'))}
-            {tool.user_path !== null && button('clear', t('setup:tools.forget'))}
-            {variant === 'page' && managed && (
-              <Remove name={name} nameId={nameId} busy={isAsked('remove')} onConfirm={() => act.mutate('remove')} />
-            )}
-          </>
-        )}
+        {canChoose(tool.id) && button('choose', t('setup:tools.choose'))}
+        {tool.user_path !== null && button('clear', t('setup:tools.forget'))}
       </div>
     </div>
   );
@@ -338,15 +264,8 @@ function Entry({ tool, variant }: { tool: ToolStatus; variant: Variant }) {
 /** What is the matter with a tool. One that is there has nothing the matter with it. */
 function State({ tool }: { tool: ToolStatus }) {
   const { t } = useTranslation('setup');
-  const helperOff = useHelperOff();
-  if (!tool.installing && tool.place === 'found') return null;
-  const word = tool.installing
-    ? t('tools.state.installing')
-    : isSwitchedOff(tool, helperOff)
-      ? t('tools.state.off')
-      : tool.place === 'too_old'
-        ? t('tools.state.too_old')
-        : t('tools.state.not_found');
+  if (tool.place === 'found') return null;
+  const word = tool.place === 'too_old' ? t('tools.state.too_old') : t('tools.state.not_found');
   return <span className="text-caption text-text-secondary">{word}</span>;
 }
 
@@ -354,7 +273,6 @@ const ORIGINS = {
   user: 'setup:tools.origin.user',
   system: 'setup:tools.origin.system',
   flatpak: 'setup:tools.origin.flatpak',
-  managed: 'setup:tools.origin.managed',
   bundled: 'setup:tools.origin.bundled',
 } as const satisfies Record<ToolOrigin, string>;
 
@@ -368,13 +286,10 @@ function Details({ tool, variant }: { tool: ToolStatus; variant: Variant }) {
       code: 'setup.version_too_old',
       params: { tool: TOOL_NAMES[id], found: version ?? '', needed: minimum ?? '' },
     }).body;
-  // A tool that Moonreel would install and whose list has none for this system.
-  const notListed = place !== 'found' && tool.no_download === 'not_listed';
 
   return (
     <div className="flex flex-col gap-1 text-caption text-text-secondary">
       {tooOld && <p>{tooOld}</p>}
-      {notListed && <p>{errorText({ code: 'setup.unsupported_platform', params: { tool: TOOL_NAMES[id] } }).body}</p>}
       {variant === 'page' && path !== null && (
         <>
           <p className="flex flex-wrap gap-x-3">
@@ -387,72 +302,6 @@ function Details({ tool, variant }: { tool: ToolStatus; variant: Variant }) {
       {tool.user_path !== null && origin !== 'user' && (
         <p>{t('setup:tools.chosen_unused', { path: tool.user_path })}</p>
       )}
-      {variant === 'page' && tool.managed && origin !== 'managed' && (
-        <p>{t('setup:tools.own_unused', { version: tool.managed.version })}</p>
-      )}
     </div>
-  );
-}
-
-function Progress({ name, progress }: { name: string; progress: NonNullable<ToolStatus['installing']> }) {
-  const { t } = useTranslation('setup');
-  const { phase, received, total } = progress;
-  const word =
-    phase === 'downloading'
-      ? t('tools.phase.downloading', { received: byteSize(received), total: byteSize(total) })
-      : phase === 'unpacking'
-        ? t('tools.phase.unpacking')
-        : phase === 'testing'
-          ? t('tools.phase.testing')
-          : t('tools.phase.preparing');
-  return (
-    <div className="flex flex-col gap-1">
-      <ProgressBar value={total ? received / total : 0} label={t('tools.installing', { name })} />
-      <p className="text-caption text-text-secondary">{word}</p>
-    </div>
-  );
-}
-
-function Remove({
-  name,
-  nameId,
-  busy,
-  onConfirm,
-}: {
-  name: string;
-  nameId: string;
-  busy: boolean;
-  onConfirm: () => void;
-}) {
-  const { t } = useTranslation(['setup', 'common']);
-  const id = useId();
-  const [open, setOpen] = useState(false);
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={setOpen}
-      trigger={
-        <Button id={id} aria-labelledby={`${id} ${nameId}`} variant="ghost" loading={busy}>
-          {t('setup:tools.remove.open')}
-        </Button>
-      }
-      title={t('setup:tools.remove.title', { name })}
-      actions={
-        <>
-          <DialogClose render={<Button variant="ghost">{t('common:cancel')}</Button>} />
-          <Button
-            variant="danger"
-            onClick={() => {
-              setOpen(false);
-              onConfirm();
-            }}
-          >
-            {t('setup:tools.remove.confirm')}
-          </Button>
-        </>
-      }
-    >
-      <p>{t('setup:tools.remove.body')}</p>
-    </Dialog>
   );
 }

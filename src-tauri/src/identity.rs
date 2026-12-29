@@ -7,21 +7,18 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock, Weak};
 
 use moonreel_catalog::{Catalog, Moves};
-use moonreel_common::error::CommandError;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, WantedShow};
-use moonreel_common::toast::{Toast, ToastLevel};
 use moonreel_player::{Player, ShowExtras};
 use moonreel_storage::StoredSegment;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc;
 
-use crate::events::{LIBRARY_CHANGED_EVENT, LibraryChanged, TOAST_EVENT};
+use crate::events::{LIBRARY_CHANGED_EVENT, LibraryChanged};
 
 /// What the page has to be told.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Change {
     Library(AnilistId),
-    Toast(Toast),
 }
 
 pub type Changes = mpsc::UnboundedReceiver<Change>;
@@ -87,16 +84,7 @@ impl Moves for Identity {
         shows.iter().for_each(|id| self.tell(Change::Library(*id)));
     }
 
-    fn readdressed(&self, _show: AnilistId, _by_user: bool) {}
-
-    fn corrected(&self, title: String) {
-        let code = "catalog.matched";
-        self.tell(Change::Toast(Toast {
-            code: code.into(),
-            params: CommandError::new(code).with_param("title", title).params,
-            level: ToastLevel::Info,
-        }));
-    }
+    fn readdressed(&self, _show: AnilistId) {}
 }
 
 pub fn forward_events(app: &AppHandle, mut changes: Changes) {
@@ -104,15 +92,11 @@ pub fn forward_events(app: &AppHandle, mut changes: Changes) {
     tauri::async_runtime::spawn(async move {
         while let Some(change) = changes.recv().await {
             // An event that cannot be sent has no page to reach.
-            let _ = match change {
-                Change::Library(anilist_id) => {
-                    let changed = LibraryChanged {
-                        anilist_id: Some(anilist_id),
-                    };
-                    app.emit(LIBRARY_CHANGED_EVENT, changed)
-                }
-                Change::Toast(toast) => app.emit(TOAST_EVENT, toast),
+            let Change::Library(anilist_id) = change;
+            let changed = LibraryChanged {
+                anilist_id: Some(anilist_id),
             };
+            let _ = app.emit(LIBRARY_CHANGED_EVENT, changed);
         }
     });
 }

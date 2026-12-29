@@ -4,7 +4,6 @@ import { ControllerHintBar } from '../components/ControllerHintBar';
 import { OnScreenKeyboard } from '../components/OnScreenKeyboard';
 import { Toaster } from '../components/ui/Toast';
 import { useSessionMirror } from '../features/player/useSessionMirror';
-import { useSetupMirror } from '../features/setup/useSetupMirror';
 import { useAppUpdateMirror } from '../features/updates/useAppUpdateMirror';
 import { useGamepad } from '../nav/useGamepad';
 import { useHostConnection } from './connection';
@@ -33,7 +32,6 @@ export function Root() {
   useShowWindow(!settings.isPending && bootstrap.isFetched && hearsToasts && hearsUpdates);
   useHostConnection();
   useSessionMirror();
-  useSetupMirror();
   useShortcuts();
   useHeadingFocus();
   useGamepad(

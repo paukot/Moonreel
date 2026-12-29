@@ -3,8 +3,6 @@
 import { queryOptions } from '@tanstack/react-query';
 import type { AnilistId } from '../../api/bindings/AnilistId';
 import type { LocalId } from '../../api/bindings/LocalId';
-import type { Mode } from '../../api/bindings/Mode';
-import type { ModeScope } from '../../api/bindings/ModeScope';
 import type { WantedShow } from '../../api/bindings/WantedShow';
 import { commands } from '../../api/commands';
 
@@ -28,10 +26,3 @@ export const episodeMetadataQuery = (anilistId: AnilistId) =>
     queryFn: () => commands.catalog_episode_metadata(anilistId),
     staleTime: 1000 * 60 * 30,
   });
-
-/** Where the pack lists the same episodes for both versions, one list serves both. */
-export const episodesKey = (show: WantedShow, mode: Mode, scope: ModeScope | undefined) => [
-  'engine_episodes',
-  showKey(show),
-  scope === 'all' ? mode : 'any',
-];

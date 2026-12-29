@@ -18,39 +18,25 @@
     "title": "What Moonreel needs",
     "required": "Continue needs a video player.",
     "without_downloads": "Without ffmpeg, frame thumbnails are off. Everything else works.",
-    "next": "Next, choose the local folders where your anime files live.",
-    "install_missing": "Install missing ({{size}})"
+    "next": "Next, choose the local folders where your anime files live."
   },
   "tools": {
-    "downloads_note": "Downloads of tools come from their official release pages and go into Moonreel's own folder. Nothing is installed system-wide.",
     "check_again": "Check again",
     "rows": {
-      "shell": {
-        "name": "Shell",
-        "help": "Used for helper scripts when needed."
-      },
       "player": {
         "name": "Video player",
         "help": "Plays the episodes. mpv or VLC is enough. Syncplay is an extra for watching together, and needs one of them."
       },
       "downloads": {
-        "name": "Download tools",
-        "help": "Needed only for downloads."
-      },
-      "protection": {
-        "name": "Site protection help",
-        "help": "Optional. Helps when the site blocks requests."
+        "name": "Episode thumbnails",
+        "help": "Optional. ffmpeg makes the frame thumbnails of episodes."
       }
     },
     "state": {
       "ready": "Ready",
       "missing": "Missing",
       "not_found": "Not found",
-      "too_old": "Too old",
-      "optional": "Optional",
-      "off": "Switched off",
-      "installing": "Installing",
-      "failed": "Failed"
+      "too_old": "Too old"
     },
     "said": "{{name}}: {{state}}",
     "found": "{{names}} found",
@@ -60,44 +46,13 @@
       "user": "Chosen by you",
       "system": "From your system",
       "flatpak": "From a Flatpak",
-      "managed": "Installed by Moonreel",
       "bundled": "From the AppImage"
     },
     "chosen_unused": "The file you chose is not used: {{path}}",
-    "own_unused": "Moonreel's copy, version {{version}}, is not used.",
-    "install": "Install ({{size}})",
-    "install_newer": "Install a newer copy ({{size}})",
-    "update": "Update to {{version}} ({{size}})",
-    "update_available": "Update available",
     "choose": "Choose a file…",
     "forget": "Forget the chosen file",
-    "installing": "Installing {{name}}",
-    "phase": {
-      "preparing": "Preparing",
-      "downloading": "Downloading {{received}} of {{total}}",
-      "unpacking": "Unpacking",
-      "testing": "Testing"
-    },
-    "remove": {
-      "open": "Remove",
-      "title": "Remove Moonreel's copy of {{name}}?",
-      "body": "Its folder is deleted. A copy on your system is not touched.",
-      "confirm": "Remove"
-    },
     "advice": {
-      "shell": "Install the missing programs with your system's software tool.",
       "software_tool": "Install what is missing with your system's software tool, or choose its file."
-    },
-    "list": {
-      "disabled": "This copy of Moonreel does not download tools.",
-      "untrusted": "This version of Moonreel cannot install tools itself.",
-      "loading": "Loading the list of downloads…",
-      "without": "Install the programs yourself, or choose their files.",
-      "unreachable": "Could not fetch the list of tools. Check your connection."
-    },
-    "use": {
-      "label": "Use it",
-      "help": "Off: Moonreel's copy and a file you chose are not used."
     }
   }
 }

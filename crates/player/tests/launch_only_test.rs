@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use moonreel_common::ids::StreamLink;
+use moonreel_player::LocalFile;
 use moonreel_player::launch_only::{LaunchOnly, LaunchOnlyParts};
 use moonreel_player::port::{Media, PlayerPort, PortEvent, PortEvents};
 use moonreel_storage::settings::Backend;
@@ -92,19 +92,13 @@ const STAYS: &str = "exec 3>alive$n; trap 'echo asked >&3; exit 0' TERM; \
 const WAITS: &str = "exec 3>alive$n; echo ready >&3; read line < go; echo still >&3";
 
 fn media() -> Media {
-    let link = StreamLink {
-        quality: "1080p".into(),
-        server: "a".into(),
-        url: "https://example.invalid/master.m3u8".into(),
-        referer: None,
-        origin: None,
-        hls: true,
-        audio_url: None,
-        subtitle_url: None,
+    let file = LocalFile {
+        path: "/videos/Big Show 2.5.mkv".into(),
+        ..LocalFile::default()
     };
     Media {
         episode: "2.5".into(),
-        ..Media::of("Big Show Episode 2.5".into(), &link)
+        ..Media::of("Big Show Episode 2.5".into(), &file)
     }
 }
 
@@ -161,10 +155,7 @@ async fn a_player_is_waited_for_until_it_ends() {
     let mut events = setup.port.load(media()).await.unwrap();
     let pipe = setup.ready(1).await;
     assert_eq!(so_far(&mut events), STARTED);
-    assert_eq!(
-        setup.args().last().unwrap(),
-        "https://example.invalid/master.m3u8"
-    );
+    assert_eq!(setup.args().last().unwrap(), "/videos/Big Show 2.5.mkv");
 
     let _go = setup.go();
 
@@ -238,7 +229,7 @@ async fn the_users_own_command_is_listed_and_run_only_when_it_is_set() {
 
     setup.port.load(media()).await.unwrap();
     let pipe = setup.ready(1).await;
-    assert_eq!(setup.args(), ["https://example.invalid/master.m3u8", "2.5"]);
+    assert_eq!(setup.args(), ["/videos/Big Show 2.5.mkv", "2.5"]);
     let _go = setup.go();
     assert_eq!(line(pipe).await.0, "still\n");
 

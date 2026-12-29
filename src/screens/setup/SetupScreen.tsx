@@ -24,7 +24,7 @@ export function SetupScreen() {
   const record = bootstrap.data?.setup;
 
   const finish = useMutation({
-    mutationFn: () => commands.setup_finish(false),
+    mutationFn: () => commands.setup_finish(),
     onSuccess: (done) => keepRecord(client, done),
   });
 

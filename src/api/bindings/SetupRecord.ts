@@ -7,8 +7,4 @@ export type SetupRecord = {
 /**
  * The first-run setup is over.
  */
-completed: boolean, notice_accepted: boolean, 
-/**
- * The history of ani-cli has been offered once.
- */
-anicli_import_offered: boolean, };
+completed: boolean, notice_accepted: boolean, };

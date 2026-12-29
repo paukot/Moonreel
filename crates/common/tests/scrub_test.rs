@@ -62,12 +62,12 @@ fn servers_that_are_not_moonreels_are_not_named() {
                 "proxy at 127.0.0.1:8080, app dev.moonreel.client",
             ),
             (
-                "moonreel_tools::process ran ani-cli.sh, wrote moonreel.db and a.mkv",
-                "moonreel_tools::process ran ani-cli.sh, wrote moonreel.db and a.mkv",
+                "moonreel_tools::process ran player.sh, wrote moonreel.db and a.mkv",
+                "moonreel_tools::process ran player.sh, wrote moonreel.db and a.mkv",
             ),
             (
-                "ani-cli 5.2.4, yt-dlp 2026.10.09",
-                "ani-cli 5.2.4, yt-dlp 2026.10.09",
+                "mpv 0.39.0, ffmpeg 2026.10.09",
+                "mpv 0.39.0, ffmpeg 2026.10.09",
             ),
             (
                 "name org.freedesktop.portal.Desktop",
@@ -91,8 +91,8 @@ fn paths_stay_only_below_the_system_and_moonreel() {
         &[
             ("program=/usr/bin/mpv", "program=/usr/bin/mpv"),
             (
-                "program=/home/al/.local/bin/yt-dlp",
-                "program=~/.local/bin/yt-dlp",
+                "program=/home/al/.local/bin/mpv",
+                "program=~/.local/bin/mpv",
             ),
             (
                 "open /home/al/.local/share/dev.moonreel.client/engine",

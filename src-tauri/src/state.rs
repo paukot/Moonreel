@@ -13,13 +13,11 @@ use moonreel_common::install_kind::InstallKind;
 use moonreel_common::paths::{AppPaths, player_sockets_in};
 use moonreel_player::Player;
 use moonreel_storage::settings::{Settings, SettingsDefaults, SettingsStore};
-use moonreel_storage::{AnicliHistory, Database, StorageError};
+use moonreel_storage::{Database, StorageError};
 use moonreel_tools::discovery::{Discovery, Tool};
-use moonreel_tools::managed::Store;
 use moonreel_tools::process::Processes;
-use moonreel_tools::setup::{Setup, SetupParts, SetupProgresses};
+use moonreel_tools::setup::{Setup, SetupParts};
 use moonreel_trackers::pending::PendingLogins;
-use moonreel_updates::Message;
 use tokio::sync::watch;
 use tokio::time::timeout;
 
@@ -58,8 +56,6 @@ pub struct AppState {
     listings: Option<Listings>,
     /// None without a database, and before `start_updater`.
     updater: Option<Updater>,
-    /// None without a database, and before `start_history`.
-    history: Option<Arc<AnicliHistory>>,
     background: Mutex<Background>,
     /// Whether the notice of the first run has been accepted.
     accepted: watch::Sender<bool>,
@@ -83,7 +79,6 @@ struct Services {
 pub struct Told {
     pub player: player::Events,
     pub changes: Changes,
-    pub setup: SetupProgresses,
 }
 
 enum Storage {
@@ -130,7 +125,6 @@ impl AppState {
             services: Err(CommandError::internal("services have not started")),
             listings: None,
             updater: None,
-            history: None,
             background: Mutex::default(),
             accepted: watch::Sender::new(accepted),
             replacing: AtomicBool::new(false),
@@ -188,13 +182,6 @@ impl AppState {
         }
     }
 
-    pub fn start_history(&mut self, file: PathBuf) {
-        if let Storage::Open { database, settings } = &self.storage {
-            let history = AnicliHistory::new(file, database.clone(), settings.clone());
-            self.history = Some(Arc::new(history));
-        }
-    }
-
     /// Starts tool discovery, setup, identity, and the local player.
     pub async fn start_services(&mut self, places: Places) -> Option<Told> {
         let (services, told) = match self.services(places).await {
@@ -221,13 +208,8 @@ impl AppState {
             Some(listings) => listings.catalog.clone(),
             None => return Err(CommandError::internal("the catalog has not started")),
         };
-        let history = match &self.history {
-            Some(history) => history.clone(),
-            None => return Err(CommandError::internal("the history has not started")),
-        };
         let (identity, changes) = Identity::new(catalog);
         let processes = self.processes.clone();
-        let tools = Store::new(places.paths.tools());
         let search_path = {
             #[cfg(test)]
             {
@@ -248,21 +230,16 @@ impl AppState {
             user_paths(&settings.current()),
         ));
         let for_setup = settings.clone();
-        let (setup, setup_told) = Setup::open(SetupParts {
-            updates: None,
+        let setup = Setup::open(SetupParts {
             discovery: discovery.clone(),
-            store: tools,
             kind: InstallKind::of_this_program(),
             wants_flatpak: Box::new(move || for_setup.current().mpv_flatpak),
-            free_space: |_| Ok(u64::MAX),
-        })
-        .await;
+        });
         let modules = player::Modules {
             discovery: discovery.clone(),
             processes,
             database,
             settings,
-            history,
             extras: identity.clone(),
             video_surface: self.video_surface.clone(),
         };
@@ -278,7 +255,6 @@ impl AppState {
         let told = Told {
             player: events,
             changes,
-            setup: setup_told,
         };
         Ok((services, told))
     }
@@ -327,11 +303,6 @@ impl AppState {
         }
     }
 
-    /// The messages of the project.
-    pub fn messages(&self) -> Vec<Message> {
-        Vec::new()
-    }
-
     pub fn discovery(&self) -> Result<&Discovery, CommandError> {
         Ok(&self.running()?.discovery)
     }
@@ -369,15 +340,6 @@ impl AppState {
             None => Err(self
                 .storage_error()
                 .unwrap_or_else(|| CommandError::internal("the catalog has not started"))),
-        }
-    }
-
-    pub fn anicli_history(&self) -> Result<&AnicliHistory, CommandError> {
-        match &self.history {
-            Some(history) => Ok(history),
-            None => Err(self
-                .storage_error()
-                .unwrap_or_else(|| CommandError::internal("the history has not started"))),
         }
     }
 
@@ -468,10 +430,7 @@ impl AppState {
             in_time("the new version", updater.service.close()).await;
         }
         if let Ok(services) = self.running() {
-            tokio::join!(
-                in_time("the player", services.player.close()),
-                in_time("the installations", services.setup.close()),
-            );
+            in_time("the player", services.player.close()).await;
         }
         if let Storage::Open { database, .. } = &self.storage {
             in_time("the database", database.close()).await;

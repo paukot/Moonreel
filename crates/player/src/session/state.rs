@@ -383,7 +383,7 @@ impl Session {
     pub(super) fn media(&self) -> Option<Media> {
         let title = format!("{} Episode {}", self.title, self.file.episode.0);
         let file = self.file.local.as_ref()?;
-        let media = Media::of_file(title, file);
+        let media = Media::of(title, file);
         Some(Media {
             show: self.title.clone(),
             episode: self.file.episode.0.clone(),

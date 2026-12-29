@@ -19,18 +19,13 @@ use crate::state::AppState;
 const SHOW: AnilistId = AnilistId(7);
 
 fn open(folder: &Path) -> AppState {
-    let defaults = SettingsDefaults {
-        downloads_folder: "/videos/Moonreel".into(),
-        pre_release: true,
-    };
+    let defaults = SettingsDefaults { pre_release: true };
     let database = folder.join("moonreel.db");
     let logging = Logging::start(folder, None);
     let mut state = block_on(AppState::open(&database, defaults, "1.2.3".into(), logging));
     // The lists are the catalog's to name. A test asks nobody.
     state.start_catalog(folder.join("images"), &Overrides::default());
     state.catalog().unwrap().set_http(None);
-    // Never the history of the one who runs the tests.
-    state.start_history(folder.join("ani-hsts"));
     state
 }
 
@@ -38,12 +33,7 @@ fn open(folder: &Path) -> AppState {
 fn folders(root: &Path) -> Folders {
     let data = root.join("data");
     Folders {
-        paths: AppPaths::new(
-            data.clone(),
-            root.join("cache"),
-            data.join("logs"),
-            root.join("videos"),
-        ),
+        paths: AppPaths::new(data.clone(), root.join("cache"), data.join("logs")),
         home: None,
         identifier: "dev.moonreel.client".into(),
     }
@@ -151,54 +141,6 @@ fn an_entry_is_changed_field_by_field_and_listed_with_it() {
     assert_eq!(
         list.entries[0].entry.started_on.as_deref(),
         Some("2026-03-04")
-    );
-}
-
-#[test]
-fn a_mark_set_by_hand_reaches_the_history_of_ani_cli() {
-    let folder = TempDir::new().unwrap();
-    let state = open(folder.path());
-    let settings = state.settings_store().unwrap();
-    block_on(settings.set("library.anicli_writeback", &json!(true))).unwrap();
-    let file = folder.path().join("ani-hsts");
-    std::fs::write(&file, "1\tal:7\tPaper Harbour\n").unwrap();
-    // The show has no source and no name from AniList but the title of an import.
-    let history = state.anicli_history().unwrap();
-    block_on(history.import(true, 2_000_000_000)).unwrap();
-
-    let next = episodes(&["2", "3"]);
-    assert!(block_on(super::set_watched(&state, SHOW, &next, true)).unwrap());
-    assert_eq!(
-        std::fs::read_to_string(&file).unwrap(),
-        "3\tal:7\tPaper Harbour\n"
-    );
-
-    // A mark that is taken away leaves the history as it is.
-    block_on(super::set_watched(&state, SHOW, &next, false)).unwrap();
-    assert_eq!(
-        std::fs::read_to_string(&file).unwrap(),
-        "3\tal:7\tPaper Harbour\n"
-    );
-}
-
-#[test]
-fn a_mark_set_by_hand_never_takes_the_history_of_ani_cli_back() {
-    let folder = TempDir::new().unwrap();
-    let state = open(folder.path());
-    let settings = state.settings_store().unwrap();
-    block_on(settings.set("library.anicli_writeback", &json!(true))).unwrap();
-    let file = folder.path().join("ani-hsts");
-    std::fs::write(&file, "10\tal:7\tPaper Harbour\n").unwrap();
-    let history = state.anicli_history().unwrap();
-    block_on(history.import(true, 2_000_000_000)).unwrap();
-    block_on(super::set_watched(&state, SHOW, &episodes(&["4"]), false)).unwrap();
-
-    // Episode 4 was left out, and is marked afterwards.
-    assert!(block_on(super::set_watched(&state, SHOW, &episodes(&["4"]), true)).unwrap());
-
-    assert_eq!(
-        std::fs::read_to_string(&file).unwrap(),
-        "10\tal:7\tPaper Harbour\n"
     );
 }
 

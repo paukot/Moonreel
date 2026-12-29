@@ -16,7 +16,7 @@ afterEach(clearMocks);
 
 async function open(answers: Answers = {}, names: ScenarioName[] = []) {
   const { storage, update } = scenario(names);
-  installMocks(answers, undefined, undefined, undefined, undefined, storage, update);
+  installMocks(answers, undefined, undefined, undefined, storage, update);
   openApp('/settings/updates');
   await screen.findByRole('heading', { level: 2, name: 'Updates' });
   return userEvent.setup();
@@ -158,7 +158,7 @@ it('says how a copy of the system is updated', async () => {
       published: true,
       settings: settingsFixture,
       app_update: { state: { kind: 'idle' }, answered: true, ...update.known },
-      setup: { completed: true, notice_accepted: true, anicli_import_offered: true },
+      setup: { completed: true, notice_accepted: true },
     }),
   });
 

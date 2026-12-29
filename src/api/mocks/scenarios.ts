@@ -10,21 +10,10 @@ import type { HistoryPage } from '../bindings/HistoryPage';
 import type { HomeLocal } from '../bindings/HomeLocal';
 import type { LibraryFilter } from '../bindings/LibraryFilter';
 import type { LibraryList } from '../bindings/LibraryList';
-import type { MatchedResults } from '../bindings/MatchedResults';
-import type { MessageLevel } from '../bindings/MessageLevel';
-import type { ProjectMessage } from '../bindings/ProjectMessage';
 import type { ShowInfo } from '../bindings/ShowInfo';
-import type { SourceShow } from '../bindings/SourceShow';
 import type { WantedShow } from '../bindings/WantedShow';
-import type { Answers, AppScene } from '.';
-import {
-  catalogFixture,
-  continueFixture,
-  homeShowFixture,
-  listingsFixture,
-  matchFixture,
-  showInfoFixture,
-} from './catalog';
+import type { Answers } from '.';
+import { catalogFixture, continueFixture, homeShowFixture, listingsFixture, showInfoFixture } from './catalog';
 import { libraryEntry } from './library';
 import type { PlayerScene } from './player';
 import { backendsFixture } from './player';
@@ -36,7 +25,6 @@ interface Scenario {
   answers?: Answers;
   player?: PlayerScene;
   pictures?: false;
-  app?: AppScene;
   setup?: SetupScene;
   storage?: StorageScene;
   update?: AppUpdateScene;
@@ -45,8 +33,7 @@ interface Scenario {
 /** What the start says about data that cannot be used. */
 export type StorageScene = Partial<Pick<Bootstrap, 'storage_error' | 'backup_date' | 'app_update'>>;
 
-const { sh, sed, grep, curl } = systemCopiesFixture;
-const withoutTools: SetupScene['system'] = { sh, sed, grep, curl };
+const withoutTools: SetupScene['system'] = {};
 
 const error = (code: string, params?: CommandError['params'], retryable = false): CommandError => ({
   code,
@@ -258,13 +245,8 @@ const THREE_DAYS_S = 3 * 24 * 60 * 60;
 const aged = (show: CatalogShow): CatalogShow =>
   show.anilist_id === null ? show : { ...show, stale: true, fetched_at: Math.floor(Date.now() / 1000) - THREE_DAYS_S };
 
-/** AniList cannot be reached: what was cached is shown, and no result can be matched. */
+/** AniList cannot be reached: what was cached is shown. */
 const stale: Answers = {
-  catalog_match_results: ({ results }): MatchedResults => ({
-    complete: false,
-    retry_after_s: null,
-    results: matchFixture(results as SourceShow[]).results.map((matched) => ({ ...matched, show: null })),
-  }),
   catalog_show: ({ show, refresh }) =>
     refresh ? Promise.reject(error('catalog.network', undefined, true)) : aged(catalogFixture(show as WantedShow)),
   ...home((refresh) => {
@@ -273,23 +255,6 @@ const stale: Answers = {
     return { season: { ...season, stale: true }, trending: { ...trending, stale: true } };
   }),
 };
-
-const notice = (level: MessageLevel): ProjectMessage => ({
-  id: `made-up-${level}`,
-  level,
-  text: {
-    en:
-      level === 'warning'
-        ? 'AniList is currently unreachable. Wait a moment and retry.'
-        : 'The next version of Moonreel needs a newer system.',
-  },
-  until: null,
-});
-
-const appScenarios = {
-  notice: { app: { messages: [notice('info')] } },
-  'notice-warning': { app: { messages: [notice('warning')] } },
-} satisfies Record<string, Scenario>;
 
 /** What is known of a newer Moonreel. */
 const updateScenarios = {
@@ -332,7 +297,6 @@ const updateScenarios = {
 } satisfies Record<string, Scenario>;
 
 export const scenarios = {
-  ...appScenarios,
   ...updateScenarios,
   worst: { answers: worst },
   empty: { answers: empty },
@@ -380,14 +344,14 @@ export const scenarios = {
     player: {
       fails: error('player.no_backend', {
         reason: 'not_installed',
-        command: 'sudo apt install mpv yt-dlp ffmpeg',
+        command: 'sudo apt install mpv ffmpeg',
         family: 'debian',
       }),
     },
   },
   'no-pictures': { pictures: false },
   /** An installation that has not been through the first run. */
-  'setup-new': { setup: { record: { completed: false, notice_accepted: false, anicli_import_offered: false } } },
+  'setup-new': { setup: { record: { completed: false, notice_accepted: false } } },
   'transfer-fails': {
     answers: {
       library_export: fails(error('library.export_failed', { path: '/media/user/stick/library.json' })),
@@ -425,29 +389,7 @@ export const scenarios = {
         mpv: { version: '0.34.1', path: '/usr/bin/mpv', too_old: true },
         ffmpeg: { version: '4.4.2', path: '/usr/bin/ffmpeg', too_old: true },
       },
-      own: { yt_dlp: '2026.9.1' },
     },
-  },
-  'tools-offline': {
-    setup: {
-      system: withoutTools,
-      list: { state: 'unavailable', error: error('updates.manifest_unreachable', undefined, true) },
-      offline: error('updates.manifest_unreachable', undefined, true),
-    },
-  },
-  /** A build without keys, which trusts no list. */
-  'tools-nolist': { setup: { system: withoutTools, list: { state: 'untrusted' } } },
-  'tools-installing': {
-    setup: {
-      system: withoutTools,
-      installing: [
-        { tool: 'yt_dlp', phase: 'downloading', received: 18_000_000, total: 41_508_826, error: null },
-        { tool: 'ffmpeg', phase: 'unpacking', received: 54_834_744, total: 54_834_744, error: null },
-      ],
-    },
-  },
-  'tools-failed': {
-    setup: { system: withoutTools, ends: error('setup.checksum_mismatch', { tool: 'yt-dlp' }, true) },
   },
   quality: {
     answers: { settings_get_all: () => ({ ...settingsFixture, 'playback.quality': '1080' }) },
@@ -462,7 +404,6 @@ export function scenario(names: readonly string[]): {
   answers: Answers;
   player: PlayerScene;
   pictures: boolean;
-  app: AppScene;
   setup: SetupScene;
   storage: StorageScene;
   update: AppUpdateScene;
@@ -472,7 +413,6 @@ export function scenario(names: readonly string[]): {
     answers: Object.assign({}, ...chosen.map((one) => one.answers)) as Answers,
     player: Object.assign({}, ...chosen.map((one) => one.player)) as PlayerScene,
     pictures: chosen.every((one) => one.pictures !== false),
-    app: Object.assign({}, ...chosen.map((one) => one.app)) as AppScene,
     setup: Object.assign({}, ...chosen.map((one) => one.setup)) as SetupScene,
     storage: Object.assign({}, ...chosen.map((one) => one.storage)) as StorageScene,
     update: Object.assign({}, ...chosen.map((one) => one.update)) as AppUpdateScene,

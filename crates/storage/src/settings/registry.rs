@@ -11,13 +11,10 @@ use ts_rs::TS;
 use url::Url;
 
 use super::mpv_keys;
-use super::template::{self, Template};
 
 /// What the defaults depend on besides this table.
 #[derive(Debug, Clone)]
 pub struct SettingsDefaults {
-    /// The OS videos folder plus `Moonreel`.
-    pub downloads_folder: String,
     /// Versions before 1.0 follow the beta channel.
     pub pre_release: bool,
 }
@@ -30,11 +27,8 @@ pub enum Page {
     General,
     Playback,
     Players,
-    Downloads,
     Library,
     Trackers,
-    Notifications,
-    Engine,
     Updates,
     Advanced,
 }
@@ -48,9 +42,6 @@ pub(super) enum Access {
     Dialog,
     /// The host alone.
     Host,
-    /// The user, through a command of its own. A reset of all settings takes it away, a reset
-    /// of its page does not.
-    Choice,
 }
 
 pub(super) struct KeyInfo {
@@ -84,9 +75,6 @@ choices! {
     }
     ResumePolicy { Ask = "ask", Always = "always", Never = "never" }
     HardwareDecoding { Auto = "auto", Off = "off" }
-    SubtitleHandling { Embed = "embed", Sidecar = "sidecar", None = "none" }
-    CloseAction { Ask = "ask", Continue = "continue", Pause = "pause" }
-    ImpersonateMode { Auto = "auto", Off = "off" }
     UpdateChannel { Stable = "stable", Beta = "beta" }
     LogLevel { Error = "error", Warn = "warn", Info = "info", Debug = "debug" }
 }
@@ -199,28 +187,11 @@ settings! {
             "playback.embedded_load_mpv_conf" embedded_load_mpv_conf: bool = false, Page;
             "playback.embedded_disabled_reason" embedded_disabled_reason: Option<String> = None, Host;
         }
-        Downloads {
-            "downloads.folder" downloads_folder: String = env.downloads_folder.clone(), Dialog, |v| is_path(v);
-            "downloads.temp_dir" downloads_temp_dir: String = String::new(), Dialog, |v| is_empty_or_path(v);
-            "downloads.ytdlp_path" ytdlp_path: String = String::new(), Dialog, |v| is_empty_or_path(v);
-            "downloads.ffmpeg_path" ffmpeg_path: String = String::new(), Dialog, |v| is_empty_or_path(v);
-            "downloads.template" downloads_template: String = template::DEFAULT.into(), Page, |v| Template::parse(v).is_some();
-            "downloads.quality" downloads_quality: QualityPref = QualityPref::Best, Page, is_offered_quality;
-            "downloads.subtitles" downloads_subtitles: SubtitleHandling = SubtitleHandling::Embed, Page;
-            "downloads.parallel" downloads_parallel: u8 = 2, Page, |v| (1..=4).contains(v);
-            "downloads.fragments" downloads_fragments: u8 = 8, Page, |v| (1..=16).contains(v);
-            "downloads.speed_limit" downloads_speed_limit: u32 = 0, Page;
-            "downloads.min_free_space" downloads_min_free_space: u8 = 2, Page, |v| *v <= 100;
-            "downloads.retries" downloads_retries: u8 = 3, Page, |v| *v <= 10;
-            "downloads.on_close" downloads_on_close: CloseAction = CloseAction::Ask, Page;
-            "downloads.prevent_sleep" downloads_prevent_sleep: bool = true, Page;
-        }
         Library {
             "library.auto_scan_on_startup" library_auto_scan_on_startup: bool = true, Page;
             "library.watch_folders" library_watch_folders: bool = true, Page;
             "library.auto_add" library_auto_add: bool = true, Page;
             "library.auto_complete" library_auto_complete: bool = true, Page;
-            "library.anicli_writeback" library_anicli_writeback: bool = false, Page;
             "library.continue_days" library_continue_days: u16 = 180, Page, |v| (30..=365).contains(v);
             "notifications.new_episodes" notify_new_episodes: bool = false, Page;
         }
@@ -230,16 +201,6 @@ settings! {
             "trackers.push_on_watch" trackers_push_on_watch: bool = true, Page;
             "trackers.anilist_client_id" trackers_anilist_client_id: String = String::new(), Page, |v| is_one_word(v);
             "trackers.mal_client_id" trackers_mal_client_id: String = String::new(), Page, |v| is_one_word(v);
-        }
-        Notifications {
-            "notifications.download_finished" notify_download_finished: bool = true, Page;
-        }
-        Engine {
-            "engine.auto_update" engine_auto_update: bool = true, Page;
-            "engine.pinned_pack" engine_pinned_pack: Option<String> = None, Choice;
-            "engine.use_curl_impersonate" engine_use_curl_impersonate: ImpersonateMode = ImpersonateMode::Auto, Page;
-            "engine.curl_impersonate_path" curl_impersonate_path: String = String::new(), Dialog, |v| is_empty_or_path(v);
-            "engine.manifest_interval_h" engine_manifest_interval_h: u8 = 6, Page, |v| (1..=48).contains(v);
         }
         Updates {
             "updates.app_auto_check" updates_app_auto_check: bool = true, Page;
@@ -260,15 +221,11 @@ settings! {
     InternalSettings, |_env| {
         Internal {
             "setup.completed" setup_completed: bool = false, Host;
-            "setup.anicli_import_offered" anicli_import_offered: bool = false, Host;
             "setup.notice_accepted_at" notice_accepted_at: Option<i64> = None, Host;
             "advanced.debug_since" debug_since: Option<i64> = None, Host;
             "ui.host_strings" host_strings: BTreeMap<String, String> = BTreeMap::new(), Host;
-            "engine.last_manifest_check" last_manifest_check: Option<i64> = None, Host;
             "updates.last_app_check" last_app_check: Option<i64> = None, Host;
             "catalog.home_cache" home_cache: Value = Value::Null, Host;
-            "downloads.queue_paused" queue_paused: bool = false, Host;
-            "downloads.last_rescan" last_rescan: Option<i64> = None, Host;
         }
     }
 }

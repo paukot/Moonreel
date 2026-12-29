@@ -36,10 +36,7 @@ impl World {
         let database = Database::open(&folder.path().join("moonreel.db"))
             .await
             .unwrap();
-        let defaults = SettingsDefaults {
-            downloads_folder: "/videos".into(),
-            pre_release: true,
-        };
+        let defaults = SettingsDefaults { pre_release: true };
         let settings = SettingsStore::load(database.clone(), defaults)
             .await
             .unwrap();

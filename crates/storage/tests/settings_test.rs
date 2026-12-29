@@ -20,10 +20,7 @@ use tempfile::TempDir;
 const AN_ABSOLUTE_PATH: &str = "/videos/Moonreel";
 
 fn defaults() -> SettingsDefaults {
-    SettingsDefaults {
-        downloads_folder: AN_ABSOLUTE_PATH.into(),
-        pre_release: false,
-    }
+    SettingsDefaults { pre_release: false }
 }
 
 struct Fixture {
@@ -125,8 +122,6 @@ fn the_defaults_are_the_documented_ones() {
     for (key, cell) in documented().0 {
         let expected = match cell.as_str() {
             "empty" => json!(""),
-            // Depends on the folder of the user.
-            text if text.starts_with("OS videos") => continue,
             // `stable` (`beta` in pre-1.0 builds)
             text if text.starts_with('`') => {
                 let text = text.split('`').nth(1).unwrap();
@@ -146,10 +141,7 @@ fn the_defaults_are_the_documented_ones() {
 
 #[test]
 fn a_version_before_one_follows_the_beta_channel() {
-    let defaults = SettingsDefaults {
-        pre_release: true,
-        ..defaults()
-    };
+    let defaults = SettingsDefaults { pre_release: true };
     assert_eq!(
         Settings::defaults(&defaults).updates_channel,
         UpdateChannel::Beta
@@ -205,16 +197,6 @@ async fn bad_values_are_refused_and_change_nothing() {
         ("players.mpv_extra_args", json!(["a\0b"])),
         ("players.mpv_key_skip", json!("")),
         ("players.mpv_key_skip", json!("a quit")),
-        ("downloads.template", json!("{title}.mp4")),
-        ("downloads.template", json!("{episode}.mkv")),
-        ("downloads.template", json!("{foo} {episode}.mp4")),
-        ("downloads.template", json!("{title {episode}.mp4")),
-        ("downloads.template", json!("title} {episode}.mp4")),
-        ("downloads.template", json!("/{episode}.mp4")),
-        ("downloads.template", json!("a//{episode}.mp4")),
-        ("downloads.template", json!("../{episode}.mp4")),
-        ("downloads.template", json!("a\\{episode}.mp4")),
-        ("downloads.template", json!("1/2/3/4/5/{episode}.mp4")),
         ("network.proxy", json!("ftp://proxy.example")),
         ("network.proxy", json!("proxy.example:8080")),
         ("no.such_key", json!(true)),
@@ -239,13 +221,6 @@ async fn good_values_at_the_limits_are_taken() {
         ("playback.subtitle_scale", json!(2)),
         ("playback.subtitle_color", json!("#ffcc00")),
         ("trackers.pull_interval_min", json!(240)),
-        ("downloads.template", json!("{title}/{episode:02}.mp4")),
-        (
-            "downloads.template",
-            json!(
-                "{anilist_id}/{year}/{mode}/{quality}/{title_romaji} {title_english} {episode:03}.mp4"
-            ),
-        ),
         ("network.proxy", json!("socks5://user:pass@127.0.0.1:1080")),
         ("network.proxy", json!("")),
         ("storage.image_cache_mb", json!(5000)),
@@ -433,7 +408,6 @@ async fn each_key_of_the_screen_takes_its_values_and_refuses_others() {
         ),
         ("library.auto_add", switch()),
         ("library.auto_complete", switch()),
-        ("library.anicli_writeback", switch()),
         (
             "library.continue_days",
             (
@@ -483,10 +457,9 @@ async fn the_page_cannot_name_a_path_or_change_what_the_host_keeps() {
     let path = json!(AN_ABSOLUTE_PATH);
     for (key, value) in [
         ("players.mpv_path", &path),
-        ("downloads.folder", &path),
-        ("downloads.folder", &json!("")),
-        ("engine.pinned_pack", &json!("pack")),
-        ("engine.last_manifest_check", &json!(0)),
+        ("players.vlc_path", &path),
+        ("updates.skipped_version", &json!("1.0.0")),
+        ("updates.last_app_check", &json!(0)),
         ("ui.host_strings", &json!({})),
     ] {
         assert!(store.set_from_page(key, value).await.is_err(), "{key}");
@@ -517,6 +490,38 @@ async fn stored_rows_that_make_no_sense_are_ignored_and_kept() {
     assert_eq!(fixture.rows().await.len(), 4);
 }
 
+/// Version 0.1 wrote these. No version reads them any more (G73).
+#[tokio::test]
+async fn a_database_with_retired_settings_loads_and_keeps_them() {
+    let fixture = Fixture::new().await;
+    let retired = [
+        ("downloads.folder", "\"/home/al/Videos/Moonreel\""),
+        ("downloads.parallel", "4"),
+        ("downloads.queue_paused", "true"),
+        ("engine.pinned_pack", "\"5.2.4-1\""),
+        ("engine.last_manifest_check", "1700000000"),
+        ("library.anicli_writeback", "true"),
+        ("notifications.download_finished", "false"),
+        ("setup.anicli_import_offered", "true"),
+    ];
+    for (key, value) in retired {
+        fixture.insert(key, value).await;
+    }
+    fixture.insert("playback.volume", "40").await;
+
+    let store = Fixture::open(&fixture.file).await;
+
+    assert_eq!(store.current().volume, 40);
+    assert_eq!(fixture.rows().await.len(), retired.len() + 1);
+    for (key, _) in retired {
+        let refused = store.set_from_page(key, &json!(true)).await;
+        assert!(refused.is_err(), "{key}");
+    }
+    // A reset of everything takes away what the settings screen can change, and nothing else.
+    store.reset(None).await.unwrap();
+    assert_eq!(fixture.rows().await.len(), retired.len());
+}
+
 #[tokio::test]
 async fn a_stored_entry_that_is_no_option_is_left_out_alone() {
     let fixture = Fixture::new().await;
@@ -540,7 +545,7 @@ async fn a_reset_reaches_its_page_only_and_never_internal_or_unknown_rows() {
         ("ui.theme", json!("light")),
         ("playback.volume", json!(30)),
         ("playback.embedded_disabled_reason", json!("crashed")),
-        ("engine.last_manifest_check", json!(7)),
+        ("updates.last_app_check", json!(7)),
     ] {
         store.set(key, &value).await.unwrap();
     }
@@ -554,10 +559,10 @@ async fn a_reset_reaches_its_page_only_and_never_internal_or_unknown_rows() {
     assert_eq!(
         stored(fixture.rows().await),
         [
-            "engine.last_manifest_check",
             "future.key",
             "playback.embedded_disabled_reason",
-            "playback.volume"
+            "playback.volume",
+            "updates.last_app_check"
         ]
     );
 
@@ -572,26 +577,15 @@ async fn a_reset_reaches_its_page_only_and_never_internal_or_unknown_rows() {
     let mut expected = Settings::defaults(&defaults());
     expected.embedded_disabled_reason = Some("crashed".into());
     assert_eq!(*store.current(), expected);
-    assert_eq!(store.internal().last_manifest_check, Some(7));
+    assert_eq!(store.internal().last_app_check, Some(7));
     assert_eq!(
         stored(fixture.rows().await),
         [
-            "engine.last_manifest_check",
             "future.key",
-            "playback.embedded_disabled_reason"
+            "playback.embedded_disabled_reason",
+            "updates.last_app_check"
         ]
     );
-}
-
-#[test]
-fn the_default_template_is_the_default_of_the_setting() {
-    use moonreel_storage::settings::template::Template;
-    let defaults = SettingsDefaults {
-        downloads_folder: "/videos".into(),
-        pre_release: false,
-    };
-    let text = moonreel_storage::settings::Settings::defaults(&defaults).downloads_template;
-    assert_eq!(Template::parse(&text), Some(Template::default()));
 }
 
 #[tokio::test]

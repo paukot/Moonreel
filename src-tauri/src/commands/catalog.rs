@@ -2,12 +2,10 @@
 
 //! What the pages know about shows before anything is asked of the source.
 
-use moonreel_catalog::{
-    CatalogHome, HomeLocal, LibraryState, MatchedResults, Rematch, ResultGuess, ShowInfo,
-};
+use moonreel_catalog::{CatalogHome, HomeLocal, LibraryState, Rematch, ShowInfo};
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::{
-    AnilistId, EpisodeNumber, LocalId, SourceRef, SourceRefKind, SourceShow, WantedShow,
+    AnilistId, EpisodeNumber, LocalId, SourceRef, SourceRefKind, WantedShow,
 };
 use moonreel_player::rules;
 use serde::{Deserialize, Serialize};
@@ -176,18 +174,6 @@ pub async fn identify(_state: &AppState, _show: LocalId) -> Result<AnilistId, Co
     Err(CommandError::new("catalog.not_found"))
 }
 
-pub async fn open_result(
-    state: &AppState,
-    result: &SourceShow,
-    guess: ResultGuess,
-) -> Result<WantedShow, CommandError> {
-    let identity = state.identity()?;
-    Ok(state
-        .catalog()?
-        .open_result(result, guess, identity)
-        .await?)
-}
-
 pub async fn rematch(
     state: &AppState,
     show: WantedShow,
@@ -214,27 +200,6 @@ pub async fn catalog_home(
     refresh: Option<bool>,
 ) -> Result<Home, CommandError> {
     guarded(home(&state, part, refresh.unwrap_or(false))).await
-}
-
-/// Which AniList shows the results of a search are. Answers without AniList too, and ends the
-/// wait of an older call.
-#[tauri::command]
-pub async fn catalog_match_results(
-    state: State<'_, AppState>,
-    results: Vec<SourceShow>,
-) -> Result<MatchedResults, CommandError> {
-    guarded(async { Ok(state.catalog()?.match_results(&results).await) }).await
-}
-
-/// For a result whose AniList show was guessed, when it is opened or played. Answers with the
-/// show to go on with.
-#[tauri::command]
-pub async fn catalog_open_result(
-    state: State<'_, AppState>,
-    result: SourceShow,
-    guess: ResultGuess,
-) -> Result<WantedShow, CommandError> {
-    guarded(open_result(&state, &result, guess)).await
 }
 
 /// Learns the AniList ID of a show that has none. It contacts the source.

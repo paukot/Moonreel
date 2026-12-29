@@ -61,7 +61,7 @@ fn the_command_names_the_three_programs() {
         .command()
         .map(|install| install.command);
 
-    assert_eq!(install, Some("sudo apt install mpv yt-dlp ffmpeg"));
+    assert_eq!(install, Some("sudo apt install mpv ffmpeg"));
 }
 
 #[tokio::test]

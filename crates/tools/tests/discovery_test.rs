@@ -7,7 +7,6 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use moonreel_tools::discovery::{Discovery, Origin, Tool, ToolState};
-use moonreel_tools::managed::{ManagedTool, Program, Record, Store};
 use moonreel_tools::process::Processes;
 use moonreel_tools::version::Version;
 use tempfile::TempDir;
@@ -105,30 +104,6 @@ async fn a_build_without_a_version_number_is_accepted() {
     let state = discovery(&root, &["bin"], &[]).find(Tool::Mpv).await;
 
     assert!(matches!(state, ToolState::Found(found) if found.version.is_none()));
-}
-
-#[tokio::test]
-async fn curl_impersonate_follows_the_order_of_the_names() {
-    let root = TempDir::new().unwrap();
-    program(&root.path().join("a"), "curl_ff117", "echo curl 8.1.0");
-    let first = program(&root.path().join("b"), "curl_chrome136", "echo curl 8.2.0");
-
-    let state = discovery(&root, &["a", "b"], &[])
-        .find(Tool::CurlImpersonate)
-        .await;
-
-    assert_eq!(path_of(&state), first);
-}
-
-#[tokio::test]
-async fn the_shell_is_found_without_being_run() {
-    let root = TempDir::new().unwrap();
-    let sh = program(&root.path().join("bin"), "sh", "exit 2");
-
-    let state = discovery(&root, &["bin"], &[]).find(Tool::Sh).await;
-
-    assert_eq!(path_of(&state), sh);
-    assert_eq!(calls(&sh), 0);
 }
 
 #[tokio::test]
@@ -321,160 +296,18 @@ async fn a_program_is_a_whole_path_to_one_or_a_name_on_the_search_path() {
 }
 
 #[tokio::test]
-async fn the_download_tools_are_asked_in_their_own_way() {
+async fn ffmpeg_is_asked_in_its_own_way() {
     let root = TempDir::new().unwrap();
-    let bin = root.path().join("bin");
-    program(&bin, "yt-dlp", "echo 2026.12.12");
     program(
-        &bin,
+        &root.path().join("bin"),
         "ffmpeg",
         "[ \"$1\" = -version ] && echo ffmpeg version n9.1 Copyright",
     );
-    let found = discovery(&root, &["bin"], &[]);
-    for (tool, version) in [
-        (Tool::YtDlp, Version(2026, 12, 12)),
-        (Tool::Ffmpeg, Version(9, 1, 0)),
-    ] {
-        let state = found.find(tool).await;
-        let ToolState::Found(found) = state else {
-            panic!("{state:?}")
-        };
-        assert_eq!(found.version, Some(version));
-    }
 
-    let old = TempDir::new().unwrap();
-    program(&old.path().join("bin"), "yt-dlp", "echo 2023.03.04");
-    let state = discovery(&old, &["bin"], &[]).find(Tool::YtDlp).await;
-    assert!(matches!(state, ToolState::TooOld { .. }), "{state:?}");
+    let state = discovery(&root, &["bin"], &[]).find(Tool::Ffmpeg).await;
 
-    let other = TempDir::new().unwrap();
-    for answer in [
-        "less 668 (PCRE2 regular expressions)",
-        "",
-        "2026",
-        "2026.12.12 or so",
-    ] {
-        let wrong = program(
-            &other.path().join("bin"),
-            "yt-dlp",
-            &format!("echo '{answer}'"),
-        );
-        let discovery = discovery(&other, &["bin"], &[]);
-        assert!(!discovery.accepts(Tool::YtDlp, &wrong).await, "{answer:?}");
-        assert_eq!(discovery.find(Tool::YtDlp).await, ToolState::Missing);
-    }
-}
-
-/// A copy as Moonreel installs it.
-fn managed(root: &TempDir, tool: ManagedTool, name: &str, answer: &str) -> (Store, PathBuf) {
-    let store = Store::new(root.path().join("tools"));
-    let staged = store.stage().unwrap();
-    program(&staged.files(), name, answer);
-    let record = Record {
-        version: "1.0".into(),
-        sha256: String::new(),
-        bin: vec![Program {
-            name: name.into(),
-            path: name.into(),
-        }],
-        installed_at: 0,
+    let ToolState::Found(found) = state else {
+        panic!("{state:?}")
     };
-    store.commit(tool, staged, record).unwrap();
-    let path = root.path().join("tools").join(tool.name());
-    (store, path.join("1.0/files").join(name))
-}
-
-#[tokio::test]
-async fn moonreels_own_copy_comes_after_those_of_the_system() {
-    let root = TempDir::new().unwrap();
-    let (store, own) = managed(
-        &root,
-        ManagedTool::Ffmpeg,
-        "ffmpeg",
-        "echo ffmpeg version 9.1",
-    );
-    let discovery = discovery(&root, &["bin"], &[]).with_managed(store);
-    let ToolState::Found(found) = discovery.find(Tool::Ffmpeg).await else {
-        panic!("it was not found");
-    };
-    assert_eq!((found.path, found.origin), (own.clone(), Origin::Managed));
-
-    let old = program(
-        &root.path().join("bin"),
-        "ffmpeg",
-        "echo ffmpeg version 4.4",
-    );
-    discovery.forget(Tool::Ffmpeg).await;
-    assert_eq!(path_of(&discovery.find(Tool::Ffmpeg).await), own);
-
-    program(old.parent().unwrap(), "ffmpeg", "echo ffmpeg version 7.1");
-    discovery.forget(Tool::Ffmpeg).await;
-    assert_eq!(path_of(&discovery.find(Tool::Ffmpeg).await), old);
-}
-
-#[tokio::test]
-async fn a_curl_impersonate_that_the_script_passes_over_is_never_the_answer() {
-    let root = TempDir::new().unwrap();
-    const TOOL: Tool = Tool::CurlImpersonate;
-    let answer = "echo curl 8.15.0";
-    let (store, own) = managed(
-        &root,
-        ManagedTool::CurlImpersonate,
-        "curl_chrome136",
-        answer,
-    );
-    let chosen = program(&root.path().join("own"), "curl_chrome116", answer);
-    let discovery = discovery(&root, &["bin"], &[(TOOL, &chosen)]).with_managed(store);
-    let used = async || path_of(&discovery.find(TOOL).await).to_owned();
-    assert_eq!(used().await, chosen);
-
-    // Each is noticed without a new search.
-    let bin = root.path().join("bin");
-    let worse = program(&bin, "curl_ff117", answer);
-    assert_eq!(used().await, chosen);
-    let better = program(&bin, "curl_firefox135", answer);
-    assert_eq!(used().await, better);
-    assert_eq!(
-        discovery.first_on_path(chosen.parent()),
-        Some(better.clone())
-    );
-
-    // The script does not ask whether it works, and takes it before Moonreel's copy too.
-    program(&bin, "curl_firefox135", "exit 1");
-    discovery.forget(TOOL).await;
-    assert_eq!(used().await, better);
-
-    fs::remove_file(better).unwrap();
-    assert_eq!(used().await, chosen);
-    discovery.set_user_paths(HashMap::new()).await;
-    assert_eq!(used().await, worse);
-    program(&bin, "curl_ff117", "exit 1");
-    discovery.forget(TOOL).await;
-    assert_eq!(used().await, own);
-}
-
-#[tokio::test]
-async fn system_only_passes_over_the_users_path_and_moonreels_copy() {
-    let root = TempDir::new().unwrap();
-    const TOOL: Tool = Tool::CurlImpersonate;
-    let answer = "echo curl 8.15.0";
-    let (store, own) = managed(
-        &root,
-        ManagedTool::CurlImpersonate,
-        "curl_chrome136",
-        answer,
-    );
-    let chosen = program(&root.path().join("own"), "curl_firefox135", answer);
-    let discovery = discovery(&root, &["bin"], &[(TOOL, &chosen)]).with_managed(store);
-    assert_eq!(path_of(&discovery.find(TOOL).await), chosen);
-
-    discovery.set_system_only(TOOL, true).await;
-    assert_eq!(discovery.find(TOOL).await, ToolState::Missing);
-    let system = program(&root.path().join("bin"), "curl_ff117", answer);
-    assert_eq!(path_of(&discovery.look(TOOL).await), system);
-
-    discovery.set_system_only(TOOL, false).await;
-    discovery.set_user_paths(HashMap::new()).await;
-    fs::remove_file(system).unwrap();
-    assert_eq!(path_of(&discovery.find(TOOL).await), own);
+    assert_eq!(found.version, Some(Version(9, 1, 0)));
 }

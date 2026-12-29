@@ -125,14 +125,6 @@ pub async fn set_watched(
     let changed = database
         .set_watched(id, episodes, watched, rules, unix_now())
         .await?;
-    // ani-cli has no way to say that an episode was not watched. The mark stands whatever
-    // becomes of its history.
-    if changed
-        && watched
-        && let Ok(history) = state.anicli_history()
-    {
-        history.marked_by_hand(id, episodes).await;
-    }
     Ok(changed)
 }
 

@@ -14,7 +14,7 @@ afterEach(clearMocks);
 
 async function open(answers: Answers = {}, names: ScenarioName[] = []) {
   const { storage, update } = scenario(names);
-  installMocks(answers, undefined, undefined, undefined, undefined, storage, update);
+  installMocks(answers, undefined, undefined, undefined, storage, update);
   openApp('/settings/about');
   await screen.findByRole('heading', { level: 2, name: 'Moonreel' });
   return userEvent.setup();
@@ -54,7 +54,7 @@ it('leads to the tag of a version that was published', async () => {
       repository: 'https://github.com/paukot/Moonreel',
       published: true,
       settings: settingsFixture,
-      setup: { completed: true, notice_accepted: true, anicli_import_offered: true },
+      setup: { completed: true, notice_accepted: true },
     }),
     app_open_external: external,
   });

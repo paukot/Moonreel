@@ -81,10 +81,7 @@ async fn a_request_that_waited_while_its_show_was_removed_stores_nothing() {
     let database = Database::open(&folder.path().join("moonreel.db"))
         .await
         .unwrap();
-    let defaults = SettingsDefaults {
-        downloads_folder: "/videos".into(),
-        pre_release: true,
-    };
+    let defaults = SettingsDefaults { pre_release: true };
     let settings = SettingsStore::load(database.clone(), defaults)
         .await
         .unwrap();
@@ -152,10 +149,7 @@ async fn only_what_has_the_shape_of_a_picture_of_moonreels_is_swept() {
     let database = Database::open(&folder.path().join("moonreel.db"))
         .await
         .unwrap();
-    let defaults = SettingsDefaults {
-        downloads_folder: "/videos".into(),
-        pre_release: true,
-    };
+    let defaults = SettingsDefaults { pre_release: true };
     let settings = SettingsStore::load(database.clone(), defaults)
         .await
         .unwrap();

@@ -7,7 +7,6 @@ import { afterEach, expect, it } from 'vitest';
 import { installMocks } from '../api/mocks';
 import { scenario, type ScenarioName } from '../api/mocks/scenarios';
 import { openApp } from '../test/app';
-import { expectAccessible } from '../test/axe';
 import { useBannerStore } from './bannerStore';
 
 afterEach(() => {
@@ -16,8 +15,8 @@ afterEach(() => {
 });
 
 async function open(names: ScenarioName[] = []) {
-  const { answers, player, pictures, app, setup, storage, update } = scenario(names);
-  installMocks(answers, player, pictures, app, setup, storage, update);
+  const { answers, player, pictures, setup, storage, update } = scenario(names);
+  installMocks(answers, player, pictures, setup, storage, update);
   openApp('/history');
   await screen.findByRole('heading', { level: 1 });
   return userEvent.setup();
@@ -26,22 +25,4 @@ async function open(names: ScenarioName[] = []) {
 it('shows nothing when there is no banner due', async () => {
   await open();
   expect(screen.queryByRole('alert')).toBeNull();
-});
-
-it('shows a project notice and lets it be dismissed', async () => {
-  const user = await open(['notice']);
-  await screen.findByText(/The next version of Moonreel/);
-  await expectAccessible();
-
-  await user.click(screen.getByRole('button', { name: 'Dismiss' }));
-  expect(screen.queryByText(/The next version of Moonreel/)).toBeNull();
-});
-
-it('ranks a project warning above an app update', async () => {
-  const user = await open(['notice-warning', 'update']);
-  await screen.findByText(/AniList is currently unreachable/);
-  expect(screen.queryByText(/Moonreel 0\.2\.0 is available/)).toBeNull();
-
-  await user.click(screen.getByRole('button', { name: 'Dismiss' }));
-  await screen.findByText(/Moonreel 0\.2\.0 is available/);
 });

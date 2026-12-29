@@ -148,10 +148,10 @@ and leaves out the systems with a read-only root named below.
 
 | Family | Command shown |
 |---|---|
-| Arch, CachyOS, Manjaro | `sudo pacman -S --needed mpv yt-dlp ffmpeg` |
-| Debian, Ubuntu, Mint | `sudo apt install mpv yt-dlp ffmpeg` |
-| Fedora | `sudo dnf install mpv yt-dlp ffmpeg` (ffmpeg may need RPM Fusion; the page says so) |
-| openSUSE | `sudo zypper install mpv yt-dlp ffmpeg` |
+| Arch, CachyOS, Manjaro | `sudo pacman -S --needed mpv ffmpeg` |
+| Debian, Ubuntu, Mint | `sudo apt install mpv ffmpeg` |
+| Fedora | `sudo dnf install mpv ffmpeg` (ffmpeg may need RPM Fusion; the page says so) |
+| openSUSE | `sudo zypper install mpv ffmpeg` |
 | Other | No command: one sentence that says to install what is missing with the system's software tool, or to choose its file |
 
 On SteamOS the root file system is read-only by default, so the AppImage and managed
@@ -250,7 +250,6 @@ desktop without a tray, such as GNOME without an extension, shows no icon.
 | Toolchain | Rust (pinned in `rust-toolchain.toml`), Node 26 (pinned in `.nvmrc`), npm. Versions: [19](19-stack.md#toolchain) |
 | Build packages | Debian family: `libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev librsvg2-dev libudev-dev pkg-config`, plus `libmpv-dev` once the in-window player links it. `libssl-dev` from Tauri's usual list is left out: no crate links OpenSSL ([19](19-stack.md#dependencies-and-the-supply-chain)) |
 | C code for TLS | `aws-lc-sys` compiles AWS-LC ([19](19-stack.md#rust)); it needs a C compiler (`build-essential`) |
-| C code for archives | `liblzma-sys` compiles liblzma with the same C compiler |
 | Commands | `npm ci`, `npm run engine:fetch` (downloads the engine pack of the build; without it the app has no engine), `npm run tauri dev`, `npm run tauri build`. Cargo runs with `--locked` |
 
 `aws-lc-sys` needs no CMake, Go or bindgen: the bindings are included (read from the
@@ -270,7 +269,7 @@ Cargo features of `moonreel-desktop`:
 | Feature | Default | Effect |
 |---|---|---|
 | `embedded-player` | on from the phase that ships it | Links libmpv and builds the in-window back end |
-| `managed-downloads` | on | Compiles in managed tool installs and the installation of new versions of the app. A packager can switch it off who wants a build that downloads no programs; such a build still says that there is a new version. What the updater actually does is decided at run time by the install kind (below), because the `.deb`, `.rpm` and AppImage carry the same binary. |
+| `managed-downloads` | on | Compiles in the installation of new versions of the app. No build installs a tool any more. A packager can switch it off who wants a build that downloads no programs; such a build still says that there is a new version. What the updater actually does is decided at run time by the install kind (below), because the `.deb`, `.rpm` and AppImage carry the same binary. |
 | `e2e` | off | For trying and testing the app: a made-up engine pack and a data folder of its own ([15](15-testing.md#end-to-end)). Never in a release |
 
 `embedded-player` arrives with what it switches. The engine pack has no

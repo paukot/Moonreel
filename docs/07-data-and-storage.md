@@ -1,9 +1,11 @@
-> **2026-12-28 Local-Library Pivot:** Tables `source_refs`, `source_episodes`,
-> `engine_packs`, `engine_health`, `downloads` and `download_files`, plus `engine/`,
-> `tools/` and `ani-cli` history write-back are retired in migration
-> `0010_local_library.sql`. New tables `library_roots`, `local_groups` and `local_files`
-> index the user's local media folders strictly read-only (multiple files per episode are
-> allowed per [G72](17-decisions.md)).
+> **2026-12-28 Local-Library Pivot:** Tables `engine_packs`, `engine_manifest`,
+> `engine_health`, `downloads` and `download_files` are dropped by migration
+> `0014_drop_legacy.sql`; no file on disk is touched by it. `source_refs`, `source_episodes`
+> and `unmatched_shows` stay: the show page, "Wrong show?" and Continue watching still read
+> them. `engine/` and `tools/` in the data folder are no longer written; what version 0.1
+> left there goes only with "Delete all data". Tables `library_roots`, `local_groups` and
+> `local_files` index the user's local media folders strictly read-only (multiple files per
+> episode are allowed per [G72](17-decisions.md)).
 
 # 7. Data and storage
 
@@ -263,51 +265,6 @@ CREATE TABLE sync_conflicts (
   UNIQUE (tracker, anilist_id)
 );
 
-CREATE TABLE downloads (
-  id           INTEGER PRIMARY KEY AUTOINCREMENT,
-  anilist_id   INTEGER NOT NULL,
-  title        TEXT    NOT NULL,
-  episode      TEXT    NOT NULL, episode_sort REAL NOT NULL,
-  mode         TEXT    NOT NULL,
-  quality_pref TEXT    NOT NULL,                   -- 'best' | 'worst' | '1080' …
-  subtitles    TEXT    NOT NULL,                   -- 'embed' | 'sidecar' | 'none'
-  state        TEXT    NOT NULL,
-  tool         TEXT,                               -- 'yt_dlp' | 'ffmpeg'
-  received_bytes INTEGER NOT NULL DEFAULT 0, total_bytes INTEGER,
-  quality_actual TEXT,
-  attempts     INTEGER NOT NULL DEFAULT 0,         -- failures since the user last asked for it
-  error_code   TEXT, error_params TEXT,
-  not_before   INTEGER,                            -- when a retry is due
-  downloaded   INTEGER NOT NULL DEFAULT 0,         -- the video in the job folder is whole
-  temp_dir     TEXT    NOT NULL,                   -- where the job folder is, whatever is set later
-  target_path  TEXT    NOT NULL DEFAULT '',        -- keeps {quality} until the finish; '' = not named yet
-  placing      TEXT,                               -- JSON: {size_bytes, subtitles, sidecar, incomplete}; set once the target folder may be touched
-  subtitle_warning TEXT,                           -- 'fetch_failed' | 'kept_beside'
-  was_invalid  INTEGER NOT NULL DEFAULT 0,         -- failed the check of the finish once
-  keeps_anyway INTEGER NOT NULL DEFAULT 0,         -- the user keeps a file that is too short
-  conflict     TEXT,                               -- 'adopt' | 'replace': the user's word on a taken name
-  order_index  INTEGER NOT NULL,
-  created_at   INTEGER NOT NULL, updated_at INTEGER NOT NULL
-);
-CREATE INDEX downloads_state ON downloads(state, order_index);
-
-CREATE TABLE download_files (
-  id           INTEGER PRIMARY KEY AUTOINCREMENT,
-  anilist_id   INTEGER NOT NULL,
-  title        TEXT    NOT NULL,                   -- for a show AniList has not described
-  episode      TEXT    NOT NULL, episode_sort REAL NOT NULL,
-  mode         TEXT    NOT NULL,
-  path         TEXT    NOT NULL UNIQUE,
-  size_bytes   INTEGER NOT NULL,
-  quality      TEXT,
-  subtitles    TEXT    NOT NULL,                   -- 'embedded' | 'sidecar' | 'none'
-  sidecar      TEXT,                               -- name of the subtitle file beside the video
-  found_seconds REAL, expected_seconds REAL,       -- set: kept although it is too short
-  missing      INTEGER NOT NULL DEFAULT 0,
-  added_at     INTEGER NOT NULL,
-  UNIQUE (anilist_id, episode, mode)
-);
-
 CREATE TABLE skip_times (
   mal_id       INTEGER NOT NULL,
   episode      TEXT    NOT NULL,
@@ -315,41 +272,6 @@ CREATE TABLE skip_times (
   fetched_at   INTEGER NOT NULL,
   PRIMARY KEY (mal_id, episode)
 );
-
-CREATE TABLE engine_packs (
-  id           TEXT PRIMARY KEY,
-  ani_cli_version TEXT NOT NULL, ani_cli_sha256 TEXT NOT NULL,
-  provider     TEXT NOT NULL,
-  bridge_protocol INTEGER, bridge_sha256 TEXT,
-  origin       TEXT NOT NULL,                      -- 'bundled' | 'signed' | 'untested'
-  state        TEXT NOT NULL,                      -- 'installed' | 'active' | 'revoked'
-  fallback_only INTEGER NOT NULL DEFAULT 0,        -- 1: no bridge, or its self-test reported a mismatch
-  mode_scope   TEXT,                               -- 'links' | 'all'; NULL without a bridge
-  installed_at INTEGER NOT NULL,
-  activated_at INTEGER,                            -- NULL: never active. Rises with each change of the active pack
-  test_result  TEXT,                               -- 'passed' | 'failed' | 'unclear'; NULL: never tested
-  tested_at    INTEGER,
-  accepted_after INTEGER                           -- untested packs: release time of the newest listed pack when the user accepted it
-);
-
--- The engine manifest that was accepted last, as it was signed (12). One row, so that the
--- list and its number cannot disagree. No reset of the settings touches it.
-CREATE TABLE engine_manifest (
-  only_row     INTEGER PRIMARY KEY CHECK (only_row = 1),
-  signed       BLOB    NOT NULL,                   -- the signature, an empty line and the JSON
-  sequence     INTEGER NOT NULL,
-  signed_by    TEXT    NOT NULL,                   -- 'current' | 'spare'
-  accepted_at  INTEGER NOT NULL
-);
-
-CREATE TABLE engine_health (
-  id           INTEGER PRIMARY KEY AUTOINCREMENT,
-  at           INTEGER NOT NULL,
-  op           TEXT NOT NULL, pack_id TEXT NOT NULL, mode TEXT NOT NULL,
-  outcome      TEXT NOT NULL,                      -- 'ok' or an error code
-  show_key     TEXT,                               -- hashed show identity, or a search's query: tells shows apart without naming them
-  duration_ms  INTEGER NOT NULL
-);                                                 -- trimmed to the newest 500 rows
 
 CREATE TABLE images (
   key          TEXT PRIMARY KEY,                   -- 'cover:<id>:large', 'cover:<id>:extra_large', 'banner:<id>'
@@ -445,8 +367,6 @@ CREATE TABLE settings (
   | `source_episodes` | The lists of the address that stays |
   | `library_entries` | The status of the newest `updated_at`, but `completed` or `dropped` under the new ID survives a `watching` from the old one; the higher progress and rewatch count; the earlier start date; both notes; anything else from the newest that has it. Counts as a local change |
   | `continue_hidden` | The later time |
-  | `downloads` | Every job moves. Of two for the same episode and version the queue then cancels the one that is less far along ([06](06-downloads.md#the-queue)) |
-  | `download_files` | The file that is there, else the newer row. No file is renamed or deleted |
 
   Whether the show is completed is judged again by the new ID's episodes, also when only the
   old ID had an entry. One that was completed when it reached the old show's last episode goes

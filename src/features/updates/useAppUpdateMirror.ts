@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Mirrors app-update and project-message host events into the bootstrap query cache.
+// Mirrors app-update host events into the bootstrap query cache.
 import { useQueryClient } from '@tanstack/react-query';
 import i18next from 'i18next';
 import { useEffect, useState } from 'react';
@@ -27,7 +27,6 @@ export function useAppUpdateMirror(): boolean {
       }
     };
     const listening = [
-      onHostEvent('moonreel://updates/messages', (messages) => keep({ messages })),
       onHostEvent('moonreel://updates/app', (update) => {
         const prevVersion = client.getQueryData<Bootstrap>(['app_bootstrap'])?.app_update?.offer?.version;
         const topic = topicOf(update);

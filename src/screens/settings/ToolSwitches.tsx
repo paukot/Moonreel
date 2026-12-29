@@ -39,23 +39,6 @@ function ToolSwitch(props: {
   );
 }
 
-/** "Site protection help" (docs/09). Only where there is something to switch. */
-export function HelperSwitch({ tool }: { tool: ToolStatus }) {
-  const { t } = useTranslation('setup');
-  const { value, write, error } = useSetting('engine.use_curl_impersonate');
-  const hasCopy = tool.place !== 'missing' || tool.managed !== null || tool.user_path !== null;
-  if (!hasCopy && value === 'auto') return null;
-  return (
-    <ToolSwitch
-      label={t('tools.use.label')}
-      help={t('tools.use.help')}
-      error={error}
-      checked={value === 'auto'}
-      onChange={(on) => write(on ? 'auto' : 'off')}
-    />
-  );
-}
-
 /** "Use the Flatpak of mpv" (docs/09), where it is what keeps mpv from being found. */
 export function FlatpakSwitch({ mpv }: { mpv: ToolStatus }) {
   const { t } = useTranslation('settings');

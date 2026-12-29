@@ -493,7 +493,7 @@
       "open": "Delete all data",
       "title": "Delete all Moonreel data?",
       "goes": "The watchlist, history, settings, caches and logs are deleted, and Moonreel closes. This cannot be undone.",
-      "downloads": "Your local media folders stay untouched on disk ({{folder}}).",
+      "downloads": "Your local media folders stay untouched on disk.",
       "stays": "Files you saved yourself, such as a library export, also stay.",
       "confirm": "Delete all data"
     },

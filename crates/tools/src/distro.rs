@@ -69,11 +69,11 @@ pub fn of_release(os_release: &str) -> Packages {
 
 fn of_name(name: &str) -> Option<InstallCommand> {
     let (family, command) = match name {
-        "arch" | "cachyos" | "manjaro" => ("arch", "sudo pacman -S --needed mpv yt-dlp ffmpeg"),
-        "debian" | "ubuntu" | "linuxmint" => ("debian", "sudo apt install mpv yt-dlp ffmpeg"),
-        "fedora" => ("fedora", "sudo dnf install mpv yt-dlp ffmpeg"),
+        "arch" | "cachyos" | "manjaro" => ("arch", "sudo pacman -S --needed mpv ffmpeg"),
+        "debian" | "ubuntu" | "linuxmint" => ("debian", "sudo apt install mpv ffmpeg"),
+        "fedora" => ("fedora", "sudo dnf install mpv ffmpeg"),
         "opensuse" | "opensuse-leap" | "opensuse-tumbleweed" | "suse" => {
-            ("opensuse", "sudo zypper install mpv yt-dlp ffmpeg")
+            ("opensuse", "sudo zypper install mpv ffmpeg")
         }
         _ => return None,
     };

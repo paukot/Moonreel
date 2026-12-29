@@ -97,7 +97,7 @@ impl SettingsStore {
             Some(Access::Page) => None,
             Some(Access::Dialog) if value == "" => None,
             Some(Access::Dialog) => Some("a path is chosen in a dialog"),
-            Some(Access::Host | Access::Choice) => Some("only the host changes this"),
+            Some(Access::Host) => Some("only the host changes this"),
             None => Some("there is no such setting"),
         };
         match refused {
@@ -151,8 +151,7 @@ impl SettingsStore {
     }
 
     /// Puts one page, or every page, back to the defaults. Internal keys, what only the host
-    /// changes and rows of other versions stay. A choice with a command of its own goes only
-    /// when every page does.
+    /// changes and rows of other versions stay.
     pub async fn reset(&self, page: Option<Page>) -> Result<(), StorageError> {
         let _changing = self.changing.lock().await;
         let mut values = self.values();
@@ -161,12 +160,7 @@ impl SettingsStore {
 
         let mut transaction = self.database.writer()?.begin().await?;
         for info in Settings::KEYS {
-            let stays = match info.access {
-                Access::Host => true,
-                Access::Choice => page.is_some(),
-                Access::Page | Access::Dialog => false,
-            };
-            if stays || page.is_some() && info.page != page {
+            if info.access == Access::Host || page.is_some() && info.page != page {
                 continue;
             }
             sqlx::query("DELETE FROM settings WHERE key = ?")

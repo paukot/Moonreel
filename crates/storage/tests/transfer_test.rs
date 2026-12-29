@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![allow(clippy::unwrap_used)]
 
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-
-use moonreel_common::ids::{AnilistId, EpisodeNumber, SourceRef, SourceRefKind, SourceShow};
-use moonreel_storage::settings::{SettingsDefaults, SettingsStore};
+use moonreel_common::ids::{AnilistId, SourceRef, SourceRefKind, SourceShow};
 use moonreel_storage::{
-    AnicliHistory, Database, FileHidden, Guess, ImportSummary, LibraryEntry, LibraryFile,
-    LibraryRules, LibraryStatus, SkipReason, StorageError, Word, history_file,
+    Database, FileHidden, Guess, ImportSummary, LibraryEntry, LibraryFile, LibraryRules,
+    LibraryStatus, StorageError, Word,
 };
 use serde_json::{Value, json};
 use sqlx::ConnectOptions;
@@ -43,11 +39,6 @@ impl Library {
     async fn run(&self, sql: &'static str) {
         let mut plain = self.plain().await;
         sqlx::raw_sql(sql).execute(&mut plain).await.unwrap();
-    }
-
-    async fn text(&self, sql: &'static str) -> String {
-        let mut plain = self.plain().await;
-        sqlx::query_scalar(sql).fetch_one(&mut plain).await.unwrap()
     }
 
     async fn export(&self) -> LibraryFile {
@@ -583,7 +574,7 @@ async fn corrected(library: &Library, show: &SourceShow, from: u32, to: u32) {
 }
 
 /// At an equal count, only an entry that nobody has said anything about takes the list of the
-/// file: one as ani-cli's history makes it.
+/// file: one as the history import of version 0.1 made it.
 #[tokio::test]
 async fn an_entry_that_says_something_keeps_its_list_at_an_equal_count() {
     for own in [
@@ -629,33 +620,6 @@ async fn an_older_export_does_not_undo_a_status_set_back_by_hand() {
 
     let entry = library.entry(7).await.unwrap();
     assert_eq!(entry.status, LibraryStatus::Watching);
-}
-
-#[tokio::test]
-async fn a_show_finished_in_an_export_is_finished_whichever_import_comes_first() {
-    // ani-cli's history names show 101 at episode 5, and the export has it completed.
-    let finished = file(
-        json!([{"anilist_id": 101, "status": "completed", "progress": 5, "score": 80,
-                "finished_on": "2025-02-03"}]),
-        json!([]),
-    );
-    for history_first in [true, false] {
-        let cli = Cli::new(Some(HISTORY)).await;
-        if history_first {
-            cli.history.import(true, NOW).await.unwrap();
-            cli.library.import(&finished).await;
-        } else {
-            cli.library.import(&finished).await;
-            cli.history.import(true, NOW).await.unwrap();
-        }
-
-        let entry = cli.library.entry(101).await.unwrap();
-        assert_eq!(
-            (entry.status, entry.progress),
-            (LibraryStatus::Completed, 5),
-            "history first: {history_first}"
-        );
-    }
 }
 
 #[tokio::test]
@@ -730,18 +694,6 @@ async fn reading_ones_own_export_does_not_settle_a_guess() {
     );
 }
 
-#[tokio::test]
-async fn what_ani_clis_history_brings_stays_when_a_guess_is_corrected() {
-    let cli = Cli::new(Some(HISTORY)).await;
-    let show = guessed(&cli.library, 101).await;
-    cli.history.import(true, NOW).await.unwrap();
-
-    corrected(&cli.library, &show, 101, 8).await;
-
-    assert!(cli.library.entry(8).await.is_none());
-    assert_eq!(cli.library.entry(101).await.unwrap().progress, 5);
-}
-
 /// The text is logged, and no path outside Moonreel's own folders is (docs/10, Logs).
 #[tokio::test]
 async fn a_failed_write_does_not_say_where() {
@@ -756,310 +708,4 @@ async fn a_failed_write_does_not_say_where() {
 
     assert!(matches!(failed, StorageError::ExportFailed { .. }));
     assert!(!failed.to_string().contains("locked"), "{failed}");
-}
-
-/// ani-cli's history with every kind of line. The last line is the newest one.
-const HISTORY: &[u8] = b"3\tal:101\tFirst show\r\n\
-\n\
-12\tabcDEF123\tFrom another source\n\
-4\tal:102:provider-id\tSecond show\n\
-7.5\tal:103\tThird\tshow\n\
-x\tal:104\tNo number\n\
-only two\tfields\n\
-5\tal:101\tFirst show, renamed\n\
-0\tal:105\tNot begun\n";
-
-struct Cli {
-    library: Library,
-    settings: Arc<SettingsStore>,
-    file: PathBuf,
-    history: AnicliHistory,
-}
-
-impl Cli {
-    async fn new(content: Option<&[u8]>) -> Self {
-        let library = Library::new().await;
-        // Never the history of the one who runs the tests.
-        let file = library.folder.path().join("ani-cli").join("ani-hsts");
-        if let Some(content) = content {
-            std::fs::create_dir(file.parent().unwrap()).unwrap();
-            std::fs::write(&file, content).unwrap();
-        }
-        let defaults = SettingsDefaults {
-            downloads_folder: library.folder.path().display().to_string(),
-            pre_release: false,
-        };
-        let settings = SettingsStore::load(library.database.clone(), defaults)
-            .await
-            .unwrap();
-        let settings = Arc::new(settings);
-        let history = AnicliHistory::new(file.clone(), library.database.clone(), settings.clone());
-        Self {
-            library,
-            settings,
-            file,
-            history,
-        }
-    }
-
-    async fn write_back(&self) {
-        let on = json!(true);
-        self.settings
-            .set("library.anicli_writeback", &on)
-            .await
-            .unwrap();
-    }
-
-    async fn watched(&self, id: u32, episode: &str) {
-        let episode = EpisodeNumber(episode.into());
-        self.history.watched(AnilistId(id), &[episode]).await;
-    }
-
-    /// What the source calls the show.
-    async fn source_title(&self, id: u32, title: &str) {
-        let show = SourceShow {
-            source_ref: SourceRef {
-                provider: "made-up".into(),
-                kind: SourceRefKind::Bridge {
-                    token: id.to_string(),
-                },
-            },
-            title: title.into(),
-            anilist_id: None,
-            local_id: None,
-            mal_id: None,
-        };
-        let address = &show.source_ref;
-        let database = &self.library.database;
-        let kept = database.replace_source(AnilistId(id), &show, Some(address), 1);
-        assert!(kept.await.unwrap());
-    }
-
-    fn content(&self) -> Vec<u8> {
-        std::fs::read(&self.file).unwrap()
-    }
-}
-
-#[tokio::test]
-async fn the_preview_says_what_the_import_then_does() {
-    let cli = Cli::new(Some(HISTORY)).await;
-
-    let preview = cli.history.import(false, NOW).await.unwrap();
-
-    assert!(preview.found);
-    // 101, 102, 103 and 105.
-    assert_eq!((preview.shows, preview.added, preview.unchanged), (4, 4, 0));
-    // 1 to 5, 1 to 4, 1 to 7 and 7.5.
-    assert_eq!(preview.episodes, 17);
-    let skipped: Vec<_> = preview
-        .skipped
-        .iter()
-        .map(|line| (line.title.as_str(), line.reason))
-        .collect();
-    let expected = [
-        ("From another source", SkipReason::LegacyId),
-        ("No number", SkipReason::Episode),
-        ("only two fields", SkipReason::Malformed),
-    ];
-    assert_eq!(skipped, expected);
-    assert_eq!(cli.library.entry(101).await, None);
-
-    let done = cli.history.import(true, NOW).await.unwrap();
-    assert_eq!(done, preview);
-    let first = cli.library.entry(101).await.unwrap();
-    assert_eq!((first.status, first.progress), (LibraryStatus::Watching, 5));
-    let title = "SELECT title_romaji FROM shows WHERE anilist_id = 101";
-    assert_eq!(cli.library.text(title).await, "First show, renamed");
-    let third = "SELECT title_romaji FROM shows WHERE anilist_id = 103";
-    assert_eq!(cli.library.text(third).await, "Third show");
-
-    let again = cli.history.import(true, NOW).await.unwrap();
-    assert_eq!((again.added, again.updated, again.unchanged), (0, 0, 4));
-    assert_eq!(again.episodes, 0);
-}
-
-#[tokio::test]
-async fn later_lines_count_as_watched_later() {
-    let cli = Cli::new(Some(HISTORY)).await;
-
-    cli.history.import(true, NOW).await.unwrap();
-
-    let order = "SELECT group_concat(anilist_id, ' ') FROM
-                   (SELECT anilist_id FROM library_entries ORDER BY updated_at)";
-    assert_eq!(cli.library.text(order).await, "102 103 101 105");
-}
-
-#[tokio::test]
-async fn an_import_of_the_history_only_adds() {
-    let cli = Cli::new(Some(b"2\tal:1\tOne\n3\tal:2\tTwo\n1\tal:3\tThree\n")).await;
-    cli.library
-        .run(
-            "INSERT INTO library_entries (anilist_id, status, progress, created_at, updated_at)
-               VALUES (1, 'completed', 12, 100, 200), (2, 'planning', 0, 100, 200);
-             INSERT INTO watch_progress VALUES
-               (1, '1', 1, 0, NULL, 1, 150, NULL, 150),
-               (1, '2', 2, 0, NULL, 1, 150, NULL, 150),
-               (3, '1', 1, 33, 1400, 0, NULL, 'sub', 150);",
-        )
-        .await;
-
-    let done = cli.history.import(true, NOW).await.unwrap();
-
-    assert_eq!((done.added, done.updated, done.unchanged), (1, 1, 1));
-    let kept = cli.library.entry(1).await.unwrap();
-    assert_eq!(
-        (kept.status, kept.progress, kept.updated_at),
-        (LibraryStatus::Completed, 12, 200)
-    );
-    let begun = cli.library.entry(2).await.unwrap();
-    assert_eq!((begun.status, begun.progress), (LibraryStatus::Watching, 3));
-    let export = cli.library.export().await;
-    let first = &export.progress[0];
-    assert_eq!(first.watched_at, Some(150));
-    let third = export.progress.iter().find(|row| row.anilist_id == 3);
-    assert_eq!(third.unwrap().position_s, 33.0);
-}
-
-#[tokio::test]
-async fn a_missing_history_is_said_and_not_made() {
-    let cli = Cli::new(None).await;
-
-    let done = cli.history.import(true, NOW).await.unwrap();
-
-    assert!(!done.found);
-    assert_eq!(done.shows, 0);
-    assert!(!cli.file.exists());
-}
-
-#[tokio::test]
-async fn a_history_that_cannot_be_read_is_an_error() {
-    let cli = Cli::new(None).await;
-    std::fs::create_dir_all(&cli.file).unwrap();
-
-    let failed = cli.history.import(false, NOW).await;
-
-    assert!(matches!(
-        failed,
-        Err(StorageError::HistoryUnreadable { .. })
-    ));
-}
-
-#[tokio::test]
-async fn nothing_is_written_back_unless_it_is_asked_for() {
-    let cli = Cli::new(Some(HISTORY)).await;
-    cli.source_title(101, "First show").await;
-
-    cli.watched(101, "6").await;
-
-    assert_eq!(cli.content(), HISTORY);
-}
-
-#[tokio::test]
-async fn a_mark_takes_the_place_of_the_shows_line_and_leaves_the_others() {
-    // The other lines: an end of line of Windows, bytes that are no UTF-8, and no end at all.
-    let cli = Cli::new(Some(
-        b"3\tal:101\tOld\n9\tal:1010\tNear\r\n2\tal:101:old\tOlder\n1\t\xff\tNot text",
-    ))
-    .await;
-    cli.write_back().await;
-    cli.source_title(101, "First\tshow (12 episodes)").await;
-
-    cli.watched(101, "6").await;
-
-    let expected: &[u8] =
-        b"9\tal:1010\tNear\r\n1\t\xff\tNot text\n6\tal:101\tFirst show (12 episodes)\n";
-    assert_eq!(cli.content(), expected);
-}
-
-#[tokio::test]
-async fn a_mark_made_by_hand_never_takes_the_shows_line_back() {
-    let line = |episode: &str| format!("{episode}\tal:101\tFirst show\n");
-    // In the file, marked by hand, and in the file afterwards.
-    for (there, marked, after) in [
-        ("10", "4", "10"),
-        ("10", "10", "10"),
-        ("10", "11", "11"),
-        ("7.5", "7", "7.5"),
-        ("7", "7.5", "7.5"),
-    ] {
-        let cli = Cli::new(Some(line(there).as_bytes())).await;
-        cli.write_back().await;
-        cli.source_title(101, "First show").await;
-
-        let episode = EpisodeNumber(marked.into());
-        cli.history.marked_by_hand(AnilistId(101), &[episode]).await;
-
-        assert_eq!(cli.content(), line(after).as_bytes(), "{there}, {marked}");
-    }
-
-    // What is played goes into the file as it is, as ani-cli writes it.
-    let cli = Cli::new(Some(line("10").as_bytes())).await;
-    cli.write_back().await;
-    cli.source_title(101, "First show").await;
-    cli.watched(101, "4").await;
-    assert_eq!(cli.content(), line("4").as_bytes());
-}
-
-#[tokio::test]
-async fn the_history_is_made_and_a_link_stays_a_link() {
-    let cli = Cli::new(None).await;
-    cli.write_back().await;
-    cli.source_title(101, "First show").await;
-
-    cli.watched(101, "1").await;
-
-    assert_eq!(cli.content(), b"1\tal:101\tFirst show\n");
-
-    {
-        let target = cli.library.folder.path().join("real-history");
-        std::fs::rename(&cli.file, &target).unwrap();
-        std::os::unix::fs::symlink(&target, &cli.file).unwrap();
-
-        cli.watched(101, "2").await;
-
-        assert!(cli.file.symlink_metadata().unwrap().is_symlink());
-        assert_eq!(std::fs::read(&target).unwrap(), b"2\tal:101\tFirst show\n");
-    }
-}
-
-#[tokio::test]
-async fn a_show_without_a_title_is_not_written() {
-    let cli = Cli::new(Some(HISTORY)).await;
-    cli.write_back().await;
-
-    cli.watched(999, "1").await;
-
-    assert_eq!(cli.content(), HISTORY);
-}
-
-#[test]
-fn the_history_is_where_ani_cli_looks_for_it() {
-    let home = Path::new("/home/someone");
-    let cases: [(&[(&str, &str)], &str); 5] = [
-        (&[], "/home/someone/.local/state/ani-cli/ani-hsts"),
-        (&[("XDG_STATE_HOME", "/state")], "/state/ani-cli/ani-hsts"),
-        (
-            &[("XDG_STATE_HOME", "")],
-            "/home/someone/.local/state/ani-cli/ani-hsts",
-        ),
-        (
-            &[("ANI_CLI_HIST_DIR", "/own"), ("XDG_STATE_HOME", "/state")],
-            "/own/ani-hsts",
-        ),
-        (
-            &[("ANI_CLI_HIST_DIR", "relative")],
-            "/home/someone/.local/state/ani-cli/ani-hsts",
-        ),
-    ];
-    for (variables, expected) in cases {
-        let var = |name: &str| {
-            let found = variables.iter().find(|(key, _)| *key == name);
-            found.map(|(_, value)| value.into())
-        };
-        assert_eq!(
-            history_file(var, home),
-            Path::new(expected),
-            "{variables:?}"
-        );
-    }
 }

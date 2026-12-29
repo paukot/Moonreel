@@ -21,8 +21,8 @@ afterEach(() => {
 const AVAILABLE = 'Moonreel 0.2.0 is available.';
 
 async function open(names: ScenarioName[], more: { answers?: Answers; path?: string } = {}) {
-  const { answers, player, pictures, app, update } = scenario(names);
-  installMocks({ ...answers, ...more.answers }, player, pictures, app, undefined, undefined, update);
+  const { answers, player, pictures, update } = scenario(names);
+  installMocks({ ...answers, ...more.answers }, player, pictures, undefined, undefined, update);
   openApp(more.path ?? '/history');
   await screen.findByRole('heading', { level: 1 });
   return userEvent.setup();

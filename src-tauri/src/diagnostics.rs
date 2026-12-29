@@ -15,7 +15,7 @@ use moonreel_common::install_kind::InstallKind;
 use moonreel_common::redact::Redactor;
 use moonreel_common::scrub::Scrub;
 use moonreel_player::{BackendInfo, Unavailable};
-use moonreel_storage::settings::{Backend, Settings, SettingsDefaults};
+use moonreel_storage::settings::{Backend, Settings};
 use moonreel_tools::setup::{SetupTool, ToolOrigin, ToolPlace, ToolStatus};
 use serde::Serialize;
 use serde_json::json;
@@ -43,7 +43,6 @@ struct Tool {
     minimum: Option<String>,
     path: Option<String>,
     origin: Option<ToolOrigin>,
-    own_copy: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -65,15 +64,6 @@ pub async fn bundle(
 ) -> Result<Vec<u8>, CommandError> {
     let settings = state.settings();
     let (scrub, names_known) = scrub(state, folders, &settings, remove_titles, variable).await;
-    let defaults = Settings::defaults(&SettingsDefaults {
-        downloads_folder: folders
-            .paths
-            .default_downloads()
-            .to_string_lossy()
-            .into_owned(),
-        pre_release: false,
-    });
-
     let mut files = vec![
         (
             "summary.txt".to_owned(),
@@ -88,9 +78,7 @@ pub async fn bundle(
         ),
         (
             "settings.json".into(),
-            json_file(Ok(
-                settings.for_diagnostics(&defaults, folders.home.as_deref())
-            ))?,
+            json_file(Ok(settings.for_diagnostics()))?,
         ),
         ("trackers.json".into(), json_file(trackers(state).await)?),
     ];
@@ -240,7 +228,6 @@ async fn tools(state: &AppState, scrub: &Scrub) -> Result<Vec<Tool>, CommandErro
         minimum: tool.minimum,
         path: tool.path.map(|path| scrub.text(&path)),
         origin: tool.origin,
-        own_copy: tool.managed.map(|copy| copy.version),
     };
     Ok(status.tools.into_iter().map(tool).collect())
 }

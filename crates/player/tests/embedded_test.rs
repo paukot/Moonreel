@@ -108,11 +108,6 @@ async fn load_initializes_real_libmpv_without_error() {
     let port = EmbeddedMpv::new(surface.clone(), Box::new(EmbeddedSettings::default));
     let media = moonreel_player::port::Media {
         url: "/nonexistent/test.mkv".into(),
-        is_file: true,
-        hls: false,
-        referer: None,
-        origin: None,
-        audio_url: None,
         subtitle_url: None,
         extra_subtitles: Vec::new(),
         title: "Test".into(),

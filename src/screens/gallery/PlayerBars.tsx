@@ -101,7 +101,7 @@ export function PlayerBars({ data }: { data: (typeof DATA)['demo'] }) {
     'no player': {
       snapshot: failed('player.no_backend', {
         reason: 'not_installed',
-        command: 'sudo apt install mpv yt-dlp ffmpeg',
+        command: 'sudo apt install mpv ffmpeg',
         family: 'debian',
       }),
     },

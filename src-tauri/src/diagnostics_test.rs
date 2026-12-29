@@ -6,10 +6,10 @@ use std::io::{Cursor, Read};
 use std::path::Path;
 use std::time::Duration;
 
-use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref};
+use moonreel_common::ids::AnilistId;
 use moonreel_common::paths::AppPaths;
-use moonreel_storage::NewDownload;
-use moonreel_storage::settings::{SettingsDefaults, SubtitleHandling};
+use moonreel_storage::ShowData;
+use moonreel_storage::settings::SettingsDefaults;
 use moonreel_tools::process::{Arg, Process, Processes};
 use serde_json::json;
 use tauri::async_runtime::block_on;
@@ -33,7 +33,6 @@ fn folders(root: &Path) -> Folders {
         data.clone(),
         home.join(".cache").join("dev.moonreel.client"),
         data.join("logs"),
-        home.join("Videos"),
     );
     paths.create().unwrap();
     Folders {
@@ -44,14 +43,7 @@ fn folders(root: &Path) -> Folders {
 }
 
 fn open(folders: &Folders, logs: &Path) -> (impl tracing::Subscriber + use<>, AppState) {
-    let defaults = SettingsDefaults {
-        downloads_folder: folders
-            .paths
-            .default_downloads()
-            .to_string_lossy()
-            .into_owned(),
-        pre_release: true,
-    };
+    let defaults = SettingsDefaults { pre_release: true };
     let (subscriber, logging) = Logging::build(logs, folders.home.as_deref());
     let database = folders.paths.database();
     let state = block_on(AppState::open(&database, defaults, "1.2.3".into(), logging));
@@ -81,7 +73,6 @@ fn plant(folders: &Folders) {
                 json!(["/srv/tools/myplayer", "--key=usersecret", "{url}"]),
             ),
             ("players.mpv_path", json!("/run/media/pat/Stick/bin/mpv")),
-            ("downloads.folder", json!("/run/media/pat/Stick/Anime")),
             ("trackers.mal_client_id", json!("plantedclientid")),
             ("advanced.log_level", json!("debug")),
         ] {
@@ -91,20 +82,37 @@ fn plant(folders: &Folders) {
         let database = state.database().unwrap();
         rt.block_on(database.remember_search("hidden longing", 100))
             .unwrap();
-        let job = NewDownload {
+        let show = ShowData {
             anilist_id: AnilistId(4242),
-            title: TITLE.into(),
-            episode: EpisodeNumber("1".into()),
-            mode: Mode::Sub,
-            quality: QualityPref::Best,
-            subtitles: SubtitleHandling::Embed,
-            temp_dir: "/run/media/pat/Stick/tmp".into(),
-            target_path: format!("/run/media/pat/Stick/Anime/{TITLE}/1.mp4"),
+            mal_id: None,
+            title_romaji: Some(TITLE.into()),
+            title_english: None,
+            title_native: None,
+            synonyms: Vec::new(),
+            format: None,
+            status: None,
+            episodes_total: None,
+            duration_min: None,
+            season: None,
+            season_year: None,
+            start_date: None,
+            end_date: None,
+            genres: Vec::new(),
+            score: None,
+            synopsis: None,
+            cover_url: None,
+            cover_url_extra_large: None,
+            cover_color: None,
+            banner_url: None,
+            next_airing_episode: None,
+            next_airing_at: None,
+            relations: Vec::new(),
+            extra: Default::default(),
         };
-        rt.block_on(database.add_downloads(&[job], 100)).unwrap();
+        rt.block_on(database.put_show(&show, 100)).unwrap();
 
-        // As the engine and the download tools start programs: one that the system has, that takes
-        // any arguments and ends at once.
+        // As a player is started: a program that the system has, that takes any arguments and
+        // ends at once.
         let planted = [
             Arg::Query("hidden longing".into()),
             Arg::Title(TITLE.into()),
@@ -138,7 +146,7 @@ fn plant(folders: &Folders) {
         tracing::warn!("Authorization: Bearer plantedbearer");
         tracing::warn!("cannot write '{}': denied", file.display());
         tracing::warn!(path = ?Path::new("/home/bob/secret-plan/a.mkv"), "a file stays");
-        tracing::warn!(title = TITLE, "a download keeps its old name");
+        tracing::warn!(title = TITLE, "a show keeps its old name");
         tracing::warn!("no results for hidden longing");
         rt.block_on(state.close());
     });

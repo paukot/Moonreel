@@ -106,22 +106,3 @@ fn a_chosen_program_is_kept_only_if_it_works_and_is_not_listed_once_gone() {
     assert_eq!(state.settings().mpv_path, "");
     block_on(state.close());
 }
-
-#[test]
-fn a_chosen_folder_is_where_new_downloads_go() {
-    let host = Host::new();
-    let state = host.start_with_services();
-    let folder = host.path("other videos");
-    let text = folder.to_str().unwrap();
-    for key in super::FOLDERS {
-        assert_eq!(
-            block_on(super::use_folder(&state, key, &folder)).unwrap(),
-            text
-        );
-        // The page cannot name one.
-        assert_eq!(set(&state, key, json!("/etc")), refused());
-    }
-    assert_eq!(state.settings().downloads_folder, text);
-    assert_eq!(state.settings().downloads_temp_dir, text);
-    block_on(state.close());
-}

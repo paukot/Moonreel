@@ -6,8 +6,6 @@ import type { RowId } from './tools';
 export const TOOLS_PAGE = '/settings/tools';
 
 const ROWS: Partial<Record<string, RowId>> = {
-  'engine.runtime_missing': 'shell',
-  'engine.cloudflare_blocked': 'protection',
   'player.no_backend': 'player',
   'downloads.tool_missing': 'downloads',
 };
@@ -17,7 +15,7 @@ const FOR_DOWNLOADS = new Set(['yt-dlp', 'ffmpeg']);
 
 export function rowOfError({ code, params }: Pick<CommandError, 'code' | 'params'>): RowId | undefined {
   if (code === 'engine.dependency_missing') {
-    return FOR_DOWNLOADS.has(String(params?.program)) ? 'downloads' : 'shell';
+    return FOR_DOWNLOADS.has(String(params?.program)) ? 'downloads' : undefined;
   }
   return ROWS[code];
 }

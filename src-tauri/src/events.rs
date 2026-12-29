@@ -27,21 +27,12 @@ pub const LIBRARY_CHANGED_EVENT: &str = "moonreel://library/changed";
 /// Carries a `ScanProgress`, while local library folders are being scanned and matched.
 pub const LIBRARY_SCAN_PROGRESS_EVENT: &str = "moonreel://library/scan-progress";
 
-/// Carries a `CloseRequest`, when the window was asked to close and is still there.
-pub const CLOSE_REQUESTED_EVENT: &str = "moonreel://app/close-requested";
-
 /// Carries a [`ConnectionState`], after each request that says whether there is a connection.
 pub const CONNECTION_EVENT: &str = "moonreel://app/connection";
 
 /// Carries an `AppUpdate`, whenever something else is known of a newer Moonreel or of its
 /// installation.
 pub const APP_UPDATE_EVENT: &str = "moonreel://updates/app";
-
-/// Carries every message of the project that counts now, when a new list changes them.
-pub const MESSAGES_EVENT: &str = "moonreel://updates/messages";
-
-/// Carries a `SetupProgress`, while a tool is installed. The last one says how it ended.
-pub const SETUP_PROGRESS_EVENT: &str = "moonreel://setup/progress";
 
 /// Carries a [`GamepadEvent`], when a gamepad button or stick direction fires.
 pub const GAMEPAD_EVENT: &str = "moonreel://input/gamepad";

@@ -51,11 +51,8 @@ async fn a_downloaded_episode_plays_without_the_engine() {
 
     let media = stage.port().loads[0].clone();
     assert_eq!(media.url, file("1").path);
-    assert_eq!(
-        (media.subtitle_url, media.is_file),
-        (file("1").sidecar, true)
-    );
-    assert_eq!((media.start, media.referer, media.hls), (40.0, None, false));
+    assert_eq!(media.subtitle_url, file("1").sidecar);
+    assert_eq!(media.start, 40.0);
     let now = stage.now();
     assert!(now.is_local_file && now.subtitles_available);
     assert_eq!((now.quality.as_str(), now.qualities.len()), ("720p", 0));

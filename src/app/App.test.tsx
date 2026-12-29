@@ -40,7 +40,7 @@ const bootstrap = (more: object = {}) => ({
   install_kind: 'appimage',
   repository: 'https://github.com/paukot/Moonreel',
   settings: settingsFixture,
-  setup: { completed: true, notice_accepted: true, anicli_import_offered: true },
+  setup: { completed: true, notice_accepted: true },
   ...more,
 });
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name });
@@ -88,8 +88,7 @@ it('leads from an unknown address to home', async () => {
 it.each(['/setup', '/watch'])('has no navigation or search field at %s', async (path) => {
   const completed = path !== '/setup';
   installMocks({
-    app_bootstrap: () =>
-      bootstrap({ setup: { completed, notice_accepted: completed, anicli_import_offered: completed } }),
+    app_bootstrap: () => bootstrap({ setup: { completed, notice_accepted: completed } }),
   });
   openApp(path);
 
@@ -153,9 +152,7 @@ const DATA = new Set([
   // The programs: their own names, where they are and the command that installs them.
   ...Object.values(TOOL_NAMES),
   ...Object.values(systemCopiesFixture).map((copy) => copy.path),
-  'sudo pacman -S --needed mpv yt-dlp ffmpeg',
-  // Where the downloads of the mock are.
-  settingsFixture['downloads.folder'],
+  'sudo pacman -S --needed mpv ffmpeg',
   // Local library root fixture path and label.
   'Downloads',
   '/run/media/user/data/Downloads',
@@ -224,7 +221,7 @@ it('draws every text of the storage screen from the locale files', async () => {
 });
 
 it('draws every text of the setup from the locale files', async () => {
-  let record = { completed: false, notice_accepted: false, anicli_import_offered: false };
+  let record = { completed: false, notice_accepted: false };
   installPseudo({
     app_bootstrap: () => bootstrap({ setup: record }),
     setup_accept_notice: () => (record = { ...record, notice_accepted: true }),

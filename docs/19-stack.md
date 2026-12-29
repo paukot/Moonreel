@@ -1,7 +1,8 @@
 > **2026-12-28 Local-Library Pivot:** `crates/engine` and `crates/downloads` are replaced
 > by `crates/library` (no new external dependencies required—pure Rust + `tokio` + `sqlx` +
-> `strsim` + `unicode-normalization`). Managed tool unpacking (`zip`/`tar`/`flate2`/`liblzma`
-> in `crates/tools`), `fs4`, and `minisign` engine manifest signing are retired.
+> `strsim` + `unicode-normalization`). Managed tool unpacking (`tar`/`flate2`/`liblzma`
+> in `crates/tools`), `fs4`, and `minisign` engine manifest signing are retired; `zip`
+> stays for the diagnostics bundle.
 
 # 19. Stack
 
@@ -103,7 +104,7 @@ Workspace dependencies. Crate versions are written as `major.minor`.
 | `keyring` | 3.6 | trackers | Fixed, **checked** | Features `async-secret-service`, `crypto-rust`, `async-io` (pure Rust crypto over `zbus`, no `openssl-sys` or `libdbus`), with automatic `0600` file fallback when Secret Service is unavailable |
 | `process-wrap` | 11.1 | tools (the runner `engine` uses), player, downloads | Fixed | Features `tokio1`, `process-group`, `kill-on-drop`. A timeout calls `kill()` on the wrapped child, which kills the process group. Dropping the child kills only the group's leader, so timeout and shutdown paths call `kill()` themselves. Replaces `command-group`, which has had no release since 2023 |
 | `which` | 8.0 | tools | Fixed | Finding programs on `PATH` |
-| `zip`, `tar`, `flate2`, `liblzma` | 9.10, 0.4, 1.1, 0.4 | tools, with its feature `managed`; `zip` also the host | Default, **checked** | The host writes the diagnostics bundle with `zip`. Unpacking managed tools, entry by entry ([11](11-platforms-and-packaging.md#managed-installs)); their own functions that unpack everything are never called. `zip` with `default-features = false` and `deflate-flate2`, the only method the pinned archives need: its default set pulls in bzip2, whose licence is not on the allowed list. `tar` without its extended attributes. `liblzma` replaces `xz2` (no release since 2022); with `static` it compiles its own copy of the C library. Not below `zip` 9.0.5 and `tar` 0.4.46, which fixed what a crafted archive could do. |
+| `zip` | 9.10 | host | Default, **checked** | The host writes the diagnostics bundle with it. `default-features = false` and `deflate-flate2`: its default set pulls in bzip2, whose licence is not on the allowed list. Not below 9.0.5, which fixed what a crafted archive could do. |
 | `libmpv2` | 7.0 | player | Fixed, **checked** | Feature `render` for the in-window back end. The crate links libmpv at build time and bundles nothing: every build machine needs the libmpv link library, and a missing library at run time is prevented by packaging, not by the start-up check. LGPL-2.1, compatible with GPL-3.0-or-later. The only crate that needs `unsafe` at its edge |
 | `souvlaki` | 0.9 | player | Fixed | OS media keys and now-playing data. `default-features = false`, feature `use_zbus`, the D-Bus library the single-instance plugin already brings |
 | `zbus` | 5.19 | player and host | Default, **checked** | Asking for the session bus before `souvlaki` is started, and in the host whether something shows tray icons, and logind or the portal to keep the computer awake. `default-features = false`, features `async-io` and `blocking-api`. Its `tokio` feature must stay off for the whole build: `souvlaki` runs zbus on a thread of its own with no Tokio runtime |
@@ -112,7 +113,7 @@ Workspace dependencies. Crate versions are written as `major.minor`.
 | `fs4` | 1.1 | downloads | Default, **checked** | Free space of a volume (`available_space`), which the standard library does not tell. `default-features = false` |
 | `webkit2gtk` | 3.1, feature `v2_20` | host | Default, **checked** | Hearing that the process that draws the page has died, through the webview Tauri hands over (`with_webview`). The crate is linked through Tauri already, and no `unsafe` is needed |
 | `gio` | 0.22 | host | Default, **checked** | The trash (`File::trash`) and asking the file manager over D-Bus to show a file. The library is linked and the crate built through Tauri already. The crate `trash` was turned down: its repository is archived and calls itself unmaintained. |
-| `strsim`, `unicode-normalization` | 0.11, 0.1 | catalog; the second also downloads | Fixed, **checked** | Title matching ([08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist)). `strsim` only says how alike two words are (`normalized_damerau_levenshtein`). It has no token-set ratio: the score of a whole title is Moonreel's own. `unicode-normalization` gives the Unicode forms, also for file names |
+| `strsim`, `unicode-normalization` | 0.11, 0.1 | library | Fixed, **checked** | Title matching ([08](08-metadata-and-trackers.md#matching-a-source-result-to-anilist)). `strsim` only says how alike two words are (`normalized_damerau_levenshtein`). It has no token-set ratio: the score of a whole title is Moonreel's own. `unicode-normalization` gives the Unicode forms, also for file names |
 | `notify` | 8.2 | library | Default, **checked** | Strictly read-only recursive filesystem watcher (`default-features = false`, CC0-1.0) for detecting new or removed video/subtitle files in configured library roots ([04](04-local-library.md)) |
 | `ts-rs` | 12.0 | every crate with types that cross IPC | Fixed, **checked** | [D17](17-decisions.md). See [Typed IPC](#typed-ipc) |
 
@@ -134,9 +135,7 @@ Tauri plugins (crates only):
 Development and test crates: `wiremock` 0.6 (fake HTTP servers), `minisign` 0.11
 (signs the lists of tests with keys made in the test; behind the feature `test-support` of
 `crates/updates`), `insta` 1.49 (snapshots
-of parsed engine output and generated command lines), `proptest` 1.12 (the title
-normaliser and the file-name sanitiser; `default-features = false`, feature `std`, and a
-fixed seed, so that every run tries the same cases), `tempfile` 3.27 (`crates/engine` also needs it in the
+of parsed engine output and generated command lines), `tempfile` 3.27 (`crates/engine` also needs it in the
 app, for the folder of a fallback run and for replacing a file in one step,
 `crates/catalog` for writing a picture in one step and `crates/storage` for writing an
 export and ani-cli's history in one step). Tools installed in CI:
@@ -301,7 +300,6 @@ The script has no dependencies, so it runs on a fresh clone before `npm ci`. It 
 | `tauri-specta` 2 is still a release candidate; its last stable release is from 2023 | Generated types with `ts-rs`, hand-written wrappers |
 | `vitest-axe` has had no stable release since 2022 | `axe-core` used directly |
 | `command-group` has had no release since 2023 | `process-wrap` |
-| `xz2` has had no release since 2022 | `liblzma` |
 | Ladle is a year without a release; Storybook is large for one app | The gallery stays a route in the app |
 | `tracing-appender` cannot rotate by size | Logs are daily files, seven kept, instead of "5 files of 2 MB" |
 | `libmpv2` is maintained (7.0.1, 2026-11) and LGPL-2.1 | The open licence question in [13](13-legal-and-distribution.md) is closed |
@@ -348,10 +346,9 @@ and Vite's modes. TanStack Query's `query` (which replaces `fetchQuery` and
 `ensureQueryData`) and query cancellation, TanStack Virtual's `useVirtualizer`,
 Zustand's store and `getInitialState`, and Base UI's Slider, Popover, Radio Group and
 Checkbox were read and compiled on the same day. Read on 2026-12-26, then compiled and tested: `strsim` 0.11's
-`normalized_damerau_levenshtein`, `unicode-normalization` 0.1's trait, and `proptest` 1.12's
-features and seed. Read on 2026-12-26, then compiled: `open` 5.4's
+`normalized_damerau_levenshtein` and `unicode-normalization` 0.1's trait. Read on 2026-12-26, then compiled: `open` 5.4's
 `commands` and `that_detached` (from its source), and Base UI's Tabs and Autocomplete. Read on 2026-12-27,
 then compiled and tested: `fs4` 1.1's `available_space` and `gio` 0.22's `File::trash`. Read in the source on the same day, then compiled and
-tested: `zip` 9.10, `tar` 0.4, `flate2` 1.1 and `liblzma` 0.4. Apart from what the lock
+tested: `zip` 9.10. Apart from what the lock
 files hold, nothing here has been compiled or
 run.

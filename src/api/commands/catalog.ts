@@ -8,11 +8,8 @@ import type { EpisodeMetadata } from '../bindings/EpisodeMetadata';
 import type { HomeLocal } from '../bindings/HomeLocal';
 import type { HomePart } from '../bindings/HomePart';
 import type { LocalId } from '../bindings/LocalId';
-import type { MatchedResults } from '../bindings/MatchedResults';
 import type { Rematch } from '../bindings/Rematch';
-import type { ResultGuess } from '../bindings/ResultGuess';
 import type { ShowInfo } from '../bindings/ShowInfo';
-import type { SourceShow } from '../bindings/SourceShow';
 import type { WantedShow } from '../bindings/WantedShow';
 import type { CommandName } from '../commands.generated';
 import { invoke } from '../ipc';
@@ -35,18 +32,6 @@ export const catalogCommands = {
    */
   catalog_home: <P extends HomePart>(part: P, refresh?: boolean) =>
     invoke<HomeParts[P]>('catalog_home', { part, refresh }),
-  /**
-   * Which AniList shows the results are, in their order. Answers without AniList too, with `complete: false`: asking
-   * again goes on from there. A newer call ends the wait of an older one.
-   */
-  catalog_match_results: (results: SourceShow[]) => invoke<MatchedResults>('catalog_match_results', { results }),
-  /**
-   * For a result that has both a guessed AniList ID and a local ID, before its page is shown or it is played. Answers
-   * with the show to go on with: another one when the source or the user has said what the result is, and the local one
-   * when the guess belongs to another result.
-   */
-  catalog_open_result: (result: SourceShow, guess: ResultGuess) =>
-    invoke<WantedShow>('catalog_open_result', { result, guess }),
   /**
    * Learns the ID of a show that has none, by one resolve at the source. Rejects with `catalog.not_identified` when
    * the source does not tell, and with `engine.*` when it does not answer.

@@ -6,12 +6,10 @@ import type { Topic } from '../features/updates/state';
 import { errorText } from './errorText';
 
 interface BannerState {
-  messages: string[];
   update: Topic | null;
 }
 
 export const useBannerStore = create<BannerState>(() => ({
-  messages: [],
   update: null,
 }));
 

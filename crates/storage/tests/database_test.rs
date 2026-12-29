@@ -53,11 +53,6 @@ async fn a_new_database_has_every_table() {
         tables,
         [
             "continue_hidden",
-            "download_files",
-            "downloads",
-            "engine_health",
-            "engine_manifest",
-            "engine_packs",
             "episode_metadata",
             "history_events",
             "images",
@@ -118,10 +113,7 @@ async fn a_newer_database_is_read_and_never_written() {
         database.write_error(),
         Some(StorageError::NewerSchema { found: 999, .. })
     ));
-    let defaults = SettingsDefaults {
-        downloads_folder: "/videos/Moonreel".into(),
-        pre_release: false,
-    };
+    let defaults = SettingsDefaults { pre_release: false };
     let settings = SettingsStore::load(database.clone(), defaults)
         .await
         .unwrap();

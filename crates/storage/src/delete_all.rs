@@ -14,12 +14,11 @@ use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-use moonreel_common::pack::{BRIDGE, DESCRIPTION, PackInfo, SCRIPT, STAGING_PREFIX};
 use moonreel_common::paths::{AppPaths, DATABASE_FILE, entries, is_log_file, is_player_socket};
 use moonreel_common::picture;
-use moonreel_common::tool;
 use serde::{Deserialize, Serialize};
 
+use crate::left_behind;
 use crate::replace::{behind_links, write_replacing};
 
 /// While it is there, a deletion is under way: the next start finishes it.
@@ -320,14 +319,14 @@ fn plan_own_logs(ground: &Ground, folder: &Path, plan: &mut Plan) {
     }
 }
 
-/// `engine/packs/<pack>/`: the files of a pack that says what it is, or that was being made.
+/// `engine/packs/<pack>/`, of version 0.1: the files of a script that says what it is, or that
+/// was being made.
 fn plan_own_engine(ground: &Ground, engine: &Path, plan: &mut Plan) {
     let packs = engine.join("packs");
     if is_dir(&packs) {
         for (pack, name, kind) in entries(&packs) {
-            let is_pack = || name.starts_with(STAGING_PREFIX) || is_described(&pack);
-            if kind.is_dir() && is_pack() {
-                for file in [SCRIPT, BRIDGE, DESCRIPTION] {
+            if kind.is_dir() && left_behind::is_pack(&pack, &name) {
+                for file in left_behind::PACK_FILES {
                     let file = pack.join(file);
                     if is_file(&file) {
                         ground.remove(file, plan);
@@ -341,23 +340,17 @@ fn plan_own_engine(ground: &Ground, engine: &Path, plan: &mut Plan) {
     ground.empty(engine.to_owned(), plan);
 }
 
-fn is_described(pack: &Path) -> bool {
-    let description = pack.join(DESCRIPTION);
-    is_file(&description)
-        && fs::read(description).is_ok_and(|text| serde_json::from_slice::<PackInfo>(&text).is_ok())
-}
-
-/// The copies that were installed or being made, as `tools` knows them.
+/// The copies of tools that version 0.1 installed or was making.
 fn plan_own_tools(ground: &Ground, tools: &Path, plan: &mut Plan) {
     for (folder, name, kind) in entries(tools) {
         if !kind.is_dir() {
             continue;
         }
-        let is_partial = name == tool::PARTIAL;
+        let is_partial = name == left_behind::PARTIAL;
         let copies = if is_partial {
-            tool::staging(&folder)
+            left_behind::staging(&folder)
         } else {
-            tool::copies(&folder)
+            left_behind::copies(&folder)
         };
         let has_one = !copies.is_empty();
         for copy in copies {

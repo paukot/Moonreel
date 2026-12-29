@@ -53,38 +53,17 @@ export const settingsFixture: Settings = {
   'players.mpv_key_cancel_next': 'ESC',
   'playback.embedded_load_mpv_conf': false,
   'playback.embedded_disabled_reason': null,
-  'downloads.folder': '/home/user/Videos/Moonreel',
-  'downloads.temp_dir': '',
-  'downloads.ytdlp_path': '',
-  'downloads.ffmpeg_path': '',
-  'downloads.template': '{title}/{title} Episode {episode}.mp4',
-  'downloads.quality': 'best',
-  'downloads.subtitles': 'embed',
-  'downloads.parallel': 2,
-  'downloads.fragments': 8,
-  'downloads.speed_limit': 0,
-  'downloads.min_free_space': 2,
-  'downloads.retries': 3,
-  'downloads.on_close': 'ask',
-  'downloads.prevent_sleep': true,
   'library.auto_scan_on_startup': true,
   'library.watch_folders': true,
   'library.auto_add': true,
   'library.auto_complete': true,
-  'library.anicli_writeback': false,
   'library.continue_days': 180,
   'trackers.pull_interval_min': 30,
   'trackers.sync_scores': true,
   'trackers.push_on_watch': true,
   'trackers.anilist_client_id': '',
   'trackers.mal_client_id': '',
-  'notifications.download_finished': true,
   'notifications.new_episodes': false,
-  'engine.auto_update': true,
-  'engine.pinned_pack': null,
-  'engine.use_curl_impersonate': 'auto',
-  'engine.curl_impersonate_path': '',
-  'engine.manifest_interval_h': 6,
   'updates.app_auto_check': true,
   'updates.channel': 'beta',
   'updates.skipped_version': null,
@@ -106,9 +85,7 @@ function pageOf(key: keyof Settings): string {
 /** As `settings_reset`: one page, or all of them, without what only the host changes. */
 export function resetPage(settings: Settings, page?: Page): Settings {
   const keys = (Object.keys(settings) as (keyof Settings)[]).filter(
-    // The held version of the engine goes only with every page.
-    (key) =>
-      (!page || (pageOf(key) === page && key !== 'engine.pinned_pack')) && key !== 'playback.embedded_disabled_reason',
+    (key) => (!page || pageOf(key) === page) && key !== 'playback.embedded_disabled_reason',
   );
   return { ...settings, ...Object.fromEntries(keys.map((key) => [key, settingsFixture[key]])) };
 }

@@ -124,34 +124,28 @@ Actions: View log, Open logs folder, Export diagnostics, Clear image cache, Clea
 
 ## Retired compatibility keys
 
-Retained in the Rust registry only for storage/update backwards compatibility; hidden from the Settings UI.
+Retained in the Rust registry only because a screen still reads them; hidden from the
+Settings UI.
 
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `search.exact` | bool | false | Retired (`ani-cli`). |
 | `playback.mode` | `sub`, `dub` | `sub` | Retired (local files carry their own tracks). |
 | `playback.quality` | `best`, `worst`, `1080`, `720`, `480`, `360` | `best` | Retired (local files carry their own resolution). |
-| `downloads.folder` | path | OS videos folder + `Moonreel` | Retired. |
-| `downloads.temp_dir` | path or empty | empty | Retired. |
-| `downloads.ytdlp_path` | path or empty | empty | Retired. |
-| `downloads.ffmpeg_path` | path or empty | empty | Retired. |
-| `downloads.template` | string | `{title}/{title} Episode {episode}.mp4` | Retired. |
-| `downloads.quality` | as `playback.quality` | `best` | Retired. |
-| `downloads.subtitles` | `embed`, `sidecar`, `none` | `embed` | Retired. |
-| `downloads.parallel` | 1–4 | 2 | Retired. |
-| `downloads.fragments` | 1–16 | 8 | Retired. |
-| `downloads.speed_limit` | 0 or KiB/s | 0 | Retired. |
-| `downloads.min_free_space` | 0–100 (GB of 10⁹ bytes) | 2 | Retired. |
-| `downloads.retries` | 0–10 | 3 | Retired. |
-| `downloads.on_close` | `ask`, `continue`, `pause` | `ask` | Retired. |
-| `downloads.prevent_sleep` | bool | true | Retired. |
-| `library.anicli_writeback` | bool | false | Retired. |
-| `notifications.download_finished` | bool | true | Retired. |
-| `engine.auto_update` | bool | true | Retired. |
-| `engine.pinned_pack` | pack ID or null | null | Retired. |
-| `engine.use_curl_impersonate` | `auto`, `off` | `auto` | Retired. |
-| `engine.curl_impersonate_path` | path or empty | empty | Retired. |
-| `engine.manifest_interval_h` | 1–48 | 6 | Retired. |
+
+These keys of version 0.1 have left the registry with the engine and the download queue
+(G73). A database that still holds them opens as before: their rows are ignored and kept,
+as every unknown key is.
+
+- Every key that began with `downloads.`: `folder`, `temp_dir`, `ytdlp_path`, `ffmpeg_path`,
+  `template`, `quality`, `subtitles`, `parallel`, `fragments`, `speed_limit`,
+  `min_free_space`, `retries`, `on_close`, `prevent_sleep`, and the internal `queue_paused`
+  and `last_rescan`.
+- Every key that began with `engine.`: `auto_update`, `pinned_pack`,
+  `use_curl_impersonate`, `curl_impersonate_path`, `manifest_interval_h`, and the internal
+  `last_manifest_check`.
+- `library.anicli_writeback`, `notifications.download_finished` and the internal
+  `setup.anicli_import_offered`.
 
 ## Internal keys
 
@@ -160,15 +154,11 @@ Stored in the same table, never shown as controls.
 | Key | Meaning |
 |---|---|
 | `setup.completed` | First-run setup finished |
-| `setup.anicli_import_offered` | The history import was offered once |
 | `setup.notice_accepted_at` | When the first-run notice was accepted |
 | `advanced.debug_since` | When the log level was last set to `debug`, by which it ends again |
 | `ui.host_strings` | Translated strings the host needs before the page loads ([14](14-i18n-and-accessibility.md#strings-used-outside-the-page)) |
-| `engine.last_manifest_check` | Legacy manifest check timestamp |
 | `updates.last_app_check` | Timestamp |
 | `catalog.home_cache` | Cached Home rails with timestamps |
-| `downloads.queue_paused` | Legacy queue pause state |
-| `downloads.last_rescan` | Legacy rescan timestamp |
 
 ## What is deliberately not a setting
 

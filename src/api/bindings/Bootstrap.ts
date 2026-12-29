@@ -2,7 +2,6 @@
 import type { AppUpdate } from "./AppUpdate";
 import type { CommandError } from "./CommandError";
 import type { InstallKind } from "./InstallKind";
-import type { ProjectMessage } from "./ProjectMessage";
 import type { Settings } from "./Settings";
 import type { SetupRecord } from "./SetupRecord";
 
@@ -22,10 +21,6 @@ published: boolean,
  * True when running under SteamOS Gaming Mode (`SteamDeck=1` or `SteamGamepadUI=1`).
  */
 steam_gaming_mode: boolean, settings: Settings, 
-/**
- * What the project has to say to this version of the app.
- */
-messages: Array<ProjectMessage>, 
 /**
  * Null without a database.
  */

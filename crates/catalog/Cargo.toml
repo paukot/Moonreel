@@ -13,17 +13,14 @@ moonreel-storage = { path = "../storage" }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-strsim.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "macros", "rt", "sync", "time"] }
 tracing.workspace = true
 ts-rs.workspace = true
-unicode-normalization.workspace = true
 
 [dev-dependencies]
 moonreel-common = { path = "../common", features = ["test-support"] }
-proptest.workspace = true
 sqlx.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
 wiremock.workspace = true

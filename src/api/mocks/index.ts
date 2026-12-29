@@ -6,12 +6,8 @@ import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import type { BackendInfo } from '../bindings/BackendInfo';
 import type { Bootstrap } from '../bindings/Bootstrap';
 import type { Page } from '../bindings/Page';
-import type { ProjectMessage } from '../bindings/ProjectMessage';
-import type { ResultGuess } from '../bindings/ResultGuess';
-import type { SourceShow } from '../bindings/SourceShow';
-import type { WantedShow } from '../bindings/WantedShow';
 import type { CommandName } from '../commands.generated';
-import { matchFixture, metadataFixture } from './catalog';
+import { metadataFixture } from './catalog';
 import { libraryMock } from './library';
 import { localLibraryMock } from './localLibrary';
 import { backendsFixture, playerMock, type PlayerScene } from './player';
@@ -28,10 +24,6 @@ type WindowCommand = `plugin:window|${'is_fullscreen' | 'set_fullscreen'}`;
 
 export type Answers = Record<string, (args: Record<string, unknown>) => unknown>;
 
-export interface AppScene {
-  messages?: ProjectMessage[];
-}
-
 /**
  * Puts a host in place that keeps its settings until the page is reloaded. A test replaces
  * single answers with `answers`, such as those of a scenario.
@@ -41,7 +33,6 @@ export function installMocks(
   player: PlayerScene = {},
   /** False for pictures that do not load. */
   pictures = true,
-  appScene: AppScene = {},
   setupScene: SetupScene = {},
   storageScene: StorageScene = {},
   updateScene: AppUpdateScene = {},
@@ -64,7 +55,6 @@ export function installMocks(
       published: false,
       steam_gaming_mode: false,
       settings,
-      messages: appScene.messages ?? [],
       app_update: updates.update(),
       setup: setup.record(),
       ...storageScene,
@@ -73,7 +63,6 @@ export function installMocks(
       console.info(`app_log ${String(level)}: ${String(message)}`);
       return null;
     },
-    app_close_answer: () => null,
     // There is no dialog here: as if a place had been chosen.
     app_export_diagnostics: () => true,
     app_licences: () => licencesFixture,
@@ -95,8 +84,6 @@ export function installMocks(
       return null;
     },
     catalog_identify: () => 5,
-    catalog_match_results: ({ results }) => matchFixture(results as SourceShow[]),
-    catalog_open_result: ({ guess }): WantedShow => ({ anilist: (guess as ResultGuess).anilist_id }),
     catalog_search_metadata: () => metadataFixture,
     catalog_episode_metadata: () => [],
     ...libraryMock(() => settings),
@@ -126,9 +113,7 @@ export function installMocks(
     },
     settings_get_all: () => settings,
     settings_choose_path: ({ key }) => {
-      const chosen = String(key).startsWith('downloads.')
-        ? '/mnt/videos'
-        : `/opt/players/${String(key).replace(/^players\.|_path$/g, '')}`;
+      const chosen = `/opt/players/${String(key).replace(/^players\.|_path$/g, '')}`;
       settings = { ...settings, [String(key)]: chosen };
       return chosen;
     },

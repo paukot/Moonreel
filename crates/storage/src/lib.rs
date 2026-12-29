@@ -3,22 +3,19 @@
 //! The one SQLite database: opening, migrations and typed access
 //! (docs/07-data-and-storage.md).
 
-mod anicli_history;
 mod continue_watching;
 mod database;
 mod delete_all;
 mod diagnostics;
-mod download_files;
-mod downloads;
 mod error;
 mod export;
 mod identity;
 mod images;
 mod import;
+mod left_behind;
 mod library;
 mod local_library;
 mod migrate;
-mod packs;
 mod progress;
 mod recovery;
 mod replace;
@@ -29,15 +26,10 @@ mod skip_times;
 mod sources;
 mod trackers;
 
-pub use anicli_history::{AnicliHistory, AnicliImport, SkipReason, SkippedLine, history_file};
 pub use continue_watching::{Airing, ContinueEpisode, ContinueShow, UpNext};
 pub use database::Database;
 pub use delete_all::DeleteAll;
 pub use diagnostics::PrivateWords;
-pub use download_files::{DownloadFile, FileSubtitles, Incomplete, NewFile};
-pub use downloads::{
-    Conflict, DownloadRow, DownloadState, DownloadTool, NewDownload, Placing, SubtitleWarning,
-};
 pub use error::StorageError;
 pub use export::{FileEntry, FileHidden, FileProgress, FileShow, FileSitting, LibraryFile};
 pub use identity::Word;
@@ -51,7 +43,6 @@ pub use local_library::{
     GroupKind, LibraryRoot, LocalAvailability, LocalGroup, LocalMediaFile, MatchStatus,
     MediaFileKind, NewLocalGroup, NewLocalMediaFile,
 };
-pub use packs::{HealthRow, ManifestRow, PackRow, StoredPack};
 pub use progress::{
     EpisodeProgress, HistoryCursor, HistoryEvent, HistoryRow, HistoryScope, Position,
 };

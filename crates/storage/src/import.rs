@@ -423,7 +423,7 @@ fn theirs(entry: &FileEntry, now: i64) -> LibraryEntry {
     }
 }
 
-/// Whether the entry is still one as the import of ani-cli's history makes it: watching, never
+/// Whether the entry is still as the history import of version 0.1 made it: watching, never
 /// changed, and with nothing that somebody has said about it.
 fn untouched(entry: &LibraryEntry) -> bool {
     entry.status == LibraryStatus::Watching
@@ -438,8 +438,8 @@ fn untouched(entry: &LibraryEntry) -> bool {
 /// What this computer has stays, the file fills what is missing, and the higher counts and
 /// both notes are kept. The list follows the side that got further, but a `completed` or
 /// `dropped` here is not undone by a `watching` there. At an equal count the file's
-/// `completed` or `dropped` is taken over an entry that is still as the import of ani-cli's
-/// history made it: that history says nothing of either.
+/// `completed` or `dropped` is taken over an entry that is still as that history import made
+/// it: such a history says nothing of either.
 fn combined(ours: LibraryEntry, theirs: LibraryEntry) -> LibraryEntry {
     let settles = |status| matches!(status, LibraryStatus::Completed | LibraryStatus::Dropped);
     let further = theirs.progress > ours.progress

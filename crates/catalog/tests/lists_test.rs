@@ -14,7 +14,7 @@ use wiremock::matchers::method;
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use common::{World, fallback_result, media, stored_show};
-use moonreel_catalog::{Catalog, MatchOutcome};
+use moonreel_catalog::Catalog;
 
 async fn sat(world: &World, id: u32, number: &str, started_at: i64) {
     let event = HistoryEvent {
@@ -342,12 +342,6 @@ async fn a_flagged_show_is_in_no_list_and_what_the_user_has_of_it_stays() {
     // A later run that cannot ask still knows.
     let later = world.restarted();
     assert_eq!(shown(&later).await, nothing_of_them);
-    world.server.reset().await;
-    world.answers_with(ResponseTemplate::new(500)).await;
-    let mut result = fallback_result("show", 0, "Show 2");
-    result.anilist_id = Some(AnilistId(2));
-    let matched = later.match_results(&[result]).await;
-    assert_eq!(matched.results[0].outcome, MatchOutcome::Hidden);
 
     // And it comes back once AniList no longer flags it.
     world.server.reset().await;

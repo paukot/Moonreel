@@ -214,10 +214,7 @@ fn reaching_a_late_outro_counts() {
 #[test]
 fn each_kind_follows_its_own_setting() {
     use SegmentKind::{Ed, MixedEd, MixedOp, Op, Recap};
-    let defaults = SettingsDefaults {
-        downloads_folder: "videos".into(),
-        pre_release: true,
-    };
+    let defaults = SettingsDefaults { pre_release: true };
     let mut settings = Settings::defaults(&defaults);
     let all = [Op, MixedOp, Ed, MixedEd, Recap];
     let skipped = |settings: &Settings| all.map(|kind| is_skipped_by_itself(kind, settings));

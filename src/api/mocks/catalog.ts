@@ -4,7 +4,6 @@ import type { CatalogHome } from '../bindings/CatalogHome';
 import type { CatalogShow } from '../bindings/CatalogShow';
 import type { ContinueCard } from '../bindings/ContinueCard';
 import type { HomeShow } from '../bindings/HomeShow';
-import type { MatchedResults } from '../bindings/MatchedResults';
 import type { Relation } from '../bindings/Relation';
 import type { Rematch } from '../bindings/Rematch';
 import type { ShowInfo } from '../bindings/ShowInfo';
@@ -247,21 +246,6 @@ export const metadataFixture: ShowInfo[] = [
   showInfoFixture(1, 'The Lantern Keeper'),
   showInfoFixture(2, 'The Lantern Keeper: Second Watch'),
 ];
-
-/** A result with an ID is that show, and any other is unknown to AniList. */
-export function matchFixture(results: SourceShow[]): MatchedResults {
-  return {
-    results: results.map(({ anilist_id, local_id, title }) => ({
-      outcome: anilist_id === null ? 'unmatched' : 'matched',
-      anilist_id,
-      local_id,
-      confidence: null,
-      show: anilist_id === null ? null : showInfoFixture(anilist_id, title),
-    })),
-    complete: true,
-    retry_after_s: null,
-  };
-}
 
 /** Another source result leaves a show with an ID what it is, and is a show of its own for one without. */
 export function rematchFixture(show: WantedShow, to: Rematch): WantedShow {

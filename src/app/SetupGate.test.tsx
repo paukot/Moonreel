@@ -10,8 +10,8 @@ import { openApp } from '../test/app';
 afterEach(clearMocks);
 
 function open(path: string, names: ScenarioName[] = [], more: Answers = {}) {
-  const { answers, player, pictures, app, setup } = scenario(names);
-  installMocks({ ...answers, ...more }, player, pictures, app, setup);
+  const { answers, player, pictures, setup } = scenario(names);
+  installMocks({ ...answers, ...more }, player, pictures, setup);
   return openApp(path);
 }
 
@@ -39,7 +39,7 @@ it('keeps the app open where nothing could record the setup', async () => {
       storage_error: { code: 'storage.newer_schema', retryable: false },
       install_kind: 'system',
       can_update: false,
-      setup: { completed: false, notice_accepted: false, anicli_import_offered: false },
+      setup: { completed: false, notice_accepted: false },
     }),
   });
 
@@ -73,7 +73,7 @@ function held<T>(answer: T) {
 const newInstallation = {
   install_kind: 'system',
   can_update: false,
-  setup: { completed: false, notice_accepted: false, anicli_import_offered: false },
+  setup: { completed: false, notice_accepted: false },
 };
 
 it.each([

@@ -73,10 +73,7 @@ impl World {
 
 async fn settings_in(folder: &Path) -> Arc<SettingsStore> {
     let database = Database::open(&folder.join("test.db")).await.unwrap();
-    let defaults = SettingsDefaults {
-        downloads_folder: "/videos".into(),
-        pre_release: false,
-    };
+    let defaults = SettingsDefaults { pre_release: false };
     Arc::new(SettingsStore::load(database, defaults).await.unwrap())
 }
 

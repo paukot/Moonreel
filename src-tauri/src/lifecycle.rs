@@ -7,7 +7,7 @@ use moonreel_player::{Player, PlayerSnapshot};
 use tauri::{AppHandle, Manager, Window, WindowEvent};
 use tokio::sync::watch;
 
-use crate::background::{Background, CloseChoice, Input, Step};
+use crate::background::{Background, Input, Step};
 use crate::restart::ThisProgram;
 use crate::state::AppState;
 
@@ -80,9 +80,6 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         tell(&app, |background| close_window(background, &session));
     });
 }
-
-/// Kept for IPC compatibility.
-pub async fn answer(_app: &AppHandle, _choice: CloseChoice) {}
 
 /// A session that is over may leave nothing to keep the app.
 pub fn follow_the_player(app: &AppHandle, player: &Player) {

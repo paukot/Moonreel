@@ -16,8 +16,8 @@ afterEach(async () => {
 });
 
 function open(names: ScenarioName[] = [], more: Answers = {}, scene: SetupScene = {}) {
-  const { answers, player, pictures, app, setup } = scenario(['setup-new', ...names]);
-  installMocks({ ...answers, ...more }, player, pictures, app, Object.assign(scene, { ...setup, ...scene }));
+  const { answers, player, pictures, setup } = scenario(['setup-new', ...names]);
+  installMocks({ ...answers, ...more }, player, pictures, Object.assign(scene, { ...setup, ...scene }));
   const router = openApp('/');
   return { router, user: userEvent.setup() };
 }
@@ -27,7 +27,7 @@ const press = async (user: ReturnType<typeof userEvent.setup>, name: string | Re
   user.click(await screen.findByRole('button', { name }));
 
 it('walks through the 3-step local-library setup (Welcome -> Tools -> Your anime folders)', async () => {
-  const finish = vi.fn(() => ({ completed: true, notice_accepted: true, anicli_import_offered: false }));
+  const finish = vi.fn(() => ({ completed: true, notice_accepted: true }));
   const { router, user } = open([], { setup_finish: finish });
 
   await step('Moonreel');
@@ -43,7 +43,7 @@ it('walks through the 3-step local-library setup (Welcome -> Tools -> Your anime
   await expectAccessible();
   await press(user, 'Finish');
 
-  await waitFor(() => expect(finish).toHaveBeenCalledWith({ anicliOffered: false }));
+  await waitFor(() => expect(finish).toHaveBeenCalledWith({}));
   await waitFor(() => expect(router.state.location.pathname).toBe('/'));
 });
 

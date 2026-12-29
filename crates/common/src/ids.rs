@@ -155,16 +155,3 @@ pub struct SourceShow {
     pub local_id: Option<LocalId>,
     pub mal_id: Option<MalId>,
 }
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct StreamLink {
-    /// As the source writes it: "1080p", "480" or "default".
-    pub quality: String,
-    pub server: String,
-    pub url: String,
-    pub referer: Option<String>,
-    pub origin: Option<String>,
-    pub hls: bool,
-    pub audio_url: Option<String>,
-    pub subtitle_url: Option<String>,
-}

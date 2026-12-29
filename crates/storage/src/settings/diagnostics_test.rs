@@ -6,10 +6,7 @@ use super::*;
 use crate::settings::SettingsDefaults;
 
 fn defaults() -> Settings {
-    Settings::defaults(&SettingsDefaults {
-        downloads_folder: "/home/al/Videos/Moonreel".into(),
-        pre_release: true,
-    })
+    Settings::defaults(&SettingsDefaults { pre_release: true })
 }
 
 #[test]
@@ -18,9 +15,6 @@ fn every_text_setting_has_been_decided_about() {
     // Keys whose text is named by the match in `for_diagnostics`.
     let apart = [
         "network.proxy",
-        "downloads.folder",
-        "downloads.temp_dir",
-        "downloads.template",
         "players.mpv_extra_args",
         "players.custom_command",
     ];
@@ -50,12 +44,6 @@ fn nothing_about_the_owner_is_written() {
             "network.proxy",
             json!("socks5://pat:hunter22@proxy.corp.lan:1080"),
         ),
-        ("downloads.folder", json!("/run/media/pat/Stick")),
-        ("downloads.temp_dir", json!("/home/al/secret-project")),
-        (
-            "downloads.template",
-            json!("Pat Smith/{title} Episode {episode}.mp4"),
-        ),
         ("players.mpv_path", json!("/home/al/tools/mpv")),
         (
             "players.mpv_extra_args",
@@ -70,17 +58,15 @@ fn nothing_about_the_owner_is_written() {
     ] {
         assert_eq!(settings.apply(key, &value), Ok(()), "{key}");
     }
-    let written = settings.for_diagnostics(&defaults(), Some(Path::new("/home/al")));
+    let written = settings.for_diagnostics();
     // The values only: several keys hold "path".
     let text = serde_json::to_string(&written.values().collect::<Vec<_>>()).unwrap();
     for private in [
-        "pat", "Pat", "hunter", "corp", "Stick", "secret", "Cookie", "abc", "1234", "tools",
+        "pat", "Pat", "hunter", "corp", "Cookie", "abc", "1234", "tools",
     ] {
         assert!(!text.contains(private), "{private} in {text}");
     }
     assert_eq!(written["network.proxy"], "set (socks5, with sign-in)");
-    assert_eq!(written["downloads.folder"], "set, elsewhere");
-    assert_eq!(written["downloads.temp_dir"], "set, under the home folder");
     assert_eq!(written["players.mpv_path"], "set (mpv)");
     assert_eq!(written["players.mpv_extra_args"], "1 argument");
     assert_eq!(

@@ -422,9 +422,7 @@ impl Database {
             "DELETE FROM shows WHERE (fetched_at > 0 OR is_adult) AND seen_at < ?
                AND anilist_id NOT IN (SELECT anilist_id FROM library_entries)
                AND anilist_id NOT IN (SELECT anilist_id FROM watch_progress)
-               AND anilist_id NOT IN (SELECT anilist_id FROM history_events)
-               AND anilist_id NOT IN (SELECT anilist_id FROM downloads)
-               AND anilist_id NOT IN (SELECT anilist_id FROM download_files)",
+               AND anilist_id NOT IN (SELECT anilist_id FROM history_events)",
         )
         .bind(cutoff)
         .execute(self.writer()?)
@@ -432,16 +430,14 @@ impl Database {
         Ok(result.rows_affected())
     }
 
-    /// The shows the library and the downloads name that AniList has not described yet: an import brings them
-    /// in with a title at most.
+    /// The shows the library names that AniList has not described yet: an import brings them in
+    /// with a title at most.
     pub async fn shows_to_fetch(&self) -> Result<Vec<AnilistId>, StorageError> {
         let ids: Vec<u32> = sqlx::query_scalar(
             "SELECT anilist_id FROM
                (SELECT anilist_id FROM library_entries
                 UNION SELECT anilist_id FROM watch_progress
-                UNION SELECT anilist_id FROM history_events
-                UNION SELECT anilist_id FROM downloads
-                UNION SELECT anilist_id FROM download_files)
+                UNION SELECT anilist_id FROM history_events)
              WHERE anilist_id NOT IN (SELECT anilist_id FROM shows WHERE fetched_at > 0)
              ORDER BY anilist_id",
         )

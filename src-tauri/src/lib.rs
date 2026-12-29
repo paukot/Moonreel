@@ -23,7 +23,6 @@ mod player;
 mod reset;
 mod restart;
 mod screensaver;
-mod setup;
 mod start;
 mod state;
 mod updater;
@@ -36,7 +35,6 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use moonreel_common::paths::AppPaths;
-use moonreel_storage::history_file;
 use moonreel_storage::settings::SettingsDefaults;
 use tauri::webview::PageLoadEvent;
 use tauri::{App, AppHandle, Manager, RunEvent, WebviewWindowBuilder, Window};
@@ -83,7 +81,6 @@ pub fn run() -> tauri::Result<()> {
         .register_asynchronous_uri_scheme_protocol(image_protocol::SCHEME, image_protocol::handle)
         .invoke_handler(tauri::generate_handler![
             commands::app::app_bootstrap,
-            commands::app::app_close_answer,
             commands::app::app_log,
             commands::app::app_licences,
             commands::app::app_open_external,
@@ -98,8 +95,6 @@ pub fn run() -> tauri::Result<()> {
             commands::app::app_show_window,
             commands::catalog::catalog_home,
             commands::catalog::catalog_identify,
-            commands::catalog::catalog_match_results,
-            commands::catalog::catalog_open_result,
             commands::catalog::catalog_rematch,
             commands::catalog::catalog_search_metadata,
             commands::catalog::catalog_check_connection,
@@ -142,13 +137,9 @@ pub fn run() -> tauri::Result<()> {
             commands::settings::settings_reset,
             commands::settings::settings_set,
             commands::setup::setup_accept_notice,
-            commands::setup::setup_cancel,
             commands::setup::setup_choose_path,
             commands::setup::setup_clear_path,
             commands::setup::setup_finish,
-            commands::setup::setup_install,
-            commands::setup::setup_load_list,
-            commands::setup::setup_remove,
             commands::setup::setup_status,
             commands::trackers::trackers_begin_login,
             commands::trackers::trackers_conflict_resolve,
@@ -257,7 +248,6 @@ fn start(app: &mut App) -> tauri::Result<()> {
     }
 
     let defaults = SettingsDefaults {
-        downloads_folder: paths.default_downloads().to_string_lossy().into_owned(),
         pre_release: app.package_info().version.major == 0,
     };
     let places = Places {
@@ -276,12 +266,6 @@ fn start(app: &mut App) -> tauri::Result<()> {
     ));
     state.start_catalog(paths.images(), &overrides);
     state.start_updater(&overrides);
-    // A build for testing keeps it with its other data: no run of one touches the user's own.
-    let history = match &overrides.data {
-        Some(root) => root.join("ani-hsts"),
-        None => history_file(|name| std::env::var_os(name), &places.home),
-    };
-    state.start_history(history);
     let told = tauri::async_runtime::block_on(state.start_services(places));
     app.manage(state);
     app.manage(folders);
@@ -299,7 +283,6 @@ fn start(app: &mut App) -> tauri::Result<()> {
     if let (Ok(player), Some(told)) = (state.player(), told) {
         player::forward_events(app.handle(), player, told.player);
         identity::forward_events(app.handle(), told.changes);
-        setup::forward_events(app.handle(), told.setup);
         lifecycle::follow_the_player(app.handle(), player);
     }
 
@@ -338,18 +321,13 @@ fn report_the_connection(app: &AppHandle) {
 fn app_paths(app: &App, overrides: &Overrides) -> tauri::Result<AppPaths> {
     if let Some(root) = &overrides.data {
         let under = |name| root.join(name);
-        let paths = AppPaths::new(root.clone(), under("cache"), under("logs"), under("videos"));
+        let paths = AppPaths::new(root.clone(), under("cache"), under("logs"));
         return Ok(paths.for_testing());
     }
     let path = app.path();
     let data = path.app_data_dir()?;
     let logs = data.join("logs");
-    // A minimal Linux system has no videos folder configured.
-    let videos = match path.video_dir() {
-        Ok(folder) => folder,
-        Err(_) => path.home_dir()?.join("Videos"),
-    };
-    let paths = AppPaths::new(data, path.app_cache_dir()?, logs, videos);
+    let paths = AppPaths::new(data, path.app_cache_dir()?, logs);
     // Fails on a system without one.
     let runtime = path.runtime_dir().ok();
     Ok(paths.with_system_folders(path.app_config_dir().ok(), runtime.as_deref()))

@@ -9,7 +9,7 @@ mod queries;
 
 pub use client::{AnilistClient, DiscoverQuery, DiscoverShows, HomeShows, ShowsById};
 pub use limiter::{Limiter, Priority};
-pub(crate) use queries::{PAGE, TITLES_AT_ONCE};
+pub(crate) use queries::PAGE;
 
 /// Where AniList answers.
 pub const ENDPOINT: &str = "https://graphql.anilist.co";

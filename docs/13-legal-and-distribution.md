@@ -114,7 +114,6 @@ packages; both go into the app with the GPL text.
 | SQLite | Public domain | Compiled in through sqlx | None |
 | Rust standard library, and the crates it is made of | MIT or Apache-2.0, with parts under Unicode-3.0 and BSD-2-Clause (read from the notice of toolchain 1.101.0) | Compiled in | Its notices, from `share/doc/rust` of the toolchain |
 | GStreamer plugin of Tauri (`libgsttauriasset.so`, release `gst-plugin-tauri-v0.0.2`) with the crates built into it | MIT, chosen where a crate offers more (read from that release's lock file and crates) | Put by the bundler into every `.deb` and `.rpm`, with no setting against it (read at CLI 2.13.1), and so into `moonreel-bin`. Not used: the WebView plays no media | Notices, kept in `packaging/gst-plugin-tauri.txt`; the list in the app names it, the packages without it included |
-| liblzma (xz) | 0BSD, the library part (read from `liblzma-sys` 0.4.11) | Compiled in through `liblzma` | None |
 | Lucide icons | ISC | Bundled | Notice |
 | Manrope font | SIL Open Font License 1.1 | Bundled | Ship the OFL text; do not sell the font by itself |
 

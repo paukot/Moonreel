@@ -112,9 +112,7 @@ pub(crate) async fn came_with_source(
                SELECT created_at AS at FROM library_entries WHERE anilist_id = ?1
                UNION ALL SELECT updated_at FROM watch_progress WHERE anilist_id = ?1
                UNION ALL SELECT coalesce(ended_at, started_at) FROM history_events
-                         WHERE anilist_id = ?1
-               UNION ALL SELECT created_at FROM downloads WHERE anilist_id = ?1
-               UNION ALL SELECT added_at FROM download_files WHERE anilist_id = ?1)
+                         WHERE anilist_id = ?1)
              WHERE at < ?3)",
     )
     .bind(source.anilist_id.0)
@@ -133,9 +131,7 @@ async fn has_anything(
         "SELECT EXISTS (SELECT 1 FROM source_refs WHERE anilist_id = ?1)
              OR EXISTS (SELECT 1 FROM library_entries WHERE anilist_id = ?1)
              OR EXISTS (SELECT 1 FROM watch_progress WHERE anilist_id = ?1)
-             OR EXISTS (SELECT 1 FROM history_events WHERE anilist_id = ?1)
-             OR EXISTS (SELECT 1 FROM downloads WHERE anilist_id = ?1)
-             OR EXISTS (SELECT 1 FROM download_files WHERE anilist_id = ?1)",
+             OR EXISTS (SELECT 1 FROM history_events WHERE anilist_id = ?1)",
     )
     .bind(id.0)
     .fetch_one(connection)
@@ -160,16 +156,11 @@ pub(crate) async fn rekey_show(
     move_progress(transaction, from, to).await?;
     move_by(
         transaction,
-        &[
-            "UPDATE history_events SET anilist_id = ?2 WHERE anilist_id = ?1",
-            // Two jobs for one episode are the queue's to settle: one of them may be running.
-            "UPDATE downloads SET anilist_id = ?2 WHERE anilist_id = ?1",
-        ],
+        &["UPDATE history_events SET anilist_id = ?2 WHERE anilist_id = ?1"],
         from,
         to,
     )
     .await?;
-    move_files(transaction, from, to).await?;
     move_sources(transaction, from, to).await?;
     // After the progress, which the count of episodes is taken from.
     move_entry(transaction, from, to, rules, now).await?;
@@ -230,30 +221,6 @@ async fn move_progress(
                 merged_on_conflict!()
             ),
             "DELETE FROM watch_progress WHERE anilist_id = ?1",
-        ],
-        from,
-        to,
-    )
-    .await
-}
-
-/// One file per episode and version stays: the one that is there, then the one that is whole, then
-/// the newest. The other is only forgotten, no file is touched.
-async fn move_files(
-    transaction: &mut SqliteTransaction<'_>,
-    from: AnilistId,
-    to: AnilistId,
-) -> Result<(), sqlx::Error> {
-    move_by(
-        transaction,
-        &[
-            "DELETE FROM download_files AS old WHERE anilist_id = ?1 AND EXISTS (
-               SELECT 1 FROM download_files AS new
-               WHERE new.anilist_id = ?2 AND new.episode = old.episode AND new.mode = old.mode
-                 AND (NOT new.missing, new.found_seconds IS NULL, new.added_at)
-                     >= (NOT old.missing, old.found_seconds IS NULL, old.added_at))",
-            // Every file the old ID still has wins.
-            "UPDATE OR REPLACE download_files SET anilist_id = ?2 WHERE anilist_id = ?1",
         ],
         from,
         to,

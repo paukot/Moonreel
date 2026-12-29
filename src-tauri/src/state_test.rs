@@ -43,18 +43,10 @@ impl Host {
     }
 
     pub fn start(&self, overrides: &Overrides) -> AppState {
-        let paths = AppPaths::new(
-            self.path("data"),
-            self.path("cache"),
-            self.path("logs"),
-            self.path("videos"),
-        )
-        .for_testing();
+        let paths =
+            AppPaths::new(self.path("data"), self.path("cache"), self.path("logs")).for_testing();
         paths.create().unwrap();
-        let defaults = SettingsDefaults {
-            downloads_folder: paths.default_downloads().to_string_lossy().into_owned(),
-            pre_release: true,
-        };
+        let defaults = SettingsDefaults { pre_release: true };
         let logging = Logging::start(paths.logs(), None);
         let mut state = block_on(AppState::open(
             &paths.database(),
@@ -67,7 +59,6 @@ impl Host {
             catalog.set_http(None);
         }
         state.start_updater(overrides);
-        state.start_history(self.path("ani-hsts"));
         let places = Places {
             home: self.path("home"),
             runtime: None,
@@ -80,10 +71,7 @@ impl Host {
 }
 
 fn open(folder: &Path) -> AppState {
-    let defaults = SettingsDefaults {
-        downloads_folder: "/videos/Moonreel".into(),
-        pre_release: true,
-    };
+    let defaults = SettingsDefaults { pre_release: true };
     let logging = Logging::start(folder, None);
     let database = folder.join("moonreel.db");
     block_on(AppState::open(&database, defaults, "1.2.3".into(), logging))

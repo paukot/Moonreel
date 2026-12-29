@@ -5,7 +5,7 @@
 //! they were asked.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -351,10 +351,7 @@ impl Stage {
                 })
             })
             .collect();
-        let defaults = SettingsDefaults {
-            downloads_folder: Path::new("videos").display().to_string(),
-            pre_release: true,
-        };
+        let defaults = SettingsDefaults { pre_release: true };
         let mut files = HashMap::new();
         for number in ["1", "2", "2.5", "3"] {
             files.insert(format!("{number} Sub"), Some(local_file(number)));

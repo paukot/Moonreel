@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What the players are told for a file (docs/05-player.md, Arguments Moonreel passes): the
-//! same as ani-cli tells them. Each builds an argument list, never a command line for a shell.
+//! What the players are told for a file (docs/05-player.md, Arguments Moonreel passes). Each
+//! builds an argument list, never a command line for a shell.
 
 use std::path::{Path, PathBuf};
 
@@ -72,8 +72,6 @@ fn option(entry: &str) -> Option<String> {
 }
 
 pub fn mpv_options(media: &Media) -> MpvOptions {
-    // Lists stay lists. Joined into one text, an address with a separator in it would break.
-    let list = |entry: &Option<String>| entry.as_ref().map(|entry| json!([entry]));
     let mut all_subs: Vec<&str> = Vec::new();
     if let Some(primary) = media.subtitle_url.as_deref() {
         all_subs.push(primary);
@@ -82,22 +80,13 @@ pub fn mpv_options(media: &Media) -> MpvOptions {
         all_subs.push(extra.as_str());
     }
     let sub_files = (!all_subs.is_empty()).then(|| json!(all_subs));
-    let origin = media
-        .origin
-        .as_ref()
-        .map(|origin| format!("Origin: {origin}"));
     let start = if media.start > 0.0 {
         media.start.to_string()
     } else {
         "none".into()
     };
-    // The exact condition of ani-cli: a forced format would apply to the subtitle file too.
-    let force_hls = media.hls && media.subtitle_url.is_none();
     MpvOptions {
         properties: vec![
-            ("referrer", media.referer.as_ref().map(|url| json!(url))),
-            ("http-header-fields", list(&origin)),
-            ("audio-files", list(&media.audio_url)),
             ("sub-files", sub_files),
             ("force-media-title", Some(json!(media.title))),
             ("start", Some(json!(start))),
@@ -112,13 +101,7 @@ pub fn mpv_options(media: &Media) -> MpvOptions {
             ("speed", Some(json!(media.speed))),
             ("pause", Some(json!(media.paused))),
         ],
-        load: if force_hls {
-            vec![("demuxer-lavf-format", "hls")]
-        } else if media.is_file {
-            vec![("sub-auto", "no")]
-        } else {
-            Vec::new()
-        },
+        load: vec![("sub-auto", "no")],
     }
 }
 
@@ -167,44 +150,21 @@ pub fn vlc_command_line(media: &Media) -> Vec<Arg> {
     // how long it was watched.
     args.push("--no-one-instance".into());
     args.push("--play-and-exit".into());
-    args.extend(present(&media.referer).map(|url| format!("--http-referrer={url}")));
     args.push(format!("--meta-title={}", media.title));
     if media.start > 0.0 {
         args.push(format!("--start-time={}", media.start));
     }
-    if media.is_file {
-        args.push("--no-sub-autodetect-file".into());
-        // Not as an input slave: a path may hold a `#`.
-        args.extend(present(&media.subtitle_url).map(|path| format!("--sub-file={path}")));
-        args.push(media.url.clone());
-        return args.into_iter().map(Arg::plain).collect();
-    }
+    args.push("--no-sub-autodetect-file".into());
+    // Not as an input slave: a path may hold a `#`.
+    args.extend(present(&media.subtitle_url).map(|path| format!("--sub-file={path}")));
     args.push(media.url.clone());
-    // VLC splits the value at `#`, and a server is never sent what follows one in an address.
-    let slaves: Vec<_> = [&media.subtitle_url, &media.audio_url]
-        .into_iter()
-        .filter_map(present)
-        .map(|url| url.split('#').next().unwrap_or(url))
-        .collect();
-    if !slaves.is_empty() {
-        args.push(format!(":input-slave={}", slaves.join("#")));
-    }
     args.into_iter().map(Arg::plain).collect()
 }
 
 pub fn syncplay_command_line(media: &Media) -> Vec<Arg> {
     // What follows `--` goes to the player that Syncplay runs.
     let mut args = vec![media.url.clone(), "--".into()];
-    args.extend(present(&media.referer).map(|url| format!("--referrer={url}")));
-    let origin = present(&media.origin);
-    args.extend(origin.map(|origin| format!("--http-header-fields=Origin: {origin}")));
-    if media.hls && media.subtitle_url.is_none() {
-        args.push("--demuxer-lavf-format=hls".into());
-    }
-    if media.is_file {
-        args.push("--sub-auto=no".into());
-    }
-    args.extend(present(&media.audio_url).map(|url| format!("--audio-file={url}")));
+    args.push("--sub-auto=no".into());
     args.extend(present(&media.subtitle_url).map(|url| format!("--sub-file={url}")));
     args.push(format!("--force-media-title={}", media.title));
     if media.start > 0.0 {
@@ -217,15 +177,16 @@ pub fn syncplay_command_line(media: &Media) -> Vec<Arg> {
 /// None without a program.
 ///
 /// Each argument stays one argument, whatever the values hold, and what a value holds is never
-/// read as a placeholder. The program is taken as it is written: nothing of a stream chooses
+/// read as a placeholder. The program is taken as it is written: nothing of a file chooses
 /// what runs. An argument that is nothing but a placeholder without a value is left out.
 pub fn custom_command_line(template: &[String], media: &Media) -> Option<(PathBuf, Vec<Arg>)> {
     let (program, arguments) = template.split_first()?;
     let values = [
         ("{url}", media.url.as_str()),
-        ("{referer}", media.referer.as_deref().unwrap_or_default()),
-        ("{origin}", media.origin.as_deref().unwrap_or_default()),
-        ("{audio}", media.audio_url.as_deref().unwrap_or_default()),
+        // A command written for version 0.1 may still name these. A file has none of them.
+        ("{referer}", ""),
+        ("{origin}", ""),
+        ("{audio}", ""),
         (
             "{subtitle}",
             media.subtitle_url.as_deref().unwrap_or_default(),

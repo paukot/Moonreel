@@ -8,13 +8,12 @@ use moonreel_common::http::browser_link;
 use moonreel_common::install_kind::InstallKind;
 use moonreel_storage::settings::{LogLevel, Settings};
 use moonreel_storage::{newest_backup, restore_backup, start_fresh, write_replacing};
-use moonreel_updates::{AppUpdate, Message};
+use moonreel_updates::AppUpdate;
 use serde::Serialize;
 use serde_json::json;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 use ts_rs::TS;
 
-use crate::background::CloseChoice;
 use crate::commands::setup::{self, SetupRecord};
 use crate::desktop::open_with_the_system;
 use crate::diagnostics;
@@ -43,8 +42,6 @@ pub struct Bootstrap {
     /// True when running under SteamOS Gaming Mode (`SteamDeck=1` or `SteamGamepadUI=1`).
     steam_gaming_mode: bool,
     settings: Settings,
-    /// What the project has to say to this version of the app.
-    messages: Vec<Message>,
     /// Null without a database.
     app_update: Option<AppUpdate>,
     setup: SetupRecord,
@@ -66,7 +63,6 @@ pub fn bootstrap(state: &AppState) -> Bootstrap {
         published: moonreel_updates::is_published_build(),
         steam_gaming_mode: crate::gamepad::is_steam_gaming_mode(),
         settings: (*state.settings()).clone(),
-        messages: state.messages(),
         app_update: state.updater().ok().map(|updater| updater.service.status()),
         setup: setup::record(state),
         storage_error: state.storage_error(),
@@ -111,16 +107,6 @@ pub async fn app_set_host_strings(
     guarded(async {
         let store = state.settings_store()?;
         Ok(store.set("ui.host_strings", &json!(map)).await?)
-    })
-    .await
-}
-
-/// What the user has said to the question that closing the window raised.
-#[tauri::command]
-pub async fn app_close_answer(app: AppHandle, choice: CloseChoice) -> Result<(), CommandError> {
-    guarded(async {
-        lifecycle::answer(&app, choice).await;
-        Ok(())
     })
     .await
 }

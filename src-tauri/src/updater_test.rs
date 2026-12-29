@@ -4,8 +4,7 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use moonreel_updates::SignedBy;
-use moonreel_updates::testing::ThrowawayKeys;
+use moonreel_updates::testing::{SignedBy, ThrowawayKeys};
 use serde_json::json;
 
 use crate::updater::Busy;
@@ -90,8 +89,8 @@ mod e2e {
         use base64::Engine;
         use base64::engine::general_purpose::STANDARD;
         use moonreel_common::error::CommandError;
-        use moonreel_updates::testing::ThrowawayKeys;
-        use moonreel_updates::{AppInstallError, AppUpdateState, SignedBy};
+        use moonreel_updates::testing::{SignedBy, ThrowawayKeys};
+        use moonreel_updates::{AppInstallError, AppUpdateState};
         use serde_json::json;
         use tauri::async_runtime::block_on;
         use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};

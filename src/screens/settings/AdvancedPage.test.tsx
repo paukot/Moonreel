@@ -261,10 +261,10 @@ it('takes a refusal away with the value it was about when all settings are reset
   await waitFor(() => expect(screen.queryAllByRole('alert')).toEqual([]));
 });
 
-it('names the download folder before it deletes all data, and stays busy until the app ends', async () => {
+it('says that the media folders stay before it deletes all data, and stays busy until the app ends', async () => {
   const asked: unknown[] = [];
   const { user } = await open(
-    { 'downloads.folder': '/home/al/Videos/Moonreel' },
+    {},
     {
       app_reset: (args) => {
         asked.push(args);
@@ -275,7 +275,7 @@ it('names the download folder before it deletes all data, and stays busy until t
 
   await user.click(button(/^Delete all data/));
   const dialog = await screen.findByRole('dialog');
-  expect(dialog.textContent).toContain('Your local media folders stay untouched on disk (/home/al/Videos/Moonreel).');
+  expect(dialog.textContent).toContain('Your local media folders stay untouched on disk.');
   await expectAccessible();
   const confirm = within(dialog).getByRole('button', { name: 'Delete all data' });
   await user.dblClick(confirm);

@@ -52,20 +52,13 @@ async fn everything_moves_to_an_id_that_has_nothing() {
          INSERT INTO source_episodes VALUES (1, 'p', 'any', '[\"1\"]', 9);
          INSERT INTO library_entries (anilist_id, status, progress, notes, created_at, updated_at)
            VALUES (1, 'watching', 1, 'mine', 50, 60);
-         INSERT INTO continue_hidden VALUES (1, 70);
-         INSERT INTO downloads (anilist_id, title, episode, episode_sort, mode, quality_pref,
-                                subtitles, state, temp_dir, order_index, created_at, updated_at)
-           VALUES (1, 'T', '1', 1, 'sub', 'best', 'embed', 'paused', '/t', 1, 80, 80);",
+         INSERT INTO continue_hidden VALUES (1, 70);",
     )
     .await;
 
     rekey(&database, WRONG, RIGHT, RULES, 200).await;
 
     for (sql, count) in [
-        (
-            "SELECT count(*) || '' FROM downloads WHERE anilist_id = 2 AND state = 'paused'",
-            "1",
-        ),
         (
             "SELECT count(*) || '' FROM watch_progress WHERE anilist_id = 2 AND watched",
             "1",
@@ -95,39 +88,6 @@ async fn everything_moves_to_an_id_that_has_nothing() {
     assert_eq!((entry.created_at, entry.updated_at), (50, 200));
 }
 
-#[tokio::test]
-async fn of_two_files_for_one_episode_the_better_one_stays_known() {
-    // Each path tells what the file is: under which ID, and whether it has to win.
-    let (_folder, database, mut plain) = filled(
-        "INSERT INTO download_files (anilist_id, title, episode, episode_sort, mode, path,
-                                     size_bytes, subtitles, found_seconds, missing, added_at)
-         VALUES (1, 'T', '1', 1, 'sub', 'old 1 wins', 1, 'none', NULL, 0, 5),
-                (2, 'T', '1', 1, 'sub', 'new 1', 1, 'none', NULL, 1, 9),
-                (1, 'T', '2', 2, 'sub', 'old 2', 1, 'none', 60, 0, 9),
-                (2, 'T', '2', 2, 'sub', 'new 2 wins', 1, 'none', NULL, 0, 5),
-                (1, 'T', '3', 3, 'sub', 'old 3 wins', 1, 'none', NULL, 0, 9),
-                (2, 'T', '3', 3, 'sub', 'new 3', 1, 'none', NULL, 0, 5),
-                (1, 'T', '4', 4, 'sub', 'old 4 wins', 1, 'none', NULL, 0, 5),
-                (2, 'T', '4', 4, 'dub', 'new 4 wins', 1, 'none', NULL, 0, 5);",
-    )
-    .await;
-
-    rekey(&database, WRONG, RIGHT, RULES, 200).await;
-
-    let sql = "SELECT anilist_id || ' ' || path FROM download_files ORDER BY path";
-    assert_eq!(
-        texts(&mut plain, sql).await,
-        [
-            "2 new 2 wins",
-            "2 new 4 wins",
-            "2 old 1 wins",
-            "2 old 3 wins",
-            "2 old 4 wins"
-        ]
-    );
-}
-
-/// Fails when a table gets an `anilist_id` and nobody thought of re-keying.
 #[tokio::test]
 async fn no_table_keeps_a_row_of_the_old_id() {
     let (_folder, database, mut plain) = filled(
@@ -506,28 +466,6 @@ async fn what_was_recorded_before_a_guess_stays() {
         let address = database.source_of(RIGHT, "p").await.unwrap().unwrap();
         assert!(address.manual && address.leads_to(&result(1, "A").source_ref));
         assert_eq!(database.source_of(WRONG, "p").await.unwrap(), None);
-    }
-}
-
-#[tokio::test]
-async fn a_download_from_before_a_guess_stays_with_its_show() {
-    for (at, moves) in [(20, true), (5, false)] {
-        let (_folder, database, mut plain) = filled("").await;
-        guess(&database, &result(1, "A"), 10).await;
-        let sql = format!(
-            "INSERT INTO downloads (anilist_id, title, episode, episode_sort, mode, quality_pref,
-                                    subtitles, state, temp_dir, order_index, created_at, updated_at)
-             VALUES (1, 'T', '1', 1, 'sub', 'best', 'embed', 'queued', '/t', 1, {at}, {at})"
-        );
-        sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
-            .execute(&mut plain)
-            .await
-            .unwrap();
-
-        assert!(choose(&database, WRONG, RIGHT, 40).await);
-
-        let show = database.downloads().await.unwrap()[0].anilist_id;
-        assert_eq!(show, if moves { RIGHT } else { WRONG }, "added at {at}");
     }
 }
 
