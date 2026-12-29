@@ -21,7 +21,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use moonreel_common::http::{Connection, HttpClient};
-use moonreel_common::ids::{AnilistId, LocalId};
+use moonreel_common::ids::{AnilistId, LocalId, MalId};
 use moonreel_common::time::unix_now;
 use moonreel_storage::settings::SettingsStore;
 use moonreel_storage::{Database, EpisodeMetadata};
@@ -159,6 +159,30 @@ impl Catalog {
             let _ = self.database.put_listed_shows(batch, now).await;
         }
         Ok(batches)
+    }
+
+    /// The AniList IDs of shows known by their MyAnimeList IDs, for a tracker's list. The
+    /// shows are kept, so that the next list finds them in the database. An ID AniList has
+    /// no show for is missing from the answer.
+    pub async fn lookup_mal_ids(
+        &self,
+        mal_ids: &[MalId],
+    ) -> Result<HashMap<MalId, AnilistId>, CatalogError> {
+        let shows = self
+            .anilist
+            .by_mal_ids(mal_ids, anilist::Priority::Background)
+            .await?;
+        let _ = self.database.put_listed_shows(&shows, unix_now()).await;
+        let mut found = HashMap::new();
+        for show in &shows {
+            if let Some(mal_id) = show.mal_id {
+                // AniList may give one MyAnimeList ID to several shows: the lowest ID
+                // stands, as in the database.
+                let id = found.entry(mal_id).or_insert(show.anilist_id);
+                *id = (*id).min(show.anilist_id);
+            }
+        }
+        Ok(found)
     }
 
     /// Fetches full details (including `relations`) for a show by AniList ID.

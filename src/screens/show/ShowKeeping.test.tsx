@@ -290,7 +290,9 @@ it('forgets the marks too where that was ticked', async () => {
   await user.click(screen.getByRole('checkbox', { name: 'Also forget watched episodes and resume positions' }));
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove from watchlist' }));
 
-  await waitFor(() => expect(remove).toHaveBeenCalledWith({ anilistId: 1, options: { forget_progress: true } }));
+  await waitFor(() =>
+    expect(remove).toHaveBeenCalledWith({ anilistId: 1, options: { forget_progress: true, also_on_trackers: false } }),
+  );
 });
 
 it('changes the score from the watchlist button, which has the focus again', async () => {

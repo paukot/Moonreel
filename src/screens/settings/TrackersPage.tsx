@@ -231,13 +231,17 @@ function TrackerCard({
       if (!active || !raw_url.startsWith(`moonreel://auth/${kind}`)) return;
       try {
         const parsed = new URL(raw_url);
+        const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
+        // Any program can open this link. Only an answer that names a state is passed on:
+        // the host compares it with the one it sent.
+        const state = hashParams.get('state') ?? parsed.searchParams.get('state');
+        if (!state) return;
         if (kind === 'anilist') {
-          const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
           const token = hashParams.get('access_token') ?? parsed.searchParams.get('access_token');
           if (token) {
             setCredential(token);
             void commands
-              .trackers_finish_login(kind, { kind: 'token', access_token: token }, effectiveClientId || null)
+              .trackers_finish_login(kind, { kind: 'token', access_token: token, state }, effectiveClientId || null)
               .then((saved) => {
                 if (!active) return;
                 setPendingLogin(null);
@@ -252,12 +256,12 @@ function TrackerCard({
           }
         } else {
           const code = parsed.searchParams.get('code');
-          if (code && pendingLogin.code_verifier) {
+          if (code) {
             setCredential(code);
             void commands
               .trackers_finish_login(
                 kind,
-                { kind: 'code', code, code_verifier: pendingLogin.code_verifier, client_id: effectiveClientId || null },
+                { kind: 'code', code, state, client_id: effectiveClientId || null },
                 effectiveClientId || null,
               )
               .then((saved) => {
@@ -285,13 +289,14 @@ function TrackerCard({
 
   const finish = useMutation({
     mutationFn: () => {
+      // Typed in by hand, so there is no state to name.
       const payload =
         kind === 'anilist'
-          ? ({ kind: 'token', access_token: credential.trim() } as const)
+          ? ({ kind: 'token', access_token: credential.trim(), state: null } as const)
           : ({
               kind: 'code',
               code: credential.trim(),
-              code_verifier: pendingLogin?.code_verifier ?? '',
+              state: null,
               client_id: effectiveClientId.trim() || null,
             } as const);
       return commands.trackers_finish_login(kind, payload, effectiveClientId.trim() || null);
@@ -317,6 +322,12 @@ function TrackerCard({
           merged: report.merged,
         }),
       });
+      if (report.unmatched > 0) {
+        showToast({
+          level: 'warning',
+          message: t('trackers.unmatched_toast', { service: serviceName, count: report.unmatched }),
+        });
+      }
     },
     onError,
   });

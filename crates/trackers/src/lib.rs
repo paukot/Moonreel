@@ -6,8 +6,11 @@
 pub mod anilist;
 pub mod mal;
 pub mod orchestrator;
+pub mod pending;
 pub mod secrets;
 pub mod sync;
+
+use std::collections::HashMap;
 
 use async_trait::async_trait;
 use moonreel_common::error::CommandError;
@@ -33,6 +36,8 @@ pub enum TrackerError {
     Rejected(String),
     #[error("tracker configuration missing: {0}")]
     NotConfigured(String),
+    #[error("the sign-in answer matches no sign-in that this app started")]
+    AuthStateMismatch,
     #[error("secret storage error: {0}")]
     SecretStore(String),
     #[error(transparent)]
@@ -65,6 +70,7 @@ impl From<TrackerError> for CommandError {
             TrackerError::NotConfigured(detail) => {
                 CommandError::new("tracker.rejected").with_detail(detail)
             }
+            TrackerError::AuthStateMismatch => CommandError::new("tracker.auth_state_mismatch"),
             TrackerError::SecretStore(detail) => CommandError::internal(detail),
             TrackerError::Storage(err) => err.into(),
         }
@@ -79,7 +85,9 @@ pub struct LoginStart {
     pub authorize_url: String,
     pub redirect_uri: String,
     pub state: String,
-    /// Present for PKCE `plain` flows (MyAnimeList).
+    /// Present for PKCE `plain` flows (MyAnimeList). It stays in the host
+    /// ([`pending::PendingLogins`]): the page never sees it.
+    #[serde(skip)]
     pub code_verifier: Option<String>,
 }
 
@@ -89,10 +97,18 @@ pub struct LoginStart {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LoginPayload {
     /// AniList implicit-grant bearer token pasted or extracted from `#access_token=...`.
-    Token { access_token: String },
+    Token {
+        access_token: String,
+        /// The `state` of the answer. None when the token was typed in by hand.
+        state: Option<String>,
+    },
     /// MyAnimeList PKCE authorization code from `?code=...&state=...`.
     Code {
         code: String,
+        /// The `state` of the answer. None when the code was typed in by hand.
+        state: Option<String>,
+        /// Filled in by the host from the sign-in it started, never by the page.
+        #[serde(skip)]
         code_verifier: String,
         client_id: Option<String>,
     },
@@ -111,9 +127,19 @@ pub struct RemoteEntry {
     pub score: Option<u8>,
     pub started_on: Option<String>,
     pub finished_on: Option<String>,
-    pub rewatches: u32,
+    /// None when the service did not say: MyAnimeList leaves the count out of its lists.
+    pub rewatches: Option<u32>,
     pub rewatching: bool,
     pub updated_at: Option<i64>,
+}
+
+/// What a push does with one field of an entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Change<T> {
+    /// The field is left out of the request, so the service keeps what it has.
+    #[default]
+    Keep,
+    Set(T),
 }
 
 /// Patch pushed to a remote tracker.
@@ -121,10 +147,13 @@ pub struct RemoteEntry {
 pub struct EntryPatch {
     pub status: LibraryStatus,
     pub progress: u32,
-    pub score: Option<u8>,
+    /// `Set(None)` takes the score away.
+    pub score: Change<Option<u8>>,
     pub started_on: Option<String>,
     pub finished_on: Option<String>,
-    pub rewatches: u32,
+    pub rewatches: Change<u32>,
+    /// The entry is being rewatched on the service and stays so. Moonreel keeps no such
+    /// state of its own, so a push neither starts nor ends a rewatch.
     pub rewatching: bool,
 }
 
@@ -137,6 +166,8 @@ pub struct SyncReport {
     pub pushed: u32,
     pub merged: u32,
     pub conflicts: u32,
+    /// Entries of the tracker that AniList has no show for. They are left as they are.
+    pub unmatched: u32,
 }
 
 /// Choice made by the user when resolving a `sync_conflicts` entry.
@@ -146,6 +177,17 @@ pub struct SyncReport {
 pub enum ConflictChoice {
     Local,
     Remote,
+}
+
+/// Finds the AniList IDs of shows that are known only by their MyAnimeList ID. The host
+/// answers through the catalog, so that the requests share its limiter.
+#[async_trait]
+pub trait MalIdLookup: Send + Sync {
+    /// An ID that AniList has no show for is missing from the answer.
+    async fn anilist_ids(
+        &self,
+        mal_ids: &[MalId],
+    ) -> Result<HashMap<MalId, AnilistId>, TrackerError>;
 }
 
 /// Unified tracker client contract (docs/08-metadata-and-trackers.md, The interface).
@@ -162,6 +204,13 @@ pub trait Tracker: Send + Sync {
     ) -> Result<TrackerAccount, TrackerError>;
 
     async fn fetch_list(&self, account: &TrackerAccount) -> Result<Vec<RemoteEntry>, TrackerError>;
+
+    /// The user's entry for one show, or None when the list has none.
+    async fn fetch_entry(
+        &self,
+        account: &TrackerAccount,
+        media_id: &str,
+    ) -> Result<Option<RemoteEntry>, TrackerError>;
 
     async fn upsert(
         &self,

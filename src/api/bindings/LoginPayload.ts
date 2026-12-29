@@ -3,4 +3,12 @@
 /**
  * Payload submitted by the user (or deep-link callback) to finish sign-in.
  */
-export type LoginPayload = { "kind": "token", access_token: string, } | { "kind": "code", code: string, code_verifier: string, client_id: string | null, };
+export type LoginPayload = { "kind": "token", access_token: string, 
+/**
+ * The `state` of the answer. None when the token was typed in by hand.
+ */
+state: string | null, } | { "kind": "code", code: string, 
+/**
+ * The `state` of the answer. None when the code was typed in by hand.
+ */
+state: string | null, client_id: string | null, };

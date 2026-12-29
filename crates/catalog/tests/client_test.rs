@@ -13,7 +13,7 @@ use moonreel_catalog::CatalogError;
 use moonreel_catalog::anilist::{AnilistClient, Limiter, Priority};
 use moonreel_common::error::{CommandError, ErrorParam};
 use moonreel_common::http::{Connection, HttpClient};
-use moonreel_common::ids::AnilistId;
+use moonreel_common::ids::{AnilistId, MalId};
 use serde_json::{Value, json};
 use wiremock::matchers::method;
 use wiremock::{Mock, ResponseTemplate};
@@ -94,6 +94,38 @@ async fn an_adult_entry_is_nothing() {
     let show = client(&world).detail(AnilistId(7), Priority::Visible).await;
 
     assert_eq!(show.unwrap(), None);
+}
+
+#[tokio::test]
+async fn shows_are_asked_by_their_myanimelist_ids_fifty_to_a_request() {
+    let world = World::new().await;
+    let mut known = media(1);
+    known["idMal"] = json!(101);
+    let mut adult = media(2);
+    adult["idMal"] = json!(102);
+    adult["isAdult"] = json!(true);
+    world
+        .answers(json!({ "Page": { "media": [known, adult] } }))
+        .await;
+    let ids: Vec<_> = (101..=160).map(MalId).collect();
+
+    let found = client(&world)
+        .by_mal_ids(&ids, Priority::Background)
+        .await
+        .unwrap();
+
+    let kept: Vec<_> = found
+        .iter()
+        .map(|show| (show.mal_id, show.anilist_id))
+        .collect();
+    assert_eq!(kept, [(Some(MalId(101)), AnilistId(1)); 2]);
+    let sent = world.queries().await;
+    let lengths: Vec<_> = sent
+        .iter()
+        .map(|query| query["variables"]["ids"].as_array().unwrap().len())
+        .collect();
+    assert_eq!(lengths, [50, 10]);
+    assert!(text(&sent[0]).contains("media(idMal_in: $ids, type: ANIME)"));
 }
 
 #[tokio::test]

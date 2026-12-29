@@ -98,7 +98,10 @@ fn a_status_is_set_and_taken_away_with_or_without_the_progress() {
         block_on(super::set_entry(&state, SHOW, &patch))
     };
     let remove = |forget_progress| {
-        let options = RemoveOptions { forget_progress };
+        let options = RemoveOptions {
+            forget_progress,
+            also_on_trackers: false,
+        };
         block_on(super::remove(&state, SHOW, options)).unwrap();
     };
     block_on(super::set_watched(&state, SHOW, &episodes(&["1"]), true)).unwrap();

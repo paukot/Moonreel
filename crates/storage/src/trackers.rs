@@ -279,6 +279,19 @@ impl Database {
         Ok(())
     }
 
+    pub async fn tracker_link_delete(
+        &self,
+        tracker: TrackerKind,
+        anilist_id: AnilistId,
+    ) -> Result<(), StorageError> {
+        sqlx::query("DELETE FROM tracker_links WHERE tracker = ? AND anilist_id = ?")
+            .bind(tracker.as_str())
+            .bind(i64::from(anilist_id.0))
+            .execute(self.writer()?)
+            .await?;
+        Ok(())
+    }
+
     pub async fn sync_conflicts_list(&self) -> Result<Vec<SyncConflictRow>, StorageError> {
         let rows = sqlx::query(
             "SELECT id, tracker, anilist_id, kind, local_json, remote_json, created_at

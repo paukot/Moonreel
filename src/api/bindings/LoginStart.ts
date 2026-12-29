@@ -4,8 +4,4 @@ import type { TrackerKind } from "./TrackerKind";
 /**
  * Information returned to the frontend to initiate an OAuth browser login.
  */
-export type LoginStart = { tracker: TrackerKind, authorize_url: string, redirect_uri: string, state: string, 
-/**
- * Present for PKCE `plain` flows (MyAnimeList).
- */
-code_verifier: string | null, };
+export type LoginStart = { tracker: TrackerKind, authorize_url: string, redirect_uri: string, state: string, };

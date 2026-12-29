@@ -16,7 +16,7 @@ use url::Url;
 
 use crate::secrets::{StoredTokens, TokenStore, get_tokens_async, set_tokens_async};
 use crate::sync::{from_anilist_status, to_anilist_status};
-use crate::{EntryPatch, LoginPayload, LoginStart, RemoteEntry, Tracker, TrackerError};
+use crate::{Change, EntryPatch, LoginPayload, LoginStart, RemoteEntry, Tracker, TrackerError};
 
 const DEFAULT_ENDPOINT: &str = "https://graphql.anilist.co";
 const AUTHORIZE_BASE: &str = "https://anilist.co/api/v2/oauth/authorize";
@@ -41,6 +41,20 @@ const LIST_QUERY: &str = "query ($userId: Int!) {
   }
 }";
 
+const ENTRY_QUERY: &str = "query ($userId: Int!, $mediaId: Int!) {
+  MediaList(userId: $userId, mediaId: $mediaId, type: ANIME) {
+    id
+    mediaId
+    status
+    progress
+    score(format: POINT_100)
+    repeat
+    updatedAt
+    media { idMal }
+  }
+}";
+
+// A variable that is not sent leaves its argument out, and AniList keeps the field as it is.
 const SAVE_MUTATION: &str = "mutation (
   $mediaId: Int!,
   $status: MediaListStatus,
@@ -68,6 +82,55 @@ const SAVE_MUTATION: &str = "mutation (
 const DELETE_MUTATION: &str = "mutation ($id: Int!) {
   DeleteMediaListEntry(id: $id) { deleted }
 }";
+
+/// One entry of a list, as each of the queries above answers it.
+#[derive(Deserialize)]
+struct ListEntry {
+    id: i64,
+    #[serde(rename = "mediaId")]
+    media_id: u32,
+    status: String,
+    progress: Option<u32>,
+    score: Option<f64>,
+    repeat: Option<u32>,
+    #[serde(rename = "updatedAt")]
+    updated_at: Option<i64>,
+    media: Option<MediaIds>,
+}
+
+#[derive(Deserialize)]
+struct MediaIds {
+    #[serde(rename = "idMal")]
+    id_mal: Option<u32>,
+}
+
+impl ListEntry {
+    fn into_remote(self) -> RemoteEntry {
+        let (status, rewatching) = from_anilist_status(&self.status);
+        let score = self.score.and_then(|s| {
+            let rounded = s.round();
+            if rounded <= 0.0 {
+                None
+            } else {
+                Some(rounded.clamp(0.0, 100.0) as u8)
+            }
+        });
+        RemoteEntry {
+            media_id: self.media_id.to_string(),
+            entry_id: Some(self.id.to_string()),
+            anilist_id: Some(AnilistId(self.media_id)),
+            mal_id: self.media.and_then(|m| m.id_mal).map(MalId),
+            status,
+            progress: self.progress.unwrap_or(0),
+            score,
+            started_on: None,
+            finished_on: None,
+            rewatches: Some(self.repeat.unwrap_or(0)),
+            rewatching,
+            updated_at: self.updated_at,
+        }
+    }
+}
 
 pub struct AnilistTracker {
     http: HttpClient,
@@ -101,6 +164,18 @@ impl AnilistTracker {
         query: &str,
         variables: serde_json::Value,
     ) -> Result<T, TrackerError> {
+        self.graphql_optional(token, query, variables)
+            .await?
+            .ok_or_else(|| TrackerError::Rejected("AniList found nothing".into()))
+    }
+
+    /// None when AniList says "Not Found": what was asked for does not exist.
+    async fn graphql_optional<T: for<'de> Deserialize<'de>>(
+        &self,
+        token: &str,
+        query: &str,
+        variables: serde_json::Value,
+    ) -> Result<Option<T>, TrackerError> {
         let req = self
             .http
             .post(&self.endpoint)
@@ -128,6 +203,9 @@ impl AnilistTracker {
                 "AniList server error: {status}"
             )));
         }
+        if status == StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
         if !status.is_success() {
             let body = resp.text().await.unwrap_or_default();
             return Err(TrackerError::Rejected(format!(
@@ -143,6 +221,7 @@ impl AnilistTracker {
         #[derive(Deserialize)]
         struct GqlError {
             message: String,
+            status: Option<u16>,
         }
 
         let env: Envelope<T> = resp
@@ -152,6 +231,9 @@ impl AnilistTracker {
         if let Some(errors) = env.errors
             && !errors.is_empty()
         {
+            if errors.iter().all(|e| e.status == Some(404)) {
+                return Ok(None);
+            }
             let joined = errors
                 .into_iter()
                 .map(|e| e.message)
@@ -160,6 +242,7 @@ impl AnilistTracker {
             return Err(TrackerError::Rejected(joined));
         }
         env.data
+            .map(Some)
             .ok_or_else(|| TrackerError::Rejected("AniList returned empty data".into()))
     }
 
@@ -210,7 +293,7 @@ impl Tracker for AnilistTracker {
         client_id_override: Option<&str>,
     ) -> Result<TrackerAccount, TrackerError> {
         let access_token = match payload {
-            LoginPayload::Token { access_token } => access_token.trim().to_string(),
+            LoginPayload::Token { access_token, .. } => access_token.trim().to_string(),
             LoginPayload::Code { .. } => {
                 return Err(TrackerError::Rejected(
                     "AniList expects an access token".into(),
@@ -276,25 +359,7 @@ impl Tracker for AnilistTracker {
         }
         #[derive(Deserialize)]
         struct MediaList {
-            entries: Vec<Entry>,
-        }
-        #[derive(Deserialize)]
-        struct Entry {
-            id: i64,
-            #[serde(rename = "mediaId")]
-            media_id: u32,
-            status: String,
-            progress: Option<u32>,
-            score: Option<f64>,
-            repeat: Option<u32>,
-            #[serde(rename = "updatedAt")]
-            updated_at: Option<i64>,
-            media: Option<MediaIds>,
-        }
-        #[derive(Deserialize)]
-        struct MediaIds {
-            #[serde(rename = "idMal")]
-            id_mal: Option<u32>,
+            entries: Vec<ListEntry>,
         }
 
         let data: CollectionData = self
@@ -304,34 +369,38 @@ impl Tracker for AnilistTracker {
         let mut out = Vec::new();
         if let Some(collection) = data.collection {
             for list in collection.lists {
-                for entry in list.entries {
-                    let (status, rewatching) = from_anilist_status(&entry.status);
-                    let score = entry.score.and_then(|s| {
-                        let rounded = s.round();
-                        if rounded <= 0.0 {
-                            None
-                        } else {
-                            Some(rounded.clamp(0.0, 100.0) as u8)
-                        }
-                    });
-                    out.push(RemoteEntry {
-                        media_id: entry.media_id.to_string(),
-                        entry_id: Some(entry.id.to_string()),
-                        anilist_id: Some(AnilistId(entry.media_id)),
-                        mal_id: entry.media.and_then(|m| m.id_mal).map(MalId),
-                        status,
-                        progress: entry.progress.unwrap_or(0),
-                        score,
-                        started_on: None,
-                        finished_on: None,
-                        rewatches: entry.repeat.unwrap_or(0),
-                        rewatching,
-                        updated_at: entry.updated_at,
-                    });
-                }
+                out.extend(list.entries.into_iter().map(ListEntry::into_remote));
             }
         }
         Ok(out)
+    }
+
+    async fn fetch_entry(
+        &self,
+        account: &TrackerAccount,
+        media_id: &str,
+    ) -> Result<Option<RemoteEntry>, TrackerError> {
+        let token = self.bearer().await?;
+        let user_id: i64 = account
+            .user_id
+            .parse()
+            .map_err(|_| TrackerError::Rejected("invalid AniList user_id".into()))?;
+        let media_id: u32 = media_id.parse().map_err(|_| TrackerError::NotOnService)?;
+
+        #[derive(Deserialize)]
+        struct EntryData {
+            #[serde(rename = "MediaList")]
+            entry: Option<ListEntry>,
+        }
+
+        let data: Option<EntryData> = self
+            .graphql_optional(
+                &token,
+                ENTRY_QUERY,
+                json!({ "userId": user_id, "mediaId": media_id }),
+            )
+            .await?;
+        Ok(data.and_then(|data| data.entry).map(ListEntry::into_remote))
     }
 
     async fn upsert(
@@ -346,53 +415,24 @@ impl Tracker for AnilistTracker {
         #[derive(Deserialize)]
         struct SaveData {
             #[serde(rename = "SaveMediaListEntry")]
-            saved: SavedEntry,
-        }
-        #[derive(Deserialize)]
-        struct SavedEntry {
-            id: i64,
-            #[serde(rename = "mediaId")]
-            media_id: u32,
-            status: String,
-            progress: Option<u32>,
-            score: Option<f64>,
-            repeat: Option<u32>,
-            #[serde(rename = "updatedAt")]
-            updated_at: Option<i64>,
+            saved: ListEntry,
         }
 
-        let vars = json!({
-            "mediaId": media_id_num,
-            "status": to_anilist_status(patch.status, patch.rewatching),
-            "progress": patch.progress,
-            "scoreRaw": patch.score.unwrap_or(0),
-            "repeat": patch.rewatches,
-        });
-        let data: SaveData = self.graphql(&token, SAVE_MUTATION, vars).await?;
-        let saved = data.saved;
-        let (status, rewatching) = from_anilist_status(&saved.status);
-        let score = saved.score.and_then(|s| {
-            let rounded = s.round();
-            if rounded <= 0.0 {
-                None
-            } else {
-                Some(rounded.clamp(0.0, 100.0) as u8)
-            }
-        });
-        Ok(RemoteEntry {
-            media_id: saved.media_id.to_string(),
-            entry_id: Some(saved.id.to_string()),
-            anilist_id: Some(AnilistId(saved.media_id)),
-            mal_id: None,
-            status,
-            progress: saved.progress.unwrap_or(0),
-            score,
-            started_on: patch.started_on.clone(),
-            finished_on: patch.finished_on.clone(),
-            rewatches: saved.repeat.unwrap_or(0),
-            rewatching,
-            updated_at: saved.updated_at,
-        })
+        let mut vars = serde_json::Map::new();
+        vars.insert("mediaId".into(), json!(media_id_num));
+        vars.insert(
+            "status".into(),
+            json!(to_anilist_status(patch.status, patch.rewatching)),
+        );
+        vars.insert("progress".into(), json!(patch.progress));
+        if let Change::Set(score) = patch.score {
+            vars.insert("scoreRaw".into(), json!(score.unwrap_or(0)));
+        }
+        if let Change::Set(count) = patch.rewatches {
+            vars.insert("repeat".into(), json!(count));
+        }
+        let data: SaveData = self.graphql(&token, SAVE_MUTATION, vars.into()).await?;
+        Ok(data.saved.into_remote())
     }
 
     async fn delete(

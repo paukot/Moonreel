@@ -320,6 +320,7 @@ pub trait Tracker {
     async fn finish_login(&self, payload: LoginPayload) -> Result<Account, TrackerError>;
     async fn refresh(&self) -> Result<(), TrackerError>;
     async fn fetch_list(&self) -> Result<Vec<RemoteEntry>, TrackerError>;
+    async fn fetch_entry(&self, media_id: &str) -> Result<Option<RemoteEntry>, TrackerError>;
     async fn resolve_media(&self, show: &ShowIds) -> Result<Option<String>, TrackerError>;
     async fn upsert(&self, media_id: &str, entry: &EntryPatch) -> Result<RemoteEntry, TrackerError>;
     async fn delete(&self, entry: &RemoteEntryRef) -> Result<(), TrackerError>;
@@ -330,10 +331,24 @@ pub struct RemoteEntry {
     pub anilist_id: Option<AnilistId>, pub mal_id: Option<MalId>,
     pub status: Status, pub progress: u32, pub score: Option<u8>,   // score on Moonreel's 0-100 scale
     pub started_on: Option<Date>, pub finished_on: Option<Date>,
-    pub rewatches: u32, pub rewatching: bool,
+    pub rewatches: Option<u32>, pub rewatching: bool,   // None: the service did not say
     pub updated_at: Option<i64>,
 }
+
+pub enum Change<T> { Keep, Set(T) }
+
+pub struct EntryPatch {
+    pub status: Status, pub progress: u32,
+    pub score: Change<Option<u8>>,                   // Set(None) takes the score away
+    pub started_on: Option<Date>, pub finished_on: Option<Date>,
+    pub rewatches: Change<u32>,
+    pub rewatching: bool,                            // the entry is rewatched there, and stays so
+}
 ```
+
+A field of a patch that is `Keep` is left out of the request, and the service keeps what
+it has. No client fills such a field with a zero or an empty value. `upsert` answers with
+the entry as the service holds it afterwards, not with what was sent.
 
 ### Status and score mapping
 
@@ -347,8 +362,9 @@ pub struct RemoteEntry {
 | (rewatching) | `REPEATING` | `watching` with `is_rewatching` | `current` with `reconsuming` |
 
 Moonreel has no rewatching status. A remote "rewatching" entry is read as `watching` with
-`rewatching = true`, and a push that would only turn it back into plain watching is
-skipped.
+`rewatching = true`. A push neither starts nor ends a rewatch: for an entry that is being
+rewatched, `watching` is sent to AniList as `REPEATING`, and `is_rewatching` is never
+sent to MyAnimeList, which keeps it as it is.
 
 | Score | Moonreel stores | To AniList | To MyAnimeList | To Kitsu |
 |---|---|---|---|---|
@@ -382,8 +398,11 @@ treated as a remote change.
   - List: `MediaListCollection(userId: $id, type: ANIME) { lists { entries { id mediaId
     status progress score(format: POINT_100) repeat updatedAt startedAt{year month day}
     completedAt{year month day} media { idMal } } } }`.
+  - One entry: `MediaList(userId: $id, mediaId: $mediaId, type: ANIME)` with the fields
+    of an entry above. AniList answers "Not Found" (status 404) when the list has none.
   - Write: `SaveMediaListEntry(mediaId:, status:, progress:, scoreRaw:, startedAt:,
-    completedAt:, repeat:)`.
+    completedAt:, repeat:)`. The variable of a field that is to stay is not sent, which
+    leaves its argument out.
   - Delete: `DeleteMediaListEntry(id:)`.
 - `media_id` is the AniList ID itself.
 
@@ -408,7 +427,10 @@ treated as a remote change.
   `GET /v2/users/@me/animelist?fields=list_status&limit=1000&nsfw=true` (paged through
   `paging.next`); `PUT /v2/anime/{id}/my_list_status` (form fields `status`, `score`,
   `num_watched_episodes`, `start_date`, `finish_date`, `num_times_rewatched`,
-  `is_rewatching`); `DELETE /v2/anime/{id}/my_list_status`.
+  `is_rewatching`; every field is optional, one that is left out stays, and the answer is
+  the entry as it is afterwards); `GET /v2/anime/{id}?fields=my_list_status` for one entry;
+  `DELETE /v2/anime/{id}/my_list_status`. A list does not carry `num_times_rewatched`
+  unasked, so the count of a listed entry is unknown and a push leaves it alone.
 - `media_id` is the MAL ID, which AniList supplies as `idMal`. A show without `idMal`
   cannot be synced to MAL and is listed under "Not on MyAnimeList".
 - **Client ID risk and fallback.** MAL's agreement says the client ID must not be shared
@@ -465,10 +487,16 @@ treated as a remote change.
 1. `trackers_begin_login(tracker)` returns `{ kind: "browser", url, state }` or
    `{ kind: "form", fields }` (Kitsu).
 2. For browser flows the host opens the URL in the default browser and stores the pending
-   `state` (and PKCE verifier) in memory for 10 minutes.
+   `state` (and PKCE verifier) in memory for 10 minutes. The verifier never reaches the
+   page.
 3. The browser redirects to `moonreel://auth/<tracker>…`. The OS starts Moonreel with the
-   URL; the single-instance plugin hands it to the running app; the host checks the path
-   and `state`, then calls `finish_login`.
+   URL; the single-instance plugin hands it to the running app. Any program can open such
+   a link, so an answer is taken only for the sign-in that waits: the page passes on only
+   an answer that names a `state`, and `trackers_finish_login` compares it with the one
+   that was sent, in constant time. A match uses the pending sign-in up. Anything else is
+   `tracker.auth_state_mismatch`: another `state`, no pending sign-in, or one older than
+   10 minutes. A token or code typed in by hand names no `state` and is taken while a
+   sign-in waits.
 4. On success: tokens go to the keychain, the account row is written, and the first sync
    starts.
 
@@ -493,6 +521,27 @@ Per-episode positions never leave the machine.
 Failed pushes retry after 1 min, 5 min, 30 min, 2 h, then daily for 7 days, then stay in
 the queue marked failed until "Sync now".
 
+**The push after watching** is what exists of the first row until the queue is built. It
+runs when `trackers.push_on_watch` is on, and it is a sync of one show that only ever
+pushes:
+
+1. Nothing is asked of the tracker when the entry here has not changed since the link was
+   written, or equals what the link holds. A saved position ends here.
+2. Otherwise the entry is read from the tracker. Where its progress is higher than here,
+   nothing is sent: the next full sync brings it in.
+3. The table below decides. "Push local" is sent. "Merge" is sent when the status and
+   progress here are the merged ones, and then without the score, which the next full
+   sync settles. Everything else waits for the full sync, and so does an entry that is
+   gone from the tracker.
+
+**MyAnimeList's IDs.** Everything is keyed by the AniList ID, and MyAnimeList's list knows
+only its own. Before the table is applied, each of its entries gets its AniList ID: from
+the link, else from `shows.mal_id`, else from AniList, asked in one request for up to 50
+IDs (`Page { media(idMal_in: $ids, type: ANIME) }`) through the catalog and its limiter.
+An entry AniList has no show for, or flags as adult, is counted in the report of the sync
+as unmatched and left as it is; so are all that had to be asked when AniList cannot be
+reached, until the next sync.
+
 **First sync after connecting.** A summary dialog shows: entries only in Moonreel, only
 on the tracker, in both and equal, in both and different. One button, "Merge", applies:
 
@@ -516,15 +565,19 @@ stored in `tracker_links`.
 | yes | no | Push local |
 | no | yes | Apply remote to local. If remote progress rose, mark the new episodes watched. If it fell, lower `progress` and clear the watched flag on integer episodes above it (positions are kept). |
 | yes | yes | **Merge if safe**, else conflict |
-| entry gone remotely, link exists | | Conflict of kind "removed on tracker": choices are "Remove here too" and "Put it back" |
-| link has `local_removed = 1` | any | Nothing: the user removed the show here and chose to keep it on the tracker. The stored remote values are still refreshed, so the first-sync and conflict views stay truthful |
+| entry gone remotely, link exists | | Conflict of kind "removed on tracker". "Keep the tracker's" removes the show from the list here (what was watched stays), deletes the link, and marks the links of the other trackers `local_removed`, so that none of them brings it back. "Keep mine" creates the entry again |
+| link has `local_removed = 1`, no entry here | any | Nothing: the user removed the show here and kept it on the tracker |
+| link has `local_removed = 1`, entry here | any | The show was added again: as "no link", and what is written then clears the mark |
 | no link, entry exists remotely | | Create locally |
 | no link, entry exists locally | | Create remotely |
 
 A merge is safe when both sides agree after taking the higher progress, and no score is
 overwritten: progress = max of both; status = the side with the higher progress (equal
 progress and different status is not safe); score = whichever side has one (two different
-scores is not safe). Anything else writes a `sync_conflicts` row (both versions as JSON;
+scores is not safe). A score is sent only while `trackers.sync_scores` is on; otherwise
+no request names it. The count of rewatches only rises: the higher of the two is written
+to the side that has the lower, and a count the tracker did not tell is left alone.
+Anything else writes a `sync_conflicts` row (both versions as JSON;
 a remote entry that no longer exists is stored as `null`), emits
 `moonreel://trackers/conflict`, and waits. The conflict dialog shows both versions side
 by side with "Keep mine" and "Keep <tracker>'s". Unresolved conflicts block sync for that
@@ -544,11 +597,18 @@ clears the mark and the next sync treats it as "exists on both sides". The confi
 says which will happen: "It stays on AniList and will not come back here unless you add
 it again."
 
+A show that was never synced gets a link that carries only the mark, since the tracker
+may list it all the same. A deletion that fails leaves the mark instead, so the show
+stays away here; until the queue exists it is not tried again. `library_remove` takes the
+choice as `also_on_trackers`. The confirmation does not offer the box yet, and sends
+`false`.
+
 ### Tracker errors
 
 | Code | Cause | Behaviour |
 |---|---|---|
 | `tracker.auth_expired` | 401, or refresh failed | Account shows "Sign in again"; queue is kept |
+| `tracker.auth_state_mismatch` | The answer to a sign-in names another `state`, or no sign-in waits for it | The answer is ignored; a sign-in that waits keeps waiting |
 | `tracker.client_revoked` | MAL rejects the client ID | Sync pauses for MAL; own-ID guidance shown |
 | `tracker.rate_limited` | 429 | Wait as told, continue |
 | `tracker.network` | No connection, timeout, 5xx | Retry with the schedule above |

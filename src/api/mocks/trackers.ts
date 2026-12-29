@@ -22,7 +22,6 @@ export function trackersMock() {
             : `https://myanimelist.net/v1/oauth2/authorize?response_type=code&client_id=${cid}&code_challenge=mock-verifier&code_challenge_method=plain`,
         redirect_uri: kind === 'anilist' ? 'moonreel://auth/anilist' : 'moonreel://auth/mal',
         state: 'mock-state',
-        code_verifier: kind === 'mal' ? 'mock-verifier' : null,
       };
     },
     trackers_finish_login: ({ tracker, clientId }: Record<string, unknown>): TrackerAccount => {
@@ -49,7 +48,7 @@ export function trackersMock() {
       const kind = tracker as TrackerKind;
       const now = Math.floor(Date.now() / 1000);
       accounts = accounts.map((a) => (a.tracker === kind ? { ...a, last_synced_at: now } : a));
-      return { tracker: kind, pulled: 2, pushed: 1, merged: 0, conflicts: 0 };
+      return { tracker: kind, pulled: 2, pushed: 1, merged: 0, conflicts: 0, unmatched: 0 };
     },
     trackers_conflicts_list: (): SyncConflictRow[] => conflicts,
     trackers_conflict_resolve: ({ conflictId }: Record<string, unknown>) => {

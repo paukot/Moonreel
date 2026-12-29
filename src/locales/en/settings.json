@@ -348,6 +348,8 @@
     "sync_now": "Sync now",
     "disconnect": "Disconnect",
     "synced_toast": "Synced {{service}}: {{pulled}} pulled, {{pushed}} pushed, {{merged}} merged.",
+    "unmatched_toast_one": "{{count, number}} entry on {{service}} has no match on AniList and was left as it is.",
+    "unmatched_toast_other": "{{count, number}} entries on {{service}} have no match on AniList and were left as they are.",
     "conflicts_title": "Sync conflicts",
     "conflict_show": "AniList #{{id}} ({{service}})",
     "conflict_local_summary": "Local: {{status}} · Ep {{progress}} · Score {{score}}",

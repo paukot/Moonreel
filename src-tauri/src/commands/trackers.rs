@@ -3,20 +3,26 @@
 //! Thin Tauri IPC glue for tracker OAuth sign-in, two-way sync, and conflict resolution
 //! (docs/08-metadata-and-trackers.md, Trackers). Sync business logic lives in `moonreel_trackers`.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
+use async_trait::async_trait;
+use moonreel_catalog::Catalog;
 use moonreel_common::error::CommandError;
 use moonreel_common::http::HttpClient;
-use moonreel_common::ids::AnilistId;
+use moonreel_common::ids::{AnilistId, MalId};
+use moonreel_common::time::unix_now;
 use moonreel_storage::{
     LibraryRules, SyncConflictRow, TrackerAccount, TrackerAccountStatus, TrackerKind,
 };
 use moonreel_trackers::anilist::AnilistTracker;
 use moonreel_trackers::mal::MalTracker;
-use moonreel_trackers::orchestrator::{push_show_to_tracker, resolve_conflict, sync_tracker};
+use moonreel_trackers::orchestrator::{
+    push_show_to_tracker, remove_show_from_tracker, resolve_conflict, sync_tracker,
+};
 use moonreel_trackers::secrets::{KeychainTokenStore, TokenStore};
 use moonreel_trackers::{
-    ConflictChoice, LoginPayload, LoginStart, SyncReport, Tracker, TrackerError,
+    ConflictChoice, LoginPayload, LoginStart, MalIdLookup, SyncReport, Tracker, TrackerError,
 };
 use tauri::{AppHandle, State};
 
@@ -47,6 +53,22 @@ fn tracker_client(
     })
 }
 
+/// AniList, asked through the catalog and so behind its limiter.
+struct CatalogLookup<'a>(&'a Catalog);
+
+#[async_trait]
+impl MalIdLookup for CatalogLookup<'_> {
+    async fn anilist_ids(
+        &self,
+        mal_ids: &[MalId],
+    ) -> Result<HashMap<MalId, AnilistId>, TrackerError> {
+        self.0
+            .lookup_mal_ids(mal_ids)
+            .await
+            .map_err(|err| TrackerError::Network(err.to_string()))
+    }
+}
+
 #[tauri::command]
 pub async fn trackers_status(
     state: State<'_, AppState>,
@@ -63,7 +85,9 @@ pub async fn trackers_begin_login(
 ) -> Result<LoginStart, CommandError> {
     guarded(async {
         let client = tracker_client(&state, &folders, tracker)?;
-        Ok(client.begin_login(client_id.as_deref())?)
+        let login = client.begin_login(client_id.as_deref())?;
+        state.pending_logins().begin(&login, unix_now());
+        Ok(login)
     })
     .await
 }
@@ -77,6 +101,9 @@ pub async fn trackers_finish_login(
     client_id: Option<String>,
 ) -> Result<TrackerAccount, CommandError> {
     guarded(async {
+        let payload = state
+            .pending_logins()
+            .finish(tracker, payload, unix_now())?;
         let client = tracker_client(&state, &folders, tracker)?;
         let account = client.finish_login(payload, client_id.as_deref()).await?;
         state.database()?.tracker_account_upsert(&account).await?;
@@ -117,12 +144,14 @@ pub(crate) async fn sync_tracker_now(
     tracker: TrackerKind,
 ) -> Result<SyncReport, CommandError> {
     let db = state.database()?;
+    let catalog = state.catalog()?;
     let client = tracker_client(state, folders, tracker)?;
     let settings = state.settings();
     let rules = LibraryRules::from(&*settings);
     let report = sync_tracker(
         db,
         client.as_ref(),
+        &CatalogLookup(catalog),
         tracker,
         rules,
         settings.trackers_sync_scores,
@@ -161,6 +190,33 @@ pub(crate) async fn push_show_to_connected_trackers(
         };
         push_show_to_tracker(db, client.as_ref(), &account, anilist_id, sync_scores).await;
     }
+}
+
+/// Tells every tracker's sync that a show left the list here, and deletes its entry on the
+/// connected trackers when `also_on_trackers` says so. The show is gone here either way: a
+/// tracker that cannot be reached keeps its entry, and the sync leaves that entry alone.
+pub(crate) async fn forget_show_on_trackers(
+    state: &AppState,
+    folders: &Folders,
+    anilist_id: AnilistId,
+    also_on_trackers: bool,
+) -> Result<(), CommandError> {
+    let db = state.database()?;
+    for account in db.tracker_accounts_list().await? {
+        let client = tracker_client(state, folders, account.tracker)?;
+        let delete_remote = also_on_trackers && account.status == TrackerAccountStatus::Connected;
+        if let Err(err) =
+            remove_show_from_tracker(db, client.as_ref(), &account, anilist_id, delete_remote).await
+        {
+            tracing::warn!(
+                tracker = ?account.tracker,
+                anilist_id = anilist_id.0,
+                %err,
+                "the entry on the tracker could not be removed"
+            );
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]

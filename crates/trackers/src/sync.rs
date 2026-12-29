@@ -14,13 +14,16 @@ pub struct LocalEntrySnapshot {
     pub status: LibraryStatus,
     pub progress: u32,
     pub score: Option<u8>,
+    /// Missing from a conflict that was stored before the count was read.
+    #[serde(default)]
+    pub rewatches: u32,
     pub updated_at: i64,
 }
 
 /// Normalized result of reconciling one show between Moonreel and a tracker.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SyncDecision {
-    /// Both sides match (or `local_removed = true`).
+    /// Both sides match, or the show was removed here and is to stay away.
     Noop,
     /// Push local entry to remote tracker.
     PushLocal,
@@ -145,12 +148,17 @@ pub fn reconcile_entry_with_options(
     link: Option<&TrackerLink>,
     sync_scores: bool,
 ) -> SyncDecision {
-    // User explicitly removed the show locally while keeping it on the tracker.
-    if let Some(existing_link) = link
-        && existing_link.local_removed
-    {
-        return SyncDecision::Noop;
-    }
+    // The show was removed here and kept on the tracker: it stays away. Once it is on the
+    // list here again, the two entries are merged as if they had never been linked.
+    let link = match link {
+        Some(removed) if removed.local_removed => {
+            if local.is_none() {
+                return SyncDecision::Noop;
+            }
+            None
+        }
+        other => other,
+    };
 
     match (local, remote, link) {
         (None, None, _) => SyncDecision::Noop,

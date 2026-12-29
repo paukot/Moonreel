@@ -16,6 +16,7 @@ use tauri::{AppHandle, State, WebviewWindow};
 use ts_rs::TS;
 
 use crate::catalog::describe_new_shows;
+use crate::commands::trackers::forget_show_on_trackers;
 use crate::dialog;
 use crate::error::guarded;
 use crate::events::library_changed;
@@ -38,6 +39,9 @@ pub struct LibraryFilter {
 pub struct RemoveOptions {
     /// Whether what was watched of the show is forgotten too.
     pub forget_progress: bool,
+    /// Whether the show's entries on the connected trackers are deleted too. Without it
+    /// they stay, and a sync does not bring the show back.
+    pub also_on_trackers: bool,
 }
 
 /// What `library_export` wrote.
@@ -202,13 +206,14 @@ pub async fn library_set_entry(
 pub async fn library_remove(
     app: AppHandle,
     state: State<'_, AppState>,
+    folders: State<'_, Folders>,
     anilist_id: AnilistId,
     options: RemoveOptions,
 ) -> Result<(), CommandError> {
     guarded(async {
         remove(&state, anilist_id, options).await?;
         library_changed(&app, anilist_id);
-        Ok(())
+        forget_show_on_trackers(&state, &folders, anilist_id, options.also_on_trackers).await
     })
     .await
 }

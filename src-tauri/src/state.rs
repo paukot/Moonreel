@@ -18,6 +18,7 @@ use moonreel_tools::discovery::{Discovery, Tool};
 use moonreel_tools::managed::Store;
 use moonreel_tools::process::Processes;
 use moonreel_tools::setup::{Setup, SetupParts, SetupProgresses};
+use moonreel_trackers::pending::PendingLogins;
 use moonreel_updates::Message;
 use tokio::sync::watch;
 use tokio::time::timeout;
@@ -66,6 +67,8 @@ pub struct AppState {
     end: End,
     video_surface: Arc<crate::video_surface::GtkVideoSurface>,
     local: LocalRuntime,
+    /// The tracker sign-ins that wait for their answer.
+    pending_logins: PendingLogins,
 }
 
 /// What needs the database.
@@ -134,9 +137,14 @@ impl AppState {
             end: End::default(),
             video_surface: Arc::new(crate::video_surface::GtkVideoSurface::new()),
             local: LocalRuntime::new(),
+            pending_logins: PendingLogins::default(),
         };
         state.apply_settings().await;
         state
+    }
+
+    pub fn pending_logins(&self) -> &PendingLogins {
+        &self.pending_logins
     }
 
     /// Bounds concurrent local episode thumbnail extractions.

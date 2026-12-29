@@ -19,12 +19,42 @@ use url::Url;
 
 use crate::secrets::{StoredTokens, TokenStore, get_tokens_async, set_tokens_async};
 use crate::sync::{from_mal_status, score_from_mal, score_to_mal, to_mal_status};
-use crate::{EntryPatch, LoginPayload, LoginStart, RemoteEntry, Tracker, TrackerError};
+use crate::{Change, EntryPatch, LoginPayload, LoginStart, RemoteEntry, Tracker, TrackerError};
 
 const AUTHORIZE_BASE: &str = "https://myanimelist.net/v1/oauth2/authorize";
 const DEFAULT_TOKEN_URL: &str = "https://myanimelist.net/v1/oauth2/token";
 const DEFAULT_API_BASE: &str = "https://api.myanimelist.net/v2";
 const REDIRECT_URI: &str = "moonreel://auth/mal";
+
+/// The user's entry for a show, as the list, a show and an update answer it.
+#[derive(Deserialize)]
+struct ListStatus {
+    status: String,
+    score: Option<u8>,
+    num_episodes_watched: Option<u32>,
+    is_rewatching: Option<bool>,
+    /// Not among the fields a list sends unasked.
+    num_times_rewatched: Option<u32>,
+}
+
+impl ListStatus {
+    fn into_remote(self, mal_id: u32) -> RemoteEntry {
+        RemoteEntry {
+            media_id: mal_id.to_string(),
+            entry_id: None,
+            anilist_id: None,
+            mal_id: Some(MalId(mal_id)),
+            status: from_mal_status(&self.status),
+            progress: self.num_episodes_watched.unwrap_or(0),
+            score: score_from_mal(self.score.unwrap_or(0)),
+            started_on: None,
+            finished_on: None,
+            rewatches: self.num_times_rewatched,
+            rewatching: self.is_rewatching.unwrap_or(false),
+            updated_at: None,
+        }
+    }
+}
 
 pub struct MalTracker {
     http: HttpClient,
@@ -206,6 +236,7 @@ impl Tracker for MalTracker {
                 code,
                 code_verifier,
                 client_id,
+                ..
             } => (code.trim().to_string(), code_verifier, client_id),
             LoginPayload::Token { .. } => {
                 return Err(TrackerError::Rejected(
@@ -328,13 +359,6 @@ impl Tracker for MalTracker {
         struct Node {
             id: u32,
         }
-        #[derive(Deserialize)]
-        struct ListStatus {
-            status: String,
-            score: Option<u8>,
-            num_episodes_watched: Option<u32>,
-            is_rewatching: Option<bool>,
-        }
 
         while let Some(url) = next_url.take() {
             if pages >= MAX_PAGES || !seen_urls.insert(url.clone()) {
@@ -359,27 +383,51 @@ impl Tracker for MalTracker {
                 .json()
                 .await
                 .map_err(|err| TrackerError::Network(format!("MAL list decode: {err}")))?;
-            for item in page.data {
-                let ls = item.list_status;
-                out.push(RemoteEntry {
-                    media_id: item.node.id.to_string(),
-                    entry_id: None,
-                    anilist_id: None,
-                    mal_id: Some(MalId(item.node.id)),
-                    status: from_mal_status(&ls.status),
-                    progress: ls.num_episodes_watched.unwrap_or(0),
-                    score: score_from_mal(ls.score.unwrap_or(0)),
-                    started_on: None,
-                    finished_on: None,
-                    rewatches: 0,
-                    rewatching: ls.is_rewatching.unwrap_or(false),
-                    updated_at: None,
-                });
-            }
+            out.extend(
+                page.data
+                    .into_iter()
+                    .map(|item| item.list_status.into_remote(item.node.id)),
+            );
             next_url = page.paging.and_then(|p| p.next);
         }
 
         Ok(out)
+    }
+
+    async fn fetch_entry(
+        &self,
+        account: &TrackerAccount,
+        media_id: &str,
+    ) -> Result<Option<RemoteEntry>, TrackerError> {
+        let token = self.bearer(account).await?;
+        let mal_id: u32 = media_id.parse().map_err(|_| TrackerError::NotOnService)?;
+        let url = format!("{}/anime/{mal_id}?fields=my_list_status", self.api_base);
+        let resp = self
+            .http
+            .get(&url)
+            .map_err(|err| TrackerError::Network(err.to_string()))?
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .send()
+            .await
+            .map_err(|err| TrackerError::Network(err.to_string()))?;
+        let status = resp.status();
+        if status == StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if !status.is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            return Err(Self::map_error_status(status, &body));
+        }
+
+        #[derive(Deserialize)]
+        struct Anime {
+            my_list_status: Option<ListStatus>,
+        }
+        let anime: Anime = resp
+            .json()
+            .await
+            .map_err(|err| TrackerError::Network(format!("MAL show decode: {err}")))?;
+        Ok(anime.my_list_status.map(|ls| ls.into_remote(mal_id)))
     }
 
     async fn upsert(
@@ -391,23 +439,25 @@ impl Tracker for MalTracker {
         let token = self.bearer(account).await?;
         let mal_id: u32 = media_id.parse().map_err(|_| TrackerError::NotOnService)?;
         let url = format!("{}/anime/{mal_id}/my_list_status", self.api_base);
-        let score_str = score_to_mal(patch.score).to_string();
-        let progress_str = patch.progress.to_string();
-        let rewatches_str = patch.rewatches.to_string();
-        let rewatching_str = if patch.rewatching { "true" } else { "false" };
+        // A field that is left out stays as MyAnimeList has it. `is_rewatching` is never
+        // sent: see `EntryPatch::rewatching`.
+        let mut form = vec![
+            ("status", to_mal_status(patch.status).to_string()),
+            ("num_watched_episodes", patch.progress.to_string()),
+        ];
+        if let Change::Set(score) = patch.score {
+            form.push(("score", score_to_mal(score).to_string()));
+        }
+        if let Change::Set(count) = patch.rewatches {
+            form.push(("num_times_rewatched", count.to_string()));
+        }
 
         let resp = self
             .http
             .put(&url)
             .map_err(|err| TrackerError::Network(err.to_string()))?
             .header(header::AUTHORIZATION, format!("Bearer {token}"))
-            .form(&[
-                ("status", to_mal_status(patch.status)),
-                ("score", score_str.as_str()),
-                ("num_watched_episodes", progress_str.as_str()),
-                ("num_times_rewatched", rewatches_str.as_str()),
-                ("is_rewatching", rewatching_str),
-            ])
+            .form(&form)
             .send()
             .await
             .map_err(|err| TrackerError::Network(err.to_string()))?;
@@ -417,20 +467,33 @@ impl Tracker for MalTracker {
             return Err(Self::map_error_status(status, &body));
         }
 
-        Ok(RemoteEntry {
-            media_id: media_id.to_string(),
-            entry_id: None,
-            anilist_id: None,
-            mal_id: Some(MalId(mal_id)),
-            status: patch.status,
-            progress: patch.progress,
-            score: score_from_mal(score_to_mal(patch.score)),
-            started_on: patch.started_on.clone(),
-            finished_on: patch.finished_on.clone(),
-            rewatches: patch.rewatches,
-            rewatching: patch.rewatching,
-            updated_at: Some(unix_now()),
-        })
+        // MyAnimeList answers with the entry as it is now. The update has been made either
+        // way, so an answer that cannot be read is replaced by what was sent.
+        let mut saved = match resp.json::<ListStatus>().await {
+            Ok(entry) => entry.into_remote(mal_id),
+            Err(_) => RemoteEntry {
+                media_id: mal_id.to_string(),
+                entry_id: None,
+                anilist_id: None,
+                mal_id: Some(MalId(mal_id)),
+                status: patch.status,
+                progress: patch.progress,
+                score: match patch.score {
+                    Change::Set(score) => score_from_mal(score_to_mal(score)),
+                    Change::Keep => None,
+                },
+                started_on: None,
+                finished_on: None,
+                rewatches: match patch.rewatches {
+                    Change::Set(count) => Some(count),
+                    Change::Keep => None,
+                },
+                rewatching: patch.rewatching,
+                updated_at: None,
+            },
+        };
+        saved.updated_at = Some(unix_now());
+        Ok(saved)
     }
 
     async fn delete(

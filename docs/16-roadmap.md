@@ -16,10 +16,10 @@ working and changes its documents with it ([G84](17-decisions.md)). The IDs are 
 
 ## Stage A. True ground
 
-- **Sync loses nothing** (F-TRK-2). This comes before everything else that touches the app,
-  because lists are being overwritten: MyAnimeList's list is never read before it is
-  written, rewatch counts are reset, scores are cleared when their sync is off, and shows
-  that were removed come back.
+- **Sync loses nothing** (F-TRK-2): built. It came before everything else that touches
+  the app, because lists were being overwritten: MyAnimeList's list was never read before
+  it was written, rewatch counts were reset, scores were cleared when their sync was off,
+  and shows that were removed came back.
 - What the streaming engine and the downloads left behind goes: from the host, the
   database, the interface, the texts, the scripts and the project skills.
 - Every document describes the app as it is.

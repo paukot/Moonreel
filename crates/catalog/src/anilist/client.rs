@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use moonreel_common::http::{Connection, HttpError, Response, StatusCode, header};
-use moonreel_common::ids::AnilistId;
+use moonreel_common::ids::{AnilistId, MalId};
 use moonreel_storage::ShowData;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -183,6 +183,28 @@ impl AnilistClient {
                     None => found.adult.push(id),
                 }
             }
+        }
+        Ok(found)
+    }
+
+    /// The shows AniList has for some MyAnimeList IDs. An adult entry is left out, and so is
+    /// an ID that AniList does not know.
+    pub async fn by_mal_ids(
+        &self,
+        ids: &[MalId],
+        priority: Priority,
+    ) -> Result<Vec<ShowData>, CatalogError> {
+        #[derive(Deserialize)]
+        struct Data {
+            #[serde(rename = "Page")]
+            page: PageOfMedia,
+        }
+        let mut found = Vec::new();
+        for ids in ids.chunks(queries::PAGE) {
+            let data: Data = self
+                .ask(&queries::by_mal_ids(), json!({ "ids": ids }), priority)
+                .await?;
+            found.extend(data.page.shows());
         }
         Ok(found)
     }

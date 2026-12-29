@@ -4,4 +4,8 @@ import type { TrackerKind } from "./TrackerKind";
 /**
  * Summary returned after a manual or scheduled sync run.
  */
-export type SyncReport = { tracker: TrackerKind | null, pulled: number, pushed: number, merged: number, conflicts: number, };
+export type SyncReport = { tracker: TrackerKind | null, pulled: number, pushed: number, merged: number, conflicts: number, 
+/**
+ * Entries of the tracker that AniList has no show for. They are left as they are.
+ */
+unmatched: number, };

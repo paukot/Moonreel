@@ -22,7 +22,7 @@ fn remote(status: LibraryStatus, progress: u32, score: Option<u8>) -> RemoteEntr
         score,
         started_on: None,
         finished_on: None,
-        rewatches: 0,
+        rewatches: Some(0),
         rewatching: false,
         updated_at: Some(200),
     }
@@ -38,6 +38,7 @@ fn local(
         status,
         progress,
         score,
+        rewatches: 0,
         updated_at,
     }
 }
@@ -205,7 +206,7 @@ fn reconciles_every_row_of_the_two_way_sync_table() {
         SyncDecision::Conflict(SyncConflictKind::RemoteDeleted)
     );
 
-    // local_removed = true -> always noop
+    // local_removed = true and nothing here -> noop
     let removed_link = link(
         TrackerKind::Anilist,
         LibraryStatus::Watching,
@@ -222,6 +223,44 @@ fn reconciles_every_row_of_the_two_way_sync_table() {
             Some(&removed_link),
         ),
         SyncDecision::Noop
+    );
+}
+
+#[test]
+fn t4_a_show_that_was_removed_and_added_again_is_merged_as_if_never_linked() {
+    let removed_link = link(
+        TrackerKind::Anilist,
+        LibraryStatus::Watching,
+        3,
+        None,
+        100,
+        true,
+    );
+    let on_tracker = remote(LibraryStatus::Watching, 3, None);
+
+    // Further on here: both sides take the progress of this side.
+    assert_eq!(
+        reconcile_entry(
+            TrackerKind::Anilist,
+            Some(&local(LibraryStatus::Watching, 5, None, 50)),
+            Some(&on_tracker),
+            Some(&removed_link),
+        ),
+        SyncDecision::MergeBoth {
+            status: LibraryStatus::Watching,
+            progress: 5,
+            score: None,
+        }
+    );
+    // Gone from the tracker meanwhile: it is put there again, not reported as a conflict.
+    assert_eq!(
+        reconcile_entry(
+            TrackerKind::Anilist,
+            Some(&local(LibraryStatus::Watching, 5, None, 50)),
+            None,
+            Some(&removed_link),
+        ),
+        SyncDecision::PushLocal
     );
 }
 

@@ -171,8 +171,8 @@ settings.
 
 | ID | State | Feature |
 | --- | --- | --- |
-| F-TRK-1 | built | Sync of status, progress and score, with conflicts shown side by side. Sign-in needs a client ID of one's own. The sync still has faults that can change a list on the tracker; F-TRK-2 is what ends them |
-| F-TRK-2 | planned | A sync that loses nothing on either side: no rewatch count, score or progress is overwritten, MyAnimeList's list is read before it is written, and a show that was removed stays removed |
+| F-TRK-1 | built | Sync of status, progress and score, with conflicts shown side by side. Sign-in needs a client ID of one's own |
+| F-TRK-2 | built | A sync that loses nothing on either side: no rewatch count, score or progress is overwritten, MyAnimeList's list is read before it is written, and a show that was removed stays removed |
 | F-TRK-3 | planned | Sync that is prompt and seen: a change goes out within seconds, waits while offline, keeps to the limits of the service, and says what waits or failed |
 | F-TRK-4 | planned | Sign-in with one click and the browser, an own client ID still possible, and a summary before the first sync |
 | F-TRK-5 | planned | The full entry on both sides: dates, rewatches, private flag, priority, tags and custom lists, and notes if turned on |

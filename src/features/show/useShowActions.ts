@@ -92,7 +92,7 @@ export function useShowActions(show: WantedShow) {
     change: (patch: LibraryPatch) => attempt((id) => commands.library_set_entry(id, patch)),
     setStatus: (status: LibraryStatus) => void keep((id) => commands.library_set_entry(id, { status })),
     remove: (forgetProgress: boolean) =>
-      void keep((id) => commands.library_remove(id, { forget_progress: forgetProgress })),
+      void keep((id) => commands.library_remove(id, { forget_progress: forgetProgress, also_on_trackers: false })),
     mark: (episodes: EpisodeNumber[], watched: boolean) =>
       void keep((id) => {
         // What the user takes the mark from is not offered back.

@@ -57,6 +57,14 @@ pub fn by_ids() -> String {
     )
 }
 
+/// Up to [`PAGE`] shows by their MyAnimeList IDs.
+pub fn by_mal_ids() -> String {
+    format!(
+        "query ($ids: [Int]) {{ Page(perPage: {PAGE}) \
+         {{ media(idMal_in: $ids, type: ANIME) {{ {LIST_FIELDS} }} }} }}"
+    )
+}
+
 /// `count` title searches in one request: `$t0` and on, answered as `q0` and on.
 pub fn by_titles(count: usize) -> String {
     let variables: Vec<_> = (0..count).map(|at| format!("$t{at}: String")).collect();

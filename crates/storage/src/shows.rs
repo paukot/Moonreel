@@ -3,6 +3,8 @@
 //! The catalog cache: the rows of `shows` that AniList has filled
 //! (docs/07-data-and-storage.md). The stubs the engine leaves are in `sources.rs`.
 
+use std::collections::HashMap;
+
 use moonreel_common::ids::{AnilistId, MalId};
 use serde::{Deserialize, Serialize};
 use sqlx::sqlite::SqliteRow;
@@ -323,6 +325,22 @@ impl Database {
             .fetch_optional(self.reader())
             .await?;
         Ok(row.map(|row| stored_show(id, &row)).transpose()?)
+    }
+
+    /// The AniList ID of every show whose MyAnimeList ID is known. Where AniList gives one
+    /// MyAnimeList ID to several shows, the lowest AniList ID stands.
+    pub async fn anilist_ids_by_mal_id(&self) -> Result<HashMap<MalId, AnilistId>, StorageError> {
+        let rows: Vec<(u32, u32)> = sqlx::query_as(
+            "SELECT mal_id, min(anilist_id) FROM shows
+             WHERE mal_id IS NOT NULL AND fetched_at > 0
+             GROUP BY mal_id",
+        )
+        .fetch_all(self.reader())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(mal_id, anilist_id)| (MalId(mal_id), AnilistId(anilist_id)))
+            .collect())
     }
 
     /// Keeps nothing that AniList said of a show it flags as adult, only a marked row: every

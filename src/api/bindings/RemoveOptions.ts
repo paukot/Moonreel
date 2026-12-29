@@ -4,4 +4,9 @@ export type RemoveOptions = {
 /**
  * Whether what was watched of the show is forgotten too.
  */
-forget_progress: boolean, };
+forget_progress: boolean, 
+/**
+ * Whether the show's entries on the connected trackers are deleted too. Without it
+ * they stay, and a sync does not bring the show back.
+ */
+also_on_trackers: boolean, };

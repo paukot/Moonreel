@@ -242,7 +242,7 @@ it('asks before removing a show, and forgets its progress only when told to', as
   await user.click(screen.getByRole('button', { name: 'Remove from watchlist' }));
 
   await waitFor(async () => expect(await items()).toHaveLength(2));
-  expect(removed).toHaveBeenCalledWith(32, { forget_progress: true });
+  expect(removed).toHaveBeenCalledWith(32, { forget_progress: true, also_on_trackers: false });
   await waitFor(async () => expect(document.activeElement).toBe(await card('The Ninth Bell')));
 });
 
