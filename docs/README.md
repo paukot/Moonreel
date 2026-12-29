@@ -4,10 +4,6 @@ This page is for those who work on Moonreel. The documents describe the app as i
 is decided and still to come is in the [roadmap](16-roadmap.md), and marked `planned` in the
 [feature list](01-product-scope.md#feature-list).
 
-Not all of them are there yet: parts of 2 to 15, 18, 19 and appendix B still describe the
-streaming engine and the downloads that were removed on 2026-12-28. Stage A of the roadmap
-brings them up to date. Until then [17](17-decisions.md) wins.
-
 ## The idea in one paragraph
 
 Moonreel is a local-first desktop anime library and player. Users bring their own anime

@@ -571,8 +571,7 @@ wash looks soft and is not blur.
 ## Voice & Content Strategy
 
 - Plain words a non-technical person uses. "Player", "episode", "show", "download".
-  Never "backend", "resolve", "IPC", "manifest" in the UI; the Engine page may say
-  "ani-cli" and "engine".
+  Never "backend", "resolve", "IPC", "manifest" in the UI.
 - Say what happened and what to do next. "Could not reach the source. Check your
   connection." with a Retry button.
 - Sentence case. No exclamation marks. No jokes in errors.
@@ -583,7 +582,6 @@ wash looks soft and is not blur.
 - "Sub" and "Dub" are accepted terms and stay as they are.
 - Never promise what Moonreel does not control: not "always available", not "free".
 - Empty states say what goes there and offer one way to fill it.
-- The source site is never named.
 
 ## Components
 

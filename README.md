@@ -5,8 +5,9 @@ anime folders, let it recognize seasons, movies, OVAs and extras read-only, fetc
 from AniList, and watch in the built-in `libmpv` player or with external `mpv`, VLC, Syncplay
 or a custom player.
 
-> **Alpha (`v0.1.0`).** Built for Linux x86-64 (desktop and Steam Deck). Packages (`AppImage`,
-> portable `.tar.gz`, `.deb`, `.rpm`, and AUR) are attached to GitHub Releases.
+> **Alpha (`v0.1.0`).** Built for Linux x86-64 (desktop and Steam Deck). An `AppImage`, a
+> portable `.tar.gz`, a `.deb` and an `.rpm` are attached to GitHub Releases. These and
+> `install.sh` are the only official channels.
 
 ## Install & Update
 
@@ -72,10 +73,12 @@ Uninstalling never deletes your anime folders or your local library database in
   banner, metadata sidebar, visual Relations cards, and local episode previews.
 - **Optional tracker sync.** Keep watch progress and watchlists in sync with AniList or
   MyAnimeList via OAuth, or stay 100% offline with local SQLite storage—no account required,
-  no analytics, no crash reports.
+  no analytics, no crash reports. Signing in needs a client ID that you register with the
+  service yourself, and ends by pasting the answer into Moonreel: no client ID is built in
+  yet.
 - **Controller & Steam Deck ready.** Built-in gamepad support (`gilrs`), spatial navigation,
   on-screen keyboard, button hint bar, and Steam Deck Gaming Mode detection, plus responsive
-  scaling for 2K and larger displays.
+  scaling for 2K and larger displays. Not yet tried on a Steam Deck itself.
 
 ## What you need
 
@@ -111,6 +114,9 @@ Moonreel is a local media library and player wrapper. It does not include any st
 scrapers, downloaders or third-party video sources; you bring your own files. Moonreel is not
 affiliated with AniList, MyAnimeList, Kitsu or any studio. Free software under the
 GPL-3.0-or-later, provided without warranty.
+
+The legal position, what Moonreel contacts and the terms of the services it uses are in
+[docs/13-legal-and-distribution.md](docs/13-legal-and-distribution.md).
 
 ## Licence
 

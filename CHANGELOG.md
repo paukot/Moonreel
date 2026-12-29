@@ -1,6 +1,27 @@
 # Changelog
 
 What changed for people who use Moonreel, newest first. The technical side is in the commits.
+An entry headed by a date alone is not released yet: it gets its version with the release.
+
+## 2026-12-30
+
+Syncing with a tracker no longer loses anything, and the built-in player takes more keys.
+
+### Improved
+
+- The built-in player has more keyboard shortcuts: speed, single frames, looping an episode,
+  chapters, audio and subtitle tracks and their delays, aspect ratio, zoom, deinterlacing and
+  screenshots. Each one says on the video what it did, and the list of shortcuts is grouped.
+- Chapters inside a file mark its intro, outro and recap on the seek bar without a connection.
+  AniSkip is asked only for files that have none.
+- Settings has a page for updates, and the Players page chooses the default player.
+
+### Fixed
+
+- Syncing no longer overwrites a list on AniList or MyAnimeList: both lists are read before
+  anything is written, and a list that did not change sends nothing.
+- Rewatch counts are no longer reset, scores are no longer cleared while their sync is off, and
+  a show that was removed from a list stays removed.
 
 ## 0.1.0 (2026-12-28)
 
@@ -32,11 +53,12 @@ metadata from AniList, and plays them in-window with libmpv or in external playe
   filters plus highlighted "On disk" badges for anime already in your local library, and an "On
   disk only" Watchlist filter.
 - Optional two-way progress and watchlist sync with AniList and MyAnimeList via OAuth, stored
-  in the OS Secret Service keychain (with automatic private file fallback), deep-link callback
-  handling, automatic push-on-watch, periodic pull, and side-by-side conflict diffs.
+  in the OS Secret Service keychain (with automatic private file fallback), automatic
+  push-on-watch, periodic pull, and side-by-side conflict diffs. Signing in needs a client ID
+  of your own and ends by pasting the answer into Moonreel.
 - Optional desktop notifications when Watching shows air or new episodes appear in your library.
-- Full gamepad and Steam Deck Gaming Mode support with spatial navigation, on-screen keyboard,
-  and controller button hints.
+- Gamepad support with spatial navigation, an on-screen keyboard and controller button hints.
+  Steam Deck Gaming Mode is detected; it has not been tried on a Steam Deck itself.
 - Redesigned Settings screen with sidebar navigation and keyword filtering across Library,
   Playback, Players, Trackers, General, Privacy, Advanced and About.
 - Responsive poster, thumbnail and player theater scaling for 2K and larger displays.

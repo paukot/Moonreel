@@ -88,9 +88,3 @@ again by itself; and without an account the interface shows none of it outside t
 **Done when:** a gamepad alone reaches Play on Home, a filter in the catalogue, an episode
 on a show page and a score in the list editor; every finding of the checks is fixed or
 listed with its reason; the flows pass; and every limit is met or named.
-
-## Earlier phases
-
-Some documents still name phases P1 to P9. They belong to roadmaps that ended with 0.1.0:
-P6 was the player in the window, P7 the trackers, and P8 the controller and the Steam Deck.
-What was left open in them is part of the stages above.

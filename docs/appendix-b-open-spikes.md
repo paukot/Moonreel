@@ -1,152 +1,44 @@
 # Appendix B. Open spikes
 
-These documents were written from reading ani-cli's source, official documentation and
-other projects' write-ups. **Nothing in them had been run when they were written.** A spike is a short throwaway
-experiment that turns one of those readings into a fact. Each has a question, a way to
-answer it, what counts as a pass, and what changes if it fails.
+These documents were first written from official documentation and other projects'
+write-ups, before anything was run. A spike is a short throwaway experiment that turns one
+of those readings into a fact. Each has a question, a way to answer it, what counts as a
+pass, and what changes if it fails.
 
 When a spike is done, write the result under it (date, versions, outcome) and correct any
-document it contradicts.
+document it contradicts. Where a part was built before its spike was run, the spike says
+what the code does and what nobody has seen yet: code that exists is not a result.
 
-Spikes that asked only about other systems are gone with those systems
-([D4](17-decisions.md)). Their numbers, S3, S7, S10, S14 and S20, are not used again.
+Spikes that asked only about systems Moonreel no longer has are gone with those systems
+([D4](17-decisions.md)). Their numbers, S1 to S3, S6, S7, S10, S13, S14, S20 and S22, are
+not used again.
 
 **Who runs them.** Most spikes use no network or only public APIs, and whoever builds the
-app can run them. Three touch the real source site: the live parts of S1 and S2, and S22. Those are run by hand, or by a builder only on an
-explicit request for that run; each is a handful of page loads, done by hand, once. S1, S2 and
-S22 were run on 2026-12-26, S6 on 2026-12-27.
+app can run them. S9, S11 and the signed-in parts of S12 and S21 need a real account with a
+service: a person signs in, never an agent. S15, S18, S27 and what is left of S8 and S19
+need a Steam Deck or a graphics card that the build machine does not have.
 
-| ID | Question | Needed before | Risk if wrong |
-|---|---|---|---|
-| [S1](#s1-bridge-loading) | Does the bridge load ani-cli's functions and call them, in every shell? | P1 | High |
-| [S2](#s2-fallback-mode-stand-in) | Does the menu stand-in capture lists and abort cleanly? | P1 | High |
-| [S4](#s4-mpv-control-socket) | Do the mpv socket commands behave as written, across versions? | P1 | Medium |
-| [S5](#s5-flatpak-mpv) | Can Moonreel control Flatpak mpv through the socket? | P2 | Low |
-| [S6](#s6-resuming-a-download-with-a-fresh-link) | Does yt-dlp resume fragments after the link changes? | P3 | Medium |
-| [S8](#s8-in-window-player-on-linux) | In-window player on Linux | P6 | Medium |
-| [S9](#s9-anilist-sign-in) | Does AniList's implicit grant work with a custom-scheme redirect? | P7 | Medium |
-| [S11](#s11-myanimelist-sign-in) | MyAnimeList redirect, token lifetime, list endpoints | P7 | Medium |
-| [S12](#s12-kitsu-api) | Is everything written about Kitsu's API true? | P7 | Medium |
-| [S13](#s13-curl-impersonate) | Which curl-impersonate build provides the names ani-cli looks for? | P4 | Low |
-| [S15](#s15-keychain-on-steam-deck) | What does the keychain do in Gaming Mode? | P7 | Low |
-| [S16](#s16-deep-links-and-single-instance) | Do deep links arrive for packages and the AppImage? | P7 | Medium |
-| [S17](#s17-designmd-tooling) | Does the DESIGN.md linter accept the file, and is its Tailwind export usable? | P1 | Low |
-| [S18](#s18-steam-deck-input) | Gamepad input and detection under Gaming Mode | P8 | Medium |
-| [S19](#s19-mpv-inside-the-appimage) | Can the AppImage carry a working mpv? | P4 | Medium |
-| [S21](#s21-small-api-facts) | AniSkip response shape; AniList token lifetime | P2, P7 | Low |
-| [S22](#s22-fallback-mode-facts) | Are the fallback-mode behaviours read from source right? | P1 | High |
-| [S23](#s23-end-to-end-driver) | Can the built app be driven end to end in CI? | P4 | Low |
-| [S24](#s24-a-floating-bar-and-artwork) | Does a bar floating over the content leave focus clear, and does a picture behind a long grid scroll evenly? | The top bar | Medium |
+| ID | Question | State | Needed before | Risk if wrong |
+|---|---|---|---|---|
+| [S4](#s4-mpv-control-socket) | Do the mpv socket commands behave as written, across versions? | Closed | | Medium |
+| [S5](#s5-flatpak-mpv) | Can Moonreel control Flatpak mpv through the socket? | Closed | | Low |
+| [S8](#s8-in-window-player-on-linux) | In-window player on Linux | Built; seen on one Wayland desktop only | [Stage E](16-roadmap.md#stage-e-finish) | Medium |
+| [S9](#s9-anilist-sign-in) | Does AniList's implicit grant work with a custom-scheme redirect? | Open | [Stage D](16-roadmap.md#stage-d-accounts) | Medium |
+| [S11](#s11-myanimelist-sign-in) | MyAnimeList token lifetime, list endpoints | Open | Stage D | Medium |
+| [S12](#s12-kitsu-api) | Is everything written about Kitsu's API true? | Open | Stage D | Low |
+| [S15](#s15-keychain-on-steam-deck) | What does the keychain do in Gaming Mode? | Built; not run on a Deck | Stage D | Low |
+| [S16](#s16-deep-links-and-single-instance) | Do deep links arrive for packages and the AppImage? | Open; no package registers the scheme | Stage D | Medium |
+| [S17](#s17-designmd-tooling) | Does the DESIGN.md linter accept the file, and is its Tailwind export usable? | Closed | | Low |
+| [S18](#s18-steam-deck-input) | Gamepad input and detection under Gaming Mode | Built; not run on a Deck | Stage E | Medium |
+| [S19](#s19-mpv-inside-the-appimage) | Can the AppImage carry a working mpv? | Passes on Linux; the app does not find that mpv | Stage E | Medium |
+| [S21](#s21-small-api-facts) | AniSkip response shape; AniList token lifetime | The token lifetime is open | Stage D | Low |
+| [S23](#s23-end-to-end-driver) | Can the built app be driven end to end in CI? | Passed on a desktop; no flow can start today | Stage E | Low |
+| [S24](#s24-a-floating-bar-and-artwork) | Does a bar floating over the content leave focus clear, and does a picture behind a long grid scroll evenly? | Closed | | Medium |
+| [S25](#s25-caching-of-moonreel-img) | Does WebKitGTK cache a custom scheme's answers when told to? | Open | [Stage B](16-roadmap.md#stage-b-foundations) | Medium |
+| [S26](#s26-the-redirect-myanimelist-accepts) | Which redirect does MyAnimeList accept? | Open | Stage D | Medium |
+| [S27](#s27-view-transitions-in-the-linux-webview) | Does WebKitGTK run same-document view transitions smoothly on a Steam Deck? | Open | Stage E | Low |
 
 ---
-
-## S1. Bridge loading
-
-**Reads to confirm** ([04](04-engine-ani-cli.md#how-the-bridge-loads-the-script)):
-evaluating the part of the script above `# MAIN` defines the functions without side
-effects; setting `miruro_base`, `agent` and `curl_exe` is all the scraping functions need;
-`miruro_search`, `miruro_episodes` and `miruro_media` print or set what the reference
-listing assumes.
-
-**How:** run the reference bridge against ani-cli 5.2.4 for one search, one episode list
-and one resolve, under `dash`, `bash --posix` and `busybox sh`. Then repeat against a fake script.
-
-**Pass:** identical, well-formed protocol output in all three; exit codes as specified for
-a renamed function (70) and a missing program (69).
-
-**Also settle:** the weak points noted under the listing (a URL containing `|` or `>`;
-what `info` prints to standard output during a call).
-
-**If it fails:** fix the bridge. If loading functions this way cannot be made reliable,
-bridge mode is dropped and fallback mode becomes the only mode; then AniList IDs come
-only from title matching plus the history-file correction, and
-[08](08-metadata-and-trackers.md#which-show-a-file-is) carries more
-weight.
-
-**Result (2026-12-26): pass with changes, closed.** The changes are in
-[04](04-engine-ani-cli.md#reference-listing).
-
-**Offline part.** Set-up: the unmodified 5.2.4 script ([pinned file](appendix-a-ani-cli-reference.md#upstream-at-a-glance))
-with only its base address pointed at a made-up site on loopback, whose pages were written
-from the script's own `sed` expressions; no other network. Shells: dash 0.5.13.5, bash
-5.3.20 with `--posix`, BusyBox 1.36.1 on the host (CachyOS); the same three in an Alpine
-container where every text tool is BusyBox 1.38.0. The made-up pages cannot show that the
-real ones still look like that.
-
-| Point | Answer, the same in all three shells |
-|---|---|
-| Loading the part above `# MAIN` | Defines the functions, no output, no files left behind |
-| `miruro_base`, `agent`, `curl_exe` | Are all the scraping functions need |
-| `search`, `episodes`, `links` | Well-formed protocol 1, also for a missing MAL ID, a tab or non-ASCII text in a title, a fractional episode, sub, dub and an empty result |
-| Exit 70 | For a renamed function, a missing marker, a missing base address and a changed curl line |
-| Exit 69, 64 | For a missing curl or `sort`; for wrong arguments. BusyBox `sh` uses its own applets before `PATH`, so there `sort` is never missing |
-| `\|` or `>` in a stream URL | The first listing shifted every field after a `\|`. Fixed by splitting from the right |
-| A server name of two words | The first listing kept only the first word. Fixed |
-| `info` during a call | The first listing turned it into `R` and `E` records. Fixed; 5.2.4 prints none there |
-| A failed request in `links` | Exit 3 like "no sources", with the real reason only on standard error. Now part of the exit code's meaning |
-| User agent | Plain curl sends the script's; `curl_firefox135` sends its own |
-
-**Live part,** run once by hand on 2026-12-26: links of one show's
-first episode, and for S22 the search and episode list of a second show; 27 requests in all.
-The unmodified script ran with `curl_firefox135` (curl-impersonate 8.23.0) under dash,
-`bash --posix` and BusyBox 1.36.1. Each request was sent once and its answer recorded; the
-other shells, and fallback mode for the first show, read the recording. So "the same" below
-means that they read a page the same way, not that the site answers twice alike.
-
-| Point | Seen once, the same in all three shells |
-|---|---|
-| The listing in 04 | Needed no change. Exit 0, a correct trailer, 8 fields after the tag in every `L` record, nothing left behind in the scratch folder |
-| `search` | 24 results, each with an AniList ID, a MAL ID and a title; the show asked for came first |
-| `episodes` | 1180 numbers, 1 to 1180 without a gap |
-| `links` | Sub 14, dub 11. All HLS, 360p to 2160p, all with a referer, an origin and a subtitle |
-| Separate audio | On 8 of the 14 sub links, among them every 2160p one. Every such URL ends in `.m3u8`; the script takes it only from an HLS master playlist, where it is a playlist by definition |
-| Subtitle files | Endings `.vtt`, `.srt` and an unknown one of four letters, so the ending does not tell the format |
-| Requests of one resolve | The page and one playlist per stream: 9 for sub, 8 for dub. In each, one playlist gave 403 and one ran into the script's 10-second limit. Both streams were left out without a message |
-| `links` for episode 99999 | **9 links and exit 0**, with other URLs than episode 1. Neither the site nor the bridge refuses an unknown number, so the engine checks it ([04](04-engine-ani-cli.md#exit-codes)). What those links play is unknown |
-| Server names | Mostly short words; one was an opaque word of 47 characters, a different one for sub and dub |
-
-Not seen live: plain curl instead of a curl-impersonate build, a missing dub, a failed page
-request, an empty result, a missing MAL ID, `|` or `>` in a URL, a fractional episode, a
-stream that is not HLS. No link was played.
-
-## S2. Fallback-mode stand-in
-
-**Reads to confirm:** with standard input not a terminal, ani-cli 5.2.4 uses `rofi` or
-`dmenu` from `PATH` as its menu; a list with one entry skips the menu; a stand-in that
-records its input and exits non-zero makes the script stop without side effects.
-
-**How:** put the stand-in scripts first on `PATH`, run the script with a query, then with
-`-S`, `-e`, `--dub` and `ANI_CLI_PLAYER=debug`.
-
-**Pass:** search lists and episode lists are captured completely; the debug run prints
-the `All links:` block and writes the history line with the `al:` ID to the scratch
-history folder.
-
-**If it fails:** if the non-TTY menu rule is not as read, use `ANI_CLI_MENU` or whatever hook the script
-really honours, and correct [04](04-engine-ani-cli.md#the-menu-stand-in).
-
-**Result (2026-12-26): pass with changes, closed.** Two corrections are in
-[04](04-engine-ani-cli.md#fallback-mode).
-
-**Offline part,** with the set-up and shells of [S1](#s1-bridge-loading):
-
-| Point | Answer, the same in all three shells |
-|---|---|
-| Non-TTY menu rule | `rofi` from `PATH` is used, and the stand-in wins over a real `rofi` or `dmenu` further back |
-| Search and episode lists | Captured completely, first line the prompt |
-| A list with one entry | Skips the menu: one show goes on to its episodes, one show with one episode is resolved |
-| The stand-in's exit 1 | Ends the run with `Invalid anime selection` or `Invalid episode selection`, exit 1 |
-| `-S`, `-e`, `--dub` with `ANI_CLI_PLAYER=debug` | Print the `All links:` block as described, exit 0, and write `<episode>\tal:<id>\t<title>` |
-| Files | Only the capture and `ani-hsts`, both in the scratch folder |
-| Without the stand-ins | Every run stops with `Program fzf not found`, also with `-S` and `-e` |
-| A query word `-U` as its own argument | Reached the self-updater. As part of one argument it is searched for |
-
-**Live part,** in the recorded run described under [S1](#s1-bridge-loading): both lists were
-captured completely, and the debug run printed the `All links:` block, exited 0 and wrote the
-history line, for sub and for dub. Titles and their order, episode numbers, links and the
-history line's AniList ID and title were the same as in bridge mode. Only the capture and
-`ani-hsts` were written. Since fallback mode read the bridge's recorded answers, the run says
-nothing about how often the order of results changes between two searches.
 
 ## S4. mpv control socket
 
@@ -201,8 +93,7 @@ Added when the back end was built, with 0.35.1 and 0.42.0:
 | `${…}` in an array or named command | Not expanded |
 | A real window (0.42.0, Wayland) | Opens, shows the title and the countdown, and goes after `stop` |
 
-Not tested: Flatpak mpv ([S5](#s5-flatpak-mpv)), real
-streams from the source and hardware decoding.
+Not tested: Flatpak mpv ([S5](#s5-flatpak-mpv)) and hardware decoding.
 
 ## S5. Flatpak mpv
 
@@ -237,42 +128,6 @@ and clips served from loopback. The app's permissions as installed include `netw
 mpv runs. Not tested: a real window and sound output, hardware decoding, a system-wide
 installation, user overrides that take `host:ro` or `network` away, a cold start after a reboot.
 
-## S6. Resuming a download with a fresh link
-
-**Confirm** ([06](06-downloads.md#4-download)): after terminating yt-dlp mid-download
-and resolving a new (differently signed) URL, running the same command in the same
-folder continues from the fragments already on disk.
-
-**How:** a long HLS stream; kill at 40 %; resolve again; rerun; compare time and bytes.
-
-**Result (2026-12-27): pass with changes, closed.** yt-dlp 2026.12.12 (a distribution's
-package), ffmpeg n9.1, everything served from loopback: a stream of 600 s in 150 segments under two
-addresses, of which the first answered 403 from the stop on. The changes are in
-[06](06-downloads.md#resuming).
-
-| Point | Answer |
-|---|---|
-| Stopped at 40 % with SIGTERM or SIGKILL, then the second address | Goes on at segment 60. 75.6 MB fetched instead of 127.7 MB, and the decoded picture is the same as that of an unbroken run |
-| The same stream cut into 100 segments behind the second address | **Exit code 0 and a broken file** of 480 s or 476 s |
-| Stopped after 5 of 10 segments, then a playlist of 3 | **Exit code 0** without a fetch and without a progress line. Only "Total fragments: 3" tells |
-| AES-128, without pycryptodomex | Told where ffmpeg is, yt-dlp hands the stream on and prints no progress. Not told, it says that it decrypts slowly, which is where Moonreel's own ffmpeg takes over, also through an `http://` proxy. The words by which it is known were seen in this version only; they are matched without regard to case |
-| `video.mp4.part` without `video.mp4.ytdl` | **Exit code 0**, and the whole stream behind the old bytes |
-| Stopped while yt-dlp changes the container | The next run says "already downloaded" and does not repeat that step |
-| A single file | Goes on with a `Range` request, same result |
-| `--limit-rate 500K` with 1, 4 and 8 connections | 474, 1983 and 3964 KiB/s: it counts for each connection |
-| `-P` with `$HOME` in the folder's name | Written somewhere else. The working directory is taken as it is |
-| `all_proxy` | yt-dlp uses http, socks5 and socks5h. ffmpeg **ignores it and connects directly**; it takes `http_proxy` alone, and only `http://` |
-| One segment that is refused | yt-dlp: exit code 1 after 10 tries. ffmpeg: **exit code 0** and a hole of 4 s, with a warning only |
-| ffmpeg after SIGTERM | `progress=end`, exit code 255 and a playable file that is too short. While it hung on a segment it took a second SIGTERM |
-| Disk full; folder not writable | yt-dlp: 1, with `[Errno 28]` or `[Errno 13]` in its text. ffmpeg: 228 and 243 |
-| Output of both | Holds the full address |
-
-The driver was then run with both real tools ([15](15-testing.md#downloads)): stopped halfway,
-resumed, and the result decoded without an error. Not tested: the packaged yt-dlp, which is two
-processes (its place is taken by a stand-in in the tests), real hosts, other
-encryption than AES-128, fragmented-MP4 playlists, ffmpeg 5 to 8 (their libraries hold the warning
-about a segment that is missing), and whether two servers cut an episode the same way.
-
 ## S8. In-window player on Linux
 
 **Confirm:** the GTK overlay arrangement works under X11, Wayland (GNOME and KDE) and
@@ -282,11 +137,24 @@ gamescope, on Intel, AMD and Nvidia drivers; and each reported problem in
 **If it fails on some setups:** the start-up check reports `init_failed` there and the
 external player is used. That is an acceptable outcome.
 
-**Result (2026-12-28): initial build & probe passed on Wayland; multi-GPU/X11 matrix still open.**
-- System `libmpv 2.6.0` (`mpv 0.42.0`) linked via `libmpv2 7.0.1` (`render` feature).
-- `probe_libmpv()` (`LC_NUMERIC=C` + `vo=libmpv` + `config=no`) succeeds and returns the version string.
-- `GtkOverlay` + `GtkGLArea` + transparent `WebKitWebView` toggle + throttled `glib::idle_add_once` redraw (`gl_area.queue_render()` + `overlay.queue_draw()`) and 320×180 mini-player geometry compiled cleanly against `gtk 0.19` and `webkit2gtk 3.1`.
-- Still to verify interactively across X11, GNOME/KDE Wayland, gamescope, and Intel/AMD/Nvidia GPUs.
+### Result: 2026-12-28, built; passes on one Wayland desktop
+
+System libmpv 2.6.0 (mpv 0.42.0), linked through `libmpv2` 7.0.1 with its `render` feature,
+against `gtk` 0.19 and `webkit2gtk` 3.1.
+
+What the code does (`crates/player/src/embedded/`, `src-tauri/src/video_surface.rs`), read
+again on 2026-12-30:
+
+| Point | Answer |
+|---|---|
+| Arrangement | A `GtkOverlay` holds a `GtkGLArea` under the page, whose background is made transparent while a video shows |
+| Drawing | libmpv's render API draws into the area. The OpenGL functions come from EGL on Wayland and from GLX on X11, by the session's type |
+| The check at start | libmpv is started once with `vo=libmpv`, `config=no` and the C numeric locale; the answer is kept. A failure is `init_failed`, and the external player is used |
+| The mini player | The same surface at 320×180 |
+| Tests | Four. Two of them start the real libmpv; none draws a frame into a window |
+
+Not seen by anybody: X11, GNOME, gamescope, Intel and Nvidia graphics, more than one
+graphics card, and a Steam Deck.
 
 ## S9. AniList sign-in
 
@@ -297,54 +165,79 @@ redirect and paste field work.
 
 **If it fails:** paste field only. Still acceptable.
 
+**Open. Known from the code on 2026-12-30** (`crates/trackers/src/anilist.rs`):
+
+- The sign-in asks for the implicit grant (`response_type=token`) with the redirect
+  `moonreel://auth/anilist`.
+- The token and `state` are read from the fragment of the link, or from its query when
+  there is no fragment. The paste field exists and takes the same text.
+- The token is stored without a time of expiry: Moonreel does not know when it runs out
+  ([S21](#s21-small-api-facts)).
+- No client ID is in the repository; a build takes one from `MOONREEL_ANILIST_CLIENT_ID`
+  ([11](11-platforms-and-packaging.md#build)). So no real sign-in has been recorded, and
+  whether AniList accepts the redirect for a registered client is not known.
+- The link itself has no way in yet ([S16](#s16-deep-links-and-single-instance)): a sign-in
+  ends by pasting today.
+
 ## S11. MyAnimeList sign-in
 
-**Confirm:** MAL accepts `moonreel://auth/mal` as a registered redirect; a client
-registered without a secret can exchange the code; real token lifetimes; the list
-endpoints and field names written from memory in
-[08](08-metadata-and-trackers.md#service-details).
+**Confirm:** a client registered without a secret can exchange the code; real token
+lifetimes; the list endpoints and field names written from memory in
+[08](08-metadata-and-trackers.md#service-details). Which redirect MyAnimeList accepts is
+[S26](#s26-the-redirect-myanimelist-accepts).
 
-**If a custom scheme is refused:** use a loopback redirect
-(`http://127.0.0.1:<port>/callback`): the host listens on a random free port for one
-request during sign-in, with the same `state` check. The port must then be fixed or
-registered as MAL requires.
+**If the exchange needs a secret:** MyAnimeList cannot be built into a public client, and
+each user registers a client of their own.
+
+**Open. Known from the code on 2026-12-30** (`crates/trackers/src/mal.rs`):
+
+- Authorization code with PKCE, method `plain`, and the redirect `moonreel://auth/mal`.
+- The code is exchanged at `https://myanimelist.net/v1/oauth2/token` with the client ID
+  and no secret.
+- The answer's `expires_in` is stored, and the token is renewed 60 s before it runs out.
+  What MyAnimeList really answers there has not been recorded.
+- There is no loopback redirect in the code.
+- Tests run against a local mock server only. No client ID is in the repository, so no
+  real sign-in has been recorded.
 
 ## S12. Kitsu API
 
-Everything about Kitsu in [08](08-metadata-and-trackers.md#service-details) is from
-memory: host name, password grant, whether a client ID is required, endpoints, field
-names, the mappings lookup, rate limits, and its terms of use. Read the current
-documentation and make one real call of each kind on a test account.
+Kitsu is asked without an account, for the titles, synopses and air dates of episodes
+only ([08](08-metadata-and-trackers.md#kitsu-titles-of-episodes)). What the code relies on was written from memory:
+the host `kitsu.app` and the path `/api/edge`, the lookup
+`/mappings?filter[externalSite]=anilist/anime&filter[externalId]=<id>`, the list
+`/anime/<id>/episodes` in pages of 20, the field names of an episode, its rate limits and
+its terms of use.
 
-**If the password grant is gone or forbidden for third parties:** Kitsu is dropped from
-1.0 (it is already first in the cut order after the optional integrations).
+**Confirm:** read the current documentation and make one real call of each kind.
 
-## S13. curl-impersonate
+**If the lookup or the list is gone:** episodes are shown by their numbers, as they are
+when Kitsu has no answer; nothing else depends on it.
 
-**Confirm:** which project and release ships executables (or wrapper scripts) named
-`curl_firefox135`, `curl_chrome136`, `curl_chrome116`, `curl_ff117`;
-licence and checksums.
-
-**Result (2026-12-27): answered.** By reading the
-archives, without running them against any site.
-
-- The project is `lexiforest/curl-impersonate` (MIT), a fork that is kept up; the original had
-  its last release in March 2024. Version 2.4.2 is pinned for x86-64
-  (corrected on 2026-12-27: the arm64 pin was dropped with that architecture).
-- Three of the four names are there: `curl_firefox135`, `curl_chrome136` and `curl_chrome116`.
-  `curl_ff117` is not. The script takes the first name it finds, so nothing is lost.
-- They are `sh` scripts that start the program beside them. A link to one from another folder
-  does not work, so the real folder goes on `PATH`.
-- Its answer to `--version` is the version of curl, not of the release.
-- It looks for certificates in `/etc/ssl/certs/ca-certificates.crt`. Where that is missing, as on
-  openSUSE, the engine gets `CURL_CA_BUNDLE` ([04](04-engine-ani-cli.md#environment)). That this
-  helps there is read from its source and not tried.
+**Open. Known from the code on 2026-12-30** (`crates/catalog/src/kitsu.rs`): at most five
+pages are read for a show, each with a limit of 12 s. No test covers it, and no live call
+has been recorded. Kitsu as a tracker, with a sign-in, is not built.
 
 ## S15. Keychain on Steam Deck
 
 In Gaming Mode and Desktop Mode: is a Secret Service available to an AppImage? Does the
 `keyring` crate fail fast or hang when none is? Confirm the file fallback and the
-move-back on next start ([07](07-data-and-storage.md#secrets)).
+move-back ([07](07-data-and-storage.md#secrets)).
+
+### Result: 2026-12-30, built; not run on a Steam Deck
+
+What the code does (`KeychainTokenStore` in `crates/trackers/src/secrets.rs`):
+
+| Point | Answer |
+|---|---|
+| Reading | The keychain first. When it has no entry, the file is read, and a token found there is moved back into the keychain on that read |
+| Any other error of the keychain | The file `tracker-tokens.json` is used, with mode `0600`, written under a temporary name and renamed |
+| A keychain that does not answer | **Not handled.** No call to the keychain has a time limit, so "fail fast or hang" is still the question |
+| Telling the user | Nothing does. The text `keychain_unavailable` is in the locale files, and no code sends it |
+| Tests | The file store only. The keychain path has none |
+
+Not run: anything on a Steam Deck, in either mode, and an AppImage on a desktop without a
+Secret Service.
 
 ## S16. Deep links and single instance
 
@@ -354,6 +247,18 @@ for the AppImage with its self-written desktop file; the
 single-instance plugin forwards it to the running app.
 
 **If fragments are dropped somewhere:** AniList uses the paste field there.
+
+**Open. Known from the code on 2026-12-30:**
+
+- A link arrives only as an argument of a second start: the single-instance plugin hands
+  the arguments to the running app, which sends `moonreel://auth/callback` to the page
+  (`src-tauri/src/lib.rs`). A link given to the first start is not read.
+- No deep-link plugin is installed, and no desktop file names
+  `x-scheme-handler/moonreel` ([11](11-platforms-and-packaging.md#desktop-files-and-links)).
+  So no browser can open such a link today, and every sign-in ends by pasting.
+- Any program can open such a link, so an answer is taken only while a sign-in is waiting,
+  for ten minutes, and one that names a `state` must name the one that was sent
+  (`crates/trackers/src/pending.rs`). An answer without a `state` was typed in by hand.
 
 ## S17. DESIGN.md tooling
 
@@ -404,14 +309,30 @@ events still reach Moonreel while an external mpv window is in front (controller
 **If `gilrs` sees nothing:** ship a Steam Input layout that sends keyboard keys, since
 the keyboard path covers every action.
 
+### Result: 2026-12-30, built; not run on a Steam Deck
+
+What the code does (`src-tauri/src/gamepad.rs`, `src/nav/useGamepad.ts`):
+
+| Point | Answer |
+|---|---|
+| Reading | `gilrs`, polled about 60 times a second on a thread of its own, sent to the page as `moonreel://input/gamepad` |
+| Sticks and held buttons | A dead zone of 0.5; a held direction repeats after 400 ms and then every 110 ms |
+| Gaming Mode | Taken from `SteamDeck=1` or `SteamGamepadUI=1` in the environment |
+| An external player in front | Input goes to a controlled player while `ui.controller_remote` allows it |
+| Tests | Four in the host. The page's side has none |
+
+Not shown by anything: that `gilrs` sees Steam Input's virtual gamepad, that the two
+variables are set for a non-Steam game, focus and size under gamescope, and what the Steam
+button chords do.
+
 ## S19. mpv inside the AppImage
 
 **Confirm** (design decision G21): an `mpv` executable and its libraries can be added to
 Tauri's AppImage and run on a distribution older and newer than the build image,
 including a Steam Deck; resulting size; hardware decoding still works.
 
-**If it fails:** the AppImage offers a managed mpv download instead (a build must then be
-found and pinned), or relies on Flatpak mpv on the Deck.
+**If it fails:** the AppImage relies on an mpv of the system, or on Flatpak mpv on the
+Deck.
 
 ### Result: 2026-12-27, passes on Linux, the Steam Deck not tried
 
@@ -429,11 +350,15 @@ not possible: its glibc 2.36 is the floor.
 | Sound | `--ao=pipewire` lists the PipeWire, PulseAudio and ALSA devices |
 | What the AppImage's start script exports | All of it is taken out again of what a player gets |
 | What a bare system must have | For mpv also JACK, PipeWire, libusb, GMP, `libva` and `libvdpau`, which the containers had installed. On Debian 13, `libgpg-error0` and `libcom-err2` too |
-| The app itself | With a virtual display and no network: it starts, installs the bundled pack and reaches "engine ready", and WebKit's processes run from the image |
+| The app itself | With a virtual display and no network: it starts, and WebKit's processes run from the image |
 
-Not tested: a Steam Deck, Intel and NVIDIA graphics, a real window or sound output, and the
-running app finding the mpv of the image (the lookup is covered by the tests of
-`crates/tools`).
+Not tested: a Steam Deck, Intel and NVIDIA graphics, a real window or sound output.
+
+**Since then (2026-12-30): the running app does not find that mpv.** The lookup takes a
+path for the image's mpv (`Discovery::with_bundled_mpv`), and only tests give it one: the
+host never does. Discovery also searches the `PATH` the app was started with, as it is.
+Whether the image's start script puts its own folder there, so that the mpv is found
+anyway, has not been tried ([11](11-platforms-and-packaging.md#discovery)).
 
 ## S21. Small API facts
 
@@ -450,33 +375,6 @@ request to each service, by hand:
 | AniSkip response | `/v2/skip-times/5114/1` with the five types and `episodeLength=0` answered 200 with `found`, `results` (`interval.startTime`, `interval.endTime`, `skipType`, `skipId`, `episodeLength`), `message` and `statusCode` |
 | `id_in` without an `isAdult` filter | Returns adult-flagged entries: 197 entries for 200 IDs, 10 of them flagged |
 | AniList rate limit | `X-RateLimit-Limit` was 30. `X-RateLimit-Remaining` was 26 after that one request, which held four aliased pages: each alias may count as a request. Seen once |
-
-## S22. Fallback-mode facts
-
-A single careful run of the real script to confirm what was read from source
-([appendix A](appendix-a-ani-cli-reference.md)): the exact text and order of the debug
-player's output; that the history line is written on a debug run; behaviour when a
-search has exactly one result; behaviour of `-S` beyond the result count; every error
-message in [04](04-engine-ani-cli.md#mapping-upstream-messages) character for character.
-
-This run touches the real source site a handful of times and is done once, by hand.
-
-**Result (2026-12-26): pass, closed.** From the recorded run described under
-[S1](#s1-bridge-loading), so each point was seen once:
-
-| Point | Answer, the same in all three shells |
-|---|---|
-| Debug output | Text and order as read: `All links:`, `Selected link:`, `Audio:`, `Subtitles:`. Two coloured `info` lines come before it on standard output. The selected link was the first of the list. Standard error was empty, although two streams had been dropped |
-| History line on a debug run | Written: `1\tal:<AniList id>\t<title>`, with the ID and title of the search result |
-| Exactly one result | No search menu; the script went on to `Select episode: ` with 22 episodes. The title appears nowhere in that run |
-| `-S` beyond the count | `Invalid anime selection`, exit 1, after the search request only |
-| Requests of one resolve | 11 for sub, 10 for dub: search, episode list, page, one playlist per stream |
-
-Only `Invalid anime selection` and `Invalid episode selection` were seen live. The proof for
-the text of all messages is the comparison with the pinned script, character for character;
-two of them cannot appear in Moonreel's runs
-([04](04-engine-ani-cli.md#mapping-upstream-messages)). Not seen live: a show with exactly
-one episode, which the made-up site of S1 covered.
 
 ## S23. End-to-end driver
 
@@ -497,6 +395,11 @@ flow's own ([15](15-testing.md#the-flows)). WebKitGTK 2.54.6, KWin 6.8.4, Node 2
 
 Not tried: a CI runner. The job `e2e` has not run: its packages, KWin on a runner without a graphics
 card and the setting that allows user namespaces on Ubuntu 24.04 are unproven there.
+
+**Since then (2026-12-30): the driver stands, the flows do not.** The six flows were
+written for the app as it was. Four are left, none fits the app of today, and the script
+that sets their world up imports one that is gone, so `npm run e2e` cannot start
+([15](15-testing.md#the-flows)). CI builds the app for them and runs none.
 
 ## S24. A floating bar and artwork
 
@@ -545,3 +448,48 @@ them was brought clear by `focus()` each time.
 **Not shown by this trial:** how fast it is on real hardware. An off-screen output has no
 display to keep pace with, and WebKit does not tell whether a GPU drew the frames. Not tried:
 a Steam Deck, pictures decoded while scrolling, scrolling by wheel or touch.
+
+## S25. Caching of `moonreel-img`
+
+Pictures reach the page through the scheme `moonreel-img://`, answered by the host
+([03](03-architecture.md#images)). Does WebKitGTK keep such an answer when its headers say
+so, or does it ask the host again for every picture on every screen?
+
+**Way:** serve a test picture with `Cache-Control: max-age=31536000, immutable`, and count
+what the host is asked for: when the same address is shown a second time on one page, after
+going to another route and back, and after a reload.
+
+**Pass:** one request for an address while the app runs.
+
+**If it asks again each time:** the host answers from memory for what was served lately,
+and the cost of one such answer is measured and given a limit
+([15](15-testing.md#performance-checks)).
+
+## S26. The redirect MyAnimeList accepts
+
+Which redirect can a client be registered with at MyAnimeList: a custom scheme
+(`moonreel://auth/mal`, which the code uses today, [S11](#s11-myanimelist-sign-in)), a
+loopback address with any port, or one with a fixed port only?
+
+**Way:** read MyAnimeList's current documentation of its API and the form that registers
+a client. Registering a client is done by a person.
+
+**If a custom scheme is refused:** a loopback redirect
+(`http://127.0.0.1:<port>/callback`): the host listens for one request during the sign-in,
+with the same `state` check, and stops. If the port must be registered, it is a fixed one.
+
+## S27. View transitions in the Linux WebView
+
+Does WebKitGTK run same-document view transitions (`document.startViewTransition`) at
+all, and smoothly: a cross-fade between two routes, and a poster that grows into the
+header of a show page?
+
+**Way:** first on the build machine, in a debug build, with the frame times of 20
+transitions each. Then the same on a Steam Deck, which is where a slow one would show.
+
+**Pass:** no frame over 25 ms during a transition, and nothing drawn in the wrong place
+when a transition is cut short by the next one.
+
+**If it fails, or only on the Deck:** routes cross-fade by opacity alone, which
+[`DESIGN.md`](../DESIGN.md#motion--micro-interaction) allows already, and nothing grows
+from one screen into the next.

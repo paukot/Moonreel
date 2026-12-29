@@ -80,7 +80,7 @@ namespace creates utilities (`--color-*` → `bg-*`, `text-*`, `border-*`; `--ra
   --color-text-muted: #8B98AE;
   --color-accent: #E9D8A6;
 
-  --font-sans: "Manrope", "Noto Sans", "Segoe UI", /* … */ sans-serif;
+  --font-sans: "Manrope Variable", "Manrope", "Noto Sans", /* … */ sans-serif;
 
   --text-body: 0.875rem;
   --text-body--line-height: 1.25rem;
@@ -90,6 +90,7 @@ namespace creates utilities (`--color-*` → `bg-*`, `text-*`, `border-*`; `--ra
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 14px;
+  /* … every rounded.* token … */
 
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
@@ -103,6 +104,7 @@ namespace creates utilities (`--color-*` → `bg-*`, `text-*`, `border-*`; `--ra
   --duration-fast: 120ms;
   --duration-base: 180ms;
   --duration-slow: 260ms;
+  /* … every motion.duration-* token … */
 }
 
 [data-theme="light"] {
@@ -179,14 +181,15 @@ change `DESIGN.md` first ("Changing the system" in the project skill), then the 
 
 ## Review gates
 
-| Phase ([16](16-roadmap.md)) | Gate |
+What has to hold before a stage of the [roadmap](16-roadmap.md) counts as done, beside
+its own "done when".
+
+| Stage | Gate |
 |---|---|
-| P1 | `DESIGN.md` lints (or the own exporter exists); theme generated; Button, IconButton, Input, Dialog, Menu, Toast, Skeleton, PosterCard and EpisodeRow exist in the gallery in both themes; contrast script passes |
-| P2 | Every screen built so far (the P1 and P2 screens in [16](16-roadmap.md)) shown in all the states [02](02-screens-and-flows.md) lists for it; one design critique per screen; light theme checked |
-| P3, P4 | Downloads, setup, engine and tools screens reviewed; all error texts from [10](10-errors-and-recovery.md) read aloud once for tone |
-| P6 | Player overlay reviewed on real video: legibility over bright and dark scenes, hide and show timing, no opaque layers |
-| P8 | Every component has its controller size; every screen walked with a controller at 1280×800 |
-| P9 | Full accessibility audit; pseudo-locale and 150 % text scale pass on every screen |
+| B. Foundations | `DESIGN.md` lints; the theme is generated and `design:check` passes; the contrast script passes; every primitive and composed component of the [component table](../DESIGN.md#components) is in the gallery in both themes and in controller size |
+| C. Cinema interface | Every screen shown in all the states [02](02-screens-and-flows.md) lists for it; one design critique per screen; light theme checked; all error texts from [10](10-errors-and-recovery.md) read aloud once for tone; the player's controls reviewed on real video: legibility over bright and dark scenes, hide and show timing, no opaque layers |
+| D. Accounts | The same for every screen an account adds, with and without an account |
+| E. Finish | Every screen walked with a controller at 1280×800; full accessibility audit; pseudo-locale and 150 % text scale pass on every screen |
 
 ## Assets still to be made
 
@@ -194,6 +197,6 @@ Not designed in these documents:
 
 | Asset | Notes |
 |---|---|
-| App icon | A cat sitting on a crescent moon, drawn larger at 32 px and below. Must not resemble any streaming service's mark. The drawings are in `src-tauri/icons/source/`, and `node scripts/icons.mjs` makes the icons from them (it needs `rsvg-convert`). The tray shows the app icon, which holds on a dark and on a light panel. |
+| App icon | A cat sitting on a crescent moon, drawn larger at 32 px and below. Must not resemble any streaming service's mark. The drawings are in `src-tauri/icons/source/`, and `node scripts/icons.mjs` makes the icons from them (it needs `rsvg-convert`). |
 | Controller button glyphs | Four sets (`ui.gamepad_glyphs`). Use an openly licensed set and record its licence in the third-party list ([13](13-legal-and-distribution.md#third-party-components)) |
 | README screenshots | Taken with placeholder posters ([13](13-legal-and-distribution.md#the-projects-public-face)) |
