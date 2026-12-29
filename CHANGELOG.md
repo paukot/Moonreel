@@ -12,18 +12,29 @@ metadata from AniList, and plays them in-window with libmpv or in external playe
 
 - Local library scanner (strictly read-only): point Moonreel at your anime folders to recognize
   TV seasons, multi-cour splits, movies, OVAs, specials and Extras without ever renaming or
-  modifying your files.
+  modifying your files. Includes startup auto-scan, real-time read-only folder watching, live
+  scan progress in the top bar, multi-sidecar subtitle discovery, library disk stats, missing
+  file cleanup, playable Extras, alternate episode cut/variant pickers, and direct playback of
+  unmatched files.
 - Built-in in-window libmpv player with a theater layout, mini-player mode, per-episode video
-  frame thumbnails, AniSkip intro/outro skipping, and automatic resume.
+  frame thumbnails, Kitsu episode titles and synopses, AniSkip intro/outro skipping, seekbar
+  chapter markers, direct audio/subtitle track pickers, external subtitle file picker, preferred
+  audio/subtitle language auto-selection, transient fullscreen OSD feedback, keyboard shortcuts
+  cheat-sheet, and automatic resume.
 - Right-click context menu on the built-in player with cascading submenus for playback,
   chapters, audio and subtitle tracks, sync delays, subtitle sizing, aspect ratio, zoom,
   rotation, deinterlacing, hardware decoding, screenshots and a Shift+I media info overlay.
 - AniList-style show overview page with a full-width banner, overlapping cover art, left
-  metadata sidebar, visual Relations cards, and local episode previews.
-- AniList Discover catalog with search, genre, format and sort filters plus highlighted
-  "On disk" badges for anime already in your local library.
-- Optional two-way progress and watchlist sync with AniList and MyAnimeList via OAuth, with
-  conflict review.
+  metadata sidebar (studios, producers, source, popularity, favorites, tags), visual Relations
+  cards, expandable Characters & Voice Actors, Staff, "More like this" recommendations, unwatched
+  episode filter, and local episode previews.
+- AniList Discover catalog and Home Popular / Upcoming rails with search, genre, format and sort
+  filters plus highlighted "On disk" badges for anime already in your local library, and an "On
+  disk only" Watchlist filter.
+- Optional two-way progress and watchlist sync with AniList and MyAnimeList via OAuth, stored
+  in the OS Secret Service keychain (with automatic private file fallback), deep-link callback
+  handling, automatic push-on-watch, periodic pull, and side-by-side conflict diffs.
+- Optional desktop notifications when Watching shows air or new episodes appear in your library.
 - Full gamepad and Steam Deck Gaming Mode support with spatial navigation, on-screen keyboard,
   and controller button hints.
 - Redesigned Settings screen with sidebar navigation and keyword filtering across Library,
