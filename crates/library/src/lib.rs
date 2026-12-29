@@ -7,6 +7,7 @@ pub mod error;
 pub mod matcher;
 pub mod parser;
 pub mod scanner;
+pub mod watcher;
 
 use std::path::Path;
 

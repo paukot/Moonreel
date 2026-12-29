@@ -66,6 +66,7 @@ export const settingsFixture: Settings = {
   'downloads.on_close': 'ask',
   'downloads.prevent_sleep': true,
   'library.auto_scan_on_startup': true,
+  'library.watch_folders': true,
   'library.auto_add': true,
   'library.auto_complete': true,
   'library.anicli_writeback': false,

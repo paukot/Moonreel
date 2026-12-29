@@ -215,6 +215,7 @@ settings! {
         }
         Library {
             "library.auto_scan_on_startup" library_auto_scan_on_startup: bool = true, Page;
+            "library.watch_folders" library_watch_folders: bool = true, Page;
             "library.auto_add" library_auto_add: bool = true, Page;
             "library.auto_complete" library_auto_complete: bool = true, Page;
             "library.anicli_writeback" library_anicli_writeback: bool = false, Page;

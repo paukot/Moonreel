@@ -28,6 +28,12 @@
     "on_disk_movie": "On disk · Movie"
   },
   "scan_done": "Scanned {{files}} files across {{groups}} folders ({{matched}} matched).",
+  "scan_progress": {
+    "walking": "Scanning folders for anime files…",
+    "walking_short": "Scanning {{label}}…",
+    "matching": "Found {{files}} files across {{total}} folders — matching with AniList…",
+    "matching_short": "Matching {{total}}…"
+  },
   "unmatched": {
     "empty": "Everything in your library is matched to AniList.",
     "needs_review": "Needs review",

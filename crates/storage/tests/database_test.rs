@@ -65,6 +65,7 @@ async fn a_new_database_has_every_table() {
             "library_roots",
             "local_files",
             "local_groups",
+            "notified_episodes",
             "recent_searches",
             "settings",
             "shows",

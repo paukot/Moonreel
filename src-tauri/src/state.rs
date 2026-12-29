@@ -67,6 +67,8 @@ pub struct AppState {
     end: End,
     video_surface: Arc<crate::video_surface::GtkVideoSurface>,
     thumb_limit: Arc<tokio::sync::Semaphore>,
+    scan_in_progress: AtomicBool,
+    roots_generation: watch::Sender<u64>,
 }
 
 /// What needs the database.
@@ -136,6 +138,8 @@ impl AppState {
             end: End::default(),
             video_surface: Arc::new(crate::video_surface::GtkVideoSurface::new()),
             thumb_limit: Arc::new(tokio::sync::Semaphore::new(3)),
+            scan_in_progress: AtomicBool::new(false),
+            roots_generation: watch::Sender::new(0),
         };
         state.apply_settings().await;
         state
@@ -144,6 +148,29 @@ impl AppState {
     /// Bounds concurrent local episode thumbnail extractions.
     pub fn thumb_limit(&self) -> Arc<tokio::sync::Semaphore> {
         self.thumb_limit.clone()
+    }
+
+    /// Attempts to claim the single active library scan slot.
+    pub fn try_begin_scan(&self) -> bool {
+        self.scan_in_progress
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok()
+    }
+
+    /// Releases the active library scan slot.
+    pub fn end_scan(&self) {
+        self.scan_in_progress.store(false, Ordering::SeqCst);
+    }
+
+    /// Signals the background folder watcher to reload enabled roots.
+    pub fn notify_roots_changed(&self) {
+        let next = self.roots_generation.borrow().wrapping_add(1);
+        let _ = self.roots_generation.send(next);
+    }
+
+    /// Subscribes to library root configuration changes.
+    pub fn roots_changes(&self) -> watch::Receiver<u64> {
+        self.roots_generation.subscribe()
     }
 
     /// The catalog needs the database and the settings.

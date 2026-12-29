@@ -567,4 +567,41 @@ impl Database {
         }
         Ok(map)
     }
+
+    /// Returns whether a desktop notification has already been sent for `(anilist_id, episode)`.
+    pub async fn was_episode_notified(
+        &self,
+        anilist_id: AnilistId,
+        episode: &str,
+    ) -> Result<bool, StorageError> {
+        let count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM notified_episodes WHERE anilist_id = ? AND episode = ?",
+        )
+        .bind(i64::from(anilist_id.0))
+        .bind(episode)
+        .fetch_one(self.reader())
+        .await?;
+        Ok(count > 0)
+    }
+
+    /// Records that a desktop notification was sent for `(anilist_id, episode)`.
+    pub async fn mark_episode_notified(
+        &self,
+        anilist_id: AnilistId,
+        episode: &str,
+        now: i64,
+    ) -> Result<(), StorageError> {
+        let writer = self.writer()?;
+        sqlx::query(
+            "INSERT INTO notified_episodes (anilist_id, episode, notified_at)
+             VALUES (?, ?, ?)
+             ON CONFLICT (anilist_id, episode) DO NOTHING",
+        )
+        .bind(i64::from(anilist_id.0))
+        .bind(episode)
+        .bind(now)
+        .execute(writer)
+        .await?;
+        Ok(())
+    }
 }

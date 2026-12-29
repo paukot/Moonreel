@@ -16,7 +16,7 @@ use moonreel_storage::{AnicliHistory, Database};
 use moonreel_tools::discovery::Discovery;
 use moonreel_tools::process::Processes;
 use moonreel_tools::users_env::users_env;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::mpsc;
 
 use crate::events::{
@@ -146,6 +146,15 @@ pub fn forward_events(app: &AppHandle, player: &Player, mut told: Events) {
                 PlayerEvent::NextOffer(offer) => second.emit(NEXT_OFFER_EVENT, offer),
                 PlayerEvent::SkipOffer(segment) => second.emit(SKIP_OFFER_EVENT, segment),
                 PlayerEvent::LibraryChanged(anilist_id) => {
+                    let push_app = second.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let state = push_app.state::<crate::state::AppState>();
+                        let folders = push_app.state::<crate::folders::Folders>();
+                        crate::commands::trackers::push_show_to_connected_trackers(
+                            &state, &folders, anilist_id,
+                        )
+                        .await;
+                    });
                     let changed = LibraryChanged {
                         anilist_id: Some(anilist_id),
                     };

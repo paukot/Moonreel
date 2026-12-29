@@ -12,6 +12,7 @@ workspace = true
 async-trait.workspace = true
 moonreel-common = { path = "../common" }
 moonreel-storage = { path = "../storage" }
+notify.workspace = true
 serde.workspace = true
 strsim.workspace = true
 thiserror.workspace = true

@@ -247,6 +247,10 @@
       "label": "Scan folders on startup",
       "help": "Automatically checks configured library folders for new or moved files when Moonreel opens."
     },
+    "watch_folders": {
+      "label": "Watch library folders automatically",
+      "help": "Detects newly added or removed anime files in the background without touching your files."
+    },
     "auto_add": {
       "label": "Add shows to Watching",
       "help": "When you first finish an episode."

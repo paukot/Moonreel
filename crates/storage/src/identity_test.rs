@@ -138,7 +138,7 @@ async fn no_table_keeps_a_row_of_the_old_id() {
         &mut plain,
         "SELECT m.name FROM sqlite_schema AS m, pragma_table_info(m.name) AS c
          WHERE m.type = 'table' AND c.name = 'anilist_id'
-           AND m.name NOT IN ('shows', 'episode_metadata') ORDER BY m.name",
+           AND m.name NOT IN ('shows', 'episode_metadata', 'notified_episodes') ORDER BY m.name",
     )
     .await;
     // `local_files` references `local_groups`, so insert `local_groups` first.

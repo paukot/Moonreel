@@ -30,6 +30,7 @@ import {
   useRemoveLibraryRoot,
   useScanLocalLibrary,
 } from '../../features/local/queries';
+import { useScanStore } from '../../features/local/scanStore';
 
 type LibraryTab = 'all' | 'tv' | 'movies' | 'ova' | 'unmatched';
 type SortBy = 'title' | 'score' | 'year' | 'episodes';
@@ -45,6 +46,7 @@ export function LocalLibraryScreen() {
   const unmatched = useQuery(localUnmatchedQuery);
 
   const scan = useScanLocalLibrary();
+  const scanProgress = useScanStore((state) => state.progress);
   const addRoot = useAddLibraryRoot();
   const removeRoot = useRemoveLibraryRoot();
 
@@ -115,6 +117,25 @@ export function LocalLibraryScreen() {
           )}
         </div>
       </div>
+
+      {scanProgress && scanProgress.phase !== 'done' && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-wrap items-center gap-3 rounded-lg border border-accent/30 bg-accent-subtle px-4 py-2.5 text-caption text-text"
+        >
+          <RefreshCw className="size-4 shrink-0 animate-spin text-accent" aria-hidden="true" />
+          <span className="font-medium">{scanProgress.root_label}</span>
+          <span className="text-text-secondary">
+            {scanProgress.phase === 'matching'
+              ? t('scan_progress.matching', {
+                  files: scanProgress.files_seen,
+                  total: scanProgress.groups_total,
+                })
+              : t('scan_progress.walking')}
+          </span>
+        </div>
+      )}
 
       {hasRoots && (
         <div className="flex flex-wrap items-center gap-2">

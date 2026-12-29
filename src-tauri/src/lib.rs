@@ -309,6 +309,7 @@ fn start(app: &mut App) -> tauri::Result<()> {
     gamepad::start(app.handle().clone());
     let handle = app.handle().clone();
     start::go_on(&state, move || events::library_changed(&handle, None));
+    start::start_automation(app.handle().clone());
     Ok(())
 }
 

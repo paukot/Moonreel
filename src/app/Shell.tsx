@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Suspense, useLayoutEffect, useRef } from 'react';
 import { Outlet } from 'react-router';
+import { useScanProgressListener } from '../features/local/scanStore';
 import { MiniPlayer } from '../features/player/MiniPlayer';
 import { PlayerBar, ResumeQuestion } from '../features/player/PlayerBar';
 import { BannerSlot } from './BannerSlot';
@@ -12,6 +13,7 @@ export function Shell() {
   const screen = useRef<HTMLElement>(null);
   const top = useRef<HTMLDivElement>(null);
   useScrollRestoration(screen);
+  useScanProgressListener();
   // The screen begins below what floats over it, which is as tall as its banner and the text
   // size make it.
   useLayoutEffect(() => {

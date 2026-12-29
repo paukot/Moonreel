@@ -23,6 +23,7 @@ Rules for all settings:
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `library.auto_scan_on_startup` | bool | true | Scan configured local folders automatically when Moonreel opens. |
+| `library.watch_folders` | bool | true | Watch configured local folders strictly read-only for new or removed media files. |
 | `library.auto_add` | bool | true | Add a show to Watching when its first episode is marked watched. |
 | `library.auto_complete` | bool | true | Move to Completed when the last episode of a finished show is watched. |
 | `library.continue_days` | 30–365 | 180 | How far back Continue watching looks. |
