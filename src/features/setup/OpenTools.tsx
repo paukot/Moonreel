@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
 import type { CommandError } from '../../api/bindings/CommandError';
-import { SETUP_PAGE } from '../../app/SetupGate';
+import { SETUP_PAGE } from '../../app/setupState';
 import { Button } from '../../components/ui/Button';
 import { rowOfError, TOOLS_PAGE } from './errorTool';
 import { setupStatusQuery } from './queries';

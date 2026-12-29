@@ -14,15 +14,7 @@ import { Dialog, DialogClose } from '../../components/ui/Dialog';
 import { Select } from '../../components/ui/Select';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { showToast } from '../../components/ui/toasts';
-
-/** The words of the levels, the gravest first. */
-export const LEVEL_NAMES = {
-  error: 'advanced.level.error',
-  warn: 'advanced.level.warn',
-  info: 'advanced.level.info',
-  debug: 'advanced.level.debug',
-} as const satisfies Record<LogLevel, string>;
-export const LEVELS = Object.keys(LEVEL_NAMES) as LogLevel[];
+import { LEVEL_NAMES, LEVELS } from './logLevels';
 
 /** As the file has it, the oldest first. */
 const asText = (entries: readonly LogEntry[]) =>

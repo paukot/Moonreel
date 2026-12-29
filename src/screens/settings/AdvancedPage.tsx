@@ -13,7 +13,8 @@ import { showToast } from '../../components/ui/toasts';
 import { ExportDiagnosticsDialog } from '../../features/diagnostics/ExportDiagnosticsDialog';
 import { LOOK_AGAIN_MS } from '../../features/time';
 import { ClearImages, ClearMetadata, DeleteAllData, ResetSettings } from './AdvancedActions';
-import { LEVEL_NAMES, LEVELS, LogDialog } from './LogDialog';
+import { LogDialog } from './LogDialog';
+import { LEVEL_NAMES, LEVELS } from './logLevels';
 import { NumberRow, SelectRow, TextRow } from './rows';
 
 export function AdvancedPage() {

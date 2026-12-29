@@ -11,7 +11,7 @@ import { toggleFullscreen } from '../api/window';
 import { settingsWritten } from './queries';
 import { onPage } from './pages';
 import { focusSearch } from './search';
-import { SETUP_PAGE } from './SetupGate';
+import { SETUP_PAGE } from './setupState';
 
 const NOT_TEXT = new Set(['button', 'checkbox', 'radio', 'range', 'reset', 'submit']);
 

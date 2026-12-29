@@ -213,7 +213,7 @@ export function collect(components, { standard, given = [] }) {
   const packages = [...read.filter(Boolean), ...given]
     .sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version))
     .map((one) => ({ ...one, texts: [...new Set(one.texts.map(number))] }));
-  return { packages, texts, problems: problems.sort() };
+  return { packages, texts, problems: problems.sort((a, b) => a.localeCompare(b)) };
 }
 
 /** The same list as one file for the packages of the app. */

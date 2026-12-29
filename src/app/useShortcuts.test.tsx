@@ -38,7 +38,9 @@ const back = () => {
 it('closes a focused toast with Escape and stays on the screen', async () => {
   const user = userEvent.setup();
   const router = await openOver('/history', 'History');
-  act(() => showToast({ level: 'info', message: 'Saved' }));
+  act(() => {
+    showToast({ level: 'info', message: 'Saved' });
+  });
   const toast = await screen.findByRole('dialog', { name: 'Saved' });
   act(() => toast.focus());
 

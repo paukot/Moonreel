@@ -3,21 +3,12 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { commands } from '../api/commands';
-import type { Bootstrap } from '../api/bindings/Bootstrap';
 import type { CommandError } from '../api/bindings/CommandError';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ScreenHeading } from '../components/ScreenHeading';
 import { Button } from '../components/ui/Button';
 import { ExportDiagnosticsDialog } from '../features/diagnostics/ExportDiagnosticsDialog';
 import { errorText } from './errorText';
-
-const WHOLE_SCREEN = ['storage.corrupt', 'storage.migration_failed'];
-
-/** The failure that leaves nothing of the app to show. Any other is told in a banner. */
-export function storageFailure(data: Bootstrap | undefined): CommandError | undefined {
-  const error = data?.storage_error;
-  return error && WHOLE_SCREEN.includes(error.code) ? error : undefined;
-}
 
 export function StorageScreen({ error, backupDate }: { error: CommandError; backupDate: number | undefined }) {
   const { t, i18n } = useTranslation(['common', 'errors']);
