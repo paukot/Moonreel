@@ -92,8 +92,7 @@ pub async fn bundle(
                 settings.for_diagnostics(&defaults, folders.home.as_deref())
             ))?,
         ),
-        // No tracker can be connected yet.
-        ("trackers.json".into(), json_file(Ok(json!([])))?),
+        ("trackers.json".into(), json_file(trackers(state).await)?),
     ];
     let logs = folders.paths.logs().to_owned();
     let logs = tauri::async_runtime::spawn_blocking(move || {
@@ -257,6 +256,21 @@ async fn players(state: &AppState, scrub: &Scrub) -> Result<Vec<Player>, Command
     };
     let backends = state.player()?.backends().await;
     Ok(backends.into_iter().map(player).collect())
+}
+
+/// Redacted summary of connected tracker accounts (never includes tokens, usernames, or client IDs).
+async fn trackers(state: &AppState) -> Result<Vec<serde_json::Value>, CommandError> {
+    let accounts = state.database()?.tracker_accounts_list().await?;
+    Ok(accounts
+        .into_iter()
+        .map(|a| {
+            json!({
+                "tracker": a.tracker,
+                "status": a.status,
+                "has_synced": a.last_synced_at.is_some(),
+            })
+        })
+        .collect())
 }
 
 /// What could not be read is named by its code, so that a damaged installation still gives a

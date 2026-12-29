@@ -7,12 +7,14 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use moonreel_common::http::{HttpClient, StatusCode, header};
 use moonreel_common::ids::{AnilistId, MalId};
+use moonreel_common::random::random_hex;
 use moonreel_common::time::unix_now;
 use moonreel_storage::{TrackerAccount, TrackerAccountStatus, TrackerKind};
 use serde::Deserialize;
 use serde_json::json;
+use url::Url;
 
-use crate::secrets::{StoredTokens, TokenStore};
+use crate::secrets::{StoredTokens, TokenStore, get_tokens_async, set_tokens_async};
 use crate::sync::{from_anilist_status, to_anilist_status};
 use crate::{EntryPatch, LoginPayload, LoginStart, RemoteEntry, Tracker, TrackerError};
 
@@ -161,9 +163,9 @@ impl AnilistTracker {
             .ok_or_else(|| TrackerError::Rejected("AniList returned empty data".into()))
     }
 
-    fn bearer(&self) -> Result<String, TrackerError> {
-        self.tokens
-            .get(TrackerKind::Anilist)?
+    async fn bearer(&self) -> Result<String, TrackerError> {
+        get_tokens_async(&self.tokens, TrackerKind::Anilist)
+            .await?
             .map(|t| t.access_token)
             .ok_or_else(|| TrackerError::AuthExpired("not signed in to AniList".into()))
     }
@@ -186,11 +188,16 @@ impl Tracker for AnilistTracker {
                     "Set an AniList Client ID before signing in.".to_string(),
                 )
             })?;
-        let state = format!("al-{}", unix_now());
-        let authorize_url = format!("{AUTHORIZE_BASE}?client_id={client_id}&response_type=token");
+        let state = format!("al-{}", random_hex(16));
+        let mut url =
+            Url::parse(AUTHORIZE_BASE).map_err(|err| TrackerError::Network(err.to_string()))?;
+        url.query_pairs_mut()
+            .append_pair("client_id", &client_id)
+            .append_pair("response_type", "token")
+            .append_pair("state", &state);
         Ok(LoginStart {
             tracker: TrackerKind::Anilist,
-            authorize_url,
+            authorize_url: url.into(),
             redirect_uri: REDIRECT_URI.to_string(),
             state,
             code_verifier: None,
@@ -226,14 +233,16 @@ impl Tracker for AnilistTracker {
         }
 
         let data: ViewerData = self.graphql(&access_token, VIEWER_QUERY, json!({})).await?;
-        self.tokens.set(
+        set_tokens_async(
+            &self.tokens,
             TrackerKind::Anilist,
-            &StoredTokens {
+            StoredTokens {
                 access_token,
                 refresh_token: None,
                 expires_at: None,
             },
-        )?;
+        )
+        .await?;
 
         Ok(TrackerAccount {
             tracker: TrackerKind::Anilist,
@@ -250,7 +259,7 @@ impl Tracker for AnilistTracker {
     }
 
     async fn fetch_list(&self, account: &TrackerAccount) -> Result<Vec<RemoteEntry>, TrackerError> {
-        let token = self.bearer()?;
+        let token = self.bearer().await?;
         let user_id: i64 = account
             .user_id
             .parse()
@@ -331,7 +340,7 @@ impl Tracker for AnilistTracker {
         media_id: &str,
         patch: &EntryPatch,
     ) -> Result<RemoteEntry, TrackerError> {
-        let token = self.bearer()?;
+        let token = self.bearer().await?;
         let media_id_num: u32 = media_id.parse().map_err(|_| TrackerError::NotOnService)?;
 
         #[derive(Deserialize)]
@@ -392,7 +401,7 @@ impl Tracker for AnilistTracker {
         _media_id: &str,
         entry_id: Option<&str>,
     ) -> Result<(), TrackerError> {
-        let token = self.bearer()?;
+        let token = self.bearer().await?;
         let id: i64 = entry_id
             .and_then(|s| s.parse().ok())
             .ok_or_else(|| TrackerError::Rejected("missing AniList entry ID for delete".into()))?;

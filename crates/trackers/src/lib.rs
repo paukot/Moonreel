@@ -5,6 +5,7 @@
 
 pub mod anilist;
 pub mod mal;
+pub mod orchestrator;
 pub mod secrets;
 pub mod sync;
 

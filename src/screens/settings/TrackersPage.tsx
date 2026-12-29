@@ -204,8 +204,10 @@ function TrackerCard({
   const { t } = useTranslation('settings');
   const client = useQueryClient();
   const [clientId, setClientId] = useState(account?.client_id ?? '');
+  const [clientIdDirty, setClientIdDirty] = useState(false);
   const [pendingLogin, setPendingLogin] = useState<LoginStart | null>(null);
   const [credential, setCredential] = useState('');
+  const effectiveClientId = clientIdDirty ? clientId : (account?.client_id ?? clientId);
 
   const onError = (err: unknown) => {
     const { title, body } = errorText(toIpcError(err));
@@ -213,7 +215,7 @@ function TrackerCard({
   };
 
   const begin = useMutation({
-    mutationFn: () => commands.trackers_begin_login(kind, clientId || null),
+    mutationFn: () => commands.trackers_begin_login(kind, effectiveClientId || null),
     onSuccess: (started) => {
       setPendingLogin(started);
       void commands.app_open_external(started.authorize_url).catch(() => undefined);
@@ -235,7 +237,7 @@ function TrackerCard({
           if (token) {
             setCredential(token);
             void commands
-              .trackers_finish_login(kind, { kind: 'token', access_token: token }, clientId || null)
+              .trackers_finish_login(kind, { kind: 'token', access_token: token }, effectiveClientId || null)
               .then((saved) => {
                 if (!active) return;
                 setPendingLogin(null);
@@ -243,7 +245,7 @@ function TrackerCard({
                 void client.invalidateQueries({ queryKey: ['trackers'] });
                 showToast({
                   level: 'success',
-                  message: t('trackers.connected_as', { user: saved.username ?? serviceName }),
+                  message: t('trackers.connected_as', { username: saved.username || serviceName }),
                 });
               })
               .catch(onError);
@@ -255,8 +257,8 @@ function TrackerCard({
             void commands
               .trackers_finish_login(
                 kind,
-                { kind: 'code', code, code_verifier: pendingLogin.code_verifier, client_id: clientId || null },
-                clientId || null,
+                { kind: 'code', code, code_verifier: pendingLogin.code_verifier, client_id: effectiveClientId || null },
+                effectiveClientId || null,
               )
               .then((saved) => {
                 if (!active) return;
@@ -265,7 +267,7 @@ function TrackerCard({
                 void client.invalidateQueries({ queryKey: ['trackers'] });
                 showToast({
                   level: 'success',
-                  message: t('trackers.connected_as', { user: saved.username ?? serviceName }),
+                  message: t('trackers.connected_as', { username: saved.username || serviceName }),
                 });
               })
               .catch(onError);
@@ -279,7 +281,7 @@ function TrackerCard({
       active = false;
       listening.then((stop) => stop()).catch(() => undefined);
     };
-  }, [client, clientId, kind, pendingLogin, serviceName, t]);
+  }, [client, effectiveClientId, kind, pendingLogin, serviceName, t]);
 
   const finish = useMutation({
     mutationFn: () => {
@@ -290,9 +292,9 @@ function TrackerCard({
               kind: 'code',
               code: credential.trim(),
               code_verifier: pendingLogin?.code_verifier ?? '',
-              client_id: clientId.trim() || null,
+              client_id: effectiveClientId.trim() || null,
             } as const);
-      return commands.trackers_finish_login(kind, payload, clientId.trim() || null);
+      return commands.trackers_finish_login(kind, payload, effectiveClientId.trim() || null);
     },
     onSuccess: () => {
       setPendingLogin(null);
@@ -379,8 +381,11 @@ function TrackerCard({
                 <Input
                   label={t('trackers.client_id')}
                   placeholder={t('trackers.client_id_placeholder')}
-                  value={clientId}
-                  onValueChange={setClientId}
+                  value={effectiveClientId}
+                  onValueChange={(next) => {
+                    setClientId(next);
+                    setClientIdDirty(true);
+                  }}
                 />
               </div>
               <Button

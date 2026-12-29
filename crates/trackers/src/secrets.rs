@@ -111,15 +111,18 @@ impl FileTokenStore {
 #[cfg(unix)]
 fn write_private_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    use std::sync::atomic::{AtomicU64, Ordering};
 
-    let tmp = path.with_extension("tmp");
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_extension(format!("tmp.{}.{seq}", std::process::id()));
     let mut file = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .write(true)
         .mode(0o600)
         .open(&tmp)?;
+    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
     file.write_all(bytes)?;
     file.sync_all()?;
     std::fs::rename(&tmp, path)?;
@@ -235,4 +238,27 @@ impl TokenStore for KeychainTokenStore {
         }
         self.fallback.delete(tracker)
     }
+}
+
+/// Runs `TokenStore::get` on a blocking thread so keychain D-Bus / file I/O never stalls Tokio.
+pub async fn get_tokens_async(
+    store: &std::sync::Arc<dyn TokenStore>,
+    tracker: TrackerKind,
+) -> Result<Option<StoredTokens>, TrackerError> {
+    let store = std::sync::Arc::clone(store);
+    tokio::task::spawn_blocking(move || store.get(tracker))
+        .await
+        .map_err(|err| TrackerError::SecretStore(format!("token store task: {err}")))?
+}
+
+/// Runs `TokenStore::set` on a blocking thread so keychain D-Bus / file I/O never stalls Tokio.
+pub async fn set_tokens_async(
+    store: &std::sync::Arc<dyn TokenStore>,
+    tracker: TrackerKind,
+    tokens: StoredTokens,
+) -> Result<(), TrackerError> {
+    let store = std::sync::Arc::clone(store);
+    tokio::task::spawn_blocking(move || store.set(tracker, &tokens))
+        .await
+        .map_err(|err| TrackerError::SecretStore(format!("token store task: {err}")))?
 }

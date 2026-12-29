@@ -11,6 +11,7 @@ pub mod names;
 pub mod pack;
 pub mod paths;
 pub mod picture;
+pub mod random;
 pub mod redact;
 pub mod scrub;
 pub mod time;

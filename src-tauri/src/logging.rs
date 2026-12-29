@@ -68,7 +68,7 @@ impl Logging {
         logging
     }
 
-    fn build(folder: &Path, home: Option<&Path>) -> (impl Subscriber + use<>, Self) {
+    pub(crate) fn build(folder: &Path, home: Option<&Path>) -> (impl Subscriber + use<>, Self) {
         let appender = RollingFileAppender::builder()
             .rotation(Rotation::DAILY)
             .filename_prefix(LOG_FILE_PREFIX)

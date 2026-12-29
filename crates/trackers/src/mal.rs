@@ -5,17 +5,19 @@
 //! No MAL client ID is ever committed to the repository; it comes from build-time
 //! `MOONREEL_MAL_CLIENT_ID` or the user's own client ID in Settings → Trackers.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use moonreel_common::http::{HttpClient, StatusCode, header};
 use moonreel_common::ids::MalId;
+use moonreel_common::random::random_hex;
 use moonreel_common::time::unix_now;
 use moonreel_storage::{TrackerAccount, TrackerAccountStatus, TrackerKind};
 use serde::Deserialize;
 use url::Url;
 
-use crate::secrets::{StoredTokens, TokenStore};
+use crate::secrets::{StoredTokens, TokenStore, get_tokens_async, set_tokens_async};
 use crate::sync::{from_mal_status, score_from_mal, score_to_mal, to_mal_status};
 use crate::{EntryPatch, LoginPayload, LoginStart, RemoteEntry, Tracker, TrackerError};
 
@@ -70,11 +72,72 @@ impl MalTracker {
             })
     }
 
-    fn bearer(&self) -> Result<String, TrackerError> {
-        self.tokens
-            .get(TrackerKind::Mal)?
-            .map(|t| t.access_token)
-            .ok_or_else(|| TrackerError::AuthExpired("not signed in to MyAnimeList".into()))
+    async fn bearer(&self, account: &TrackerAccount) -> Result<String, TrackerError> {
+        let stored = get_tokens_async(&self.tokens, TrackerKind::Mal)
+            .await?
+            .ok_or_else(|| TrackerError::AuthExpired("not signed in to MyAnimeList".into()))?;
+
+        // Refresh proactively if within 60 seconds of expiry and a refresh token is stored.
+        let expiring = stored
+            .expires_at
+            .is_some_and(|exp| exp <= unix_now().saturating_add(60));
+        if expiring && let Some(refresh_token) = stored.refresh_token.as_deref() {
+            return self
+                .refresh_access_token(refresh_token, account.client_id.as_deref())
+                .await;
+        }
+        Ok(stored.access_token)
+    }
+
+    async fn refresh_access_token(
+        &self,
+        refresh_token: &str,
+        client_id_override: Option<&str>,
+    ) -> Result<String, TrackerError> {
+        let client_id = self.effective_client_id(client_id_override)?;
+        let resp = self
+            .http
+            .post(&self.token_url)
+            .map_err(|err| TrackerError::Network(err.to_string()))?
+            .form(&[
+                ("grant_type", "refresh_token"),
+                ("client_id", client_id.as_str()),
+                ("refresh_token", refresh_token),
+            ])
+            .send()
+            .await
+            .map_err(|err| TrackerError::Network(err.to_string()))?;
+        let status = resp.status();
+        if !status.is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            return Err(Self::map_error_status(status, &body));
+        }
+
+        #[derive(Deserialize)]
+        struct RefreshResponse {
+            access_token: String,
+            refresh_token: Option<String>,
+            expires_in: Option<i64>,
+        }
+        let refreshed: RefreshResponse = resp
+            .json()
+            .await
+            .map_err(|err| TrackerError::Network(format!("MAL refresh decode: {err}")))?;
+        let expires_at = refreshed.expires_in.map(|secs| unix_now() + secs);
+        let access_token = refreshed.access_token.clone();
+        set_tokens_async(
+            &self.tokens,
+            TrackerKind::Mal,
+            StoredTokens {
+                access_token: refreshed.access_token,
+                refresh_token: refreshed
+                    .refresh_token
+                    .or_else(|| Some(refresh_token.to_string())),
+                expires_at,
+            },
+        )
+        .await?;
+        Ok(access_token)
     }
 
     fn map_error_status(status: StatusCode, body: &str) -> TrackerError {
@@ -99,12 +162,10 @@ impl MalTracker {
     }
 }
 
-/// Generates a 64-character URL-safe PKCE `plain` verifier (43–128 chars required by MAL).
+/// Generates a 64-character cryptographically random URL-safe PKCE `plain` verifier
+/// (43–128 chars required by MAL).
 fn make_pkce_verifier() -> String {
-    let now = unix_now();
-    let pid = std::process::id();
-    let seed = format!("moonreel-pkce-{now:016x}-{pid:08x}-a1b2c3d4e5f6g7h8i9j0k1l2m3n4");
-    seed.chars().take(64).collect()
+    random_hex(32)
 }
 
 #[async_trait]
@@ -116,7 +177,7 @@ impl Tracker for MalTracker {
     fn begin_login(&self, client_id_override: Option<&str>) -> Result<LoginStart, TrackerError> {
         let client_id = self.effective_client_id(client_id_override)?;
         let verifier = make_pkce_verifier();
-        let state = format!("mal-{}", unix_now());
+        let state = format!("mal-{}", random_hex(16));
         let mut url =
             Url::parse(AUTHORIZE_BASE).map_err(|err| TrackerError::Network(err.to_string()))?;
         url.query_pairs_mut()
@@ -216,14 +277,16 @@ impl Tracker for MalTracker {
             .await
             .map_err(|err| TrackerError::Network(format!("MAL @me decode: {err}")))?;
 
-        self.tokens.set(
+        set_tokens_async(
+            &self.tokens,
             TrackerKind::Mal,
-            &StoredTokens {
+            StoredTokens {
                 access_token: tokens.access_token,
                 refresh_token: tokens.refresh_token,
                 expires_at,
             },
-        )?;
+        )
+        .await?;
 
         Ok(TrackerAccount {
             tracker: TrackerKind::Mal,
@@ -236,15 +299,15 @@ impl Tracker for MalTracker {
         })
     }
 
-    async fn fetch_list(
-        &self,
-        _account: &TrackerAccount,
-    ) -> Result<Vec<RemoteEntry>, TrackerError> {
-        let token = self.bearer()?;
+    async fn fetch_list(&self, account: &TrackerAccount) -> Result<Vec<RemoteEntry>, TrackerError> {
+        const MAX_PAGES: usize = 50;
+        let token = self.bearer(account).await?;
         let mut next_url = Some(format!(
             "{}/users/@me/animelist?fields=list_status&limit=1000&nsfw=true",
             self.api_base
         ));
+        let mut seen_urls = HashSet::new();
+        let mut pages = 0usize;
         let mut out = Vec::new();
 
         #[derive(Deserialize)]
@@ -274,6 +337,11 @@ impl Tracker for MalTracker {
         }
 
         while let Some(url) = next_url.take() {
+            if pages >= MAX_PAGES || !seen_urls.insert(url.clone()) {
+                tracing::warn!(pages, "stopping MAL list pagination after limit or cycle");
+                break;
+            }
+            pages += 1;
             let resp = self
                 .http
                 .get(&url)
@@ -316,11 +384,11 @@ impl Tracker for MalTracker {
 
     async fn upsert(
         &self,
-        _account: &TrackerAccount,
+        account: &TrackerAccount,
         media_id: &str,
         patch: &EntryPatch,
     ) -> Result<RemoteEntry, TrackerError> {
-        let token = self.bearer()?;
+        let token = self.bearer(account).await?;
         let mal_id: u32 = media_id.parse().map_err(|_| TrackerError::NotOnService)?;
         let url = format!("{}/anime/{mal_id}/my_list_status", self.api_base);
         let score_str = score_to_mal(patch.score).to_string();
@@ -367,11 +435,11 @@ impl Tracker for MalTracker {
 
     async fn delete(
         &self,
-        _account: &TrackerAccount,
+        account: &TrackerAccount,
         media_id: &str,
         _entry_id: Option<&str>,
     ) -> Result<(), TrackerError> {
-        let token = self.bearer()?;
+        let token = self.bearer(account).await?;
         let url = format!("{}/anime/{media_id}/my_list_status", self.api_base);
         let resp = self
             .http
