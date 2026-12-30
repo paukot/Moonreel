@@ -17,7 +17,7 @@ use moonreel_storage::{
 use moonreel_trackers::orchestrator::{Pull, Settled, Step, Syncing, mark_removed_here};
 use moonreel_trackers::sync::status_key;
 use moonreel_trackers::{
-    Change, ConflictChoice, EntryPatch, LoginPayload, LoginStart, MalIdLookup, RemoteEntry,
+    Change, Client, ConflictChoice, EntryPatch, LoginDetails, LoginStart, MalIdLookup, RemoteEntry,
     SyncReport, Tracker, TrackerError,
 };
 use tempfile::TempDir;
@@ -99,21 +99,25 @@ impl Tracker for FakeTracker {
         self.kind
     }
 
-    fn begin_login(&self, _: Option<&str>) -> Result<LoginStart, TrackerError> {
-        unreachable!()
+    /// The address names the client.
+    fn begin_login(&self, client: Client<'_>, _: Option<&str>) -> Result<LoginStart, TrackerError> {
+        Ok(LoginStart {
+            tracker: self.kind,
+            authorize_url: client.id.to_owned(),
+            paste_url: client.paste_id.map(str::to_owned),
+            details: LoginDetails::default(),
+        })
     }
 
     async fn finish_login(
         &self,
-        payload: LoginPayload,
-        _: Option<&str>,
+        credential: String,
+        _: &LoginDetails,
     ) -> Result<TrackerAccount, TrackerError> {
         // The token says who it is.
-        let LoginPayload::Token { access_token, .. } = payload else {
-            unreachable!()
-        };
         Ok(TrackerAccount {
-            user_id: access_token,
+            user_id: credential,
+            last_synced_at: None,
             ..account(self.kind)
         })
     }
@@ -371,6 +375,7 @@ pub fn rules() -> LibraryRules {
     }
 }
 
+/// One whose first sync the user has let run.
 pub fn account(tracker: TrackerKind) -> TrackerAccount {
     TrackerAccount {
         tracker,
@@ -378,8 +383,9 @@ pub fn account(tracker: TrackerKind) -> TrackerAccount {
         user_id: "42".into(),
         client_id: None,
         status: TrackerAccountStatus::Connected,
-        last_synced_at: None,
+        last_synced_at: Some(100),
         created_at: 100,
+        signed_in_until: None,
     }
 }
 

@@ -74,9 +74,9 @@ Uninstalling never deletes your anime folders or your local library database in
   cards, and local episode previews.
 - **Optional tracker sync.** Keep watch progress and watchlists in sync with AniList or
   MyAnimeList via OAuth, or stay 100% offline with local SQLite storage—no account required,
-  no analytics, no crash reports. Signing in needs a client ID that you register with the
-  service yourself, and ends by pasting the answer into Moonreel: no client ID is built in
-  yet.
+  no analytics, no crash reports. Signing in happens in your browser, and nothing is synced before
+  you have seen what would change. It needs a client ID that you register with the service
+  yourself: none is built in yet.
 - **Controller & Steam Deck ready.** Built-in gamepad support (`gilrs`), spatial navigation,
   on-screen keyboard, button hint bar, and Steam Deck Gaming Mode detection, plus responsive
   scaling for 2K and larger displays. Not yet tried on a Steam Deck itself.

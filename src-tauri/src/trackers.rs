@@ -10,34 +10,43 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use moonreel_catalog::Catalog;
+use moonreel_common::error::CommandError;
 use moonreel_common::http::Connection;
 use moonreel_common::ids::{AnilistId, MalId};
+use moonreel_common::install_kind::own_image;
 use moonreel_common::limiter::Limiter;
 use moonreel_common::time::unix_now;
 use moonreel_storage::Database;
+use moonreel_storage::TrackerKind;
 use moonreel_storage::settings::SettingsStore;
 use moonreel_trackers::anilist::AnilistTracker;
+use moonreel_trackers::identifiers::Identifiers;
+use moonreel_trackers::loopback::{self, Loopback, Words};
 use moonreel_trackers::mal::MalTracker;
-use moonreel_trackers::pending::PendingLogins;
 use moonreel_trackers::secrets::{KeychainTokenStore, TokenStore};
 use moonreel_trackers::service::{ServiceEvent, ServiceParts, TrackerService};
-use moonreel_trackers::{Line, MalIdLookup, TrackerError};
+use moonreel_trackers::sign_in::{LIFETIME_S, tracker_of_link};
+use moonreel_trackers::{Line, LoginStart, MalIdLookup, TrackerError};
+use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::catalog::Listings;
-use crate::events::{TRACKER_CONFLICT_EVENT, TRACKER_SYNC_EVENT, library_changed};
-use crate::notifications;
+use crate::desktop::scheme;
+use crate::events::{
+    AUTH_CALLBACK_EVENT, AuthCallback, TRACKER_CONFLICT_EVENT, TRACKER_SYNC_EVENT, library_changed,
+};
 use crate::start::StartClock;
 use crate::state::AppState;
+use crate::{lifecycle, notifications};
 
 /// MyAnimeList names no limit. This is slow enough for any that it may have.
 const MAL_REQUEST_EVERY: Duration = Duration::from_secs(1);
 
 pub struct Trackers {
     pub service: TrackerService,
-    /// The sign-ins that wait for their answer.
-    pub pending_logins: PendingLogins,
+    /// Waits for the browser at an address of this computer.
+    listening: tokio::sync::Mutex<Option<JoinHandle<()>>>,
     connection: Connection,
 }
 
@@ -66,11 +75,12 @@ impl Trackers {
             mal: Arc::new(MalTracker::new(mal, tokens.clone())),
             tokens,
             lookup: Arc::new(CatalogLookup(listings.catalog.clone())),
+            identifiers: Identifiers::built_in(),
             now: Box::new(unix_now),
         });
         let trackers = Self {
             service,
-            pending_logins: PendingLogins::default(),
+            listening: tokio::sync::Mutex::default(),
             connection,
         };
         (trackers, events)
@@ -109,6 +119,110 @@ pub fn begin(app: &AppHandle) {
             trackers.service.run().await;
         }
     });
+}
+
+/// Starts a sign-in, and gets ready for the browser that comes back from it.
+pub async fn begin_login(
+    app: &AppHandle,
+    tracker: TrackerKind,
+) -> Result<LoginStart, CommandError> {
+    let state = app.state::<AppState>();
+    let trackers = state.trackers()?;
+    match tracker {
+        TrackerKind::Anilist => {
+            take_links(app).await;
+            Ok(trackers.service.begin_login(tracker, None)?)
+        }
+        TrackerKind::Mal => {
+            let mut listening = trackers.listening.lock().await;
+            if let Some(before) = listening.take() {
+                before.abort();
+                // The port is free only once it is gone.
+                let _ = before.await;
+            }
+            let loopback = Loopback::open(loopback::PORT).await;
+            let loopback = loopback
+                .inspect_err(|error| tracing::warn!(%error, "the browser cannot answer here"))
+                .ok();
+            let address = loopback.as_ref().map(Loopback::address);
+            let login = trackers.service.begin_login(tracker, address)?;
+            if let Some(loopback) = loopback {
+                *listening = Some(listen(app, tracker, loopback, login.details.state.clone()));
+            }
+            Ok(login)
+        }
+    }
+}
+
+fn listen(
+    app: &AppHandle,
+    tracker: TrackerKind,
+    loopback: Loopback,
+    state: String,
+) -> JoinHandle<()> {
+    let words = {
+        let words = |key: &str| {
+            let state = app.state::<AppState>();
+            let store = state.settings_store().ok();
+            let word = store.and_then(|store| store.internal().host_strings.get(key).cloned());
+            word.unwrap_or_default()
+        };
+        Words {
+            title: words("host.sign_in.title"),
+            body: words("host.sign_in.body"),
+        }
+    };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let longest = Duration::from_secs(LIFETIME_S.unsigned_abs());
+        match tokio::time::timeout(longest, loopback.answer(&state, &words)).await {
+            Ok(Ok(address)) => {
+                // On its own: another sign-in ends this task.
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    lifecycle::show_window(&app);
+                    finish_by_link(&app, tracker, &address).await;
+                });
+            }
+            Ok(Err(error)) => tracing::warn!(%error, "the browser could not answer"),
+            Err(_) => {}
+        }
+    })
+}
+
+/// An AppImage has nobody else to tell the desktop that the links are its own. Without it the
+/// user copies the token.
+async fn take_links(app: &AppHandle) {
+    let (Some(image), Ok(data_home)) = (own_image(), app.path().data_dir()) else {
+        return;
+    };
+    if let Err(error) = scheme::register(&image, &data_home).await {
+        tracing::warn!(%error, "links are not handed to this AppImage");
+    }
+}
+
+/// Finishes a sign-in with a link `moonreel://auth/…` that was opened, by whomever. Waits for
+/// the page, which is not there yet when the link started the app.
+pub fn open_link(app: &AppHandle, link: String) {
+    let Some(tracker) = tracker_of_link(&link) else {
+        return;
+    };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        app.state::<StartClock>().page_is_there().await;
+        finish_by_link(&app, tracker, &link).await;
+    });
+}
+
+async fn finish_by_link(app: &AppHandle, tracker: TrackerKind, link: &str) {
+    let state = app.state::<AppState>();
+    let Ok(trackers) = state.trackers() else {
+        return;
+    };
+    let error = trackers.service.finish_login_by_link(tracker, link).await;
+    let error = error.err().map(CommandError::from);
+    // An event that cannot be sent has no page to reach.
+    let _ = app.emit(AUTH_CALLBACK_EVENT, AuthCallback { tracker, error });
 }
 
 /// The events of the trackers (docs/03-architecture.md, Events).

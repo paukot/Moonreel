@@ -282,8 +282,8 @@ three titles.
   settings say. The host stores each in `notifications` once: an episode of a show on the Watching list
   that has aired, by the same check as below; new files after a scan, one line for each show, or one in
   all where they are of more than five shows (the first files of a library are no news); a conflict of
-  the sync; a sign-in that a tracker takes no longer; a new version of Moonreel that was not skipped.
-  The last three go again when they are settled. Rows go after 90 days, and the oldest where there
+  the sync; a sign-in that a tracker takes no longer, or that ends within 14 days; a new version of Moonreel that was not skipped.
+  The last four go again when they are settled. Rows go after 90 days, and the oldest where there
   are more than 200. Only codes and numbers are stored: the page has the words.
 - **Desktop notification.** With `notifications.new_episodes` on (default off), a task
   checks every 15 minutes, from the moment the first-run notice is accepted. For each show
@@ -365,8 +365,9 @@ the rewatch count. What is missing is listed under [Not built yet](#not-built-ye
 #[async_trait]
 pub trait Tracker: Send + Sync {
     fn id(&self) -> TrackerKind;                     // Anilist | Mal
-    fn begin_login(&self, client_id_override: Option<&str>) -> Result<LoginStart, TrackerError>;
-    async fn finish_login(&self, payload: LoginPayload, client_id_override: Option<&str>)
+    /// `loopback` is the address at which the host waits for the browser, if it does.
+    fn begin_login(&self, client: Client<'_>, loopback: Option<&str>) -> LoginStart;
+    async fn finish_login(&self, credential: &str, login: &LoginDetails)
         -> Result<TrackerAccount, TrackerError>;
     async fn fetch_list(&self, account: &TrackerAccount) -> Result<Vec<RemoteEntry>, TrackerError>;
     async fn fetch_changes(&self, account: &TrackerAccount, since: i64)
@@ -406,10 +407,12 @@ MyAnimeList's answer cannot be read, the entry is taken to be what was sent.
 
 | Command | Arguments | Gives |
 |---|---|---|
-| `trackers_status` | | The accounts: `tracker`, `username`, `user_id`, `client_id`, `status`, `last_synced_at`, `created_at` |
+| `trackers_status` | | The accounts: `tracker`, `username`, `user_id`, `client_id`, `status`, `last_synced_at`, `signed_in_until`, `created_at` |
 | `trackers_queue` | | For each account: `tracker`, `running`, the `error` that ended the last sync, how many shows are `waiting`, and the `failed` ones, each with its `show`, `error` and `retry_at` |
-| `trackers_begin_login` | `tracker`, `client_id?` | `{tracker, authorize_url, redirect_uri, state}` |
-| `trackers_finish_login` | `tracker`, `payload`, `client_id?` | The account. `payload` is `{kind: "token", access_token, state?}` or `{kind: "code", code, state?}` |
+| `trackers_clients` | | For each tracker: whether a client is `built_in`, and the `redirects` to register for one of the user's own |
+| `trackers_begin_login` | `tracker` | `{tracker, authorize_url, paste_url}`. `paste_url` ends at a page that shows the token, and is null where there is none |
+| `trackers_finish_login` | `tracker`, `pasted` | The account. `pasted` is a token, a code or the whole address the browser ended at |
+| `trackers_compare` | `tracker` | What a first sync would find: `{only_here, only_there, equal, different, unmatched}`. It changes nothing |
 | `trackers_disconnect` | `tracker` | Nothing |
 | `trackers_sync_now` | `tracker` | `{tracker, pulled, pushed, merged, conflicts, unmatched}` |
 | `trackers_retry` | `tracker` | Nothing. The shows that failed are tried again at once |
@@ -424,7 +427,8 @@ An account has one of three statuses:
 | `needs_auth` | A request found no stored token, or the service answered 401. The page says "Sign in again to resume syncing" |
 | `client_revoked` | MyAnimeList answered 401 or 403 and named the client. The page points at the client-ID field |
 
-Only a `connected` account is synced by itself. "Sync now" runs for any account, and sets
+Only a `connected` account is synced by itself, and only after its
+[first sync](#the-first-sync). "Sync now" runs for any account, and sets
 it to `connected` when it succeeds.
 
 ### Status and score mapping
@@ -468,7 +472,10 @@ Moonreel stores a score from 0 to 100, or none.
 - Write: `SaveMediaListEntry(mediaId:, status:, progress:, scoreRaw:, repeat:)`. Status
   and progress are always sent, score and rewatch count only when they are to change.
 - Delete: `DeleteMediaListEntry(id:)`, which needs the entry's own ID.
-- The media ID is the AniList ID. The token has no refresh: a 401 ends the sign-in.
+- The media ID is the AniList ID. The token lasts a year and has no refresh: a 401 ends the
+  sign-in. When it ends is read from the token itself (a JWT, `exp`) and kept in
+  `tracker_accounts.signed_in_until`. From 14 days before, the bell says so and the page
+  offers to sign in anew.
 
 #### MyAnimeList
 
@@ -489,60 +496,91 @@ Moonreel stores a score from 0 to 100, or none.
   `shows.mal_id`, else by asking AniList (`idMal_in`, through the catalog and its limiter).
   An entry that finds none is counted as `unmatched` and left as it is; the page says how
   many there were.
-- Before a request, the access token is renewed when 60 s or less remain
-  (`grant_type=refresh_token`). A 401 does not renew it.
+- Before a request, the access token is renewed (`grant_type=refresh_token`) when less than a
+  day of it is left, or less than a tenth where it lasts under ten days. A 401 renews it once
+  and asks again. A refresh token works once, so only one renewal runs at a time.
 
 ### Client identifiers
 
-Both services need a client ID, and Moonreel ships none.
+Both services need a client ID. No client secret is used.
 
-- The ID is the `client_id` argument of the two sign-in commands, which the page takes
-  from a field on Settings → Trackers.
-- Without the argument, an ID compiled in from `MOONREEL_ANILIST_CLIENT_ID` or
-  `MOONREEL_MAL_CLIENT_ID` is used. No build script, workflow or package sets either
-  variable, and no ID is committed ([`AGENTS.md`](../AGENTS.md)).
-- With neither, `trackers_begin_login` fails with `tracker.rejected`.
-- The ID a sign-in used is kept in `tracker_accounts.client_id` and shown again in the
-  field. The settings `trackers.anilist_client_id` and `trackers.mal_client_id` exist and
-  are read nowhere ([09](09-settings.md#keys-without-an-effect)).
+- **Of the user.** The settings `trackers.anilist_client_id` and `trackers.mal_client_id`
+  ([09](09-settings.md)), which "Use my own client ID" on Settings → Trackers writes. One that
+  is set is the one used.
+- **Built in.** AniList's two IDs are constants in `crates/trackers/src/identifiers.rs`: they
+  stand in the address of every sign-in, so they are no secret. One is registered with the
+  redirect `moonreel://auth/anilist`, the other with AniList's own page that shows the token
+  (`https://anilist.co/api/v2/oauth/pin`). MyAnimeList wants its ID kept confidential, so it is
+  in no file: a build takes it from `MOONREEL_MAL_CLIENT_ID`, which the release workflow fills
+  from a secret of the repository ([11](11-platforms-and-packaging.md#build)).
+- **Today neither is registered**, so nothing is built in, and the page opens the field for an
+  ID of the user's own at once. Without any ID `trackers_begin_login` fails with
+  `tracker.rejected`.
 
-A client is registered by its user at the service, with the redirect address
-`moonreel://auth/anilist` or `moonreel://auth/mal`, which the page shows beside the field.
-No client secret is used.
+A user who registers a client enters the redirect addresses the page lists:
+`moonreel://auth/anilist` for AniList, and for MyAnimeList both
+`http://127.0.0.1:24873/callback` and `moonreel://auth/mal`. The ID a sign-in used is kept in
+`tracker_accounts.client_id`. Client IDs, tokens and verifiers are hidden in the log.
 
 ### Sign-in flow in the app
 
+"Sign in with …" is one button on Settings → Trackers. Where a client is built in, the
+first-run setup offers it too.
+
 1. The page calls `trackers_begin_login`. The host makes a random `state` (and, for
-   MyAnimeList, a PKCE verifier), keeps both in memory for ten minutes, and answers with
-   the address to open. A new sign-in for the same tracker replaces the one that waits.
-   The verifier never crosses IPC.
-2. The page opens the address in the browser with `app_open_external`, which allows
-   `anilist.co` and `myanimelist.net` over HTTPS.
-3. The user allows access there. The service then sends the browser to
-   `moonreel://auth/…`.
-4. The answer reaches Moonreel in one of two ways. Where the system starts Moonreel with
-   that address, the instance that runs already gets it as an argument and emits
-   `moonreel://auth/callback` with `{raw_url}`; **no package registers the scheme, so this
-   does not happen by itself** ([Not built yet](#not-built-yet)). Otherwise the user pastes
-   the token or the code into the field that the page shows while a sign-in waits.
-5. The page calls `trackers_finish_login`. A `state` that the answer names must equal the
-   one that waits, compared in constant time; a pasted answer names none and is accepted
-   while a sign-in waits. Anything else is `tracker.auth_state_mismatch`, and a sign-in
-   that waits keeps waiting.
-6. The host asks the service who the user is, stores the tokens
-   ([07](07-data-and-storage.md#secrets)) and writes the account. No sync starts.
+   MyAnimeList, a PKCE verifier) and keeps both in memory for ten minutes; neither crosses IPC
+   but in the address to open. A new sign-in for the same tracker replaces the one that waits.
+   For MyAnimeList the host also listens at `127.0.0.1:24873`.
+2. The page opens the address in the browser with `app_open_external`, and waits.
+3. The user allows access there. The service then sends the browser back:
+   - **AniList** to `moonreel://auth/anilist`. The system hands the link to Moonreel, as an
+     argument of a start: the instance that runs gets it from the second start, and a first
+     start reads its own ([11](11-platforms-and-packaging.md#desktop-files-and-links)).
+   - **MyAnimeList** to the address the host listens at. The listener is bound to this computer,
+     answers only a request that names the `state`, with a small page that says the window can be
+     closed, and stops with the first right answer or after ten minutes. If the port is taken,
+     the sign-in uses `moonreel://auth/mal` instead.
+4. The host finishes the sign-in itself. A link has to name the `state` of the sign-in that
+   waits, compared in constant time: any program can open such a link. One that does not is
+   `tracker.auth_state_mismatch` and the sign-in goes on waiting. A link that says the user
+   refused is `tracker.auth_cancelled` and ends it.
+5. The host asks the service who the user is, stores the tokens
+   ([07](07-data-and-storage.md#secrets)) and writes the account. It tells the page with
+   `moonreel://auth/callback`, `{tracker, error}`. No sync starts.
+
+**By hand.** While a sign-in waits, the page offers to paste the answer: for AniList "Copy a
+token instead" opens the page that shows one, where a client for it is built in; for MyAnimeList
+the address the browser ended at. After two minutes without an answer the page says that nothing
+has come back. `trackers_finish_login` takes what was pasted. It may leave out the `state`, since
+no other program typed it, but one it names must be right.
+
+A sign-in waits in memory only: a link that arrives after Moonreel was closed belongs to none.
 
 | | AniList | MyAnimeList |
 |---|---|---|
 | Grant | Implicit | Authorization code with PKCE, method `plain` |
-| Address | `https://anilist.co/api/v2/oauth/authorize?client_id=…&response_type=token&state=…` | `https://myanimelist.net/v1/oauth2/authorize?response_type=code&client_id=…&state=…&code_challenge=…&code_challenge_method=plain&redirect_uri=moonreel://auth/mal` |
+| Address | `https://anilist.co/api/v2/oauth/authorize?client_id=…&response_type=token&state=…` | `https://myanimelist.net/v1/oauth2/authorize?response_type=code&client_id=…&state=…&code_challenge=…&code_challenge_method=plain&redirect_uri=…` |
 | Comes back | `access_token` and `state` in the fragment | `code` and `state` in the query |
 | Exchange | None | `POST https://myanimelist.net/v1/oauth2/token` with `grant_type=authorization_code`, `client_id`, `code`, `code_verifier`, `redirect_uri` |
-| Stored | The access token | Access token, refresh token and when the access token ends |
+| Stored | The access token and when it ends | Access token, refresh token, when the access token ends and how long it lasts |
 
 `trackers_disconnect` ends a sync that runs and deletes the tokens, the account, its links,
 its conflicts and what waits for it. It asks the service nothing, so the client stays allowed there until the user revokes it.
 Signing in again after a `needs_auth` keeps the links; signing in as another user does not.
+
+### The first sync
+
+After a sign-in nothing is read or written until the user has seen what a sync would do.
+Settings → Trackers compares the two lists (`trackers_compare`) and shows how many shows are
+only here, only there, the same and different, and how many entries have no show on AniList.
+
+- **"Merge the lists"** runs the sync below. Nothing is deleted on either side, since no show has
+  a link yet: what one side lacks it gets, the higher progress counts, and what cannot be told is
+  a conflict.
+- **"Not now"** leaves both lists alone. The page keeps the offer.
+
+Until then the account has no `last_synced_at`: no sync runs by itself, and no change here is
+queued for it.
 
 ### Sync
 
@@ -632,7 +670,7 @@ written anew. One whose two sides agree by then is gone. A new one is told by
 #### What waits
 
 A change here goes out by itself. It is put into `sync_outbox`, one row for each show and
-tracker, for every `connected` account:
+tracker, for every `connected` account that has had its first sync:
 
 | Change | Queued |
 |---|---|
@@ -687,6 +725,7 @@ keeps the code of its last failure.
 | `tracker.auth_expired` | No stored token; a 401; a sync for a tracker without an account | The account is `needs_auth` until the user signs in again |
 | `tracker.auth_state_mismatch` | The answer to a sign-in names another `state`, or no sign-in waits for it | The answer is ignored; a sign-in that waits keeps waiting |
 | `tracker.client_revoked` | MyAnimeList rejects the client ID | The account is `client_revoked` until a sign-in or a sync succeeds |
+| `tracker.auth_cancelled` | The browser came back without a token or a code: the user refused | The sign-in is over |
 | `tracker.rate_limited` | A 429. `seconds` is given where the service said how long; else it is 60 | The third refusal of one request. A sync ends, a show that was sent waits |
 | `tracker.network` | No connection, a 5xx, an answer that cannot be read, a proxy that is not valid | A sync ends when the list cannot be read. A show that was sent waits |
 | `tracker.not_on_service` | "Keep mine" for a show the tracker does not have | The conflict stays |
@@ -699,17 +738,13 @@ should be taken from an older text as a fact.
 
 | Missing | Today |
 |---|---|
-| Registration of the `moonreel://` link scheme | No package, desktop file or plugin registers it. A sign-in ends by pasting the token or the code |
-| A sync after a sign-in | It comes with the next round, or by "Sync now" |
-| Built-in client IDs | Every user enters an ID of their own. The sign-in button is shown also where none is set |
+| Registered clients | The code is there, the IDs are empty ([Client identifiers](#client-identifiers)). Every user enters an ID of their own |
 | Start and finish dates, notes, custom lists, favourites, the private flag, tags, priority | Not read and not written |
 | MyAnimeList's rewatch count on a pull; starting and ending a rewatch | The list does not ask for `num_times_rewatched`; `is_rewatching` is never sent |
 
 Also missing:
 
 - **Kitsu as a tracker.** There is no Kitsu sign-in and no Kitsu list.
-- **A first-sync dialog.** The first sync is an ordinary one: without a link, equal
-  progress with two statuses, or two scores that differ, is a conflict.
 - **A list of shows a tracker does not have.** A show without a MyAnimeList ID is passed
   over silently.
 - **The tracker's name in an error.** The texts of the `tracker.*` codes name

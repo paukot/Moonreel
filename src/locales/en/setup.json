@@ -46,5 +46,10 @@
     "advice": {
       "software_tool": "Install what is missing with your system's software tool, or choose its file."
     }
+  },
+  "accounts": {
+    "title": "Connect an account",
+    "body": "Optional. Moonreel can keep your list the same as on AniList or MyAnimeList. You can also do this later in the settings.",
+    "later": "Nothing is synced yet. Compare the two lists in the settings, under Trackers."
   }
 }

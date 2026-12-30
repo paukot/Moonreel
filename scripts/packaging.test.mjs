@@ -38,6 +38,20 @@ describe('the AUR packages', () => {
   });
 });
 
+// A sign-in to a tracker comes back from the browser as a link moonreel://auth/….
+describe('links to moonreel://', () => {
+  it('are asked for in the packages that Tauri makes', () => {
+    expect(json('src-tauri/tauri.conf.json').plugins['deep-link'].desktop.schemes).toEqual(['moonreel']);
+  });
+
+  it.each(['packaging/aur/moonreel.desktop', 'install.sh'])('are asked for in the desktop entry of %s', (file) => {
+    const entry = /\[Desktop Entry\]\n(?:.+\n)+/.exec(read(file))[0];
+
+    expect(entry).toMatch(/^Exec=.+ %U$/m);
+    expect(entry).toMatch(/^MimeType=x-scheme-handler\/moonreel;$/m);
+  });
+});
+
 // The script runs from a repository of its own, so that a refusal that fails costs nothing. That
 // repository has the script alone, so a run that is not refused ends before anything is fetched.
 describe('the work folder of build-linux.sh', () => {

@@ -18,11 +18,14 @@ use serde::Serialize;
 use tokio::sync::{Notify, mpsc};
 use ts_rs::TS;
 
+use crate::identifiers::Identifiers;
 use crate::orchestrator::{Pull, Step, Syncing, has_news, mark_removed_here};
 use crate::outbox::HOLD_S;
 use crate::secrets::TokenStore;
+use crate::sign_in::{Answer, PendingLogins};
 use crate::{
-    ConflictChoice, LoginPayload, LoginStart, MalIdLookup, SyncReport, Tracker, TrackerError,
+    Client, ConflictChoice, ListComparison, LoginStart, MalIdLookup, SyncReport, Tracker,
+    TrackerError,
 };
 
 /// The first sync leaves the start of the app alone.
@@ -38,6 +41,7 @@ pub struct ServiceParts {
     pub mal: Arc<dyn Tracker>,
     pub tokens: Arc<dyn TokenStore>,
     pub lookup: Arc<dyn MalIdLookup>,
+    pub identifiers: Identifiers,
     /// The time in Unix seconds.
     pub now: Box<dyn Fn() -> i64 + Send + Sync>,
 }
@@ -142,6 +146,8 @@ pub struct TrackerService {
     desks: [Desk; 2],
     tokens: Arc<dyn TokenStore>,
     lookup: Arc<dyn MalIdLookup>,
+    identifiers: Identifiers,
+    pending: PendingLogins,
     now: Box<dyn Fn() -> i64 + Send + Sync>,
     events: mpsc::UnboundedSender<ServiceEvent>,
 }
@@ -156,6 +162,8 @@ impl TrackerService {
             desks: [Desk::new(parts.anilist), Desk::new(parts.mal)],
             tokens: parts.tokens,
             lookup: parts.lookup,
+            identifiers: parts.identifiers,
+            pending: PendingLogins::default(),
             now: parts.now,
             events,
         };
@@ -222,9 +230,10 @@ impl TrackerService {
         Ok(rows.first().and_then(|row| row.due_at))
     }
 
+    /// The account, once the user has let the first sync run: nothing is sent before.
     async fn connected(&self, desk: &Desk) -> Result<Option<TrackerAccount>, TrackerError> {
         let account = self.database.tracker_account_get(desk.kind).await?;
-        Ok(account.filter(|account| account.status == TrackerAccountStatus::Connected))
+        Ok(account.filter(syncs_by_itself))
     }
 
     /// Sends every change whose time has come.
@@ -310,9 +319,7 @@ impl TrackerService {
         let _turn = desk.turn.lock().await;
         let account = self.database.tracker_account_get(desk.kind).await?;
         // The user may also try an account that has to sign in again.
-        let account = account.filter(|account| {
-            pull == Pull::Whole || account.status == TrackerAccountStatus::Connected
-        });
+        let account = account.filter(|account| pull == Pull::Whole || syncs_by_itself(account));
         let Some(account) = account else {
             return Err(signed_out());
         };
@@ -495,32 +502,95 @@ impl TrackerService {
         Ok(states)
     }
 
+    /// The clients that a sign-in can go through without one of the user's own.
+    pub fn identifiers(&self) -> Identifiers {
+        self.identifiers
+    }
+
+    /// Starts a sign-in, in the place of one that waits. `loopback` is the address of this
+    /// computer that waits for the browser, where one does.
     pub fn begin_login(
         &self,
         tracker: TrackerKind,
-        client_id: Option<&str>,
+        loopback: Option<&str>,
     ) -> Result<LoginStart, TrackerError> {
-        self.desk(tracker).client.begin_login(client_id)
+        let settings = self.settings.current();
+        let own = match tracker {
+            TrackerKind::Anilist => settings.trackers_anilist_client_id.trim(),
+            TrackerKind::Mal => settings.trackers_mal_client_id.trim(),
+        };
+        let client = if own.is_empty() {
+            Client {
+                id: self.identifiers.of(tracker).ok_or_else(|| {
+                    TrackerError::NotConfigured("there is no client ID to sign in with".into())
+                })?,
+                paste_id: match tracker {
+                    TrackerKind::Anilist => self.identifiers.anilist_paste,
+                    TrackerKind::Mal => None,
+                },
+            }
+        } else {
+            Client {
+                id: own,
+                paste_id: None,
+            }
+        };
+        let login = self.desk(tracker).client.begin_login(client, loopback)?;
+        self.pending.begin(login.clone(), (self.now)());
+        Ok(login)
     }
 
+    /// Finishes the sign-in that waits, with what the user pasted.
     pub async fn finish_login(
         &self,
         tracker: TrackerKind,
-        payload: LoginPayload,
-        client_id: Option<&str>,
+        pasted: &str,
     ) -> Result<TrackerAccount, TrackerError> {
+        let answer = Answer::read(pasted)?;
+        let (credential, login) = self.pending.finish(tracker, answer, (self.now)())?;
+        self.sign_in(login, credential).await
+    }
+
+    /// Finishes it with the address that the browser ended at.
+    pub async fn finish_login_by_link(
+        &self,
+        tracker: TrackerKind,
+        link: &str,
+    ) -> Result<TrackerAccount, TrackerError> {
+        let now = (self.now)();
+        let (credential, login) = self.pending.finish_by_link(tracker, link, now)?;
+        self.sign_in(login, credential).await
+    }
+
+    async fn sign_in(
+        &self,
+        login: LoginStart,
+        credential: String,
+    ) -> Result<TrackerAccount, TrackerError> {
+        let tracker = login.tracker;
         let desk = self.desk(tracker);
-        let account = desk.client.finish_login(payload, client_id).await?;
+        let account = desk.client.finish_login(credential, &login.details).await?;
         let before = self.database.tracker_account_get(tracker).await?;
         if before.is_some_and(|before| before.user_id != account.user_id) {
             // What was compared with one list says nothing of another.
             self.database.tracker_account_delete(tracker).await?;
         }
         self.database.tracker_account_upsert(&account).await?;
+        let account = self.database.tracker_account_get(tracker).await?;
         desk.seen().error = None;
         desk.changed.notify_one();
         self.tell(ServiceEvent::AccountsChanged);
-        Ok(account)
+        account.ok_or_else(signed_out)
+    }
+
+    /// What the first sync will find. Nothing is changed on either side.
+    pub async fn compare(&self, tracker: TrackerKind) -> Result<ListComparison, TrackerError> {
+        let desk = self.desk(tracker);
+        let _turn = desk.turn.lock().await;
+        let account = self.database.tracker_account_get(tracker).await?;
+        let account = account.ok_or_else(signed_out)?;
+        let tell = |step| self.tell_what(desk, step);
+        self.syncing(desk, &account, &tell).compare().await
     }
 
     /// Forgets the account and everything that was kept for it.
@@ -559,6 +629,10 @@ impl TrackerService {
         }
         Ok(())
     }
+}
+
+fn syncs_by_itself(account: &TrackerAccount) -> bool {
+    account.status == TrackerAccountStatus::Connected && account.last_synced_at.is_some()
 }
 
 fn signed_out() -> TrackerError {

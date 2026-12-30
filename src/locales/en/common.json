@@ -29,6 +29,10 @@
       "folder": "Choose a folder",
       "diagnostics": "Save diagnostics",
       "zip_file": "Zip archive"
+    },
+    "sign_in": {
+      "title": "You can close this page",
+      "body": "Moonreel has the answer and goes on by itself."
     }
   },
   "retry": "Retry",

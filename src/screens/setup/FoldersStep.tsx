@@ -1,49 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useQuery } from '@tanstack/react-query';
 import { FolderPlus, HardDrive, Trash2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/ui/Button';
-import {
-  localRootsQuery,
-  useAddLibraryRoot,
-  useRemoveLibraryRoot,
-  useScanLocalLibrary,
-} from '../../features/local/queries';
+import { localRootsQuery, useAddLibraryRoot, useRemoveLibraryRoot } from '../../features/local/queries';
 import { StepFrame } from './StepFrame';
 
 export function FoldersStep({
   onBack,
-  onFinish,
-  isFinishing,
+  action,
 }: {
   onBack: () => void;
-  onFinish: () => void;
-  isFinishing: boolean;
+  /** The button that leads on, or ends the setup. */
+  action: ReactNode;
 }) {
-  const { t } = useTranslation(['local', 'setup']);
+  const { t } = useTranslation('local');
   const roots = useQuery(localRootsQuery);
   const addRoot = useAddLibraryRoot();
   const removeRoot = useRemoveLibraryRoot();
-  const scan = useScanLocalLibrary();
   const list = roots.data ?? [];
 
-  const handleFinish = () => {
-    if (list.length > 0) {
-      scan.mutate();
-    }
-    onFinish();
-  };
-
   return (
-    <StepFrame
-      title={t('setup.title')}
-      onBack={onBack}
-      actions={
-        <Button variant="primary" loading={isFinishing} onClick={handleFinish}>
-          {t('setup:finish')}
-        </Button>
-      }
-    >
+    <StepFrame title={t('setup.title')} onBack={onBack} actions={action}>
       <div className="flex flex-col gap-4">
         <p className="text-body text-text-secondary">{t('setup.body')}</p>
         <div>

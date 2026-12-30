@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { emit } from '@tauri-apps/api/event';
+import type { ListComparison } from '../bindings/ListComparison';
 import type { LoginStart } from '../bindings/LoginStart';
 import type { SyncConflictRow } from '../bindings/SyncConflictRow';
 import type { SyncReport } from '../bindings/SyncReport';
 import type { SyncStep } from '../bindings/SyncStep';
 import type { TrackerAccount } from '../bindings/TrackerAccount';
+import type { TrackerClient } from '../bindings/TrackerClient';
 import type { TrackerKind } from '../bindings/TrackerKind';
 import type { TrackerQueue } from '../bindings/TrackerQueue';
 
 const unixNow = () => Math.floor(Date.now() / 1000);
 
+/** An account that has just signed in: its first sync is still to come. */
 export const accountFixture = (tracker: TrackerKind): TrackerAccount => ({
   tracker,
   username: tracker === 'anilist' ? 'LanternWatcher' : 'HarbourViewer',
@@ -17,6 +20,7 @@ export const accountFixture = (tracker: TrackerKind): TrackerAccount => ({
   client_id: null,
   status: 'connected',
   last_synced_at: null,
+  signed_in_until: null,
   created_at: unixNow(),
 });
 
@@ -28,7 +32,18 @@ export const queueFixture = (tracker: TrackerKind): TrackerQueue => ({
   failed: [],
 });
 
+export const comparisonFixture: ListComparison = {
+  only_here: 14,
+  only_there: 212,
+  equal: 86,
+  different: 9,
+  unmatched: 0,
+};
+
 export interface TrackersScene {
+  /** Whether Moonreel is registered with the trackers itself. */
+  builtIn?: boolean;
+  comparison?: ListComparison;
   accounts?: TrackerAccount[];
   queues?: TrackerQueue[];
   conflicts?: SyncConflictRow[];
@@ -37,32 +52,35 @@ export interface TrackersScene {
 const tell = (tracker: TrackerKind, step: SyncStep) => void emit('moonreel://trackers/sync', { tracker, step });
 
 export function trackersMock(scene: TrackersScene = {}) {
+  const { builtIn = true, comparison = comparisonFixture } = scene;
   let { accounts = [], queues = [], conflicts = [] } = scene;
 
   return {
     trackers_status: (): TrackerAccount[] => accounts,
     trackers_queue: (): TrackerQueue[] =>
       accounts.map(({ tracker }) => queues.find((one) => one.tracker === tracker) ?? queueFixture(tracker)),
-    trackers_begin_login: ({ tracker, clientId }: Record<string, unknown>): LoginStart => {
-      const kind = tracker as TrackerKind;
-      const cid = typeof clientId === 'string' && clientId.trim() ? clientId.trim() : 'mock-client';
-      return {
-        tracker: kind,
-        authorize_url:
-          kind === 'anilist'
-            ? `https://anilist.co/api/v2/oauth/authorize?client_id=${cid}&response_type=token`
-            : `https://myanimelist.net/v1/oauth2/authorize?response_type=code&client_id=${cid}&code_challenge=mock-verifier&code_challenge_method=plain`,
-        redirect_uri: kind === 'anilist' ? 'moonreel://auth/anilist' : 'moonreel://auth/mal',
-        state: 'mock-state',
-      };
-    },
-    trackers_finish_login: ({ tracker, clientId }: Record<string, unknown>): TrackerAccount => {
-      const kind = tracker as TrackerKind;
-      const own = typeof clientId === 'string' && clientId.trim() ? clientId.trim() : null;
-      const created = { ...accountFixture(kind), client_id: own };
-      accounts = [...accounts.filter((a) => a.tracker !== kind), created];
+    trackers_clients: (): TrackerClient[] => [
+      { tracker: 'anilist', built_in: builtIn, redirects: ['moonreel://auth/anilist'] },
+      { tracker: 'mal', built_in: builtIn, redirects: ['http://127.0.0.1:24873/callback', 'moonreel://auth/mal'] },
+    ],
+    trackers_begin_login: ({ tracker }: Record<string, unknown>): LoginStart =>
+      tracker === 'anilist'
+        ? {
+            tracker: 'anilist',
+            authorize_url: 'https://anilist.co/api/v2/oauth/authorize?client_id=1&response_type=token&state=mock',
+            paste_url: 'https://anilist.co/api/v2/oauth/authorize?client_id=2&response_type=token',
+          }
+        : {
+            tracker: 'mal',
+            authorize_url: 'https://myanimelist.net/v1/oauth2/authorize?response_type=code&client_id=1&state=mock',
+            paste_url: null,
+          },
+    trackers_finish_login: ({ tracker }: Record<string, unknown>): TrackerAccount => {
+      const created = accountFixture(tracker as TrackerKind);
+      accounts = [...accounts.filter((a) => a.tracker !== created.tracker), created];
       return created;
     },
+    trackers_compare: (): ListComparison => comparison,
     trackers_disconnect: ({ tracker }: Record<string, unknown>) => {
       const kind = tracker as TrackerKind;
       accounts = accounts.filter((a) => a.tracker !== kind);

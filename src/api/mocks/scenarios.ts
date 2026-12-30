@@ -381,7 +381,11 @@ const worst: Answers = {
     accounts: (['anilist', 'mal'] as const).map((tracker) => ({
       ...accountFixture(tracker),
       username: TITLES[1]!.replaceAll(' ', ''),
+      // One has had its first sync, the other is asked about it.
+      last_synced_at: tracker === 'mal' ? now() - 400 * 24 * 3600 : null,
+      signed_in_until: now() + 3 * 24 * 3600,
     })),
+    comparison: { only_here: 12_345, only_there: 23_456, equal: 34_567, different: 1, unmatched: 1234 },
     queues: (['anilist', 'mal'] as const).map((tracker) => ({
       ...queueFixture(tracker),
       error: error('tracker.rate_limited', { seconds: '3600' }, true),
@@ -800,6 +804,10 @@ export const scenarios = {
       ],
     }),
   },
+  /** Both trackers signed in, and nothing synced yet. */
+  'trackers-new': { answers: trackersMock({ accounts: [accountFixture('anilist'), accountFixture('mal')] }) },
+  /** A build of Moonreel that is registered with no tracker. */
+  'trackers-own-client': { answers: trackersMock({ builtIn: false }) },
   'home-fails': { answers: { catalog_rows: fails(error('storage.io', undefined, true)) } },
   'rematch-fails': { answers: { catalog_rematch: fails(error('storage.io', undefined, true)) } },
   countdown: { player: { nearEnd: true } },

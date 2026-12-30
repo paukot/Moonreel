@@ -24,6 +24,7 @@
     "new_files_other": "{{count, number}} new files in My Library",
     "conflict": "Your list and {{tracker}} say different things",
     "sign_in_ended": "Sign in to {{tracker}} again",
+    "sign_in_ends": "Your sign-in to {{tracker}} ends on {{date}}",
     "app_update": "Moonreel {{version}} is available",
     "anilist": "AniList",
     "mal": "MyAnimeList"

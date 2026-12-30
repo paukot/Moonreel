@@ -30,7 +30,7 @@ it('says how many are unread, and asks for the list only when it is opened', asy
   await user.click(bell('Notifications, 3 unread'));
 
   const rows = within(await list()).getAllByRole('button');
-  expect(rows).toHaveLength(6);
+  expect(rows).toHaveLength(7);
   expect(rows[0]!.textContent).toContain('Episode 8 has aired');
   expect(rows[0]!.textContent).toContain('Unread');
   expect(rows[3]!.textContent).toContain('Sign in to MyAnimeList again');

@@ -14,6 +14,8 @@ const DAY_S: i64 = 24 * 60 * 60;
 /// Older ones go, and of the others the oldest where there are too many.
 const KEPT_FOR_S: i64 = 90 * DAY_S;
 const MOST_KEPT: u32 = 200;
+/// How long before a sign-in runs out it is told of.
+const SAID_BEFORE_S: i64 = 14 * DAY_S;
 /// New files of more shows than these are told of in one line.
 const MOST_SHOWS: usize = 5;
 
@@ -36,6 +38,12 @@ pub enum Notice {
     SignInEnded {
         tracker: TrackerKind,
     },
+    /// The sign-in runs out soon, and only the user can renew it.
+    SignInEnds {
+        tracker: TrackerKind,
+        #[ts(type = "number")]
+        at: i64,
+    },
     AppUpdate {
         version: String,
     },
@@ -52,6 +60,9 @@ impl Notice {
                 ("sync_conflict", format!("{}:{show}", tracker.as_str()))
             }
             Self::SignInEnded { tracker } => ("sign_in_ended", tracker.as_str().into()),
+            Self::SignInEnds { tracker, at } => {
+                ("sign_in_ends", format!("{}:{at}", tracker.as_str()))
+            }
             Self::AppUpdate { version } => ("app_update", version.clone()),
         }
     }
@@ -134,7 +145,10 @@ impl Database {
                (kind = 'sync_conflict' AND subject NOT IN
                  (SELECT tracker || ':' || anilist_id FROM sync_conflicts))
                OR (kind = 'sign_in_ended' AND subject NOT IN
-                 (SELECT tracker FROM tracker_accounts WHERE status <> 'connected'))",
+                 (SELECT tracker FROM tracker_accounts WHERE status <> 'connected'))
+               OR (kind = 'sign_in_ends' AND subject NOT IN
+                 (SELECT tracker || ':' || signed_in_until FROM tracker_accounts
+                  WHERE status = 'connected' AND signed_in_until IS NOT NULL))",
         )
         .execute(self.writer()?)
         .await?;
@@ -143,6 +157,13 @@ impl Database {
             if account.status != TrackerAccountStatus::Connected {
                 let tracker = account.tracker;
                 let notice = Notice::SignInEnded { tracker };
+                changed |= self.notify(&notice, None, now).await?;
+            } else if let Some(at) = account
+                .signed_in_until
+                .filter(|at| at - now < SAID_BEFORE_S)
+            {
+                let tracker = account.tracker;
+                let notice = Notice::SignInEnds { tracker, at };
                 changed |= self.notify(&notice, None, now).await?;
             }
         }

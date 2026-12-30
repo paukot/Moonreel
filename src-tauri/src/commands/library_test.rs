@@ -163,8 +163,9 @@ fn every_change_of_the_library_is_queued_for_a_connected_tracker() {
         user_id: "42".into(),
         client_id: None,
         status: TrackerAccountStatus::Connected,
-        last_synced_at: None,
+        last_synced_at: Some(1),
         created_at: 1,
+        signed_in_until: None,
     };
     let database = state.database().unwrap();
     block_on(database.tracker_account_upsert(&account)).unwrap();

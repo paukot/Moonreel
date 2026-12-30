@@ -4,13 +4,15 @@
 //! (docs/08-metadata-and-trackers.md, Trackers).
 
 pub mod anilist;
+pub mod identifiers;
 mod line;
+pub mod loopback;
 pub mod mal;
 pub mod orchestrator;
 pub mod outbox;
-pub mod pending;
 pub mod secrets;
 pub mod service;
+pub mod sign_in;
 pub mod sync;
 
 pub use line::Line;
@@ -43,6 +45,8 @@ pub enum TrackerError {
     NotConfigured(String),
     #[error("the sign-in answer matches no sign-in that this app started")]
     AuthStateMismatch,
+    #[error("the sign-in was refused in the browser")]
+    SignInRefused,
     #[error("secret storage error: {0}")]
     SecretStore(String),
     #[error(transparent)]
@@ -82,47 +86,53 @@ impl From<&TrackerError> for CommandError {
                 CommandError::new("tracker.rejected").with_detail(detail)
             }
             TrackerError::AuthStateMismatch => CommandError::new("tracker.auth_state_mismatch"),
+            TrackerError::SignInRefused => CommandError::new("tracker.auth_cancelled"),
             TrackerError::SecretStore(detail) => CommandError::internal(detail),
             TrackerError::Storage(err) => err.into(),
         }
     }
 }
 
-/// Information returned to the frontend to initiate an OAuth browser login.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+/// A sign-in that was started: what the page opens, and what the host keeps for the answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export)]
 pub struct LoginStart {
     pub tracker: TrackerKind,
+    /// To be opened in the browser.
     pub authorize_url: String,
-    pub redirect_uri: String,
-    pub state: String,
-    /// Present for PKCE `plain` flows (MyAnimeList). It stays in the host
-    /// ([`pending::PendingLogins`]): the page never sees it.
+    /// The same with a page at its end that shows a token to copy, for a browser whose answer
+    /// does not arrive. None where there is no such page.
+    pub paste_url: Option<String>,
     #[serde(skip)]
+    pub details: LoginDetails,
+}
+
+/// Stays in the host ([`sign_in::PendingLogins`]).
+#[derive(Clone, PartialEq, Eq, Default)]
+pub struct LoginDetails {
+    pub state: String,
+    pub client_id: String,
+    /// Where the browser is to end.
+    pub redirect_uri: String,
+    /// Of a sign-in that comes back with a code (MyAnimeList).
     pub code_verifier: Option<String>,
 }
 
-/// Payload submitted by the user (or deep-link callback) to finish sign-in.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
-#[ts(export)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum LoginPayload {
-    /// AniList implicit-grant bearer token pasted or extracted from `#access_token=...`.
-    Token {
-        access_token: String,
-        /// The `state` of the answer. None when the token was typed in by hand.
-        state: Option<String>,
-    },
-    /// MyAnimeList PKCE authorization code from `?code=...&state=...`.
-    Code {
-        code: String,
-        /// The `state` of the answer. None when the code was typed in by hand.
-        state: Option<String>,
-        /// Filled in by the host from the sign-in it started, never by the page.
-        #[serde(skip)]
-        code_verifier: String,
-        client_id: Option<String>,
-    },
+// The verifier and the state must not get into a log.
+impl std::fmt::Debug for LoginDetails {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LoginDetails")
+            .field("redirect_uri", &self.redirect_uri)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The client to sign in as.
+#[derive(Debug, Clone, Copy)]
+pub struct Client<'a> {
+    pub id: &'a str,
+    /// One whose sign-in ends at a page that shows the token.
+    pub paste_id: Option<&'a str>,
 }
 
 /// Normalized list entry fetched from a remote tracker.
@@ -181,6 +191,18 @@ pub struct SyncReport {
     pub unmatched: u32,
 }
 
+/// What the two lists have before the first sync, in shows. A sync deletes none of them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
+pub struct ListComparison {
+    pub only_here: u32,
+    pub only_there: u32,
+    pub equal: u32,
+    pub different: u32,
+    /// Entries of the tracker that AniList has no show for. They are left as they are.
+    pub unmatched: u32,
+}
+
 /// Choice made by the user when resolving a `sync_conflicts` entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
 #[ts(export)]
@@ -222,12 +244,18 @@ pub(crate) fn take_changes(
 pub trait Tracker: Send + Sync {
     fn id(&self) -> TrackerKind;
 
-    fn begin_login(&self, client_id_override: Option<&str>) -> Result<LoginStart, TrackerError>;
+    /// `loopback` is the address of this computer that waits for the browser, where one does.
+    fn begin_login(
+        &self,
+        client: Client<'_>,
+        loopback: Option<&str>,
+    ) -> Result<LoginStart, TrackerError>;
 
+    /// `credential` is the token or the code that the browser came back with.
     async fn finish_login(
         &self,
-        payload: LoginPayload,
-        client_id_override: Option<&str>,
+        credential: String,
+        login: &LoginDetails,
     ) -> Result<TrackerAccount, TrackerError>;
 
     async fn fetch_list(&self, account: &TrackerAccount) -> Result<Vec<RemoteEntry>, TrackerError>;

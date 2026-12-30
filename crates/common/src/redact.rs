@@ -143,7 +143,7 @@ impl Redactor {
     }
 
     pub fn redact(&self, line: &str) -> String {
-        let mut line = shorten_urls(line);
+        let mut line = hide_secrets(&shorten_urls(line));
         for home in &self.home {
             line = replace_folder(&line, home);
         }
@@ -167,6 +167,61 @@ fn replace_folder(line: &str, folder: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// What stands before a secret of a sign-in, in a request, an answer or a form.
+const SECRET_NAMES: [&str; 5] = [
+    "Bearer",
+    "access_token",
+    "refresh_token",
+    "code_verifier",
+    "client_id",
+];
+/// Every JSON Web Token begins like this.
+const TOKEN_START: &str = "eyJ";
+/// A shorter word is no token, but a word such as `Bearer error`.
+const SHORTEST_SECRET: usize = 8;
+
+/// No code logs a token or a client ID on purpose. This is for the text of an error that a
+/// service wrote.
+fn hide_secrets(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some((at, begins)) = next_secret(rest) {
+        let secret = &rest[begins..];
+        let ends = secret
+            .find(|c: char| !(c.is_ascii_alphanumeric() || "._~+/=-".contains(c)))
+            .unwrap_or(secret.len());
+        // What only begins like one stays, and the search goes on behind it.
+        let (kept, instead) = if ends < SHORTEST_SECRET {
+            (at + 1, "")
+        } else {
+            (begins, "<secret>")
+        };
+        out.push_str(&rest[..kept]);
+        out.push_str(instead);
+        rest = if instead.is_empty() {
+            &rest[kept..]
+        } else {
+            &secret[ends..]
+        };
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Where the name of the next secret begins, and the secret itself.
+fn next_secret(text: &str) -> Option<(usize, usize)> {
+    let named = SECRET_NAMES.iter().flat_map(|name| {
+        text.match_indices(name).filter_map(|(at, name)| {
+            let after = &text[at + name.len()..];
+            let secret = after.trim_start_matches(['"', '\\', '\'', ':', '=', ' ']);
+            let between = after.len() - secret.len();
+            (between > 0).then_some((at, at + name.len() + between))
+        })
+    });
+    let bare = text.match_indices(TOKEN_START).map(|(at, _)| (at, at));
+    named.chain(bare).min()
 }
 
 /// Cuts every URL to scheme, host and first path segment.

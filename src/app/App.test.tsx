@@ -305,6 +305,10 @@ it('draws every text of the setup from the locale files', async () => {
 
   await step('Your anime folders');
   expect(untranslated()).toEqual([]);
+  await press('Continue');
+
+  await step('Connect an account');
+  expect(untranslated()).toEqual([]);
 });
 
 it.each(SCREENS)('draws every text at %s from the locale files', async (path) => {
@@ -385,6 +389,8 @@ it('gives the host its texts once the language is known', async () => {
     'host.mpv.chapter_intro': 'Intro',
     'host.mpv.chapter_outro': 'Outro',
     'host.mpv.chapter_recap': 'Recap',
+    'host.sign_in.title': 'You can close this page',
+    'host.sign_in.body': 'Moonreel has the answer and goes on by itself.',
     'host.notify.airing_body': expect.stringContaining('{{episode}}') as string,
     'host.notify.new_local_one': '1 new anime episode detected in your library',
     'host.notify.new_local_other': expect.stringContaining('{{count}}') as string,

@@ -275,6 +275,7 @@ fn file_token_store_round_trips_and_deletes_securely() {
         access_token: "secret-token-value".into(),
         refresh_token: Some("refresh-value".into()),
         expires_at: Some(999_999),
+        lasts_s: None,
     };
     assert!(!format!("{tokens:?}").contains("secret-token-value"));
 

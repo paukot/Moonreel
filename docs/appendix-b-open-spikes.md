@@ -27,15 +27,15 @@ need a Steam Deck or a graphics card that the build machine does not have.
 | [S11](#s11-myanimelist-sign-in) | MyAnimeList token lifetime, list endpoints | Open | Stage D | Medium |
 | [S12](#s12-kitsu-api) | Is everything written about Kitsu's API true? | Open | Stage D | Low |
 | [S15](#s15-keychain-on-steam-deck) | What does the keychain do in Gaming Mode? | Built; not run on a Deck | Stage D | Low |
-| [S16](#s16-deep-links-and-single-instance) | Do deep links arrive for packages and the AppImage? | Open; no package registers the scheme | Stage D | Medium |
+| [S16](#s16-deep-links-and-single-instance) | Do deep links arrive for packages and the AppImage? | Chosen without the plugin; no link from a browser tried | Stage D | Medium |
 | [S17](#s17-designmd-tooling) | Does the DESIGN.md linter accept the file, and is its Tailwind export usable? | Closed | | Low |
 | [S18](#s18-steam-deck-input) | Gamepad input and detection under Gaming Mode | Built; not run on a Deck | Stage E | Medium |
 | [S19](#s19-mpv-inside-the-appimage) | Can the AppImage carry a working mpv? | Passes on Linux; the app does not find that mpv | Stage E | Medium |
-| [S21](#s21-small-api-facts) | AniSkip response shape; AniList token lifetime | The token lifetime is open | Stage D | Low |
+| [S21](#s21-small-api-facts) | AniSkip response shape; AniList token lifetime | Passed; the token's year is from the documentation | Stage D | Low |
 | [S23](#s23-end-to-end-driver) | Can the built app be driven end to end in CI? | Passed on a desktop; no flow can start today | Stage E | Low |
 | [S24](#s24-a-floating-bar-and-artwork) | Does a bar floating over the content leave focus clear, and does a picture behind a long grid scroll evenly? | Closed | | Medium |
 | [S25](#s25-caching-of-moonreel-img) | Does WebKitGTK cache a custom scheme's answers when told to? | Closed | [Stage B](16-roadmap.md#stage-b-foundations) | Medium |
-| [S26](#s26-the-redirect-myanimelist-accepts) | Which redirect does MyAnimeList accept? | Open | Stage D | Medium |
+| [S26](#s26-the-redirect-myanimelist-accepts) | Which redirect does MyAnimeList accept? | Closed by reading | Stage D | Medium |
 | [S27](#s27-view-transitions-in-the-linux-webview) | Does WebKitGTK run same-document view transitions smoothly on a Steam Deck? | Open | Stage E | Low |
 
 ---
@@ -171,13 +171,13 @@ redirect and paste field work.
   `moonreel://auth/anilist`.
 - The token and `state` are read from the fragment of the link, or from its query when
   there is no fragment. The paste field exists and takes the same text.
-- The token is stored without a time of expiry: Moonreel does not know when it runs out
-  ([S21](#s21-small-api-facts)).
-- No client ID is in the repository; a build takes one from `MOONREEL_ANILIST_CLIENT_ID`
-  ([11](11-platforms-and-packaging.md#build)). So no real sign-in has been recorded, and
-  whether AniList accepts the redirect for a registered client is not known.
-- The link itself has no way in yet ([S16](#s16-deep-links-and-single-instance)): a sign-in
-  ends by pasting today.
+- AniList's documentation allows any address as a redirect, a custom scheme among them, and
+  names the page `https://anilist.co/api/v2/oauth/pin`, which shows the token. It says nothing
+  about `state`. **If AniList does not send it back, no link is accepted**, and a sign-in ends
+  by pasting.
+- When the token ends is read from the token ([S21](#s21-small-api-facts)).
+- No client is registered yet ([08](08-metadata-and-trackers.md#client-identifiers)), so no real
+  sign-in has been recorded.
 
 ## S11. MyAnimeList sign-in
 
@@ -191,12 +191,14 @@ each user registers a client of their own.
 
 **Open. Known from the code on 2026-12-30** (`crates/trackers/src/mal.rs`):
 
-- Authorization code with PKCE, method `plain`, and the redirect `moonreel://auth/mal`.
+- Authorization code with PKCE, method `plain`, and the redirect
+  `http://127.0.0.1:24873/callback`, or `moonreel://auth/mal` where the port is taken.
 - The code is exchanged at `https://myanimelist.net/v1/oauth2/token` with the client ID
   and no secret.
-- The answer's `expires_in` is stored, and the token is renewed 60 s before it runs out.
-  What MyAnimeList really answers there has not been recorded.
-- There is no loopback redirect in the code.
+- The answer's `expires_in` is stored, and the token is renewed a day before it runs out, or a
+  tenth of its life before. MyAnimeList's documentation says an hour in the text and 28 days in
+  its example; what it really answers has not been recorded. The refresh token lasts a month and
+  works once.
 - Tests run against a local mock server only. No client ID is in the repository, so no
   real sign-in has been recorded.
 
@@ -248,17 +250,16 @@ single-instance plugin forwards it to the running app.
 
 **If fragments are dropped somewhere:** AniList uses the paste field there.
 
-**Open. Known from the code on 2026-12-30:**
+**Chosen on 2026-12-30, not yet tried with a browser:** no deep-link plugin. The single-instance
+plugin hands the arguments of a second start to the running app, a first start reads its own,
+and Tauri's command line tool writes the scheme into the desktop files from its setting alone
+([G98](17-decisions.md), [11](11-platforms-and-packaging.md#desktop-files-and-links)). Read from
+the source of the tool; no package has been built and opened by a link since.
 
-- A link arrives only as an argument of a second start: the single-instance plugin hands
-  the arguments to the running app, which sends `moonreel://auth/callback` to the page
-  (`src-tauri/src/lib.rs`). A link given to the first start is not read.
-- No deep-link plugin is installed, and no desktop file names
-  `x-scheme-handler/moonreel` ([11](11-platforms-and-packaging.md#desktop-files-and-links)).
-  So no browser can open such a link today, and every sign-in ends by pasting.
-- Any program can open such a link, so an answer is taken only while a sign-in is waiting,
-  for ten minutes, and one that names a `state` must name the one that was sent
-  (`crates/trackers/src/pending.rs`). An answer without a `state` was typed in by hand.
+- Any program can open such a link, so a link is taken only while a sign-in is waiting, for ten
+  minutes, and only with the `state` that was sent (`crates/trackers/src/sign_in.rs`).
+- To try: a link from Firefox and from a Chromium for each package, for the AppImage with its own
+  entry, with the `#fragment` still there.
 
 ## S17. DESIGN.md tooling
 
@@ -367,7 +368,8 @@ anyway, has not been tried ([11](11-platforms-and-packaging.md#discovery)).
 - AniList: the access-token lifetime, and that `id_in` returns adult-flagged entries
   when no `isAdult` filter is given (Moonreel relies on reading the flag to hide them).
 
-**Result (2026-12-26): AniSkip and `id_in` pass; the token lifetime is still open.** One
+**Result (2026-12-26): AniSkip and `id_in` pass. AniList's token lasts a year, by its
+documentation (2026-12-30).** One
 request to each service, by hand:
 
 | Point | Answer |
@@ -489,7 +491,7 @@ the next start asks again. Not run on a Steam Deck.
 ## S26. The redirect MyAnimeList accepts
 
 Which redirect can a client be registered with at MyAnimeList: a custom scheme
-(`moonreel://auth/mal`, which the code uses today, [S11](#s11-myanimelist-sign-in)), a
+(`moonreel://auth/mal`, [S11](#s11-myanimelist-sign-in)), a
 loopback address with any port, or one with a fixed port only?
 
 **Way:** read MyAnimeList's current documentation of its API and the form that registers
@@ -498,6 +500,11 @@ a client. Registering a client is done by a person.
 **If a custom scheme is refused:** a loopback redirect
 (`http://127.0.0.1:<port>/callback`): the host listens for one request during the sign-in,
 with the same `state` check, and stops. If the port must be registered, it is a fixed one.
+
+**Result (2026-12-30), by reading: both, exactly as registered.** The documentation wants the
+address to equal a registered one, and several may be registered. So the port is a fixed one,
+24873. A published client for Android signs in with a custom scheme, so that is accepted too.
+Both are used ([08](08-metadata-and-trackers.md#sign-in-flow-in-the-app)).
 
 ## S27. View transitions in the Linux WebView
 

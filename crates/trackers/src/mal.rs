@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! MyAnimeList OAuth2 (PKCE `plain`) tracker client (docs/08-metadata-and-trackers.md, MyAnimeList).
-//!
-//! No MAL client ID is ever committed to the repository; it comes from build-time
-//! `MOONREEL_MAL_CLIENT_ID` or the user's own client ID in Settings → Trackers.
 
 use std::collections::HashSet;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use moonreel_common::http::StatusCode;
+use moonreel_common::http::{HttpClient, HttpError, RequestBuilder, Response, StatusCode};
 use moonreel_common::ids::MalId;
 use moonreel_common::random::random_hex;
 use moonreel_common::time::unix_now;
@@ -21,13 +18,44 @@ use crate::line::Line;
 use crate::secrets::{StoredTokens, TokenStore, get_tokens_async, set_tokens_async};
 use crate::sync::{from_mal_status, score_from_mal, score_to_mal, to_mal_status};
 use crate::{
-    Change, EntryPatch, LoginPayload, LoginStart, RemoteEntry, Tracker, TrackerError, take_changes,
+    Change, Client, EntryPatch, LoginDetails, LoginStart, RemoteEntry, Tracker, TrackerError,
+    take_changes,
 };
 
 const AUTHORIZE_BASE: &str = "https://myanimelist.net/v1/oauth2/authorize";
 const DEFAULT_TOKEN_URL: &str = "https://myanimelist.net/v1/oauth2/token";
 const DEFAULT_API_BASE: &str = "https://api.myanimelist.net/v2";
-const REDIRECT_URI: &str = "moonreel://auth/mal";
+/// Where the browser ends while this computer cannot wait for it at an address of its own.
+pub const LINK_REDIRECT_URI: &str = "moonreel://auth/mal";
+const MINUTE_S: i64 = 60;
+const DAY_S: i64 = 24 * 60 * MINUTE_S;
+
+/// The answer to a code and to a refresh token.
+#[derive(Deserialize)]
+struct TokenAnswer {
+    access_token: String,
+    refresh_token: Option<String>,
+    expires_in: Option<i64>,
+}
+
+impl TokenAnswer {
+    fn stored(self) -> StoredTokens {
+        StoredTokens {
+            access_token: self.access_token,
+            refresh_token: self.refresh_token,
+            expires_at: self.expires_in.map(|lasts| unix_now() + lasts),
+            lasts_s: self.expires_in,
+        }
+    }
+}
+
+async fn decode<T: for<'de> Deserialize<'de>>(
+    resp: Response,
+    what: &str,
+) -> Result<T, TrackerError> {
+    let read = resp.json().await;
+    read.map_err(|err| TrackerError::Network(format!("MAL {what} decode: {err}")))
+}
 
 /// The user's entry for a show, as the list, a show and an update answer it.
 #[derive(Deserialize)]
@@ -70,21 +98,18 @@ pub struct MalTracker {
     tokens: Arc<dyn TokenStore>,
     token_url: String,
     api_base: String,
-    built_in_client_id: Option<String>,
+    /// Held while the token is renewed.
+    renewing: tokio::sync::Mutex<()>,
 }
 
 impl MalTracker {
     pub fn new(line: Line, tokens: Arc<dyn TokenStore>) -> Self {
-        let built_in_client_id = option_env!("MOONREEL_MAL_CLIENT_ID")
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string);
         Self {
             line,
             tokens,
             token_url: DEFAULT_TOKEN_URL.to_string(),
             api_base: DEFAULT_API_BASE.to_string(),
-            built_in_client_id,
+            renewing: tokio::sync::Mutex::default(),
         }
     }
 
@@ -98,45 +123,53 @@ impl MalTracker {
         self
     }
 
-    fn effective_client_id(&self, override_id: Option<&str>) -> Result<String, TrackerError> {
-        override_id
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
-            .or_else(|| self.built_in_client_id.clone())
-            .ok_or_else(|| {
-                TrackerError::NotConfigured(
-                    "Enter your MyAnimeList Client ID in Settings → Trackers.".to_string(),
-                )
-            })
-    }
-
+    /// The access token to use, renewed when it runs out soon.
     async fn bearer(&self, account: &TrackerAccount) -> Result<String, TrackerError> {
-        let stored = get_tokens_async(&self.tokens, TrackerKind::Mal)
-            .await?
-            .ok_or_else(|| TrackerError::AuthExpired("not signed in to MyAnimeList".into()))?;
-
-        // Refresh proactively if within 60 seconds of expiry and a refresh token is stored.
-        let expiring = stored
-            .expires_at
-            .is_some_and(|exp| exp <= unix_now().saturating_add(60));
-        if expiring && let Some(refresh_token) = stored.refresh_token.as_deref() {
-            return self
-                .refresh_access_token(refresh_token, account.client_id.as_deref())
-                .await;
+        let stored = self.stored().await?;
+        let now = unix_now();
+        // MyAnimeList names an hour in its documentation and a month in its example. The time to
+        // spare fits both.
+        let spare = stored
+            .lasts_s
+            .map_or(MINUTE_S, |lasts| DAY_S.min(lasts / 10));
+        if !stored.expires_at.is_some_and(|at| at <= now + spare) {
+            return Ok(stored.access_token);
         }
-        Ok(stored.access_token)
+        match self.renew(account, &stored.access_token).await {
+            Ok(renewed) => Ok(renewed.unwrap_or(stored.access_token)),
+            Err(error) if stored.expires_at.is_some_and(|at| at > now + MINUTE_S) => {
+                tracing::warn!(%error, "the sign-in to MyAnimeList was not renewed yet");
+                Ok(stored.access_token)
+            }
+            Err(error) => Err(error),
+        }
     }
 
-    async fn refresh_access_token(
+    async fn stored(&self) -> Result<StoredTokens, TrackerError> {
+        get_tokens_async(&self.tokens, TrackerKind::Mal)
+            .await?
+            .ok_or_else(|| TrackerError::AuthExpired("not signed in to MyAnimeList".into()))
+    }
+
+    /// Gets another token in the place of `old`. None when there is nothing to renew it with.
+    async fn renew(
         &self,
-        refresh_token: &str,
-        client_id_override: Option<&str>,
-    ) -> Result<String, TrackerError> {
-        let client_id = self.effective_client_id(client_id_override)?;
+        account: &TrackerAccount,
+        old: &str,
+    ) -> Result<Option<String>, TrackerError> {
+        // A refresh token is good for one use.
+        let _alone = self.renewing.lock().await;
+        let stored = self.stored().await?;
+        if stored.access_token != old {
+            return Ok(Some(stored.access_token));
+        }
+        let (Some(refresh_token), Some(client_id)) = (&stored.refresh_token, &account.client_id)
+        else {
+            return Ok(None);
+        };
         let form = [
             ("grant_type", "refresh_token"),
-            ("client_id", client_id.as_str()),
+            ("client_id", client_id),
             ("refresh_token", refresh_token),
         ];
         let resp = self
@@ -146,34 +179,41 @@ impl MalTracker {
         let status = resp.status();
         if !status.is_success() {
             let body = resp.text().await.unwrap_or_default();
-            return Err(Self::map_error_status(status, &body));
+            return Err(match Self::map_error_status(status, &body) {
+                TrackerError::Rejected(why) => TrackerError::AuthExpired(why),
+                error => error,
+            });
         }
+        let renewed: TokenAnswer = decode(resp, "refresh").await?;
+        let access_token = renewed.access_token.clone();
+        let mut tokens = renewed.stored();
+        if tokens.refresh_token.is_none() {
+            tokens.refresh_token = stored.refresh_token;
+        }
+        set_tokens_async(&self.tokens, TrackerKind::Mal, tokens).await?;
+        Ok(Some(access_token))
+    }
 
-        #[derive(Deserialize)]
-        struct RefreshResponse {
-            access_token: String,
-            refresh_token: Option<String>,
-            expires_in: Option<i64>,
+    /// Sends a request with the access token, and once more with a new one after a 401.
+    async fn ask(
+        &self,
+        account: &TrackerAccount,
+        request: impl Fn(&HttpClient) -> Result<RequestBuilder, HttpError>,
+    ) -> Result<Response, TrackerError> {
+        let token = self.bearer(account).await?;
+        let resp = self
+            .line
+            .send(|http| Ok(request(http)?.bearer_auth(&token)))
+            .await?;
+        if resp.status() != StatusCode::UNAUTHORIZED {
+            return Ok(resp);
         }
-        let refreshed: RefreshResponse = resp
-            .json()
+        let Some(token) = self.renew(account, &token).await? else {
+            return Ok(resp);
+        };
+        self.line
+            .send(|http| Ok(request(http)?.bearer_auth(&token)))
             .await
-            .map_err(|err| TrackerError::Network(format!("MAL refresh decode: {err}")))?;
-        let expires_at = refreshed.expires_in.map(|secs| unix_now() + secs);
-        let access_token = refreshed.access_token.clone();
-        set_tokens_async(
-            &self.tokens,
-            TrackerKind::Mal,
-            StoredTokens {
-                access_token: refreshed.access_token,
-                refresh_token: refreshed
-                    .refresh_token
-                    .or_else(|| Some(refresh_token.to_string())),
-                expires_at,
-            },
-        )
-        .await?;
-        Ok(access_token)
     }
 
     /// A list, page by page. With `since`, which needs the newest change first, only up to it.
@@ -184,7 +224,6 @@ impl MalTracker {
         since: Option<i64>,
     ) -> Result<Vec<RemoteEntry>, TrackerError> {
         const MAX_PAGES: usize = 50;
-        let token = self.bearer(account).await?;
         let mut next_url = Some(format!(
             "{}/users/@me/animelist?fields=list_status&nsfw=true&{query}",
             self.api_base
@@ -218,19 +257,13 @@ impl MalTracker {
                 break;
             }
             pages += 1;
-            let resp = self
-                .line
-                .send(|http| Ok(http.get(&url)?.bearer_auth(&token)))
-                .await?;
+            let resp = self.ask(account, |http| http.get(&url)).await?;
             let status = resp.status();
             if !status.is_success() {
                 let body = resp.text().await.unwrap_or_default();
                 return Err(Self::map_error_status(status, &body));
             }
-            let page: Page = resp
-                .json()
-                .await
-                .map_err(|err| TrackerError::Network(format!("MAL list decode: {err}")))?;
+            let page: Page = decode(resp, "list").await?;
             let entries = page
                 .data
                 .into_iter()
@@ -278,55 +311,52 @@ impl Tracker for MalTracker {
         TrackerKind::Mal
     }
 
-    fn begin_login(&self, client_id_override: Option<&str>) -> Result<LoginStart, TrackerError> {
-        let client_id = self.effective_client_id(client_id_override)?;
+    fn begin_login(
+        &self,
+        client: Client<'_>,
+        loopback: Option<&str>,
+    ) -> Result<LoginStart, TrackerError> {
         let verifier = make_pkce_verifier();
         let state = format!("mal-{}", random_hex(16));
-        let mut url =
-            Url::parse(AUTHORIZE_BASE).map_err(|err| TrackerError::Network(err.to_string()))?;
-        url.query_pairs_mut()
-            .append_pair("response_type", "code")
-            .append_pair("client_id", &client_id)
-            .append_pair("state", &state)
-            .append_pair("code_challenge", &verifier)
-            .append_pair("code_challenge_method", "plain")
-            .append_pair("redirect_uri", REDIRECT_URI);
+        let redirect_uri = loopback.unwrap_or(LINK_REDIRECT_URI);
+        let query = [
+            ("response_type", "code"),
+            ("client_id", client.id),
+            ("state", &state),
+            ("code_challenge", &verifier),
+            ("code_challenge_method", "plain"),
+            ("redirect_uri", redirect_uri),
+        ];
+        let url = Url::parse_with_params(AUTHORIZE_BASE, query)
+            .map_err(|err| TrackerError::Network(err.to_string()))?;
         Ok(LoginStart {
             tracker: TrackerKind::Mal,
             authorize_url: url.into(),
-            redirect_uri: REDIRECT_URI.to_string(),
-            state,
-            code_verifier: Some(verifier),
+            paste_url: None,
+            details: LoginDetails {
+                client_id: client.id.to_owned(),
+                redirect_uri: redirect_uri.to_owned(),
+                code_verifier: Some(verifier),
+                state,
+            },
         })
     }
 
     async fn finish_login(
         &self,
-        payload: LoginPayload,
-        client_id_override: Option<&str>,
+        credential: String,
+        login: &LoginDetails,
     ) -> Result<TrackerAccount, TrackerError> {
-        let (code, code_verifier, payload_client_id) = match payload {
-            LoginPayload::Code {
-                code,
-                code_verifier,
-                client_id,
-                ..
-            } => (code.trim().to_string(), code_verifier, client_id),
-            LoginPayload::Token { .. } => {
-                return Err(TrackerError::Rejected(
-                    "MyAnimeList requires an authorization code".into(),
-                ));
-            }
-        };
-        let effective_override = payload_client_id.as_deref().or(client_id_override);
-        let client_id = self.effective_client_id(effective_override)?;
-
+        let verifier = login
+            .code_verifier
+            .as_deref()
+            .ok_or(TrackerError::AuthStateMismatch)?;
         let form = [
             ("grant_type", "authorization_code"),
-            ("client_id", client_id.as_str()),
-            ("code", code.as_str()),
-            ("code_verifier", code_verifier.as_str()),
-            ("redirect_uri", REDIRECT_URI),
+            ("client_id", &login.client_id),
+            ("code", &credential),
+            ("code_verifier", verifier),
+            ("redirect_uri", &login.redirect_uri),
         ];
         let resp = self
             .line
@@ -337,20 +367,9 @@ impl Tracker for MalTracker {
             let body = resp.text().await.unwrap_or_default();
             return Err(Self::map_error_status(status, &body));
         }
+        let tokens = decode::<TokenAnswer>(resp, "token").await?.stored();
 
-        #[derive(Deserialize)]
-        struct TokenResponse {
-            access_token: String,
-            refresh_token: Option<String>,
-            expires_in: Option<i64>,
-        }
-        let tokens: TokenResponse = resp
-            .json()
-            .await
-            .map_err(|err| TrackerError::Network(format!("MAL token decode: {err}")))?;
-        let expires_at = tokens.expires_in.map(|secs| unix_now() + secs);
-
-        // Fetch @me profile to record username and user_id.
+        // Whose account it is.
         let me_url = format!("{}/users/@me", self.api_base);
         let me_resp = self
             .line
@@ -367,30 +386,18 @@ impl Tracker for MalTracker {
             id: i64,
             name: String,
         }
-        let me: Me = me_resp
-            .json()
-            .await
-            .map_err(|err| TrackerError::Network(format!("MAL @me decode: {err}")))?;
-
-        set_tokens_async(
-            &self.tokens,
-            TrackerKind::Mal,
-            StoredTokens {
-                access_token: tokens.access_token,
-                refresh_token: tokens.refresh_token,
-                expires_at,
-            },
-        )
-        .await?;
+        let me: Me = decode(me_resp, "@me").await?;
+        set_tokens_async(&self.tokens, TrackerKind::Mal, tokens).await?;
 
         Ok(TrackerAccount {
             tracker: TrackerKind::Mal,
             username: me.name,
             user_id: me.id.to_string(),
-            client_id: Some(client_id),
+            client_id: Some(login.client_id.clone()),
             status: TrackerAccountStatus::Connected,
             last_synced_at: None,
             created_at: unix_now(),
+            signed_in_until: None,
         })
     }
 
@@ -413,13 +420,9 @@ impl Tracker for MalTracker {
         account: &TrackerAccount,
         media_id: &str,
     ) -> Result<Option<RemoteEntry>, TrackerError> {
-        let token = self.bearer(account).await?;
         let mal_id: u32 = media_id.parse().map_err(|_| TrackerError::NotOnService)?;
         let url = format!("{}/anime/{mal_id}?fields=my_list_status", self.api_base);
-        let resp = self
-            .line
-            .send(|http| Ok(http.get(&url)?.bearer_auth(&token)))
-            .await?;
+        let resp = self.ask(account, |http| http.get(&url)).await?;
         let status = resp.status();
         if status == StatusCode::NOT_FOUND {
             return Ok(None);
@@ -433,10 +436,7 @@ impl Tracker for MalTracker {
         struct Anime {
             my_list_status: Option<ListStatus>,
         }
-        let anime: Anime = resp
-            .json()
-            .await
-            .map_err(|err| TrackerError::Network(format!("MAL show decode: {err}")))?;
+        let anime: Anime = decode(resp, "show").await?;
         Ok(anime.my_list_status.map(|ls| ls.into_remote(mal_id)))
     }
 
@@ -446,7 +446,6 @@ impl Tracker for MalTracker {
         media_id: &str,
         patch: &EntryPatch,
     ) -> Result<RemoteEntry, TrackerError> {
-        let token = self.bearer(account).await?;
         let mal_id: u32 = media_id.parse().map_err(|_| TrackerError::NotOnService)?;
         let url = format!("{}/anime/{mal_id}/my_list_status", self.api_base);
         // A field that is left out stays as MyAnimeList has it. `is_rewatching` is never
@@ -463,8 +462,7 @@ impl Tracker for MalTracker {
         }
 
         let resp = self
-            .line
-            .send(|http| Ok(http.put(&url)?.bearer_auth(&token).form(&form)))
+            .ask(account, |http| Ok(http.put(&url)?.form(&form)))
             .await?;
         let status = resp.status();
         if !status.is_success() {
@@ -507,12 +505,8 @@ impl Tracker for MalTracker {
         media_id: &str,
         _entry_id: Option<&str>,
     ) -> Result<(), TrackerError> {
-        let token = self.bearer(account).await?;
         let url = format!("{}/anime/{media_id}/my_list_status", self.api_base);
-        let resp = self
-            .line
-            .send(|http| Ok(http.delete(&url)?.bearer_auth(&token)))
-            .await?;
+        let resp = self.ask(account, |http| http.delete(&url)).await?;
         let status = resp.status();
         if status == StatusCode::NOT_FOUND || status.is_success() {
             return Ok(());

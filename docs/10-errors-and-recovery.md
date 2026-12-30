@@ -109,7 +109,7 @@ address stored from version 0.1, which is every show added since
 | Code | Params | Message | Action |
 |---|---|---|---|
 | `tracker.auth_expired` | | Sign in to {tracker} again to keep syncing. | The account is marked "needs sign-in" |
-| `tracker.auth_cancelled` | | Sign-in was not completed. | Not produced by this version |
+| `tracker.auth_cancelled` | | Sign-in was not completed. | Sign in again. The browser came back without an answer |
 | `tracker.auth_state_mismatch` | | The sign-in answer did not match a request from this app. It was ignored. | None. A sign-in that waits keeps waiting |
 | `tracker.client_revoked` | | MyAnimeList no longer accepts this app's ID. | The account is marked; sync skips it |
 | `tracker.rate_limited` | `seconds`, when the service named them | {tracker} asked Moonreel to slow down. | Retry |

@@ -175,15 +175,18 @@ for the video drivers where the distribution that built them has them
 
 | Where | Written by | `Exec` | `MimeType` |
 |---|---|---|---|
-| `.deb`, `.rpm`, AppImage | Tauri's bundler, by its own template | Begins with `moonreel` | Not in the repository; only `Exec` and `Icon` are checked |
-| AUR `moonreel` | `packaging/aur/moonreel.desktop` | `moonreel` | None |
-| `install.sh`, for the AppImage and the `.tar.gz` | The script | `~/.local/bin/moonreel %u` | None |
+| `.deb`, `.rpm`, AppImage | Tauri's bundler, by its own template. The scheme comes from `plugins.deep-link.desktop.schemes` in `tauri.conf.json` | `moonreel %U` | `x-scheme-handler/moonreel` |
+| AUR `moonreel` | `packaging/aur/moonreel.desktop` | `moonreel %U` | `x-scheme-handler/moonreel` |
+| `install.sh`, for the AppImage and the `.tar.gz` | The script | `~/.local/bin/moonreel %U` | `x-scheme-handler/moonreel` |
+| An AppImage that runs without `install.sh` | Moonreel, when a sign-in to AniList begins: `~/.local/share/applications/dev.moonreel.client.links.desktop`, which no menu shows, and `xdg-mime default` | The image's own path and `%u` | `x-scheme-handler/moonreel` |
 
-**No package registers the `moonreel://` scheme.** No desktop file names it, and the app
-registers nothing when it runs. A start with a `moonreel://auth/…` address as an argument
-is handled only when Moonreel runs already: the second start hands the address to the
-first ([08](08-metadata-and-trackers.md#sign-in-flow-in-the-app)). So a tracker sign-in
-ends by pasting ([08](08-metadata-and-trackers.md#not-built-yet)).
+A link `moonreel://auth/…` reaches the app as an argument, of the first start or of a second one,
+which hands it on ([08](08-metadata-and-trackers.md#sign-in-flow-in-the-app)). The deep-link
+plugin of Tauri is not used: its command line tool reads the setting without it, and the plugin
+would add only what the single-instance plugin does already ([G98](17-decisions.md)). An AppImage
+writes its entry only when it is needed: an image that is only tried out leaves nothing behind.
+`install.sh --uninstall` removes that entry too. No link has been opened by a real browser yet
+([S16](appendix-b-open-spikes.md#s16-deep-links-and-single-instance)).
 
 ### Steam Deck
 
@@ -218,7 +221,7 @@ Read at build time:
 
 | Variable | Effect | If absent |
 |---|---|---|
-| `MOONREEL_ANILIST_CLIENT_ID`, `MOONREEL_MAL_CLIENT_ID` | A client ID that is compiled in ([08](08-metadata-and-trackers.md#client-identifiers)) | None is compiled in, and every user enters an ID. No script, workflow or package sets either |
+| `MOONREEL_MAL_CLIENT_ID` | Moonreel's client ID at MyAnimeList, compiled in ([08](08-metadata-and-trackers.md#client-identifiers)). The release workflow passes it from the secret of the same name | None is compiled in, and every user enters an ID. So it is with the AUR package `moonreel`, which is built by its user |
 | `MOONREEL_PUBLISH=1` | Marks the build as a published one: About links to the release of its version | About shows the version without a link |
 
 The updater's key is not a variable: it is `plugins.updater.pubkey` in

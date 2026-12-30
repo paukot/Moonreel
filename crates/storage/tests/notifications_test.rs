@@ -2,7 +2,7 @@
 #![allow(clippy::unwrap_used)]
 
 use moonreel_common::ids::AnilistId;
-use moonreel_storage::{Database, Notice, TrackerAccountStatus, TrackerKind};
+use moonreel_storage::{Database, Notice, TrackerAccount, TrackerAccountStatus, TrackerKind};
 use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{ConnectOptions, SqliteConnection};
 use tempfile::TempDir;
@@ -171,4 +171,38 @@ async fn only_the_version_that_is_offered_is_told_of() {
     assert_eq!(said(&database).await, [(version("1.2.0"), None)]);
     assert!(database.forget_updates_but(None).await.unwrap());
     assert_eq!(said(&database).await, []);
+}
+
+#[tokio::test]
+async fn a_sign_in_that_runs_out_is_told_of_two_weeks_before() {
+    let folder = TempDir::new().unwrap();
+    let (database, _) = open(&folder).await;
+    let tracker = TrackerKind::Anilist;
+    let mut account = TrackerAccount {
+        tracker,
+        username: "m".into(),
+        user_id: "1".into(),
+        client_id: None,
+        status: TrackerAccountStatus::Connected,
+        last_synced_at: Some(5),
+        created_at: 1,
+        signed_in_until: Some(365 * DAY),
+    };
+    database.tracker_account_upsert(&account).await.unwrap();
+
+    assert!(!database.notify_of_trackers(351 * DAY).await.unwrap());
+    assert!(database.notify_of_trackers(351 * DAY + 1).await.unwrap());
+    assert!(!database.notify_of_trackers(352 * DAY).await.unwrap());
+    let at = 365 * DAY;
+    let ends = Notice::SignInEnds { tracker, at };
+    assert_eq!(said(&database).await, [(ends, None)]);
+
+    // Signed in again, which keeps when it was synced.
+    account.signed_in_until = Some(700 * DAY);
+    account.last_synced_at = None;
+    database.tracker_account_upsert(&account).await.unwrap();
+    assert!(database.notify_of_trackers(352 * DAY).await.unwrap());
+    assert_eq!(said(&database).await, []);
+    let stored = database.tracker_account_get(tracker).await.unwrap();
+    assert_eq!(stored.unwrap().last_synced_at, Some(5));
 }

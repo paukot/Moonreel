@@ -5,11 +5,12 @@
 
 use moonreel_catalog::HomeShow;
 use moonreel_common::error::CommandError;
-use moonreel_common::time::unix_now;
 use moonreel_storage::{SyncConflictRow, TrackerAccount, TrackerKind};
-use moonreel_trackers::{ConflictChoice, LoginPayload, LoginStart, SyncReport};
+use moonreel_trackers::{
+    ConflictChoice, ListComparison, LoginStart, SyncReport, anilist, loopback, mal,
+};
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, State};
 use ts_rs::TS;
 
 use crate::error::guarded;
@@ -76,40 +77,68 @@ pub async fn trackers_queue(state: State<'_, AppState>) -> Result<Vec<TrackerQue
     guarded(queue(&state)).await
 }
 
+/// How a user can sign in to one tracker.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct TrackerClient {
+    pub tracker: TrackerKind,
+    /// Whether Moonreel itself is registered there. If not, the user needs a client of their own.
+    pub built_in: bool,
+    /// The addresses to register for a client of one's own.
+    pub redirects: Vec<String>,
+}
+
 #[tauri::command]
-pub async fn trackers_begin_login(
+pub async fn trackers_clients(
     state: State<'_, AppState>,
-    tracker: TrackerKind,
-    client_id: Option<String>,
-) -> Result<LoginStart, CommandError> {
+) -> Result<Vec<TrackerClient>, CommandError> {
     guarded(async {
-        let trackers = state.trackers()?;
-        let login = trackers
-            .service
-            .begin_login(tracker, client_id.as_deref())?;
-        trackers.pending_logins.begin(&login, unix_now());
-        Ok(login)
+        let identifiers = state.trackers()?.service.identifiers();
+        let client = |tracker, redirects| TrackerClient {
+            tracker,
+            built_in: identifiers.of(tracker).is_some(),
+            redirects,
+        };
+        Ok(vec![
+            client(TrackerKind::Anilist, vec![anilist::REDIRECT_URI.into()]),
+            client(
+                TrackerKind::Mal,
+                vec![loopback::address(), mal::LINK_REDIRECT_URI.into()],
+            ),
+        ])
     })
     .await
 }
 
 #[tauri::command]
+pub async fn trackers_begin_login(
+    app: AppHandle,
+    tracker: TrackerKind,
+) -> Result<LoginStart, CommandError> {
+    guarded(crate::trackers::begin_login(&app, tracker)).await
+}
+
+/// `pasted` is a token, a code, or the address the browser ended at.
+#[tauri::command]
 pub async fn trackers_finish_login(
     state: State<'_, AppState>,
     tracker: TrackerKind,
-    payload: LoginPayload,
-    client_id: Option<String>,
+    pasted: String,
 ) -> Result<TrackerAccount, CommandError> {
     guarded(async {
-        let trackers = state.trackers()?;
-        let payload = trackers
-            .pending_logins
-            .finish(tracker, payload, unix_now())?;
-        let client_id = client_id.as_deref();
-        let account = trackers.service.finish_login(tracker, payload, client_id);
-        Ok(account.await?)
+        let service = &state.trackers()?.service;
+        Ok(service.finish_login(tracker, &pasted).await?)
     })
     .await
+}
+
+/// What the first sync will find.
+#[tauri::command]
+pub async fn trackers_compare(
+    state: State<'_, AppState>,
+    tracker: TrackerKind,
+) -> Result<ListComparison, CommandError> {
+    guarded(async { Ok(state.trackers()?.service.compare(tracker).await?) }).await
 }
 
 #[tauri::command]

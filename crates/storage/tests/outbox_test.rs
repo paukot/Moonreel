@@ -24,6 +24,7 @@ async fn open() -> (TempDir, Database) {
         status: TrackerAccountStatus::Connected,
         last_synced_at: None,
         created_at: 1,
+        signed_in_until: None,
     };
     database.tracker_account_upsert(&account).await.unwrap();
     (folder, database)

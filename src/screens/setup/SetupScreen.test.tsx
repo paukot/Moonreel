@@ -26,7 +26,7 @@ const step = (name: string) => screen.findByRole('heading', { level: 1, name });
 const press = async (user: ReturnType<typeof userEvent.setup>, name: string | RegExp) =>
   user.click(await screen.findByRole('button', { name }));
 
-it('walks through the 3-step local-library setup (Welcome -> Tools -> Your anime folders)', async () => {
+it('walks through the setup, with an account to connect at its end', async () => {
   const finish = vi.fn(() => ({ completed: true, notice_accepted: true }));
   const { router, user } = open([], { setup_finish: finish });
 
@@ -41,10 +41,26 @@ it('walks through the 3-step local-library setup (Welcome -> Tools -> Your anime
 
   await step('Your anime folders');
   await expectAccessible();
+  await press(user, 'Continue');
+
+  await step('Connect an account');
+  await expectAccessible();
   await press(user, 'Finish');
 
   await waitFor(() => expect(finish).toHaveBeenCalledWith({}));
   await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+});
+
+it('ends with the folders where Moonreel is registered with no tracker', async () => {
+  const { user } = open(['trackers-own-client']);
+  await step('Moonreel');
+  await user.click(screen.getByRole('checkbox'));
+  await press(user, 'Continue');
+  await screen.findByRole('heading', { level: 2, name: 'Video player' });
+  await press(user, 'Continue');
+
+  await step('Your anime folders');
+  expect(await screen.findByRole('button', { name: 'Finish' })).toBeTruthy();
 });
 
 it('lets the user add a local anime folder during setup', async () => {

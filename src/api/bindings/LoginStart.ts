@@ -2,6 +2,15 @@
 import type { TrackerKind } from "./TrackerKind";
 
 /**
- * Information returned to the frontend to initiate an OAuth browser login.
+ * A sign-in that was started: what the page opens, and what the host keeps for the answer.
  */
-export type LoginStart = { tracker: TrackerKind, authorize_url: string, redirect_uri: string, state: string, };
+export type LoginStart = { tracker: TrackerKind, 
+/**
+ * To be opened in the browser.
+ */
+authorize_url: string, 
+/**
+ * The same with a page at its end that shows a token to copy, for a browser whose answer
+ * does not arrive. None where there is no such page.
+ */
+paste_url: string | null, };

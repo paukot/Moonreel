@@ -87,6 +87,8 @@
     "allow-setup-status",
     "allow-stats-overview",
     "allow-trackers-begin-login",
+    "allow-trackers-clients",
+    "allow-trackers-compare",
     "allow-trackers-conflict-resolve",
     "allow-trackers-conflicts-list",
     "allow-trackers-disconnect",

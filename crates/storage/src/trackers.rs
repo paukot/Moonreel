@@ -79,6 +79,9 @@ pub struct TrackerAccount {
     pub last_synced_at: Option<i64>,
     #[ts(type = "number")]
     pub created_at: i64,
+    /// When the sign-in runs out. None when that is not known, or when it renews itself.
+    #[ts(type = "number | null")]
+    pub signed_in_until: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -138,7 +141,8 @@ pub struct SyncConflictRow {
 impl Database {
     pub async fn tracker_accounts_list(&self) -> Result<Vec<TrackerAccount>, StorageError> {
         let rows = sqlx::query(
-            "SELECT tracker, username, user_id, client_id, status, last_synced_at, created_at
+            "SELECT tracker, username, user_id, client_id, status, last_synced_at, created_at,
+                    signed_in_until
              FROM tracker_accounts
              ORDER BY tracker",
         )
@@ -152,7 +156,8 @@ impl Database {
         tracker: TrackerKind,
     ) -> Result<Option<TrackerAccount>, StorageError> {
         let row = sqlx::query(
-            "SELECT tracker, username, user_id, client_id, status, last_synced_at, created_at
+            "SELECT tracker, username, user_id, client_id, status, last_synced_at, created_at,
+                    signed_in_until
              FROM tracker_accounts
              WHERE tracker = ?",
         )
@@ -162,20 +167,23 @@ impl Database {
         row.map(row_to_account).transpose()
     }
 
+    /// An account that is there already keeps when it was synced.
     pub async fn tracker_account_upsert(
         &self,
         account: &TrackerAccount,
     ) -> Result<(), StorageError> {
         sqlx::query(
             "INSERT INTO tracker_accounts
-                (tracker, username, user_id, client_id, status, last_synced_at, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?)
+                (tracker, username, user_id, client_id, status, last_synced_at, created_at,
+                 signed_in_until)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(tracker) DO UPDATE SET
                 username = excluded.username,
                 user_id = excluded.user_id,
                 client_id = excluded.client_id,
                 status = excluded.status,
-                last_synced_at = excluded.last_synced_at",
+                last_synced_at = coalesce(excluded.last_synced_at, last_synced_at),
+                signed_in_until = excluded.signed_in_until",
         )
         .bind(account.tracker.as_str())
         .bind(&account.username)
@@ -184,6 +192,7 @@ impl Database {
         .bind(account.status.as_str())
         .bind(account.last_synced_at)
         .bind(account.created_at)
+        .bind(account.signed_in_until)
         .execute(self.writer()?)
         .await?;
         Ok(())
@@ -394,6 +403,7 @@ fn row_to_account(row: sqlx::sqlite::SqliteRow) -> Result<TrackerAccount, Storag
         status: TrackerAccountStatus::parse(&row.try_get::<String, _>("status")?)?,
         last_synced_at: row.try_get("last_synced_at")?,
         created_at: row.try_get("created_at")?,
+        signed_in_until: row.try_get("signed_in_until")?,
     })
 }
 

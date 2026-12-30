@@ -5,15 +5,14 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { RotateCcw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { CommandError } from '../../api/bindings/CommandError';
 import type { FailedShow } from '../../api/bindings/FailedShow';
 import type { TrackerAccount } from '../../api/bindings/TrackerAccount';
 import { commands } from '../../api/commands';
 import { toastError } from '../../app/bannerStore';
-import { errorText } from '../../app/errorText';
 import { Button } from '../../components/ui/Button';
 import { titleLang } from '../../features/show/facts';
 import { timeAgo, useTimeUntil } from '../../features/time';
+import { trackerErrorText } from '../../features/trackers/names';
 import { trackerQueueQuery } from '../../features/trackers/queries';
 import { useSyncStore } from '../../features/trackers/syncStore';
 
@@ -48,7 +47,7 @@ export function SyncState({ account, service }: { account: TrackerAccount; servi
       </div>
       {/* An account that has to sign in again says so itself. */}
       {queue?.error && !running && account.status === 'connected' && (
-        <p className="text-body text-danger">{wordsOf(queue.error, service)}</p>
+        <p className="text-body text-danger">{trackerErrorText(queue.error, service).body}</p>
       )}
       {failed.length > 0 && (
         <div className="flex flex-col gap-2 border-t border-border pt-3">
@@ -84,7 +83,7 @@ function Failed({ failed, service }: { failed: FailedShow; service: string }) {
         {show.title || t('trackers.conflict_show', { id: show.anilist_id, service })}
       </Link>
       <span className="flex flex-wrap gap-x-4 text-caption text-text-secondary">
-        <span>{wordsOf({ code: failed.error }, service)}</span>
+        <span>{trackerErrorText({ code: failed.error }, service).body}</span>
         <span>
           {failed.retry_at === null ? t('trackers.given_up') : again && t('trackers.next_try', { when: again })}
         </span>
@@ -92,6 +91,3 @@ function Failed({ failed, service }: { failed: FailedShow; service: string }) {
     </li>
   );
 }
-
-const wordsOf = ({ code, params }: Pick<CommandError, 'code' | 'params'>, tracker: string) =>
-  errorText({ code, params: { ...params, tracker } }).body;

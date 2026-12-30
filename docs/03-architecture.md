@@ -234,7 +234,7 @@ type check ([19](19-stack.md#typed-ipc)). A command must also be in the list of
 
 ### Commands
 
-82 commands. The names below are those of `src/api/commands.generated.ts`.
+84 commands. The names below are those of `src/api/commands.generated.ts`.
 
 | Area | Commands | What they are for |
 |---|---|---|
@@ -249,7 +249,7 @@ type check ([19](19-stack.md#typed-ipc)). A command must also be in the list of
 | `stats` | `stats_overview` | Sums over the history ([02](02-screens-and-flows.md#statistics)) |
 | `notifications` | `notifications_list`, `notifications_mark_read` | What the bell lists |
 | `player` | `player_play`, `player_command`, `player_state`, `player_list_backends`, `player_pick_subtitle`, `player_show_playback`, `player_forget_playback` | Playback ([05](05-player.md#commands-and-events)) |
-| `trackers` | `trackers_status`, `trackers_queue`, `trackers_begin_login`, `trackers_finish_login`, `trackers_disconnect`, `trackers_sync_now`, `trackers_retry`, `trackers_conflicts_list`, `trackers_conflict_resolve` | Accounts and sync |
+| `trackers` | `trackers_status`, `trackers_queue`, `trackers_clients`, `trackers_begin_login`, `trackers_finish_login`, `trackers_compare`, `trackers_disconnect`, `trackers_sync_now`, `trackers_retry`, `trackers_conflicts_list`, `trackers_conflict_resolve` | Accounts and sync |
 | `updates` | `updates_check_app`, `updates_install_app`, `updates_restart_app`, `updates_cancel_app`, `updates_skip_app` | The app's own updates |
 
 The area `local` is the library of files; `library` is My List. The names are older
@@ -273,7 +273,7 @@ The host sends thirteen events. The page listens through `src/api/events.ts` and
 | `moonreel://trackers/conflict` | `{ tracker, anilist_id }` | A show was found that the user has to decide about |
 | `moonreel://updates/app` | `AppUpdate` | The state of the app's update changes |
 | `moonreel://input/gamepad` | `{ action, pressed, repeat }` | A gamepad button or direction, while Moonreel's window has the focus ([14](14-i18n-and-accessibility.md#input-modes)) |
-| `moonreel://auth/callback` | `{ raw_url }` | A `moonreel://auth/…` link was opened: the answer to a tracker sign-in |
+| `moonreel://auth/callback` | `{ tracker, error }` | The browser came back from a tracker sign-in, which has succeeded or failed |
 
 ## Images
 
@@ -314,7 +314,7 @@ else, and an address with a query is refused.
   `moonreel-img:`, connections to `ipc:` only, inline styles allowed. No remote script,
   style, font, frame or request.
 - **Capabilities:** the window may listen to events, read and set full screen, and call
-  the 82 commands, each allowed by name. It has no `shell`, `fs` or `http` permission.
+  the 84 commands, each allowed by name. It has no `shell`, `fs` or `http` permission.
 - **HTTP allow-list:** `graphql.anilist.co`, `s4.anilist.co`, `api.aniskip.com`,
   `kitsu.app`, `myanimelist.net`, `api.myanimelist.net`, and for updates `github.com`,
   `raw.githubusercontent.com`, `codeload.github.com`, `objects.githubusercontent.com` and
@@ -338,7 +338,9 @@ else, and an address with a query is refused.
 ## Process and threading model
 
 - **One process.** A second start hands its arguments to the first and ends; that is how
-  a `moonreel://auth/…` link reaches the running app.
+  a `moonreel://auth/…` link reaches the running app. While a sign-in to MyAnimeList waits,
+  the host also listens on `127.0.0.1` for the browser that comes back
+  ([08](08-metadata-and-trackers.md#sign-in-flow-in-the-app)).
 - **The runtime is Tokio, started by Tauri.** Module APIs are `async`. Work that blocks
   goes through `spawn_blocking`: the walk of a library folder, the picture cache's files.
   SQLite is reached through `sqlx`, which is async, with one connection for writes and a

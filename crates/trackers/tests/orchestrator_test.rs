@@ -628,7 +628,7 @@ async fn three_failures_in_a_row_end_a_sync() {
     assert!(matches!(result, Err(TrackerError::Network(_))));
     assert_eq!(db.outbox(ANILIST).await.unwrap().len(), 3);
     let account = db.tracker_account_get(ANILIST).await.unwrap().unwrap();
-    assert_eq!(account.last_synced_at, None);
+    assert_eq!(account.last_synced_at, Some(100));
 }
 
 #[tokio::test]

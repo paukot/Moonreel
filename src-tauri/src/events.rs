@@ -3,7 +3,9 @@
 //! What the host tells the page without being asked (docs/03-architecture.md, Events). A
 //! module raises an event and the host forwards it.
 
+use moonreel_common::error::CommandError;
 use moonreel_common::ids::AnilistId;
+use moonreel_storage::TrackerKind;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::watch;
@@ -46,7 +48,7 @@ pub const NOTIFICATIONS_CHANGED_EVENT: &str = "moonreel://notifications/changed"
 /// Carries a [`GamepadEvent`], when a gamepad button or stick direction fires.
 pub const GAMEPAD_EVENT: &str = "moonreel://input/gamepad";
 
-/// Carries an [`AuthCallback`], when a `moonreel://auth/...` deep link arrives.
+/// Carries an [`AuthCallback`], when the browser came back from a sign-in.
 pub const AUTH_CALLBACK_EVENT: &str = "moonreel://auth/callback";
 
 /// Forwards every change of a watch channel until the channel closes.
@@ -149,9 +151,11 @@ pub struct GamepadEvent {
     pub repeat: bool,
 }
 
-/// Payload of [`AUTH_CALLBACK_EVENT`] when a `moonreel://auth/<tracker>...` deep link arrives.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+/// What an answer from the browser came to.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
 pub struct AuthCallback {
-    pub raw_url: String,
+    pub tracker: TrackerKind,
+    /// None when the account is signed in.
+    pub error: Option<CommandError>,
 }

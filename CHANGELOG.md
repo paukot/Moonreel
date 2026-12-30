@@ -9,6 +9,8 @@ Syncing with a tracker no longer loses anything, and the built-in player takes m
 
 ### New
 
+- Signing in to AniList or MyAnimeList takes one button and your browser. Before the first sync
+  Moonreel shows how the two lists differ, and changes nothing until you say so.
 - The window can be made as small as 640 by 480, and every screen fits it. With little room the
   pages are in one menu, and the settings are chosen from a list above the page.
 - A new Home. At the top stands the show you are watching if it is on your computer, and next to it

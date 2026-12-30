@@ -19,6 +19,9 @@ pub struct StoredTokens {
     pub access_token: String,
     pub refresh_token: Option<String>,
     pub expires_at: Option<i64>,
+    /// How long the access token is good for in all.
+    #[serde(default)]
+    pub lasts_s: Option<i64>,
 }
 
 impl std::fmt::Debug for StoredTokens {

@@ -65,8 +65,8 @@ rows, the library and playback work without a connection.
 ## Stage D. Accounts
 
 - Sync that is prompt, keeps to the limits of each service, and can be seen (F-TRK-3).
-- Sign-in with one click (F-TRK-4). The clients that are built in have to be registered with
-  AniList and MyAnimeList first.
+- Sign-in with one click (F-TRK-4). It is built; the clients that are built in have still to be
+  registered with AniList and MyAnimeList.
 - The full entry on both sides, with score formats, rewatching, collections and one list
   editor (F-TRK-5, F-TRK-6, F-LIB-6 to F-LIB-8).
 - What an AniList account adds: profile, favourites, recommendations, notifications and the

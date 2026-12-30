@@ -115,7 +115,7 @@ data".
 
 ## Schema
 
-The schema as the 19 migrations leave it: 24 tables. Columns that a later migration
+The schema as the 20 migrations leave it: 24 tables. Columns that a later migration
 added stand last in their table. Times are UTC in whole Unix seconds unless noted, a
 truth value is `0` or `1`, and a JSON column holds UTF-8 JSON text. Only two foreign keys
 exist, both in the local library; no table refers to `shows`.
@@ -294,7 +294,7 @@ CREATE TABLE recent_searches (
 -- What the bell lists (08, Airing and notifications). `subject` keeps the same thing from being told twice.
 CREATE TABLE notifications (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
-  kind         TEXT    NOT NULL,                   -- aired | new_files | sync_conflict | sign_in_ended | app_update
+  kind         TEXT    NOT NULL,                   -- aired | new_files | sync_conflict | sign_in_ended | sign_in_ends | app_update
   subject      TEXT    NOT NULL,
   anilist_id   INTEGER,                            -- the show it opens
   notice       TEXT    NOT NULL,                   -- JSON: the kind and the parameters of its text
@@ -387,7 +387,8 @@ CREATE TABLE tracker_accounts (
   last_synced_at  INTEGER,
   created_at      INTEGER NOT NULL,
   pulled_through  INTEGER,                         -- the newest change read, in the tracker's own time
-  full_pull_at    INTEGER                          -- when the whole list was read last
+  full_pull_at    INTEGER,                         -- when the whole list was read last
+  signed_in_until INTEGER                          -- when the sign-in ends for good, where the service says so
 );
 
 -- What a tracker held when the show was last brought in step with it.
@@ -632,7 +633,8 @@ text is no JSON or whose value is not allowed: the row stays and a warning is lo
 
 Tracker access and refresh tokens are stored through the `keyring` crate in the Secret
 Service (GNOME Keyring, KWallet) ([G17](17-decisions.md)): service `moonreel`, account
-`anilist` or `mal`, value a JSON object `{access_token, refresh_token, expires_at}`.
+`anilist` or `mal`, value a JSON object
+`{access_token, refresh_token, expires_at, lasts_s}`.
 
 When the keychain gives any error on a write (no Secret Service running, as can happen in
 Steam Deck's Gaming Mode), the tokens go to `<data>/tracker-tokens.json` instead: a JSON
@@ -642,8 +644,9 @@ file is moved into the keychain the next time it is read while the keychain answ
 entry then leaves the file, and the file stays. With a working keychain the file exists
 too, holding `{}`.
 
-Tokens never appear in the database, logs, events or diagnostics. A client ID is no
-secret: it is stored in `tracker_accounts.client_id`.
+Tokens never appear in the database, logs, events or diagnostics. A client ID may stand
+in the database (`tracker_accounts.client_id`, and the settings for an own one), but not in
+logs or diagnostics.
 
 Signing out of a tracker deletes its tokens from both places. "Delete all data" removes
 the file and does not ask the keychain, so its entries stay.

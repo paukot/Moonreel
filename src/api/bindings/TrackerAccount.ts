@@ -2,4 +2,8 @@
 import type { TrackerAccountStatus } from "./TrackerAccountStatus";
 import type { TrackerKind } from "./TrackerKind";
 
-export type TrackerAccount = { tracker: TrackerKind, username: string, user_id: string, client_id: string | null, status: TrackerAccountStatus, last_synced_at: number | null, created_at: number, };
+export type TrackerAccount = { tracker: TrackerKind, username: string, user_id: string, client_id: string | null, status: TrackerAccountStatus, last_synced_at: number | null, created_at: number, 
+/**
+ * When the sign-in runs out. None when that is not known, or when it renews itself.
+ */
+signed_in_until: number | null, };

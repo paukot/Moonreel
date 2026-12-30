@@ -60,13 +60,7 @@ pub fn run() -> tauri::Result<()> {
         .plugin(tauri_plugin_single_instance::init(|app, args, _folder| {
             lifecycle::show_window(app);
             for arg in args {
-                if arg.starts_with("moonreel://auth/") {
-                    use tauri::Emitter;
-                    let _ = app.emit(
-                        events::AUTH_CALLBACK_EVENT,
-                        events::AuthCallback { raw_url: arg },
-                    );
-                }
+                trackers::open_link(app, arg);
             }
         }))
         .plugin(
@@ -163,6 +157,8 @@ pub fn run() -> tauri::Result<()> {
             commands::setup::setup_status,
             commands::stats::stats_overview,
             commands::trackers::trackers_begin_login,
+            commands::trackers::trackers_clients,
+            commands::trackers::trackers_compare,
             commands::trackers::trackers_conflict_resolve,
             commands::trackers::trackers_conflicts_list,
             commands::trackers::trackers_disconnect,
@@ -308,6 +304,9 @@ fn start(app: &mut App, clock: StartClock) -> tauri::Result<()> {
     }
     if let Some(events) = tracker_events {
         trackers::forward_events(app.handle(), events);
+    }
+    for arg in std::env::args().skip(1) {
+        trackers::open_link(app.handle(), arg);
     }
     if let (Ok(player), Some(told)) = (state.player(), told) {
         player::forward_events(app.handle(), player, told.player);

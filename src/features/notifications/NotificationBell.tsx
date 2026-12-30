@@ -20,7 +20,8 @@ import { useFocusAfter } from '../../components/useHeldFocus';
 import { titleLang } from '../show/facts';
 import { useNaming } from '../show/named';
 import { showPath } from '../show/show';
-import { timeAgo } from '../time';
+import { longDate, timeAgo } from '../time';
+import { TRACKER_NAMES } from '../trackers/names';
 import { count } from '../units';
 import { notificationsQuery } from './queries';
 
@@ -32,12 +33,15 @@ const ICONS: Record<Notice['kind'], LucideIcon> = {
   new_files: FilePlus,
   sync_conflict: RefreshCw,
   sign_in_ended: KeyRound,
+  sign_in_ends: KeyRound,
   app_update: Download,
 };
 
+const OF_TRACKERS: readonly Notice['kind'][] = ['sync_conflict', 'sign_in_ended', 'sign_in_ends'];
+
 /** Where one leads: to its show, or to the page where something can be done about it. */
 function placeOf({ notice, show }: NotificationItem) {
-  if (notice.kind === 'sync_conflict' || notice.kind === 'sign_in_ended') return '/settings/trackers';
+  if (OF_TRACKERS.includes(notice.kind)) return '/settings/trackers';
   if (notice.kind === 'app_update') return '/settings/updates';
   return show ? showPath({ anilist: show.anilist_id }) : '/library';
 }
@@ -163,19 +167,19 @@ function Row({ item, onOpen }: { item: NotificationItem; onOpen: () => void }) {
   );
 }
 
-const TRACKERS = { anilist: 'notifications.anilist', mal: 'notifications.mal' } as const;
-
 function What({ notice }: { notice: Notice }) {
-  const { t } = useTranslation('nav');
+  const { t } = useTranslation(['nav', 'common']);
   switch (notice.kind) {
     case 'aired':
       return t('notifications.aired', { episode: count(notice.episode) });
     case 'new_files':
       return t('notifications.new_files', { count: notice.count });
     case 'sync_conflict':
-      return t('notifications.conflict', { tracker: t(TRACKERS[notice.tracker]) });
+      return t('notifications.conflict', { tracker: t(TRACKER_NAMES[notice.tracker]) });
     case 'sign_in_ended':
-      return t('notifications.sign_in_ended', { tracker: t(TRACKERS[notice.tracker]) });
+      return t('notifications.sign_in_ended', { tracker: t(TRACKER_NAMES[notice.tracker]) });
+    case 'sign_in_ends':
+      return t('notifications.sign_in_ends', { tracker: t(TRACKER_NAMES[notice.tracker]), date: longDate(notice.at) });
     case 'app_update':
       return t('notifications.app_update', { version: notice.version });
   }

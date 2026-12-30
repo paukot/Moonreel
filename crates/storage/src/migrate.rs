@@ -116,6 +116,11 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         sql: include_str!("../migrations/0019_sync_outbox.sql"),
         foreign_keys_off: false,
     },
+    Migration {
+        version: 20,
+        sql: include_str!("../migrations/0020_sign_in_ends.sql"),
+        foreign_keys_off: false,
+    },
 ];
 
 pub(crate) fn latest(migrations: &[Migration]) -> u32 {

@@ -4,4 +4,4 @@ import type { TrackerKind } from "./TrackerKind";
 /**
  * What a notification says. The page has the words.
  */
-export type Notice = { "kind": "aired", episode: number, } | { "kind": "new_files", count: number, } | { "kind": "sync_conflict", tracker: TrackerKind, } | { "kind": "sign_in_ended", tracker: TrackerKind, } | { "kind": "app_update", version: string, };
+export type Notice = { "kind": "aired", episode: number, } | { "kind": "new_files", count: number, } | { "kind": "sync_conflict", tracker: TrackerKind, } | { "kind": "sign_in_ended", tracker: TrackerKind, } | { "kind": "sign_in_ends", tracker: TrackerKind, at: number, } | { "kind": "app_update", version: string, };

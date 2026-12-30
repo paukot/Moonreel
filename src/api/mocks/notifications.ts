@@ -14,6 +14,7 @@ export function notificationsFixture(): NotificationItem[] {
     [{ kind: 'new_files', count: 2 }, 2, 3],
     [{ kind: 'sync_conflict', tracker: 'anilist' }, 32, 5],
     [{ kind: 'sign_in_ended', tracker: 'mal' }, null, 26],
+    [{ kind: 'sign_in_ends', tracker: 'anilist', at: now + 14 * 24 * HOUR_S }, null, 30],
     [{ kind: 'new_files', count: 14 }, null, 50],
     [{ kind: 'app_update', version: '1.4.0' }, null, 75],
   ];

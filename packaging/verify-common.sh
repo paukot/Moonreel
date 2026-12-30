@@ -52,6 +52,8 @@ check_desktop_entry() {
   [ -f "${entries[0]}" ] || fail "there is no desktop entry"
   grep -q '^Exec=moonreel' "${entries[0]}" || fail "the desktop entry does not start moonreel"
   grep -q '^Icon=moonreel$' "${entries[0]}" || fail "the desktop entry has another icon"
+  grep -q '^Exec=.* %[uU]$' "${entries[0]}" || fail "the desktop entry passes no link on"
+  grep -q '^MimeType=.*x-scheme-handler/moonreel' "${entries[0]}" || fail "the desktop entry takes no moonreel link"
   local size
   for size in 32x32 128x128 256x256@2; do
     has_file "usr/share/icons/hicolor/$size/apps/moonreel.png"

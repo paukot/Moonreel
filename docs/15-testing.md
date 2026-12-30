@@ -123,11 +123,17 @@ The Kitsu client has no test.
   [08](08-metadata-and-trackers.md#sync) is tested row by row (`sync_test.rs`), with the
   mapping of statuses and scores.
 - **The service** (`service_test.rs`), on a paused clock: the first sync, quick changes that
-  go out as one, the retry schedule to its end, a tracker out of reach, a sign-in that ended.
-- **A sign-in that waits** (`pending_test.rs`): the answer is taken only for a sign-in
-  that was started here, with its `state`, within ten minutes.
-- **The two clients** against a mock server (`clients_test.rs`): five tests of what is
-  sent and read for a list and for one entry.
+  go out as one, the retry schedule to its end, a tracker out of reach, a sign-in that ended, a client of the user's own before the
+  built-in one, and nothing that is synced or queued before the first sync.
+- **A sign-in that waits** (`sign_in_test.rs`): the answer is taken only for a sign-in
+  that was started here, with its `state`, within ten minutes; a link must name the `state`.
+- **The page the browser comes back to** (`loopback_test.rs`): it is bound to this computer,
+  answers only the right `state`, and closes after it.
+- **The two clients** against a mock server (`clients_test.rs`): what is sent and read for a
+  list and for one entry, both grants to their end, the renewal of MyAnimeList's token before
+  it ends and after a 401, and when AniList's token ends.
+- **The entry an AppImage writes for its links** (`scheme_test.rs` of the host), and the scheme in
+  every desktop file of the repository (`scripts/packaging.test.mjs`).
 - **The token file** round trip (`sync_test.rs`).
 
 ## Updates
@@ -191,7 +197,7 @@ hand, or brings its tests with it.
 
 | Area | What there is | What is missing |
 |---|---|---|
-| **Trackers** | Sync against trackers in memory; the service on a paused clock; the clients over HTTP, with a 429 in mid-sync | The end of a sign-in over HTTP (MyAnimeList's exchange of the code, AniList's question who the user is), the renewal of a token, a 401, a revoked client, the keychain and its file fallback, the tracker commands of the host, and any end-to-end flow. No real account has been tried by a test or written down ([appendix B](appendix-b-open-spikes.md#s9-anilist-sign-in)) |
+| **Trackers** | Sync against trackers in memory; the service on a paused clock; the clients over HTTP, with a 429 in mid-sync; both sign-ins to their end, the renewal of a token | A revoked client, a link opened by a real browser, the keychain and its file fallback, the tracker commands of the host, and any end-to-end flow. No real account has been tried by a test or written down ([appendix B](appendix-b-open-spikes.md#s9-anilist-sign-in)) |
 | Library | Twelve tests | The matcher by itself; a corpus of real names with the outcome each should have; the watcher beyond one case |
 | Kitsu | None | The client, its two requests and its cache |
 | The host's commands | Catalogue, history, library, settings, app | The commands of the local library, the player, the setup, the trackers and the updates; the video surface |
@@ -403,7 +409,8 @@ issue.
 - [ ] Home, Browse, the search and a show page with and without a connection
 - [ ] My List: statuses, several shows at once, score, history, the scopes of clearing the history
 - [ ] Export, wipe, import restores
-- [ ] Connect each tracker on a test account, with a client ID of one's own, by pasting; a
+- [ ] Connect each tracker on a test account, with a client ID of one's own, once through the
+      browser and once by pasting; the comparison before the first sync is right; a
       change on the tracker's website arrives; a change here arrives there; a conflict can
       be made and resolved; a list that nobody changed sends no write
 
@@ -423,7 +430,7 @@ issue.
 
 - [ ] Added as a non-Steam game; starts in controller mode at 1280×800 in Gaming Mode
 - [ ] Playback works in Gaming Mode
-- [ ] Desktop Mode: a tracker sign-in through the browser, finished by pasting
+- [ ] Desktop Mode: a tracker sign-in through the browser
 
 **After publishing**
 

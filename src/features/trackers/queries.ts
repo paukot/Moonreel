@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { queryOptions } from '@tanstack/react-query';
+import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { commands } from '../../api/commands';
-import { UNTIL_TOLD } from '../../app/lifetimes';
+import type { TrackerKind } from '../../api/bindings/TrackerKind';
+import { ASKED_ANEW, UNTIL_TOLD } from '../../app/lifetimes';
+import { putOffFirstSync, signInOver } from './signInStore';
 
 /** What every key about the trackers begins with. */
 export const TRACKERS = ['trackers'] as const;
@@ -24,3 +26,28 @@ export const trackerConflictsQuery = queryOptions({
   queryFn: () => commands.trackers_conflicts_list(),
   staleTime: UNTIL_TOLD,
 });
+
+/** How a user can sign in to each tracker. */
+export const trackerClientsQuery = queryOptions({
+  queryKey: ['trackers_clients'],
+  queryFn: () => commands.trackers_clients(),
+  staleTime: UNTIL_TOLD,
+});
+
+const COMPARE = 'trackers_compare';
+
+/** What the first sync will find. It reads the whole list of the tracker. */
+export const trackerCompareQuery = (tracker: TrackerKind) =>
+  queryOptions({
+    queryKey: [COMPARE, tracker],
+    queryFn: () => commands.trackers_compare(tracker),
+    staleTime: ASKED_ANEW,
+  });
+
+/** An account came or went, and what was put off for the one before does not hold. */
+export function accountChanged(client: QueryClient, tracker: TrackerKind): void {
+  signInOver(tracker);
+  putOffFirstSync(tracker, false);
+  client.removeQueries({ queryKey: [COMPARE, tracker] });
+  void client.invalidateQueries({ queryKey: TRACKERS });
+}

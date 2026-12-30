@@ -94,3 +94,30 @@ fn words_are_hidden_where_they_stand_alone() {
         );
     }
 }
+
+#[test]
+fn a_token_and_a_client_id_are_never_kept() {
+    let redactor = Redactor::new(None);
+    for (line, expected) in [
+        (
+            r#"MAL: {"access_token":"abc.DEF-123","expires_in":3600}"#,
+            r#"MAL: {"access_token":"<secret>","expires_in":3600}"#,
+        ),
+        (
+            "Authorization: Bearer 0123456789abcdef.",
+            "Authorization: Bearer <secret>",
+        ),
+        (
+            "refresh_token=0123456789&client_id=0123456789 refused",
+            "refresh_token=<secret>&client_id=<secret> refused",
+        ),
+        (
+            "got eyJhbGciOiJub25lIn0.eyJleHAiOjF9.x here",
+            "got <secret> here",
+        ),
+        ("the client_id was refused", "the client_id was refused"),
+        ("Bearer of news", "Bearer of news"),
+    ] {
+        assert_eq!(redactor.redact(line), expected, "for {line}");
+    }
+}

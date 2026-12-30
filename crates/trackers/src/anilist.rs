@@ -5,6 +5,8 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use moonreel_common::http::{Response, StatusCode};
 use moonreel_common::ids::{AnilistId, MalId};
 use moonreel_common::random::random_hex;
@@ -18,12 +20,13 @@ use crate::line::Line;
 use crate::secrets::{StoredTokens, TokenStore, get_tokens_async, set_tokens_async};
 use crate::sync::{from_anilist_status, to_anilist_status};
 use crate::{
-    Change, EntryPatch, LoginPayload, LoginStart, RemoteEntry, Tracker, TrackerError, take_changes,
+    Change, Client, EntryPatch, LoginDetails, LoginStart, RemoteEntry, Tracker, TrackerError,
+    take_changes,
 };
 
 const DEFAULT_ENDPOINT: &str = "https://graphql.anilist.co";
 const AUTHORIZE_BASE: &str = "https://anilist.co/api/v2/oauth/authorize";
-const REDIRECT_URI: &str = "moonreel://auth/anilist";
+pub const REDIRECT_URI: &str = "moonreel://auth/anilist";
 
 const VIEWER_QUERY: &str = "query { Viewer { id name } }";
 
@@ -156,20 +159,14 @@ pub struct AnilistTracker {
     line: Line,
     tokens: Arc<dyn TokenStore>,
     endpoint: String,
-    built_in_client_id: Option<String>,
 }
 
 impl AnilistTracker {
     pub fn new(line: Line, tokens: Arc<dyn TokenStore>) -> Self {
-        let built_in_client_id = option_env!("MOONREEL_ANILIST_CLIENT_ID")
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string);
         Self {
             line,
             tokens,
             endpoint: DEFAULT_ENDPOINT.to_string(),
-            built_in_client_id,
         }
     }
 
@@ -213,6 +210,33 @@ impl AnilistTracker {
             .map(|t| t.access_token)
             .ok_or_else(|| TrackerError::AuthExpired("not signed in to AniList".into()))
     }
+}
+
+fn authorize_url(client_id: &str, state: &str) -> Result<String, TrackerError> {
+    let query = [
+        ("client_id", client_id),
+        ("response_type", "token"),
+        ("state", state),
+    ];
+    let url = Url::parse_with_params(AUTHORIZE_BASE, query);
+    Ok(url
+        .map_err(|err| TrackerError::Network(err.to_string()))?
+        .into())
+}
+
+/// When a token runs out: AniList's are JSON Web Tokens and say it themselves. Nothing rests on
+/// it but a reminder, so the signature is not looked at.
+fn end_of(token: &str) -> Option<i64> {
+    #[derive(Deserialize)]
+    struct Claims {
+        // Some issuers add a fraction.
+        exp: f64,
+    }
+    let claims = token.split('.').nth(1)?;
+    let claims = URL_SAFE_NO_PAD.decode(claims.trim_end_matches('=')).ok()?;
+    let claims: Claims = serde_json::from_slice(&claims).ok()?;
+    #[allow(clippy::cast_possible_truncation)]
+    Some(claims.exp as i64)
 }
 
 fn found_nothing() -> TrackerError {
@@ -284,48 +308,36 @@ impl Tracker for AnilistTracker {
         TrackerKind::Anilist
     }
 
-    fn begin_login(&self, client_id_override: Option<&str>) -> Result<LoginStart, TrackerError> {
-        let client_id = client_id_override
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
-            .or_else(|| self.built_in_client_id.clone())
-            .ok_or_else(|| {
-                TrackerError::NotConfigured(
-                    "Set an AniList Client ID before signing in.".to_string(),
-                )
-            })?;
+    fn begin_login(
+        &self,
+        client: Client<'_>,
+        _loopback: Option<&str>,
+    ) -> Result<LoginStart, TrackerError> {
         let state = format!("al-{}", random_hex(16));
-        let mut url =
-            Url::parse(AUTHORIZE_BASE).map_err(|err| TrackerError::Network(err.to_string()))?;
-        url.query_pairs_mut()
-            .append_pair("client_id", &client_id)
-            .append_pair("response_type", "token")
-            .append_pair("state", &state);
+        let details = LoginDetails {
+            client_id: client.id.to_owned(),
+            redirect_uri: REDIRECT_URI.to_owned(),
+            code_verifier: None,
+            state,
+        };
         Ok(LoginStart {
             tracker: TrackerKind::Anilist,
-            authorize_url: url.into(),
-            redirect_uri: REDIRECT_URI.to_string(),
-            state,
-            code_verifier: None,
+            authorize_url: authorize_url(client.id, &details.state)?,
+            paste_url: client
+                .paste_id
+                .map(|id| authorize_url(id, &details.state))
+                .transpose()?,
+            details,
         })
     }
 
     async fn finish_login(
         &self,
-        payload: LoginPayload,
-        client_id_override: Option<&str>,
+        credential: String,
+        login: &LoginDetails,
     ) -> Result<TrackerAccount, TrackerError> {
-        let access_token = match payload {
-            LoginPayload::Token { access_token, .. } => access_token.trim().to_string(),
-            LoginPayload::Code { .. } => {
-                return Err(TrackerError::Rejected(
-                    "AniList expects an access token".into(),
-                ));
-            }
-        };
-        if access_token.is_empty() {
-            return Err(TrackerError::Rejected("access token is empty".into()));
+        if credential.is_empty() {
+            return Err(TrackerError::Rejected("the access token is empty".into()));
         }
 
         #[derive(Deserialize)]
@@ -344,17 +356,19 @@ impl Tracker for AnilistTracker {
             .line
             .send_now(|http| {
                 let request = http.post(&self.endpoint)?;
-                Ok(request.bearer_auth(&access_token).json(&body))
+                Ok(request.bearer_auth(&credential).json(&body))
             })
             .await?;
         let data: ViewerData = read(resp).await?.ok_or_else(found_nothing)?;
+        let ends_at = end_of(&credential);
         set_tokens_async(
             &self.tokens,
             TrackerKind::Anilist,
             StoredTokens {
-                access_token,
+                access_token: credential,
                 refresh_token: None,
-                expires_at: None,
+                expires_at: ends_at,
+                lasts_s: None,
             },
         )
         .await?;
@@ -363,13 +377,11 @@ impl Tracker for AnilistTracker {
             tracker: TrackerKind::Anilist,
             username: data.viewer.name,
             user_id: data.viewer.id.to_string(),
-            client_id: client_id_override
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_string),
+            client_id: Some(login.client_id.clone()),
             status: TrackerAccountStatus::Connected,
             last_synced_at: None,
             created_at: unix_now(),
+            signed_in_until: ends_at,
         })
     }
 

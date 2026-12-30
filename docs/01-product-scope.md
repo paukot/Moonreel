@@ -167,10 +167,10 @@ settings.
 
 | ID | State | Feature |
 | --- | --- | --- |
-| F-TRK-1 | built | Sync of status, progress and score, with conflicts shown side by side. Sign-in needs a client ID of one's own |
+| F-TRK-1 | built | Sync of status, progress and score, with conflicts shown side by side. Sign-in needs a client ID of one's own until Moonreel's are registered |
 | F-TRK-2 | built | A sync that loses nothing on either side: no rewatch count, score or progress is overwritten, MyAnimeList's list is read before it is written, and a show that was removed stays removed |
 | F-TRK-3 | built | Sync that is prompt and seen: a change goes out within seconds, waits while offline, keeps to the limits of the service, and says what waits or failed |
-| F-TRK-4 | planned | Sign-in with one click and the browser, an own client ID still possible, and a summary before the first sync |
+| F-TRK-4 | built | Sign-in with one click and the browser, an own client ID still possible, and a summary before the first sync |
 | F-TRK-5 | planned | The full entry on both sides: dates, rewatches, private flag, priority, tags and custom lists, and notes if turned on |
 | F-TRK-6 | planned | Scores in the format of the account: 100 points, 10 with a decimal, 10, stars or faces |
 | F-TRK-7 | planned | A profile page with the avatar, and AniList's statistics beside the local ones |

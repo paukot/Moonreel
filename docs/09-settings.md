@@ -95,6 +95,8 @@ Also on this page, and no setting: the list of players found, and "Re-scan playe
 | `trackers.push_on_watch` | bool | true | Send progress to the connected trackers when an episode was watched. What is changed by hand is always sent ([08](08-metadata-and-trackers.md#what-waits)). |
 | `trackers.sync_scores` | bool | true | Scores are part of a sync. |
 | `trackers.pull_interval_min` | 15–240 | 30 | Minutes between two syncs in the background. Counts from the next round. |
+| `trackers.anilist_client_id` | string or empty | empty | A client of the user's own at AniList. One word. Empty means the built-in one ([08](08-metadata-and-trackers.md#client-identifiers)). |
+| `trackers.mal_client_id` | string or empty | empty | As above, at MyAnimeList. |
 
 The accounts are no setting: they are rows of `tracker_accounts`, and their tokens are
 in the keychain ([07](07-data-and-storage.md#secrets)).
@@ -144,8 +146,6 @@ In the registry, and on no settings page. Each is put back by the reset of the p
 | `search.exact` | bool | false | General. Whether "Exact match" on Browse starts ticked for a text. Ticking it there changes the address, not this setting. |
 | `playback.mode` | `sub`, `dub` | `sub` | Playback. Sent along when playback starts and written beside each stored position and history row; no file is chosen by it ([05](05-player.md#fields-without-an-effect)). |
 | `playback.quality` | `best`, `worst`, `1080`, `720`, `480`, `360` | `best` | Playback. Sent along when playback starts and kept; a file on disk has one resolution. |
-| `trackers.anilist_client_id` | string or empty | empty | Trackers. One word. Read by nothing: the client ID typed on the Trackers page goes straight to the sign-in and is not stored. |
-| `trackers.mal_client_id` | string or empty | empty | Trackers. As above. |
 
 These keys of version 0.1 have left the registry with the engine and the download queue
 ([G73](17-decisions.md)). A database that still holds them opens as before: their rows
@@ -182,7 +182,6 @@ Stored, checked and reset like every other key, but nothing acts on the value ye
 |---|---|
 | `ui.gamepad_glyphs` | The hint bar always draws the Xbox names |
 | `playback.embedded_disabled_reason` | Read when the in-window player is set up; nothing writes it, so it is always null |
-| `trackers.anilist_client_id`, `trackers.mal_client_id` | Read by nothing ([08](08-metadata-and-trackers.md#not-built-yet)) |
 | `playback.mode`, `playback.quality` | Sent along by the page; the host reads neither |
 
 ## What is deliberately not a setting

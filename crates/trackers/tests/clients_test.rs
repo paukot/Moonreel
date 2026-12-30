@@ -12,13 +12,16 @@ use std::time::Duration;
 use moonreel_common::http::{Connection, HttpClient};
 use moonreel_common::ids::AnilistId;
 use moonreel_common::limiter::Limiter;
-use moonreel_storage::{LibraryStatus, TrackerKind};
+use moonreel_common::time::unix_now;
+use moonreel_storage::{LibraryStatus, TrackerAccount, TrackerKind};
 use moonreel_trackers::anilist::AnilistTracker;
-use moonreel_trackers::mal::MalTracker;
+use moonreel_trackers::mal::{LINK_REDIRECT_URI, MalTracker};
 use moonreel_trackers::secrets::{MemoryTokenStore, StoredTokens, TokenStore};
-use moonreel_trackers::{Change, EntryPatch, Line, SyncReport, Tracker, TrackerError};
+use moonreel_trackers::{
+    Change, Client, EntryPatch, Line, LoginStart, SyncReport, Tracker, TrackerError,
+};
 use serde_json::{Value, json};
-use wiremock::matchers::{body_string_contains, method, path, query_param};
+use wiremock::matchers::{body_string_contains, header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use common::{Desk, FakeLookup, StillClock, account, database, keep, know_show, sync_all};
@@ -30,6 +33,7 @@ fn signed_in(tracker: TrackerKind) -> Arc<dyn TokenStore> {
         access_token: "token".into(),
         refresh_token: None,
         expires_at: None,
+        lasts_s: None,
     };
     tokens.set(tracker, &stored).unwrap();
     Arc::new(tokens)
@@ -454,4 +458,207 @@ async fn a_service_that_refuses_three_times_is_left_alone() {
     let refused = call.await.unwrap();
     assert!(matches!(refused, Err(TrackerError::RateLimited { .. })));
     assert_eq!(bodies(&server).await.len(), 3);
+}
+
+fn begin(tracker: &dyn Tracker, loopback: Option<&str>) -> LoginStart {
+    let client = Client {
+        id: "client",
+        paste_id: Some("paste"),
+    };
+    tracker.begin_login(client, loopback).unwrap()
+}
+
+/// The parameters of an address.
+fn asks(address: &str) -> Vec<(String, String)> {
+    let address = url::Url::parse(address).unwrap();
+    address.query_pairs().into_owned().collect()
+}
+
+fn named<'a>(pairs: &'a [(String, String)], name: &str) -> &'a str {
+    let found = pairs.iter().find(|(one, _)| one == name);
+    &found.unwrap().1
+}
+
+#[tokio::test]
+async fn anilist_signs_in_with_a_token_that_says_when_it_ends() {
+    let server = MockServer::start().await;
+    let viewer = json!({ "data": { "Viewer": { "id": 42, "name": "tester" } } });
+    Mock::given(path("/graphql"))
+        .and(header(
+            "Authorization",
+            "Bearer e30.eyJleHAiOjE4MDAwMDAwMDB9.x",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(viewer))
+        .mount(&server)
+        .await;
+    let anilist = anilist(&server);
+
+    let login = begin(&anilist, None);
+    let asked = asks(&login.authorize_url);
+    assert_eq!(named(&asked, "client_id"), "client");
+    assert_eq!(named(&asked, "response_type"), "token");
+    assert_eq!(named(&asked, "state"), login.details.state);
+    // The page to copy from is one of another client, for the same sign-in.
+    let to_copy = asks(login.paste_url.as_deref().unwrap());
+    assert_eq!(named(&to_copy, "client_id"), "paste");
+    assert_eq!(named(&to_copy, "state"), login.details.state);
+
+    let token = "e30.eyJleHAiOjE4MDAwMDAwMDB9.x".to_string();
+    let account = anilist.finish_login(token, &login.details).await.unwrap();
+    assert_eq!(account.username, "tester");
+    assert_eq!(account.signed_in_until, Some(1_800_000_000));
+    // A token of another form is as good.
+    let refused = anilist.finish_login("odd".into(), &login.details).await;
+    assert!(refused.is_err(), "the server knows only one");
+}
+
+fn token_answer(access: &str, refresh: &str, lasts: i64) -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(json!({
+        "token_type": "Bearer",
+        "expires_in": lasts,
+        "access_token": access,
+        "refresh_token": refresh,
+    }))
+}
+
+#[tokio::test]
+async fn myanimelist_signs_in_with_a_code_and_the_verifier_of_the_sign_in() {
+    let server = MockServer::start().await;
+    Mock::given(path("/token"))
+        .respond_with(token_answer("first", "again", 3600))
+        .mount(&server)
+        .await;
+    Mock::given(path("/users/@me"))
+        .and(header("Authorization", "Bearer first"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "id": 7, "name": "m" })))
+        .mount(&server)
+        .await;
+    let mal = mal(&server);
+
+    let by_link = begin(&mal, None);
+    assert_eq!(by_link.details.redirect_uri, LINK_REDIRECT_URI);
+    let here = "http://127.0.0.1:24873/callback";
+    let login = begin(&mal, Some(here));
+    let asked = asks(&login.authorize_url);
+    assert_eq!(named(&asked, "redirect_uri"), here);
+    assert_eq!(named(&asked, "code_challenge_method"), "plain");
+    let verifier = login.details.code_verifier.clone().unwrap();
+    assert_eq!(named(&asked, "code_challenge"), verifier);
+    assert!((43..=128).contains(&verifier.len()));
+
+    let account = mal
+        .finish_login("c/1".into(), &login.details)
+        .await
+        .unwrap();
+
+    assert_eq!(account.username, "m");
+    assert_eq!(account.signed_in_until, None);
+    let sent = bodies(&server).await;
+    let form = asks(&format!("http://form/?{}", sent[0]));
+    assert_eq!(named(&form, "grant_type"), "authorization_code");
+    assert_eq!(named(&form, "code"), "c/1");
+    assert_eq!(named(&form, "code_verifier"), verifier);
+    assert_eq!(named(&form, "redirect_uri"), here);
+}
+
+/// A client for MyAnimeList whose token runs out in `left` seconds, of `lasts` in all.
+fn mal_with(server: &MockServer, left: i64, lasts: i64) -> (MalTracker, Arc<dyn TokenStore>) {
+    let tokens = MemoryTokenStore::default();
+    let stored = StoredTokens {
+        access_token: "old".into(),
+        refresh_token: Some("once".into()),
+        expires_at: Some(unix_now() + left),
+        lasts_s: Some(lasts),
+    };
+    tokens.set(TrackerKind::Mal, &stored).unwrap();
+    let tokens: Arc<dyn TokenStore> = Arc::new(tokens);
+    let client = MalTracker::new(line(server, Limiter::default()), tokens.clone())
+        .with_endpoints(format!("{}/token", server.uri()), server.uri());
+    (client, tokens)
+}
+
+fn mal_account() -> TrackerAccount {
+    TrackerAccount {
+        client_id: Some("client".into()),
+        ..account(TrackerKind::Mal)
+    }
+}
+
+const DAY: i64 = 24 * 60 * 60;
+
+/// A server that knows only the new token, and how often it is to be asked for one.
+async fn renewing(renewals: u64) -> MockServer {
+    let server = MockServer::start().await;
+    Mock::given(path("/token"))
+        .and(body_string_contains("grant_type=refresh_token"))
+        .and(body_string_contains("refresh_token=once"))
+        .and(body_string_contains("client_id=client"))
+        .respond_with(token_answer("new", "next", 30 * DAY))
+        .expect(renewals)
+        .mount(&server)
+        .await;
+    Mock::given(path("/anime/9"))
+        .and(header("Authorization", "Bearer new"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "id": 9 })))
+        .mount(&server)
+        .await;
+    Mock::given(path("/anime/9"))
+        .respond_with(ResponseTemplate::new(401).set_body_json(json!({ "error": "invalid_token" })))
+        .mount(&server)
+        .await;
+    server
+}
+
+#[tokio::test]
+async fn myanimelist_renews_a_token_in_its_last_day() {
+    let server = renewing(1).await;
+    let (mal, tokens) = mal_with(&server, DAY - 60, 30 * DAY);
+
+    mal.fetch_entry(&mal_account(), "9").await.unwrap();
+    mal.fetch_entry(&mal_account(), "9").await.unwrap();
+
+    let stored = tokens.get(TrackerKind::Mal).unwrap().unwrap();
+    assert_eq!(stored.access_token, "new");
+    assert_eq!(stored.refresh_token.as_deref(), Some("next"));
+    // It was not tried with the old one first.
+    assert_eq!(bodies(&server).await.len(), 3);
+}
+
+#[tokio::test]
+async fn myanimelist_renews_a_token_that_is_refused_and_asks_once_more() {
+    let server = renewing(1).await;
+    let (mal, _) = mal_with(&server, 20 * DAY, 30 * DAY);
+
+    mal.fetch_entry(&mal_account(), "9").await.unwrap();
+
+    assert_eq!(bodies(&server).await.len(), 3);
+}
+
+#[tokio::test]
+async fn a_token_of_an_hour_is_not_renewed_at_every_request() {
+    let server = MockServer::start().await;
+    Mock::given(path("/anime/9"))
+        .and(header("Authorization", "Bearer old"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "id": 9 })))
+        .mount(&server)
+        .await;
+    let (mal, _) = mal_with(&server, 1800, 3600);
+
+    mal.fetch_entry(&mal_account(), "9").await.unwrap();
+
+    assert_eq!(bodies(&server).await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_sign_in_that_cannot_be_renewed_has_ended() {
+    let server = MockServer::start().await;
+    Mock::given(path("/token"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({ "error": "invalid_grant" })))
+        .mount(&server)
+        .await;
+    let (mal, _) = mal_with(&server, -60, 3600);
+
+    let ended = mal.fetch_entry(&mal_account(), "9").await;
+
+    assert!(matches!(ended, Err(TrackerError::AuthExpired(_))));
 }

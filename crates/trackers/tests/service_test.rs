@@ -12,12 +12,15 @@ use std::time::Duration;
 
 use moonreel_common::ids::AnilistId;
 use moonreel_storage::settings::{SettingsDefaults, SettingsStore};
-use moonreel_storage::{Database, LibraryStatus, OutboxAction, TrackerAccountStatus, TrackerKind};
+use moonreel_storage::{
+    Database, LibraryStatus, OutboxAction, TrackerAccount, TrackerAccountStatus, TrackerKind,
+};
+use moonreel_trackers::identifiers::Identifiers;
 use moonreel_trackers::secrets::MemoryTokenStore;
 use moonreel_trackers::service::{
     ServiceEvent, ServiceParts, SyncStep, TrackerService, TrackerSync,
 };
-use moonreel_trackers::{ConflictChoice, LoginPayload, TrackerError};
+use moonreel_trackers::{ConflictChoice, ListComparison, TrackerError};
 use serde_json::json;
 use tempfile::TempDir;
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -61,6 +64,11 @@ impl World {
             mal: Arc::new(FakeTracker::new(MAL, vec![])),
             tokens: Arc::new(MemoryTokenStore::default()),
             lookup: Arc::new(FakeLookup::default()),
+            identifiers: Identifiers {
+                anilist: Some("built in"),
+                anilist_paste: Some("built in, to paste"),
+                mal: None,
+            },
             now: Box::new(move || at(began)),
         });
         Self {
@@ -82,6 +90,11 @@ impl World {
         pass(20).await;
         world.finished().await;
         world
+    }
+
+    async fn sign_in(&self, user: &str) -> TrackerAccount {
+        self.service.begin_login(ANILIST, None).unwrap();
+        self.service.finish_login(ANILIST, user).await.unwrap()
     }
 
     async fn run(&self) {
@@ -274,21 +287,12 @@ async fn a_sign_in_that_ended_stops_the_sending_and_keeps_what_waits() {
 
     // The same user is back.
     world.anilist.set_away(None);
-    let login = |user: &str| LoginPayload::Token {
-        access_token: user.into(),
-        state: None,
-    };
-    let service = world.service.clone();
-    service
-        .finish_login(ANILIST, login("42"), None)
-        .await
-        .unwrap();
+    let account = world.sign_in("42").await;
+    assert!(account.last_synced_at.is_some());
     assert_eq!(world.db.outbox(ANILIST).await.unwrap().len(), 1);
     // Another one has another list.
-    service
-        .finish_login(ANILIST, login("43"), None)
-        .await
-        .unwrap();
+    let account = world.sign_in("43").await;
+    assert_eq!(account.last_synced_at, None);
     assert!(world.db.outbox(ANILIST).await.unwrap().is_empty());
 }
 
@@ -401,4 +405,69 @@ async fn a_settled_conflict_that_changed_the_entry_is_told() {
     while world.next().await != ServiceEvent::LibraryChanged(Some(SHOW)) {}
     let entry = world.db.library_entry(SHOW).await.unwrap().unwrap();
     assert_eq!(entry.status, LibraryStatus::Paused);
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_is_synced_before_the_user_has_seen_what_a_sync_would_do() {
+    let theirs = vec![
+        remote(ANILIST, 5, LibraryStatus::Watching, 3, None),
+        remote(ANILIST, 6, LibraryStatus::Completed, 12, None),
+        remote(ANILIST, 7, LibraryStatus::Watching, 1, None),
+        remote(ANILIST, 8, LibraryStatus::Planning, 0, None),
+    ];
+    let mut world = World::new(FakeTracker::new(ANILIST, theirs)).await;
+    keep(&world.db, 5, LibraryStatus::Watching, 1, START).await;
+    keep(&world.db, 6, LibraryStatus::Completed, 12, START).await;
+    keep(&world.db, 9, LibraryStatus::Planning, 0, START).await;
+    world.sign_in("another").await;
+    world.run().await;
+    pass(HOUR).await;
+    world.watch(2).await;
+    assert_eq!(world.anilist.pulls(), []);
+
+    let comparison = world.service.compare(ANILIST).await.unwrap();
+
+    assert_eq!(
+        comparison,
+        ListComparison {
+            only_here: 1,
+            only_there: 2,
+            equal: 1,
+            different: 1,
+            unmatched: 0,
+        }
+    );
+    assert_eq!(world.anilist.upserts(), []);
+    assert!(world.db.outbox(ANILIST).await.unwrap().is_empty());
+
+    // From the first sync on, it goes by itself.
+    world.service.sync_now(ANILIST).await.unwrap();
+    world.finished().await;
+    assert_eq!(world.anilist.deletes(), []);
+    let pulls = world.anilist.pulls().len();
+    pass(HOUR).await;
+    world.finished().await;
+    assert!(world.anilist.pulls().len() > pulls);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_client_of_the_users_own_comes_before_the_one_built_in() {
+    let world = World::new(FakeTracker::new(ANILIST, vec![])).await;
+
+    let login = world.service.begin_login(ANILIST, None).unwrap();
+    assert_eq!(login.authorize_url, "built in");
+    assert_eq!(login.paste_url.as_deref(), Some("built in, to paste"));
+
+    let id = json!("1234");
+    let settings = &world.settings;
+    settings
+        .set("trackers.anilist_client_id", &id)
+        .await
+        .unwrap();
+    let login = world.service.begin_login(ANILIST, None).unwrap();
+    assert_eq!(login.authorize_url, "1234");
+    assert_eq!(login.paste_url, None);
+
+    let without = world.service.begin_login(MAL, None);
+    assert!(matches!(without, Err(TrackerError::NotConfigured(_))));
 }

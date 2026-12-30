@@ -17,7 +17,8 @@ use crate::sync::{
     LocalEntrySnapshot, SyncDecision, reconcile_entry_with_options, score_matches, status_key,
 };
 use crate::{
-    Change, ConflictChoice, EntryPatch, MalIdLookup, RemoteEntry, SyncReport, Tracker, TrackerError,
+    Change, ConflictChoice, EntryPatch, ListComparison, MalIdLookup, RemoteEntry, SyncReport,
+    Tracker, TrackerError,
 };
 
 /// How old the last reading of the whole list may be before a sync reads all of it again: only
@@ -187,6 +188,43 @@ impl Syncing<'_> {
             .tracker_account_mark_synced(tracker, (self.now)())
             .await?;
         Ok(report)
+    }
+
+    /// Reads both lists and says how they differ. Nothing is changed.
+    pub async fn compare(&self) -> Result<ListComparison, TrackerError> {
+        let result = self.compare_lists().await;
+        if let Err(error) = &result {
+            self.note_auth_failure(error).await;
+        }
+        result
+    }
+
+    async fn compare_lists(&self) -> Result<ListComparison, TrackerError> {
+        let tracker = self.account.tracker;
+        let listed = self.client.fetch_list(self.account).await?;
+        let (remote, unmatched) =
+            by_anilist_id(self.db, self.lookup, &HashMap::new(), listed).await?;
+        let mut comparison = ListComparison {
+            unmatched,
+            ..ListComparison::default()
+        };
+        let here = self.entries_here().await?;
+        let there = remote.keys().filter(|id| !here.contains_key(id)).count();
+        comparison.only_there = u32::try_from(there).unwrap_or(u32::MAX);
+        for id in here.keys() {
+            let Some(remote) = remote.get(id) else {
+                comparison.only_here += 1;
+                continue;
+            };
+            let entry = self.db.library_entry(*id).await?;
+            let local = entry.as_ref().map(snapshot);
+            let (local, scores) = (local.as_ref(), self.sync_scores);
+            match reconcile_entry_with_options(tracker, local, Some(remote), None, scores) {
+                SyncDecision::Noop => comparison.equal += 1,
+                _ => comparison.different += 1,
+            }
+        }
+        Ok(comparison)
     }
 
     /// When each entry of the watchlist was changed. Flagged shows are not among them.

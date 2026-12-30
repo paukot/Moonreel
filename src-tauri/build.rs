@@ -85,6 +85,8 @@ const COMMANDS: &[&str] = &[
     "setup_status",
     "stats_overview",
     "trackers_begin_login",
+    "trackers_clients",
+    "trackers_compare",
     "trackers_conflict_resolve",
     "trackers_conflicts_list",
     "trackers_disconnect",

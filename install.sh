@@ -115,6 +115,7 @@ uninstall_moonreel() {
     "$data_dir/moonreel"
     "$bin_dir/moonreel"
     "$data_dir/applications/moonreel.desktop"
+    "$data_dir/applications/dev.moonreel.client.links.desktop"
     "$data_dir/icons/hicolor/128x128/apps/moonreel.png"
     "$data_dir/icons/hicolor/256x256@2/apps/moonreel.png"
     "$data_dir/icons/hicolor/32x32/apps/moonreel.png"
@@ -253,10 +254,11 @@ install_desktop_files() {
 Type=Application
 Name=Moonreel
 Comment=Local-first desktop anime library and player wrapper
-Exec=${exec_path} %u
+Exec=${exec_path} %U
 Icon=moonreel
 Categories=AudioVideo;Video;Player;
 Terminal=false
+MimeType=x-scheme-handler/moonreel;
 StartupWMClass=moonreel
 EOF
   if command -v update-desktop-database >/dev/null 2>&1; then

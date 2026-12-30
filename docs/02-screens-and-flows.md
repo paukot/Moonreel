@@ -672,7 +672,7 @@ go, such as a proxy or the user's own command.
 | Library & Watching | Library | Folders: "Add folder", "Scan folders", a switch and "Remove" for each. Scan on start-up, watch the folders, add shows to Watching, move finished shows to Completed, how far back "Continue watching" looks, notifications. "Export library" and "Import library" (`library_export`, `library_import`) | yes |
 | | Playback | Default player, hardware decoding, pause when minimised, volume, speed. Languages of sound and subtitles, subtitle size, colour and outline. Resume, "Watched after", seek steps. Next episode and its countdown. AniSkip and the three automatic skips | yes |
 | | Players | The players found, each with its path, version, "Ready" or "Not found", and "Use as default"; "Re-scan players". The in-window player: "Load user mpv.conf". mpv: program, the Flatpak switch, extra arguments, the three keys. VLC and Syncplay programs (`settings_choose_path`). The user's own player: name and command | yes |
-| | Trackers | A card each for AniList and MyAnimeList: sign in (`trackers_begin_login`, `trackers_finish_login`), "Sync now" (`trackers_sync_now`), "Disconnect" (`trackers_disconnect`). When it was synced last or how far a sync is, how many shows wait to be sent, why the last sync failed, and the first five shows that did not sync with the reason, the next try and "Retry" (`trackers_retry`) ([08](08-metadata-and-trackers.md#what-waits)). Push after watching, sync scores, how often to pull. Conflicts, each with "Keep mine" and "Keep remote" (`trackers_conflict_resolve`) | yes |
+| | Trackers | A card each for AniList and MyAnimeList: "Sign in with …" opens the browser (`trackers_begin_login`), and the card waits for it with "Cancel" and a way to paste the answer (`trackers_finish_login`). "Use my own client ID" opens a field and the redirect addresses to register; it is open where no client is built in ([08](08-metadata-and-trackers.md#sign-in-flow-in-the-app)). After a sign-in: how many shows are only here, only there, the same and different (`trackers_compare`), "Merge the lists" and "Not now" ([08](08-metadata-and-trackers.md#the-first-sync)). From 14 days before a sign-in ends, its date and the sign-in button again. Then "Sync now" (`trackers_sync_now`), "Disconnect" (`trackers_disconnect`). When it was synced last or how far a sync is, how many shows wait to be sent, why the last sync failed, and the first five shows that did not sync with the reason, the next try and "Retry" (`trackers_retry`) ([08](08-metadata-and-trackers.md#what-waits)). Push after watching, sync scores, how often to pull. Conflicts, each with "Keep mine" and "Keep remote" (`trackers_conflict_resolve`) | yes |
 | Interface | General | Language, theme, which title a show is listed under, text size, reduced motion. Start screen, remember searches. "Home rows": a switch for each row of [Home](#home), and buttons that move it up and down. Controller mode, steering external mpv with a controller, button glyphs | yes |
 | System | Privacy | The table "Where Moonreel goes online": each host, when, and what it learns. "Clear…" for the history, as on the History screen | |
 | | Advanced | Proxy, picture cache. Log level, "Show log" (`app_read_log`), "Open logs folder", "Export diagnostics" (`app_export_diagnostics`). "Clear image cache", "Clear metadata cache", "Reset all settings", "Delete all data" (`app_reset`), each after a question | yes |
@@ -684,18 +684,21 @@ Moonreel. The media folders are never touched.
 
 ## First-run setup
 
-`/setup`, until it is finished once. Three steps, each with "Back" and one main button;
+`/setup`, until it is finished once. Three steps, or four where Moonreel has a client at a tracker, each with "Back" and one main button;
 Escape goes back a step.
 
 | Step | Shows | Goes on when |
 |---|---|---|
 | 1. "Moonreel" | What Moonreel is; "Language"; the checkbox "I understand that Moonreel plays my local media files and fetches metadata from AniList and Kitsu."; "What does this mean?", which lists every host Moonreel contacts | The box is ticked: "Continue" (`setup_accept_notice`) |
 | 2. "What Moonreel needs" | Two rows: "Video player" (mpv, VLC, Syncplay) and "Episode thumbnails" (ffmpeg, optional), each tool as found with its version, "Not found" or "Too old". For a missing one the install command of this system with "Copy", "Choose a file…" (`setup_choose_path`) and "Check again" (`setup_status`) | A player is there: "Continue" |
-| 3. "Your anime folders" | "Add folder" and the folders added so far | Always: "Finish" starts a scan if there is a folder (`local_scan`), then `setup_finish` |
+| 3. "Your anime folders" | "Add folder" and the folders added so far | Always: "Continue", or "Finish" where it is the last |
+| 4. "Connect an account" | A card for each tracker with a built-in client, with "Sign in with …" as on the Trackers page. No comparison and no sync: it says where they are | Always: "Finish" |
+
+"Finish" is `setup_finish`, and then a scan if there is a folder (`local_scan`).
 
 Nobody is contacted before step 1 is accepted
 ([13](13-legal-and-distribution.md#in-app-notices)). After "Finish" the app opens on
-Home. Everything the setup sets can be changed later on the Players and Library pages.
+Home. Everything the setup sets can be changed later on the Players, Library and Trackers pages.
 
 ## Controller mode
 
@@ -735,8 +738,8 @@ Routes and layouts stay the same: there is no second interface for the sofa.
 - **Size.** 1280×800 at first, 640×480 at the least. Size, place and the maximised state
   are kept between runs. The window is shown once its page has drawn.
 - **One instance.** A second start brings the running window forward and ends. An address
-  `moonreel://auth/…` given to it is passed to the page (`moonreel://auth/callback`):
-  this is how a tracker's sign-in returns.
+  `moonreel://auth/…` given to it finishes a tracker's sign-in
+  ([08](08-metadata-and-trackers.md#sign-in-flow-in-the-app)).
 - **Closing the window** ends Moonreel, unless a player under its control runs
   ([G34](17-decisions.md)): then the window is hidden, the host goes on saving the
   position and playing the next episode, and Moonreel ends with the session. Starting it

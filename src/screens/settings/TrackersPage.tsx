@@ -2,33 +2,35 @@
 // Settings → Trackers: optional two-way OAuth sync for AniList and MyAnimeList
 // (docs/08-metadata-and-trackers.md, Trackers).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CircleAlert, ExternalLink, LogOut, RefreshCw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { CircleAlert, LogOut, RefreshCw } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { LoginStart } from '../../api/bindings/LoginStart';
 import type { SyncConflictRow } from '../../api/bindings/SyncConflictRow';
 import type { TrackerAccount } from '../../api/bindings/TrackerAccount';
 import type { TrackerKind } from '../../api/bindings/TrackerKind';
 import { commands } from '../../api/commands';
-import { onHostEvent } from '../../api/events';
-import { toIpcError } from '../../api/ipc';
-import { errorText } from '../../app/errorText';
+import { toastError } from '../../app/bannerStore';
 import { SettingGroup } from '../../components/SettingGroup';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
-import { Input } from '../../components/ui/Input';
-import { showToast } from '../../components/ui/toasts';
 import { catalogQuery } from '../../features/show/show';
-import { trackerAccountsQuery, trackerConflictsQuery } from '../../features/trackers/queries';
+import { longDate } from '../../features/time';
+import { FirstSync } from '../../features/trackers/FirstSync';
+import { accountChanged, trackerAccountsQuery, trackerConflictsQuery, TRACKERS } from '../../features/trackers/queries';
+import { SignIn } from '../../features/trackers/SignIn';
 import { useSyncStore } from '../../features/trackers/syncStore';
+import { useSyncNow } from '../../features/trackers/useSyncNow';
 import { SliderRow, SwitchRow } from './rows';
 import { SyncState } from './SyncState';
 
-const SERVICES: readonly { kind: TrackerKind; labelKey: 'trackers.anilist' | 'trackers.mal'; redirect: string }[] = [
-  { kind: 'anilist', labelKey: 'trackers.anilist', redirect: 'moonreel://auth/anilist' },
-  { kind: 'mal', labelKey: 'trackers.mal', redirect: 'moonreel://auth/mal' },
-];
+const SERVICES = [
+  { kind: 'anilist', labelKey: 'trackers.anilist' },
+  { kind: 'mal', labelKey: 'trackers.mal' },
+] as const;
+
+/** From when on a sign-in that ends is offered anew, as the notification says it. */
+const SOON_MS = 14 * 24 * 60 * 60_000;
 
 export function TrackersPage() {
   const { t } = useTranslation('settings');
@@ -40,12 +42,9 @@ export function TrackersPage() {
     mutationFn: ({ id, choice }: { id: number; choice: 'local' | 'remote' }) =>
       commands.trackers_conflict_resolve(id, choice),
     onSuccess: () => {
-      void client.invalidateQueries({ queryKey: ['trackers'] });
+      void client.invalidateQueries({ queryKey: TRACKERS });
     },
-    onError: (err) => {
-      const { title, body } = errorText(toIpcError(err));
-      showToast({ level: 'danger', title, message: body });
-    },
+    onError: toastError,
   });
 
   const accounts = status.data ?? [];
@@ -55,12 +54,11 @@ export function TrackersPage() {
     <>
       <p className="text-body text-text-secondary">{t('trackers.intro')}</p>
 
-      {SERVICES.map(({ kind, labelKey, redirect }) => (
+      {SERVICES.map(({ kind, labelKey }) => (
         <TrackerCard
           key={kind}
           kind={kind}
           serviceName={t(labelKey)}
-          redirectUri={redirect}
           account={accounts.find((a) => a.tracker === kind)}
         />
       ))}
@@ -189,178 +187,51 @@ function ConflictItem({
 function TrackerCard({
   kind,
   serviceName,
-  redirectUri,
   account,
 }: {
   kind: TrackerKind;
   serviceName: string;
-  redirectUri: string;
   account: TrackerAccount | undefined;
 }) {
   const { t } = useTranslation('settings');
   const client = useQueryClient();
-  const [clientId, setClientId] = useState(account?.client_id ?? '');
-  const [clientIdDirty, setClientIdDirty] = useState(false);
-  const [pendingLogin, setPendingLogin] = useState<LoginStart | null>(null);
-  const [credential, setCredential] = useState('');
   const isRunning = useSyncStore((state) => Boolean(state[kind]));
-  const effectiveClientId = clientIdDirty ? clientId : (account?.client_id ?? clientId);
-
-  const onError = (err: unknown) => {
-    const { title, body } = errorText(toIpcError(err));
-    showToast({ level: 'danger', title, message: body });
-  };
-
-  const begin = useMutation({
-    mutationFn: () => commands.trackers_begin_login(kind, effectiveClientId || null),
-    onSuccess: (started) => {
-      setPendingLogin(started);
-      void commands.app_open_external(started.authorize_url).catch(() => undefined);
-    },
-    onError,
-  });
-
-  // Automatically complete OAuth when a `moonreel://auth/<kind>` deep link arrives.
-  useEffect(() => {
-    if (!pendingLogin) return;
-    let active = true;
-    const listening = onHostEvent('moonreel://auth/callback', ({ raw_url }) => {
-      if (!active || !raw_url.startsWith(`moonreel://auth/${kind}`)) return;
-      try {
-        const parsed = new URL(raw_url);
-        const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
-        // Any program can open this link. Only an answer that names a state is passed on:
-        // the host compares it with the one it sent.
-        const state = hashParams.get('state') ?? parsed.searchParams.get('state');
-        if (!state) return;
-        if (kind === 'anilist') {
-          const token = hashParams.get('access_token') ?? parsed.searchParams.get('access_token');
-          if (token) {
-            setCredential(token);
-            void commands
-              .trackers_finish_login(kind, { kind: 'token', access_token: token, state }, effectiveClientId || null)
-              .then((saved) => {
-                if (!active) return;
-                setPendingLogin(null);
-                setCredential('');
-                void client.invalidateQueries({ queryKey: ['trackers'] });
-                showToast({
-                  level: 'success',
-                  message: t('trackers.connected_as', { username: saved.username || serviceName }),
-                });
-              })
-              .catch(onError);
-          }
-        } else {
-          const code = parsed.searchParams.get('code');
-          if (code) {
-            setCredential(code);
-            void commands
-              .trackers_finish_login(
-                kind,
-                { kind: 'code', code, state, client_id: effectiveClientId || null },
-                effectiveClientId || null,
-              )
-              .then((saved) => {
-                if (!active) return;
-                setPendingLogin(null);
-                setCredential('');
-                void client.invalidateQueries({ queryKey: ['trackers'] });
-                showToast({
-                  level: 'success',
-                  message: t('trackers.connected_as', { username: saved.username || serviceName }),
-                });
-              })
-              .catch(onError);
-          }
-        }
-      } catch {
-        // Ignore malformed callback URL; manual paste box remains available.
-      }
-    });
-    return () => {
-      active = false;
-      listening.then((stop) => stop()).catch(() => undefined);
-    };
-  }, [client, effectiveClientId, kind, pendingLogin, serviceName, t]);
-
-  const finish = useMutation({
-    mutationFn: () => {
-      // Typed in by hand, so there is no state to name.
-      const payload =
-        kind === 'anilist'
-          ? ({ kind: 'token', access_token: credential.trim(), state: null } as const)
-          : ({
-              kind: 'code',
-              code: credential.trim(),
-              state: null,
-              client_id: effectiveClientId.trim() || null,
-            } as const);
-      return commands.trackers_finish_login(kind, payload, effectiveClientId.trim() || null);
-    },
-    onSuccess: () => {
-      setPendingLogin(null);
-      setCredential('');
-      void client.invalidateQueries({ queryKey: ['trackers'] });
-    },
-    onError,
-  });
-
-  const syncNow = useMutation({
-    mutationFn: () => commands.trackers_sync_now(kind),
-    onSuccess: (report) => {
-      void client.invalidateQueries({ queryKey: ['trackers'] });
-      showToast({
-        level: 'success',
-        message: t('trackers.synced_toast', {
-          service: serviceName,
-          pulled: report.pulled,
-          pushed: report.pushed,
-          merged: report.merged,
-        }),
-      });
-      if (report.unmatched > 0) {
-        showToast({
-          level: 'warning',
-          message: t('trackers.unmatched_toast', { service: serviceName, count: report.unmatched }),
-        });
-      }
-    },
-    // Why a sync did not reach its end stands in the card.
-    onError: (err) => {
-      if (!toIpcError(err).code.startsWith('tracker.')) onError(err);
-    },
-  });
-
+  const syncNow = useSyncNow(kind, serviceName);
   const disconnect = useMutation({
     mutationFn: () => commands.trackers_disconnect(kind),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: ['trackers'] });
-    },
-    onError,
+    onSuccess: () => accountChanged(client, kind),
+    onError: toastError,
   });
+
+  const connected = account?.status === 'connected';
+  const until = connected ? account.signed_in_until : null;
+  const [drawnAt] = useState(Date.now);
+  const ends = until !== null && until * 1000 - drawnAt < SOON_MS;
 
   return (
     <SettingGroup title={serviceName}>
       <li className="flex flex-col gap-4 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <span className="text-body-lg">
-                {account ? t('trackers.connected_as', { username: account.username }) : t('trackers.not_connected')}
-              </span>
-              {account?.status === 'needs_auth' && <Badge icon={<CircleAlert />}>{t('trackers.needs_auth')}</Badge>}
-              {account?.status === 'client_revoked' && (
-                <Badge icon={<CircleAlert />}>{t('trackers.client_revoked')}</Badge>
-              )}
-            </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="text-body-lg wrap-anywhere">
+              {account ? t('trackers.connected_as', { username: account.username }) : t('trackers.not_connected')}
+            </p>
+            {account?.status === 'needs_auth' && <Badge icon={<CircleAlert />}>{t('trackers.needs_auth')}</Badge>}
+            {account?.status === 'client_revoked' && (
+              <Badge icon={<CircleAlert />}>{t('trackers.client_revoked', { service: serviceName })}</Badge>
+            )}
+            {ends && (
+              <p className="text-caption text-text-secondary">{t('trackers.until', { date: longDate(until) })}</p>
+            )}
           </div>
 
           {account && (
-            <div className="flex items-center gap-2">
-              <Button icon={<RefreshCw />} loading={syncNow.isPending || isRunning} onClick={() => syncNow.mutate()}>
-                {t('trackers.sync_now')}
-              </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {connected && account.last_synced_at !== null && (
+                <Button icon={<RefreshCw />} loading={syncNow.isPending || isRunning} onClick={() => syncNow.mutate()}>
+                  {t('trackers.sync_now')}
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 icon={<LogOut />}
@@ -373,54 +244,13 @@ function TrackerCard({
           )}
         </div>
 
-        {account && <SyncState account={account} service={serviceName} />}
-
-        {!account && (
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-end gap-3">
-              <div className="min-w-60 flex-1">
-                <Input
-                  label={t('trackers.client_id')}
-                  placeholder={t('trackers.client_id_placeholder')}
-                  value={effectiveClientId}
-                  onValueChange={(next) => {
-                    setClientId(next);
-                    setClientIdDirty(true);
-                  }}
-                />
-              </div>
-              <Button
-                variant="primary"
-                icon={<ExternalLink />}
-                loading={begin.isPending}
-                onClick={() => begin.mutate()}
-              >
-                {t('trackers.sign_in', { service: serviceName })}
-              </Button>
-            </div>
-            <p className="text-caption text-text-muted">{t('trackers.redirect_hint', { uri: redirectUri })}</p>
-
-            {pendingLogin && (
-              <div className="flex flex-wrap items-end gap-3 border-t border-border pt-3">
-                <div className="min-w-60 flex-1">
-                  <Input
-                    label={kind === 'anilist' ? t('trackers.paste_token') : t('trackers.paste_code')}
-                    value={credential}
-                    onValueChange={setCredential}
-                  />
-                </div>
-                <Button
-                  variant="primary"
-                  disabled={credential.trim().length === 0}
-                  loading={finish.isPending}
-                  onClick={() => finish.mutate()}
-                >
-                  {t('trackers.complete_sign_in')}
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
+        {(!connected || ends) && <SignIn tracker={kind} service={serviceName} ownClient />}
+        {account &&
+          (connected && account.last_synced_at === null ? (
+            <FirstSync tracker={kind} service={serviceName} />
+          ) : (
+            <SyncState account={account} service={serviceName} />
+          ))}
       </li>
     </SettingGroup>
   );
