@@ -225,10 +225,20 @@ fn bind_renderer(mounted: &Rc<Mounted>, binder: &RenderBinder) {
     }
 }
 
+/// What the surface is to draw with, once its area is realized.
+type PendingBinder = Arc<Mutex<Option<Arc<RenderBinder>>>>;
+
+fn bind_pending(mounted: &Rc<Mounted>, pending: &PendingBinder) {
+    let binder = pending.lock().ok().and_then(|guard| guard.clone());
+    if let Some(binder) = binder {
+        bind_renderer(mounted, &binder);
+    }
+}
+
 /// Thread-safe handle shared between `EmbeddedMpv` and the Tauri window setup.
 #[derive(Default)]
 pub struct GtkVideoSurface {
-    pending_binder: Arc<Mutex<Option<Arc<RenderBinder>>>>,
+    pending_binder: PendingBinder,
     installed: Arc<AtomicBool>,
     light_theme: Arc<AtomicBool>,
 }
@@ -236,6 +246,11 @@ pub struct GtkVideoSurface {
 impl GtkVideoSurface {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    fn keep_binder(&self, binder: Option<Arc<RenderBinder>>) {
+        let kept = self.pending_binder.lock();
+        *kept.unwrap_or_else(|poisoned| poisoned.into_inner()) = binder;
     }
 
     /// Updates the opaque canvas fallback colour used when the video surface is hidden.
@@ -258,13 +273,7 @@ impl GtkVideoSurface {
     /// Synchronously frees the OpenGL render context on the GTK main thread during `RunEvent::Exit`
     /// before `state.close()` shuts down `libmpv`, avoiding a deadlock on the blocked main loop.
     pub fn detach_sync_on_exit(&self) {
-        {
-            let mut guard = self
-                .pending_binder
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            *guard = None;
-        }
+        self.keep_binder(None);
         if !self.installed.load(Ordering::Acquire) {
             return;
         }
@@ -333,10 +342,7 @@ impl GtkVideoSurface {
             let realize_pending = pending.clone();
             gl_area.connect_realize(move |_| {
                 reset_lc_numeric();
-                let binder = realize_pending.lock().ok().and_then(|guard| guard.clone());
-                if let Some(binder) = binder {
-                    bind_renderer(&realize_mounted, &binder);
-                }
+                bind_pending(&realize_mounted, &realize_pending);
             });
 
             let render_mounted = mounted.clone();
@@ -374,21 +380,12 @@ impl VideoSurface for GtkVideoSurface {
         if !self.installed.load(Ordering::Acquire) {
             return Err("the window has no video surface".to_string());
         }
-        {
-            let mut guard = self
-                .pending_binder
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            *guard = Some(Arc::new(binder));
-        }
+        self.keep_binder(Some(Arc::new(binder)));
         let pending = self.pending_binder.clone();
         glib::idle_add_once(move || {
             with_mounted(|mounted| {
                 if mounted.gl_area.is_realized() {
-                    let binder = pending.lock().ok().and_then(|guard| guard.clone());
-                    if let Some(binder) = binder {
-                        bind_renderer(mounted, &binder);
-                    }
+                    bind_pending(mounted, &pending);
                 }
             });
         });
@@ -405,18 +402,11 @@ impl VideoSurface for GtkVideoSurface {
             with_mounted(|mounted| {
                 mounted.gl_area.set_visible(visible);
                 if visible {
-                    let was_realized = mounted.gl_area.is_realized();
-                    if !was_realized {
+                    if mounted.gl_area.is_realized() {
+                        bind_pending(mounted, &pending);
+                    } else {
+                        // This binds it too.
                         mounted.gl_area.realize();
-                    }
-                    if was_realized
-                        && mounted.renderer.borrow().is_none()
-                        && mounted.gl_area.is_realized()
-                    {
-                        let binder = pending.lock().ok().and_then(|guard| guard.clone());
-                        if let Some(binder) = binder {
-                            bind_renderer(mounted, &binder);
-                        }
                     }
                 } else {
                     mounted.mini_active.set(false);
@@ -456,13 +446,7 @@ impl VideoSurface for GtkVideoSurface {
                     area.set_margin_bottom(MINI_MARGIN);
                     area.set_size_request(MINI_WIDTH, MINI_HEIGHT);
                 } else {
-                    area.set_halign(gtk::Align::Fill);
-                    area.set_valign(gtk::Align::Fill);
-                    area.set_margin_start(0);
-                    area.set_margin_top(0);
-                    area.set_margin_end(0);
-                    area.set_margin_bottom(0);
-                    area.set_size_request(-1, -1);
+                    reset_gl_area_geometry(area);
                 }
                 area.queue_render();
                 mounted.overlay.queue_draw();
@@ -490,13 +474,7 @@ impl VideoSurface for GtkVideoSurface {
                     area.set_margin_bottom(0);
                     area.set_size_request(rect.width.max(1), rect.height.max(1));
                 } else {
-                    area.set_halign(gtk::Align::Fill);
-                    area.set_valign(gtk::Align::Fill);
-                    area.set_margin_start(0);
-                    area.set_margin_top(0);
-                    area.set_margin_end(0);
-                    area.set_margin_bottom(0);
-                    area.set_size_request(-1, -1);
+                    reset_gl_area_geometry(area);
                 }
                 mounted.gl_area.queue_render();
                 mounted.overlay.queue_draw();
@@ -505,13 +483,7 @@ impl VideoSurface for GtkVideoSurface {
     }
 
     fn detach(&self) {
-        {
-            let mut guard = self
-                .pending_binder
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            *guard = None;
-        }
+        self.keep_binder(None);
         if !self.installed.load(Ordering::Acquire) {
             return;
         }
