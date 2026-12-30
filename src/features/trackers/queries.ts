@@ -48,6 +48,8 @@ export const trackerClientsQuery = queryOptions({
 export const PROFILE = ['trackers_profile'] as const;
 export const FAVOURITES = ['trackers_favourites'] as const;
 export const ON_ANILIST = ['trackers_show'] as const;
+export const ACTIVITY = ['trackers_activity'] as const;
+export const FOLLOWING = ['trackers_following'] as const;
 /** The account on MyAnimeList, and what is thought there of a show. */
 export const MAL_PROFILE = ['trackers_mal_profile'] as const;
 export const MAL_SHOW = ['trackers_mal_show'] as const;
@@ -79,7 +81,7 @@ export function accountChanged(client: QueryClient, tracker: TrackerKind): void 
   client.removeQueries({ queryKey: [COMPARE, tracker] });
   if (tracker === 'anilist') {
     // Another account has others, and none has none.
-    for (const queryKey of [PROFILE, ON_ANILIST]) client.removeQueries({ queryKey });
+    for (const queryKey of [PROFILE, ON_ANILIST, ACTIVITY, FOLLOWING]) client.removeQueries({ queryKey });
     favouritesChanged(client);
   } else {
     for (const queryKey of [MAL_PROFILE, MAL_SHOW]) client.removeQueries({ queryKey });

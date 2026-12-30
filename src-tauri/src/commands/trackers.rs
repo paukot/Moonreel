@@ -7,7 +7,9 @@ use moonreel_catalog::HomeShow;
 use moonreel_common::error::CommandError;
 use moonreel_common::ids::AnilistId;
 use moonreel_storage::{Favourite, FavouriteKind, SyncConflictRow, TrackerAccount, TrackerKind};
-use moonreel_trackers::account::{AnilistNotice, AnilistProfile, ShowOnAnilist, Vote};
+use moonreel_trackers::account::{
+    ActivityLikes, ActivityPage, AnilistNotice, AnilistProfile, FollowingPage, ShowOnAnilist, Vote,
+};
 use moonreel_trackers::mal_account::{MalNumbers, MalProfile};
 use moonreel_trackers::{
     ConflictChoice, ListComparison, LoginStart, SyncReport, anilist, loopback, mal,
@@ -244,6 +246,34 @@ pub async fn trackers_set_favourite(
         Ok(())
     })
     .await
+}
+
+/// What the user and those they follow did with their lists at AniList.
+#[tauri::command]
+pub async fn trackers_activity(
+    state: State<'_, AppState>,
+    page: u32,
+) -> Result<ActivityPage, CommandError> {
+    guarded(async { Ok(state.trackers()?.anilist.activity(page).await?) }).await
+}
+
+/// Likes one of them, or takes that back.
+#[tauri::command]
+pub async fn trackers_like(
+    state: State<'_, AppState>,
+    id: u32,
+    on: bool,
+) -> Result<ActivityLikes, CommandError> {
+    guarded(async { Ok(state.trackers()?.anilist.like(id, on).await?) }).await
+}
+
+/// Whom the user follows at AniList.
+#[tauri::command]
+pub async fn trackers_following(
+    state: State<'_, AppState>,
+    page: u32,
+) -> Result<FollowingPage, CommandError> {
+    guarded(async { Ok(state.trackers()?.anilist.following(page).await?) }).await
 }
 
 /// The MyAnimeList account with its numbers, as of the last hour.

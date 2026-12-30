@@ -14,6 +14,27 @@
   "no_mean": "None yet",
   "of_shows_one": "{{count, number}} show",
   "of_shows_other": "{{count, number}} shows",
+  "parts": "Parts of the profile",
+  "overview": "Overview",
+  "activity": {
+    "title": "Activity",
+    "none": "Nothing yet. What you and the people you follow on AniList do with your lists comes here.",
+    "watched": "Watched episode {{episodes}}",
+    "rewatched": "Watched episode {{episodes}} again",
+    "completed": "Completed it",
+    "completed_again": "Watched it again",
+    "planned": "Plans to watch it",
+    "paused": "Paused it",
+    "dropped": "Dropped it",
+    "like_one": "Like, {{count, number}} so far",
+    "like_other": "Like, {{count, number}} so far",
+    "open_replies_one": "Open {{count, number}} reply on AniList",
+    "open_replies_other": "Open {{count, number}} replies on AniList"
+  },
+  "following": {
+    "title": "Following",
+    "none": "You follow nobody on AniList yet."
+  },
   "by": {
     "format": "Formats",
     "status": "Lists",

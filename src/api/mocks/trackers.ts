@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { emit } from '@tauri-apps/api/event';
+import type { ActivityKind } from '../bindings/ActivityKind';
+import type { ActivityLikes } from '../bindings/ActivityLikes';
+import type { ActivityPage } from '../bindings/ActivityPage';
+import type { AnilistActivity } from '../bindings/AnilistActivity';
 import type { AnilistNotice } from '../bindings/AnilistNotice';
 import type { AnilistProfile } from '../bindings/AnilistProfile';
 import type { Favourite } from '../bindings/Favourite';
 import type { FavouriteKind } from '../bindings/FavouriteKind';
+import type { FollowingPage } from '../bindings/FollowingPage';
 import type { HomeShow } from '../bindings/HomeShow';
 import type { ListComparison } from '../bindings/ListComparison';
 import type { LoginStart } from '../bindings/LoginStart';
@@ -137,13 +142,43 @@ export const onAnilistFixture: ShowOnAnilist = {
   votes: [],
 };
 
+const named = (anilist_id: number) => ({
+  anilist_id,
+  title_romaji: null,
+  title_english: homeShowFixture(anilist_id).title,
+  title_native: null,
+});
+
+const PEOPLE = ['TideReader', 'Saltmarsh', 'LanternWatcher', 'Bartholomew-Fitzgerald-Northwind', 'Jo'];
+const personFixture = (name: string) => ({ name, page: `https://anilist.co/user/${name}`, avatar_url: null });
+
+const DEEDS: ActivityKind[] = [
+  { kind: 'watched', episodes: '7' },
+  { kind: 'completed' },
+  { kind: 'planned' },
+  { kind: 'watched', episodes: '1 - 12' },
+  { kind: 'dropped' },
+  { kind: 'rewatched', episodes: '3' },
+  { kind: 'paused' },
+  { kind: 'completed_again' },
+];
+
+/** One of the many that the feed has, the newest first. */
+const activityFixture = (at: number): AnilistActivity => ({
+  id: 9000 - at,
+  by: personFixture(PEOPLE[at % PEOPLE.length]!),
+  did: DEEDS[at % DEEDS.length]!,
+  show: named([1, 2, 34, 36, 5][at % 5]!),
+  at: unixNow() - at * at * 900 - 120,
+  page: `https://anilist.co/activity/${9000 - at}`,
+  replies: at % 3,
+  likes: { count: at % 4, own: at % 4 === 3 },
+});
+
+const ACTIVITIES = 60;
+const PER_PAGE = 25;
+
 export const noticesFixture = (): AnilistNotice[] => {
-  const named = (anilist_id: number) => ({
-    anilist_id,
-    title_romaji: null,
-    title_english: homeShowFixture(anilist_id).title,
-    title_native: null,
-  });
   const ago = (hours: number) => unixNow() - hours * 3600;
   return [
     { id: 5, created_at: ago(1), what: { kind: 'aired', show: named(2), episode: 5 } },
@@ -175,6 +210,8 @@ export interface TrackersScene {
   favourites?: Favourite[];
   onAnilist?: ShowOnAnilist;
   notices?: AnilistNotice[];
+  activities?: AnilistActivity[];
+  following?: string[];
   malProfile?: MalProfile;
   malNumbers?: MalNumbers | null;
 }
@@ -191,7 +228,9 @@ export function trackersMock(scene: TrackersScene = {}) {
     conflicts = [],
     favourites = favouritesFixture,
     onAnilist = onAnilistFixture,
+    activities = Array.from({ length: ACTIVITIES }, (_, at) => activityFixture(at)),
   } = scene;
+  const { following = PEOPLE.filter((name) => name !== 'LanternWatcher') } = scene;
 
   return {
     trackers_status: (): TrackerAccount[] => accounts,
@@ -262,6 +301,18 @@ export function trackersMock(scene: TrackersScene = {}) {
       onAnilist = { ...onAnilist, votes: [...others, { anilist_id, vote: vote as Vote }] };
       return null;
     },
+    trackers_activity: ({ page }: Record<string, unknown>): ActivityPage => {
+      const end = Number(page) * PER_PAGE;
+      return { activities: activities.slice(end - PER_PAGE, end), has_next_page: end < activities.length };
+    },
+    trackers_like: ({ id, on }: Record<string, unknown>): ActivityLikes => {
+      const own = on === true;
+      const { likes } = activities.find((one) => one.id === id)!;
+      const liked = { own, count: likes.count + Number(own) - Number(likes.own) };
+      activities = activities.map((one) => (one.id === id ? { ...one, likes: liked } : one));
+      return liked;
+    },
+    trackers_following: (): FollowingPage => ({ people: following.map(personFixture), has_next_page: false }),
     trackers_mal_profile: (): MalProfile => malProfile,
     trackers_mal_show: (): MalNumbers | null => malNumbers,
     trackers_notifications: (): AnilistNotice[] => {

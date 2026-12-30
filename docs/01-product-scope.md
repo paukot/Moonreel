@@ -177,7 +177,7 @@ settings.
 | F-TRK-8 | built | Favourites: shows, characters, staff and studios |
 | F-TRK-9 | built | "Recommended for you", and a vote on recommendations |
 | F-TRK-10 | built | What the people the user follows made of a show, and AniList's notifications |
-| F-TRK-11 | planned | An activity feed with likes, read when it is opened and never polled |
+| F-TRK-11 | built | An activity feed with likes, read when it is opened and never polled |
 | F-TRK-12 | built | MyAnimeList's statistics, suggestions, score, rank and popularity |
 
 ### Everywhere

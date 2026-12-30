@@ -6,6 +6,7 @@
 pub mod account;
 pub mod anilist;
 mod anilist_account;
+mod anilist_social;
 pub mod identifiers;
 mod kept;
 mod line;

@@ -14,6 +14,9 @@ pub use crate::anilist_account::{
     AnilistNews, AnilistNotice, AnilistProfile, FollowedEntry, NamedShow, ProfilePart,
     RecommendationVote, ShowOnAnilist, Vote,
 };
+pub use crate::anilist_social::{
+    ActivityKind, ActivityLikes, ActivityPage, AnilistActivity, AnilistPerson, FollowingPage,
+};
 use crate::kept::{HOUR_S, Kept};
 
 pub struct AnilistAccount {
@@ -108,6 +111,25 @@ impl AnilistAccount {
             database.put_answer(&key, &kept, at).await?;
         }
         Ok(())
+    }
+
+    /// Not kept: it is about what others do now.
+    pub async fn activity(&self, page: u32) -> Result<ActivityPage, TrackerError> {
+        self.client.activity(page).await
+    }
+
+    /// Whom the user follows, by name.
+    pub async fn following(&self, page: u32) -> Result<FollowingPage, TrackerError> {
+        let user = self.kept.user().await?.and_then(|id| id.parse().ok());
+        let Some(user) = user else {
+            return Err(TrackerError::AuthExpired("not signed in to AniList".into()));
+        };
+        self.client.following(user, page).await
+    }
+
+    /// Likes what somebody did, or takes that back.
+    pub async fn like(&self, activity: u32, on: bool) -> Result<ActivityLikes, TrackerError> {
+        self.client.like(activity, on).await
     }
 
     /// The newest ones. They count as read from then on.

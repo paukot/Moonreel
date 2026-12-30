@@ -710,7 +710,8 @@ computer." with "Open My Library".
 ## Profile
 
 `/profile`. The accounts at AniList (`trackers_profile`) and MyAnimeList (`trackers_mal_profile`), each asked
-for at most once an hour. Of AniList:
+for at most once an hour. An AniList account has its head and three tabs below it, `?tab=activity` and
+`?tab=following` in the address. The first, "Overview", has all but the head:
 
 - **Head:** the wide picture, the picture and the name of the account, since when it is there, and
   "Open on AniList".
@@ -722,7 +723,18 @@ for at most once an hour. Of AniList:
   and stand there without a connection too.
 
 **MyAnimeList** comes last: shows, episodes, time, mean score, how many shows are on each list, and "Open on
-MyAnimeList". Where it is the only account, its name is the head of the page.
+MyAnimeList". Where it is the only account, its name is the head of the page,
+and there are no tabs.
+
+**"Activity"** (`trackers_activity`): what the user and those they follow did with their lists, the newest first
+and without an end. A row has the picture and the name, the show, "Watched episode 7", "Completed it" or the like, and
+how long ago; it leads to the show. Beside it are a heart with the number of likes (`trackers_like`) and "Open on
+AniList", which is where replies are read and written.
+
+**"Following"** (`trackers_following`): the people the user follows, by name. Each opens on AniList.
+
+Both are asked for when their tab opens, and never by themselves. Coming back within five minutes finds them as
+they were.
 
 States: skeletons below the head; the error box in the place of the numbers; without an account
 "Connect AniList or MyAnimeList to see your statistics here." with "Open Accounts".

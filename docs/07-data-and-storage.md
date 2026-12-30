@@ -707,6 +707,7 @@ A stored time that lies in the future counts as old: the clock was changed.
 | Genres and tags, studios, people, characters, a show's voices | `catalog_answers`, `shows` | 7 days | |
 | The profile at AniList, what an account has to do with a show | `catalog_answers` | 1 h | Deleted with the account. While AniList cannot be asked, the old answer stands |
 | The profile at MyAnimeList; its suggestions; its score, rank and popularity of a show | `catalog_answers` | 1 h; 6 h; 7 days | Deleted with the account. While MyAnimeList cannot be asked, the old answer stands |
+| The activity, and whom the user follows | Nowhere | | The page has them until 5 min after their tab was left |
 | The favourites | `favourites` | 1 h | Replaced together; deleted with the account |
 | Episode titles, synopses, air dates | `episode_metadata` | 7 days, by the oldest row of the show | All rows of a show are replaced together |
 | Skip times | `skip_times` | 30 days when segments were found, 1 day when none | |

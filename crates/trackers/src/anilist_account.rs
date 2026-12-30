@@ -2,7 +2,8 @@
 
 //! What AniList is asked about an account beside its list, and told of it
 //! (docs/08-metadata-and-trackers.md, The AniList account). AniList knows no narrower permission
-//! than all of the account, so nothing is sent but the two mutations below.
+//! than all of the account, so nothing is sent but the two mutations below and the like of
+//! `anilist_social`.
 
 use moonreel_common::ids::AnilistId;
 use moonreel_storage::{Favourite, FavouriteKind, LibraryStatus};
@@ -288,7 +289,7 @@ struct Titles {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Show {
+pub(crate) struct Show {
     id: AnilistId,
     is_adult: Option<bool>,
     title: Option<Titles>,
@@ -296,7 +297,7 @@ struct Show {
 
 impl Show {
     /// None of one that is not shown.
-    fn named(self) -> Option<NamedShow> {
+    pub(crate) fn named(self) -> Option<NamedShow> {
         if self.is_adult == Some(true) {
             return None;
         }
@@ -313,7 +314,9 @@ impl Show {
 }
 
 /// A list that AniList leaves out where it is empty.
-fn or_empty<'de, D: Deserializer<'de>, T: Deserialize<'de>>(from: D) -> Result<Vec<T>, D::Error> {
+pub(crate) fn or_empty<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    from: D,
+) -> Result<Vec<T>, D::Error> {
     let all: Option<Vec<Option<T>>> = Option::deserialize(from)?;
     Ok(all.into_iter().flatten().flatten().collect())
 }
@@ -666,15 +669,15 @@ impl AnilistTracker {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Person {
-    name: String,
-    site_url: Option<String>,
-    avatar: Option<SmallAvatar>,
+pub(crate) struct Person {
+    pub name: String,
+    pub site_url: Option<String>,
+    pub avatar: Option<SmallAvatar>,
 }
 
 #[derive(Deserialize)]
-struct SmallAvatar {
-    medium: Option<String>,
+pub(crate) struct SmallAvatar {
+    pub medium: Option<String>,
 }
 
 #[derive(Deserialize)]

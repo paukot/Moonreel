@@ -239,7 +239,7 @@ other host, also as the target of a redirect, and a test holds this table to its
 
 | Host | Contacted by | When | Learns |
 |---|---|---|---|
-| `graphql.anilist.co` | Moonreel | Home, Browse, Schedule, show pages, search, matching local folders, shows of the library with no details yet (by itself, once the first-run notice is accepted), Retry of the offline banner; with an AniList account, sign-in, sync and [what the account holds beside its list](08-metadata-and-trackers.md#the-anilist-account) | Titles and IDs looked up; with an account, the user's list, favourites and votes on recommendations, and the changes to them |
+| `graphql.anilist.co` | Moonreel | Home, Browse, Schedule, show pages, search, matching local folders, shows of the library with no details yet (by itself, once the first-run notice is accepted), Retry of the offline banner; with an AniList account, sign-in, sync and [what the account holds beside its list](08-metadata-and-trackers.md#the-anilist-account) | Titles and IDs looked up; with an account, the user's list, favourites, votes on recommendations and likes, and the changes to them |
 | `s4.anilist.co` (AniList's image host) | Moonreel | Posters, banners and portraits, cached afterwards | Which pictures |
 | `api.aniskip.com` | Moonreel | At the start of a play, unless `playback.skip_times` is off | The show's MyAnimeList ID, the episode number and the length of the file |
 | `kitsu.app` | Moonreel | When a show's page or the player lists its episodes, at most once in 7 days for a show that Kitsu knows. No account | The show's AniList ID |

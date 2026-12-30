@@ -15,7 +15,8 @@ use moonreel_common::ids::AnilistId;
 use moonreel_common::limiter::Limiter;
 use moonreel_storage::{Database, FavouriteKind, LibraryStatus, TrackerKind};
 use moonreel_trackers::account::{
-    AnilistAccount, AnilistNews, FollowedEntry, RecommendationVote, Vote,
+    ActivityKind, ActivityLikes, AnilistAccount, AnilistNews, FollowedEntry, RecommendationVote,
+    Vote,
 };
 use moonreel_trackers::anilist::AnilistTracker;
 use moonreel_trackers::secrets::{MemoryTokenStore, StoredTokens, TokenStore};
@@ -396,4 +397,100 @@ async fn reading_the_notifications_leaves_none_unread() {
     assert_eq!(notices[2].what, liked);
     let kept = database.tracker_account_get(ANILIST).await.unwrap();
     assert_eq!(kept.unwrap().unread, 0);
+}
+
+fn did(id: u32, status: &str, progress: Option<&str>) -> Value {
+    json!({
+        "id": id, "status": status, "progress": progress, "createdAt": 500, "siteUrl": null,
+        "replyCount": 1, "likeCount": 4, "isLiked": false,
+        "user": { "name": "Ada", "siteUrl": "https://anilist.co/user/Ada", "avatar": null },
+        "media": { "id": 5, "isAdult": false, "title": { "romaji": "Tou no Hi" } },
+    })
+}
+
+#[tokio::test]
+async fn an_activity_says_what_somebody_did() {
+    let world = World::new().await;
+    let mut adult = did(9, "completed", None);
+    adult["media"]["isAdult"] = json!(true);
+    let all = json!([
+        did(1, "watched episode", Some("1 - 4")),
+        did(2, "rewatched episode", Some("3")),
+        did(3, "completed", None),
+        did(4, "rewatched", None),
+        did(5, "plans to watch", None),
+        did(6, "paused watching", None),
+        did(7, "dropped", None),
+        did(8, "gazed at episode", Some("2")),
+        adult,
+        // Of a kind that was not asked for.
+        {},
+    ]);
+    let page = json!({ "pageInfo": { "hasNextPage": true }, "activities": all });
+    world.answers("activities", json!({ "Page": page })).await;
+
+    let page = world.account.activity(2).await.unwrap();
+    assert!(page.has_next_page);
+    let episodes = |of: &str| of.to_owned();
+    let expected = [
+        ActivityKind::Watched {
+            episodes: episodes("1 - 4"),
+        },
+        ActivityKind::Rewatched {
+            episodes: episodes("3"),
+        },
+        ActivityKind::Completed,
+        ActivityKind::CompletedAgain,
+        ActivityKind::Planned,
+        ActivityKind::Paused,
+        ActivityKind::Dropped,
+        ActivityKind::Other {
+            words: "gazed at episode 2".into(),
+        },
+    ];
+    let done: Vec<_> = page.activities.iter().map(|one| one.did.clone()).collect();
+    assert_eq!(done, expected);
+    let first = &page.activities[0];
+    assert_eq!(first.by.name, "Ada");
+    assert_eq!(first.show.anilist_id, AnilistId(5));
+    let likes = ActivityLikes {
+        count: 4,
+        own: false,
+    };
+    assert_eq!(first.likes, likes);
+    assert_eq!(world.sent().await[0]["variables"], json!({ "page": 2 }));
+}
+
+#[tokio::test]
+async fn a_like_is_sent_only_where_it_changes_something() {
+    let world = World::new().await;
+    let likes = |own, count| json!({ "isLiked": own, "likeCount": count });
+    world
+        .answers("Activity(id", json!({ "Activity": likes(false, 4) }))
+        .await;
+    world
+        .answers("ToggleLikeV2", json!({ "ToggleLikeV2": likes(true, 5) }))
+        .await;
+
+    let liked = world.account.like(7, true).await.unwrap();
+    assert_eq!((liked.own, liked.count), (true, 5));
+    assert_eq!(world.sent().await.len(), 2);
+    // It is none there already.
+    let liked = world.account.like(7, false).await.unwrap();
+    assert_eq!((liked.own, liked.count), (false, 4));
+    assert_eq!(world.sent().await.len(), 3);
+}
+
+#[tokio::test]
+async fn those_the_user_follows_come_page_by_page() {
+    let world = World::new().await;
+    let people = json!([{ "name": "Ada", "siteUrl": null, "avatar": { "medium": "a.png" } }]);
+    let page = json!({ "pageInfo": { "hasNextPage": false }, "following": people });
+    world.answers("following(", json!({ "Page": page })).await;
+
+    let page = world.account.following(1).await.unwrap();
+    assert!(!page.has_next_page);
+    assert_eq!(page.people[0].avatar_url.as_deref(), Some("a.png"));
+    let asked = &world.sent().await[0]["variables"];
+    assert_eq!(asked, &json!({ "page": 1, "userId": 42 }));
 }

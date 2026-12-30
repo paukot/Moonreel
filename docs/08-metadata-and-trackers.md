@@ -778,10 +778,13 @@ these is there and nothing is asked.
 | `trackers_show` | `Page { mediaList(mediaId:, isFollowing: true) }`, and `userRating` of the show's recommendations | When the details or a card's menu under "More like this" open, at most once an hour |
 | `trackers_recommend` | `SaveRecommendation(mediaId:, mediaRecommendationId:, rating:)` | On a press |
 | `trackers_notifications` | `Page(perPage: 30) { notifications(resetNotificationCount: true, type_in:) }` | When the bell opens, and only then |
+| `trackers_activity` | `Page(perPage: 25) { activities(isFollowing: true, type_in: [ANIME_LIST], sort: ID_DESC) }` | When its tab opens, and page by page as its end comes near. Not kept |
+| `trackers_like` | `isLiked` of the activity, then `ToggleLikeV2(type: ACTIVITY)` if that is not what is wanted | On a press |
+| `trackers_following` | `Page(perPage: 50) { following(userId:, sort: USERNAME) }` | As `trackers_activity` |
 
-- **AniList's token has no scopes:** it can do whatever the account can. Beside the list, the two
+- **AniList's token has no scopes:** it can do whatever the account can. Beside the list, the three
   mutations above are all that is ever sent.
-- AniList can only turn a favourite round. What is known here may be old, so it is asked first how it
+- AniList can only turn a favourite or a like round. What is known here may be old, so it is asked first how it
   stands there.
 - The picture of the account and the number of unread notifications come with the lists that a sync
   reads anyway. Nothing is polled for them.

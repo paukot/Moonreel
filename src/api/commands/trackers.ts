@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import type { ActivityLikes } from '../bindings/ActivityLikes';
+import type { ActivityPage } from '../bindings/ActivityPage';
 import type { AnilistNotice } from '../bindings/AnilistNotice';
 import type { AnilistProfile } from '../bindings/AnilistProfile';
 import type { ConflictChoice } from '../bindings/ConflictChoice';
 import type { Favourite } from '../bindings/Favourite';
 import type { FavouriteKind } from '../bindings/FavouriteKind';
+import type { FollowingPage } from '../bindings/FollowingPage';
 import type { HomeShow } from '../bindings/HomeShow';
 import type { ListComparison } from '../bindings/ListComparison';
 import type { LoginStart } from '../bindings/LoginStart';
@@ -44,6 +47,10 @@ export const trackersCommands = {
   trackers_show: (anilistId: number) => invoke<ShowOnAnilist>('trackers_show', { anilistId }),
   trackers_recommend: (anilistId: number, recommended: number, vote: Vote) =>
     invoke<null>('trackers_recommend', { anilistId, recommended, vote }),
+  /** What the user and those they follow at AniList did with their lists. */
+  trackers_activity: (page: number) => invoke<ActivityPage>('trackers_activity', { page }),
+  trackers_like: (id: number, on: boolean) => invoke<ActivityLikes>('trackers_like', { id, on }),
+  trackers_following: (page: number) => invoke<FollowingPage>('trackers_following', { page }),
   trackers_mal_profile: () => invoke<MalProfile>('trackers_mal_profile'),
   /** Nothing for a show that MyAnimeList does not have. */
   trackers_mal_show: (anilistId: number) => invoke<MalNumbers | null>('trackers_mal_show', { anilistId }),

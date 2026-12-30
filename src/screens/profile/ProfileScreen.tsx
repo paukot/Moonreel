@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ExternalLink } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import type { AnilistProfile } from '../../api/bindings/AnilistProfile';
 import type { Favourite } from '../../api/bindings/Favourite';
 import type { FavouriteKind } from '../../api/bindings/FavouriteKind';
@@ -27,6 +27,7 @@ import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { StatBar } from '../../components/ui/StatBar';
+import { Tabs } from '../../components/ui/Tabs';
 import { useHeldError } from '../../components/useHeldError';
 import { Waiting } from '../../components/Waiting';
 import { characterPath, staffPath, studioPath } from '../../features/catalog/people';
@@ -38,6 +39,7 @@ import { favouritesQuery, profileQuery, useAnilistAccount } from '../../features
 import { malProfileQuery, useMalAccount } from '../../features/trackers/mal';
 import { TRACKER_NAMES } from '../../features/trackers/names';
 import { count } from '../../features/units';
+import { Activity, Following } from './Social';
 
 const DAY_S = 24 * 60 * 60;
 
@@ -46,14 +48,9 @@ export function ProfileScreen() {
   const navigate = useNavigate();
   const account = useAnilistAccount();
   const mal = useMalAccount();
-  if (account || mal) {
-    return (
-      <div className="flex flex-col gap-10">
-        {account && <Profile account={account} />}
-        {mal && <OnMal account={mal} alone={!account} />}
-      </div>
-    );
-  }
+  const onMal = mal && <OnMal account={mal} alone={!account} />;
+  if (account) return <Profile account={account} below={onMal} />;
+  if (onMal) return <div className="flex flex-col gap-10">{onMal}</div>;
   return (
     <div className="flex flex-col gap-6">
       <ScreenHeading>{t('title')}</ScreenHeading>
@@ -69,13 +66,15 @@ export function ProfileScreen() {
   );
 }
 
-function Profile({ account }: { account: TrackerAccount }) {
+/** `below` is what the overview ends with. */
+function Profile({ account, below }: { account: TrackerAccount; below: ReactNode }) {
+  const { t } = useTranslation('profile');
+  const [address, setAddress] = useSearchParams();
   const profile = useQuery(profileQuery);
   const error = useHeldError(profile);
   const { data } = profile;
-  return (
+  const overview = (
     <div className="flex flex-col gap-10">
-      <Head account={account} profile={data} />
       {error && !data ? (
         <LoadError error={error} busy={profile.isFetching} onAction={() => void profile.refetch()} />
       ) : data ? (
@@ -89,6 +88,28 @@ function Profile({ account }: { account: TrackerAccount }) {
         </Waiting>
       )}
       <Favourites />
+      {below}
+    </div>
+  );
+
+  const parts = [
+    { value: 'overview', label: t('overview'), body: overview },
+    { value: 'activity', label: t('activity.title'), body: <Activity /> },
+    { value: 'following', label: t('following.title'), body: <Following /> },
+  ];
+  const open = parts.find(({ value }) => value === address.get('tab')) ?? parts[0]!;
+  return (
+    <div className="flex flex-col gap-6">
+      <Head account={account} profile={data} />
+      <Tabs
+        label={t('parts')}
+        tabs={parts}
+        value={open.value}
+        // Each choice takes the place of the one before, or Back would go through all of them.
+        onChange={(tab) => setAddress(tab === 'overview' ? {} : { tab }, { replace: true })}
+      >
+        <div className="pt-4">{open.body}</div>
+      </Tabs>
     </div>
   );
 }
