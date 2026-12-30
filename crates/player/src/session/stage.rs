@@ -54,7 +54,7 @@ impl Stage {
                     let _ = done.send(());
                 }
                 Input::Resolved(Ok(source)) => self.on_resolved(source).await,
-                Input::Started(Ok(started)) => self.on_started(started),
+                Input::Started(Ok(started)) => self.on_started(started).await,
                 Input::Resolved(Err(error)) | Input::Started(Err(error)) => {
                     if error.code == PlayerError::FileMissing.code()
                         && let Some(session) = &mut self.session
@@ -180,10 +180,12 @@ impl Stage {
     // Steps
 
     async fn play(&mut self, id: u64, request: PlaybackRequest) {
-        // What waits, and when to stop, was not about the episode that is left.
+        // What waits, when to stop and where the video goes was not about the episode that is
+        // left.
         let kept = self.session.as_mut().map(|session| {
             let queue = std::mem::take(&mut session.queue);
-            (queue, session.last_entry, session.sleep.take())
+            let waiting = (queue, session.last_entry, session.sleep.take());
+            (waiting, (session.video_rect, session.mini_player))
         });
         self.finish(None).await;
         let settings = self.parts.store.settings();
@@ -197,8 +199,9 @@ impl Stage {
             "to play"
         );
         let mut session = Session::new(id, request, &settings);
-        if let Some(kept) = kept {
-            (session.queue, session.last_entry, session.sleep) = kept;
+        if let Some((waiting, place)) = kept {
+            (session.queue, session.last_entry, session.sleep) = waiting;
+            (session.video_rect, session.mini_player) = place;
         }
         self.session = Some(session);
         self.resolve();
@@ -226,6 +229,19 @@ impl Stage {
             session.poster = Poster::NotAsked;
             let skips = &mut session.file.skips;
             (skips.known, skips.asking, skips.asked) = (Vec::new(), None, Asked::Not);
+            if matches!(session.phase, Phase::Resolving(_)) {
+                return self.resolve();
+            }
+            // What was chosen before the show was known is the later word.
+            if let Some(chosen) = session.playback.take() {
+                let kept = self.parts.store.show_playback(to).await;
+                session.playback = Some(ShowPlayback {
+                    audio: chosen.audio.or(kept.audio),
+                    subtitles: chosen.subtitles.or(kept.subtitles),
+                    subtitle_delay: chosen.subtitle_delay.or(kept.subtitle_delay),
+                    speed: chosen.speed.or(kept.speed),
+                });
+            }
             self.ask_about_show();
             self.follow_segments().await;
             self.publish();
@@ -270,6 +286,9 @@ impl Stage {
         if matches!(session.poster, Poster::NotAsked) {
             let extras = self.parts.extras.clone();
             session.poster = Poster::Asking(work(async move { extras.poster(id).await }));
+        }
+        if session.file.is_extra() {
+            return;
         }
         let duration = session.file.duration;
         let skips = &mut session.file.skips;
@@ -318,6 +337,11 @@ impl Stage {
         };
         session.library_changed |= file.is_back;
         session.list = Some(list);
+        if file.is_extra {
+            // No episode comes before or after it, and the times asked for are those of one.
+            session.list = None;
+            session.file.skips = Skips::default();
+        }
         session.file.local = Some(file);
     }
 
@@ -339,11 +363,12 @@ impl Stage {
                 .wanted_subtitles
                 .clone_from(&playback.subtitles);
         }
+        let stored_for = session.stored_for();
         let file = &mut session.file;
         let is_first = file.start.is_some();
         match file.start.take() {
             Some(StartAt::Resume) => {
-                if let Some(id) = session.anilist_id
+                if let Some(id) = stored_for
                     && let Some(saved) = store.progress(id, &file.episode).await
                 {
                     let threshold = store.settings().watched_threshold;
@@ -410,7 +435,7 @@ impl Stage {
         true
     }
 
-    fn on_started(&mut self, started: Started) {
+    async fn on_started(&mut self, started: Started) {
         let Some(session) = &mut self.session else {
             return;
         };
@@ -425,6 +450,13 @@ impl Stage {
         session.events = Some(started.events);
         session.control_lost = false;
         session.phase = Phase::Loading(None);
+        let (rect, mini) = (session.video_rect, session.mini_player);
+        if let Some(rect) = rect {
+            self.ask_port(PortCommand::SetVideoRect(rect)).await;
+        }
+        if let Some(mini) = mini {
+            self.ask_port(PortCommand::SetMiniPlayer(mini)).await;
+        }
         if let Some(backend) = started.failed {
             let error = PlayerError::BackendStartFailed {
                 backend,
@@ -884,7 +916,8 @@ impl Stage {
         };
         let item = session.queue.remove(at).item;
         let start = self.start_of_a_pick();
-        self.change(item.episode.clone(), Some(item), start).await;
+        self.change(item.episode.clone(), item.file_id, Some(item), start)
+            .await;
     }
 
     /// The time of the sleep timer has run out.
@@ -932,11 +965,18 @@ impl Stage {
 
     /// Goes on to another episode of the show in the same session.
     async fn change_episode(&mut self, episode: EpisodeNumber, start: StartAt) {
-        self.change(episode, None, start).await;
+        self.change(episode, None, None, start).await;
     }
 
-    /// Goes on to another episode in the same session, that of `queued` in its show.
-    async fn change(&mut self, episode: EpisodeNumber, queued: Option<QueueItem>, start: StartAt) {
+    /// Goes on to another episode in the same session, or to one file of it, that of `queued` in
+    /// its show.
+    async fn change(
+        &mut self,
+        episode: EpisodeNumber,
+        file_id: Option<i64>,
+        queued: Option<QueueItem>,
+        start: StartAt,
+    ) {
         self.end_sitting().await;
         self.drop_offer().await;
         let Some(session) = &mut self.session else {
@@ -950,7 +990,6 @@ impl Stage {
             session.range.clear();
         }
         session.ending = None;
-        let file_id = queued.as_ref().and_then(|item| item.file_id);
         let left = match queued {
             Some(item) => session.turn_to(item),
             None => None,
@@ -1082,8 +1121,10 @@ impl Stage {
             }
             PlayerCommand::PlayEpisode(episode) => return self.go_to(episode).await,
             PlayerCommand::Replay if matches!(session.phase, Phase::Ended(_)) => {
-                let episode = file.episode.clone();
-                return self.change_episode(episode, StartAt::Beginning).await;
+                let (episode, file_id) = (file.episode.clone(), file.file_id);
+                return self
+                    .change(episode, file_id, None, StartAt::Beginning)
+                    .await;
             }
             PlayerCommand::SetQuality(quality) => return self.set_quality(quality).await,
             PlayerCommand::SkipSegment => {
@@ -1132,8 +1173,14 @@ impl Stage {
                 session.audio_delay = delay;
                 PortCommand::AudioDelay(delay)
             }
-            PlayerCommand::SetMiniPlayer(mini) => PortCommand::SetMiniPlayer(mini),
-            PlayerCommand::SetVideoRect(rect) => PortCommand::SetVideoRect(rect),
+            PlayerCommand::SetMiniPlayer(mini) => {
+                session.mini_player = Some(mini);
+                PortCommand::SetMiniPlayer(mini)
+            }
+            PlayerCommand::SetVideoRect(rect) => {
+                session.video_rect = Some(rect);
+                PortCommand::SetVideoRect(rect)
+            }
             PlayerCommand::SetAudioTrack(id) => {
                 self.keep_track(AUDIO, id).await;
                 PortCommand::SetAudioTrack(id)
@@ -1225,8 +1272,8 @@ impl Stage {
         };
         // Its events have ended, and the end of them must not end the question.
         session.events = None;
-        // Nothing can be marked for a show that AniList does not know.
-        if counts || session.anilist_id.is_none() {
+        // There may be nothing to mark.
+        if counts || session.stored_for().is_none() {
             return self.finish(None).await;
         }
         self.end_sitting().await;
@@ -1307,7 +1354,7 @@ impl Stage {
         let Some(session) = &mut self.session else {
             return false;
         };
-        let mode = session.mode;
+        let (mode, stored_for) = (session.mode, session.stored_for());
         let file = &mut session.file;
         file.save_at = Instant::now() + SAVE_EVERY;
         // Nothing says how far a player that cannot be controlled has got: what was saved of
@@ -1316,7 +1363,7 @@ impl Stage {
             self.store_watched().await;
             return false;
         }
-        let (Some(id), Some(_)) = (session.anilist_id, &file.sitting) else {
+        let (Some(id), Some(_)) = (stored_for, &file.sitting) else {
             return false;
         };
         let position = Position {
@@ -1367,8 +1414,10 @@ impl Stage {
         let Some(session) = &mut self.session else {
             return;
         };
+        let Some(id) = session.stored_for() else {
+            return;
+        };
         let file = &mut session.file;
-        let Some(id) = session.anilist_id else { return };
         if !file.watched || file.watched_stored {
             return;
         }
@@ -1392,7 +1441,7 @@ impl Stage {
         let Some(clock) = session.file.sitting.take() else {
             return;
         };
-        if let Some(anilist_id) = session.anilist_id {
+        if let Some(anilist_id) = session.stored_for() {
             let sitting = Sitting {
                 anilist_id,
                 episode: session.file.episode.clone(),

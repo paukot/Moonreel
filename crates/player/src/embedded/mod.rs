@@ -22,6 +22,7 @@ use libmpv2::{Format, Mpv, mpv_end_file_reason};
 use moonreel_storage::settings::{Backend, HardwareDecoding};
 use tokio::sync::{mpsc, watch};
 
+use crate::args;
 use crate::port::{Media, PlayerPort, PortCommand, PortError, PortEvent, PortEvents};
 use crate::types::{
     BackendInfo, Capabilities, ChapterInfo, MediaStats, TrackInfo, Unavailable, VideoRect,
@@ -185,6 +186,15 @@ pub fn probe_libmpv() -> Result<String, String> {
     Ok(version)
 }
 
+/// What the user changes for one session. The handle outlives it, and would go on with them.
+const OF_A_SESSION: [&str; 5] = [
+    "loop-file",
+    "video-zoom",
+    "video-rotate",
+    "video-aspect-override",
+    "deinterlace",
+];
+
 struct Running {
     mpv: Arc<Mpv>,
     surface: watch::Receiver<Option<Result<(), String>>>,
@@ -192,6 +202,8 @@ struct Running {
     pending_subtitles: Arc<Mutex<Vec<(String, &'static str)>>>,
     stop_events: Arc<AtomicBool>,
     event_thread: Option<JoinHandle<()>>,
+    /// What the properties of [`OF_A_SESSION`] were before any play.
+    began_with: Vec<(&'static str, String)>,
 }
 
 /// In-window `libmpv` player back end.
@@ -249,14 +261,9 @@ impl EmbeddedMpv {
             return Err(PortError(format!("embedded player disabled: {reason}")));
         }
 
-        let hwdec = match settings.hardware_decoding {
-            HardwareDecoding::Auto => "auto-safe",
-            HardwareDecoding::Off => "no",
-        };
         let mpv = Arc::new(
             Mpv::with_initializer(|init| {
                 init.set_property("vo", "libmpv")?;
-                init.set_property("hwdec", hwdec)?;
                 init.set_property("video-sync", "audio")?;
                 init.set_property("icc-profile-auto", "no")?;
                 init.set_property("target-prim", "bt.709")?;
@@ -272,19 +279,16 @@ impl EmbeddedMpv {
                 init.set_property("idle", "yes")?;
                 init.set_property("ytdl", "no")?;
                 init.set_property("sub-auto", "no")?;
-                init.set_property("sub-color", settings.subtitle_color.as_str())?;
-                init.set_property("sub-border-size", settings.subtitle_outline)?;
-                if !settings.audio_language.trim().is_empty() {
-                    init.set_property("alang", settings.audio_language.as_str())?;
-                }
-                if !settings.subtitle_language.trim().is_empty() {
-                    init.set_property("slang", settings.subtitle_language.as_str())?;
-                }
                 init.set_property("audio-client-name", "Moonreel")?;
                 Ok(())
             })
             .map_err(|err| PortError(format!("libmpv initialization failed: {err}")))?,
         );
+
+        let began_with = OF_A_SESSION
+            .into_iter()
+            .filter_map(|name| Some((name, mpv.get_property::<String>(name).ok()?)))
+            .collect();
 
         let (connected, surface) = watch::channel(None);
         let binder = RenderBinder {
@@ -360,6 +364,7 @@ impl EmbeddedMpv {
             pending_subtitles,
             stop_events,
             event_thread: Some(event_thread),
+            began_with,
         });
         Ok(())
     }
@@ -531,6 +536,9 @@ fn drain_events(
     pending_subtitles: Arc<Mutex<Vec<(String, &'static str)>>>,
     stop: Arc<AtomicBool>,
 ) {
+    // Whether the file has shown a picture. What jumps before that is only the start position.
+    let mut shown = false;
+    let mut seeking = false;
     while !stop.load(Ordering::Relaxed) {
         let Some(next) = client.wait_event(0.25) else {
             continue;
@@ -540,6 +548,7 @@ fn drain_events(
                 emit(&sender, PortEvent::Closed);
                 break;
             }
+            Ok(Event::StartFile) => (shown, seeking) = (false, false),
             Ok(Event::FileLoaded) => {
                 // Load queued external/sidecar subtitles only after libmpv has finished
                 // initializing the new file so `sub-add` never races with `loadfile`.
@@ -557,9 +566,15 @@ fn drain_events(
                 emit(&sender, PortEvent::ChaptersChanged(read_chapters(&client)));
                 emit(&sender, PortEvent::StatsUpdated(read_stats(&client)));
             }
-            Ok(Event::Seek) => emit(&sender, PortEvent::Seeking),
+            Ok(Event::Seek) if shown => {
+                seeking = true;
+                emit(&sender, PortEvent::Seeking);
+            }
             Ok(Event::PlaybackRestart) => {
-                if let Ok(pos) = client.get_property::<f64>("time-pos") {
+                shown = true;
+                if std::mem::take(&mut seeking)
+                    && let Ok(pos) = client.get_property::<f64>("time-pos")
+                {
                     emit(&sender, PortEvent::Seeked(pos));
                 }
                 emit(&sender, PortEvent::StatsUpdated(read_stats(&client)));
@@ -716,28 +731,26 @@ impl PlayerPort for EmbeddedMpv {
             };
             let mpv = &running.mpv;
             let _ = mpv.set_property("hwdec", hwdec);
-            let _ = mpv.set_property("force-media-title", media.title.as_str());
-            let _ = mpv.set_property("volume", f64::from(media.volume));
-            let _ = mpv.set_property("mute", media.muted);
-            let _ = mpv.set_property("speed", media.speed);
-            let _ = mpv.set_property("pause", media.paused);
-            let _ = mpv.set_property("sub-visibility", media.subtitles_visible);
-            let _ = mpv.set_property("sub-scale", media.subtitle_scale);
-            let _ = mpv.set_property("sub-delay", media.subtitle_delay);
+            for (name, value) in args::mpv_options(&media).properties {
+                // The subtitle files are added once the file has loaded.
+                if let Some(value) = value.filter(|_| name != "sub-files") {
+                    let _ = mpv.set_property(name, args::text(&value).as_str());
+                }
+            }
+            // The points of the last file mean nothing in this one.
+            let _ = mpv.set_property("ab-loop-a", "no");
+            let _ = mpv.set_property("ab-loop-b", "no");
             let _ = mpv.set_property("sub-color", settings.subtitle_color.as_str());
             let _ = mpv.set_property("sub-border-size", settings.subtitle_outline);
-            if !settings.audio_language.trim().is_empty() {
-                let _ = mpv.set_property("alang", settings.audio_language.as_str());
+            for (name, languages) in [
+                ("alang", &settings.audio_language),
+                ("slang", &settings.subtitle_language),
+            ] {
+                // Without one of Moonreel's, that of the user's own mpv.conf counts.
+                if !languages.trim().is_empty() || !settings.load_mpv_conf {
+                    let _ = mpv.set_property(name, languages.trim());
+                }
             }
-            if !settings.subtitle_language.trim().is_empty() {
-                let _ = mpv.set_property("slang", settings.subtitle_language.as_str());
-            }
-            let start_str = if media.start > 0.0 {
-                format!("{:.3}", media.start)
-            } else {
-                "none".to_string()
-            };
-            let _ = mpv.set_property("start", start_str.as_str());
             if let Ok(mut pending) = running.pending_subtitles.lock() {
                 pending.clear();
                 if let Some(sub) = media.subtitle_url.as_deref() {
@@ -894,6 +907,9 @@ impl PlayerPort for EmbeddedMpv {
                 *tx = None;
             }
             let _ = running.mpv.command("stop", &[]);
+            for (name, value) in &running.began_with {
+                let _ = running.mpv.set_property(name, value.as_str());
+            }
         }
     }
 

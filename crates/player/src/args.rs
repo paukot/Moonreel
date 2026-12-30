@@ -97,6 +97,7 @@ pub fn mpv_options(media: &Media) -> MpvOptions {
             ("sub-visibility", Some(json!(media.subtitles_visible))),
             ("sub-scale", Some(json!(media.subtitle_scale))),
             ("sub-delay", Some(json!(media.subtitle_delay))),
+            ("audio-delay", Some(json!(media.audio_delay))),
             ("volume", Some(json!(media.volume))),
             ("mute", Some(json!(media.muted))),
             ("speed", Some(json!(media.speed))),
@@ -135,8 +136,8 @@ pub fn mpv_play_command_line(
     args
 }
 
-/// A value as mpv reads it on its command line.
-fn text(value: &Value) -> String {
+/// A value as mpv reads it on its command line, or for a property.
+pub(crate) fn text(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
         Value::Bool(true) => "yes".into(),

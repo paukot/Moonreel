@@ -153,6 +153,7 @@ fn media(what: &str) -> Media {
         subtitles_visible: true,
         subtitle_scale: 1.0,
         subtitle_delay: 0.0,
+        audio_delay: 0.0,
     }
 }
 

@@ -14,12 +14,12 @@ use moonreel_player::media_controls::MediaKey;
 use moonreel_player::port::{PortCommand, PortEvent};
 use moonreel_player::segments::SkipSegment;
 use moonreel_player::{
-    Capabilities, NextOffer, PlaybackRequest, PlayerCommand, PlayerEvent, PlayerState, StartAt,
-    Unavailable,
+    Capabilities, LocalFile, NextOffer, PlaybackRequest, PlayerCommand, PlayerEvent, PlayerState,
+    StartAt, Unavailable, VideoRect,
 };
 use moonreel_storage::settings::{Backend, ResumePolicy};
-use moonreel_storage::{EpisodeProgress, SegmentKind};
-use support::{SHOW, Stage, episode, local_file, request, segment};
+use moonreel_storage::{EpisodeProgress, SegmentKind, ShowPlayback, TrackChoice};
+use support::{LOCAL, SHOW, Stage, episode, local_file, request, segment};
 
 fn at(position: f64, watched: bool) -> EpisodeProgress {
     EpisodeProgress {
@@ -1479,4 +1479,96 @@ async fn a_show_under_another_id_is_asked_about_again() {
         asked.contains(&"9 2".to_owned()) || asked.contains(&"9 2 of 100".to_owned()),
         "{asked:?}"
     );
+}
+
+/// One file, asked for by its ID under the number of an episode, as the page does for an extra.
+fn one_file(stage: &Stage, file: LocalFile) -> PlaybackRequest {
+    stage.store.files_by_id.lock().unwrap().insert(5, file);
+    PlaybackRequest {
+        file_id: Some(5),
+        start: StartAt::Resume,
+        ..request("1")
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_extra_leaves_no_trace_on_the_episode_it_is_played_as() {
+    let mut stage = Stage::new();
+    let progress = &stage.store.progress;
+    progress.lock().unwrap().insert("1".into(), at(50.0, false));
+    stage.knows("1", &[segment(SegmentKind::Op, 10.0, 30.0)]);
+    let extra = LocalFile {
+        is_extra: true,
+        ..local_file("Trailer")
+    };
+
+    stage.play(one_file(&stage, extra)).await;
+    let now = stage.now();
+    assert_eq!((now.position, now.segments), (0.0, Vec::new()));
+    assert_eq!((now.has_next, now.has_previous), (false, false));
+    stage.plays(12).await;
+    stage.ends().await;
+
+    assert_eq!(stage.state(), PlayerState::Idle);
+    assert_eq!(stage.written(), NOTHING);
+    assert_eq!(stage.library_changes(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_replay_plays_the_same_file() {
+    let stage = Stage::new();
+    let other_cut = local_file("1 (uncut)");
+    stage.play(one_file(&stage, other_cut.clone())).await;
+    stage.ends().await;
+
+    stage.command(PlayerCommand::Replay).await;
+
+    assert_eq!(stage.port().loads.last().unwrap().url, other_cut.path);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_player_hears_where_the_video_goes_however_early_it_was_said() {
+    let stage = Stage::new();
+    let place = Some(VideoRect {
+        x: 1,
+        y: 2,
+        width: 3,
+        height: 4,
+    });
+    let said = format!("SetVideoRect({place:?})");
+    stage.player.play(request("1"));
+    stage.player.command(PlayerCommand::SetVideoRect(place));
+    stage.settle().await;
+    assert_eq!(stage.asked(), std::slice::from_ref(&said));
+    stage.loaded().await;
+
+    // The page stays where it is when another play takes over.
+    stage.play(request("2")).await;
+    assert!(stage.asked().contains(&said));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_show_that_becomes_known_keeps_how_it_was_played() {
+    let stage = Stage::new();
+    let before = ShowPlayback {
+        audio: Some(TrackChoice::Off),
+        speed: Some(1.25),
+        ..ShowPlayback::default()
+    };
+    let playback = &stage.store.playback;
+    playback.lock().unwrap().insert(7, before.clone());
+    let file = one_file(&stage, local_file("1"));
+    let show = WantedShow::Local(LOCAL);
+    stage.play(PlaybackRequest { show, ..file }).await;
+    stage.event(PortEvent::Speed(1.5)).await;
+
+    stage.player.moved(show, SHOW, None).await;
+    stage.command(PlayerCommand::SetSubtitleDelay(1.0)).await;
+
+    let kept = ShowPlayback {
+        subtitle_delay: Some(1.0),
+        speed: Some(1.5),
+        ..before
+    };
+    assert_eq!(stage.store.playback.lock().unwrap()[&7], kept);
 }

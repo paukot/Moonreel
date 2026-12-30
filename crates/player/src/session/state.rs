@@ -65,6 +65,9 @@ pub(super) struct Session {
     /// player itself counts, until another file is loaded.
     pub(super) events_are_old: bool,
     pub(super) control_lost: bool,
+    /// Where the page last wanted the video. It says so once, maybe before there is a player.
+    pub(super) video_rect: Option<Option<VideoRect>>,
+    pub(super) mini_player: Option<bool>,
     /// The player of this file was started and cannot be controlled: nothing is heard of it
     /// until it ends.
     pub(super) launched: bool,
@@ -250,6 +253,10 @@ impl File {
         }
     }
 
+    pub(super) fn is_extra(&self) -> bool {
+        self.local.as_ref().is_some_and(|local| local.is_extra)
+    }
+
     pub(super) fn move_to(&mut self, position: f64) {
         self.position = position;
     }
@@ -272,6 +279,8 @@ impl Session {
             events: None,
             events_are_old: false,
             control_lost: false,
+            video_rect: None,
+            mini_player: None,
             launched: false,
             volume: settings.volume,
             muted: false,
@@ -318,6 +327,12 @@ impl Session {
             Phase::Playing => PlayerState::Playing,
             Phase::Ended(_) | Phase::Asking(_) => PlayerState::Ended,
         }
+    }
+
+    /// The show that what is watched is stored for. None for one that AniList does not know,
+    /// and for an extra, which would be taken for an episode.
+    pub(super) fn stored_for(&self) -> Option<AnilistId> {
+        self.anilist_id.filter(|_| !self.file.is_extra())
     }
 
     pub(super) fn is_playing(&self) -> bool {
@@ -509,6 +524,7 @@ impl Session {
             subtitles_visible: self.subtitles_visible,
             subtitle_scale: self.subtitle_scale,
             subtitle_delay: self.subtitle_delay,
+            audio_delay: self.audio_delay,
             ..media
         })
     }

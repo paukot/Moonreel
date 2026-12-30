@@ -79,6 +79,7 @@ pub struct Media {
     pub subtitles_visible: bool,
     pub subtitle_scale: f64,
     pub subtitle_delay: f64,
+    pub audio_delay: f64,
 }
 
 impl Media {
@@ -99,6 +100,7 @@ impl Media {
             subtitles_visible: true,
             subtitle_scale: 1.0,
             subtitle_delay: 0.0,
+            audio_delay: 0.0,
         }
     }
 }

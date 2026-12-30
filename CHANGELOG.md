@@ -96,6 +96,11 @@ step with your list in full.
 
 ### Fixed
 
+- Playing an extra, such as an opening or a trailer, no longer marks episode 1 as watched or changes where it
+  was left, and Replay plays the same file again.
+- The player in the window starts each show as it should: subtitles that were turned off, a loop, zoom,
+  rotation and the like no longer carry over from what was played before.
+- With skipping by itself on, a start in the middle of an opening is skipped too in the player in the window.
 - Episodes named only by their number (01.mkv, Show 01.mkv, Show E01.mkv) are recognized as episodes. They were
   taken for movies, and a whole season for one episode. The next scan reads the names again.
 - Clearing the metadata cache no longer takes the title and cover of shows that are only on your disk.

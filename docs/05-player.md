@@ -179,7 +179,7 @@ A play names a show and an episode, or one file.
 | Request | The file |
 |---|---|
 | With `file_id` | That row of `local_files`. The only way to play a variant, an extra or a file of a group without an AniList ID |
-| Without | Needs an AniList ID. Among the show's files that are not marked missing, in the order of episode and then path: the first whose episode is the one asked for, or whose kind is `movie` when episode `1` is asked for. Of several files for one episode, the one whose path sorts first plays |
+| Without | Needs an AniList ID. Among the show's files that are neither marked missing nor extras, in the order of episode and then path: the first whose episode is the one asked for, or whose kind is `movie` when episode `1` is asked for. Of several files for one episode, the one whose path sorts first plays |
 
 The file must exist on disk as a regular file. If it does not, its row is marked missing
 (in the database only) and the session ends with `player.file_missing`. The mark is
@@ -242,7 +242,12 @@ kept for a show ([below](#what-is-kept-for-a-show)) is not written there.
 
 Shows without an AniList ID play, and nothing more: no saved position, no watched mark,
 no history row, no skip times. If such a show gets its ID while it plays, the session
-takes the ID and goes on from there with all of it.
+takes the ID and goes on from there with all of it. What was chosen for its playing before
+that wins over what is kept for the show.
+
+An extra (an opening, a trailer) plays the same way, also in a show with an AniList ID: it
+has no episode number of its own, and would leave its traces on an episode. No episode comes
+before or after it.
 
 A player that does not answer within 2 s is taken to hang: commands of the user that go
 to it are dropped until the queue is empty, while Stop, Next, Previous and what the
@@ -379,7 +384,7 @@ Before every `loadfile`, these properties are written, in this order:
 | `start` | The seconds, or `none` |
 | `resume-playback` | `false`: the position is Moonreel's |
 | `aid`, `sid` | `auto` |
-| `sub-visibility`, `sub-scale`, `sub-delay`, `volume`, `mute`, `speed`, `pause` | The session's values |
+| `sub-visibility`, `sub-scale`, `sub-delay`, `audio-delay`, `volume`, `mute`, `speed`, `pause` | The session's values |
 
 Then `force-window` is set to `immediate`, the keys below are bound, and the file is
 loaded: `loadfile <path> replace` with the one option `sub-auto=no`. A resume is the
@@ -430,15 +435,17 @@ libmpv (`libmpv2` with its render API) plays the file and draws it into the wind
 under the page. The packages depend on the system's libmpv.
 
 The handle is made at the first play and kept until the app ends. Its options:
-`vo=libmpv`, `hwdec` (`auto-safe`, or `no` by `playback.hardware_decoding`),
+`vo=libmpv`,
 `video-sync=audio`, `keep-open=yes`, `keep-open-pause=no`, `idle=yes`, `osc=no`, `input-default-bindings=no`,
-`input-vo-keyboard=no`, `cursor-autohide=no`, `ytdl=no`, `sub-auto=no`, the subtitle
-colour and outline, `alang` and `slang`, `audio-client-name=Moonreel`, and
+`input-vo-keyboard=no`, `cursor-autohide=no`, `ytdl=no`, `sub-auto=no`, `audio-client-name=Moonreel`, and
 `config=yes` only with `playback.embedded_load_mpv_conf` (read when the handle is made,
 so a change counts from the next start of Moonreel). With `keep-open` the last frame stays under
 what the page offers next, and mpv sends no `end-file`: the end of a file is `eof-reached`.
 
-Before each `loadfile` the same values as for external mpv are set as properties.
+Before each `loadfile` the same values as for external mpv are set as properties, with the
+settings for decoding (`hwdec` is `auto-safe`, or `no`), subtitles and languages, and the A-B loop is cleared. An empty language is
+set too, unless the user's `mpv.conf` is loaded. At the end of a session loop, zoom, rotation, aspect
+ratio and deinterlacing go back to what they were when the handle was made: it outlives the session.
 Subtitle files are added after the file has loaded (`sub-add`), the primary one selected.
 
 libmpv's events are read on a thread of their own and passed to the session. Besides

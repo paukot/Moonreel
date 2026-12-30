@@ -159,6 +159,8 @@ pub struct FakeStore {
     pub progress: Mutex<HashMap<String, EpisodeProgress>>,
     /// The downloaded episodes, as "1 Sub". One without a file is found to be gone.
     pub files: Mutex<HashMap<String, Option<LocalFile>>>,
+    /// Those that are asked for by their ID.
+    pub files_by_id: Mutex<HashMap<i64, LocalFile>>,
     /// The episodes that are known of a downloaded one.
     pub known: Mutex<Vec<EpisodeNumber>>,
     /// The next mark cannot be stored.
@@ -200,6 +202,10 @@ impl SessionStore for FakeStore {
             return Err(PlayerError::FileMissing);
         }
         Ok(files.get(&key).cloned().flatten())
+    }
+
+    async fn local_file_by_id(&self, id: i64) -> Result<Option<LocalFile>, PlayerError> {
+        Ok(self.files_by_id.lock().unwrap().get(&id).cloned())
     }
 
     async fn known_episodes(&self, _: AnilistId, _: &EpisodeNumber, _: Mode) -> Vec<EpisodeNumber> {
@@ -378,6 +384,7 @@ impl Stage {
             settings: Mutex::new(Settings::defaults(&defaults)),
             progress: Mutex::default(),
             files: Mutex::new(files),
+            files_by_id: Mutex::default(),
             known: Mutex::new(known),
             refuses_a_mark: Mutex::default(),
             playback: Mutex::default(),

@@ -6,7 +6,10 @@ use std::sync::Arc;
 use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode};
 use moonreel_player::{Progress, SessionStore, Sitting};
 use moonreel_storage::settings::{Backend, SettingsDefaults, SettingsStore};
-use moonreel_storage::{Database, HistoryScope, LibraryPatch, LibraryStatus, Marked, Position};
+use moonreel_storage::{
+    Database, GroupKind, HistoryScope, LibraryPatch, LibraryStatus, Marked, MediaFileKind,
+    NewLocalGroup, NewLocalMediaFile, Position,
+};
 use tempfile::TempDir;
 
 const SHOW: AnilistId = AnilistId(7);
@@ -145,4 +148,56 @@ async fn a_database_that_is_gone_costs_nothing_but_the_record() {
         None
     );
     assert_eq!(store.progress(SHOW, &episode).await, None);
+}
+
+#[tokio::test]
+async fn an_extra_is_never_taken_for_an_episode() {
+    let folder = TempDir::new().unwrap();
+    let store = open(&folder).await;
+    let database = &store.database;
+    let root = folder.path().to_string_lossy();
+    let root = database.add_library_root(&root, "").await.unwrap().id;
+    let group = NewLocalGroup {
+        root_id: root,
+        rel_path: "Show".into(),
+        parsed_title: "Show".into(),
+        parsed_season: None,
+        parsed_part: None,
+        parsed_year: None,
+        inferred_kind: GroupKind::Series,
+    };
+    let group_id = database.upsert_local_group(&group, 1).await.unwrap().id;
+    let first = EpisodeNumber("1".into());
+    let mut ids = Vec::new();
+    // The path of the extra sorts first.
+    for (name, kind) in [
+        ("a NCOP 1.mkv", MediaFileKind::Extra),
+        ("b 1.mkv", MediaFileKind::Episode),
+    ] {
+        let path = folder.path().join(name);
+        std::fs::write(&path, "x").unwrap();
+        let file = NewLocalMediaFile {
+            group_id,
+            anilist_id: Some(SHOW),
+            path: path.to_string_lossy().into(),
+            size_bytes: 1,
+            mtime_unix: 1,
+            episode: Some(first.clone()),
+            kind,
+            variant: None,
+            sidecar_path: None,
+            resolution: None,
+            audio_tags: None,
+            video_codec: None,
+            release_group: None,
+        };
+        ids.push(database.upsert_local_file(&file, 1).await.unwrap().id);
+    }
+
+    let found = store.local_file(SHOW, &first, Mode::Sub).await.unwrap();
+    let found = found.unwrap();
+    assert!(found.path.ends_with("b 1.mkv"), "{}", found.path);
+    assert!(!found.is_extra);
+    let extra = store.local_file_by_id(ids[0]).await.unwrap().unwrap();
+    assert!(extra.is_extra);
 }

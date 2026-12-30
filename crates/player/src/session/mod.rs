@@ -35,7 +35,7 @@ use crate::segments::{self, SkipSegment};
 use crate::types::{
     BackendInfo, Capabilities, ChapterInfo, Ending, EpisodeRange, MediaStats, NextOffer,
     PlaybackRequest, PlayerCommand, PlayerEvent, PlayerSnapshot, PlayerState, QueueEntry,
-    QueueItem, SleepTimer, StartAt, TrackInfo, Unavailable, backend_name,
+    QueueItem, SleepTimer, StartAt, TrackInfo, Unavailable, VideoRect, backend_name,
 };
 
 const SAVE_EVERY: Duration = Duration::from_secs(5);

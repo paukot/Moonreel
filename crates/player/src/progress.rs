@@ -27,6 +27,8 @@ pub struct LocalFile {
     /// Additional sibling sidecar subtitle files beside the video (e.g. `.en.ass`, `.es.srt`).
     pub extra_sidecars: Vec<String>,
     pub has_subtitles: bool,
+    /// An opening, a trailer: no episode of the show, whatever number it is played under.
+    pub is_extra: bool,
     /// As the source wrote it, or empty.
     pub quality: String,
     /// In seconds. Only known of a file that was kept although it is too short.
@@ -147,8 +149,9 @@ impl SessionStore for Progress {
         // Check local-first scanned library files first (docs/04-local-library.md).
         if let Some(files) = stored(self.database.local_files_for_show(id).await)
             && let Some(matched) = files.into_iter().find(|f| {
-                f.episode.as_ref() == Some(episode)
-                    || (f.kind == MediaFileKind::Movie && episode.0 == "1")
+                f.kind != MediaFileKind::Extra
+                    && (f.episode.as_ref() == Some(episode)
+                        || (f.kind == MediaFileKind::Movie && episode.0 == "1"))
             })
         {
             return resolve_local_media(&self.database, matched).await;
@@ -261,6 +264,7 @@ async fn resolve_local_media(
     Ok(Some(LocalFile {
         path: matched.path,
         has_subtitles: true,
+        is_extra: matched.kind == MediaFileKind::Extra,
         sidecar,
         extra_sidecars,
         quality: matched.resolution.unwrap_or_default(),

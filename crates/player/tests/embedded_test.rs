@@ -6,12 +6,13 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Waker};
+use std::time::Duration;
 
 use moonreel_player::Unavailable;
 use moonreel_player::embedded::{
     EmbeddedMpv, EmbeddedSettings, NoopSurface, RenderBinder, VideoSurface, probe_libmpv,
 };
-use moonreel_player::port::{Media, PlayerPort, PortCommand};
+use moonreel_player::port::{Media, PlayerPort, PortCommand, PortEvent, PortEvents};
 use moonreel_storage::settings::Backend;
 
 struct SpySurface {
@@ -138,6 +139,7 @@ fn media() -> Media {
         subtitles_visible: true,
         subtitle_scale: 1.0,
         subtitle_delay: 0.0,
+        audio_delay: 0.0,
     }
 }
 
@@ -190,4 +192,56 @@ async fn a_surface_that_never_answers_fails_the_start() {
 
     port.load(media()).await.expect_err("the start fails");
     assert!(!surface.visible.load(Ordering::SeqCst));
+}
+
+async fn hears(events: &mut PortEvents, wanted: &PortEvent) -> bool {
+    let heard = async {
+        while let Some(event) = events.recv().await {
+            if event == *wanted {
+                return true;
+            }
+        }
+        false
+    };
+    let heard = tokio::time::timeout(Duration::from_secs(20), heard);
+    heard.await.unwrap_or(false)
+}
+
+#[tokio::test]
+async fn what_one_session_changed_is_gone_in_the_next() {
+    let surface = Arc::new(SpySurface::new());
+    let port = EmbeddedMpv::new(surface.clone(), Box::new(EmbeddedSettings::default));
+    let mut load = port.load(media());
+    assert!(waits(&mut load));
+    surface.report(Ok(()));
+    let mut events = load.await.expect("the file is loaded");
+
+    // Each of them is a change only when it was taken back.
+    for _ in 0..2 {
+        // libmpv goes round its properties and leaves out what changed and changed back between
+        // two visits. The second of these comes a full round after the first.
+        for volume in [55, 56] {
+            let told = PortEvent::Volume(volume);
+            port.command(PortCommand::Volume(volume))
+                .await
+                .expect("libmpv takes it");
+            assert!(hears(&mut events, &told).await, "{told:?} is not told");
+        }
+        for (command, told) in [
+            (PortCommand::SetLoopFile(true), PortEvent::LoopFile(true)),
+            (PortCommand::SetVideoZoom(0.5), PortEvent::VideoZoom(0.5)),
+            (PortCommand::SetVideoRotate(90), PortEvent::VideoRotate(90)),
+            (
+                PortCommand::SetDeinterlace(true),
+                PortEvent::Deinterlace(true),
+            ),
+            (PortCommand::AudioDelay(0.25), PortEvent::AudioDelay(0.25)),
+        ] {
+            port.command(command).await.expect("libmpv takes it");
+            assert!(hears(&mut events, &told).await, "{told:?} is not told");
+        }
+        port.stop().await;
+        events = port.load(media()).await.expect("the next file is loaded");
+    }
+    port.quit().await;
 }
