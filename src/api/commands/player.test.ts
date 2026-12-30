@@ -11,7 +11,6 @@ const request: PlaybackRequest = {
   title: 'The Lantern Keeper',
   episode: '2.5',
   mode: 'sub',
-  quality: 'best',
   start: 'resume',
   backend: null,
   queue: [],

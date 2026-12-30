@@ -3,4 +3,4 @@
 /**
  * What the page may offer for a back end. A launch-only one has none of it.
  */
-export type Capabilities = { control: boolean, position: boolean, seek: boolean, volume: boolean, speed: boolean, subtitles: boolean, quality_switch: boolean, overlay_ui: boolean, mini_player: boolean, };
+export type Capabilities = { control: boolean, position: boolean, seek: boolean, volume: boolean, speed: boolean, subtitles: boolean, overlay_ui: boolean, mini_player: boolean, };

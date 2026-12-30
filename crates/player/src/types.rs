@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use moonreel_common::error::CommandError;
-use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref, WantedShow};
+use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, WantedShow};
 use moonreel_common::toast::Toast;
 use moonreel_storage::settings::Backend;
 use serde::{Deserialize, Serialize};
@@ -18,7 +18,6 @@ pub struct PlaybackRequest {
     pub title: String,
     pub episode: EpisodeNumber,
     pub mode: Mode,
-    pub quality: QualityPref,
     pub start: StartAt,
     /// From "Play with…". Otherwise the setting decides.
     pub backend: Option<Backend>,
@@ -157,7 +156,6 @@ pub enum PlayerCommand {
     SetSubtitleDelay(f64),
     SetSubtitleScale(f64),
     SetAudioDelay(f64),
-    SetQuality(QualityPref),
     /// To the end of the segment that is on offer.
     SkipSegment,
     Next,
@@ -238,7 +236,6 @@ pub struct Capabilities {
     pub volume: bool,
     pub speed: bool,
     pub subtitles: bool,
-    pub quality_switch: bool,
     pub overlay_ui: bool,
     pub mini_player: bool,
 }
@@ -261,21 +258,14 @@ pub struct PlayerSnapshot {
     pub is_local_file: bool,
     pub position: f64,
     pub duration: Option<f64>,
-    pub buffered_until: Option<f64>,
     pub paused: bool,
     pub volume: u8,
     pub muted: bool,
     pub speed: f64,
     pub subtitles_available: bool,
     pub subtitles_visible: bool,
-    /// Empty until a link is chosen.
-    pub quality: String,
-    pub qualities: Vec<String>,
-    pub quality_fallback: bool,
-    /// What the session asks for, which the user changes while it runs.
-    pub quality_wanted: QualityPref,
     /// What another `play` of this episode asks for to go on from here: the start of this one
-    /// until the links are there, the position reached after that.
+    /// until the file is found, the position reached after that.
     pub start: StartAt,
     /// The countdown to the next episode, while it runs.
     pub next_offer: Option<NextOffer>,

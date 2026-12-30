@@ -216,7 +216,6 @@ async fn what_happens_in_mpv_is_told() {
                 PortEvent::Speed(1.5),
                 PortEvent::SubtitlesVisible(false),
                 PortEvent::Buffering(true),
-                PortEvent::BufferedUntil(20.5),
             ],
         ),
     ];
@@ -554,7 +553,7 @@ async fn a_file_ends_before_the_next_is_prepared_when_mpv_resets_options() {
     some(&mut events, 3).await;
     setup.told();
 
-    // Another quality: nothing has unloaded the file.
+    // Another file: nothing has unloaded the file.
     let mut events = setup.load("plays").await;
 
     let told = setup.told();

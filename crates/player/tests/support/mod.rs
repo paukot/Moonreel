@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use moonreel_common::ids::{AnilistId, EpisodeNumber, LocalId, Mode, QualityPref, WantedShow};
+use moonreel_common::ids::{AnilistId, EpisodeNumber, LocalId, Mode, WantedShow};
 use moonreel_player::media_controls::{MediaKey, MediaKeys, MediaPort, NowPlaying};
 use moonreel_player::port::{Media, PlayerPort, PortCommand, PortError, PortEvent, PortEvents};
 use moonreel_player::{
@@ -37,7 +37,6 @@ pub fn request(number: &str) -> PlaybackRequest {
         title: "Big Show".into(),
         episode: episode(number),
         mode: Mode::Sub,
-        quality: QualityPref::Best,
         start: StartAt::Beginning,
         backend: None,
         queue: Vec::new(),
@@ -50,8 +49,6 @@ pub fn local_file(number: &str) -> LocalFile {
         path: format!("/videos/Big Show #{number}.mkv"),
         sidecar: None,
         extra_sidecars: Vec::new(),
-        has_subtitles: true,
-        quality: "1080p".into(),
         ..LocalFile::default()
     }
 }
@@ -157,7 +154,7 @@ pub struct FakeStore {
     pub settings: Mutex<Settings>,
     /// By episode, or by show and episode as in "7 ep 1".
     pub progress: Mutex<HashMap<String, EpisodeProgress>>,
-    /// The downloaded episodes, as "1 Sub". One without a file is found to be gone.
+    /// The episodes that are there, by number. One without a file is found to be gone.
     pub files: Mutex<HashMap<String, Option<LocalFile>>>,
     /// Those that are asked for by their ID.
     pub files_by_id: Mutex<HashMap<i64, LocalFile>>,
@@ -193,22 +190,20 @@ impl SessionStore for FakeStore {
         &self,
         _: AnilistId,
         episode: &EpisodeNumber,
-        mode: Mode,
     ) -> Result<Option<LocalFile>, PlayerError> {
-        let key = format!("{} {mode:?}", episode.0);
         let mut files = self.files.lock().unwrap();
-        if files.get(&key) == Some(&None) {
-            files.remove(&key);
+        if files.get(&episode.0) == Some(&None) {
+            files.remove(&episode.0);
             return Err(PlayerError::FileMissing);
         }
-        Ok(files.get(&key).cloned().flatten())
+        Ok(files.get(&episode.0).cloned().flatten())
     }
 
     async fn local_file_by_id(&self, id: i64) -> Result<Option<LocalFile>, PlayerError> {
         Ok(self.files_by_id.lock().unwrap().get(&id).cloned())
     }
 
-    async fn known_episodes(&self, _: AnilistId, _: &EpisodeNumber, _: Mode) -> Vec<EpisodeNumber> {
+    async fn known_episodes(&self, _: AnilistId) -> Vec<EpisodeNumber> {
         self.known.lock().unwrap().clone()
     }
 
@@ -377,7 +372,7 @@ impl Stage {
         let defaults = SettingsDefaults { pre_release: true };
         let mut files = HashMap::new();
         for number in ["1", "2", "2.5", "3"] {
-            files.insert(format!("{number} Sub"), Some(local_file(number)));
+            files.insert((*number).to_owned(), Some(local_file(number)));
         }
         let known = ["1", "2", "2.5", "3"].map(episode).to_vec();
         let store = Arc::new(FakeStore {

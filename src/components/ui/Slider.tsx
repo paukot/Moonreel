@@ -29,8 +29,6 @@ export interface SliderProps {
   id?: string;
   /** What a screen reader says for a value, where the number alone does not do. */
   valueText?: (value: number) => string;
-  /** For a seek bar: how far it is loaded, from 0 to `max`. */
-  buffered?: number;
   /** For a seek bar: stretches of it that stand out, each with what a screen reader says of it. */
   marks?: { start: number; end: number; label: string }[];
   /**
@@ -45,7 +43,7 @@ export interface SliderProps {
 }
 
 export function Slider(props: SliderProps) {
-  const { label, value, min = 0, max, step, valueText, buffered, marks = [], onCommit, onChange } = props;
+  const { label, value, min = 0, max, step, valueText, marks = [], onCommit, onChange } = props;
   const { disabled, className, describedBy, id } = props;
   const description = useId();
   const share = (of: number) => `${Math.min(Math.max((of - min) / (max - min), 0), 1) * 100}%`;
@@ -74,13 +72,6 @@ export function Slider(props: SliderProps) {
     >
       <BaseSlider.Control className={CONTROL}>
         <BaseSlider.Track className={TRACK}>
-          {buffered !== undefined && max > 0 && (
-            <span
-              aria-hidden="true"
-              className="absolute inset-y-0 start-0 rounded-full bg-text-muted"
-              style={{ width: share(buffered) }}
-            />
-          )}
           <BaseSlider.Indicator className="rounded-full bg-accent" />
           {/* Over what was played, and taller than the track: the hue alone would not tell them
               from it. */}

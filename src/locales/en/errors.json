@@ -11,8 +11,6 @@
       "title": "Built-in player unavailable",
       "body": "The built-in player could not start on this system. Moonreel will use {{backend}} instead."
     },
-    "load_failed": { "title": "Could not load", "body": "The stream could not be loaded." },
-    "stream_failed": { "title": "Stream stopped", "body": "The stream stopped. Your position is saved." },
     "file_missing": { "title": "File gone", "body": "The file is not there any more." },
     "file_failed": {
       "title": "File does not play",

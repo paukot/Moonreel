@@ -423,7 +423,7 @@ export function Gallery() {
           value={tab === 'one' ? 'one' : null}
           onChange={setTab}
         />
-        <Slider label={data.short} value={volume} max={100} buffered={70} onCommit={setVolume} className="w-60" />
+        <Slider label={data.short} value={volume} max={100} onCommit={setVolume} className="w-60" />
         <div className="w-60">
           <RangeSlider
             label={data.short}

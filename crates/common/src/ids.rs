@@ -2,7 +2,7 @@
 
 //! The core types of docs/03-architecture.md.
 
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
@@ -66,57 +66,4 @@ impl EpisodeNumber {
 pub enum Mode {
     Sub,
     Dub,
-}
-
-/// Written as text everywhere: "best", "worst" or a height such as "1080".
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, TS)]
-// It crosses IPC as text.
-#[ts(as = "String")]
-pub enum QualityPref {
-    Best,
-    Worst,
-    Height(u16),
-}
-
-#[derive(Debug, thiserror::Error)]
-#[error("not a quality: {0:?}")]
-pub struct InvalidQuality(String);
-
-impl TryFrom<String> for QualityPref {
-    type Error = InvalidQuality;
-
-    fn try_from(text: String) -> Result<Self, Self::Error> {
-        match text.as_str() {
-            "best" => Ok(Self::Best),
-            "worst" => Ok(Self::Worst),
-            height => match height.parse() {
-                Ok(height) => Ok(Self::Height(height)),
-                Err(_) => Err(InvalidQuality(text)),
-            },
-        }
-    }
-}
-
-// By hand, not `#[serde(try_from, into)]`: ts-rs cannot read those and warns on every build.
-impl Serialize for QualityPref {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&String::from(*self))
-    }
-}
-
-impl<'de> Deserialize<'de> for QualityPref {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let text = String::deserialize(deserializer)?;
-        Self::try_from(text).map_err(serde::de::Error::custom)
-    }
-}
-
-impl From<QualityPref> for String {
-    fn from(quality: QualityPref) -> Self {
-        match quality {
-            QualityPref::Best => "best".into(),
-            QualityPref::Worst => "worst".into(),
-            QualityPref::Height(height) => height.to_string(),
-        }
-    }
 }

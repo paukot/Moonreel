@@ -220,7 +220,7 @@ function Show({ show }: { show: WantedShow }) {
                 ranges={!isLocal}
                 onPicture={onPicture}
                 onPlay={start}
-                onShuffle={() => void playInOrder(client, shuffled(onDisk).map(itemOf))}
+                onShuffle={() => void playInOrder(shuffled(onDisk).map(itemOf))}
               />
               <WatchlistButton
                 ref={watchlist}

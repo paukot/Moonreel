@@ -145,7 +145,6 @@ const DATA = new Set([
     ...genres,
     ...relations.map((related) => related.title_english!),
   ])(catalogFixture({ anilist: 1 }).info!),
-  ...playingFixture.qualities,
   'x',
   // Paths and addresses, and a player's name as the user wrote it.
   ...backendsFixture.flatMap((one) => (one.path ? [one.path] : [])),

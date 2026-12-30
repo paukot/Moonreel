@@ -26,15 +26,8 @@ pub struct LocalFile {
     pub sidecar: Option<String>,
     /// Additional sibling sidecar subtitle files beside the video (e.g. `.en.ass`, `.es.srt`).
     pub extra_sidecars: Vec<String>,
-    pub has_subtitles: bool,
     /// An opening, a trailer: no episode of the show, whatever number it is played under.
     pub is_extra: bool,
-    /// As the source wrote it, or empty.
-    pub quality: String,
-    /// In seconds. Only known of a file that was kept although it is too short.
-    pub length: Option<f64>,
-    /// It counted as gone until now.
-    pub is_back: bool,
 }
 
 /// The time in front of one episode, from its first picture to its end.
@@ -62,19 +55,13 @@ pub trait SessionStore: Send + Sync {
         &self,
         id: AnilistId,
         episode: &EpisodeNumber,
-        mode: Mode,
     ) -> Result<Option<LocalFile>, PlayerError>;
     /// Exact local library file by database ID (for episode variants, extras, and unmatched files).
     async fn local_file_by_id(&self, _file_id: i64) -> Result<Option<LocalFile>, PlayerError> {
         Ok(None)
     }
     /// The episodes of the show that the library of the user has files of.
-    async fn known_episodes(
-        &self,
-        id: AnilistId,
-        episode: &EpisodeNumber,
-        mode: Mode,
-    ) -> Vec<EpisodeNumber>;
+    async fn known_episodes(&self, id: AnilistId) -> Vec<EpisodeNumber>;
     /// Whether it was stored.
     async fn save_position(
         &self,
@@ -144,7 +131,6 @@ impl SessionStore for Progress {
         &self,
         id: AnilistId,
         episode: &EpisodeNumber,
-        _mode: Mode,
     ) -> Result<Option<LocalFile>, PlayerError> {
         // Check local-first scanned library files first (docs/04-local-library.md).
         if let Some(files) = stored(self.database.local_files_for_show(id).await)
@@ -159,12 +145,7 @@ impl SessionStore for Progress {
         Ok(None)
     }
 
-    async fn known_episodes(
-        &self,
-        id: AnilistId,
-        _episode: &EpisodeNumber,
-        _mode: Mode,
-    ) -> Vec<EpisodeNumber> {
+    async fn known_episodes(&self, id: AnilistId) -> Vec<EpisodeNumber> {
         let local = stored(self.database.local_files_for_show(id).await).unwrap_or_default();
         let mut eps: Vec<EpisodeNumber> = local
             .into_iter()
@@ -263,13 +244,9 @@ async fn resolve_local_media(
     };
     Ok(Some(LocalFile {
         path: matched.path,
-        has_subtitles: true,
         is_extra: matched.kind == MediaFileKind::Extra,
         sidecar,
         extra_sidecars,
-        quality: matched.resolution.unwrap_or_default(),
-        length: None,
-        is_back: false,
     }))
 }
 

@@ -137,7 +137,7 @@ async fn a_range_without_the_episode_that_is_asked_for_is_none() {
 async fn a_failure_in_the_middle_ends_the_session_and_says_which_range_it_was() {
     let stage = Stage::new();
     stage.play(range("1", &["1", "2", "3"])).await;
-    stage.store.files.lock().unwrap().remove("2 Sub");
+    stage.store.files.lock().unwrap().remove("2");
     stage.ends().await;
     stage.pass(10.0).await;
 

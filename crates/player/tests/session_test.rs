@@ -8,7 +8,7 @@ mod support;
 use std::collections::BTreeMap;
 
 use moonreel_common::error::ErrorParam;
-use moonreel_common::ids::{AnilistId, QualityPref, WantedShow};
+use moonreel_common::ids::{AnilistId, WantedShow};
 use moonreel_common::toast::{Toast, ToastLevel};
 use moonreel_player::media_controls::MediaKey;
 use moonreel_player::port::{PortCommand, PortEvent};
@@ -53,7 +53,6 @@ async fn an_episode_goes_through_every_state() {
     assert_eq!((now.session_id, now.state), (id, PlayerState::Loading));
     assert_eq!(now.anilist_id, Some(SHOW));
     assert!(now.is_local_file);
-    assert_eq!(&*now.quality, "1080p");
     assert!(now.capabilities.control);
     assert!(now.has_next && now.has_previous);
 
@@ -107,7 +106,7 @@ async fn the_player_gets_the_file_and_the_settings() {
 #[tokio::test(start_paused = true)]
 async fn a_missing_file_error_is_passed_on_until_it_is_dismissed() {
     let stage = Stage::new();
-    stage.store.files.lock().unwrap().remove("2 Sub");
+    stage.store.files.lock().unwrap().remove("2");
     stage.player.play(request("2"));
     stage.settle().await;
 
@@ -506,7 +505,7 @@ async fn the_snapshot_says_where_the_episode_would_start_again() {
     // Not yet applied: the file was missing.
     for asked in [StartAt::Beginning, StartAt::Resume, StartAt::Seconds(642.0)] {
         let stage = Stage::new();
-        stage.store.files.lock().unwrap().remove("2 Sub");
+        stage.store.files.lock().unwrap().remove("2");
         stage.player.play(starting_at(asked));
         stage.settle().await;
         assert_eq!(stage.state(), PlayerState::Error);
@@ -519,20 +518,6 @@ async fn the_snapshot_says_where_the_episode_would_start_again() {
     stage.pass(1.0).await;
     stage.event(PortEvent::Position(95.0)).await;
     assert_eq!(stage.now().start, StartAt::Seconds(95.0));
-}
-
-#[tokio::test(start_paused = true)]
-async fn the_snapshot_says_which_quality_the_session_wants() {
-    let stage = Stage::new();
-    stage.play(request("1")).await;
-    assert_eq!(stage.now().quality_wanted, QualityPref::Best);
-
-    stage
-        .command(PlayerCommand::SetQuality(QualityPref::Height(480)))
-        .await;
-    stage.command(PlayerCommand::Next).await;
-
-    assert_eq!(stage.now().quality_wanted, QualityPref::Height(480));
 }
 
 // The next episode

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The now-playing bar and the resume question, wired to the session.
-import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import type { PlayerSnapshot } from '../../api/bindings/PlayerSnapshot';
 import { useBackends, useSettings } from '../../app/queries';
@@ -14,7 +13,7 @@ import { usePlayerStore, type Wish } from './store';
 import { useSecondsLeft } from './useSecondsLeft';
 
 /** Errors after which another player may do better. */
-const OTHER_PLAYER = new Set(['player.no_backend', 'player.load_failed', 'player.stream_failed', 'player.file_failed']);
+const OTHER_PLAYER = new Set(['player.no_backend', 'player.file_failed']);
 
 export function PlayerBar() {
   const snapshot = usePlayerStore((state) => state.snapshot);
@@ -25,7 +24,6 @@ export function PlayerBar() {
 }
 
 function Session({ snapshot }: { snapshot: PlayerSnapshot }) {
-  const client = useQueryClient();
   const navigate = useNavigate();
   const offer = usePlayerStore((state) => state.offer);
   const asked = usePlayerStore((state) => state.asked);
@@ -67,7 +65,7 @@ function Session({ snapshot }: { snapshot: PlayerSnapshot }) {
               .map(({ backend }) => ({
                 backend,
                 name: playerName(backend, custom),
-                play: () => void start(client, { ...wish, backend }, snapshot.start),
+                play: () => void start({ ...wish, backend }, snapshot.start),
               }))
           : undefined
       }
@@ -78,13 +76,12 @@ function Session({ snapshot }: { snapshot: PlayerSnapshot }) {
       }}
       // The host says where it would go on: a new play repeats the start that was asked for, or
       // takes up where this one got to.
-      onRetry={canRetry ? () => void start(client, wish, snapshot.start) : undefined}
+      onRetry={canRetry ? () => void start(wish, snapshot.start) : undefined}
     />
   );
 }
 
 export function ResumeQuestion() {
-  const client = useQueryClient();
   const question = usePlayerStore((state) => state.question);
   if (!question) return null;
   const { position, ...wish } = question;
@@ -96,8 +93,8 @@ export function ResumeQuestion() {
       title={wish.title}
       episode={wish.episode}
       position={position}
-      onResume={() => void start(client, wish, 'resume')}
-      onStartOver={() => void start(client, wish, 'beginning')}
+      onResume={() => void start(wish, 'resume')}
+      onStartOver={() => void start(wish, 'beginning')}
       onCancel={() => usePlayerStore.setState({ question: null })}
     />
   );

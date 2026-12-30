@@ -80,8 +80,6 @@ be made again, and surfaces that have a Retry button show it.
 | `player.no_backend` | `reason`, `command`, `family` | No video player was found. | [Open Tools] |
 | `player.backend_start_failed` | `backend`, `used` | {backend} did not start. | None. As a toast its text ends "Using {used} instead." |
 | `player.embedded_init_failed` | | The built-in player could not start on this system. Moonreel will use {backend} instead. | Not produced by this version |
-| `player.load_failed` | | The stream could not be loaded. | Retry. Not produced by this version |
-| `player.stream_failed` | | The stream stopped. Your position is saved. | Retry. Not produced by this version |
 | `player.file_missing` | | The file is not there any more. | The file is marked missing |
 | `player.file_failed` | | The file could not be played to its end. It may be damaged. | None. The position is saved |
 | `player.ipc_lost` | | Lost the connection to the player. Controls are unavailable for this episode. | None. mpv plays on without controls |

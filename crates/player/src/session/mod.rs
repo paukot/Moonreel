@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use moonreel_common::error::{CommandError, ErrorParam};
-use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, QualityPref, WantedShow};
+use moonreel_common::ids::{AnilistId, EpisodeNumber, Mode, WantedShow};
 use moonreel_common::redact::mark_show;
 use moonreel_common::time::unix_now;
 use moonreel_common::toast::{Toast, ToastLevel};

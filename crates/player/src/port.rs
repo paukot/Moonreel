@@ -156,7 +156,6 @@ pub enum PortEvent {
     /// How far playing has got. While a jump is under way, where it is going.
     Position(f64),
     Duration(f64),
-    BufferedUntil(f64),
     Paused(bool),
     Buffering(bool),
     Volume(u8),

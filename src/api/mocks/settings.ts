@@ -20,7 +20,6 @@ export const settingsFixture: Settings = {
   'search.remember': true,
   'playback.default_backend': 'embedded',
   'playback.mode': 'sub',
-  'playback.quality': 'best',
   'playback.resume': 'ask',
   'playback.watched_threshold': 85,
   'playback.auto_next': true,

@@ -54,7 +54,6 @@ export const playingFixture: PlayerSnapshot = {
     volume: true,
     speed: true,
     subtitles: true,
-    quality_switch: true,
     overlay_ui: false,
     mini_player: false,
   },
@@ -66,17 +65,12 @@ export const playingFixture: PlayerSnapshot = {
   is_local_file: false,
   position: 42,
   duration: 90,
-  buffered_until: 60,
   paused: false,
   volume: 80,
   muted: false,
   speed: 1,
   subtitles_available: true,
   subtitles_visible: true,
-  quality: '1080p',
-  qualities: ['1080p', '720p'],
-  quality_fallback: false,
-  quality_wanted: 'best',
   start: { seconds: 42 },
   next_offer: null,
   segments: [],
@@ -122,7 +116,6 @@ const NOTHING: PlayerSnapshot['capabilities'] = {
   volume: false,
   speed: false,
   subtitles: false,
-  quality_switch: false,
   overlay_ui: false,
   mini_player: false,
 };
@@ -134,7 +127,6 @@ const MPV = {
   volume: true,
   speed: true,
   subtitles: true,
-  quality_switch: true,
 };
 
 function tell<E extends keyof EventPayloads>(event: E, payload: EventPayloads[E]): void {
@@ -197,7 +189,7 @@ export function playerMock(scene: PlayerScene = {}) {
     after(1000, () => {
       if (!session) return;
       const position = Math.min(session.position + session.speed, DURATION);
-      change({ position, start: { seconds: position }, buffered_until: Math.min(position + 20, DURATION) });
+      change({ position, start: { seconds: position } });
       if (position < DURATION) run();
       else end();
     });
@@ -240,7 +232,6 @@ export function playerMock(scene: PlayerScene = {}) {
       start: { seconds: position },
       next_offer: null,
       duration: null,
-      buffered_until: null,
       segments: [],
       paused: false,
       error: null,
@@ -345,7 +336,6 @@ export function playerMock(scene: PlayerScene = {}) {
     else if ('set_muted' in wanted) change({ muted: wanted.set_muted });
     else if ('set_speed' in wanted) change({ speed: wanted.set_speed });
     else if ('set_subtitles_visible' in wanted) change({ subtitles_visible: wanted.set_subtitles_visible });
-    else if ('set_quality' in wanted) change({ quality_wanted: wanted.set_quality });
     else if ('play_episode' in wanted) choose(wanted.play_episode);
     else if ('queue_next' in wanted) enqueue(wanted.queue_next, true);
     else if ('queue_last' in wanted) enqueue(wanted.queue_last, false);
@@ -358,7 +348,7 @@ export function playerMock(scene: PlayerScene = {}) {
     player_list_backends: () => backendsFixture,
     player_state: () => session,
     player_play: ({ request }: Record<string, unknown>) => {
-      const { show, title, episode, mode, quality, start, backend, queue: wanted_queue } = request as PlaybackRequest;
+      const { show, title, episode, mode, start, backend, queue: wanted_queue } = request as PlaybackRequest;
       sessions += 1;
       range = wanted_queue ?? [];
       // What waits and the timer outlive the episode that another play takes the place of.
@@ -375,17 +365,12 @@ export function playerMock(scene: PlayerScene = {}) {
         is_local_file: false,
         position: 0,
         duration: null,
-        buffered_until: null,
         paused: false,
         volume: 100,
         muted: false,
         speed: 1,
         subtitles_available: true,
         subtitles_visible: true,
-        quality: '',
-        qualities: [],
-        quality_fallback: false,
-        quality_wanted: quality,
         start,
         next_offer: null,
         segments: [],

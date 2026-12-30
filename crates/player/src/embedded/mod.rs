@@ -659,7 +659,6 @@ impl PlayerPort for EmbeddedMpv {
             volume: true,
             speed: true,
             subtitles: true,
-            quality_switch: false,
             overlay_ui: true,
             mini_player: true,
         }

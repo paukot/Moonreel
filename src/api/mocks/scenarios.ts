@@ -859,7 +859,6 @@ export const scenarios = {
   countdown: { player: { nearEnd: true } },
   'file-missing': { player: { fails: error('player.file_missing') } },
   'file-broken': { player: { fails: error('player.file_failed') } },
-  'stream-error': { player: { fails: error('player.stream_failed', undefined, true) } },
   'no-player': {
     answers: {
       player_list_backends: () =>

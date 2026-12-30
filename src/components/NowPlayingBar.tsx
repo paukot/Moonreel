@@ -236,7 +236,6 @@ function Controls(props: NowPlayingBarProps) {
           className="min-w-24 flex-1"
           value={Math.min(position, duration)}
           max={duration}
-          buffered={snapshot.buffered_until ?? undefined}
           valueText={(value) => t('bar.position', { position: spokenTime(value), duration: spokenTime(duration) })}
           onCommit={(value) => onCommand({ seek_to: value })}
         />

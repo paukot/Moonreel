@@ -98,7 +98,6 @@ async fn advertises_overlay_and_mini_player_capabilities() {
     assert!(caps.control);
     assert!(caps.overlay_ui);
     assert!(caps.mini_player);
-    assert!(!caps.quality_switch);
 
     let info = port.info().await;
     assert!(info.available);

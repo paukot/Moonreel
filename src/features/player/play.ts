@@ -30,27 +30,25 @@ export const sendPlayer = (command: PlayerCommand) => commands.player_command(co
 export const pickSubtitle = () => void commands.player_pick_subtitle().catch(toastError);
 
 /** Plays the episodes one after the other, in the order they are given. */
-export async function playInOrder(client: QueryClient, items: readonly QueueItem[]): Promise<void> {
+export async function playInOrder(items: readonly QueueItem[]): Promise<void> {
   const [first, ...rest] = items;
   if (!first) return;
   const { file_id, ...wish } = first;
-  if (!(await start(client, { ...wish, ...(file_id !== null && { file_id }) }, 'beginning'))) return;
+  if (!(await start({ ...wish, ...(file_id !== null && { file_id }) }, 'beginning'))) return;
   // What waited belongs to an order that is given up.
   await sendPlayer('queue_clear');
   await sendPlayer({ queue_last: rest.slice(0, MOST_QUEUED) });
 }
 
 /** True once there is a session. */
-export async function start(client: QueryClient, wish: Wish, at: StartAt): Promise<boolean> {
+export async function start(wish: Wish, at: StartAt): Promise<boolean> {
   usePlayerStore.setState({ question: null });
   try {
-    const settings = await client.query({ ...settingsQuery, staleTime: 'static' });
     const session = await commands.player_play({
       show: wish.show,
       title: wish.title,
       episode: wish.episode,
       mode: wish.mode,
-      quality: settings['playback.quality'],
       start: at,
       backend: wish.backend ?? null,
       queue: wish.queue ?? [],
@@ -92,7 +90,7 @@ export async function play(client: QueryClient, wish: Wish, intent: Intent): Pro
 
 async function begin(client: QueryClient, wish: Wish, intent: Intent): Promise<void> {
   const at = intent === 'saved' ? await savedStart(client, wish) : intent;
-  if (at) await start(client, wish, at);
+  if (at) await start(wish, at);
 }
 
 /** Where the setting has it start. Nothing where the user is asked, or where that cannot be told. */

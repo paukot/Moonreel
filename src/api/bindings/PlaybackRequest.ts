@@ -2,7 +2,6 @@
 import type { Backend } from "./Backend";
 import type { EpisodeNumber } from "./EpisodeNumber";
 import type { Mode } from "./Mode";
-import type { QualityPref } from "./QualityPref";
 import type { StartAt } from "./StartAt";
 import type { WantedShow } from "./WantedShow";
 
@@ -10,7 +9,7 @@ export type PlaybackRequest = { show: WantedShow,
 /**
  * The title to display.
  */
-title: string, episode: EpisodeNumber, mode: Mode, quality: QualityPref, start: StartAt, 
+title: string, episode: EpisodeNumber, mode: Mode, start: StartAt, 
 /**
  * From "Play with…". Otherwise the setting decides.
  */

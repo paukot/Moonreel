@@ -147,7 +147,6 @@ In the registry, and on no settings page. Each is put back by the reset of the p
 |---|---|---|---|
 | `search.exact` | bool | false | General. Whether "Exact match" on Browse starts ticked for a text. Ticking it there changes the address, not this setting. |
 | `playback.mode` | `sub`, `dub` | `sub` | Playback. Sent along when playback starts and written beside each stored position and history row; no file is chosen by it ([05](05-player.md#fields-without-an-effect)). |
-| `playback.quality` | `best`, `worst`, `1080`, `720`, `480`, `360` | `best` | Playback. Sent along when playback starts and kept; a file on disk has one resolution. |
 
 These keys of version 0.1 have left the registry with the engine and the download queue
 ([G73](17-decisions.md)). A database that still holds them opens as before: their rows
@@ -160,8 +159,8 @@ are ignored and kept, as every unknown key is.
 - Every key that began with `engine.`: `auto_update`, `pinned_pack`,
   `use_curl_impersonate`, `curl_impersonate_path`, `manifest_interval_h`, and the internal
   `last_manifest_check`.
-- `library.anicli_writeback`, `notifications.download_finished` and the internal
-  `setup.anicli_import_offered`.
+- `playback.quality`, `library.anicli_writeback`, `notifications.download_finished` and
+  the internal `setup.anicli_import_offered`.
 
 ## Internal keys
 
@@ -183,7 +182,7 @@ Stored, checked and reset like every other key, but nothing acts on the value ye
 | Key | State |
 |---|---|
 | `playback.embedded_disabled_reason` | Read when the in-window player is set up; nothing writes it, so it is always null |
-| `playback.mode`, `playback.quality` | Sent along by the page; the host reads neither |
+| `playback.mode` | Sent along by the page; the host does not read it |
 
 ## What is deliberately not a setting
 

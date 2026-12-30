@@ -11,7 +11,6 @@ import type { MediaStats } from "./MediaStats";
 import type { Mode } from "./Mode";
 import type { NextOffer } from "./NextOffer";
 import type { PlayerState } from "./PlayerState";
-import type { QualityPref } from "./QualityPref";
 import type { QueueEntry } from "./QueueEntry";
 import type { SkipSegment } from "./SkipSegment";
 import type { SleepTimer } from "./SleepTimer";
@@ -30,18 +29,10 @@ session_id: number, backend: Backend, capabilities: Capabilities, state: PlayerS
 /**
  * None until the first resolve of an unmatched show has named it.
  */
-anilist_id: AnilistId | null, title: string, episode: EpisodeNumber, mode: Mode, is_local_file: boolean, position: number, duration: number | null, buffered_until: number | null, paused: boolean, volume: number, muted: boolean, speed: number, subtitles_available: boolean, subtitles_visible: boolean, 
-/**
- * Empty until a link is chosen.
- */
-quality: string, qualities: Array<string>, quality_fallback: boolean, 
-/**
- * What the session asks for, which the user changes while it runs.
- */
-quality_wanted: QualityPref, 
+anilist_id: AnilistId | null, title: string, episode: EpisodeNumber, mode: Mode, is_local_file: boolean, position: number, duration: number | null, paused: boolean, volume: number, muted: boolean, speed: number, subtitles_available: boolean, subtitles_visible: boolean, 
 /**
  * What another `play` of this episode asks for to go on from here: the start of this one
- * until the links are there, the position reached after that.
+ * until the file is found, the position reached after that.
  */
 start: StartAt, 
 /**

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use moonreel_common::ids::{Mode, QualityPref};
+use moonreel_common::ids::Mode;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -169,7 +169,6 @@ settings! {
         Playback {
             "playback.default_backend" default_backend: Backend = Backend::Embedded, Page;
             "playback.mode" mode: Mode = Mode::Sub, Page;
-            "playback.quality" quality: QualityPref = QualityPref::Best, Page, is_offered_quality;
             "playback.resume" resume: ResumePolicy = ResumePolicy::Ask, Page;
             "playback.watched_threshold" watched_threshold: u8 = 85, Page, |v| (50..=95).contains(v);
             "playback.auto_next" auto_next: bool = true, Page;
@@ -275,13 +274,6 @@ fn are_different_rows(places: &[HomeRowPlace]) -> bool {
         rest = others;
     }
     true
-}
-
-fn is_offered_quality(quality: &QualityPref) -> bool {
-    match quality {
-        QualityPref::Best | QualityPref::Worst => true,
-        QualityPref::Height(height) => [1080, 720, 480, 360].contains(height),
-    }
 }
 
 fn is_hex_colour(text: &str) -> bool {

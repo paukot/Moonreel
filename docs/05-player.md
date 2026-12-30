@@ -61,7 +61,6 @@ PlaybackRequest {
   title: String               // the title to display
   episode: EpisodeNumber      // text: "1", "12", "12.5"
   mode: Mode                  // see "Fields without an effect"
-  quality: QualityPref        // see "Fields without an effect"
   start: StartAt              // resume | beginning | { seconds: f64 }
   backend: Option<Backend>    // from "Play with…"; otherwise the setting decides
   queue: Vec<EpisodeNumber>   // a range that holds `episode`; empty without a range
@@ -90,13 +89,12 @@ PlayerCommand =
   | SetVideoZoom(f64) | SetVideoRotate(degrees)
   | SetDeinterlace(bool) | SetHardwareDecoding(bool)
   | Screenshot | RefreshStats
-  | SetQuality(QualityPref)                   // see "Fields without an effect"
 
 PlayerSnapshot {
   session_id: u64             // the same from one play to the next episode of it
   backend: Backend
   capabilities: Capabilities  // control, position, seek, volume, speed, subtitles,
-                              // quality_switch, overlay_ui, mini_player
+                              // overlay_ui, mini_player
   state: Idle | Resolving | Loading | Playing | Paused | Buffering | Ended | Error
   anilist_id: Option<AnilistId>
   title: String
@@ -158,19 +156,13 @@ Limits the session applies: `SeekTo` stays within the file, `SetVolume` at most 
 
 ### Fields without an effect
 
-These are left from the time episodes came as streams. They cross IPC and do nothing;
-they go when the types are next changed.
+These are left from the time episodes came as streams. They cross IPC and choose nothing.
 
 | Field | What it holds today |
 |---|---|
 | `PlaybackRequest.mode`, `PlayerSnapshot.mode` (`sub`, `dub`) | Echoed, and written beside each saved position and history row. Never used to find the file |
-| `PlaybackRequest.quality`, `PlayerSnapshot.quality_wanted`, `SetQuality` | Kept and echoed. Nothing reloads |
-| `PlayerSnapshot.quality` | The resolution the scanner read from the file's name, or empty |
-| `qualities`, `quality_fallback`, `buffered_until` | Always `[]`, `false` and null |
 | `is_local_file`, `subtitles_available` | True once the file is found |
-| `Capabilities.quality_switch` | True for `mpv`, false elsewhere; nothing switches |
-| The settings `playback.mode` and `playback.quality` | Stored; the page sends them with each request, and the host reads neither |
-| The error codes `player.load_failed` and `player.stream_failed` | Defined, never produced |
+| The setting `playback.mode` | Stored; the page sends it with each request, and the host does not read it |
 
 ## What the player is given
 
@@ -392,8 +384,8 @@ loaded: `loadfile <path> replace` with the one option `sub-auto=no`. A resume is
 `reset-on-next-file` set, Moonreel stops the file before and waits until it is gone
 before it writes the properties.
 
-Observed properties: `time-pos`, `duration`, `demuxer-cache-time`, `paused-for-cache`,
-`pause`, `volume`, `mute`, `speed`, `sub-visibility`. The answer to `loadfile` names the
+Observed properties: `time-pos`, `duration`, `paused-for-cache`, `pause`, `volume`,
+`mute`, `speed`, `sub-visibility`. The answer to `loadfile` names the
 file by its `playlist_entry_id`; `start-file` and `end-file` count only with that ID.
 
 | mpv says | The session hears |

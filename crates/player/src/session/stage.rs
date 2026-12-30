@@ -335,7 +335,6 @@ impl Stage {
         let Some(session) = &mut self.session else {
             return;
         };
-        session.library_changed |= file.is_back;
         session.list = Some(list);
         if file.is_extra {
             // No episode comes before or after it, and the times asked for are those of one.
@@ -380,8 +379,6 @@ impl Stage {
             Some(StartAt::Beginning) | None => {}
         }
         if is_first {
-            let length = file.local.as_ref().and_then(|local| local.length);
-            file.position = rules::start_within(file.position, length);
             file.unproven_start = Some(file.position);
         }
         self.load().await;
@@ -406,7 +403,6 @@ impl Stage {
         session.events_are_old = false;
         session.launched = false;
         session.file.buffering = false;
-        session.file.buffered_until = None;
         session.file.skips.reload();
         let ports: Vec<_> = rules::backends_to_try(session.backend)
             .map(|backend| {
@@ -548,10 +544,6 @@ impl Stage {
                 } else {
                     self.publish_moving()
                 };
-            }
-            PortEvent::BufferedUntil(at) => {
-                file.buffered_until = Some(at);
-                return self.publish_moving();
             }
             PortEvent::Seeking if is_playing => {
                 file.skips.jumping = true;
@@ -1126,7 +1118,6 @@ impl Stage {
                     .change(episode, file_id, None, StartAt::Beginning)
                     .await;
             }
-            PlayerCommand::SetQuality(quality) => return self.set_quality(quality).await,
             PlayerCommand::SkipSegment => {
                 let offer = file.skips.offer.filter(|_| is_playing);
                 if let Some(segment) = offer
@@ -1309,16 +1300,6 @@ impl Stage {
         }
         self.mark_watched().await;
         true
-    }
-
-    async fn set_quality(&mut self, quality: QualityPref) {
-        let Some(session) = &mut self.session else {
-            return;
-        };
-        session.quality = quality;
-        if matches!(session.phase, Phase::Playing | Phase::Loading(_)) {
-            self.publish();
-        }
     }
 
     /// Whether the player has taken it.
@@ -1559,7 +1540,7 @@ fn in_range(speed: f64) -> f64 {
 /// The local file of the episode and the known episodes of its show.
 fn source_of(parts: &PlayerParts, session: &Session) -> Work<Result<Source, CommandError>> {
     let store = parts.store.clone();
-    let (show, mode) = (session.show, session.mode);
+    let show = session.show;
     let episode = session.file.episode.clone();
     let file_id = session.file.file_id;
     let knows_playback = session.playback.is_some();
@@ -1574,7 +1555,7 @@ fn source_of(parts: &PlayerParts, session: &Session) -> Work<Result<Source, Comm
                 return Err(PlayerError::FileMissing.into());
             };
             let list = match show.anilist_id() {
-                Some(id) => store.known_episodes(id, &episode, mode).await,
+                Some(id) => store.known_episodes(id).await,
                 None => Vec::new(),
             };
             return Ok(Source {
@@ -1586,10 +1567,10 @@ fn source_of(parts: &PlayerParts, session: &Session) -> Work<Result<Source, Comm
         let Some(id) = show.anilist_id() else {
             return Err(PlayerError::FileMissing.into());
         };
-        let Some(file) = store.local_file(id, &episode, mode).await? else {
+        let Some(file) = store.local_file(id, &episode).await? else {
             return Err(PlayerError::FileMissing.into());
         };
-        let list = store.known_episodes(id, &episode, mode).await;
+        let list = store.known_episodes(id).await;
         Ok(Source {
             file,
             list,

@@ -194,7 +194,7 @@ async fn an_extra_is_never_taken_for_an_episode() {
         ids.push(database.upsert_local_file(&file, 1).await.unwrap().id);
     }
 
-    let found = store.local_file(SHOW, &first, Mode::Sub).await.unwrap();
+    let found = store.local_file(SHOW, &first).await.unwrap();
     let found = found.unwrap();
     assert!(found.path.ends_with("b 1.mkv"), "{}", found.path);
     assert!(!found.is_extra);

@@ -188,7 +188,6 @@ async fn bad_values_are_refused_and_change_nothing() {
         ("ui.text_scale", json!(-10)),
         ("ui.text_scale", json!("100")),
         ("search.exact", json!(1)),
-        ("playback.quality", json!("144")),
         ("playback.watched_threshold", json!(49)),
         ("playback.subtitle_scale", json!(2.1)),
         ("playback.subtitle_color", json!("white")),
@@ -217,7 +216,6 @@ async fn good_values_at_the_limits_are_taken() {
         ("ui.language", json!("pt-BR")),
         ("ui.text_scale", json!(90)),
         ("ui.text_scale", json!(150)),
-        ("playback.quality", json!("1080")),
         ("playback.subtitle_scale", json!(2)),
         ("playback.subtitle_color", json!("#ffcc00")),
         ("trackers.pull_interval_min", json!(240)),
@@ -331,13 +329,6 @@ async fn each_key_of_the_screen_takes_its_values_and_refuses_others() {
             ),
         ),
         ("playback.mode", (choice(&["sub", "dub"]), choice(&["raw"]))),
-        (
-            "playback.quality",
-            (
-                choice(&["best", "worst", "1080", "720", "480", "360"]),
-                vec![json!("144"), json!(1080)],
-            ),
-        ),
         (
             "playback.resume",
             (choice(&["ask", "always", "never"]), choice(&["sometimes"])),

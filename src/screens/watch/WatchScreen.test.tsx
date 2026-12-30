@@ -26,7 +26,6 @@ const embeddedSnapshot: PlayerSnapshot = {
     ...playingFixture.capabilities,
     overlay_ui: true,
     mini_player: true,
-    quality_switch: false,
   },
   segments: [{ kind: 'op', start: 5, end: 25 }],
   skip_offer: { kind: 'op', start: 5, end: 25 },

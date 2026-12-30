@@ -222,7 +222,7 @@ it('speaks for the in-window player only when that has failed', async () => {
 
 it('can be dismissed after an error', async () => {
   const { user, sent } = await open();
-  await failure('player.stream_failed');
+  await failure('player.file_failed');
 
   await user.click(press('Dismiss'));
 
@@ -365,7 +365,7 @@ it('leaves the focus where the user has taken it', async () => {
   await offered();
   press('Next episode').focus();
   // Nothing in this state takes the focus, so the bar still waits to give it back.
-  await tell({ state: 'error', error: { code: 'player.stream_failed', retryable: true } });
+  await tell({ state: 'error', error: { code: 'player.file_failed', retryable: true } });
   const elsewhere = screen.getByRole('link', { name: 'Browse' });
   elsewhere.focus();
   elsewhere.blur();
@@ -462,7 +462,7 @@ it('offers a player that was not tried where none started', async () => {
 
 it('offers another player where one failed', async () => {
   const { user, play } = await open();
-  await failure('player.load_failed');
+  await failure('player.file_failed');
 
   await user.click(await screen.findByRole('button', { name: 'Play with…' }));
   // Neither the one that failed nor one that is not there.

@@ -13,13 +13,9 @@ pub enum PlayerError {
     NoBackend { detail: String },
     #[error("{} did not start: {detail}", backend_name(*.backend))]
     BackendStartFailed { backend: Backend, detail: String },
-    #[error("the stream could not be loaded: {detail}")]
-    LoadFailed { detail: String },
-    #[error("the stream stopped: {detail}")]
-    StreamFailed { detail: String },
-    #[error("the downloaded file is gone")]
+    #[error("the file is gone")]
     FileMissing,
-    #[error("the downloaded file could not be played: {detail}")]
+    #[error("the file could not be played: {detail}")]
     FileFailed { detail: String },
     #[error("the connection to the player was lost")]
     IpcLost,
@@ -30,8 +26,6 @@ impl PlayerError {
         match self {
             Self::NoBackend { .. } => "player.no_backend",
             Self::BackendStartFailed { .. } => "player.backend_start_failed",
-            Self::LoadFailed { .. } => "player.load_failed",
-            Self::StreamFailed { .. } => "player.stream_failed",
             Self::FileMissing => "player.file_missing",
             Self::FileFailed { .. } => "player.file_failed",
             Self::IpcLost => "player.ipc_lost",
@@ -45,9 +39,6 @@ impl From<PlayerError> for CommandError {
         match error {
             PlayerError::BackendStartFailed { backend, .. } => {
                 command_error.with_param("backend", backend_name(backend))
-            }
-            PlayerError::LoadFailed { .. } | PlayerError::StreamFailed { .. } => {
-                command_error.retryable()
             }
             PlayerError::NoBackend { .. }
             | PlayerError::FileMissing
